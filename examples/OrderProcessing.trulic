@@ -43,7 +43,8 @@ scenario "Insufficient Stock Rejection" {
   fails OrderError.InsufficientStock
 }
 
-scenario "Bulk Pricing Calculation" forall | qty | expectedTotal |
+scenario "Bulk Pricing Calculation" 
+  | qty | expectedTotal |
   | 1 | 10.00 |
   | 5 | 50.00 |
 {
