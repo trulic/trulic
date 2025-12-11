@@ -1,7 +1,97 @@
 module Examples.OrderProcessing
 
 // -----------------------------------------------------------------------------
-// 1. Domain Types & Aliases
+// 1. Scenarios
+// -----------------------------------------------------------------------------
+
+scenario "Happy Path: Create, Confirm, Ship" {
+  given StandardOrder
+
+  // 1. Create
+  when NewOrder = CreateOrder email email cart [item1] inventory inventory
+  
+  then NewOrder.value.status == OrderStatus.Draft
+  and  NewOrder.value.items.length == 1
+
+  // 2. Confirm
+  when Confirmed = ConfirmOrder order NewOrder.value method PaymentMethod.StoreCredit
+
+  then Confirmed.value.status == OrderStatus.Confirmed(context.moment)
+  and  Confirmed.value.paymentMethod == Some(PaymentMethod.StoreCredit)
+
+  // 3. Ship
+  when Shipped = ShipOrder order Confirmed.value tracking "TRACK-123"
+
+  then Shipped.value.status == OrderStatus.Shipped("TRACK-123", context.moment)
+}
+
+scenario "Cannot ship unpaid order" {
+  given StandardOrder
+
+  when Result = ShipOrder order draftOrder tracking "TRACK-FAIL"
+
+  fails OrderError.PaymentRequired
+}
+
+scenario "Insufficient Stock Rejection" {
+  given BaseInventory
+
+  let hugeItem = LineItem { product = prod2, quantity = 100 } // Only 5 in stock
+
+  when Result = CreateOrder email "bob@example.com" cart [hugeItem] inventory inventory
+
+  fails OrderError.InsufficientStock
+}
+
+scenario "Bulk Pricing Calculation" forall | qty | expectedTotal |
+  | 1 | 10.00 |
+  | 5 | 50.00 |
+{
+  given BaseInventory
+  
+  let items = [ LineItem { product = prod1, quantity = qty } ]
+
+  when Total = CalculateTotal items items
+
+  then Total.value == expectedTotal
+}
+
+// -----------------------------------------------------------------------------
+// 2. Fixtures
+// -----------------------------------------------------------------------------
+
+fixture BaseInventory {
+  sku1 = "WIDGET-001"
+  sku2 = "GADGET-999"
+  
+  prod1 = Product { sku = sku1, name = "Widget", price = 10.00, tags = ["Utility"] }
+  prod2 = Product { sku = sku2, name = "Gadget", price = 50.00, tags = ["Luxury"] }
+
+  inventory = Inventory {
+    stock = { 
+      sku1: 100, 
+      sku2: 5 
+    }
+  }
+}
+
+fixture StandardOrder includes BaseInventory {
+  email = "alice@example.com"
+  
+  item1 = LineItem { product = prod1, quantity = 2 }
+  
+  // Setup a draft order
+  draftOrder = Order {
+    id = Uuid.derive(context.traceId, "setup"),
+    customerEmail = email,
+    items = [item1],
+    status = OrderStatus.Draft,
+    paymentMethod = None
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 3. Domain Types & Aliases
 // -----------------------------------------------------------------------------
 
 type Money: Decimal
@@ -17,7 +107,7 @@ type Email: String
   check value.contains("@") else InvalidEmail("Invalid email format")
 
 // -----------------------------------------------------------------------------
-// 2. Unions (State Machines)
+// 4. Unions (State Machines)
 // -----------------------------------------------------------------------------
 
 union OrderStatus {
@@ -34,7 +124,7 @@ union PaymentMethod {
 }
 
 // -----------------------------------------------------------------------------
-// 3. Shapes & Data Structures
+// 5. Shapes & Data Structures
 // -----------------------------------------------------------------------------
 
 shape Product {
@@ -76,7 +166,7 @@ shape Order {
 }
 
 // -----------------------------------------------------------------------------
-// 4. Errors
+// 6. Errors
 // -----------------------------------------------------------------------------
 
 error OrderError {
@@ -87,7 +177,7 @@ error OrderError {
 }
 
 // -----------------------------------------------------------------------------
-// 5. Pure Functions
+// 7. Pure Functions
 // -----------------------------------------------------------------------------
 
 // Helper to calculate total price
@@ -176,95 +266,4 @@ pure ShipOrder(
     Draft => fails OrderError.PaymentRequired
     _ => fails OrderError.InvalidStatusTransition(order.status, "Shipped")
   }
-}
-
-// -----------------------------------------------------------------------------
-// 6. Fixtures
-// -----------------------------------------------------------------------------
-
-fixture BaseInventory {
-  sku1 = "WIDGET-001"
-  sku2 = "GADGET-999"
-  
-  prod1 = Product { sku = sku1, name = "Widget", price = 10.00, tags = ["Utility"] }
-  prod2 = Product { sku = sku2, name = "Gadget", price = 50.00, tags = ["Luxury"] }
-
-  inventory = Inventory {
-    stock = { 
-      sku1: 100, 
-      sku2: 5 
-    }
-  }
-}
-
-fixture StandardOrder includes BaseInventory {
-  email = "alice@example.com"
-  
-  item1 = LineItem { product = prod1, quantity = 2 }
-  
-  // Setup a draft order
-  draftOrder = Order {
-    id = Uuid.derive(context.traceId, "setup"),
-    customerEmail = email,
-    items = [item1],
-    status = OrderStatus.Draft,
-    paymentMethod = None
-  }
-}
-
-// -----------------------------------------------------------------------------
-// 7. Scenarios
-// -----------------------------------------------------------------------------
-
-scenario "Happy Path: Create, Confirm, Ship" {
-  given StandardOrder
-
-  // 1. Create
-  when NewOrder = CreateOrder email email cart [item1] inventory inventory
-  
-  then NewOrder.value.status == OrderStatus.Draft
-  and  NewOrder.value.items.length == 1
-
-  // 2. Confirm
-  when Confirmed = ConfirmOrder order NewOrder.value method PaymentMethod.StoreCredit
-
-  then Confirmed.value.status == OrderStatus.Confirmed(context.moment)
-  and  Confirmed.value.paymentMethod == Some(PaymentMethod.StoreCredit)
-
-  // 3. Ship
-  when Shipped = ShipOrder order Confirmed.value tracking "TRACK-123"
-
-  then Shipped.value.status == OrderStatus.Shipped("TRACK-123", context.moment)
-}
-
-scenario "Cannot ship unpaid order" {
-  given StandardOrder
-
-  when Result = ShipOrder order draftOrder tracking "TRACK-FAIL"
-
-  fails OrderError.PaymentRequired
-}
-
-scenario "Insufficient Stock Rejection" {
-  given BaseInventory
-
-  let hugeItem = LineItem { product = prod2, quantity = 100 } // Only 5 in stock
-
-  when Result = CreateOrder email "bob@example.com" cart [hugeItem] inventory inventory
-
-  fails OrderError.InsufficientStock
-}
-
-scenario "Bulk Pricing Calculation" 
-  | qty | expectedTotal |
-  | 1   | 10.00         |
-  | 5   | 50.00         |
-{
-  given BaseInventory
-  
-  let items = [ LineItem { product = prod1, quantity = qty } ]
-
-  when Total = CalculateTotal items items
-
-  then Total.value == expectedTotal
 }
