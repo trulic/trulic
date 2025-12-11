@@ -1,4 +1,4 @@
-# Trulic Language Specification (v1.2)
+# Trulic Language Specification (v1.3)
 
 **Status**: Draft
 
@@ -274,6 +274,7 @@ Scenarios act as executable specs.
 
 Setup uses chained `and`.
 Context is optional.
+`result` is an implicit variable for the output of `when`, unless overridden.
 
 ```trulic
 scenario "Valid Transfer" {
@@ -284,10 +285,10 @@ scenario "Valid Transfer" {
   and StandardState
   and ExtraFixture
 
-  when Result = Transfer amount 100.00 from "A" to "B" using state
+  when Transfer amount 100.00 from "A" to "B" using state
 
-  then Result.value.ledger["A"] == 900.00
-  and  Result.value.ledger["B"] == 600.00
+  then result.ledger["A"] == 900.00
+  and  result.ledger["B"] == 600.00
 }
 ```
 
@@ -297,13 +298,13 @@ scenario "Valid Transfer" {
 scenario "Transfer too much" {
   given StandardState
 
-  when Result = Transfer amount 9999.00 from "A" to "B" using state
+  when Transfer amount 9999.00 from "A" to "B" using state
 
   fails InsufficientFunds
 }
 ```
 
-### 5.3 Parameterized Scenarios
+### 5.3 Parameterized Scenarios and override `result`
 
 Table‑driven tests expand into multiple runs.
 
@@ -315,9 +316,9 @@ scenario "Parameterized transfers"
 {
   given StandardState
 
-  when Result = Transfer amount from to using state
+  when transferred = Transfer amount from to using state
 
-  then Result.value.ledger[from] <= 1000.00
+  then transferred.ledger[from] <= 1000.00
 }
 ```
 

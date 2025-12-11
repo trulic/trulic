@@ -8,27 +8,27 @@ scenario "Happy Path: Create, Confirm, Ship" {
   given StandardOrder
 
   // 1. Create
-  when NewOrder = CreateOrder email email cart [item1] inventory inventory
+  when created = CreateOrder email email cart [item1] inventory inventory
   
-  then NewOrder.value.status == OrderStatus.Draft
-  and  NewOrder.value.items.length == 1
+  then created.status == OrderStatus.Draft
+  and  created.items.length == 1
 
   // 2. Confirm
-  when Confirmed = ConfirmOrder order NewOrder.value method PaymentMethod.StoreCredit
+  when confirmed = ConfirmOrder order created method PaymentMethod.StoreCredit
 
-  then Confirmed.value.status == OrderStatus.Confirmed(context.moment)
-  and  Confirmed.value.paymentMethod == Some(PaymentMethod.StoreCredit)
+  then confirmed.status == OrderStatus.Confirmed(context.moment)
+  and  confirmed.paymentMethod == Some(PaymentMethod.StoreCredit)
 
   // 3. Ship
-  when Shipped = ShipOrder order Confirmed.value tracking "TRACK-123"
+  when shipped = ShipOrder order confirmed tracking "TRACK-123"
 
-  then Shipped.value.status == OrderStatus.Shipped("TRACK-123", context.moment)
+  then shipped.status == OrderStatus.Shipped("TRACK-123", context.moment)
 }
 
 scenario "Cannot ship unpaid order" {
   given StandardOrder
 
-  when Result = ShipOrder order draftOrder tracking "TRACK-FAIL"
+  when ShipOrder order draftOrder tracking "TRACK-FAIL"
 
   fails OrderError.PaymentRequired
 }
@@ -38,7 +38,7 @@ scenario "Insufficient Stock Rejection" {
 
   let hugeItem = LineItem { product = prod2, quantity = 100 } // Only 5 in stock
 
-  when Result = CreateOrder email "bob@example.com" cart [hugeItem] inventory inventory
+  when CreateOrder email "bob@example.com" cart [hugeItem] inventory inventory
 
   fails OrderError.InsufficientStock
 }
@@ -51,9 +51,9 @@ scenario "Bulk Pricing Calculation" forall | qty | expectedTotal |
   
   let items = [ LineItem { product = prod1, quantity = qty } ]
 
-  when Total = CalculateTotal items items
+  when CalculateTotal items items
 
-  then Total.value == expectedTotal
+  then result == expectedTotal
 }
 
 // -----------------------------------------------------------------------------
