@@ -214,7 +214,7 @@ pure Transfer(
   to: AccountId,
   using: Accounts
 ): Result<Accounts, TransferError>
-{  
+{
   ...
 }
 ```
@@ -308,7 +308,8 @@ scenario "Transfer too much" {
 Table‑driven tests expand into multiple runs.
 
 ```trulic
-scenario "Parameterized transfers" forall | amount | from | to |
+scenario "Parameterized transfers"
+  | amount | from | to |
   |  50.00 | "A" | "B" |
   | 150.00 | "B" | "A" |
 {

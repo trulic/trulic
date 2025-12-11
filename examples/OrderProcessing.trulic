@@ -1,0 +1,270 @@
+module Examples.OrderProcessing
+
+// -----------------------------------------------------------------------------
+// 1. Domain Types & Aliases
+// -----------------------------------------------------------------------------
+
+type Money: Decimal
+  check value >= 0.0 else InvalidMoney("Money cannot be negative")
+
+type Quantity: Integer
+  check value > 0 else InvalidQuantity("Quantity must be positive")
+
+type Sku: String
+  check value.length > 0 else InvalidSku("SKU cannot be empty")
+
+type Email: String
+  check value.contains("@") else InvalidEmail("Invalid email format")
+
+// -----------------------------------------------------------------------------
+// 2. Unions (State Machines)
+// -----------------------------------------------------------------------------
+
+union OrderStatus {
+  Draft
+  Confirmed(at: DateTime)
+  Shipped(trackingNumber: String, shippedAt: DateTime)
+  Delivered(deliveredAt: DateTime)
+  Cancelled(reason: String)
+}
+
+union PaymentMethod {
+  CreditCard(last4: String)
+  StoreCredit
+}
+
+// -----------------------------------------------------------------------------
+// 3. Shapes & Data Structures
+// -----------------------------------------------------------------------------
+
+shape Product {
+  sku: Sku
+  name: String
+  price: Money
+  tags: List<String>
+}
+
+shape LineItem {
+  product: Product
+  quantity: Quantity
+  
+  rules {
+    // Redundant check since Quantity is constrained, but shows shape rules
+    check quantity < 100 else BulkOrderRequired("Orders over 100 require bulk processing")
+  }
+}
+
+shape Inventory {
+  stock: Map<Sku, Integer>
+
+  rules {
+    check forall sku in stock: stock[sku] >= 0 
+      else NegativeStock("Inventory cannot be negative")
+  }
+}
+
+shape Order {
+  id: Uuid
+  customerEmail: Email
+  items: List<LineItem>
+  status: OrderStatus
+  paymentMethod: Option<PaymentMethod>
+  
+  rules {
+    check items.length > 0 else EmptyOrder("Order must have items")
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 4. Errors
+// -----------------------------------------------------------------------------
+
+error OrderError {
+  ProductNotFound(sku: Sku)
+  InsufficientStock(sku: Sku, requested: Integer, available: Integer)
+  InvalidStatusTransition(current: OrderStatus, target: String)
+  PaymentRequired
+}
+
+// -----------------------------------------------------------------------------
+// 5. Pure Functions
+// -----------------------------------------------------------------------------
+
+// Helper to calculate total price
+pure CalculateTotal(
+  items: List<LineItem>
+): Result<Money, SystemError> 
+{
+  // Using collection operations: map then sum
+  let amounts = items.map(item => item.product.price * item.quantity)
+  return amounts.sum()
+}
+
+pure CreateOrder(
+  email: Email,
+  cart: List<LineItem>,
+  inventory: Inventory
+): Result<Order, OrderError>
+  check cart.length > 0 else EmptyOrder("Cannot create empty order")
+{
+  // Validate stock availability for all items
+  // We filter to find items where available stock < requested quantity
+  let stockIssues = cart.filter(item => 
+    let available = match inventory.stock.get(item.product.sku) {
+      Some(qty) => qty
+      None => 0
+    }
+    available < item.quantity
+  )
+
+  if stockIssues.length > 0 {
+    // Get the first issue to report
+    let issue = match stockIssues.first() { 
+      Some(i) => i
+      // Should be unreachable given length > 0 check
+      None => stockIssues[0] 
+    }
+    
+    let currentStock = match inventory.stock.get(issue.product.sku) {
+      Some(q) => q
+      None => 0
+    }
+    
+    fails OrderError.InsufficientStock(issue.product.sku, issue.quantity, currentStock)
+  }
+
+  // Derive a deterministic ID based on traceId and email
+  let orderId = Uuid.derive(context.traceId, email)
+
+  return Order {
+    id = orderId
+    customerEmail = email
+    items = cart
+    status = OrderStatus.Draft
+    paymentMethod = None
+  }
+}
+
+pure ConfirmOrder(
+  order: Order,
+  method: PaymentMethod
+): Result<Order, OrderError>
+{
+  // Pattern match on current status to enforce state machine
+  match order.status {
+    Draft => {
+      return order with {
+        status = OrderStatus.Confirmed(context.moment)
+        paymentMethod = Some(method)
+      }
+    }
+    _ => fails OrderError.InvalidStatusTransition(order.status, "Confirmed")
+  }
+}
+
+pure ShipOrder(
+  order: Order,
+  tracking: String
+): Result<Order, OrderError>
+{
+  match order.status {
+    Confirmed(_) => {
+      return order with {
+        status = OrderStatus.Shipped(tracking, context.moment)
+      }
+    }
+    Draft => fails OrderError.PaymentRequired
+    _ => fails OrderError.InvalidStatusTransition(order.status, "Shipped")
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 6. Fixtures
+// -----------------------------------------------------------------------------
+
+fixture BaseInventory {
+  sku1 = "WIDGET-001"
+  sku2 = "GADGET-999"
+  
+  prod1 = Product { sku = sku1, name = "Widget", price = 10.00, tags = ["Utility"] }
+  prod2 = Product { sku = sku2, name = "Gadget", price = 50.00, tags = ["Luxury"] }
+
+  inventory = Inventory {
+    stock = { 
+      sku1: 100, 
+      sku2: 5 
+    }
+  }
+}
+
+fixture StandardOrder includes BaseInventory {
+  email = "alice@example.com"
+  
+  item1 = LineItem { product = prod1, quantity = 2 }
+  
+  // Setup a draft order
+  draftOrder = Order {
+    id = Uuid.derive(context.traceId, "setup"),
+    customerEmail = email,
+    items = [item1],
+    status = OrderStatus.Draft,
+    paymentMethod = None
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 7. Scenarios
+// -----------------------------------------------------------------------------
+
+scenario "Happy Path: Create, Confirm, Ship" {
+  given StandardOrder
+
+  // 1. Create
+  when NewOrder = CreateOrder email email cart [item1] inventory inventory
+  
+  then NewOrder.value.status == OrderStatus.Draft
+  and  NewOrder.value.items.length == 1
+
+  // 2. Confirm
+  when Confirmed = ConfirmOrder order NewOrder.value method PaymentMethod.StoreCredit
+
+  then Confirmed.value.status == OrderStatus.Confirmed(context.moment)
+  and  Confirmed.value.paymentMethod == Some(PaymentMethod.StoreCredit)
+
+  // 3. Ship
+  when Shipped = ShipOrder order Confirmed.value tracking "TRACK-123"
+
+  then Shipped.value.status == OrderStatus.Shipped("TRACK-123", context.moment)
+}
+
+scenario "Cannot ship unpaid order" {
+  given StandardOrder
+
+  when Result = ShipOrder order draftOrder tracking "TRACK-FAIL"
+
+  fails OrderError.PaymentRequired
+}
+
+scenario "Insufficient Stock Rejection" {
+  given BaseInventory
+
+  let hugeItem = LineItem { product = prod2, quantity = 100 } // Only 5 in stock
+
+  when Result = CreateOrder email "bob@example.com" cart [hugeItem] inventory inventory
+
+  fails OrderError.InsufficientStock
+}
+
+scenario "Bulk Pricing Calculation" 
+  | qty | expectedTotal |
+  | 1   | 10.00         |
+  | 5   | 50.00         |
+{
+  given BaseInventory
+  
+  let items = [ LineItem { product = prod1, quantity = qty } ]
+
+  when Total = CalculateTotal items items
+
+  then Total.value == expectedTotal
+}
