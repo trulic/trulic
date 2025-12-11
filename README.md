@@ -7,7 +7,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 ## 1. Core Principles
 
 - **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
-- **Contract‑First**: Behavior is defined via explicit preconditions (`validates`) and data invariants (`rules`).
+- **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`).
 - **Narrative Syntax**: Function signatures and invocations use prepositional parameters to mimic natural language.
 - **No Traps (System Failures as Data)**: Execution never crashes. "Exceptions" (like overflow or division by zero) are modeled as first‑class `SystemError` values that propagate automatically.
 - **Implicit Context**: A strictly defined, minimal `context` object provides frozen system metadata (Time, Trace ID). It cannot be extended.
