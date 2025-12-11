@@ -1,21 +1,23 @@
-# Trulic Language Specification (v1.1)
+# Trulic Language Specification (v1.2)
 
-*Status: Draft Theme. A pure, contract-driven specification language designed for narrative readability and rigid logical guarantees. The name derives from Truth + Logic.*
+**Status**: Draft
+
+A pure, contract-driven specification language designed for narrative readability and rigid logical guarantees. The name derives from Truth + Logic.
 
 ## 1. Core Principles
 
-* **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
-* **Contract‑First**: Behavior is defined via explicit preconditions (`validates`) and data invariants (`rules`).
-* **Narrative Syntax**: Function signatures and invocations use prepositional parameters to mimic natural language.
-* **No Traps (System Failures as Data)**: Execution never crashes. "Exceptions" (like overflow or division by zero) are modeled as first‑class `SystemError` values that propagate automatically.
-* **Implicit Context**: A strictly defined, minimal `context` object provides frozen system metadata (Time, Trace ID). It cannot be extended.
-* **Output Guards**: Type invariants are enforced at the return boundary of functions, not during intermediate construction.
+- **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
+- **Contract‑First**: Behavior is defined via explicit preconditions (`validates`) and data invariants (`rules`).
+- **Narrative Syntax**: Function signatures and invocations use prepositional parameters to mimic natural language.
+- **No Traps (System Failures as Data)**: Execution never crashes. "Exceptions" (like overflow or division by zero) are modeled as first‑class `SystemError` values that propagate automatically.
+- **Implicit Context**: A strictly defined, minimal `context` object provides frozen system metadata (Time, Trace ID). It cannot be extended.
+- **Output Guards**: Type invariants are enforced at the return boundary of functions, not during intermediate construction.
 
 ## 2. File Structure & Modules
 
-* **Extension**: Source files use `.trulic`.
-* **Module Definition**: Files declare a module namespace.
-* **Visibility**: Types and functions are `public` by default; `private` restricts usage to the current module.
+- **Extension**: Source files use `.trulic`.
+- **Module Definition**: Files declare a module namespace.
+- **Visibility**: Types and functions are `public` by default; `private` restricts usage to the current module.
 
 ```trulic
 module Finance.Banking
@@ -29,8 +31,8 @@ import Finance.Common as Common {
 
 Trulic eschews explicit I/O. Every execution environment provides a global, immutable system variable named `context`.
 
-* **Definition**: The structure is fixed by the Trulic runtime and cannot be extended by the user.
-* **Usage**: The `context` variable is automatically available inside every pure function and rule scope.
+- **Definition**: The structure is fixed by the Trulic runtime and cannot be extended by the user.
+- **Usage**: The `context` variable is automatically available inside every pure function and rule scope.
 
 ```trulic
 // Fixed System Definition (cannot be modified)
@@ -51,23 +53,23 @@ Trulic employs a structural type system with strict primitive definitions.
 
 ### 3.1 Primitives
 
-* `Integer`: 64‑bit signed whole numbers.
-* `Decimal`: 128‑bit strict fixed‑point arithmetic (IEEE 754‑2008).
-* `Byte`: 8‑bit unsigned integer.
-* `Date`: ISO‑8601 `YYYY‑MM‑DD`.
-* `Time`: ISO‑8601 `HH:MM:SS[.fffffffff]`.
-* `DateTime`: ISO‑8601 `YYYY‑MM‑DDTHH:MM:SS[.fffffffff]Z` (UTC).
-* `Uuid`: Canonical RFC 4122.
-* `Duration`: Signed 128‑bit integer nanoseconds.
-* `Boolean`: `true` or `false`.
-* `String`: UTF‑8 immutable text sequences.
+- `Integer`: 64‑bit signed whole numbers.
+- `Decimal`: 128‑bit strict fixed‑point arithmetic (IEEE 754‑2008).
+- `Byte`: 8‑bit unsigned integer.
+- `Date`: ISO‑8601 `YYYY‑MM‑DD`.
+- `Time`: ISO‑8601 `HH:MM:SS[.fffffffff]`.
+- `DateTime`: ISO‑8601 `YYYY‑MM‑DDTHH:MM:SS[.fffffffff]Z` (UTC).
+- `Uuid`: Canonical RFC 4122.
+- `Duration`: Signed 128‑bit integer nanoseconds.
+- `Boolean`: `true` or `false`.
+- `String`: UTF‑8 immutable text sequences.
 
 ### 3.2 Constrained Aliases
 
 Aliases impart semantic meaning to primitives and can enforce validation logic.
 
-* **Syntax**: `type <Name>: <BaseType> check <Condition> else <Error>`
-* **Behavior**: `check` acts as an Output Guard. It is enforced when a function returns a value of this type.
+- **Syntax**: `type <Name>: <BaseType> check <Condition> else <Error>`
+- **Behavior**: `check` acts as an Output Guard. It is enforced when a function returns a value of this type.
 
 ```trulic
 // Simple Alias (Semantic only)
@@ -85,9 +87,9 @@ type Age: Integer
 
 Unions allow data to take on distinct forms. They enable representing mutually exclusive states.
 
-* **Syntax**: `union <Name> { Variant1, Variant2(Type), ... }`
-* **Exhaustiveness**: `match` must handle all variants.
-* **Equality**: Structural matching of variant + payload.
+- **Syntax**: `union <Name> { Variant1, Variant2(Type), ... }`
+- **Exhaustiveness**: `match` must handle all variants.
+- **Equality**: Structural matching of variant + payload.
 
 ```trulic
 union PaymentMethod {
@@ -101,9 +103,9 @@ union PaymentMethod {
 
 Built‑in `Option<T>`:
 
-* `Some(T)`, `None`.
-* Used for optional fields or return values.
-* Must be handled via `match`.
+- `Some(T)`, `None`.
+- Used for optional fields or return values.
+- Must be handled via `match`.
 
 ```trulic
 shape Customer {
@@ -128,9 +130,9 @@ error SystemError {
 }
 ```
 
-* **Implicit Compatibility**: `SystemError` is implicitly part of all `Result` unions.
-* **Automatic Promotion**: Arithmetic or array access failures automatically produce `SystemError`.
-* **Handling**: Callers may pattern match or propagate.
+- **Implicit Compatibility**: `SystemError` is implicitly part of all `Result` unions.
+- **Automatic Promotion**: Arithmetic or array access failures automatically produce `SystemError`.
+- **Handling**: Callers may pattern match or propagate.
 
 ### 3.6 Shapes & Deferred Validation
 
@@ -168,20 +170,20 @@ shape TransferParams {
 
 Pure operations for `List<T>` and `Map<K,V>`:
 
-* **Map Determinism**: Iteration is strictly sorted by key.
-* **Safe Access**: Dangerous lookups return `Option<T>`.
+- **Map Determinism**: Iteration is strictly sorted by key.
+- **Safe Access**: Dangerous lookups return `Option<T>`.
 
 Standard:
 
-* `.get(key)`
-* `.first()`
-* `.map(fn)`, `.filter(fn)`, `.fold(seed, fn)`, `.contains(val)`
+- `.get(key)`
+- `.first()`
+- `.map(fn)`, `.filter(fn)`, `.fold(seed, fn)`, `.contains(val)`
 
 Aggregate:
 
-* `.sum()`
-* `.min()`, `.max()`
-* `.any(fn)`, `.all(fn)`
+- `.sum()`
+- `.min()`, `.max()`
+- `.any(fn)`, `.all(fn)`
 
 ### 3.8 UUID Operations
 
@@ -212,14 +214,30 @@ pure Transfer(
   to: AccountId,
   using: Accounts
 ): Result<Accounts, TransferError>
+{  
+  ...
+}
 ```
 
-### 4.2 Validates (Preconditions)
+**Invocation Shorthand**: If a variable passed as an argument has the same name as the parameter label, it can be written once.
 
 ```trulic
-validates:
-  when amount <= 0 fails InvalidAmount
-  when !using.ledger.contains(from) fails AccountNotFound(from)
+// Instead of: when Transfer amount amount from from to to using state
+when Transfer amount from to using state
+```
+
+### 4.2 Preconditions
+
+```trulic
+pure ApplyDiscount(
+  amount: Decimal,
+  rate: Decimal
+): Result<Decimal, ValueError>
+  check amount >= 0 else InvalidAmount("Amount must be positive")
+  check rate >= 0.0 and rate <= 1.0 else InvalidRate("Rate must be 0.0 to 1.0")
+{
+  return amount * (1.0 - rate)
+}
 ```
 
 ### 4.3 Body & Execution
@@ -296,7 +314,7 @@ scenario "Parameterized transfers" forall | amount | from | to |
 {
   given StandardState
 
-  when Result = Transfer amount amount from from to to using state
+  when Result = Transfer amount from to using state
 
   then Result.value.ledger[from] <= 1000.00
 }
