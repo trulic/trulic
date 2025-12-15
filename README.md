@@ -304,15 +304,6 @@ Trulic creates a *Functional Core* within an *Imperative Shell*.
 
 ---
 
-### 5.3 Future: WASM Support
-
-Trulic aims for universal logic reuse via the WASM Component Model.
-
-* **Strategy**: Use NativeAOT‑LLVM to compile generated C# into a standalone `.wasm` module.
-* **Interface**: Generate WIT (WebAssembly Interface Types) definitions for TypeScript, Rust, and Go.
-* **Living Docs**: WASM module powers interactive documentation sites where scenarios can be executed in the browser.
-
----
 
 ## 6. Verification & Scenarios
 
@@ -358,6 +349,7 @@ To facilitate *Zero‑Repro* debugging, the runtime supports generating **Replay
 
 ---
 
+
 ## 7. Fixtures
 
 Reusable constants for scenarios.
@@ -368,4 +360,57 @@ fixture StandardState {
     ledger = { "A": 1000.00, "B": 500.00 }
   }
 }
+
 ```
+
+---
+
+## Future Considerations
+
+The following features and ideas are not part of the current Trulic specification, but are under consideration for future versions:
+
+### WASM Support
+
+Trulic aims for universal logic reuse via the WASM Component Model.
+
+* **Strategy**: Use NativeAOT‑LLVM to compile generated C# into a standalone `.wasm` module.
+* **Interface**: Generate WIT (WebAssembly Interface Types) definitions for TypeScript, Rust, and Go.
+* **Living Docs**: WASM module powers interactive documentation sites where scenarios can be executed in the browser.
+
+### Replay Tokens (Zero-Repro Bug Reports)
+
+**Concept:** Debugging production errors by instantly reproducing the state locally.
+
+**Mechanism:**
+
+- Runtime catches a SystemError or Rule Violation.
+- Serializes the Context (Time, TraceId) and Input Arguments into a compressed Base64 string.
+- Developer pastes this string into the IDE.
+- The IDE spins up a temporary in-memory Scenario initialized with that exact data.
+
+**Value:** Eliminates the "Works on my machine" problem entirely.
+
+### Adversarial Fuzzing (The Auto-QA)
+
+**Concept:** The compiler writes tests that the developer forgot.
+
+**Mechanism:**
+
+- The compiler analyzes Type Constraints (e.g., type Zip check len == 5).
+- Uses a library like Bogus or FsCheck to generate thousands of valid random inputs.
+- Feeds these inputs into pure functions during a "High Assurance" build mode.
+- Output: If it finds a crash or rule violation, it auto-generates a .trulic scenario file that reproduces the failure.
+
+**Value:** Finds edge cases (overflows, boundary conditions) that manual testing misses.
+
+#### Visual Architecture (Auto-Diagrams)
+
+**Concept:** Flowcharts that never go out of date.
+
+**Mechanism:**
+
+- Parser extracts the flow of data through Shapes and Functions.
+- Emits a .mermaid file during the build.
+- Visual Studio renders this as a live graph.
+
+**Value:** Instant onboarding for new developers; visualization of complex state machines.
