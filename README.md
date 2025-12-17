@@ -1,281 +1,283 @@
-# Trulic Language Specification (v1.4)
+# Trulic Language Specification (v1.5)
 
-**Status:** Architecture Lock (Targeting .NET / C#)
+**Status**: Architecture Lock (Targeting .NET / C#)
 
 A pure, contract-driven specification language designed for narrative readability and rigid logical guarantees. The name derives from **Truth + Logic**.
 
----
-
 ## 1. Core Principles
 
-* **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
-* **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Checks are **accumulating**; multiple failures are reported together.
-* **Verified Builds (Compile‑Time Testing)**: Scenarios are not unit tests that can be skipped. They are compiler assertions. The Trulic compiler executes all defined scenarios during the build. If a scenario fails, the project **fails to compile**.
-* **Logic Completeness**: The compiler mandates **100% Branch Coverage** on user‑defined logic. Code that is not executed by at least one scenario is considered *Dead Code* and triggers a compilation error.
-* **Narrative Syntax**: Function signatures and invocations use prepositional parameters to mimic natural language.
-* **No Traps (Safe Math)**: Execution never crashes. Arithmetic overflow, division by zero, and array bounds are handled via automatic error propagation (`Result` monad) and AST rewriting — not runtime exceptions.
-* **Null‑Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
-* **Implicit Context**: A strictly defined, minimal `context` object provides frozen system metadata (Time, Trace ID). It cannot be extended.
-* **Output Guards**: Type invariants are enforced at the return boundary of functions.
+- **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
+- **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Checks are **accumulating**; multiple failures are reported together.
+- **Verified Builds (Compile-Time Testing)**: Scenarios are not unit tests that can be skipped. They are **compiler assertions**. The Trulic compiler executes all defined scenarios during the build. If a scenario fails, the project **fails to compile**.
+- **Logic Completeness**: The compiler tracks branch coverage on user-defined logic.
 
----
+  - **Release Builds**: 100% coverage is mandatory; gaps cause compilation **Errors**.
+  - **Debug Builds**: Gaps generate **Warnings** to facilitate prototyping.
+
+- **Narrative Syntax**: Function signatures and invocations use prepositional parameters to mimic natural language.
+- **No Traps (Safe Math)**: Execution never crashes. Arithmetic overflows, division by zero, and array bounds are strictly handled via automatic error propagation (Result Monad) and AST rewriting.
+- **Null-Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
+- **Implicit Context**: A strictly defined, minimal `context` object provides frozen system metadata (Time, Cause ID, Seed). It cannot be extended.
+- **Output Guards**: Type invariants are enforced at the return boundary of functions via deep recursive validation.
 
 ## 2. File Structure & Modules
 
-* **Extension**: Source files use `.trulic`.
-* **Module Definition**: Files declare a module namespace.
-* **Visibility**: Types and functions are `public` by default; `private` restricts usage to the current module.
+- **Extension**: Source files use `.trulic`.
+- **Module Definition**: Files declare a module namespace.
+- **Visibility**: Types and functions are `public` by default; `private` restricts usage to the current module.
 
-```trulic
+```
 module Finance.Banking
 
 import Finance.Common as Common {
   types: [Currency]
 }
-```
 
----
+```
 
 ### 2.1 The Implicit Context
 
 Every execution environment provides a global, immutable system variable named `context`.
 
-```trulic
+```
 shape Context {
-  // Frozen "now" time.
+  // Frozen "now" time (UTC).
   moment: DateTime
 
   // The unique root identifier for deterministic UUID derivation.
-  traceId: Uuid
-}
-```
+  // Represents the causality root (Request ID, Event ID, Correlation ID).
+  causeId: Uuid
 
----
+  // The root seed for deterministic randomness.
+  // Opaque type; cannot be treated as a number.
+  seed: Seed
+}
+
+```
 
 ## 3. Type System & C# Mapping
 
-Trulic employs a structural type system that is transpiled to idiomatic, safe C# types.
+Trulic employs a structural type system that is **transpiled** to idiomatic, safe C# types.
 
-### 3.1 Primitives
+### 3.1 Primitives (Configurable Backend)
 
-| Trulic Type | Backing C# Type | Notes                                 |
-| ----------- | --------------- | ------------------------------------- |
-| Integer     | long (Int64)    | 64‑bit signed, arithmetic is guarded. |
-| Decimal     | decimal         | 128‑bit financial precision.          |
-| Byte        | byte            | 8‑bit unsigned.                       |
-| Boolean     | bool            | true / false.                         |
-| String      | string          | UTF‑8 text. Cannot be null.           |
-| Date        | DateOnly        | ISO‑8601 YYYY‑MM‑DD.                  |
-| Time        | TimeOnly        | ISO‑8601 HH:MM:SS.                    |
-| DateTime    | DateTimeOffset  | UTC enforced.                         |
-| Uuid        | Guid            | Canonical RFC 4122.                   |
-| Duration    | TimeSpan        | Signed 128‑bit integer nanoseconds.   |
+Trulic types map to C# types based on the `<TrulicDateBackend>` configuration (`System` vs `NodaTime`).
 
----
+| Trulic TypeSystem Backend (Default)NodaTime BackendNotes |                        |                 |                                       |
+| -------------------------------------------------------- | ---------------------- | --------------- | ------------------------------------- |
+| `Integer`                                                | `long`                 | `long`          | 64‑bit signed. Guarded arithmetic.    |
+| `Decimal`                                                | `decimal`              | `decimal`       | 128‑bit financial precision.          |
+| `Byte`                                                   | `byte`                 | `byte`          | 8‑bit unsigned.                       |
+| `Boolean`                                                | `bool`                 | `bool`          | `true` or `false`.                    |
+| `String`                                                 | `string`               | `string`        | UTF‑8 text. **Cannot be null.**       |
+| `Date`                                                   | `DateOnly`             | `LocalDate`     | No time component.                    |
+| `Time`                                                   | `TimeOnly`             | `LocalTime`     | Time of day only.                     |
+| `DateTime`                                               | `DateTimeOffset` (UTC) | `Instant`       | Strict UTC point in time.             |
+| `ZonedDate`                                              | `ZonedDateTime`        | `ZonedDateTime` | Date+Time+Zone (for user scheduling). |
+| `Duration`                                               | `TimeSpan`             | `Duration`      | Precise time span.                    |
+| `Uuid`                                                   | `Guid`                 | `Guid`          | Canonical RFC 4122.                   |
+| `Seed`                                                   | `TrulicSeed`           | `TrulicSeed`    | Opaque 64-bit state for PRNG.         |
 
-### 3.2 Constrained Aliases
+### 3.2 Physical Units (Backed by UnitsNet)
+
+Trulic provides type-safe physical units to prevent conversion errors. The backing types utilize the `UnitsNet` library if available, or generate lightweight structs if not.
+
+| Trulic TypeBacking C# TypeExample Literal |                   |                      |
+| ----------------------------------------- | ----------------- | -------------------- |
+| `Weight`                                  | `UnitsNet.Mass`   | `10.kg`, `500.grams` |
+| `Length`                                  | `UnitsNet.Length` | `100.meters`, `5.ft` |
+| `Volume`                                  | `UnitsNet.Volume` | `10.liters`          |
+
+```
+// Usage
+let load = 500.grams + 1.kg // Result is 1.5kg (Weight type)
+
+```
+
+### 3.3 Constrained Aliases
 
 Aliases impart semantic meaning to primitives and can enforce validation logic.
 
-* **Syntax**: `type <Name>: <BaseType> check <Condition> else <Error>`
-* **Implementation**: Generates a C# `record struct` with a private constructor and a static `Create()` factory that runs the check.
+- **Syntax**: `type <Name>: <BaseType> check <Condition> else <Error>`
+- **Implementation**: Generates a C# `record struct` with a private constructor and a static `Create()` factory that runs the check.
 
-```trulic
+```
 type ZipCode: String
   check value.length == 5 else InvalidFormat("Zip must be 5 chars")
+
 ```
 
----
+### 3.4 Standard Library (Built-in Aliases)
 
-### 3.3 Unions (Sum Types)
+Trulic provides a standard library of constrained types to ensure consistency across projects.
+
+| TypeBaseConstraint Logic |           |                                                    |
+| ------------------------ | --------- | -------------------------------------------------- |
+| `Email`                  | `String`  | Validates format (contains '@', domain structure). |
+| `Url`                    | `String`  | Validates URI structure (http/https scheme).       |
+| `CreditCard`             | `String`  | Validates Luhn algorithm & length.                 |
+| `Percentage`             | `Decimal` | `0.0 <= value <= 100.0`.                           |
+| `CountryCode`            | `String`  | ISO-3166-1 alpha-2 (e.g., "US", "SE").             |
+| `CurrencyCode`           | `String`  | ISO-4217 (e.g., "USD", "EUR").                     |
+
+### 3.5 Unions (Sum Types)
 
 Unions are closed hierarchies representing mutually exclusive states.
 
-* **Syntax**: `union <Name> { Variant1, Variant2(Type), ... }`
-* **Implementation**: Transpiles to a C# `abstract record` with sealed nested records.
-* **Exhaustiveness**: Enforced by the compiler via C# pattern matching.
+- **Syntax**: `union <Name> { Variant1, Variant2(Type), ... }`
+- **Implementation**: Transpiles to a C# `abstract record` with `sealed` nested records.
+- **Exhaustiveness**: Enforced by the compiler via C# pattern matching.
 
-```trulic
+```
 union PaymentMethod {
   Cash
   Card(info: CardInfo)
 }
+
 ```
 
-**Generated C# Structure (Conceptual):**
+### 3.6 Optionality (The "Air Lock")
 
-```csharp
-public abstract record PaymentMethod {
-    private PaymentMethod() {}
+Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 
-    public sealed record Cash() : PaymentMethod;
-    public sealed record Card(CardInfo info) : PaymentMethod;
-}
-```
+- **Type**: `Option<T>`
+- **Variants**: `Some(T)`, `None`.
+- **Implementation**: Mapped to a C# `readonly struct Option<T>` that enforces explicit unwrapping.
+- **The Air Lock Strategy**: The generated C# entry points typically accept nullable types (`string?`) for compatibility but immediately validate and convert them to `Option<string>` or reject them (return `Error`) before entering the Trulic domain logic.
 
----
-
-### 3.4 Optionality ("The Air Lock")
-
-Trulic enforces a *Null‑Free Fortress*.
-
-* **Type**: `Option<T>`
-* **Variants**: `Some(T)`, `None`
-* **Implementation**: Mapped to a C# readonly `struct Option<T>` enforcing explicit unwrapping.
-* **Air Lock Strategy**: Generated C# entry points may accept nullable inputs (`string?`) but immediately validate and convert to `Option<T>` or return an error before entering Trulic logic.
-
----
-
-### 3.5 System Failures ("No Trap" Guarantee)
+### 3.7 System Failures ("No Trap" Guarantee)
 
 All arithmetic and logic operations are implicitly wrapped in a `Result` type.
 
-```trulic
+```
 error SystemError {
   MathOverflow
   DivisionByZero
   IndexOutOfBounds
 }
+
 ```
 
----
+### 3.8 Shapes & Rules (Error Accumulation)
 
-### 3.6 Shapes & Data Structures
+Shapes define `rules` (invariants). Validation is deep and recursive.
 
-Shapes define rules (invariants). Validation is deep and recursive.
+- **Accumulation**: The `rules` block behaves like an **Accumulator**. It executes **all** checks within the block. If multiple checks fail, the resulting error contains a list of all failures, not just the first one.
+- **Implementation**: Transpiles to C# `record` types.
+- **Validation**: A `Validate()` method is generated that recursively checks all children. This method is called automatically at function return boundaries (Output Guards).
 
-* **Implementation**: Transpiles to C# `record` types.
-* **Validation**: A `Validate()` method recursively checks all children. Automatically invoked at function return boundaries.
-* **Accumulating Failures**: The `rules` block behaves as an accumulator. All checks are evaluated before reporting failure. If multiple checks fail, the returned error contains a collection of all violations.
-* **Composition**: Shapes can inherit fields from other shapes using `includes`. This allows refining rules for different lifecycle stages.
-
-```trulic
+```
 shape TransferParams {
   amount: Money
   ledger: Map<AccountId, Money>
 
   rules {
+    // Both are checked. If both fail, result contains 2 errors.
     check amount > 0 else InvalidAmount("Must be positive")
-    check ledger.count > 0 else EmptyLedger("Must have accounts")
+    check ledger.length > 0 else EmptyLedger("Must have accounts")
   }
 }
 
-shape VerifiedTransfer includes TransferParams {
-  // Inherits amount and ledger
-  rules {
-    check amount < 1_000_000 else LimitExceeded
-  }
-}
 ```
 
----
+### 3.9 Collection Operations (Multi-Paradigm)
 
-### 3.7 Collection Operations
+Trulic supports both **LINQ-style** (Fluent C#) and **Functional-style** naming for collection operations. These are pure, functional operations that return new collections.
 
-Pure operations for `List<T>` and `Map<K,V>`.
+- **Backing Types**: `TrulicList<T>` and `TrulicMap<K,V>` (wrappers around `System.Collections.Immutable`).
+- **Equality**: Structural (Value) Equality is enforced.
 
-* **Backing Types**: `TrulicList<T>` and `TrulicMap<K,V>` (wrappers around `System.Collections.Immutable`).
-* **Equality**: Structural (value) equality is enforced.
-* **Behavior**: Lists are 0‑indexed. Out‑of‑bounds access returns `Result<T, SystemError>` or `Option<T>` depending on the method.
-
----
-
-### 3.8 Standard Library (Types & Validation)
-
-Trulic provides a rich standard library of semantic types with built-in validation rules, eliminating the need to manually define common constraints.
-
-* **Standard Types**: `Email`, `Url`, `CreditCard`, `Percentage` (0-100), `CountryCode`, `CurrencyCode`. Possible more in future versions.
-* **Built-in Predicates**: Common validation logic is exposed as methods on primitives (e.g., `.matches()`, `.isCreditCard()`).
-
-**Usage:**
-
-Simply using the type enforces the rule.
-
-```trulic
-shape User {
-  // Automatically validates format.
-  // Returns "InvalidEmail" error if malformed.
-  contact: Email 
-  
-  // Custom validation using built-in methods
-  sku: String
-  rules {
-    check sku.matches("^[A-Z]{3}-\\d{3}$") else InvalidSku
-  }
-}
-```
-
----
+| OperationLINQ NameFunctional Name |                        |                                     |
+| --------------------------------- | ---------------------- | ----------------------------------- |
+| Transformation                    | `.Select(x => ...)`    | `.map(x => ...)`                    |
+| Filtering                         | `.Where(x => ...)`     | `.filter(x => ...)`                 |
+| Reduction                         | `.Aggregate(seed, fn)` | `.fold(seed, fn)` / `.reduce(fn)`   |
+| Existence                         | `.Any(x => ...)`       | `.exists(x => ...)` / `.some(...)`  |
+| Universality                      | `.All(x => ...)`       | `.forall(x => ...)` / `.every(...)` |
+| Sorting                           | `.OrderBy(x => ...)`   | `.sort(x => ...)`                   |
+| First Item                        | `.FirstOrNone()`       | `.head()`                           |
 
 ## 4. Pure Functions & Execution Model
 
 Trulic functions are pure, transparent, and transpiled via AST rewriting.
 
-### 4.1 Signature
+### 4.1 Signature & Return Types
 
-Parameters use prepositional syntax.
+Pure functions must explicitly declare their return type, including the error union. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability.
 
-```trulic
+```
+// Explicit contract required
 pure Transfer(
   amount: Money,
   from: AccountId
 ): Result<Accounts, TransferError>
-```
-
----
-
-### 4.2 Preconditions
-
-Functions define constraints via `check` statements. Like `rules` blocks, these are accumulating. All preconditions are evaluated before the function body executes.
-
-```trulic
-pure Transfer(amount: Money, from: AccountId) {
-  check amount > 0 else InvalidAmount
-  check from.isActive else AccountSuspended
-  
-  // Logic executes only if all checks pass.
-  // If both fail, the Result contains [InvalidAmount, AccountSuspended].
+{
+  ...
 }
+
 ```
 
----
+### 4.2 The "No Trap" Transpilation & Operator Lifting
 
-### 4.3 The "No Trap" Transpilation
-
-Function bodies resemble C# or JavaScript but are parsed as a custom sub‑language. The compiler rewrites logic to ensure safety.
+To maintain ergonomics while ensuring safety, the AST rewriter performs **Operator Lifting**. This allows developers to write straightforward math expressions even when operands are wrapped in `Result<T>`.
 
 **Trulic Source:**
 
-```trulic
-let total = (price * quantity) + tax
+```
+// 'a' and 'b' might be Results from previous steps
+let total = (a * b) + tax
+
 ```
 
 **Generated C# (Conceptual):**
 
-```csharp
-var _t1 = SafeOps.Mul(price, quantity);
+```
+// The compiler automatically "binds" or "maps" the operators
+var _t1 = SafeOps.Mul(a, b); // Handles Result<int> * Result<int>
 if (_t1.IsError) return _t1.Error;
 
-var _total = SafeOps.Add(_t1.Value, tax);
+var _total = SafeOps.Add(_t1.Value, tax); // Handles Result<int> + int
 if (_total.IsError) return _total.Error;
 
 var total = _total.Value;
+
 ```
 
----
-
-### 4.4 Implicit Context Injection
+### 4.3 Implicit Context Injection
 
 The `context` variable is automatically available in every scope.
 
-* **Implementation**: The compiler injects `Context ctx` as the first argument to every generated static method.
-* **Derivation**: Deterministic UUID generation relies on this context.
+- **Implementation**: The compiler injects `Context ctx` as the first argument to every generated static method.
+- **Derivation**: Deterministic UUID generation (`causeId`) and PRNG (`seed`) relies on this context.
 
-```trulic
-let id = Uuid.derive(context.traceId, "tag")
+```
+// Usage
+let id = Uuid.derive(context.causeId, "tag")
+
 ```
 
----
+### 4.4 Deterministic Randomness
+
+Access to randomness is strictly controlled via `context.seed`.
+
+```
+// Returns a new seed state and the random value
+let (nextSeed, randomInt) = context.seed.nextInteger()
+
+```
+
+### 4.5 The Pipe Operator (`|>`)
+
+Trulic supports the F# style pipe operator for chaining functions. The pipe operator is **Result-Aware** (Auto-Lifting).
+
+- **Syntax**: `x |> f` is equivalent to `f(x)`.
+- **Error Handling**: If `x` is a `Result.Error`, the pipe short-circuits and `f` is not called; the error is propagated.
+
+```
+// Piped (Result-Aware)
+let final = item |> GetPrice |> ApplyDiscount |> CalculateTax
+
+```
 
 ## 5. Architecture & Tooling
 
@@ -283,78 +285,103 @@ The Trulic compiler is built as a **.NET Source Generator**.
 
 ### 5.1 Compiler Stack
 
-1. **Frontend (Parsing)**: Uses **Pidgin** (parser combinator library) to parse `.trulic` files into a custom AST.
-2. **Middle‑end (Interpreter & Analysis)**:
+1. **Frontend (Parsing)**: Uses **Pidgin** (Parser Combinator library) to parse `.trulic` files into a custom Abstract Syntax Tree (AST).
+2. **Middleend (Interpreter & Analysis)**:
 
-   * Semantic analysis (type checking, symbol resolution).
-   * Verification interpreter executing all scenarios in‑memory during build.
-   * Adversarial fuzzing: random valid input generation based on types.
-   * AST rewriting: converts operators to `SafeOps`.
-3. **Backend (Generation)**: Uses Roslyn `SyntaxFactory` to emit safe, formatted C# code.
-4. **Visuals**: Automatically generates Mermaid diagrams representing logic flow and data structures.
+   - **Semantic Analysis**: Type checking and symbol resolution.
+   - **Verification (Interpreter)**: The compiler contains a lightweight Trulic Interpreter. It **executes** all `scenario` blocks in-memory during the build phase.
+   - **Adversarial Fuzzing**: The compiler automatically generates random valid inputs based on Type definitions to stress-test pure functions.
+   - **AST Rewriting**: Converts operators to `SafeOps` for code generation.
 
----
+3. **Backend (Generation)**: Uses **Roslyn SyntaxFactory** to emit safe, valid, and formatted C# code directly into the user's project.
+4. **Visuals**: Automatically generates **Mermaid** diagrams representing the logic flow and data structures alongside the code.
 
 ### 5.2 Interoperability
 
-Trulic creates a *Functional Core* within an *Imperative Shell*.
+Trulic creates a "Functional Core" within an "Imperative Shell".
 
-* **Input**: C# calls generated static methods. Inputs are validated at the Air Lock.
-* **Output**: Pure C# records and `Result` values.
+- **Input**: C# calls the generated static methods. Inputs are validated at the gate ("Air Lock").
+- **Output**: Pure C# Records and Results.
 
----
+### 5.3 Exposure Pattern (Generated Code)
 
+To satisfy both performance and testability/DI requirements, the Source Generator emits code in a "Dual Exposure" pattern.
+
+1. **Static Logic (Performance)**: The core implementation resides in a `public static partial class` named after the **Trulic Filename** (e.g., `OrderProcessing.trulic` -> `OrderProcessing` class). This is ideal for internal usage and scripting.
+2. **Interface Facade (DI/Testing)**: The generator also emits an interface (e.g., `IOrderProcessing`) and a default implementation wrapper. This facade is responsible for injecting the `Context`.
+
+```
+// Generated Static Core
+public static partial class OrderProcessing {
+    // Requires manual context
+    public static Result<Order, OrderError> CreateOrder(Context ctx, ...) { ... }
+}
+
+// Generated Interface
+public interface IOrderProcessing {
+    // Context is injected by the facade implementation
+    Result<Order, OrderError> CreateOrder(...);
+}
+
+```
+
+### 5.4 Future: WASM Support
+
+Trulic aims for universal logic reuse via the **WASM Component Model**.
+
+- **Strategy**: Use **NativeAOT-LLVM** to compile the generated C# code into a standalone `.wasm` module.
+- **Interface**: Generate WIT (WebAssembly Interface Types) definitions.
 
 ## 6. Verification & Scenarios
 
 Scenarios act as mandatory executable specifications.
 
-**Key Rule:** If a scenario fails, the code does **not compile**.
+**Key Rule**: If a scenario fails, the code **does not compile**.
 
-```trulic
+```
 scenario "Valid Transfer" {
   given StandardState
   when Transfer amount 100.00 from "A" to "B" using state
   then result.ledger["A"] == 900.00
 }
-```
 
----
+```
 
 ### 6.1 Logic Completeness (100% Coverage)
 
-To ensure system reliability, the compiler enforces **100% Branch Coverage** on user logic.
+To ensure system reliability, the Trulic compiler enforces **100% Branch Coverage** on user logic.
 
-* **The Rule**: Every branch (`if` / `else` / `match` arm) must be executed by at least one scenario.
-* **Violation**: Emits `TRU900: Incomplete Logic detected. Line X is never executed.`
-* **The `unreachable` Keyword**: Developers must explicitly mark theoretically impossible paths.
+- **Configuration**: Trulic respects the standard `.csproj` build configuration (`Debug` vs `Release`).
 
-```trulic
+  - **Debug**: Uncovered branches emit **Warnings** (Allows for work-in-progress/prototyping).
+  - **Release**: Uncovered branches emit **Errors** (Prevents shipping unverified logic).
+
+- **Violation**: If a branch is not hit (and the mode is Release), the compiler emits `TRU900: Incomplete Logic detected. Line X is never executed.`.
+- **The "Unreachable" Keyword**: For defensive coding paths that are theoretically impossible to reach given current system constraints, developers must explicitly mark them.
+
+```
 match status {
-  Draft     => ...
+  Draft => ...
   Confirmed => ...
+  // Explicitly tell the compiler this path is intentional dead code
   _ => unreachable("Status logic is exhaustive by design")
 }
-```
 
----
+```
 
 ### 6.2 Replay Tokens
 
-To facilitate *Zero‑Repro* debugging, the runtime supports generating **Replay Tokens**.
+To facilitate "Zero-Repro" debugging, the runtime supports generating Replay Tokens.
 
-* **Trigger**: Any `SystemError` or explicit failure logging.
-* **Format**: Base64‑encoded string containing function inputs + Context (Time/TraceID).
-* **Usage**: Paste into the IDE to instantly instantiate a Scenario reproducing the failure.
-
----
-
+- **Trigger**: On any `SystemError` or explicit failure logging.
+- **Format**: Base64 encoded string containing the function Inputs + Context (Time/CauseID/Seed).
+- **Usage**: Developers can paste this token into the IDE to instantly instantiate a Scenario with the exact state that caused the failure.
 
 ## 7. Fixtures
 
 Reusable constants for scenarios.
 
-```trulic
+```
 fixture StandardState {
   state = Accounts {
     ledger = { "A": 1000.00, "B": 500.00 }
@@ -363,54 +390,32 @@ fixture StandardState {
 
 ```
 
----
+## 8. Standard Library Modules
 
-## Future Considerations
+Trulic provides specific modules to handle complex domain logic safely. These modules are largely implemented in Trulic itself (Self-Hosted) to ensure portability.
 
-The following features and ideas are not part of the current Trulic specification, but are under consideration for future versions:
+### 8.1 Money
 
-### WASM Support
+A specialized record preventing currency mismatches.
 
-Trulic aims for universal logic reuse via the WASM Component Model.
+```
+shape Money {
+  amount: Decimal
+  currency: CurrencyCode
+}
 
-* **Strategy**: Use NativeAOT‑LLVM to compile generated C# into a standalone `.wasm` module.
-* **Interface**: Generate WIT (WebAssembly Interface Types) definitions for TypeScript, Rust, and Go.
-* **Living Docs**: WASM module powers interactive documentation sites where scenarios can be executed in the browser.
+// Built-in Logic
+// Money.add(m1, m2) -> Fails if currencies differ
+// Money.allocate(total, ratios) -> Distributes cents correctly
 
-### Replay Tokens (Zero-Repro Bug Reports)
+```
 
-**Concept:** Debugging production errors by instantly reproducing the state locally.
+### 8.2 BusinessCalendar (Backed by Nager.Date)
 
-**Mechanism:**
+Safe date calculation logic.
 
-- Runtime catches a SystemError or Rule Violation.
-- Serializes the Context (Time, TraceId) and Input Arguments into a compressed Base64 string.
-- Developer pastes this string into the IDE.
-- The IDE spins up a temporary in-memory Scenario initialized with that exact data.
-
-**Value:** Eliminates the "Works on my machine" problem entirely.
-
-### Adversarial Fuzzing (The Auto-QA)
-
-**Concept:** The compiler writes tests that the developer forgot.
-
-**Mechanism:**
-
-- The compiler analyzes Type Constraints (e.g., type Zip check len == 5).
-- Uses a library like Bogus or FsCheck to generate thousands of valid random inputs.
-- Feeds these inputs into pure functions during a "High Assurance" build mode.
-- Output: If it finds a crash or rule violation, it auto-generates a .trulic scenario file that reproduces the failure.
-
-**Value:** Finds edge cases (overflows, boundary conditions) that manual testing misses.
-
-#### Visual Architecture (Auto-Diagrams)
-
-**Concept:** Flowcharts that never go out of date.
-
-**Mechanism:**
-
-- Parser extracts the flow of data through Shapes and Functions.
-- Emits a .mermaid file during the build.
-- Visual Studio renders this as a live graph.
-
-**Value:** Instant onboarding for new developers; visualization of complex state machines.
+```
+// Usage
+let dueDate = BusinessCalendar.addDays(context.moment.date, 5, CountryCode.US)
+let isHoliday = BusinessCalendar.isHoliday(context.moment.date, CountryCode.SE)
+```
