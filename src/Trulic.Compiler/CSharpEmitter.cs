@@ -53,6 +53,19 @@ namespace Trulic.Compiler
             AppendLine("using System;");
             AppendLine("using Trulic.Runtime;");
             AppendLine();
+            
+            // Type aliases (same as Trulic.Runtime.Primitives.cs but as regular using for source generation)
+            AppendLine("using TrulicInteger = System.Int64;");
+            AppendLine("using TrulicDecimal = System.Decimal;");
+            AppendLine("using TrulicByte = System.Byte;");
+            AppendLine("using TrulicBoolean = System.Boolean;");
+            AppendLine("using TrulicString = System.String;");
+            AppendLine("using TrulicDate = System.DateOnly;");
+            AppendLine("using TrulicTime = System.TimeOnly;");
+            AppendLine("using TrulicDateTime = System.DateTimeOffset;");
+            AppendLine("using TrulicDuration = System.TimeSpan;");
+            AppendLine("using TrulicUuid = System.Guid;");
+            AppendLine();
 
             // Namespace from module name
             var namespaceParts = module.Name.Split('.');
@@ -206,6 +219,19 @@ namespace Trulic.Compiler
             {
                 if (lit.Value is string str)
                 {
+                    // Check if it's a boolean keyword (parsed as identifier for now)
+                    if (str == "true" || str == "false")
+                    {
+                        return str;
+                    }
+                    
+                    // Check if it's null keyword
+                    if (str == "null")
+                    {
+                        return "null";
+                    }
+                    
+                    // Otherwise treat as string literal
                     return $"\"{str}\"";
                 }
                 return lit.Value?.ToString() ?? "null";
