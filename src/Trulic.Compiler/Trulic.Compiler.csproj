@@ -20,8 +20,8 @@
   <!-- Copy dependencies to output directory for source generator -->
   <Target Name="CopyDependenciesToOutput" AfterTargets="Build">
     <ItemGroup>
-      <DependencyFiles Include="../Trulic.CodeAnalysis/bin/$(Configuration)/netstandard2.0/Trulic.CodeAnalysis.dll" />
-      <DependencyFiles Include="$(NuGetPackageRoot)pidgin/2.5.0/lib/netstandard2.0/Pidgin.dll" />
+      <DependencyFiles Include="../Trulic.CodeAnalysis/bin/$(Configuration)/netstandard2.0/netstandard2.0/Trulic.CodeAnalysis.dll" />
+      <DependencyFiles Include="$(PkgPidgin)\lib\netstandard2.0\Pidgin.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(DependencyFiles)" DestinationFolder="$(OutputPath)" />
   </Target>
