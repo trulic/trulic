@@ -1,0 +1,139 @@
+using Pidgin;
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Trulic.CodeAnalysis.Syntax;
+using static Pidgin.Parser;
+using static Pidgin.Parser<char>;
+
+namespace Trulic.CodeAnalysis.Parser
+{
+    public static class TrulicParsers
+    {
+        // Whitespace
+        private static readonly Parser<char, Unit> WhiteSpace = 
+            Token(char.IsWhiteSpace).SkipMany();
+
+        // Comments
+        private static readonly Parser<char, Unit> SingleLineComment =
+            String("//").Then(Token(c => c != '\n' && c != '\r').SkipMany());
+
+        private static readonly Parser<char, Unit> MultiLineComment =
+            String("/*").Then(Any.SkipUntil(String("*/")));
+
+        private static readonly Parser<char, Unit> Comment =
+            SingleLineComment.Or(MultiLineComment);
+
+        public static readonly Parser<char, Unit> SkipWhitespaces = 
+            WhiteSpace.Then(Comment.Before(WhiteSpace).SkipMany());
+
+        // Helper to tokenize parsers (consume trailing whitespace)
+        public static Parser<char, T> Tok<T>(Parser<char, T> p) => 
+            p.Before(SkipWhitespaces);
+
+        public static Parser<char, string> Tok(string s) => 
+            Tok(String(s));
+            
+        public static Parser<char, char> Tok(char c) => 
+            Tok(Char(c));
+
+        // Identifiers
+        public static readonly Parser<char, string> Identifier =
+            Tok(Map((first, rest) => first + rest,
+                Token(c => char.IsLetter(c) || c == '_'),
+                Token(c => char.IsLetterOrDigit(c) || c == '_').ManyString())
+            );
+
+        public static readonly Parser<char, string> DottedIdentifier =
+            Identifier.SeparatedAtLeastOnce(Tok('.'))
+            .Map(ids => string.Join(".", ids));
+
+        // Keywords
+        public static Parser<char, string> Keyword(string kw) =>
+            Tok(String(kw).Before(Not(Token(char.IsLetterOrDigit))));
+
+        public static readonly Parser<char, string> ModuleKeyword = Keyword("module");
+        public static readonly Parser<char, string> ImportKeyword = Keyword("import");
+        public static readonly Parser<char, string> TypeKeyword = Keyword("type");
+        public static readonly Parser<char, string> ShapeKeyword = Keyword("shape");
+        public static readonly Parser<char, string> PureKeyword = Keyword("pure");
+        public static readonly Parser<char, string> CheckKeyword = Keyword("check");
+        public static readonly Parser<char, string> ElseKeyword = Keyword("else");
+        public static readonly Parser<char, string> ReturnKeyword = Keyword("return");
+
+        // Symbols
+        public static readonly Parser<char, char> Colon = Tok(':');
+        public static readonly Parser<char, char> OpenBrace = Tok('{');
+        public static readonly Parser<char, char> CloseBrace = Tok('}');
+        public static readonly Parser<char, char> OpenParen = Tok('(');
+        public static readonly Parser<char, char> CloseParen = Tok(')');
+        public static readonly Parser<char, char> Comma = Tok(',');
+        
+        // --- Structure Parsers ---
+
+        // Import: import Finance.Common
+        public static readonly Parser<char, ImportDecl> ImportDeclaration =
+            ImportKeyword.Then(DottedIdentifier)
+            .Map(name => new ImportDecl(name));
+
+        // Type Alias: type ZipCode: String
+        public static readonly Parser<char, TypeDecl> TypeDeclaration =
+            TypeKeyword.Then(Identifier).Before(Colon).Then(Identifier, (name, baseType) => new AliasDecl(name, baseType))
+            .Cast<TypeDecl>();
+
+        // Parameters: (name: Type, name2: Type)
+        public static readonly Parser<char, Parameter> Parameter =
+            Map((name, type) => new Parameter(name, type),
+                Identifier.Before(Colon),
+                Identifier);
+
+        public static readonly Parser<char, IEnumerable<Parameter>> ParameterList =
+            Parameter.Separated(Comma);
+
+        // Expressions (Placeholder)
+        public static readonly Parser<char, Expression> Expression =
+            Identifier.Map(id => (Expression)new LiteralExpression(id));
+
+        // Statements
+        public static readonly Parser<char, TrulicNode> Statement =
+            ReturnKeyword.Then(Expression).Map(expr => (TrulicNode)new ReturnStatement(expr));
+
+        // Block: { statements... }
+        public static readonly Parser<char, Block> BlockParser =
+            OpenBrace.Then(
+                Statement.Many()
+            ).Before(CloseBrace)
+            .Map(stmts => new Block(stmts));
+
+        // Function: pure Name(params): ReturnType { body }
+        public static readonly Parser<char, FunctionDecl> FunctionDeclaration =
+            PureKeyword.Then(Identifier).Then(
+                OpenParen.Then(ParameterList).Before(CloseParen),
+                (name, p) => (name, p)
+            ).Then(
+                Colon.Then(Identifier),
+                (np, ret) => (np.name, np.p, ret)
+            ).Then(
+                BlockParser,
+                (npr, body) => new FunctionDecl(npr.name, npr.p, npr.ret, body)
+            );
+
+        // Top Level
+        public static readonly Parser<char, TrulicNode> TopLevelDeclaration =
+            OneOf(
+                ImportDeclaration.Cast<TrulicNode>(),
+                TypeDeclaration.Cast<TrulicNode>(),
+                FunctionDeclaration.Cast<TrulicNode>()
+            );
+
+        // Module: module Name declarations...
+        public static readonly Parser<char, ModuleDecl> ModuleParser =
+            SkipWhitespaces.Then(
+                Map((modName, decls) => new ModuleDecl(modName, decls),
+                    ModuleKeyword.Then(DottedIdentifier),
+                    TopLevelDeclaration.Many()
+                )
+            );
+    }
+}
