@@ -12,6 +12,9 @@ namespace Trulic.Runtime;
 /// </summary>
 public readonly struct TrulicWeight : IEquatable<TrulicWeight>
 {
+    private const decimal PoundsToKilogramsRatio = 0.453592m;
+    private const decimal GramsPerKilogram = 1000m;
+    
     private readonly decimal _kilograms;
 
     private TrulicWeight(decimal kilograms)
@@ -20,12 +23,12 @@ public readonly struct TrulicWeight : IEquatable<TrulicWeight>
     }
 
     public static TrulicWeight FromKilograms(decimal kg) => new(kg);
-    public static TrulicWeight FromGrams(decimal g) => new(g / 1000m);
-    public static TrulicWeight FromPounds(decimal lb) => new(lb * 0.453592m);
+    public static TrulicWeight FromGrams(decimal g) => new(g / GramsPerKilogram);
+    public static TrulicWeight FromPounds(decimal lb) => new(lb * PoundsToKilogramsRatio);
 
     public decimal Kilograms => _kilograms;
-    public decimal Grams => _kilograms * 1000m;
-    public decimal Pounds => _kilograms / 0.453592m;
+    public decimal Grams => _kilograms * GramsPerKilogram;
+    public decimal Pounds => _kilograms / PoundsToKilogramsRatio;
 
     public static TrulicWeight operator +(TrulicWeight a, TrulicWeight b) =>
         new(a._kilograms + b._kilograms);
@@ -48,6 +51,9 @@ public readonly struct TrulicWeight : IEquatable<TrulicWeight>
 /// </summary>
 public readonly struct TrulicLength : IEquatable<TrulicLength>
 {
+    private const decimal FeetToMetersRatio = 0.3048m;
+    private const decimal CentimetersPerMeter = 100m;
+    
     private readonly decimal _meters;
 
     private TrulicLength(decimal meters)
@@ -56,12 +62,12 @@ public readonly struct TrulicLength : IEquatable<TrulicLength>
     }
 
     public static TrulicLength FromMeters(decimal m) => new(m);
-    public static TrulicLength FromCentimeters(decimal cm) => new(cm / 100m);
-    public static TrulicLength FromFeet(decimal ft) => new(ft * 0.3048m);
+    public static TrulicLength FromCentimeters(decimal cm) => new(cm / CentimetersPerMeter);
+    public static TrulicLength FromFeet(decimal ft) => new(ft * FeetToMetersRatio);
 
     public decimal Meters => _meters;
-    public decimal Centimeters => _meters * 100m;
-    public decimal Feet => _meters / 0.3048m;
+    public decimal Centimeters => _meters * CentimetersPerMeter;
+    public decimal Feet => _meters / FeetToMetersRatio;
 
     public static TrulicLength operator +(TrulicLength a, TrulicLength b) =>
         new(a._meters + b._meters);
@@ -84,6 +90,9 @@ public readonly struct TrulicLength : IEquatable<TrulicLength>
 /// </summary>
 public readonly struct TrulicVolume : IEquatable<TrulicVolume>
 {
+    private const decimal GallonsToLitersRatio = 3.78541m;
+    private const decimal MillilitersPerLiter = 1000m;
+    
     private readonly decimal _liters;
 
     private TrulicVolume(decimal liters)
@@ -92,12 +101,12 @@ public readonly struct TrulicVolume : IEquatable<TrulicVolume>
     }
 
     public static TrulicVolume FromLiters(decimal l) => new(l);
-    public static TrulicVolume FromMilliliters(decimal ml) => new(ml / 1000m);
-    public static TrulicVolume FromGallons(decimal gal) => new(gal * 3.78541m);
+    public static TrulicVolume FromMilliliters(decimal ml) => new(ml / MillilitersPerLiter);
+    public static TrulicVolume FromGallons(decimal gal) => new(gal * GallonsToLitersRatio);
 
     public decimal Liters => _liters;
-    public decimal Milliliters => _liters * 1000m;
-    public decimal Gallons => _liters / 3.78541m;
+    public decimal Milliliters => _liters * MillilitersPerLiter;
+    public decimal Gallons => _liters / GallonsToLitersRatio;
 
     public static TrulicVolume operator +(TrulicVolume a, TrulicVolume b) =>
         new(a._liters + b._liters);

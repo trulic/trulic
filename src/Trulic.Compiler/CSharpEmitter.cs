@@ -131,12 +131,9 @@ namespace Trulic.Compiler
             AppendLine("{");
             Indent();
 
-            foreach (var member in module.Members)
+            foreach (var func in module.Members.OfType<FunctionDecl>())
             {
-                if (member is FunctionDecl func)
-                {
-                    EmitInterfaceMethod(func);
-                }
+                EmitInterfaceMethod(func);
             }
 
             Dedent();
@@ -164,18 +161,16 @@ namespace Trulic.Compiler
             AppendLine("{");
             Indent();
 
-            foreach (var member in module.Members)
+            foreach (var func in module.Members.OfType<FunctionDecl>())
             {
-                if (member is FunctionDecl func)
-                {
-                    EmitStaticMethod(func);
-                    AppendLine();
-                }
-                else if (member is AliasDecl alias)
-                {
-                    EmitTypeAlias(alias);
-                    AppendLine();
-                }
+                EmitStaticMethod(func);
+                AppendLine();
+            }
+
+            foreach (var alias in module.Members.OfType<AliasDecl>())
+            {
+                EmitTypeAlias(alias);
+                AppendLine();
             }
 
             Dedent();
@@ -196,7 +191,9 @@ namespace Trulic.Compiler
             AppendLine("{");
             Indent();
 
-            // Emit function body
+            // Emit the function body block statements. Any additional function-body
+            // processing (e.g., local variable declarations or a preamble) should
+            // be added here before or after this call.
             EmitBlock(func.Body);
 
             Dedent();
@@ -220,9 +217,15 @@ namespace Trulic.Compiler
         {
             foreach (var statement in block.Statements)
             {
-                if (statement is ReturnStatement ret)
+                switch (statement)
                 {
-                    EmitReturnStatement(ret);
+                    case ReturnStatement ret:
+                        EmitReturnStatement(ret);
+                        break;
+                    default:
+                        throw new NotSupportedException(
+                            $"Unsupported statement type in block: {statement.GetType().Name}. " +
+                            "Only ReturnStatement is currently supported in the MVP.");
                 }
             }
         }
@@ -241,10 +244,9 @@ namespace Trulic.Compiler
         /// </summary>
         private string EmitExpression(Expression expr)
         {
-            if (expr is LiteralExpression lit)
+            switch (expr)
             {
-                if (lit.Value is string str)
-                {
+                case LiteralExpression lit when lit.Value is string str:
                     // Check if it's a boolean keyword (parsed as identifier for now)
                     if (str == "true" || str == "false")
                     {
@@ -257,12 +259,65 @@ namespace Trulic.Compiler
                         return "null";
                     }
                     
-                    // Otherwise treat as string literal
-                    return $"\"{str}\"";
-                }
-                return lit.Value?.ToString() ?? "null";
+                    // Otherwise treat as string literal with proper escaping
+                    return $"\"{EscapeStringLiteral(str)}\"";
+                
+                case LiteralExpression lit:
+                    return lit.Value?.ToString() ?? "null";
+                
+                default:
+                    throw new NotSupportedException(
+                        $"Unsupported expression type: {expr.GetType().Name}. " +
+                        "Only LiteralExpression is currently supported in the MVP. " +
+                        "Binary operations, function calls, and variable references are not yet implemented.");
             }
-            return "null";
+        }
+
+        /// <summary>
+        /// Escapes special characters in a string literal for C# code generation.
+        /// </summary>
+        private static string EscapeStringLiteral(string value)
+        {
+            if (value == null)
+            {
+                return string.Empty;
+            }
+
+            var sb = new StringBuilder(value.Length);
+            foreach (var ch in value)
+            {
+                switch (ch)
+                {
+                    case '\\':
+                        sb.Append(@"\\");
+                        break;
+                    case '\"':
+                        sb.Append("\\\"");
+                        break;
+                    case '\n':
+                        sb.Append(@"\n");
+                        break;
+                    case '\r':
+                        sb.Append(@"\r");
+                        break;
+                    case '\t':
+                        sb.Append(@"\t");
+                        break;
+                    case '\0':
+                        sb.Append(@"\0");
+                        break;
+                    case '\b':
+                        sb.Append(@"\b");
+                        break;
+                    case '\f':
+                        sb.Append(@"\f");
+                        break;
+                    default:
+                        sb.Append(ch);
+                        break;
+                }
+            }
+            return sb.ToString();
         }
 
         private void AppendLine(string line = "")

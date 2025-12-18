@@ -70,21 +70,6 @@ namespace Trulic.Compiler
 
                     // Add the generated source
                     sourceContext.AddSource(fileName, SourceText.From(generatedCode, Encoding.UTF8));
-
-                    // Debug diagnostic to confirm generator is running
-                    var infoDiagnostic = Diagnostic.Create(
-                        new DiagnosticDescriptor(
-                            id: "TRULIC100",
-                            title: "Trulic Generation Success",
-                            messageFormat: "Generated C# code for module '{0}' from {1}",
-                            category: "Trulic",
-                            defaultSeverity: DiagnosticSeverity.Info,
-                            isEnabledByDefault: true),
-                        Location.None,
-                        module.Name,
-                        System.IO.Path.GetFileName(file.Path));
-                    
-                    sourceContext.ReportDiagnostic(infoDiagnostic);
                 }
                 catch (Exception ex)
                 {

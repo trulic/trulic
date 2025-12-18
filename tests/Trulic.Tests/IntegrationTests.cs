@@ -101,12 +101,9 @@ pure IsPositive(x: Integer): Boolean {
                 typeof(System.Runtime.CompilerServices.IsExternalInit).Assembly,  // System.Runtime for ValueType
             };
 
-            foreach (var assembly in assemblies)
+            foreach (var assembly in assemblies.Where(a => !string.IsNullOrEmpty(a.Location)))
             {
-                if (!string.IsNullOrEmpty(assembly.Location))
-                {
-                    yield return MetadataReference.CreateFromFile(assembly.Location);
-                }
+                yield return MetadataReference.CreateFromFile(assembly.Location);
             }
 
             // Add reference path for net10.0 assemblies
