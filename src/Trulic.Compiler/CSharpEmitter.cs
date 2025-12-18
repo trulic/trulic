@@ -22,21 +22,35 @@ namespace Trulic.Compiler
 
         /// <summary>
         /// Maps a Trulic type name to a C# type.
+        /// Supports configurable backends (System vs NodaTime for date/time types).
         /// </summary>
         public string MapType(string trulicType)
         {
             return trulicType switch
             {
+                // Core primitives
                 "String" => "TrulicString",
                 "Integer" => "TrulicInteger",
                 "Decimal" => "TrulicDecimal",
                 "Boolean" => "TrulicBoolean",
                 "Byte" => "TrulicByte",
+                
+                // Date/Time types (System backend - configurable)
                 "Date" => "TrulicDate",
                 "Time" => "TrulicTime",
                 "DateTime" => "TrulicDateTime",
+                "ZonedDate" => "TrulicZonedDate",
                 "Duration" => "TrulicDuration",
+                
+                // Identity types
                 "Uuid" => "TrulicUuid",
+                "Seed" => "TrulicSeed",
+                
+                // Physical unit types (backed by UnitsNet when available)
+                "Weight" => "TrulicWeight",
+                "Length" => "TrulicLength",
+                "Volume" => "TrulicVolume",
+                
                 _ => trulicType // Custom type or already C# type
             };
         }
@@ -55,16 +69,28 @@ namespace Trulic.Compiler
             AppendLine();
             
             // Type aliases (same as Trulic.Runtime.Primitives.cs but as regular using for source generation)
+            // Core primitives
             AppendLine("using TrulicInteger = System.Int64;");
             AppendLine("using TrulicDecimal = System.Decimal;");
             AppendLine("using TrulicByte = System.Byte;");
             AppendLine("using TrulicBoolean = System.Boolean;");
             AppendLine("using TrulicString = System.String;");
+            
+            // Date/Time types (System backend - configurable)
             AppendLine("using TrulicDate = System.DateOnly;");
             AppendLine("using TrulicTime = System.TimeOnly;");
             AppendLine("using TrulicDateTime = System.DateTimeOffset;");
+            AppendLine("using TrulicZonedDate = System.DateTimeOffset;");
             AppendLine("using TrulicDuration = System.TimeSpan;");
+            
+            // Identity types
             AppendLine("using TrulicUuid = System.Guid;");
+            AppendLine("using TrulicSeed = Trulic.Runtime.TrulicSeed;");
+            
+            // Physical unit types
+            AppendLine("using TrulicWeight = Trulic.Runtime.TrulicWeight;");
+            AppendLine("using TrulicLength = Trulic.Runtime.TrulicLength;");
+            AppendLine("using TrulicVolume = Trulic.Runtime.TrulicVolume;");
             AppendLine();
 
             // Namespace from module name

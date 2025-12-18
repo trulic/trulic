@@ -12,10 +12,28 @@ namespace Trulic.Tests
         {
             var emitter = new CSharpEmitter();
             
+            // Core primitives
             Assert.Equal("TrulicString", emitter.MapType("String"));
             Assert.Equal("TrulicInteger", emitter.MapType("Integer"));
             Assert.Equal("TrulicBoolean", emitter.MapType("Boolean"));
             Assert.Equal("TrulicDecimal", emitter.MapType("Decimal"));
+            Assert.Equal("TrulicByte", emitter.MapType("Byte"));
+            
+            // Date/Time types
+            Assert.Equal("TrulicDate", emitter.MapType("Date"));
+            Assert.Equal("TrulicTime", emitter.MapType("Time"));
+            Assert.Equal("TrulicDateTime", emitter.MapType("DateTime"));
+            Assert.Equal("TrulicZonedDate", emitter.MapType("ZonedDate"));
+            Assert.Equal("TrulicDuration", emitter.MapType("Duration"));
+            
+            // Identity types
+            Assert.Equal("TrulicUuid", emitter.MapType("Uuid"));
+            Assert.Equal("TrulicSeed", emitter.MapType("Seed"));
+            
+            // Physical unit types
+            Assert.Equal("TrulicWeight", emitter.MapType("Weight"));
+            Assert.Equal("TrulicLength", emitter.MapType("Length"));
+            Assert.Equal("TrulicVolume", emitter.MapType("Volume"));
         }
 
         [Fact]

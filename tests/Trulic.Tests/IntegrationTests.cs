@@ -98,12 +98,27 @@ pure IsPositive(x: Integer): Boolean {
             {
                 typeof(object).Assembly,  // System.Private.CoreLib
                 typeof(System.Linq.Enumerable).Assembly,  // System.Linq
-                typeof(System.Runtime.AssemblyTargetedPatchBandAttribute).Assembly,  // System.Runtime
+                typeof(System.Runtime.CompilerServices.IsExternalInit).Assembly,  // System.Runtime for ValueType
             };
 
             foreach (var assembly in assemblies)
             {
-                yield return MetadataReference.CreateFromFile(assembly.Location);
+                if (!string.IsNullOrEmpty(assembly.Location))
+                {
+                    yield return MetadataReference.CreateFromFile(assembly.Location);
+                }
+            }
+
+            // Add reference path for net10.0 assemblies
+            var assemblyPath = typeof(object).Assembly.Location;
+            var assemblyDir = System.IO.Path.GetDirectoryName(assemblyPath);
+            if (assemblyDir != null)
+            {
+                var systemRuntimePath = System.IO.Path.Combine(assemblyDir, "System.Runtime.dll");
+                if (System.IO.File.Exists(systemRuntimePath))
+                {
+                    yield return MetadataReference.CreateFromFile(systemRuntimePath);
+                }
             }
 
             // Add Trulic.Runtime reference which includes the global usings for TrulicInteger, etc.
