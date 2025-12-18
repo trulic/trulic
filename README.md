@@ -1,4 +1,4 @@
-# Trulic Language Specification (v1.6)
+# Trulic Language Specification (v1.7)
 
 **Status**: Architecture Lock (Targeting .NET / C#)
 
@@ -131,7 +131,47 @@ union PaymentMethod {
 }
 ```
 
-### 3.6 Optionality (The "Air Lock")
+### 3.6 Shapes & Partial Shapes (shape of)
+
+Shapes define `rules` (invariants). Validation is deep and recursive.
+
+- **Accumulation**: The `rules` block behaves like an **Accumulator**. It executes **all** checks within the block. If multiple checks fail, the resulting error contains a list of all failures.
+- **Implementation**: Transpiles to C# `record` types.
+- **Validation**: A `Validate()` method is generated that recursively checks all children. This method is called automatically at function return boundaries (Output Guards) and function entry points (Input Guards).
+
+#### Partial Shapes (shape of)
+
+To support different validation contexts (e.g., "Draft" vs "Published") or versioning without duplicating field definitions, Trulic supports Partial Shapes.
+
+`shape DraftOrder of Order` creates a new shape that inherits fields from Order but does not inherit its rules. It can define its own looser (or stricter) rules.
+
+This allows modules to share the "Schema" but enforce different "Contracts."
+
+```trulic
+// The Canonical Shape (Strict)
+shape Order {
+  id: Uuid
+  items: List<LineItem>
+  rules {
+    check items.length > 0 else EmptyOrder
+  }
+}
+
+// The Draft Shape (Loose)
+// Inherits 'id' and 'items' fields automatically.
+// Does NOT inherit the 'items.length > 0' rule.
+shape DraftOrder of Order {
+  // Can add extra fields if needed
+  draftNotes: Option<String>
+
+  rules {
+    // Only check ID format, ignore empty items
+    check id != Uuid.Empty
+  }
+}
+```
+
+### 3.7 Optionality (The "Air Lock")
 
 Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 
@@ -139,7 +179,7 @@ Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 - **Variants**: `Some(T)`, `None`.
 - **Implementation**: Mapped to a C# `readonly struct Option<T>` that enforces explicit unwrapping.
 
-### 3.7 System Failures ("No Trap" Guarantee)
+### 3.8 System Failures ("No Trap" Guarantee)
 
 All arithmetic and logic operations are implicitly wrapped in a `Result` type.
 
@@ -148,27 +188,6 @@ error SystemError {
   MathOverflow
   DivisionByZero
   IndexOutOfBounds
-}
-```
-
-### 3.8 Shapes & Rules (Error Accumulation)
-
-Shapes define `rules` (invariants). Validation is deep and recursive.
-
-- **Accumulation**: The `rules` block behaves like an **Accumulator**. It executes **all** checks within the block. If multiple checks fail, the resulting error contains a list of all failures.
-- **Implementation**: Transpiles to C# `record` types.
-- **Validation**: A `Validate()` method is generated that recursively checks all children. This method is called automatically at function return boundaries (Output Guards) and function entry points (Input Guards).
-
-```trulic
-shape TransferParams {
-  amount: Money
-  ledger: Map<AccountId, Money>
-
-  rules {
-    // Both are checked. If both fail, result contains 2 errors.
-    check amount > 0 else InvalidAmount("Must be positive")
-    check ledger.length > 0 else EmptyLedger("Must have accounts")
-  }
 }
 ```
 
@@ -303,9 +322,16 @@ To ensure system reliability, the Trulic compiler enforces **100% Branch Coverag
 - **Debug**: Uncovered branches emit **Warnings**.
 - **Unreachable**: Developers must explicitly mark impossible paths using the `unreachable(...)` keyword.
 
-### 6.2 Replay Tokens
+### 6.2 Replay Tokens (Logic Identity)
 
-To facilitate "Zero-Repro" debugging, the runtime supports generating Replay Tokens (Base64 encoded Input + Context) to instantly instantiate a Scenario with the exact failure state.
+To facilitate "Zero-Repro" debugging, the runtime supports generating Replay Tokens. To verify that the token matches the current code version, the token includes a Logic Hash.
+
+- **Trigger**: On any `SystemError` or explicit failure logging.
+- **Format**: `TRULIC-v1::{ModuleHash}::{CommitSha}::{Base64ContextAndInputs}`.
+  - **ModuleHash**: SHA-256 of the compiled Trulic logic (AST). Ensures the rules haven't changed.
+  - **CommitSha**: Git hash (if available) for source linking.
+  - **Payload**: The Context and Inputs.
+- **Usage**: Developers can paste this token into the IDE. If the Hash matches, the Scenario instantiates. If it mismatches, the IDE warns that behavior may differ.
 
 ## 7. Fixtures
 
@@ -330,3 +356,26 @@ A specialized record preventing currency mismatches.
 ### 8.2 BusinessCalendar (Backed by Nager.Date)
 
 Safe date calculation logic.
+
+## 9. Future Considerations
+
+The following capabilities are architected for future inclusion:
+
+### 9.1 Workflows (Process Definitions)
+
+Defining long-running processes (Sagas) declaratively.
+
+- **Mechanism**: State Machines where transitions are triggered by Time (Wait 3 Days) or Events.
+- **Implementation**: Trulic defines the Graph (States/Transitions). The runtime compiles this to a format consumable by Temporal, Azure Durable Functions, or MassTransit.
+
+### 9.2 Data Requests (The Effect Pattern)
+
+Asking for data without performing I/O.
+
+- **Mechanism**: Functions can return a `Request<T>` union (e.g., `NeedUser(id)`). The host app fulfills it and calls the function again (Resume).
+
+### 9.3 OpenTelemetry (OTEL) Integration
+
+Observability is "Always On."
+
+- **Mechanism**: The Source Generator injects `Activity.Start()` / `Activity.Stop()` into every generated pure function.
