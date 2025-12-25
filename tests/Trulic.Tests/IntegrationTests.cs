@@ -87,8 +87,6 @@ pure IsPositive(x: Integer): Boolean {
                 var errors = string.Join("\n", diagnostics.Select(d => d.ToString()));
                 Assert.Fail($"Generated code has compilation errors:\n{errors}\n\nGenerated Code:\n{generatedCode}");
             }
-
-            Assert.Empty(diagnostics);
         }
 
         private static IEnumerable<MetadataReference> GetReferences()
