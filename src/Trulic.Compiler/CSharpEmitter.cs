@@ -68,29 +68,12 @@ namespace Trulic.Compiler
             AppendLine("using Trulic.Runtime;");
             AppendLine();
             
-            // Type aliases (same as Trulic.Runtime.Primitives.cs but as regular using for source generation)
-            // Core primitives
-            AppendLine("using TrulicInteger = System.Int64;");
-            AppendLine("using TrulicDecimal = System.Decimal;");
-            AppendLine("using TrulicByte = System.Byte;");
-            AppendLine("using TrulicBoolean = System.Boolean;");
-            AppendLine("using TrulicString = System.String;");
-            
-            // Date/Time types (System backend - configurable)
-            AppendLine("using TrulicDate = System.DateOnly;");
-            AppendLine("using TrulicTime = System.TimeOnly;");
-            AppendLine("using TrulicDateTime = System.DateTimeOffset;");
-            AppendLine("using TrulicZonedDate = System.DateTimeOffset;");
-            AppendLine("using TrulicDuration = System.TimeSpan;");
-            
-            // Identity types
-            AppendLine("using TrulicUuid = System.Guid;");
-            AppendLine("using TrulicSeed = Trulic.Runtime.TrulicSeed;");
-            
-            // Physical unit types
-            AppendLine("using TrulicWeight = Trulic.Runtime.TrulicWeight;");
-            AppendLine("using TrulicLength = Trulic.Runtime.TrulicLength;");
-            AppendLine("using TrulicVolume = Trulic.Runtime.TrulicVolume;");
+            // Type aliases - generated from single source of truth (TypeAliasDefinitions)
+            // to match Trulic.Runtime.Primitives.cs and avoid maintenance burden
+            foreach (var typeAlias in TypeAliasDefinitions.GetTypeAliasUsings())
+            {
+                AppendLine(typeAlias);
+            }
             AppendLine();
 
             // Namespace from module name

@@ -2,6 +2,9 @@
 // This allows the generator to emit "TrulicInteger" and have it resolve to "long"
 // which makes changing the backend (e.g. to NodaTime) easier by just changing these aliases.
 // Backend is configurable via <TrulicDateBackend> (System vs NodaTime)
+//
+// NOTE: These global usings must be kept in sync with TypeAliasDefinitions.GetTypeAliasUsings()
+// in Trulic.Compiler, which generates the equivalent regular using statements for source generation.
 
 // Core primitives (System Backend - Default)
 global using TrulicInteger = System.Int64;
