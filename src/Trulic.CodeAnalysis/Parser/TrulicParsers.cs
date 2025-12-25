@@ -91,9 +91,19 @@ namespace Trulic.CodeAnalysis.Parser
         public static readonly Parser<char, IEnumerable<Parameter>> ParameterList =
             Parameter.Separated(Comma);
 
+        // String literal parser
+        public static readonly Parser<char, string> StringLiteral =
+            Char('"')
+            .Then(Token(c => c != '"' && c != '\n' && c != '\r').ManyString())
+            .Before(Char('"'))
+            .Before(SkipWhitespaces);
+
         // Expressions (Placeholder)
         public static readonly Parser<char, Expression> Expression =
-            Identifier.Map(id => (Expression)new LiteralExpression(id));
+            OneOf(
+                StringLiteral.Map(str => (Expression)new LiteralExpression(str)),
+                Identifier.Map(id => (Expression)new LiteralExpression(id))
+            );
 
         // Statements
         public static readonly Parser<char, TrulicNode> Statement =
