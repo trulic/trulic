@@ -44,7 +44,7 @@ namespace Trulic.Compiler
                     }
                     catch (Pidgin.ParseException ex)
                     {
-                        // Report parsing error
+                        // Report parsing error with relative path for better diagnostics
                         var diagnostic = Diagnostic.Create(
                             new DiagnosticDescriptor(
                                 id: "TRULIC001",
@@ -54,7 +54,7 @@ namespace Trulic.Compiler
                                 defaultSeverity: DiagnosticSeverity.Error,
                                 isEnabledByDefault: true),
                             Location.None,
-                            System.IO.Path.GetFileName(file.Path),
+                            file.Path,
                             ex.Message);
                         
                         sourceContext.ReportDiagnostic(diagnostic);
@@ -73,7 +73,7 @@ namespace Trulic.Compiler
                 }
                 catch (Exception ex)
                 {
-                    // Report any exceptions that occur during generation
+                    // Report any exceptions that occur during generation with relative path
                     var diagnostic = Diagnostic.Create(
                         new DiagnosticDescriptor(
                             id: "TRULIC002",
@@ -83,7 +83,7 @@ namespace Trulic.Compiler
                             defaultSeverity: DiagnosticSeverity.Error,
                             isEnabledByDefault: true),
                         Location.None,
-                        System.IO.Path.GetFileName(file.Path),
+                        file.Path,
                         ex.Message);
                     
                     sourceContext.ReportDiagnostic(diagnostic);

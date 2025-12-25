@@ -8,6 +8,12 @@ namespace Trulic.Compiler
     /// <summary>
     /// Emits C# code from a Trulic AST.
     /// Implements the "Dual Exposure" pattern with interface facade and static core.
+    /// 
+    /// Thread Safety: This class is NOT thread-safe and should not be shared across threads.
+    /// However, source generators process files sequentially within their context, so this is safe.
+    /// 
+    /// Performance: Reuses a single StringBuilder instance for optimal performance in single-threaded
+    /// source generation scenarios. The StringBuilder is cleared and reused for each EmitModule call.
     /// </summary>
     public class CSharpEmitter
     {
@@ -295,8 +301,19 @@ namespace Trulic.Compiler
                     case '\f':
                         sb.Append(@"\f");
                         break;
+                    case '\v':
+                        sb.Append(@"\v");
+                        break;
                     default:
-                        sb.Append(ch);
+                        // Handle other control characters and non-printable characters with Unicode escapes
+                        if (char.IsControl(ch) && ch != '\n' && ch != '\r' && ch != '\t')
+                        {
+                            sb.Append($"\\u{((int)ch):x4}");
+                        }
+                        else
+                        {
+                            sb.Append(ch);
+                        }
                         break;
                 }
             }

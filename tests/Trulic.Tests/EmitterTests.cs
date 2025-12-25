@@ -85,6 +85,10 @@ namespace Trulic.Tests
             // Extract interface section and verify no TrulicContext in it
             int interfaceStart = code.IndexOf("public interface IMyModule");
             int interfaceEnd = code.IndexOf("public static partial class");
+            
+            Assert.True(interfaceStart >= 0, "Could not find interface declaration in emitted code.");
+            Assert.True(interfaceEnd > interfaceStart, "Could not find static class declaration after interface in emitted code.");
+            
             string interfaceSection = code.Substring(interfaceStart, interfaceEnd - interfaceStart);
             Assert.DoesNotContain("TrulicContext", interfaceSection);
         }
