@@ -305,6 +305,54 @@ namespace Trulic.Compiler
                         break;
                     case '\0':
                         sb.Append(@"\0");
+
+                    // Check if it's null keyword
+                    if (str == "null")
+                    {
+                        return "null";
+                    }
+
+                    // Otherwise treat as string literal
+                    return $"\"{EscapeStringLiteral(str)}\"";
+                }
+                return lit.Value?.ToString() ?? "null";
+            }
+            return "null";
+        }
+
+        /// <summary>
+        /// Escapes a string value so it can be safely used as a C# string literal body.
+        /// Does not add surrounding quotes.
+        /// </summary>
+        private static string EscapeStringLiteral(string value)
+        {
+            if (value == null)
+            {
+                return string.Empty;
+            }
+
+            var sb = new StringBuilder(value.Length);
+            foreach (var ch in value)
+            {
+                switch (ch)
+                {
+                    case '\\':
+                        sb.Append(@"\\");
+                        break;
+                    case '\"':
+                        sb.Append("\\\"");
+                        break;
+                    case '\n':
+                        sb.Append(@"\n");
+                        break;
+                    case '\r':
+                        sb.Append(@"\r");
+                        break;
+                    case '\t':
+                        sb.Append(@"\t");
+                        break;
+                    case '\0':
+                        sb.Append(@"\0");
                         break;
                     case '\b':
                         sb.Append(@"\b");
@@ -317,9 +365,9 @@ namespace Trulic.Compiler
                         break;
                 }
             }
+
             return sb.ToString();
         }
-
         private void AppendLine(string line = "")
         {
             if (!string.IsNullOrEmpty(line))
