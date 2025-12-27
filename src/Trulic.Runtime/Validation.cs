@@ -10,7 +10,13 @@ public record ValidationError(string Path, string Message);
 
 /// <summary>
 /// Accumulates validation failures and provides methods to build a Result.
+/// This class is not thread-safe. Create a separate instance for each validation operation.
 /// </summary>
+/// <remarks>
+/// ValidationAccumulator follows a builder pattern optimized for single-threaded usage.
+/// After calling ToResult, the internal error list is cleared, allowing the instance to be reused for a new validation operation if desired.
+/// For concurrent validation scenarios, create a separate accumulator instance per thread.
+/// </remarks>
 public class ValidationAccumulator
 {
     private readonly List<ValidationError> _errors = new();
