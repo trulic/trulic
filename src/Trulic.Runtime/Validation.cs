@@ -43,16 +43,16 @@ public class ValidationAccumulator
     /// </summary>
     /// <typeparam name="T">The success value type.</typeparam>
     /// <param name="value">The value to return if validation succeeded.</param>
-    /// <returns>A Result containing either the value (if no errors) or the list of validation errors.</returns>
-    public Result<T, List<ValidationError>> ToResult<T>(T value)
+    /// <returns>A Result containing either the value (if no errors) or a read-only collection of validation errors.</returns>
+    public Result<T, IReadOnlyList<ValidationError>> ToResult<T>(T value)
     {
         if (_errors.Count == 0)
         {
-            return Result<T, List<ValidationError>>.Success(value);
+            return Result<T, IReadOnlyList<ValidationError>>.Success(value);
         }
 
-        var errors = _errors.ToList();
+        var errors = _errors.ToArray();
         _errors.Clear();
-        return Result<T, List<ValidationError>>.Failure(errors);
+        return Result<T, IReadOnlyList<ValidationError>>.Failure(errors);
     }
 }

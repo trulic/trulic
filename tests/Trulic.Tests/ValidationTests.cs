@@ -48,7 +48,7 @@ namespace Trulic.Tests
             Assert.True(result.IsFailure);
             
             var errors = result.Match(
-                success: _ => new List<ValidationError>(),
+                success: _ => (IReadOnlyList<ValidationError>)new List<ValidationError>(),
                 failure: e => e
             );
             
@@ -93,7 +93,7 @@ namespace Trulic.Tests
             Assert.True(result.IsFailure);
             
             var errors = result.Match(
-                success: _ => new List<ValidationError>(),
+                success: _ => (IReadOnlyList<ValidationError>)new List<ValidationError>(),
                 failure: e => e
             );
             
@@ -149,7 +149,7 @@ namespace Trulic.Tests
             Assert.True(result.IsFailure);
             
             var errors = result.Match(
-                success: _ => new List<ValidationError>(),
+                success: _ => (IReadOnlyList<ValidationError>)new List<ValidationError>(),
                 failure: e => e
             );
             
