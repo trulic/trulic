@@ -170,16 +170,14 @@ namespace Trulic.Tests
             
             Assert.True(result.IsSuccess);
             
-            var value = result.Match<object?>(
+            // Verify the value is correctly wrapped in the Result
+            var retrievedValue = result.Match(
                 success: v => v,
-                failure: _ => null
+                failure: _ => new { Name = "", Email = "" }
             );
             
-            Assert.NotNull(value);
-            var user2 = value as dynamic;
-            Assert.NotNull(user2);
-            Assert.Equal("John", user2.Name);
-            Assert.Equal("john@example.com", user2.Email);
+            Assert.Equal("John", retrievedValue.Name);
+            Assert.Equal("john@example.com", retrievedValue.Email);
         }
     }
 }
