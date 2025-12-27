@@ -50,7 +50,9 @@ public class ValidationAccumulator
         {
             return Result<T, List<ValidationError>>.Success(value);
         }
-        
-        return Result<T, List<ValidationError>>.Failure(_errors.ToList());
+
+        var errors = _errors.ToList();
+        _errors.Clear();
+        return Result<T, List<ValidationError>>.Failure(errors);
     }
 }
