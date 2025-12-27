@@ -22,10 +22,12 @@
     <ItemGroup>
       <DependencyFiles Include="../Trulic.CodeAnalysis/bin/$(Configuration)/netstandard2.0/Trulic.CodeAnalysis.dll"
                       Condition="Exists('../Trulic.CodeAnalysis/bin/$(Configuration)/netstandard2.0/Trulic.CodeAnalysis.dll')" />
-      <DependencyFiles Include="$(PkgPidgin)\lib\netstandard2.0\Pidgin.dll"
-                      Condition="Exists('$(PkgPidgin)\lib\netstandard2.0\Pidgin.dll')" />
     </ItemGroup>
     <Copy SourceFiles="@(DependencyFiles)" DestinationFolder="$(OutputPath)" />
+    <!-- Copy Pidgin.dll from the resolved reference -->
+    <Copy SourceFiles="@(ReferencePath)" 
+          DestinationFolder="$(OutputPath)" 
+          Condition="'%(ReferencePath.Filename)' == 'Pidgin'" />
   </Target>
 
 </Project>

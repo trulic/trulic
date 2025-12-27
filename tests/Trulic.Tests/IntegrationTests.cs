@@ -89,6 +89,49 @@ pure IsPositive(x: Integer): Boolean {
             }
         }
 
+        [Fact]
+        public void WalkingSkeleton_HelloTrulic()
+        {
+            // Arrange - The walking skeleton example from the issue
+            var trulicCode = @"
+module Demo
+pure GetMessage(): String {
+   return ""Hello Trulic""
+}
+";
+
+            // Act - Parse and emit
+            var module = TrulicParsers.ModuleParser.ParseOrThrow(trulicCode);
+            var emitter = new CSharpEmitter();
+            var generatedCode = emitter.EmitModule(module);
+            
+            // Assert - Module structure
+            Assert.Equal("Demo", module.Name);
+            Assert.Single(module.Members);
+            
+            // Assert - Generated code structure
+            Assert.Contains("public interface IDemo", generatedCode);
+            Assert.Contains("public static partial class Demo", generatedCode);
+            Assert.Contains("TrulicString GetMessage();", generatedCode);
+            Assert.Contains("public static TrulicString GetMessage(TrulicContext context)", generatedCode);
+            Assert.Contains("Hello Trulic", generatedCode);
+            
+            // Assert - Generated code compiles successfully
+            var syntaxTree = CSharpSyntaxTree.ParseText(generatedCode);
+            var compilation = CSharpCompilation.Create(
+                "TestAssembly",
+                new[] { syntaxTree },
+                GetReferences(),
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            );
+
+            var diagnostics = compilation.GetDiagnostics()
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .ToList();
+
+            Assert.Empty(diagnostics);
+        }
+
         private static IEnumerable<MetadataReference> GetReferences()
         {
             // Get basic .NET references
