@@ -314,7 +314,11 @@ Decision points **do not** include:
 
 **Exemptions**:
 - `private` functions are not subject to SOPC (they are implementation details).
-- Trivial getters, property accessors, and pure transformations with single deterministic outputs may be exempted.
+- Simple public functions may be exempted if they meet **all** of the following criteria:
+  - No decision points (no `if`, `match`, `Option`/`Result` unwrapping).
+  - Single, deterministic output for any valid input (e.g., `pure GetFullName(first: String, last: String): String = first + " " + last`).
+  - No complex business logic or state transitions.
+  - Examples: property concatenation, simple unit conversions, straightforward formatting.
 
 **Release Builds**: Missing scenario obligations for public contracts emit compilation **Errors**.
 **Debug Builds**: Missing scenario obligations emit **Warnings**.
@@ -337,9 +341,9 @@ pure CalculateDiscount(
 {
   // DPC: This 'match' creates 3 decision points (Bronze, Silver, Gold)
   match tier {
-    Bronze => return amount * 0.05
-    Silver => return amount * 0.10  
-    Gold => return amount * 0.15
+    Bronze => return Ok(amount * 0.05)
+    Silver => return Ok(amount * 0.10)
+    Gold => return Ok(amount * 0.15)
   }
 }
 
