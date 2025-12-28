@@ -1,4 +1,4 @@
-# Trulic Language Specification (v1.7)
+# Trulic Language Specification (v1.8)
 
 **Status**: Architecture Lock (Targeting .NET / C#)
 
@@ -9,8 +9,10 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
 - **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Checks are **accumulating**; multiple failures are reported together.
 - **Verified Builds (Compile-Time Testing)**: Scenarios are not unit tests that can be skipped. They are **compiler assertions**. The Trulic compiler executes all defined scenarios during the build. If a scenario fails, the project **fails to compile**.
-- **Logic Completeness**: The compiler tracks branch coverage on user-defined logic.
-  - **Release Builds**: 100% coverage is mandatory; gaps cause compilation **Errors**.
+- **Logic Completeness**: The compiler ensures complete specification of public contracts and decision points.
+  - **Decision-Point Coverage (DPC)**: Tracks coverage on semantic decision points (not syntactic branches).
+  - **Scenario Obligation for Public Contracts (SOPC)**: Requires scenarios demonstrating all success outcomes of public functions.
+  - **Release Builds**: Incomplete decision coverage or missing public contract scenarios cause compilation **Errors**.
   - **Debug Builds**: Gaps generate **Warnings** to facilitate prototyping.
 - **Narrative Syntax**: Function signatures and invocations use prepositional parameters to mimic natural language.
 - **No Traps (Safe Math & Conversion)**: Execution never crashes. Arithmetic overflows, division by zero, and implicit data conversions are strictly handled via automatic error propagation (Result Monad) and AST rewriting.
@@ -271,13 +273,83 @@ scenario "Valid Transfer" {
 }
 ```
 
-### 6.1 Logic Completeness (100% Coverage)
+### 6.1 Logic Completeness (Decision-Point Coverage & Scenario Obligation)
 
-To ensure system reliability, the Trulic compiler enforces **100% Branch Coverage** on user logic.
+To ensure system reliability and prevent under-specification, Trulic enforces **Logic Completeness** through two complementary mechanisms:
 
-- **Release**: Uncovered branches emit **Errors**.
-- **Debug**: Uncovered branches emit **Warnings**.
-- **Unreachable**: Developers must explicitly mark impossible paths using the `unreachable(...)` keyword.
+#### 6.1.1 Decision-Point Coverage (DPC)
+
+**Definition**: A decision point is any expression or construct that can yield multiple semantically distinct outcomes, where the compiler can identify the set of possible outcomes.
+
+Decision points include:
+- **`if` expressions**: Each branch (`if`, `else if`, `else`) represents a decision outcome.
+- **`match` expressions**: Each pattern arm represents a decision outcome.
+- **`Option<T>` unwrapping**: `Some` and `None` cases represent decision outcomes.
+- **`Result<T, E>` handling**: `Ok` and `Error` cases represent decision outcomes.
+- **Boolean operators with early exit** (`&&`, `||`): Each short-circuit path represents a decision outcome.
+
+Decision points **do not** include:
+- Collection operations (`.map`, `.filter`, `.fold`) — these are data transformations, not control flow decisions.
+- Arithmetic or string operations — these are deterministic calculations.
+- Function calls themselves — the decision points within the called function are tracked separately.
+
+**Coverage Rule**:
+- Every decision point must be exercised by at least one scenario.
+- **Release Builds**: Uncovered decision points emit compilation **Errors**.
+- **Debug Builds**: Uncovered decision points emit **Warnings**.
+- **Unreachable Paths**: Developers must explicitly mark logically impossible paths using `unreachable("reason")`.
+
+**Rationale**: DPC focuses on semantic decisions rather than syntactic branches. A refactor that changes the branching structure but preserves decision semantics does not change the coverage requirement.
+
+#### 6.1.2 Scenario Obligation for Public Contracts (SOPC)
+
+**Definition**: Every `public` function must have at least one scenario demonstrating each **success outcome** (returning an `Ok` result with semantically distinct output states).
+
+**Obligation Rule**:
+- If a public function can produce multiple semantically distinct success outputs (e.g., different states, different calculated values based on inputs), there must be scenarios demonstrating each distinct outcome.
+- Functions returning `Result<T, E>` must have scenarios covering:
+  - At least one success case (`Ok` path) for each distinct business outcome.
+  - Representative error cases for each error variant in `E`.
+- Functions with complex state machines (unions like `OrderStatus`) must demonstrate transitions between states.
+
+**Exemptions**:
+- `private` functions are not subject to SOPC (they are implementation details).
+- Trivial getters, property accessors, and pure transformations with single deterministic outputs may be exempted.
+
+**Release Builds**: Missing scenario obligations for public contracts emit compilation **Errors**.
+**Debug Builds**: Missing scenario obligations emit **Warnings**.
+
+**Rationale**: SOPC ensures that external API contracts are explicitly specified and validated. It prevents "API drift" where public functions evolve without corresponding specification updates.
+
+#### 6.1.3 Interaction Between DPC and SOPC
+
+- **DPC** ensures internal logic correctness (all paths are tested).
+- **SOPC** ensures external contract completeness (all public behaviors are specified).
+- Together, they provide both **internal coverage** (no hidden bugs) and **external clarity** (clear contracts).
+
+**Example**:
+```trulic
+// Public function subject to both DPC and SOPC
+pure CalculateDiscount(
+  amount: Money,
+  tier: CustomerTier
+): Result<Money, DiscountError>
+{
+  // DPC: This 'match' creates 3 decision points (Bronze, Silver, Gold)
+  match tier {
+    Bronze => return amount * 0.05
+    Silver => return amount * 0.10  
+    Gold => return amount * 0.15
+  }
+}
+
+// SOPC requires scenarios demonstrating all three outcomes:
+scenario "Bronze tier gets 5% discount" { ... }
+scenario "Silver tier gets 10% discount" { ... }
+scenario "Gold tier gets 15% discount" { ... }
+```
+
+**Implementation Note**: The compiler tracks decision points via AST analysis and cross-references them with executed scenario paths to compute coverage metrics.
 
 ### 6.2 Replay Tokens (Logic Identity)
 
