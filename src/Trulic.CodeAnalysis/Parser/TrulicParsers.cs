@@ -170,10 +170,8 @@ namespace Trulic.CodeAnalysis.Parser
                 BlockParser,
                 (knprc, body) =>
                 {
-                    var capabilities = knprc.caps.ToList();
-                    
                     // Validate: pure functions cannot have capabilities
-                    if (knprc.kind == FunctionKind.Pure && capabilities.Any())
+                    if (knprc.kind == FunctionKind.Pure && knprc.caps.Any())
                     {
                         throw new InvalidOperationException(
                             $"Pure function '{knprc.name}' cannot declare capabilities. " +
@@ -182,14 +180,14 @@ namespace Trulic.CodeAnalysis.Parser
                     }
                     
                     // Validate: contextual functions must have at least one capability
-                    if (knprc.kind == FunctionKind.Contextual && !capabilities.Any())
+                    if (knprc.kind == FunctionKind.Contextual && !knprc.caps.Any())
                     {
                         throw new InvalidOperationException(
                             $"Contextual function '{knprc.name}' must declare at least one capability using 'using [Capability, ...]'. " +
                             "Every contextual function must explicitly declare which system capabilities it requires.");
                     }
                     
-                    return new FunctionDecl(knprc.name, knprc.kind, capabilities, knprc.p, knprc.ret, body);
+                    return new FunctionDecl(knprc.name, knprc.kind, knprc.caps, knprc.p, knprc.ret, body);
                 }
             );
 
