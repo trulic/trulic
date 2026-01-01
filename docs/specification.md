@@ -1,4 +1,4 @@
-# Trulic Language Specification (v1.7)
+# Trulic Language Specification (v1.8)
 
 **Status**: Architecture Lock (Targeting .NET / C#)
 
@@ -7,15 +7,19 @@ A pure, contract-driven specification language designed for narrative readabilit
 ## 1. Core Principles
 
 - **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
-- **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Checks are **accumulating**; multiple failures are reported together.
+- **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Validation is **fail-fast**; only the first failing invariant is reported.
 - **Verified Builds (Compile-Time Testing)**: Scenarios are not unit tests that can be skipped. They are **compiler assertions**. The Trulic compiler executes all defined scenarios during the build. If a scenario fails, the project **fails to compile**.
-- **Logic Completeness**: The compiler tracks branch coverage on user-defined logic.
-  - **Release Builds**: 100% coverage is mandatory; gaps cause compilation **Errors**.
+- **Logic Completeness**: The compiler ensures complete specification of public contracts and decision points.
+  - **Decision-Point Coverage (DPC)**: Tracks coverage on semantic decision points (not syntactic branches).
+  - **Scenario Obligation for Public Contracts (SOPC)**: Requires scenarios demonstrating all success outcomes of public functions.
+  - **Release Builds**: Incomplete decision coverage or missing public contract scenarios cause compilation **Errors**.
   - **Debug Builds**: Gaps generate **Warnings** to facilitate prototyping.
 - **Narrative Syntax**: Function signatures and invocations use prepositional parameters to mimic natural language.
 - **No Traps (Safe Math & Conversion)**: Execution never crashes. Arithmetic overflows, division by zero, and implicit data conversions are strictly handled via automatic error propagation (Result Monad) and AST rewriting.
 - **Null-Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
 - **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per function, not globally available.
+- **Valid by Construction**: Domain types are valid by construction. If a value exists inside Trulic, it is guaranteed to be valid. Invalid data may only exist outside Trulic at the host boundary.
+- **Implicit Input Binding**: The compiler introduces an implicit input-binding phase at the host boundary. Host code may pass primitives, DTOs, or already-validated types. Inputs are parsed and validated before function execution.
 - **Output Guards**: Type invariants are enforced at the return boundary of functions via deep recursive validation.
 
 ## 2. File Structure & Modules
@@ -142,14 +146,14 @@ Trulic provides type-safe physical units to prevent conversion errors. The backi
 let load = 500.grams + 1.kg // Result is 1.5kg (Weight type)
 ```
 
-### 3.3 Constrained Aliases (Input Guards)
+### 3.3 Constrained Aliases (Validated Types)
 
-Aliases impart semantic meaning to primitives and can enforce validation logic. To support ergonomic usage (implicit conversion from strings), aliases support a "Pending Validation" state.
+Aliases impart semantic meaning to primitives and enforce validation logic. All constrained types are valid by construction—there is no "pending" or "unvalidated" state within Trulic.
 
 - **Syntax**: `type <Name>: <BaseType> check <Condition> else <Error>`
-- **Implementation**: Generates a C# `record struct` capable of holding **Pending State**.
-  - **Implicit Conversion**: The backing type includes a non-throwing implicit operator from its primitive base (e.g., `string` -> `ZipCode`). This operator marks the instance as "Pending Validation".
-  - **Safety Accessors**: Public access to the raw value is available, but the type system ensures these "Pending" instances are intercepted by **Input Guards** (see Section 4.6) before logic execution.
+- **Implementation**: Generates a C# `record struct` that wraps the validated value.
+  - **Host Boundary**: At the boundary between host code and Trulic, the compiler generates an implicit input-binding phase that validates primitives before the Trulic function executes.
+  - **Internal Invariant**: Once created, a constrained alias always holds a valid value. The type system guarantees validity.
 
 ```trulic
 type ZipCode: String
@@ -184,42 +188,22 @@ union PaymentMethod {
 }
 ```
 
-### 3.6 Shapes & Partial Shapes (shape of)
+### 3.6 Shapes (Domain Records)
 
-Shapes define `rules` (invariants). Validation is deep and recursive.
+Shapes define `rules` (invariants) that establish domain constraints. Validation is deep, recursive, and fail-fast.
 
-- **Accumulation**: The `rules` block behaves like an **Accumulator**. It executes **all** checks within the block. If multiple checks fail, the resulting error contains a list of all failures.
+- **Fail-Fast Validation**: The `rules` block executes checks in order and stops at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
 - **Implementation**: Transpiles to C# `record` types.
-- **Validation**: A `Validate()` method is generated that recursively checks all children. This method is called automatically at function return boundaries (Output Guards) and function entry points (Input Guards).
-
-#### Partial Shapes (shape of)
-
-To support different validation contexts (e.g., "Draft" vs "Published") or versioning without duplicating field definitions, Trulic supports Partial Shapes.
-
-`shape DraftOrder of Order` creates a new shape that inherits fields from Order but does not inherit its rules. It can define its own looser (or stricter) rules.
-
-This allows modules to share the "Schema" but enforce different "Contracts."
+- **Validation**: A `Validate()` method is generated that recursively checks all children. This method is called automatically at function return boundaries (Output Guards).
+- **Valid by Construction**: Shapes represent canonical domain states only. If multiple states are required (e.g., "Draft" vs "Published"), they must be modeled as distinct shapes with explicit conversions.
 
 ```trulic
-// The Canonical Shape (Strict)
+// A canonical shape with strict invariants
 shape Order {
   id: Uuid
   items: List<LineItem>
   rules {
     check items.length > 0 else EmptyOrder
-  }
-}
-
-// The Draft Shape (Loose)
-// Inherits 'id' and 'items' fields automatically.
-// Does NOT inherit the 'items.length > 0' rule.
-shape DraftOrder of Order {
-  // Can add extra fields if needed
-  draftNotes: Option<String>
-
-  rules {
-    // Only check ID format, ignore empty items
-    check id != Uuid.Empty
   }
 }
 ```
@@ -343,12 +327,26 @@ Each capability provides specific functionality:
 
 Trulic supports the F# style pipe operator for chaining functions. The pipe operator is **Result-Aware** (Auto-Lifting).
 
-### 4.6 Automatic Input Guards
+### 4.6 Implicit Input Binding (Host Boundary Only)
 
-To support ergonomic usage (implicit conversions) without runtime exceptions, the Trulic compiler injects **Preamble Validation** into every generated function.
+To preserve host ergonomics without overload explosion, the compiler introduces an implicit input-binding phase at the host boundary before function execution.
 
-- **Mechanism**: At the start of the function body, every parameter is checked. If a parameter is in a "Pending" or "Invalid" state, the function immediately halts and returns a `Result.Error`.
-- **Benefit**: This allows consumers to call `Process("12345")` directly. Validation happens inside the function boundary, adhering to the **No Trap** guarantee (returning data errors instead of throwing exceptions).
+- **Mechanism**: The compiler generates a wrapper that:
+  1. Accepts primitives (e.g., `string`, `decimal`), DTOs, or already-validated Trulic types from the host
+  2. Parses and validates inputs before the Trulic function body runs
+  3. Returns a deterministic error on the first validation failure (fail-fast)
+- **Trulic Code**: Function signatures remain clean. An internal wrapper mechanism handles validation at the boundary; this is transparent to Trulic code.
+- **Benefit**: Host code can call functions ergonomically (e.g., `Process("12345")`) while maintaining the guarantee that all values inside Trulic are valid by construction.
+
+```trulic
+// Clean Trulic signature
+pure ShipOrder(order: Order): Result<Receipt, OrderError>
+
+// Host can call with:
+// - A primitive DTO (validated at boundary)
+// - An already-validated Order instance
+// Validation errors are returned as Result.Error, never thrown
+```
 
 ## 6. Verification & Scenarios
 
@@ -364,13 +362,123 @@ scenario "Valid Transfer" {
 }
 ```
 
-### 6.1 Logic Completeness (100% Coverage)
+### 6.1 Logic Completeness (Decision-Point Coverage & Scenario Obligation)
 
-To ensure system reliability, the Trulic compiler enforces **100% Branch Coverage** on user logic.
+To ensure system reliability and prevent under-specification, Trulic enforces **Logic Completeness** through two complementary mechanisms:
 
-- **Release**: Uncovered branches emit **Errors**.
-- **Debug**: Uncovered branches emit **Warnings**.
-- **Unreachable**: Developers must explicitly mark impossible paths using the `unreachable(...)` keyword.
+#### 6.1.1 Decision-Point Coverage (DPC)
+
+**Definition**: A decision point is any expression or construct that can yield multiple semantically distinct outcomes, where the compiler can identify the set of possible outcomes.
+
+Decision points include:
+- **`if` expressions**:
+  - A standalone `if` without an `else` has **two** decision outcomes: the `if` body when the condition is `true`, and the implicit fall-through (no-op) when the condition is `false`.
+  - An `if` / `else if` / `else` chain is treated as a **single** decision point whose decision outcomes are each explicit branch (`if`, every `else if`, and `else`). If the chain has no final `else`, there is an additional implicit fall-through outcome when no branch condition holds.
+- **`match` expressions**: Each pattern arm represents a decision outcome.
+- **`Option<T>` unwrapping**: `Some` and `None` cases represent decision outcomes.
+- **`Result<T, E>` handling**: `Ok` and `Error` cases represent decision outcomes.
+- **Boolean operators with early exit** (`&&`, `||`): Each short-circuit path represents a decision outcome.
+
+Decision points **do not** include:
+- Collection operations (`.map`, `.filter`, `.fold`) — these are data transformations, not control flow decisions.
+- Arithmetic or string operations — these are deterministic calculations.
+- Function calls themselves — the decision points within the called function are tracked separately.
+
+**Coverage Rule**:
+- Every decision point must be exercised by at least one scenario.
+- **Release Builds**: Uncovered decision points emit compilation **Errors**.
+- **Debug Builds**: Uncovered decision points emit **Warnings**.
+- **Unreachable Paths**: Developers must explicitly mark logically impossible paths using `unreachable("reason")`.
+
+**Rationale**: DPC focuses on semantic decisions rather than syntactic branches. A refactor that changes the branching structure but preserves decision semantics does not change the coverage requirement.
+
+#### 6.1.2 Scenario Obligation for Public Contracts (SOPC)
+
+**Definition**: Every `public` function must have at least one scenario demonstrating each **success outcome** (returning an `Ok` result with semantically distinct output states).
+
+**Obligation Rule**:
+- If a public function can produce multiple semantically distinct success outputs (e.g., different states, different calculated values based on inputs), there must be scenarios demonstrating each distinct outcome.
+- Functions returning `Result<T, E>` must have scenarios covering:
+  - At least one success case (`Ok` path) for each distinct business outcome.
+  - Representative error cases for each error variant in `E`.
+- Functions with complex state machines (unions like `OrderStatus`) must demonstrate transitions between states.
+
+**Exemptions**:
+- `private` functions are not subject to SOPC (they are implementation details).
+- Simple public functions may be exempted if they meet **all** of the following criteria:
+  - No decision points (no `if`, `match`, `Option`/`Result` unwrapping).
+  - Single, deterministic output for any valid input (e.g., `pure GetFullName(first: String, last: String): String = first + " " + last`).
+  - No complex business logic or state transitions.
+  - Examples: property concatenation, simple unit conversions, straightforward formatting.
+
+**Release Builds**: Missing scenario obligations for public contracts emit compilation **Errors**.
+**Debug Builds**: Missing scenario obligations emit **Warnings**.
+
+**Rationale**: SOPC ensures that external API contracts are explicitly specified and validated. It prevents "API drift" where public functions evolve without corresponding specification updates.
+
+#### 6.1.3 Interaction Between DPC and SOPC
+
+- **DPC** ensures internal logic correctness (all decision paths are tested).
+- **SOPC** ensures external contract completeness (all public behaviors are specified).
+- Together, they provide both **internal coverage** (no hidden bugs) and **external clarity** (clear contracts).
+
+**Relationship**: For public functions, DPC and SOPC often require overlapping coverage. However, they serve distinct purposes:
+- **DPC** applies to all functions (public and private) and requires coverage of all decision outcomes, including internal implementation details.
+- **SOPC** applies only to public functions and requires coverage of semantically distinct contract outcomes (success cases and reachable error cases).
+- A private function with decision points needs only DPC coverage.
+- A public function needs both: DPC for all internal decision outcomes, and SOPC for all contract-level success/error outcomes.
+
+**Example**:
+```trulic
+// Public function subject to both DPC and SOPC
+pure CalculateDiscount(
+  amount: Money,
+  tier: CustomerTier
+): Result<Money, DiscountError>
+{
+  // DPC: This 'match' creates 1 decision point with 3 decision outcomes (Bronze, Silver, Gold)
+  match tier {
+    Bronze => return Ok(amount * 0.05)
+    Silver => return Ok(amount * 0.10)
+    Gold => return Ok(amount * 0.15)
+  }
+}
+
+// SOPC requires scenarios demonstrating all three success outcomes:
+scenario "Bronze tier gets 5% discount" {
+  given amount = Money(100.00, "USD")
+  and   tier   = CustomerTier.Bronze
+  
+  when  result = CalculateDiscount(amount, tier)
+  
+  then  result == Ok(Money(5.00, "USD"))
+}
+
+scenario "Silver tier gets 10% discount" {
+  given amount = Money(100.00, "USD")
+  and   tier   = CustomerTier.Silver
+  
+  when  result = CalculateDiscount(amount, tier)
+  
+  then  result == Ok(Money(10.00, "USD"))
+}
+
+scenario "Gold tier gets 15% discount" {
+  given amount = Money(100.00, "USD")
+  and   tier   = CustomerTier.Gold
+  
+  when  result = CalculateDiscount(amount, tier)
+  
+  then  result == Ok(Money(15.00, "USD"))
+}
+
+// Note: In this example, DPC and SOPC require the same three scenarios
+// because the match arms directly correspond to public success outcomes.
+// If DiscountError had reachable error cases (e.g., NegativeAmount),
+// SOPC would additionally require scenarios demonstrating those error outcomes.
+```
+
+**Implementation Note**: The compiler tracks decision points via AST analysis and cross-references them with executed scenario paths to compute coverage metrics.
 
 ### 6.2 Replay Tokens (Logic Identity)
 
