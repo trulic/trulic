@@ -233,6 +233,82 @@ contextual with Moment LogCalculation(result: Decimal): Boolean {
             Assert.Empty(diagnostics);
         }
 
+        [Fact]
+        public void EndToEnd_ContextualExampleFileCompiles()
+        {
+            // Arrange - The full contextual example demonstrating all capability types
+            var trulicCode = @"
+module Examples.ContextualDemo
+
+// Pure function - no system capabilities needed
+pure CalculateDiscount(price: Decimal, percentage: Decimal): Decimal {
+    return price
+}
+
+// Contextual function - uses Moment capability to access current time
+contextual with Moment LogTransaction(amount: Decimal, userId: String): Boolean {
+    return true
+}
+
+// Contextual function - uses CauseId capability for deterministic ID derivation
+contextual with CauseId GenerateOrderId(customerId: String): String {
+    return customerId
+}
+
+// Contextual function - uses Seed capability for deterministic randomness
+contextual with Seed SelectRandomPromotion(): Boolean {
+    return true
+}
+
+// Contextual function - uses multiple capabilities
+contextual with Moment, CauseId, Seed ProcessOrder(orderId: String, amount: Decimal): Boolean {
+    return true
+}
+";
+
+            // Act - Parse and emit
+            var module = TrulicParsers.ModuleParser.ParseOrThrow(trulicCode);
+            var emitter = new CSharpEmitter();
+            var generatedCode = emitter.EmitModule(module);
+            
+            // Assert - Parse succeeded
+            Assert.Equal("Examples.ContextualDemo", module.Name);
+            Assert.Equal(5, module.Members.Length); // 5 functions
+            
+            // Assert - Generated code structure
+            Assert.Contains("namespace Examples", generatedCode);
+            Assert.Contains("public interface IContextualDemo", generatedCode);
+            Assert.Contains("public static partial class ContextualDemo", generatedCode);
+            
+            // Assert - Pure function has no capabilities
+            Assert.Contains("public static TrulicDecimal CalculateDiscount(TrulicDecimal price, TrulicDecimal percentage)", generatedCode);
+            
+            // Assert - Contextual functions have their declared capabilities
+            Assert.Contains("public static TrulicBoolean LogTransaction(DateTimeOffset moment, TrulicDecimal amount, TrulicString userId)", generatedCode);
+            Assert.Contains("public static TrulicString GenerateOrderId(Guid causeId, TrulicString customerId)", generatedCode);
+            Assert.Contains("public static TrulicBoolean SelectRandomPromotion(TrulicSeed seed)", generatedCode);
+            Assert.Contains("public static TrulicBoolean ProcessOrder(DateTimeOffset moment, Guid causeId, TrulicSeed seed, TrulicString orderId, TrulicDecimal amount)", generatedCode);
+            
+            // Assert - Generated code compiles successfully
+            var syntaxTree = CSharpSyntaxTree.ParseText(generatedCode);
+            var compilation = CSharpCompilation.Create(
+                "TestAssembly",
+                new[] { syntaxTree },
+                GetReferences(),
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            );
+
+            var diagnostics = compilation.GetDiagnostics()
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .ToList();
+
+            if (diagnostics.Any())
+            {
+                var errors = string.Join("\n", diagnostics.Select(d => d.ToString()));
+                Assert.Fail($"Generated code has compilation errors:\n{errors}\n\nGenerated Code:\n{generatedCode}");
+            }
+        }
+
         private static IEnumerable<MetadataReference> GetReferences()
         {
             // Get basic .NET references

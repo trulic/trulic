@@ -16,8 +16,8 @@ contextual with CauseId GenerateOrderId(customerId: String): String {
 }
 
 // Contextual function - uses Seed capability for deterministic randomness
-contextual with Seed SelectRandomPromotion(): Integer {
-    return result
+contextual with Seed SelectRandomPromotion(): Boolean {
+    return true
 }
 
 // Contextual function - uses multiple capabilities
