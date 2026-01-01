@@ -1,0 +1,26 @@
+module Examples.ContextualDemo
+
+// Pure function - no system capabilities needed
+pure CalculateDiscount(price: Decimal, percentage: Decimal): Decimal {
+    return price
+}
+
+// Contextual function - uses Moment capability to access current time
+contextual LogTransaction(amount: Decimal, userId: String): Boolean using [Moment] {
+    return true
+}
+
+// Contextual function - uses CauseId capability for deterministic ID derivation
+contextual GenerateOrderId(customerId: String): String using [CauseId] {
+    return customerId
+}
+
+// Contextual function - uses Seed capability for deterministic randomness
+contextual SelectRandomPromotion(): Boolean using [Seed] {
+    return true
+}
+
+// Contextual function - uses multiple capabilities
+contextual ProcessOrder(orderId: String, amount: Decimal): Boolean using [Moment, CauseId, Seed] {
+    return true
+}

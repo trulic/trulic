@@ -58,9 +58,11 @@ namespace Trulic.CodeAnalysis.Parser
         public static readonly Parser<char, string> TypeKeyword = Keyword("type");
         public static readonly Parser<char, string> ShapeKeyword = Keyword("shape");
         public static readonly Parser<char, string> PureKeyword = Keyword("pure");
+        public static readonly Parser<char, string> ContextualKeyword = Keyword("contextual");
         public static readonly Parser<char, string> CheckKeyword = Keyword("check");
         public static readonly Parser<char, string> ElseKeyword = Keyword("else");
         public static readonly Parser<char, string> ReturnKeyword = Keyword("return");
+        public static readonly Parser<char, string> UsingKeyword = Keyword("using");
 
         // Symbols
         public static readonly Parser<char, char> Colon = Tok(':');
@@ -68,6 +70,8 @@ namespace Trulic.CodeAnalysis.Parser
         public static readonly Parser<char, char> CloseBrace = Tok('}');
         public static readonly Parser<char, char> OpenParen = Tok('(');
         public static readonly Parser<char, char> CloseParen = Tok(')');
+        public static readonly Parser<char, char> OpenBracket = Tok('[');
+        public static readonly Parser<char, char> CloseBracket = Tok(']');
         public static readonly Parser<char, char> Comma = Tok(',');
         
         // --- Structure Parsers ---
@@ -132,17 +136,59 @@ namespace Trulic.CodeAnalysis.Parser
             ).Before(CloseBrace)
             .Map(stmts => new Block(stmts));
 
+        // Function kind parser: "pure" or "contextual"
+        public static readonly Parser<char, FunctionKind> FunctionKindParser =
+            OneOf(
+                PureKeyword.Select(_ => FunctionKind.Pure),
+                ContextualKeyword.Select(_ => FunctionKind.Contextual)
+            );
+
+        // Capability list parser: using [Moment, CauseId, Seed]
+        public static readonly Parser<char, IEnumerable<string>> CapabilityList =
+            UsingKeyword.Then(OpenBracket).Then(Identifier.Separated(Comma)).Before(CloseBracket);
+
+        // Optional capability list (only for contextual functions)
+        public static readonly Parser<char, IEnumerable<string>> OptionalCapabilities =
+            CapabilityList.Optional().Map(opt => opt.HasValue ? opt.Value : Enumerable.Empty<string>());
+
         // Function: pure Name(params): ReturnType { body }
+        // or: contextual Name(params): ReturnType using [Moment, CauseId] { body }
         public static readonly Parser<char, FunctionDecl> FunctionDeclaration =
-            PureKeyword.Then(Identifier).Then(
+            FunctionKindParser.Then(
+                Identifier,
+                (kind, name) => (kind, name)
+            ).Then(
                 OpenParen.Then(ParameterList).Before(CloseParen),
-                (name, p) => (name, p)
+                (kn, p) => (kn.kind, kn.name, p)
             ).Then(
                 Colon.Then(Identifier),
-                (np, ret) => (np.name, np.p, ret)
+                (knp, ret) => (knp.kind, knp.name, knp.p, ret)
+            ).Then(
+                OptionalCapabilities,
+                (knpr, caps) => (knpr.kind, knpr.name, knpr.p, knpr.ret, caps)
             ).Then(
                 BlockParser,
-                (npr, body) => new FunctionDecl(npr.name, npr.p, npr.ret, body)
+                (knprc, body) =>
+                {
+                    // Validate: pure functions cannot have capabilities
+                    if (knprc.kind == FunctionKind.Pure && knprc.caps.Any())
+                    {
+                        throw new InvalidOperationException(
+                            $"Pure function '{knprc.name}' cannot declare capabilities. " +
+                            "Pure functions must be fully explicit with no system dependencies. " +
+                            "Use 'contextual' instead if system capabilities are needed.");
+                    }
+                    
+                    // Validate: contextual functions must have at least one capability
+                    if (knprc.kind == FunctionKind.Contextual && !knprc.caps.Any())
+                    {
+                        throw new InvalidOperationException(
+                            $"Contextual function '{knprc.name}' must declare at least one capability using 'using [Capability, ...]'. " +
+                            "Every contextual function must explicitly declare which system capabilities it requires.");
+                    }
+                    
+                    return new FunctionDecl(knprc.name, knprc.kind, knprc.caps, knprc.p, knprc.ret, body);
+                }
             );
 
         // Top Level

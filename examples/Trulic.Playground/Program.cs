@@ -1,11 +1,6 @@
 using System;
 using Trulic.Runtime;
 
-var context = new TrulicContext(
-    Moment: DateTimeOffset.UtcNow,
-    CauseId: Guid.NewGuid(),
-    Seed: new TrulicSeed(42)
-);
-
-var message = Demo.GetMessage(context);
+// Pure functions don't need context
+var message = Demo.GetMessage();
 Console.WriteLine(message);

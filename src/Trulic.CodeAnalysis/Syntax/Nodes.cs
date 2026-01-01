@@ -50,19 +50,41 @@ namespace Trulic.CodeAnalysis.Syntax
         }
     }
 
+    public enum FunctionKind
+    {
+        Pure,
+        Contextual
+    }
+
     public class FunctionDecl : TrulicNode
     {
         public string Name { get; }
+        public FunctionKind Kind { get; }
+        public ImmutableArray<string> Capabilities { get; }
         public ImmutableArray<Parameter> Parameters { get; }
         public string ReturnType { get; }
         public Block Body { get; }
 
-        public FunctionDecl(string name, IEnumerable<Parameter> parameters, string returnType, Block body)
+        public FunctionDecl(
+            string name, 
+            FunctionKind kind,
+            IEnumerable<string> capabilities,
+            IEnumerable<Parameter> parameters, 
+            string returnType, 
+            Block body)
         {
             Name = name;
+            Kind = kind;
+            Capabilities = capabilities?.ToImmutableArray() ?? ImmutableArray<string>.Empty;
             Parameters = parameters.ToImmutableArray();
             ReturnType = returnType;
             Body = body;
+        }
+
+        // Backward compatibility constructor (defaults to Pure with no capabilities)
+        public FunctionDecl(string name, IEnumerable<Parameter> parameters, string returnType, Block body)
+            : this(name, FunctionKind.Pure, null, parameters, returnType, body)
+        {
         }
     }
 

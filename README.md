@@ -18,6 +18,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Logic Completeness**: Decision-point coverage and scenario obligations ensure public contracts are fully specified.
 - **No Traps**: Execution never crashes. Arithmetic overflows and implicit conversions are handled safely.
 - **Null-Free Core**: `null` does not exist. Missing data is modeled via `Option<T>`.
+- **Explicit Capabilities**: System capabilities (time, IDs, randomness) are explicitly declared, not globally available.
 
 ## Example
 
