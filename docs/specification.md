@@ -1,6 +1,6 @@
-# Trulic Language Specification (v1.8)
+# Trulic Language Specification (v0.2)
 
-**Status**: Architecture Lock (Targeting .NET / C#)
+**Status**: Draft
 
 A pure, contract-driven specification language designed for narrative readability and rigid logical guarantees. The name derives from **Truth + Logic**.
 
