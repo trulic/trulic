@@ -137,7 +137,7 @@ union PaymentMethod {
 
 Shapes define `rules` (invariants) that establish domain constraints. Validation is deep, recursive, and fail-fast.
 
-- **Fail-Fast Validation**: The `rules` block executes checks in order and stops at the first failure. Only one error is reported.
+- **Fail-Fast Validation**: The `rules` block executes checks in order and stops at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
 - **Implementation**: Transpiles to C# `record` types.
 - **Validation**: A `Validate()` method is generated that recursively checks all children. This method is called automatically at function return boundaries (Output Guards).
 - **Valid by Construction**: Shapes represent canonical domain states only. If multiple states are required (e.g., "Draft" vs "Published"), they must be modeled as distinct shapes with explicit conversions.
@@ -240,7 +240,7 @@ To preserve host ergonomics without overload explosion, the compiler introduces 
   1. Accepts primitives (e.g., `string`, `decimal`), DTOs, or already-validated Trulic types from the host
   2. Parses and validates inputs before the Trulic function body runs
   3. Returns a deterministic error on the first validation failure (fail-fast)
-- **Trulic Code**: Function signatures remain clean. The `Input<T>` abstraction used internally is never visible in Trulic code.
+- **Trulic Code**: Function signatures remain clean. An internal wrapper mechanism handles validation at the boundary; this is transparent to Trulic code.
 - **Benefit**: Host code can call functions ergonomically (e.g., `Process("12345")`) while maintaining the guarantee that all values inside Trulic are valid by construction.
 
 ```trulic
