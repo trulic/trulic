@@ -329,9 +329,15 @@ Decision points **do not** include:
 
 #### 6.1.3 Interaction Between DPC and SOPC
 
-- **DPC** ensures internal logic correctness (all paths are tested).
+- **DPC** ensures internal logic correctness (all decision paths are tested).
 - **SOPC** ensures external contract completeness (all public behaviors are specified).
 - Together, they provide both **internal coverage** (no hidden bugs) and **external clarity** (clear contracts).
+
+**Relationship**: For public functions, DPC and SOPC often require overlapping coverage. However, they serve distinct purposes:
+- **DPC** applies to all functions (public and private) and requires coverage of all decision outcomes, including internal implementation details.
+- **SOPC** applies only to public functions and requires coverage of semantically distinct contract outcomes (success cases and reachable error cases).
+- A private function with decision points needs only DPC coverage.
+- A public function needs both: DPC for all internal decision outcomes, and SOPC for all contract-level success/error outcomes.
 
 **Example**:
 ```trulic
@@ -341,7 +347,7 @@ pure CalculateDiscount(
   tier: CustomerTier
 ): Result<Money, DiscountError>
 {
-  // DPC: This 'match' creates 3 decision points (Bronze, Silver, Gold)
+  // DPC: This 'match' creates 1 decision point with 3 decision outcomes (Bronze, Silver, Gold)
   match tier {
     Bronze => return Ok(amount * 0.05)
     Silver => return Ok(amount * 0.10)
@@ -349,10 +355,38 @@ pure CalculateDiscount(
   }
 }
 
-// SOPC requires scenarios demonstrating all three outcomes:
-scenario "Bronze tier gets 5% discount" { ... }
-scenario "Silver tier gets 10% discount" { ... }
-scenario "Gold tier gets 15% discount" { ... }
+// SOPC requires scenarios demonstrating all three success outcomes:
+scenario "Bronze tier gets 5% discount" {
+  given amount = Money(100.00, "USD")
+  and   tier   = CustomerTier.Bronze
+  
+  when  result = CalculateDiscount(amount, tier)
+  
+  then  result == Ok(Money(5.00, "USD"))
+}
+
+scenario "Silver tier gets 10% discount" {
+  given amount = Money(100.00, "USD")
+  and   tier   = CustomerTier.Silver
+  
+  when  result = CalculateDiscount(amount, tier)
+  
+  then  result == Ok(Money(10.00, "USD"))
+}
+
+scenario "Gold tier gets 15% discount" {
+  given amount = Money(100.00, "USD")
+  and   tier   = CustomerTier.Gold
+  
+  when  result = CalculateDiscount(amount, tier)
+  
+  then  result == Ok(Money(15.00, "USD"))
+}
+
+// Note: In this example, DPC and SOPC require the same three scenarios
+// because the match arms directly correspond to public success outcomes.
+// If DiscountError had reachable error cases (e.g., NegativeAmount),
+// SOPC would additionally require scenarios demonstrating those error outcomes.
 ```
 
 **Implementation Note**: The compiler tracks decision points via AST analysis and cross-references them with executed scenario paths to compute coverage metrics.
