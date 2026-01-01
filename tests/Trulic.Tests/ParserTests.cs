@@ -157,5 +157,37 @@ contextual LogEvent(message: String): Boolean using [Moment, CauseId] {
             Assert.Equal("Moment", contextualFunc.Capabilities[0]);
             Assert.Equal("CauseId", contextualFunc.Capabilities[1]);
         }
+
+        [Fact]
+        public void CannotParsePureFunctionWithCapabilities()
+        {
+            var code = @"
+module MyModule
+
+pure InvalidPure(x: Integer): Integer using [Moment] {
+    return x
+}
+";
+            var ex = Assert.Throws<InvalidOperationException>(() => 
+                TrulicParsers.ModuleParser.ParseOrThrow(code));
+            
+            Assert.Contains("Pure function 'InvalidPure' cannot declare capabilities", ex.Message);
+        }
+
+        [Fact]
+        public void CannotParseContextualFunctionWithoutCapabilities()
+        {
+            var code = @"
+module MyModule
+
+contextual InvalidContextual(x: Integer): Integer {
+    return x
+}
+";
+            var ex = Assert.Throws<InvalidOperationException>(() => 
+                TrulicParsers.ModuleParser.ParseOrThrow(code));
+            
+            Assert.Contains("Contextual function 'InvalidContextual' must declare at least one capability", ex.Message);
+        }
     }
 }

@@ -185,13 +185,17 @@ namespace Trulic.Compiler
             else
             {
                 // Contextual functions: only declared capabilities + user parameters
+                // Validate that contextual functions have at least one capability
+                if (func.Capabilities.Length == 0)
+                {
+                    throw new InvalidOperationException(
+                        $"Contextual function '{func.Name}' must declare at least one capability using the 'using [...]' clause. " +
+                        "Every contextual function must declare which capabilities it requires.");
+                }
+                
                 var capabilityParams = string.Join(", ", func.Capabilities.Select(cap => $"{MapCapabilityType(cap)} {ToCamelCase(cap)}"));
                 
-                if (string.IsNullOrEmpty(capabilityParams))
-                {
-                    allParams = userParams;
-                }
-                else if (string.IsNullOrEmpty(userParams))
+                if (string.IsNullOrEmpty(userParams))
                 {
                     allParams = capabilityParams;
                 }
@@ -237,6 +241,12 @@ namespace Trulic.Compiler
             {
                 return value;
             }
+            
+            if (value.Length == 1)
+            {
+                return char.ToLower(value[0]).ToString();
+            }
+            
             return char.ToLower(value[0]) + value.Substring(1);
         }
 
@@ -332,6 +342,12 @@ namespace Trulic.Compiler
                 return false;
             }
 
+            // Check if it's a C# reserved keyword
+            if (IsCSharpKeyword(str))
+            {
+                return false;
+            }
+
             // First character must be letter or underscore
             if (!char.IsLetter(str[0]) && str[0] != '_')
             {
@@ -348,6 +364,29 @@ namespace Trulic.Compiler
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Checks if a string is a C# reserved keyword.
+        /// </summary>
+        private bool IsCSharpKeyword(string str)
+        {
+            // C# keywords that would cause compilation errors if used as identifiers
+            return str switch
+            {
+                "abstract" or "as" or "base" or "bool" or "break" or "byte" or "case" or "catch" or
+                "char" or "checked" or "class" or "const" or "continue" or "decimal" or "default" or
+                "delegate" or "do" or "double" or "else" or "enum" or "event" or "explicit" or
+                "extern" or "false" or "finally" or "fixed" or "float" or "for" or "foreach" or
+                "goto" or "if" or "implicit" or "in" or "int" or "interface" or "internal" or "is" or
+                "lock" or "long" or "namespace" or "new" or "null" or "object" or "operator" or "out" or
+                "override" or "params" or "private" or "protected" or "public" or "readonly" or "ref" or
+                "return" or "sbyte" or "sealed" or "short" or "sizeof" or "stackalloc" or "static" or
+                "string" or "struct" or "switch" or "this" or "throw" or "true" or "try" or "typeof" or
+                "uint" or "ulong" or "unchecked" or "unsafe" or "ushort" or "using" or "virtual" or
+                "void" or "volatile" or "while" => true,
+                _ => false
+            };
         }
 
         /// <summary>

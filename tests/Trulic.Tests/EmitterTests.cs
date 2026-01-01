@@ -153,6 +153,23 @@ namespace Trulic.Tests
             Assert.Contains("public static TrulicInteger FirstFunc(TrulicInteger x)", code);
             Assert.Contains("public static TrulicString SecondFunc(TrulicString y)", code);
         }
+
+        [Fact]
+        public void EmitModule_ContextualFunctionWithoutCapabilitiesThrows()
+        {
+            var emitter = new CSharpEmitter();
+            var param = new Parameter("x", "Integer");
+            var returnStmt = new ReturnStatement(new LiteralExpression("42"));
+            var block = new Block(new[] { returnStmt });
+            // Contextual function with no capabilities
+            var func = new FunctionDecl("GetNumber", FunctionKind.Contextual, 
+                System.Array.Empty<string>(), new[] { param }, "Integer", block);
+            var module = new ModuleDecl("Test.MyModule", new TrulicNode[] { func });
+
+            var ex = Assert.Throws<InvalidOperationException>(() => emitter.EmitModule(module));
+            Assert.Contains("Contextual function 'GetNumber' must declare at least one capability", ex.Message);
+        }
+
         [Fact]
         public void EmitModule_ContextualFunctionsHaveCapabilities()
         {
