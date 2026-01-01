@@ -60,10 +60,10 @@ Characteristics:
 Contextual functions are boundary adapters that may access explicitly declared system capabilities:
 
 ```trulic
-contextual with Moment, CauseId LogTransaction(
+contextual LogTransaction(
   amount: Money,
   account: AccountId
-): Result<Receipt, LogError> {
+): Result<Receipt, LogError> using [Moment, CauseId] {
   // Can access declared capabilities: moment, causeId
   // Used only where runtime interaction is required
 }
@@ -71,7 +71,7 @@ contextual with Moment, CauseId LogTransaction(
 
 Characteristics:
 - Must be explicitly marked with `contextual` keyword
-- Must declare required capabilities with `with` clause
+- Must declare required capabilities with `using [...]` clause after return type
 - Capabilities are parameters, not global context
 - Used only for system boundary interactions
 - Cannot be called from pure functions
@@ -95,10 +95,10 @@ Capabilities are:
 Example with multiple capabilities:
 
 ```trulic
-contextual with Moment, CauseId, Seed ProcessOrder(
+contextual ProcessOrder(
   order: Order,
   customer: CustomerId
-): Result<Receipt, OrderError> {
+): Result<Receipt, OrderError> using [Moment, CauseId, Seed] {
   // Has access to: moment, causeId, seed
   // Plus user parameters: order, customer
 }
@@ -289,11 +289,11 @@ pure Transfer(
 Contextual functions explicitly declare required capabilities:
 
 ```trulic
-contextual with Moment, CauseId RecordTransfer(
+contextual RecordTransfer(
   amount: Money,
   from: AccountId,
   to: AccountId
-): Result<AuditLog, LogError> {
+): Result<AuditLog, LogError> using [Moment, CauseId] {
   // Can access: moment (current time), causeId (correlation ID)
   // Plus user parameters: amount, from, to
 }
@@ -324,7 +324,7 @@ To maintain ergonomics while ensuring safety, the AST rewriter performs **Operat
 Capabilities are accessed as named parameters within contextual functions:
 
 ```trulic
-contextual with Moment, CauseId, Seed ProcessOrder(order: Order): Receipt {
+contextual ProcessOrder(order: Order): Receipt using [Moment, CauseId, Seed] {
   // Access capabilities directly by name (camelCase)
   let timestamp = moment
   let correlationId = causeId

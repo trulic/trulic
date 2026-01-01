@@ -141,7 +141,7 @@ pure GetMessage(): String {
             var trulicCode = @"
 module TimeAware
 
-contextual with Moment, CauseId RecordEvent(eventName: String): Boolean {
+contextual RecordEvent(eventName: String): Boolean using [Moment, CauseId] {
     return true
 }
 ";
@@ -201,7 +201,7 @@ pure CalculateTotal(price: Decimal, quantity: Integer): Decimal {
     return price
 }
 
-contextual with Moment LogCalculation(result: Decimal): Boolean {
+contextual LogCalculation(result: Decimal): Boolean using [Moment] {
     return true
 }
 ";
@@ -246,22 +246,22 @@ pure CalculateDiscount(price: Decimal, percentage: Decimal): Decimal {
 }
 
 // Contextual function - uses Moment capability to access current time
-contextual with Moment LogTransaction(amount: Decimal, userId: String): Boolean {
+contextual LogTransaction(amount: Decimal, userId: String): Boolean using [Moment] {
     return true
 }
 
 // Contextual function - uses CauseId capability for deterministic ID derivation
-contextual with CauseId GenerateOrderId(customerId: String): String {
+contextual GenerateOrderId(customerId: String): String using [CauseId] {
     return customerId
 }
 
 // Contextual function - uses Seed capability for deterministic randomness
-contextual with Seed SelectRandomPromotion(): Boolean {
+contextual SelectRandomPromotion(): Boolean using [Seed] {
     return true
 }
 
 // Contextual function - uses multiple capabilities
-contextual with Moment, CauseId, Seed ProcessOrder(orderId: String, amount: Decimal): Boolean {
+contextual ProcessOrder(orderId: String, amount: Decimal): Boolean using [Moment, CauseId, Seed] {
     return true
 }
 ";

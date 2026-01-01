@@ -77,7 +77,7 @@ pure GetMessage(): String {
             var code = @"
 module MyModule
 
-contextual with Moment, CauseId ProcessPayment(amount: Decimal): Boolean {
+contextual ProcessPayment(amount: Decimal): Boolean using [Moment, CauseId] {
     return true
 }
 ";
@@ -105,7 +105,7 @@ contextual with Moment, CauseId ProcessPayment(amount: Decimal): Boolean {
             var code = @"
 module RandomModule
 
-contextual with Seed GenerateRandomNumber(): Integer {
+contextual GenerateRandomNumber(): Integer using [Seed] {
     return result
 }
 ";
@@ -134,7 +134,7 @@ pure Calculate(x: Integer): Integer {
     return x
 }
 
-contextual with Moment, CauseId LogEvent(message: String): Boolean {
+contextual LogEvent(message: String): Boolean using [Moment, CauseId] {
     return true
 }
 ";
