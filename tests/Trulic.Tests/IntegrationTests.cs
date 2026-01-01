@@ -46,9 +46,10 @@ pure GetMessage(): String {
             Assert.Contains("public static partial class Calculator", generatedCode);
             Assert.Contains("public readonly record struct Price(TrulicDecimal Value);", generatedCode);
             Assert.Contains("TrulicInteger Add(TrulicInteger x, TrulicInteger y);", generatedCode);
-            Assert.Contains("public static TrulicInteger Add(TrulicContext context, TrulicInteger x, TrulicInteger y)", generatedCode);
+            // Pure functions don't have context parameter
+            Assert.Contains("public static TrulicInteger Add(TrulicInteger x, TrulicInteger y)", generatedCode);
             Assert.Contains("TrulicString GetMessage();", generatedCode);
-            Assert.Contains("public static TrulicString GetMessage(TrulicContext context)", generatedCode);
+            Assert.Contains("public static TrulicString GetMessage()", generatedCode);
         }
 
         [Fact]
@@ -113,8 +114,108 @@ pure GetMessage(): String {
             Assert.Contains("public interface IDemo", generatedCode);
             Assert.Contains("public static partial class Demo", generatedCode);
             Assert.Contains("TrulicString GetMessage();", generatedCode);
-            Assert.Contains("public static TrulicString GetMessage(TrulicContext context)", generatedCode);
+            // Pure functions don't have context parameter
+            Assert.Contains("public static TrulicString GetMessage()", generatedCode);
             Assert.Contains("Hello Trulic", generatedCode);
+            
+            // Assert - Generated code compiles successfully
+            var syntaxTree = CSharpSyntaxTree.ParseText(generatedCode);
+            var compilation = CSharpCompilation.Create(
+                "TestAssembly",
+                new[] { syntaxTree },
+                GetReferences(),
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            );
+
+            var diagnostics = compilation.GetDiagnostics()
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .ToList();
+
+            Assert.Empty(diagnostics);
+        }
+
+        [Fact]
+        public void EndToEnd_ContextualFunctionWithCapabilities()
+        {
+            // Arrange - A contextual function with capabilities
+            var trulicCode = @"
+module TimeAware
+
+contextual with Moment, CauseId RecordEvent(eventName: String): Boolean {
+    return true
+}
+";
+
+            // Act - Parse and emit
+            var module = TrulicParsers.ModuleParser.ParseOrThrow(trulicCode);
+            var emitter = new CSharpEmitter();
+            var generatedCode = emitter.EmitModule(module);
+            
+            // Assert - Module structure
+            Assert.Equal("TimeAware", module.Name);
+            Assert.Single(module.Members);
+            
+            var func = module.Members[0] as Trulic.CodeAnalysis.Syntax.FunctionDecl;
+            Assert.NotNull(func);
+            Assert.Equal(Trulic.CodeAnalysis.Syntax.FunctionKind.Contextual, func.Kind);
+            Assert.Equal(2, func.Capabilities.Length);
+            
+            // Assert - Generated code structure
+            Assert.Contains("public interface ITimeAware", generatedCode);
+            Assert.Contains("public static partial class TimeAware", generatedCode);
+            
+            // Interface method should not have capabilities
+            Assert.Contains("TrulicBoolean RecordEvent(TrulicString eventName);", generatedCode);
+            
+            // Static method should have capability parameters
+            Assert.Contains("public static TrulicBoolean RecordEvent(DateTimeOffset moment, Guid causeId, TrulicString eventName)", generatedCode);
+            
+            // Assert - Generated code compiles successfully
+            var syntaxTree = CSharpSyntaxTree.ParseText(generatedCode);
+            var compilation = CSharpCompilation.Create(
+                "TestAssembly",
+                new[] { syntaxTree },
+                GetReferences(),
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            );
+
+            var diagnostics = compilation.GetDiagnostics()
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .ToList();
+
+            if (diagnostics.Any())
+            {
+                var errors = string.Join("\n", diagnostics.Select(d => d.ToString()));
+                Assert.Fail($"Generated code has compilation errors:\n{errors}\n\nGenerated Code:\n{generatedCode}");
+            }
+        }
+
+        [Fact]
+        public void EndToEnd_MixedPureAndContextual()
+        {
+            // Arrange - Mix of pure and contextual functions
+            var trulicCode = @"
+module Hybrid
+
+pure CalculateTotal(price: Decimal, quantity: Integer): Decimal {
+    return price
+}
+
+contextual with Moment LogCalculation(result: Decimal): Boolean {
+    return true
+}
+";
+
+            // Act - Parse and emit
+            var module = TrulicParsers.ModuleParser.ParseOrThrow(trulicCode);
+            var emitter = new CSharpEmitter();
+            var generatedCode = emitter.EmitModule(module);
+            
+            // Assert - Pure function has no capabilities
+            Assert.Contains("public static TrulicDecimal CalculateTotal(TrulicDecimal price, TrulicInteger quantity)", generatedCode);
+            
+            // Assert - Contextual function has capabilities
+            Assert.Contains("public static TrulicBoolean LogCalculation(DateTimeOffset moment, TrulicDecimal result)", generatedCode);
             
             // Assert - Generated code compiles successfully
             var syntaxTree = CSharpSyntaxTree.ParseText(generatedCode);

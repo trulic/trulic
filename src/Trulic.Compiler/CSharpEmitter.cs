@@ -167,14 +167,39 @@ namespace Trulic.Compiler
         }
 
         /// <summary>
-        /// Emits a static method with TrulicContext as the first parameter.
+        /// Emits a static method.
+        /// Pure functions have no context or capability parameters.
+        /// Contextual functions have only the declared capability parameters.
         /// </summary>
         private void EmitStaticMethod(FunctionDecl func)
         {
             var returnType = MapType(func.ReturnType);
-            var contextParam = "TrulicContext context";
             var userParams = string.Join(", ", func.Parameters.Select(p => $"{MapType(p.Type)} {p.Name}"));
-            var allParams = string.IsNullOrEmpty(userParams) ? contextParam : $"{contextParam}, {userParams}";
+            
+            string allParams;
+            if (func.Kind == FunctionKind.Pure)
+            {
+                // Pure functions: no context, just user parameters
+                allParams = userParams;
+            }
+            else
+            {
+                // Contextual functions: only declared capabilities + user parameters
+                var capabilityParams = string.Join(", ", func.Capabilities.Select(cap => $"{MapCapabilityType(cap)} {ToCamelCase(cap)}"));
+                
+                if (string.IsNullOrEmpty(capabilityParams))
+                {
+                    allParams = userParams;
+                }
+                else if (string.IsNullOrEmpty(userParams))
+                {
+                    allParams = capabilityParams;
+                }
+                else
+                {
+                    allParams = $"{capabilityParams}, {userParams}";
+                }
+            }
             
             AppendLine($"public static {returnType} {func.Name}({allParams})");
             AppendLine("{");
@@ -187,6 +212,32 @@ namespace Trulic.Compiler
 
             Dedent();
             AppendLine("}");
+        }
+
+        /// <summary>
+        /// Maps a capability name to its C# type.
+        /// </summary>
+        private string MapCapabilityType(string capability)
+        {
+            return capability switch
+            {
+                "Moment" => "DateTimeOffset",
+                "CauseId" => "Guid",
+                "Seed" => "TrulicSeed",
+                _ => throw new NotSupportedException($"Unknown capability: {capability}")
+            };
+        }
+
+        /// <summary>
+        /// Converts a capability name to camelCase for parameter naming.
+        /// </summary>
+        private string ToCamelCase(string value)
+        {
+            if (string.IsNullOrEmpty(value) || char.IsLower(value[0]))
+            {
+                return value;
+            }
+            return char.ToLower(value[0]) + value.Substring(1);
         }
 
         /// <summary>
@@ -248,6 +299,15 @@ namespace Trulic.Compiler
                         return "null";
                     }
                     
+                    // Check if it looks like an identifier (starts with letter or underscore, contains only alphanumerics/underscores)
+                    // This is a heuristic: identifiers are parsed without quotes, string literals are parsed with quotes
+                    // Since the parser stores the actual string value (without quotes for string literals),
+                    // we need to distinguish. If it looks like a valid identifier, treat it as one.
+                    if (IsValidIdentifier(str))
+                    {
+                        return str;
+                    }
+                    
                     // Otherwise treat as string literal with proper escaping
                     return $"\"{EscapeStringLiteral(str)}\"";
                 
@@ -260,6 +320,34 @@ namespace Trulic.Compiler
                         "Only LiteralExpression is currently supported in the MVP. " +
                         "Binary operations, function calls, and variable references are not yet implemented.");
             }
+        }
+
+        /// <summary>
+        /// Checks if a string is a valid C# identifier.
+        /// </summary>
+        private bool IsValidIdentifier(string str)
+        {
+            if (string.IsNullOrEmpty(str))
+            {
+                return false;
+            }
+
+            // First character must be letter or underscore
+            if (!char.IsLetter(str[0]) && str[0] != '_')
+            {
+                return false;
+            }
+
+            // Rest must be letter, digit, or underscore
+            for (int i = 1; i < str.Length; i++)
+            {
+                if (!char.IsLetterOrDigit(str[i]) && str[i] != '_')
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>

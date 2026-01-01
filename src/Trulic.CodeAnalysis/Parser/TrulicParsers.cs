@@ -58,9 +58,11 @@ namespace Trulic.CodeAnalysis.Parser
         public static readonly Parser<char, string> TypeKeyword = Keyword("type");
         public static readonly Parser<char, string> ShapeKeyword = Keyword("shape");
         public static readonly Parser<char, string> PureKeyword = Keyword("pure");
+        public static readonly Parser<char, string> ContextualKeyword = Keyword("contextual");
         public static readonly Parser<char, string> CheckKeyword = Keyword("check");
         public static readonly Parser<char, string> ElseKeyword = Keyword("else");
         public static readonly Parser<char, string> ReturnKeyword = Keyword("return");
+        public static readonly Parser<char, string> WithKeyword = Keyword("with");
 
         // Symbols
         public static readonly Parser<char, char> Colon = Tok(':');
@@ -132,17 +134,39 @@ namespace Trulic.CodeAnalysis.Parser
             ).Before(CloseBrace)
             .Map(stmts => new Block(stmts));
 
+        // Function kind parser: "pure" or "contextual"
+        public static readonly Parser<char, FunctionKind> FunctionKindParser =
+            OneOf(
+                PureKeyword.Select(_ => FunctionKind.Pure),
+                ContextualKeyword.Select(_ => FunctionKind.Contextual)
+            );
+
+        // Capability list parser: with Moment, CauseId, Seed
+        public static readonly Parser<char, IEnumerable<string>> CapabilityList =
+            WithKeyword.Then(Identifier.Separated(Comma));
+
+        // Optional capability list (only for contextual functions)
+        public static readonly Parser<char, IEnumerable<string>> OptionalCapabilities =
+            CapabilityList.Optional().Map(opt => opt.HasValue ? opt.Value : Enumerable.Empty<string>());
+
         // Function: pure Name(params): ReturnType { body }
+        // or: contextual with Moment, CauseId Name(params): ReturnType { body }
         public static readonly Parser<char, FunctionDecl> FunctionDeclaration =
-            PureKeyword.Then(Identifier).Then(
+            FunctionKindParser.Then(
+                OptionalCapabilities,
+                (kind, caps) => (kind, caps)
+            ).Then(
+                Identifier,
+                (kc, name) => (kc.kind, kc.caps, name)
+            ).Then(
                 OpenParen.Then(ParameterList).Before(CloseParen),
-                (name, p) => (name, p)
+                (kcn, p) => (kcn.kind, kcn.caps, kcn.name, p)
             ).Then(
                 Colon.Then(Identifier),
-                (np, ret) => (np.name, np.p, ret)
+                (kcnp, ret) => (kcnp.kind, kcnp.caps, kcnp.name, kcnp.p, ret)
             ).Then(
                 BlockParser,
-                (npr, body) => new FunctionDecl(npr.name, npr.p, npr.ret, body)
+                (kcnpr, body) => new FunctionDecl(kcnpr.name, kcnpr.kind, kcnpr.caps, kcnpr.p, kcnpr.ret, body)
             );
 
         // Top Level
