@@ -282,7 +282,9 @@ To ensure system reliability and prevent under-specification, Trulic enforces **
 **Definition**: A decision point is any expression or construct that can yield multiple semantically distinct outcomes, where the compiler can identify the set of possible outcomes.
 
 Decision points include:
-- **`if` expressions**: Each branch (`if`, `else if`, `else`) represents a decision outcome.
+- **`if` expressions**:
+  - A standalone `if` without an `else` has **two** decision outcomes: the `if` body when the condition is `true`, and the implicit fall-through (no-op) when the condition is `false`.
+  - An `if` / `else if` / `else` chain is treated as a **single** decision point whose decision outcomes are each explicit branch (`if`, every `else if`, and `else`). If the chain has no final `else`, there is an additional implicit fall-through outcome when no branch condition holds.
 - **`match` expressions**: Each pattern arm represents a decision outcome.
 - **`Option<T>` unwrapping**: `Some` and `None` cases represent decision outcomes.
 - **`Result<T, E>` handling**: `Ok` and `Error` cases represent decision outcomes.
