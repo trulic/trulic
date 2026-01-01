@@ -15,7 +15,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Narrative Syntax**: Function signatures and invocations use prepositional parameters to mimic natural language.
 - **No Traps (Safe Math & Conversion)**: Execution never crashes. Arithmetic overflows, division by zero, and implicit data conversions are strictly handled via automatic error propagation (Result Monad) and AST rewriting.
 - **Null-Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
-- **Implicit Context**: A strictly defined, minimal `context` object provides frozen system metadata (Time, Cause ID, Seed). It cannot be extended.
+- **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per function, not globally available.
 - **Output Guards**: Type invariants are enforced at the return boundary of functions via deep recursive validation.
 
 ## 2. File Structure & Modules
@@ -32,22 +32,75 @@ import Finance.Common as Common {
 }
 ```
 
-### 2.1 The Implicit Context
+### 2.1 Function Kinds and Capabilities
 
-Every execution environment provides a global, immutable system variable named `context`.
+Trulic distinguishes between two kinds of functions to maintain explicit contracts while supporting necessary system interactions:
+
+#### Pure Functions
+
+Pure functions are the default and preferred function kind:
 
 ```trulic
-shape Context {
-  // Frozen "now" time (UTC).
-  moment: DateTime
+pure CalculateTax(amount: Money, rate: Percentage): Money {
+  // Fully explicit inputs → outputs
+  // Cannot access system capabilities
+  // Freely composable
+}
+```
 
-  // The unique root identifier for deterministic UUID derivation.
-  // Represents the causality root (Request ID, Event ID, Correlation ID).
-  causeId: Uuid
+Characteristics:
+- Cannot access system capabilities (time, IDs, randomness)
+- Fully explicit inputs → outputs
+- Freely composable
+- All dependencies visible in signature
+- Preferred for business logic
 
-  // The root seed for deterministic randomness.
-  // Opaque type; cannot be treated as a number.
-  seed: Seed
+#### Contextual Functions
+
+Contextual functions are boundary adapters that may access explicitly declared system capabilities:
+
+```trulic
+contextual with Moment, CauseId LogTransaction(
+  amount: Money,
+  account: AccountId
+): Result<Receipt, LogError> {
+  // Can access declared capabilities: moment, causeId
+  // Used only where runtime interaction is required
+}
+```
+
+Characteristics:
+- Must be explicitly marked with `contextual` keyword
+- Must declare required capabilities with `with` clause
+- Capabilities are parameters, not global context
+- Used only for system boundary interactions
+- Cannot be called from pure functions
+
+#### Available Capabilities
+
+The following capabilities can be declared:
+
+| Capability | Type | Purpose |
+|:-----------|:-----|:--------|
+| `Moment` | `DateTimeOffset` | Frozen "now" time (UTC) for the execution |
+| `CauseId` | `Guid` | Deterministic causality root for ID derivation (Request/Event/Correlation ID) |
+| `Seed` | `TrulicSeed` | Root seed for deterministic randomness (opaque type) |
+
+Capabilities are:
+- Not globals or ambient context
+- Only accessible inside contextual functions
+- Must be explicitly declared per function
+- Passed as first parameters to the generated static method
+
+Example with multiple capabilities:
+
+```trulic
+contextual with Moment, CauseId, Seed ProcessOrder(
+  order: Order,
+  customer: CustomerId
+): Result<Receipt, OrderError> {
+  // Has access to: moment, causeId, seed
+  // Plus user parameters: order, customer
 }
 ```
 
@@ -208,43 +261,83 @@ Trulic supports both **LINQ-style** (Fluent C#) and **Functional-style** naming 
 | Sorting        | `.OrderBy(x => ...)`   | `.sort(x => ...)`                   |
 | First Item     | `.FirstOrNone()`       | `.head()`                           |
 
-## 4. Pure Functions & Execution Model
+## 4. Functions & Execution Model
 
-Trulic functions are pure, transparent, and transpiled via AST rewriting.
+Trulic functions are pure or contextual, transparent, and transpiled via AST rewriting.
 
-### 4.1 Signature & Return Types
+### 4.1 Function Kinds
 
-Pure functions must explicitly declare their return type, including the error union. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability.
+#### Pure Functions
+
+Pure functions have no access to system capabilities:
 
 ```trulic
-// Explicit contract required
 pure Transfer(
   amount: Money,
-  from: AccountId
-): Result<Accounts, TransferError>
-{
-  ...
+  from: AccountId,
+  to: AccountId
+): Result<Accounts, TransferError> {
+  // Cannot access time, IDs, or randomness
+  // All dependencies explicit in signature
 }
 ```
 
-### 4.2 The "No Trap" Transpilation & Operator Lifting
+**C# Transpilation**: Pure functions are emitted as static methods with only user-declared parameters (no context or capability parameters).
+
+#### Contextual Functions
+
+Contextual functions explicitly declare required capabilities:
+
+```trulic
+contextual with Moment, CauseId RecordTransfer(
+  amount: Money,
+  from: AccountId,
+  to: AccountId
+): Result<AuditLog, LogError> {
+  // Can access: moment (current time), causeId (correlation ID)
+  // Plus user parameters: amount, from, to
+}
+```
+
+**C# Transpilation**: Contextual functions are emitted as static methods with capability parameters first, followed by user parameters:
+
+```csharp
+public static Result<AuditLog, LogError> RecordTransfer(
+    DateTimeOffset moment,        // Moment capability
+    Guid causeId,                 // CauseId capability
+    Money amount,                 // User parameter
+    AccountId from,              // User parameter
+    AccountId to                 // User parameter
+)
+```
+
+### 4.2 Signature & Return Types
+
+Functions must explicitly declare their return type, including the error union. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability.
+
+### 4.3 The "No Trap" Transpilation & Operator Lifting
 
 To maintain ergonomics while ensuring safety, the AST rewriter performs **Operator Lifting**. This allows developers to write straightforward math expressions even when operands are wrapped in `Result<T>`.
 
-### 4.3 Implicit Context Injection
+### 4.4 Capability Access in Contextual Functions
 
-The `context` variable is automatically available in every scope.
-
-- **Implementation**: The compiler injects `Context ctx` as the first argument to every generated static method.
-
-### 4.4 Deterministic Randomness
-
-Access to randomness is strictly controlled via `context.seed`.
+Capabilities are accessed as named parameters within contextual functions:
 
 ```trulic
-// Returns a new seed state and the random value
-let (nextSeed, randomInt) = context.seed.nextInteger()
+contextual with Moment, CauseId, Seed ProcessOrder(order: Order): Receipt {
+  // Access capabilities directly by name (camelCase)
+  let timestamp = moment
+  let correlationId = causeId
+  let (nextSeed, randomValue) = seed.nextInteger()
+  
+  // Use in logic...
+}
 ```
+
+Each capability provides specific functionality:
+- **moment**: Current UTC time as `DateTimeOffset`
+- **causeId**: Correlation/causality ID as `Guid`
+- **seed**: Deterministic random number generator as `TrulicSeed`
 
 ### 4.5 The Pipe Operator (`|>`)
 
