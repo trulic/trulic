@@ -85,9 +85,7 @@ feature "Order Processing" {
       // 3. Ship
       when ShipOrder(order: confirmed, tracking: "TRACK-123")
       
-      then {
-        status is OrderStatus.Shipped("TRACK-123", Moment)
-      }
+      then status is OrderStatus.Shipped("TRACK-123", Moment)
     }
   }
 
@@ -136,9 +134,7 @@ feature "Order Processing" {
 
       when CalculateTotal(items: items)
 
-      then {
-        value is expectedTotal
-      }
+      then value is expectedTotal
     }
     
     // Provide data in examples block

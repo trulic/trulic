@@ -239,9 +239,7 @@ feature "Order Submission" {
       
       when Submit(order, by: user)
       
-      then {
-        status is Submitted
-      }
+      then status is Submitted
     }
   }
 }
@@ -384,9 +382,7 @@ feature "Time-dependent Processing" {
       // Compiler injects moment: "2024-01-01T12:00:00Z" from background
       when Process(order)
       
-      then {
-        processedAt is "2024-01-01T12:00:00Z"
-      }
+      then processedAt is "2024-01-01T12:00:00Z"
     }
     
     scenario "Specific time override" {
@@ -395,9 +391,7 @@ feature "Time-dependent Processing" {
       // Explicitly override the injected value
       when Process(order, moment: "2025-01-01T00:00:00Z")
       
-      then {
-        processedAt is "2025-01-01T00:00:00Z"
-      }
+      then processedAt is "2025-01-01T00:00:00Z"
     }
   }
 }
@@ -672,9 +666,7 @@ feature "Account Transfers" {
     scenario "Transfer deducts from source" {
       when Transfer(amount: 100.00, from: "A", to: "B", using: state)
       
-      then {
-        ledger["A"] is 900.00
-      }
+      then ledger["A"] is 900.00
     }
   }
 }
@@ -695,9 +687,7 @@ rule "Pricing Logic" {
 
     when Calculate(items)
 
-    then {
-      total is expectedTotal
-    }
+    then total is expectedTotal
   }
   
   // 3. Provide Data in examples block
@@ -810,9 +800,7 @@ feature "Discount Calculation" {
 
       when CalculateDiscount(amount, tier)
 
-      then {
-        value is Money(5.00, "USD")
-      }
+      then value is Money(5.00, "USD")
     }
 
     scenario "Silver tier gets 10% discount" {
@@ -821,9 +809,7 @@ feature "Discount Calculation" {
 
       when CalculateDiscount(amount, tier)
 
-      then {
-        value is Money(10.00, "USD")
-      }
+      then value is Money(10.00, "USD")
     }
 
     scenario "Gold tier gets 15% discount" {
@@ -832,9 +818,7 @@ feature "Discount Calculation" {
 
       when CalculateDiscount(amount, tier)
 
-      then {
-        value is Money(15.00, "USD")
-      }
+      then value is Money(15.00, "USD")
     }
   }
 }
