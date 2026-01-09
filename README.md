@@ -62,7 +62,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Null-Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
 - **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per function, not globally available.
 - **Valid by Construction**: Domain types are valid by construction. If a value exists inside Trulic, it is guaranteed to be valid. Invalid data may only exist outside Trulic at the host boundary.
-- **Implicit Input Binding**: The compiler introduces an implicit input-binding phase at the host boundary. Host code may pass primitives, DTOs, or already-validated types. Inputs are parsed and validated before function execution.
+- **Implicit Input Binding**: The compiler introduces an implicit input-binding phase at the host boundary. Host code may pass primitives (strings, numbers) that map to simple aliases or DTOs. Complex shapes must be explicitly constructed or mapped by the host. Inputs are parsed and validated before function execution.
 - **Output Guards**: Type invariants are enforced at the return boundary of functions via deep recursive validation.
 
 ## 2. File Structure & Modules
@@ -111,8 +111,9 @@ Contextual functions are boundary adapters that may access explicitly declared s
 contextual LogTransaction(
   amount: Money,
   account: AccountId
-): Result<Receipt, LogError> using [Moment, CauseId] {
-  // Can access declared capabilities: moment, causeId
+): Result<Receipt, LogError> 
+  using [Moment, CauseId] {
+  // Can access declared capabilities: Moment, CauseId
   // Used only where runtime interaction is required
 }
 ```
@@ -148,8 +149,9 @@ Example with multiple capabilities:
 contextual ProcessOrder(
   order: Order,
   customer: CustomerId
-): Result<Receipt, OrderError> using [Moment, CauseId, Seed] {
-  // Has access to: moment, causeId, seed
+): Result<Receipt, OrderError> 
+  using [Moment, CauseId, Seed] {
+  // Has access to: Moment, CauseId, Seed
   // Plus user parameters: order, customer
 }
 ```
@@ -177,15 +179,15 @@ Trulic types map to C# types based on the `<TrulicDateBackend>` configuration (`
 | `Uuid`      | `Guid`                   | `Guid`           | Canonical RFC 4122.                   |
 | `Seed`      | `TrulicSeed`             | `TrulicSeed`     | Opaque 64-bit state for PRNG.         |
 
-### 3.2 Physical Units (Backed by UnitsNet)
+### 3.2 Physical Units
 
-Trulic provides type-safe physical units to prevent conversion errors. The backing types utilize the `UnitsNet` library if available, or generate lightweight structs if not.
+Trulic provides type-safe physical units to prevent conversion errors. The backing implementation is a lightweight native subset inspired by `UnitsNet`, ensuring portability without external dependencies.
 
 | Trulic Type | Backing C# Type   | Example Literal      |
 | :---------- | :---------------- | :------------------- |
-| `Weight`    | `UnitsNet.Mass`   | `10.kg`, `500.grams` |
-| `Length`    | `UnitsNet.Length` | `100.meters`, `5.ft` |
-| `Volume`    | `UnitsNet.Volume` | `10.liters`          |
+| `Weight`    | `Trulic.Units.Weight`   | `10.kg`, `500.grams` |
+| `Length`    | `Trulic.Units.Length` | `100.meters`, `5.ft` |
+| `Volume`    | `Trulic.Units.Volume` | `10.liters`          |
 
 ```trulic
 // Usage
@@ -323,8 +325,9 @@ contextual RecordTransfer(
   amount: Money,
   from: AccountId,
   to: AccountId
-): Result<AuditLog, LogError> using [Moment, CauseId] {
-  // Can access: moment (current time), causeId (correlation ID)
+): Result<AuditLog, LogError> 
+  using [Moment, CauseId] {
+  // Can access: Moment (current time), CauseId (correlation ID)
   // Plus user parameters: amount, from, to
 }
 ```
@@ -354,11 +357,12 @@ To maintain ergonomics while ensuring safety, the AST rewriter performs **Operat
 Capabilities are accessed as named parameters within contextual functions:
 
 ```trulic
-contextual ProcessOrder(order: Order): Receipt using [Moment, CauseId, Seed] {
-  // Access capabilities directly by name (camelCase)
-  let timestamp = moment
-  let correlationId = causeId
-  let (nextSeed, randomValue) = seed.nextInteger()
+contextual ProcessOrder(order: Order): Receipt 
+  using [Moment, CauseId, Seed] {
+  // Access capabilities directly by name
+  let timestamp = Moment
+  let correlationId = CauseId
+  let (nextSeed, randomValue) = Seed.nextInteger()
 
   // Use in logic...
 }
@@ -366,9 +370,9 @@ contextual ProcessOrder(order: Order): Receipt using [Moment, CauseId, Seed] {
 
 Each capability provides specific functionality:
 
-- **moment**: Current UTC time as `DateTimeOffset`
-- **causeId**: Correlation/causality ID as `Guid`
-- **seed**: Deterministic random number generator as `TrulicSeed`
+- **Moment**: Current UTC time as `DateTimeOffset`
+- **CauseId**: Correlation/causality ID as `Guid`
+- **Seed**: Deterministic random number generator as `TrulicSeed`
 
 ### 4.5 The Pipe Operator (`|>`)
 
@@ -379,7 +383,7 @@ Trulic supports the F# style pipe operator for chaining functions. The pipe oper
 To preserve host ergonomics without overload explosion, the compiler introduces an implicit input-binding phase at the host boundary before function execution.
 
 - **Mechanism**: The compiler generates a wrapper that:
-  1. Accepts primitives (e.g., `string`, `decimal`), DTOs, or already-validated Trulic types from the host
+  1. Accepts primitives (e.g., `string`, `decimal`) that map to simpler parameters, or already-validated Trulic types from the host
   2. Parses and validates inputs before the Trulic function body runs
   3. Returns a deterministic error on the first validation failure (fail-fast)
 - **Trulic Code**: Function signatures remain clean. An internal wrapper mechanism handles validation at the boundary; this is transparent to Trulic code.
@@ -444,14 +448,14 @@ Decision points **do not** include:
 
 #### 6.1.2 Scenario Obligation for Public Contracts (SOPC)
 
-**Definition**: Every `public` function must have at least one scenario demonstrating each **success outcome** (returning an `Ok` result with semantically distinct output states).
+**Definition**: Every `public` function must have at least one scenario demonstrating each **success outcome** (returning an `Ok` result with semantically distinct output states) and each **reachable error outcome**.
 
 **Obligation Rule**:
 
 - If a public function can produce multiple semantically distinct success outputs (e.g., different states, different calculated values based on inputs), there must be scenarios demonstrating each distinct outcome.
 - Functions returning `Result<T, E>` must have scenarios covering:
   - At least one success case (`Ok` path) for each distinct business outcome.
-  - Representative error cases for each error variant in `E`.
+  - At least one error case for each reachable error variant in `E`.
 - Functions with complex state machines (unions like `OrderStatus`) must demonstrate transitions between states.
 
 **Exemptions**:

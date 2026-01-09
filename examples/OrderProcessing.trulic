@@ -5,6 +5,11 @@ module Examples.OrderProcessing
 // -----------------------------------------------------------------------------
 
 scenario "Happy Path: Create, Confirm, Ship" {
+
+  context {
+    Moment = "2026-01-01 00:00:00 +00:00"
+  }
+
   given StandardOrder
 
   // 1. Create
@@ -16,13 +21,13 @@ scenario "Happy Path: Create, Confirm, Ship" {
   // 2. Confirm
   when confirmed = ConfirmOrder order created method PaymentMethod.StoreCredit
 
-  then confirmed.status == OrderStatus.Confirmed(context.moment)
+  then confirmed.status == OrderStatus.Confirmed(Moment)
   and  confirmed.paymentMethod == Some(PaymentMethod.StoreCredit)
 
   // 3. Ship
   when shipped = ShipOrder order confirmed tracking "TRACK-123"
 
-  then shipped.status == OrderStatus.Shipped("TRACK-123", context.moment)
+  then shipped.status == OrderStatus.Shipped("TRACK-123", Moment)
 }
 
 scenario "Cannot ship unpaid order" {
@@ -77,13 +82,18 @@ fixture BaseInventory {
 }
 
 fixture StandardOrder includes BaseInventory {
+
+  context {
+    CauseId = "10000000-0000-0000-0000-000000000001"
+  }
+
   email = "alice@example.com"
   
   item1 = LineItem { product = prod1, quantity = 2 }
   
   // Setup a draft order
   draftOrder = Order {
-    id = Uuid.derive(context.traceId, "setup"),
+    id = Uuid.derive(CauseId, "setup"),
     customerEmail = email,
     items = [item1],
     status = OrderStatus.Draft,
@@ -191,11 +201,12 @@ pure CalculateTotal(
   return amounts.sum()
 }
 
-pure CreateOrder(
+contextual CreateOrder(
   email: Email,
   cart: List<LineItem>,
   inventory: Inventory
 ): Result<Order, OrderError>
+  using [CauseId]
   check cart.length > 0 else EmptyOrder("Cannot create empty order")
 {
   // Validate stock availability for all items
@@ -224,8 +235,8 @@ pure CreateOrder(
     fails OrderError.InsufficientStock(issue.product.sku, issue.quantity, currentStock)
   }
 
-  // Derive a deterministic ID based on traceId and email
-  let orderId = Uuid.derive(context.traceId, email)
+  // Derive a deterministic ID based on CauseId and email
+  let orderId = Uuid.derive(CauseId, email)
 
   return Order {
     id = orderId
@@ -236,16 +247,17 @@ pure CreateOrder(
   }
 }
 
-pure ConfirmOrder(
+contextual ConfirmOrder(
   order: Order,
   method: PaymentMethod
-): Result<Order, OrderError>
+): Result<Order, OrderError> 
+  using [Moment]
 {
   // Pattern match on current status to enforce state machine
   match order.status {
     Draft => {
       return order with {
-        status = OrderStatus.Confirmed(context.moment)
+        status = OrderStatus.Confirmed(Moment)
         paymentMethod = Some(method)
       }
     }
@@ -253,15 +265,16 @@ pure ConfirmOrder(
   }
 }
 
-pure ShipOrder(
+contextual ShipOrder(
   order: Order,
   tracking: String
-): Result<Order, OrderError>
+): Result<Order, OrderError> 
+  using [Moment]
 {
   match order.status {
     Confirmed(_) => {
       return order with {
-        status = OrderStatus.Shipped(tracking, context.moment)
+        status = OrderStatus.Shipped(tracking, Moment)
       }
     }
     Draft => fails OrderError.PaymentRequired
