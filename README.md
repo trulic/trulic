@@ -680,6 +680,36 @@ feature "Account Transfers" {
 }
 ```
 
+### 6.0 Table-Driven Scenarios
+
+For scenarios that need to test multiple input combinations, use typed parameters with an `examples` block:
+
+```trulic
+rule "Pricing Logic" {
+
+  // 1. Define Typed Parameters in scenario signature
+  scenario "Bulk Pricing Calculation" (qty: Integer, expectedTotal: Decimal) {
+    
+    // 2. Use variables naturally (No <brackets>)
+    given items = [ LineItem { quantity: qty } ]
+
+    when Calculate(items)
+
+    then {
+      total is expectedTotal
+    }
+  }
+  
+  // 3. Provide Data in examples block
+  examples {
+    | qty | expectedTotal |
+    | 1   | 10.00         |
+    | 5   | 45.00         | // Discount applied
+    | 10  | 80.00         | // Bulk discount
+  }
+}
+```
+
 ### 6.1 Logic Completeness (Decision-Point Coverage & Scenario Obligation)
 
 To ensure system reliability and prevent under-specification, Trulic enforces **Logic Completeness** through two complementary mechanisms:

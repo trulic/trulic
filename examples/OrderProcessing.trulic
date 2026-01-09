@@ -124,13 +124,11 @@ feature "Order Processing" {
 
   rule "Bulk pricing calculation" {
 
-    scenario "Bulk Pricing Calculation" 
-      | qty | expectedTotal |
-      | 1   | 10.00         |
-      | 5   | 50.00         |
-    {
+    // Define scenario with typed parameters
+    scenario "Bulk Pricing Calculation" (qty: Integer, expectedTotal: Decimal) {
       given BaseInventory
       
+      // Use variables naturally (No <brackets>)
       let items = [LineItem {
         product: prod1
         quantity: qty
@@ -141,6 +139,13 @@ feature "Order Processing" {
       then {
         value is expectedTotal
       }
+    }
+    
+    // Provide data in examples block
+    examples {
+      | qty | expectedTotal |
+      | 1   | 10.00         |
+      | 5   | 50.00         |
     }
   }
 }
