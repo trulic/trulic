@@ -332,15 +332,15 @@ contextual RecordTransfer(
 }
 ```
 
-**C# Transpilation**: Contextual functions are emitted as static methods with capability parameters first, followed by user parameters:
+**C# Transpilation**: Contextual functions are emitted as static methods with capability parameters last as optional parameters. If not provided, the trulic runtime will supply them.:
 
 ```csharp
 public static Result<AuditLog, LogError> RecordTransfer(
-    DateTimeOffset moment,        // Moment capability
-    Guid causeId,                 // CauseId capability
-    Money amount,                 // User parameter
-    AccountId from,              // User parameter
-    AccountId to                 // User parameter
+    Money amount,                   // User parameter
+    AccountId from,                 // User parameter
+    AccountId to,                   // User parameter
+    DateTimeOffset? moment = null,  // Moment capability
+    Guid? causeId = null            // CauseId capability
 )
 ```
 
