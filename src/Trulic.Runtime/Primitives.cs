@@ -1,7 +1,6 @@
 // Global aliases for Trulic primitives to C# types
 // This allows the generator to emit "TrulicInteger" and have it resolve to "long"
-// which makes changing the backend (e.g. to NodaTime) easier by just changing these aliases.
-// Backend is configurable via <TrulicDateBackend> (System vs NodaTime)
+// which keeps the generated code stable and easy to evolve.
 //
 // NOTE: These global usings must be kept in sync with TypeAliasDefinitions.GetTypeAliasUsings()
 // in Trulic.Compiler, which generates the equivalent regular using statements for source generation.
@@ -17,7 +16,7 @@ global using TrulicString = System.String;
 global using TrulicDate = System.DateOnly;
 global using TrulicTime = System.TimeOnly;
 global using TrulicDateTime = System.DateTimeOffset;
-global using TrulicZonedDate = System.DateTimeOffset; // For System backend; use NodaTime.ZonedDateTime for NodaTime backend
+global using TrulicZonedDate = System.DateTimeOffset;
 global using TrulicDuration = System.TimeSpan;
 
 // Identity types

@@ -358,24 +358,24 @@ contextual ProcessOrder(
 
 Trulic employs a structural type system that is **transpiled** to idiomatic, safe C# types.
 
-### 3.1 Primitives (Configurable Backend)
+### 3.1 Primitives
 
-Trulic types map to C# types based on the `<TrulicDateBackend>` configuration (`System` vs `NodaTime`).
+Trulic types map to C# types as follows:
 
-| Trulic Type | System Backend (Default) | NodaTime Backend | Notes                                 |
-| :---------- | :----------------------- | :--------------- | :------------------------------------ |
-| `Integer`   | `long`                   | `long`           | 64‑bit signed. Guarded arithmetic.    |
-| `Decimal`   | `decimal`                | `decimal`        | 128‑bit financial precision.          |
-| `Byte`      | `byte`                   | `byte`           | 8‑bit unsigned.                       |
-| `Boolean`   | `bool`                   | `bool`           | `true` or `false`.                    |
-| `String`    | `string`                 | `string`         | UTF‑8 text. **Cannot be null.**       |
-| `Date`      | `DateOnly`               | `LocalDate`      | No time component.                    |
-| `Time`      | `TimeOnly`               | `LocalTime`      | Time of day only.                     |
-| `DateTime`  | `DateTimeOffset` (UTC)   | `Instant`        | Strict UTC point in time.             |
-| `ZonedDate` | `ZonedDateTime`          | `ZonedDateTime`  | Date+Time+Zone (for user scheduling). |
-| `Duration`  | `TimeSpan`               | `Duration`       | Precise time span.                    |
-| `Uuid`      | `Guid`                   | `Guid`           | Canonical RFC 4122.                   |
-| `Seed`      | `TrulicSeed`             | `TrulicSeed`     | Opaque 64-bit state for PRNG.         |
+| Trulic Type | Backing C# Type        | Notes                                 |
+| :---------- | :--------------------- | :------------------------------------ |
+| `Integer`   | `long`                 | 64‑bit signed. Guarded arithmetic.    |
+| `Decimal`   | `decimal`              | 128‑bit financial precision.          |
+| `Byte`      | `byte`                 | 8‑bit unsigned.                       |
+| `Boolean`   | `bool`                 | `true` or `false`.                    |
+| `String`    | `string`               | UTF‑8 text. **Cannot be null.**       |
+| `Date`      | `DateOnly`             | No time component.                    |
+| `Time`      | `TimeOnly`             | Time of day only.                     |
+| `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time.             |
+| `ZonedDate` | `DateTimeOffset`       | Date+Time+Zone (for user scheduling). |
+| `Duration`  | `TimeSpan`             | Precise time span.                    |
+| `Uuid`      | `Guid`                 | Canonical RFC 4122.                   |
+| `Seed`      | `TrulicSeed`           | Opaque 64-bit state for PRNG.         |
 
 ### 3.2 Physical Units
 
@@ -773,7 +773,6 @@ The Trulic compiler is built as a **.NET Source Generator**.
 1. **Frontend (Parsing)**: Uses **Pidgin** to parse `.trulic` files into a custom AST.
 2. **Middleend (Interpreter & Analysis)**:
    - **Verification**: Executes all `scenario` blocks in-memory during the build.
-   - **Adversarial Fuzzing**: Generates random inputs to stress-test pure functions.
 3. **Backend (Generation)**: Uses **Roslyn SyntaxFactory** to emit safe C# code.
 
 ## 2. Interoperability

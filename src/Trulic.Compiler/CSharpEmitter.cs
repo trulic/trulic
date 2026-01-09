@@ -28,7 +28,6 @@ namespace Trulic.Compiler
 
         /// <summary>
         /// Maps a Trulic type name to a C# type.
-        /// Supports configurable backends (System vs NodaTime for date/time types).
         /// </summary>
         public string MapType(string trulicType)
         {
