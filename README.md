@@ -1,49 +1,235 @@
-# Trulic
+# Trulic: Domain Logic DSL (v0.2)
 
 **Status**: Draft
 
-A pure, contract-driven specification language designed for narrative readability and rigid logical guarantees. The name derives from **Truth + Logic**.
+**Trulic** (from *Truth + Logic*) is a **domain‑focused specification language** for expressing business rules and invariants as executable, verifiable logic.
 
-## Core Principles
+Trulic is **not** a general‑purpose programming language. It is designed to implement the **domain core / kernel** of an application: the part that defines what is valid, what transitions are allowed, and how business decisions are derived from inputs.
 
-- **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
-- **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`).
-- **Verified Builds**: Scenarios are **compiler assertions**. If a scenario fails, the project fails to compile.
-- **Logic Completeness**: Decision-point coverage and scenario obligations ensure public contracts are fully specified.
-- **No Traps**: Execution never crashes. Arithmetic overflows and implicit conversions are handled safely.
-- **Null-Free Core**: `null` does not exist. Missing data is modeled via `Option<T>`.
-- **Explicit Capabilities**: System capabilities (time, IDs, randomness) are explicitly declared, not globally available.
+The generated output is idiomatic C#, intended to be embedded inside a larger .NET application that provides infrastructure, I/O, persistence, and orchestration.
+
+---
+
+## What is Trulic?
+
+At its heart, Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. It solves the problem of "business logic drift"—where requirements and implementation diverge—by treating specifications (scenarios) as executable, verifiable assertions.
+
+It is designed to be embedded within a larger "host" application (currently .NET/C#). You write your critical domain rules in `.trulic` files, and the compiler generates the C# code to execute them.
+
+Most business logic is expressed as `pure` functions. When controlled access to system data is required (such as a frozen "now" time, a correlation ID, or deterministic randomness), Trulic provides `contextual` functions with explicitly declared capabilities.
+
+---
+
+## Key Classifications
+
+| Category              | Description                                                                                                                                                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Language**          | Trulic is a small, standalone **domain-specific language** with its own syntax, type system, and semantics, focused exclusively on modeling business rules and invariants.                                                                  |
+| **Compiler**          | Trulic is compiled via a .NET-based toolchain into idiomatic C# code intended to live inside a larger application. The generated code is explicit, predictable, and easy to debug.                                                          |
+| **Domain Guardrails** | Trulic prevents *domain bugs* (invalid states, missing data, illegal transitions) by construction. It does **not** attempt to mask low-level runtime defects, which remain the responsibility of the host language and surrounding tooling. |
+
+---
+
+## Core Philosophy
+
+Trulic operates on a **Correct by Construction** philosophy focused on preventing domain bugs while remaining explicit about what it does *not* guarantee.
+
+### 1. Total Purity & Explicit Capabilities
+
+Logic in Trulic is deterministic. Trulic separates domain logic into two function kinds:
+
+* **`pure` functions**: the default for business rules. They cannot access time, randomness, IDs, or any external systems.
+* **`contextual` functions**: boundary adapters that may access explicitly declared **capabilities** (e.g., `Moment`, `CauseId`, `Seed`) via a `using [...]` clause.
+
+Capabilities are never global or ambient. They are explicitly declared per `contextual` function and supplied by the host/runtime.
+
+This keeps the domain core predictable and testable while still allowing controlled interaction at the boundary when required.
+
+### 2. Contract-First (Valid by Construction)
+
+Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`).
+
+* **Fail-Fast Validation**: Data cannot exist in an invalid *domain* state within Trulic. Validation happens at construction or at the host boundary.
+* **Explicit Constraints**: Rules are first-class citizens, ensuring that types like `Email` or `ZipCode` always satisfy their domain requirements.
+
+### 3. Verified Builds (Executable Specifications)
+
+In Trulic, **tests are not separate from domain logic**. Scenarios are written alongside the rules they specify.
+
+* If a scenario fails, the build fails.
+* Scenarios serve as executable documentation of allowed business behavior.
+
+### 4. Explicit Domain Failures
+
+Trulic focuses on making *domain-level* failures explicit and visible in the type system.
+
+* **Null-Free Core**: Missing data is modeled using `Option<T>`.
+* **Business Errors as Data**: Expected domain failures are modeled using `Result<T, E>`.
+
+Trulic does not attempt to universally mask low-level runtime defects (such as arithmetic overflow or invalid indexing). These remain programmer responsibilities and are treated as defects, not domain outcomes.
+
+### 5. Logic Completeness
+
+Public domain logic is expected to be fully specified via scenarios.
+
+Scenarios are used to demonstrate:
+
+* Valid success outcomes
+* Expected domain error cases
+* Legal state transitions
+
+This prevents under-specified or "happy-path-only" domain logic from evolving unnoticed.
+
+---
+
+## Design Principles
+
+### 1. Pure, Deterministic Domain Logic
+
+All Trulic functions are **pure** and deterministic.
+
+* No I/O
+* No global state
+* No ambient context
+* All dependencies are explicit inputs
+
+This makes domain logic predictable, testable, and refactor‑safe.
+
+---
+
+### 2. Valid Domain States Only
+
+Domain data is modeled using **constrained aliases**, **shapes**, and **unions**.
+
+* Values are validated at construction
+* If a value exists in Trulic, it is valid by domain rules
+* Illegal combinations of data are not representable
+
+Examples of prevented bugs:
+
+* `Email` values without an `@`
+* Orders without line items
+* State transitions that skip required steps
+
+---
+
+### 3. Explicit Absence and Failure
+
+Trulic does not allow `null`.
+
+* Optional data is modeled with `Option<T>`
+* Business failures are modeled with `Result<T, E>`
+
+This makes all *domain‑level* failure paths visible in the type system and forces callers to handle them explicitly.
+
+---
+
+### 4. Domain Errors vs Runtime Defects
+
+Trulic makes a clear distinction between:
+
+* **Domain errors**: expected business outcomes (e.g., `InsufficientFunds`, `InvalidStateTransition`)
+* **Runtime defects**: programming mistakes (e.g., division by zero, index out of range)
+
+Domain errors:
+
+* Are part of the function contract
+* Are modeled using `Result` or `Option`
+* Must be handled explicitly
+
+Runtime defects:
+
+* Are not lifted automatically into domain results
+* Indicate bugs in the implementation
+* Should be prevented through modeling, reviews, and testing
+
+This separation keeps domain logic honest and avoids hiding defects behind generic error handling.
+
+---
+
+### 5. Scenarios as Executable Domain Specifications
+
+Trulic scenarios describe **observable business behavior**, not implementation details.
+
+* Scenarios serve as executable specifications
+* They document what the domain allows and forbids
+* They guard against accidental business‑rule regressions
+
+Scenarios focus on **meaningful domain outcomes**, not exhaustive execution paths or low‑level edge cases.
+
+---
+
+## How Trulic Fits into an Architecture
+
+Trulic enforces a **Functional Core / Imperative Shell** architecture.
+
+1. **Domain Core (Trulic)**
+
+   * Business rules
+   * Domain invariants
+   * State transitions
+
+2. **Application Shell (Host Code)**
+
+   * I/O
+   * Persistence
+   * APIs
+   * Validation of raw input
+   * Error recovery and retries
+
+The shell feeds validated data into the Trulic core and reacts to the explicit domain outcomes it produces.
+
+---
 
 ## Example
 
 ```trulic
-module Examples.OrderProcessing
+module Orders
 
-type Email: String check value.contains("@") else InvalidEmail
+type Email: String
+  check value.contains("@")
+  else InvalidEmail
+
+union OrderStatus {
+  Draft
+  Submitted
+  Paid
+}
 
 shape Order {
   id: Uuid
-  total: Money
-  items: List<LineItem>
+  email: Email
+  status: OrderStatus
 }
 
-pure CreateOrder(
-  email: Email,
-  cart: List<LineItem>
-): Result<Order, OrderError> {
-  // Logic here...
+pure Submit(order: Order): Result<Order, OrderError> {
+  match order.status {
+    Draft => Ok(order with { status = Submitted })
+    _     => Error(InvalidStateTransition)
+  }
 }
 
-scenario "Happy Path" {
-  given StandardOrder
-  when created = CreateOrder email "bob@example.com" cart [item1]
-  then created.status == OrderStatus.Draft
+scenario "Draft order can be submitted" {
+  given order = Order { status = Draft }
+  when  result = Submit(order)
+  then  result.status == Submitted
 }
 ```
 
-# Trulic Language Specification (v0.2)
+---
 
-**Status**: Draft
+## Summary
+
+Trulic’s goal is **domain correctness**, not universal runtime safety.
+
+It prevents the most costly class of bugs — **invalid business logic** — while deliberately leaving low‑level execution concerns to the host language and surrounding tooling.
+
+This keeps the language small, honest, and suitable for long‑lived domain cores.
+
+---
+
+
+# Trulic Language Specification
 
 A pure, contract-driven specification language designed for narrative readability and rigid logical guarantees. The name derives from **Truth + Logic**.
 
@@ -58,9 +244,9 @@ A pure, contract-driven specification language designed for narrative readabilit
   - **Release Builds**: Incomplete decision coverage or missing public contract scenarios cause compilation **Errors**.
   - **Debug Builds**: Gaps generate **Warnings** to facilitate prototyping.
 - **Narrative Syntax**: Function signatures and invocations use prepositional parameters to mimic natural language.
-- **No Traps (Safe Math & Conversion)**: Execution never crashes. Arithmetic overflows, division by zero, and implicit data conversions are strictly handled via automatic error propagation (Result Monad) and AST rewriting.
+- **Safe Semantics (No Partial Operations)**: The standard library avoids partial operations. Arithmetic, indexing, and conversions are defined through checked or total operations that make failure explicit in the type system.
 - **Null-Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
-- **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per function, not globally available.
+- **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per `contextual` function, not globally available.
 - **Valid by Construction**: Domain types are valid by construction. If a value exists inside Trulic, it is guaranteed to be valid. Invalid data may only exist outside Trulic at the host boundary.
 - **Implicit Input Binding**: The compiler introduces an implicit input-binding phase at the host boundary. Host code may pass primitives (strings, numbers) that map to simple aliases or DTOs. Complex shapes must be explicitly constructed or mapped by the host. Inputs are parsed and validated before function execution.
 - **Output Guards**: Type invariants are enforced at the return boundary of functions via deep recursive validation.
@@ -111,7 +297,7 @@ Contextual functions are boundary adapters that may access explicitly declared s
 contextual LogTransaction(
   amount: Money,
   account: AccountId
-): Result<Receipt, LogError> 
+): Result<Receipt, LogError>
   using [Moment, CauseId] {
   // Can access declared capabilities: Moment, CauseId
   // Used only where runtime interaction is required
@@ -141,7 +327,6 @@ Capabilities are:
 - Not globals or ambient context
 - Only accessible inside contextual functions
 - Must be explicitly declared per function
-- Passed as first parameters to the generated static method
 
 Example with multiple capabilities:
 
@@ -149,7 +334,7 @@ Example with multiple capabilities:
 contextual ProcessOrder(
   order: Order,
   customer: CustomerId
-): Result<Receipt, OrderError> 
+): Result<Receipt, OrderError>
   using [Moment, CauseId, Seed] {
   // Has access to: Moment, CauseId, Seed
   // Plus user parameters: order, customer
@@ -183,9 +368,9 @@ Trulic types map to C# types based on the `<TrulicDateBackend>` configuration (`
 
 Trulic provides type-safe physical units to prevent conversion errors. The backing implementation is a lightweight native subset inspired by `UnitsNet`, ensuring portability without external dependencies.
 
-| Trulic Type | Backing C# Type   | Example Literal      |
-| :---------- | :---------------- | :------------------- |
-| `Weight`    | `Trulic.Units.Weight`   | `10.kg`, `500.grams` |
+| Trulic Type | Backing C# Type       | Example Literal      |
+| :---------- | :-------------------- | :------------------- |
+| `Weight`    | `Trulic.Units.Weight` | `10.kg`, `500.grams` |
 | `Length`    | `Trulic.Units.Length` | `100.meters`, `5.ft` |
 | `Volume`    | `Trulic.Units.Volume` | `10.liters`          |
 
@@ -264,17 +449,10 @@ Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 - **Variants**: `Some(T)`, `None`.
 - **Implementation**: Mapped to a C# `readonly struct Option<T>` that enforces explicit unwrapping.
 
-### 3.8 System Failures ("No Trap" Guarantee)
+### 3.8 System Failures (Explicit and Checked)
 
-All arithmetic and logic operations are implicitly wrapped in a `Result` type.
+Operations that may fail (e.g., arithmetic overflow, division by zero, out-of-range access) are exposed through explicit, checked APIs. These failures must be modeled using `Result` or `Option`, making all failure paths visible in the type system.
 
-```trulic
-error SystemError {
-  MathOverflow
-  DivisionByZero
-  IndexOutOfBounds
-}
-```
 
 ### 3.9 Collection Operations (Multi-Paradigm)
 
@@ -325,7 +503,7 @@ contextual RecordTransfer(
   amount: Money,
   from: AccountId,
   to: AccountId
-): Result<AuditLog, LogError> 
+): Result<AuditLog, LogError>
   using [Moment, CauseId] {
   // Can access: Moment (current time), CauseId (correlation ID)
   // Plus user parameters: amount, from, to
@@ -357,7 +535,7 @@ To maintain ergonomics while ensuring safety, the AST rewriter performs **Operat
 Capabilities are accessed as named parameters within contextual functions:
 
 ```trulic
-contextual ProcessOrder(order: Order): Receipt 
+contextual ProcessOrder(order: Order): Receipt
   using [Moment, CauseId, Seed] {
   // Access capabilities directly by name
   let timestamp = Moment
