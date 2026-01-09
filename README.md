@@ -58,6 +58,7 @@ In Trulic, **tests are not separate from domain logic**. Scenarios are written a
 
 * If a scenario fails, the build fails.
 * Scenarios serve as executable documentation of allowed business behavior.
+* Because scenarios are executed during compilation, generated documentation never contains failing scenarios—if it builds, the documented behavior is verified.
 
 ### 4. Explicit Domain Failures
 
@@ -156,6 +157,18 @@ Trulic scenarios describe **observable business behavior**, not implementation d
 * They guard against accidental business‑rule regressions
 
 Scenarios focus on **meaningful domain outcomes**, not exhaustive execution paths or low‑level edge cases.
+
+---
+
+### 6. Always-Up-to-Date Documentation
+
+Trulic will generate **product-owner-friendly documentation** directly from the same source that produces the executable C# output.
+
+* **Always Current**: Documentation is derived from the compiler’s semantic model (types, rules, functions, and scenarios), so it stays in lockstep with the logic.
+* **Scenario-Driven Specs**: Scenarios are emitted as readable Given/When/Then specifications, alongside the domain rules they assert.
+* **No Failing Docs**: If a scenario would fail, the build fails—so published docs are inherently consistent with verified behavior.
+* **Structured for Tooling**: Documentation is emitted as a canonical JSON artifact (intended for downstream tooling to render into Markdown/HTML or other formats).
+* **Co-Located with Output**: For now (pre-configuration), the JSON documentation is emitted next to the generated C# code.
 
 ---
 
