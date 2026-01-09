@@ -197,7 +197,19 @@ The shell feeds validated data into the Trulic core and reacts to the explicit d
 ## Example
 
 ```trulic
-module Orders
+module Commerce.Orders
+
+// Fixtures use identifier-first syntax for better scannability
+fixture StandardOrder("Basic draft order"): Order {
+  id: "o1"
+  email: "test@example.com"
+  status: Draft
+}
+
+fixture StandardUser("Default user"): User {
+  id: "u1"
+  role: Customer
+}
 
 type Email: String
   check value.contains("@")
@@ -215,17 +227,27 @@ shape Order {
   status: OrderStatus
 }
 
-pure Submit(order: Order): Result<Order, OrderError> {
+pure Submit(order: Order, by: User): Result<Order, OrderError> {
   match order.status {
-    Draft => Ok(order with { status = Submitted })
+    Draft => Ok(order with { status: Submitted })
     _     => Error(InvalidStateTransition)
   }
 }
 
-scenario "Draft order can be submitted" {
-  given order = Order { status = Draft }
-  when  result = Submit(order)
-  then  result.status == Submitted
+// Block-based scenario structure with feature/rule hierarchy
+feature "Order Submission" {
+  
+  rule "Draft orders can be submitted" {
+    
+    scenario "Submission succeeds for valid draft" {
+      given order = StandardOrder
+      given user = StandardUser
+      
+      when Submit(order, by: user)
+      
+      then status is Submitted
+    }
+  }
 }
 ```
 
@@ -340,6 +362,46 @@ Capabilities are:
 - Not globals or ambient context
 - Only accessible inside contextual functions
 - Must be explicitly declared per function
+
+#### Handling Contextual Logic in Tests (Context Fixture)
+
+Tests must be deterministic. Trulic provides a built-in `Context` fixture to control system capabilities in scenarios.
+
+* **Implicit Injection:** Values set in `Context` are automatically passed to `contextual` functions during scenario execution.
+* **Explicit Override:** Capabilities can be passed as named arguments in `when` calls to override defaults.
+
+```trulic
+feature "Time-dependent Processing" {
+  
+  background {
+    // Set default "Now" for all scenarios in this feature
+    given Context with { 
+      moment: "2024-01-01T12:00:00Z" 
+    }
+  }
+  
+  rule "Orders use contextual time" {
+    
+    scenario "Time-dependent logic uses background context" {
+      given order = StandardOrder
+      
+      // Compiler injects moment: "2024-01-01T12:00:00Z" from background
+      when Process(order)
+      
+      then processedAt is "2024-01-01T12:00:00Z"
+    }
+    
+    scenario "Specific time override" {
+      given order = StandardOrder
+      
+      // Explicitly override the injected value
+      when Process(order, moment: "2025-01-01T00:00:00Z")
+      
+      then processedAt is "2025-01-01T00:00:00Z"
+    }
+  }
+}
+```
 
 Example with multiple capabilities:
 
@@ -592,15 +654,90 @@ pure ShipOrder(order: Order): Result<Receipt, OrderError>
 
 ## 6. Verification & Scenarios
 
-Scenarios act as mandatory executable specifications.
+Scenarios act as mandatory executable specifications using a block-based structure.
 
 **Key Rule**: If a scenario fails, the code **does not compile**.
 
+**Structure**: Scenarios are organized in a strict hierarchy: `Feature` → `Rule` → `Scenario`
+
 ```trulic
-scenario "Valid Transfer" {
-  given StandardState
-  when Transfer amount 100.00 from "A" to "B" using state
-  then result.ledger["A"] == 900.00
+feature "Account Transfers" {
+  
+  background {
+    given state = StandardState
+  }
+  
+  rule "Valid transfers update balances" {
+    
+    scenario "Transfer deducts from source" {
+      when Transfer(amount: 100.00, from: "A", to: "B", using: state)
+      
+      then ledger["A"] is 900.00
+    }
+  }
+}
+```
+
+**Asserting Return Values**: Use `it` to reference the return value of primitive types:
+
+```trulic
+scenario "Boolean return value" {
+  when IsValid(order)
+  
+  then it is true
+}
+
+scenario "String return value" {
+  when GetMessage()
+  
+  then it is "Hello"
+}
+
+scenario "Numeric return value" {
+  when CalculateDiscount(100.0, 10.0)
+  
+  then it is 10.0
+}
+```
+
+For complex types (shapes, unions), use field names directly:
+
+```trulic
+scenario "Complex return value" {
+  when ProcessOrder(order)
+  
+  then {
+    status is Confirmed
+    total is 100.00
+  }
+}
+```
+
+### 6.0 Table-Driven Scenarios
+
+For scenarios that need to test multiple input combinations, use typed parameters with an `examples` block:
+
+```trulic
+rule "Pricing Logic" {
+
+  // 1. Define Typed Parameters in scenario signature
+  scenario "Bulk Pricing Calculation" (qty: Integer, expectedTotal: Decimal) {
+    
+    // 2. Use variables naturally (No <brackets>)
+    given items = [ LineItem { quantity: qty } ]
+
+    when Calculate(items)
+
+    then total is expectedTotal
+  }
+  
+  // 3. Provide Data in examples block
+  examples {
+    | qty | expectedTotal |
+    | 1   | 10.00         |
+    | 5   | 45.00         | // Discount applied
+    | 10  | 80.00         | // Bulk discount
+  }
 }
 ```
 
@@ -694,31 +831,37 @@ pure CalculateDiscount(
 }
 
 // SOPC requires scenarios demonstrating all three success outcomes:
-scenario "Bronze tier gets 5% discount" {
-  given amount = Money(100.00, "USD")
-  and   tier   = CustomerTier.Bronze
+feature "Discount Calculation" {
+  
+  rule "Discounts vary by customer tier" {
+    
+    scenario "Bronze tier gets 5% discount" {
+      given amount = Money(100.00, "USD")
+      and tier = CustomerTier.Bronze
 
-  when  result = CalculateDiscount(amount, tier)
+      when CalculateDiscount(amount, tier)
 
-  then  result == Ok(Money(5.00, "USD"))
-}
+      then value is Money(5.00, "USD")
+    }
 
-scenario "Silver tier gets 10% discount" {
-  given amount = Money(100.00, "USD")
-  and   tier   = CustomerTier.Silver
+    scenario "Silver tier gets 10% discount" {
+      given amount = Money(100.00, "USD")
+      and tier = CustomerTier.Silver
 
-  when  result = CalculateDiscount(amount, tier)
+      when CalculateDiscount(amount, tier)
 
-  then  result == Ok(Money(10.00, "USD"))
-}
+      then value is Money(10.00, "USD")
+    }
 
-scenario "Gold tier gets 15% discount" {
-  given amount = Money(100.00, "USD")
-  and   tier   = CustomerTier.Gold
+    scenario "Gold tier gets 15% discount" {
+      given amount = Money(100.00, "USD")
+      and tier = CustomerTier.Gold
 
-  when  result = CalculateDiscount(amount, tier)
+      when CalculateDiscount(amount, tier)
 
-  then  result == Ok(Money(15.00, "USD"))
+      then value is Money(15.00, "USD")
+    }
+  }
 }
 
 // Note: In this example, DPC and SOPC require the same three scenarios
@@ -742,13 +885,20 @@ To facilitate "Zero-Repro" debugging, the runtime supports generating Replay Tok
 
 ## 7. Fixtures
 
-Reusable constants for scenarios.
+Reusable constants for scenarios using identifier-first syntax with optional descriptions.
 
 ```trulic
-fixture StandardState {
-  state = Accounts {
-    ledger = { "A": 1000.00, "B": 500.00 }
+// Identifier-first syntax improves code scannability
+fixture StandardState("Base ledger state"): Accounts {
+  ledger: {
+    "A": 1000.00,
+    "B": 500.00
   }
+}
+
+fixture StandardUser("Default customer"): User {
+  id: "u1"
+  role: Customer
 }
 ```
 
