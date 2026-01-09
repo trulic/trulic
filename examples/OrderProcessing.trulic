@@ -40,7 +40,7 @@ fixture StandardOrder("Standard customer order"): OrderState includes BaseInvent
   
   // Setup a draft order
   draftOrder: Order {
-    id: Uuid.derive(CauseId, "setup")
+    id: "11111111-1111-1111-1111-111111111111"
     customerEmail: email
     items: [item1]
     status: OrderStatus.Draft
@@ -89,13 +89,11 @@ feature "Order Processing" {
     }
   }
 
-  rule "Orders cannot be resubmitted" {
+  rule "Shipping requires proper order status" {
 
-    scenario "Paid order shipping is rejected" {
-      given("Order that is already paid") {
-        order = StandardOrder with {
-          status: Paid
-        }
+    scenario "Draft order shipping is rejected" {
+      given("Order that has not been confirmed") {
+        order = draftOrder
       }
       
       when ShipOrder(order: order, tracking: "TRACK-FAIL")
@@ -134,7 +132,7 @@ feature "Order Processing" {
 
       when CalculateTotal(items: items)
 
-      then value is expectedTotal
+      then it is expectedTotal
     }
     
     // Provide data in examples block

@@ -206,6 +206,11 @@ fixture StandardOrder("Basic draft order"): Order {
   status: Draft
 }
 
+fixture StandardUser("Default user"): User {
+  id: "u1"
+  role: Customer
+}
+
 type Email: String
   check value.contains("@")
   else InvalidEmail
@@ -236,6 +241,7 @@ feature "Order Submission" {
     
     scenario "Submission succeeds for valid draft" {
       given order = StandardOrder
+      given user = StandardUser
       
       when Submit(order, by: user)
       
@@ -668,6 +674,41 @@ feature "Account Transfers" {
       
       then ledger["A"] is 900.00
     }
+  }
+}
+```
+
+**Asserting Return Values**: Use `it` to reference the return value of primitive types:
+
+```trulic
+scenario "Boolean return value" {
+  when IsValid(order)
+  
+  then it is true
+}
+
+scenario "String return value" {
+  when GetMessage()
+  
+  then it is "Hello"
+}
+
+scenario "Numeric return value" {
+  when CalculateDiscount(100.0, 10.0)
+  
+  then it is 10.0
+}
+```
+
+For complex types (shapes, unions), use field names directly:
+
+```trulic
+scenario "Complex return value" {
+  when ProcessOrder(order)
+  
+  then {
+    status is Confirmed
+    total is 100.00
   }
 }
 ```

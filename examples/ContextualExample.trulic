@@ -64,7 +64,7 @@ feature "Contextual Functions Demo" {
     scenario "Discount calculation" {
       when CalculateDiscount(price: 100.0, percentage: 10.0)
       
-      then value is 10.0
+      then it is 10.0
     }
   }
 
@@ -75,7 +75,7 @@ feature "Contextual Functions Demo" {
       
       when LogTransaction(amount: 50.0, userId: user)
       
-      then value is true
+      then it is true
     }
 
     scenario "Generate deterministic order ID" {
@@ -83,19 +83,19 @@ feature "Contextual Functions Demo" {
       
       when GenerateOrderId(customerId: customer)
       
-      then value is "cust456"
+      then it is "cust456"
     }
 
     scenario "Select random promotion" {
       when SelectRandomPromotion()
       
-      then value is 1
+      then it is 1
     }
 
     scenario "Process order with all capabilities" {
       when ProcessOrder(orderId: "order789", amount: 100.0)
       
-      then value is true
+      then it is true
     }
   }
 
@@ -107,7 +107,7 @@ feature "Contextual Functions Demo" {
       // Explicitly override the moment from background
       when LogTransaction(amount: 75.0, userId: user, moment: "2025-12-31T23:59:59Z")
       
-      then value is true
+      then it is true
     }
   }
 }
