@@ -15,6 +15,7 @@
     { "include": "#unionDefs" },
     { "include": "#errors" },
     { "include": "#pureFns" },
+    { "include": "#contextualFns" },
     { "include": "#keywords" },
     { "include": "#constants" },
     { "include": "#operators" },
@@ -194,8 +195,32 @@
         { "name": "keyword.operator.assignment.trulic", "match": "=" }
       ]
     },
+    "contextualFns": {
+      "name": "meta.function.contextual.trulic",
+      "begin": "\\b(contextual)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\()",
+      "beginCaptures": {
+        "1": { "name": "storage.type.function.trulic" },
+        "2": { "name": "entity.name.function.trulic" },
+        "3": { "name": "punctuation.section.parameters.begin.trulic" }
+      },
+      "end": "\\)",
+      "endCaptures": { "0": { "name": "punctuation.section.parameters.end.trulic" } },
+      "patterns": [
+        { "include": "#strings" },
+        { "include": "#numbers" },
+        { "include": "#identTypes" },
+        { "include": "#constants" },
+        { "name": "variable.parameter.trulic", "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b" },
+        { "name": "punctuation.separator.parameter.trulic", "match": "," },
+        { "name": "keyword.operator.assignment.trulic", "match": "=" }
+      ]
+    },
     "keywords": {
       "patterns": [
+        {
+          "name": "storage.type.function.trulic",
+          "match": "\\b(pure|contextual)\\b"
+        },
         {
           "name": "keyword.control.trulic",
           "match": "\\b(if|else|match|return|fail|check|rules|forall|exists|with)\\b"
