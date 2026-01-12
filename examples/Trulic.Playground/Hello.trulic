@@ -1,4 +1,0 @@
-module Demo
-pure GetMessage(): String {
-return "Hello Trulic"
-}
