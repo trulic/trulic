@@ -237,7 +237,7 @@ error OrderError {
 // Helper to calculate total price
 pure CalculateTotal(
   items: List<LineItem>
-): Result<Money, SystemError> 
+): Money else SystemError 
 {
   // Using collection operations: map then sum
   let amounts = items.map(item => item.Product.Price * item.Quantity)
@@ -248,7 +248,8 @@ contextual CreateOrder(
   email: Email,
   cart: List<LineItem>,
   inventory: Inventory
-): Result<Order, OrderError>
+): Order 
+  else OrderError
   using [CauseId]
   check cart.length > 0 else EmptyOrder("Cannot create empty order")
 {
@@ -293,7 +294,8 @@ contextual CreateOrder(
 contextual ConfirmOrder(
   order: Order,
   method: PaymentMethod
-): Result<Order, OrderError> 
+): Order 
+  else OrderError
   using [Moment]
 {
   // Pattern match on current status to enforce state machine
@@ -311,7 +313,8 @@ contextual ConfirmOrder(
 contextual ShipOrder(
   order: Order,
   tracking: String
-): Result<Order, OrderError> 
+): Order 
+  else OrderError
   using [Moment]
 {
   match order.Status {
