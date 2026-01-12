@@ -223,7 +223,7 @@
         },
         {
           "name": "keyword.control.trulic",
-          "match": "\\b(if|else|match|return|fail|check|rules|forall|exists|with|otherwise)\\b"
+          "match": "\\b(if|else|match|return|reject|rejects|check|rules|forall|exists|with|otherwise)\\b"
         },
         {
           "name": "keyword.other.trulic",

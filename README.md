@@ -230,7 +230,7 @@ shape Order {
 pure Submit(order: Order, by: User): Order otherwise OrderError {
   match order.Status {
     Draft => return order with { Status: Submitted }
-    _     => fail InvalidStateTransition
+    _     => reject InvalidStateTransition
   }
 }
 
