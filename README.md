@@ -10,6 +10,23 @@ The generated output is idiomatic C#, intended to be embedded inside a larger .N
 
 ---
 
+## Quick Start
+
+**Try the Accumulating Parsers Demo:**
+
+```bash
+./demo.sh
+```
+
+This demonstrates the "Parse, don't validate" pattern for boundary code. See [proof-of-concept/README.md](proof-of-concept/README.md) for details.
+
+**Explore the Examples:**
+
+- [OrderProcessing.trulic](examples/OrderProcessing.trulic) - Complete domain model with state machines
+- [AccumulatingParsers.trulic](examples/AccumulatingParsers.trulic) - Boundary parsing patterns
+
+---
+
 ## What is Trulic?
 
 At its heart, Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. It solves the problem of "business logic drift"—where requirements and implementation diverge—by treating specifications (scenarios) as executable, verifiable assertions.
@@ -91,6 +108,42 @@ Scenarios are used to demonstrate:
 * Legal state transitions
 
 This prevents under-specified or "happy-path-only" domain logic from evolving unnoticed.
+
+### 6. Accumulating Parsers (Parse, Don't Validate)
+
+Trulic's correct-by-construction model is ideal for the domain core, where invalid states should not exist. However, **UX forms, public APIs, batch imports, and configuration workflows** need accumulated error reporting (multiple issues per request).
+
+Trulic generates boundary parsers that follow the **"Parse, don't validate"** pattern:
+
+* **Parsing Functions**: Convert raw/unvalidated DTOs into valid domain types OR return structured accumulated errors
+* **Error Accumulation**: Collects ALL validation errors across the entire object graph before returning
+* **Stable Error Contracts**: Each error includes path, code, optional message, and metadata
+* **Draft Mode Support**: Optional progressive validation for multi-step workflows
+* **Domain Integrity**: Domain functions remain fail-fast and invariant-safe; accumulation is purely at the boundary
+
+**Example: API Endpoint**
+```csharp
+var parsed = TrulicParsers.ParseOrder(dto);
+
+if (!parsed.IsSuccess)
+    return BadRequest(parsed.Errors); // All errors at once!
+
+// Domain receives guaranteed-valid order
+var result = OrderDomain.PlaceOrder(parsed.Value);
+```
+
+**Example Error Response:**
+```json
+{
+  "errors": [
+    { "path": "order.customerEmail", "code": "InvalidEmail" },
+    { "path": "order.items[0].quantity", "code": "OutOfRange", "meta": { "min": 1 } },
+    { "path": "order.items[1].product.price", "code": "OutOfRange", "meta": { "min": 0 } }
+  ]
+}
+```
+
+See the [proof-of-concept implementation](proof-of-concept/README.md) for complete examples and usage patterns.
 
 ---
 
