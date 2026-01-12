@@ -444,6 +444,187 @@ contextual ProcessOrder(
 }
 ```
 
+### 2.2 Documentation (Living Documentation)
+
+Trulic promotes documentation to a **first-class language feature** to support "Living Documentation" for both Business Analysts and Developers. This solves three key problems:
+
+1. **Lost Context**: Business rationale and domain rules are preserved through compilation
+2. **Context Switching**: Developers see domain specifications directly in their IDE via IntelliSense
+3. **Noise vs. Signal**: Clear distinction between implementation notes and domain specifications
+
+#### 2.2.1 Triple-Slash Comments (`///`)
+
+**Triple-slash comments** are documentation comments that attach to the nearest AST node and are preserved in generated code. Standard `//` comments remain private implementation details.
+
+**Syntax:**
+```trulic
+/// Calculates the total discount based on customer tier.
+/// Guest users are capped at 5% regardless of order size.
+pure CalculateDiscount(amount: Money, tier: CustomerTier): Money {
+  // Implementation note: TODO - optimize this calculation
+  match tier {
+    Guest => return amount * 0.05
+    _ => return amount * 0.10
+  }
+}
+```
+
+**Attachable Nodes:**
+- Functions (both `pure` and `contextual`)
+- Type definitions (`type`, `shape`, `union`, `error`)
+- Shape fields/properties
+- Union variants
+- Scenarios (for business-facing test documentation)
+
+**C# Transpilation:**
+
+Triple-slash comments are mapped to **XML Documentation Comments** (`///` in C#):
+
+```csharp
+/// <summary>
+/// Calculates the total discount based on customer tier.
+/// Guest users are capped at 5% regardless of order size.
+/// </summary>
+public static Money CalculateDiscount(Money amount, CustomerTier tier)
+{
+  // Implementation note: TODO - optimize this calculation
+  // ...
+}
+```
+
+This enables **IntelliSense support** in Visual Studio, VS Code, and other C# IDEs, allowing developers to see domain specifications without leaving their editor.
+
+**Multiple Lines:**
+
+Multiple consecutive `///` comments are concatenated:
+
+```trulic
+/// Validates order transitions according to business rules.
+/// 
+/// Orders must follow the state machine:
+/// Draft → Confirmed → Shipped → Delivered
+pure ValidateTransition(from: OrderStatus, to: OrderStatus): Boolean
+```
+
+#### 2.2.2 Rationale Blocks
+
+**Rationale blocks** capture high-level business justifications separate from technical implementation. They are available for `feature` and `rule` nodes in scenarios.
+
+**Syntax:**
+
+```trulic
+feature "Discount Pricing" {
+  
+  rationale {
+    Guest users have restricted discounts to prevent abuse
+    of promotional codes without account verification.
+    
+    This policy was established after the Q3 2023 incident
+    where automated bots exploited unlimited guest discounts.
+  }
+  
+  rule "Guest discount cap" {
+    
+    rationale {
+      The 5% cap balances conversion optimization (allowing
+      first-time buyers a small discount) with fraud prevention.
+    }
+    
+    scenario "Guest users receive maximum 5% discount" {
+      /// This scenario verifies the guest discount ceiling
+      given user = GuestUser
+      and amount = Money(100.00, "USD")
+      
+      when CalculateDiscount(amount, user.Tier)
+      
+      then it is Money(5.00, "USD")
+    }
+  }
+}
+```
+
+**Purpose:**
+
+- **Context Preservation**: Captures the "why" behind business rules
+- **Onboarding**: Helps new team members understand domain decisions
+- **Audit Trail**: Documents business policy evolution
+- **Product Owner Visibility**: Surfaces in generated documentation for non-technical stakeholders
+
+**C# Transpilation:**
+
+Rationale blocks are **not** included in generated C# code but are preserved in:
+
+1. **Generated Documentation JSON**: Used for product-owner-friendly documentation
+2. **Test Class Remarks**: Added as XML `<remarks>` tags on generated test classes
+
+Example test class:
+
+```csharp
+/// <summary>
+/// Feature: Discount Pricing
+/// </summary>
+/// <remarks>
+/// Rationale: Guest users have restricted discounts to prevent abuse
+/// of promotional codes without account verification.
+/// 
+/// This policy was established after the Q3 2023 incident
+/// where automated bots exploited unlimited guest discounts.
+/// </remarks>
+[TestFixture]
+public class DiscountPricingTests
+{
+  // Generated test methods...
+}
+```
+
+#### 2.2.3 Documentation Semantics
+
+**Visibility Rules:**
+
+- `///` comments are **always public** (visible in generated code and docs)
+- `//` comments are **always private** (stripped from generated code)
+- Rationale blocks are **public for documentation**, but not in C# code
+
+**Attachment Behavior:**
+
+Documentation comments attach to the **immediately following** AST node:
+
+```trulic
+/// This documents the Email type
+type Email: String
+  check value.contains("@") rejects InvalidEmail
+
+/// This documents the entire Order shape
+shape Order {
+  /// This documents the Id field
+  Id: Uuid
+  
+  /// This documents the Email field
+  Email: Email
+}
+```
+
+**Blank Lines:**
+
+Blank lines between `///` comments and the target node break the attachment:
+
+```trulic
+/// This will NOT attach to CalculateDiscount
+// (blank line breaks the connection)
+
+pure CalculateDiscount(amount: Money): Money
+```
+
+**Best Practices:**
+
+1. **Be Concise**: Keep `///` comments focused on "what" and "why", not "how"
+2. **Use Rationale for Policy**: Capture business decisions and their context
+3. **Document Public APIs**: All public functions should have `///` documentation
+4. **Avoid Redundancy**: Don't restate what the code already says
+5. **Think of Your Audience**: 
+   - `///` for developers consuming the API
+   - `rationale` for product owners and business analysts
+
 ## 3. Type System & C# Mapping
 
 Trulic employs a structural type system that is **transpiled** to idiomatic, safe C# types.
