@@ -3,11 +3,13 @@
   "scopeName": "source.trulic",
   "fileTypes": ["trulic"],
   "patterns": [
+    { "include": "#docComments" },
     { "include": "#comments" },
     { "include": "#strings" },
     { "include": "#numbers" },
     { "include": "#module" },
     { "include": "#import" },
+    { "include": "#rationale" },
     { "include": "#scenario" },
     { "include": "#fixtures" },
     { "include": "#typeDefs" },
@@ -22,9 +24,17 @@
     { "include": "#identTypes" }
   ],
   "repository": {
+    "docComments": {
+      "patterns": [
+        { 
+          "name": "comment.line.documentation.trulic", 
+          "match": "///.*$"
+        }
+      ]
+    },
     "comments": {
       "patterns": [
-        { "name": "comment.line.double-slash.trulic", "match": "//.*$" },
+        { "name": "comment.line.double-slash.trulic", "match": "//(?!/).*$" },
         {
           "name": "comment.block.trulic",
           "begin": "/\\*",
@@ -65,6 +75,23 @@
         "2": { "name": "entity.name.namespace.trulic" }
       }
     },
+    "rationale": {
+      "name": "meta.rationale.trulic",
+      "begin": "\\b(rationale)\\b\\s*\\{",
+      "beginCaptures": {
+        "1": { "name": "keyword.declaration.rationale.trulic" }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": { "name": "punctuation.section.block.end.trulic" }
+      },
+      "patterns": [
+        { "include": "#docComments" },
+        { "include": "#comments" },
+        { "include": "#strings" }
+      ],
+      "contentName": "string.unquoted.rationale.trulic"
+    },
     "scenario": {
       "name": "meta.scenario.trulic",
       "begin": "\\b(scenario)\\b\\s+(\"[^\"]*\")",
@@ -77,6 +104,7 @@
         "0": { "name": "punctuation.section.block.end.trulic" }
       },
       "patterns": [
+        { "include": "#docComments" },
         { "include": "#comments" },
         { "include": "#strings" },
         { "include": "#numbers" },
@@ -97,6 +125,7 @@
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
       "patterns": [
+        { "include": "#docComments" },
         { "include": "#comments" },
         { "include": "#strings" },
         { "include": "#numbers" },
@@ -127,6 +156,7 @@
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
       "patterns": [
+        { "include": "#docComments" },
         { "include": "#comments" },
         { "include": "#strings" },
         { "include": "#numbers" },
@@ -149,6 +179,7 @@
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
       "patterns": [
+        { "include": "#docComments" },
         { "include": "#comments" },
         { "include": "#strings" },
         { "include": "#numbers" },
@@ -167,6 +198,7 @@
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
       "patterns": [
+        { "include": "#docComments" },
         { "include": "#comments" },
         { "include": "#strings" },
         { "include": "#numbers" },
@@ -224,6 +256,10 @@
         {
           "name": "keyword.control.trulic",
           "match": "\\b(if|else|match|return|reject|rejects|check|rules|forall|exists|with)\\b"
+        },
+        {
+          "name": "keyword.declaration.trulic",
+          "match": "\\b(feature|rule|scenario|background|examples|rationale)\\b"
         },
         {
           "name": "keyword.other.trulic",

@@ -444,6 +444,376 @@ contextual ProcessOrder(
 }
 ```
 
+### 2.2 Documentation (Living Documentation)
+
+Trulic promotes documentation to a **first-class language feature** to support "Living Documentation" for both Business Analysts and Developers. This solves three key problems:
+
+1. **Lost Context**: Business rationale and domain rules are preserved through compilation
+2. **Context Switching**: Developers see domain specifications directly in their IDE via IntelliSense
+3. **Noise vs. Signal**: Clear distinction between implementation notes and domain specifications
+
+#### 2.2.1 Triple-Slash Comments (`///`)
+
+**Triple-slash comments** are documentation comments that attach to the nearest AST node and are preserved in generated code. Standard `//` comments remain private implementation details.
+
+**Syntax:**
+```trulic
+/// Calculates the total discount based on customer tier.
+/// Guest users are capped at 5% regardless of order size.
+pure CalculateDiscount(amount: Money, tier: CustomerTier): Money {
+  // Implementation note: TODO - optimize this calculation
+  match tier {
+    Guest => return amount * 0.05
+    _ => return amount * 0.10
+  }
+}
+```
+
+**Attachable Nodes:**
+- Functions (both `pure` and `contextual`)
+- Type definitions (`type`, `shape`, `union`, `error`)
+- Shape fields/properties
+- Union variants
+- Scenarios (for business-facing test documentation)
+
+**C# Transpilation:**
+
+Triple-slash comments are mapped to **XML Documentation Comments** (`///` in C#):
+
+```csharp
+/// <summary>
+/// Calculates the total discount based on customer tier.
+/// Guest users are capped at 5% regardless of order size.
+/// </summary>
+public static Money CalculateDiscount(Money amount, CustomerTier tier)
+{
+  // Implementation note: TODO - optimize this calculation
+  // ...
+}
+```
+
+This enables **IntelliSense support** in Visual Studio, VS Code, and other C# IDEs, allowing developers to see domain specifications without leaving their editor.
+
+**Multiple Lines:**
+
+Multiple consecutive `///` comments are concatenated:
+
+```trulic
+/// Validates order transitions according to business rules.
+/// 
+/// Orders must follow the state machine:
+/// Draft → Confirmed → Shipped → Delivered
+pure ValidateTransition(from: OrderStatus, to: OrderStatus): Boolean
+```
+
+#### 2.2.2 Rationale Blocks
+
+**Rationale blocks** capture high-level business justifications separate from technical implementation. They are available for `feature` and `rule` nodes in scenarios.
+
+**Syntax:**
+
+```trulic
+feature "Discount Pricing" {
+  
+  rationale {
+    Guest users have restricted discounts to prevent abuse
+    of promotional codes without account verification.
+    
+    This policy was established after the Q3 2023 incident
+    where automated bots exploited unlimited guest discounts.
+  }
+  
+  rule "Guest discount cap" {
+    
+    rationale {
+      The 5% cap balances conversion optimization (allowing
+      first-time buyers a small discount) with fraud prevention.
+    }
+    
+    scenario "Guest users receive maximum 5% discount" {
+      /// This scenario verifies the guest discount ceiling
+      given user = GuestUser
+      and amount = Money(100.00, "USD")
+      
+      when CalculateDiscount(amount, user.Tier)
+      
+      then it is Money(5.00, "USD")
+    }
+  }
+}
+```
+
+**Purpose:**
+
+- **Context Preservation**: Captures the "why" behind business rules
+- **Onboarding**: Helps new team members understand domain decisions
+- **Audit Trail**: Documents business policy evolution
+- **Product Owner Visibility**: Surfaces in generated documentation for non-technical stakeholders
+
+**C# Transpilation:**
+
+Rationale blocks are **not** included in generated C# code but are preserved in:
+
+1. **Generated Documentation JSON**: Used for product-owner-friendly documentation
+2. **Test Class Remarks**: Added as XML `<remarks>` tags on generated test classes
+
+Example test class:
+
+```csharp
+/// <summary>
+/// Feature: Discount Pricing
+/// </summary>
+/// <remarks>
+/// Rationale: Guest users have restricted discounts to prevent abuse
+/// of promotional codes without account verification.
+/// 
+/// This policy was established after the Q3 2023 incident
+/// where automated bots exploited unlimited guest discounts.
+/// </remarks>
+[TestFixture]
+public class DiscountPricingTests
+{
+  // Generated test methods...
+}
+```
+
+#### 2.2.3 Scenario Injection (Usage Examples)
+
+**Scenario Injection** automatically adds a **Verified Scenarios** list to the `<remarks>` section of function documentation. This provides a concise reference to all scenarios that demonstrate and validate the function's behavior.
+
+**Purpose:**
+
+- **Living Examples**: Scenario references stay in sync with code because they're derived from passing tests
+- **Discoverability**: Developers see which scenarios validate each function without leaving their IDE
+- **Context-Rich**: Includes the feature and rule context for business understanding
+- **Verified Accuracy**: Only passing scenarios appear in the list, ensuring documentation accuracy
+
+**Mechanism:**
+
+When scenarios reference a function in their `when` clause, the compiler automatically:
+
+1. Identifies which public functions are used in each scenario
+2. Extracts the scenario name and its feature/rule context
+3. Injects a "Verified Scenarios" list in the function's `<remarks>` XML documentation
+4. Maintains the list as scenarios are added, modified, or removed
+
+**Trulic Source:**
+
+```trulic
+/// Calculates the discount rate based on customer tier.
+/// Guest users are capped at 5% to prevent promotional abuse.
+pure CalculateTierDiscount(
+  tier: CustomerTier,
+  orderAmount: Decimal
+): Decimal {
+  match tier {
+    Guest => return 5.0
+    Standard => return 10.0
+    Premium(_) => return 15.0
+  }
+}
+
+feature "Discount Pricing" {
+  rule "Guest discount cap" {
+    scenario "Guest users receive maximum 5% discount" {
+      given tier = CustomerTier.Guest
+      and amount = 100.0
+      
+      when CalculateTierDiscount(tier, amount)
+      
+      then it is 5.0
+    }
+  }
+  
+  rule "Standard tier benefits" {
+    scenario "Standard customers receive 10% discount" {
+      given tier = CustomerTier.Standard
+      and amount = 100.0
+      
+      when CalculateTierDiscount(tier, amount)
+      
+      then it is 10.0
+    }
+  }
+}
+```
+
+**Generated C# with Injected Scenarios:**
+
+```csharp
+/// <summary>
+/// Calculates the discount rate based on customer tier.
+/// Guest users are capped at 5% to prevent promotional abuse.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <strong>Verified Scenarios:</strong>
+/// <list type="bullet">
+///   <item><description>Discount Pricing: Guest discount cap: Guest users receive maximum 5% discount</description></item>
+///   <item><description>Discount Pricing: Standard tier benefits: Standard customers receive 10% discount</description></item>
+/// </list>
+/// </para>
+/// </remarks>
+/// <param name="tier">Customer tier for discount calculation</param>
+/// <param name="orderAmount">Order amount to calculate discount for</param>
+/// <returns>Discount percentage (0-100)</returns>
+public static decimal CalculateTierDiscount(
+    CustomerTier tier,
+    decimal orderAmount)
+{
+  // Implementation...
+}
+```
+
+**IntelliSense Benefits:**
+
+When a developer hovers over `CalculateTierDiscount` in their IDE, they see:
+
+- The function's purpose from `///` comments (in the summary)
+- A "Verified Scenarios" list showing which test scenarios validate this function
+- The full context path: Feature → Rule → Scenario
+- Confidence that the function is tested and the examples are accurate
+
+**Combining with Manual Remarks:**
+
+If the developer adds their own remarks in the `///` comments, the scenario list is appended:
+
+```trulic
+/// Calculates the discount rate based on customer tier.
+/// 
+/// We prioritize long-term retention over one-time acquisition.
+/// This policy drives our tiered discount structure.
+pure CalculateTierDiscount(tier: CustomerTier, amount: Decimal): Decimal
+```
+
+Generates:
+
+```csharp
+/// <summary>
+/// Calculates the discount rate based on customer tier.
+/// </summary>
+/// <remarks>
+/// <para>We prioritize long-term retention over one-time acquisition.</para>
+/// <para>This policy drives our tiered discount structure.</para>
+/// <para>
+/// <strong>Verified Scenarios:</strong>
+/// <list type="bullet">
+///   <item><description>Discount Pricing: Guest discount cap: Guest users receive maximum 5% discount</description></item>
+///   <item><description>Discount Pricing: Standard tier benefits: Standard customers receive 10% discount</description></item>
+/// </list>
+/// </para>
+/// </remarks>
+public static decimal CalculateTierDiscount(
+    CustomerTier tier,
+    decimal orderAmount)
+```
+
+**Configuration:**
+
+Scenario injection can be controlled per function:
+
+- **Automatic** (default): All scenarios using the function appear in the Verified Scenarios list
+- **Disabled**: Use a compiler directive or attribute to exclude scenario injection for specific functions
+- **Filtered**: Only scenarios from specific features or rules can be injected using configuration
+
+**Rationale Integration:**
+
+When combined with rationale blocks, the generated documentation provides complete context:
+
+```trulic
+feature "Discount Pricing" {
+  rationale {
+    We prioritize long-term retention over one-time acquisition.
+  }
+  
+  rule "VIP Discount" {
+    scenario "Premium members get enhanced discount" {
+      when Calculate(cart)
+      then it.Discount > standardDiscount
+    }
+  }
+}
+
+/// Calculates the final discount for a shopping cart.
+pure Calculate(cart: Cart): Result<Money, Error>
+```
+
+Generates:
+
+```csharp
+/// <summary>
+/// Calculates the final discount for a shopping cart.
+/// </summary>
+/// <remarks>
+/// <para>We prioritize long-term retention over one-time acquisition.</para>
+/// <para>
+/// <strong>Verified Scenarios:</strong>
+/// <list type="bullet">
+///   <item><description>Discount Pricing: VIP Discount: Premium members get enhanced discount</description></item>
+/// </list>
+/// </para>
+/// </remarks>
+public static Result<Money, Error> Calculate(Cart cart)
+```
+
+The rationale from the feature is extracted and included as context in the remarks, alongside the verified scenarios.
+
+**Best Practices:**
+
+1. **Scenario Naming**: Use descriptive scenario names that clearly convey the behavior being verified
+2. **Focused Scenarios**: Create scenarios that demonstrate distinct use cases of the function
+3. **Meaningful Context**: Ensure feature and rule names provide business context
+4. **Balanced Coverage**: Include enough scenarios to document behavior without overwhelming the reader
+5. **Integration with Rationale**: Use rationale blocks at the feature level to provide business context that complements the scenario list
+
+#### 2.2.4 Documentation Semantics
+
+**Visibility Rules:**
+
+- `///` comments are **always public** (visible in generated code and docs)
+- `//` comments are **always private** (stripped from generated code)
+- Rationale blocks are **public for documentation**, but not in C# code
+
+**Attachment Behavior:**
+
+Documentation comments attach to the **immediately following** AST node:
+
+```trulic
+/// This documents the Email type
+type Email: String
+  check value.contains("@") rejects InvalidEmail
+
+/// This documents the entire Order shape
+shape Order {
+  /// This documents the Id field
+  Id: Uuid
+  
+  /// This documents the Email field
+  Email: Email
+}
+```
+
+**Blank Lines:**
+
+Blank lines between `///` comments and the target node break the attachment:
+
+```trulic
+/// This will NOT attach to CalculateDiscount
+// (blank line breaks the connection)
+
+pure CalculateDiscount(amount: Money): Money
+```
+
+**Best Practices:**
+
+1. **Be Concise**: Keep `///` comments focused on "what" and "why", not "how"
+2. **Use Rationale for Policy**: Capture business decisions and their context
+3. **Document Public APIs**: All public functions should have `///` documentation
+4. **Avoid Redundancy**: Don't restate what the code already says
+5. **Think of Your Audience**: 
+   - `///` for developers consuming the API
+   - `rationale` for product owners and business analysts
+
 ## 3. Type System & C# Mapping
 
 Trulic employs a structural type system that is **transpiled** to idiomatic, safe C# types.

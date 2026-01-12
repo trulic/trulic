@@ -54,6 +54,16 @@ fixture StandardOrder("Standard customer order"): OrderState includes BaseInvent
 
 feature "Order Processing" {
 
+  rationale {
+    Order processing follows a strict state machine to ensure
+    payment is always collected before fulfillment. This prevents
+    revenue loss from orders shipping without valid payment.
+    
+    The Draft → Confirmed → Shipped → Delivered flow enforces
+    business rules at each transition point, making invalid
+    states impossible to represent in the system.
+  }
+
   background {
     given Context with {
       Moment: "2026-01-01T00:00:00Z"
@@ -104,6 +114,13 @@ feature "Order Processing" {
 
   rule "Stock validation prevents overselling" {
 
+    rationale {
+      Inventory validation happens at order creation to prevent
+      overselling situations. This is a critical business rule
+      that protects customer satisfaction and prevents fulfillment
+      errors that are costly to resolve.
+    }
+
     scenario "Insufficient Stock Rejection" {
       given BaseInventory
       
@@ -148,15 +165,23 @@ feature "Order Processing" {
 // 3. Domain Types & Aliases
 // -----------------------------------------------------------------------------
 
+/// Represents a monetary amount.
+/// Values must be non-negative to prevent invalid transactions.
 type Money: Decimal
   check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
 
+/// Represents an order line item quantity.
+/// Must be positive - zero quantities are not allowed.
 type Quantity: Integer
   check value > 0 rejects InvalidQuantity("Quantity must be positive")
 
+/// Product stock keeping unit identifier.
+/// Cannot be empty - all products must have a valid SKU.
 type Sku: String
   check value.length > 0 rejects InvalidSku("SKU cannot be empty")
 
+/// Customer email address for order notifications.
+/// Must contain '@' symbol for basic format validation.
 type Email: String
   check value.contains("@") rejects InvalidEmail("Invalid email format")
 
@@ -164,16 +189,31 @@ type Email: String
 // 4. Unions (State Machines)
 // -----------------------------------------------------------------------------
 
+/// Represents the lifecycle state of an order.
+/// Orders progress through states: Draft → Confirmed → Shipped → Delivered
 union OrderStatus {
+  /// Initial state when order is created but not yet confirmed
   Draft
+  
+  /// Order confirmed with payment, ready for fulfillment
   Confirmed(At: DateTime)
+  
+  /// Order has been shipped to customer
   Shipped(TrackingNumber: String, ShippedAt: DateTime)
+  
+  /// Order successfully delivered to customer
   Delivered(DeliveredAt: DateTime)
+  
+  /// Order cancelled before or after confirmation
   Cancelled(Reason: String)
 }
 
+/// Available payment methods for order checkout
 union PaymentMethod {
+  /// Credit card payment with last 4 digits for reference
   CreditCard(Last4: String)
+  
+  /// Store credit applied from customer account
   StoreCredit
 }
 
@@ -223,10 +263,18 @@ shape Order {
 // 6. Errors
 // -----------------------------------------------------------------------------
 
+/// Domain errors that can occur during order processing
 error OrderError {
+  /// Requested product SKU does not exist in catalog
   ProductNotFound(Sku: Sku)
+  
+  /// Insufficient inventory to fulfill requested quantity
   InsufficientStock(Sku: Sku, Requested: Integer, Available: Integer)
+  
+  /// Attempted invalid state transition in order lifecycle
   InvalidStatusTransition(Current: OrderStatus, Target: String)
+  
+  /// Payment is required before order can be shipped
   PaymentRequired
 }
 
@@ -234,7 +282,8 @@ error OrderError {
 // 7. Pure Functions
 // -----------------------------------------------------------------------------
 
-// Helper to calculate total price
+/// Calculates the total price for a list of line items.
+/// Returns the sum of (price × quantity) for all items.
 pure CalculateTotal(
   items: List<LineItem>
 ): Money rejects SystemError 
@@ -244,6 +293,11 @@ pure CalculateTotal(
   return amounts.sum()
 }
 
+/// Creates a new order with stock validation.
+/// 
+/// This function verifies that sufficient inventory exists for all
+/// requested items before creating the order. If any item has insufficient
+/// stock, the operation is rejected with details about the first issue found.
 contextual CreateOrder(
   email: Email,
   cart: List<LineItem>,
@@ -291,6 +345,10 @@ contextual CreateOrder(
   }
 }
 
+/// Confirms an order by recording payment method and timestamp.
+/// 
+/// Orders can only be confirmed from Draft status. Attempting to confirm
+/// an order in any other state will be rejected.
 contextual ConfirmOrder(
   order: Order,
   method: PaymentMethod
@@ -310,6 +368,10 @@ contextual ConfirmOrder(
   }
 }
 
+/// Ships a confirmed order with tracking information.
+/// 
+/// Only confirmed orders can be shipped. Draft orders must be confirmed
+/// with payment before shipping. Orders in other states cannot be shipped.
 contextual ShipOrder(
   order: Order,
   tracking: String
