@@ -85,7 +85,7 @@ feature "Order Processing" {
       // 3. Ship
       when ShipOrder(order: confirmed, tracking: "TRACK-123")
       
-      then Status is OrderStatus.Shipped("TRACK-123", Moment)
+      then it.Status is OrderStatus.Shipped("TRACK-123", Moment)
     }
   }
 

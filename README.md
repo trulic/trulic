@@ -245,7 +245,7 @@ feature "Order Submission" {
       
       when Submit(order, by: user)
       
-      then Status is Submitted
+      then it.Status is Submitted
     }
   }
 }
@@ -387,7 +387,7 @@ feature "Time-dependent Processing" {
       // Compiler injects moment: "2024-01-01T12:00:00Z" from background
       when Process(order)
       
-      then ProcessedAt is "2024-01-01T12:00:00Z"
+      then it.ProcessedAt is "2024-01-01T12:00:00Z"
     }
     
     scenario "Specific time override" {
@@ -396,7 +396,7 @@ feature "Time-dependent Processing" {
       // Explicitly override the injected value
       when Process(order, moment: "2025-01-01T00:00:00Z")
       
-      then ProcessedAt is "2025-01-01T00:00:00Z"
+      then it.ProcessedAt is "2025-01-01T00:00:00Z"
     }
   }
 }
@@ -679,7 +679,7 @@ feature "Account Transfers" {
 }
 ```
 
-**Asserting Return Values**: Use `it` to reference the return value of primitive types:
+**Asserting Return Values**: Use `it` to reference the return value of the `when` expression.
 
 ```trulic
 scenario "Boolean return value" {
@@ -701,7 +701,10 @@ scenario "Numeric return value" {
 }
 ```
 
-For complex types (shapes, unions), use field names directly:
+For complex return types (shapes, unions), you can assert members in two equivalent ways:
+
+- **Inline**: use an explicit subject (e.g., `it.Total`)
+- **Block form**: inside `then { ... }`, bare identifiers are treated as members of `it` (so `Total` means `it.Total`)
 
 ```trulic
 scenario "Complex return value" {
@@ -729,7 +732,7 @@ rule "Pricing Logic" {
 
     when Calculate(items)
 
-    then Total is expectedTotal
+    then it.Total is expectedTotal
   }
   
   // 3. Provide Data in examples block
@@ -842,7 +845,7 @@ feature "Discount Calculation" {
 
       when CalculateDiscount(amount, tier)
 
-      then Value is Money(5.00, "USD")
+      then it.Value is Money(5.00, "USD")
     }
 
     scenario "Silver tier gets 10% discount" {
@@ -851,7 +854,7 @@ feature "Discount Calculation" {
 
       when CalculateDiscount(amount, tier)
 
-      then Value is Money(10.00, "USD")
+      then it.Value is Money(10.00, "USD")
     }
 
     scenario "Gold tier gets 15% discount" {
@@ -860,7 +863,7 @@ feature "Discount Calculation" {
 
       when CalculateDiscount(amount, tier)
 
-      then Value is Money(15.00, "USD")
+      then it.Value is Money(15.00, "USD")
     }
   }
 }
