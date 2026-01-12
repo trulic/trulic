@@ -98,7 +98,7 @@ feature "Order Processing" {
       
       when ShipOrder(order: order, tracking: "TRACK-FAIL")
       
-      fail OrderError.PaymentRequired
+      rejects OrderError.PaymentRequired
     }
   }
 
@@ -114,7 +114,7 @@ feature "Order Processing" {
       
       when CreateOrder(email: "bob@example.com", cart: [hugeItem], inventory: inventory)
       
-      fail OrderError.InsufficientStock
+      rejects OrderError.InsufficientStock
     }
   }
 
@@ -149,16 +149,16 @@ feature "Order Processing" {
 // -----------------------------------------------------------------------------
 
 type Money: Decimal
-  check value >= 0.0 else InvalidMoney("Money cannot be negative")
+  check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
 
 type Quantity: Integer
-  check value > 0 else InvalidQuantity("Quantity must be positive")
+  check value > 0 rejects InvalidQuantity("Quantity must be positive")
 
 type Sku: String
-  check value.length > 0 else InvalidSku("SKU cannot be empty")
+  check value.length > 0 rejects InvalidSku("SKU cannot be empty")
 
 type Email: String
-  check value.contains("@") else InvalidEmail("Invalid email format")
+  check value.contains("@") rejects InvalidEmail("Invalid email format")
 
 // -----------------------------------------------------------------------------
 // 4. Unions (State Machines)
@@ -194,7 +194,7 @@ shape LineItem {
   
   rules {
     // Redundant check since Quantity is constrained, but shows shape rules
-    check Quantity < 100 else BulkOrderRequired("Orders over 100 require bulk processing")
+    check Quantity < 100 rejects BulkOrderRequired("Orders over 100 require bulk processing")
   }
 }
 
@@ -203,7 +203,7 @@ shape Inventory {
 
   rules {
     check forall sku in Stock: Stock[sku] >= 0 
-      else NegativeStock("Inventory cannot be negative")
+      rejects NegativeStock("Inventory cannot be negative")
   }
 }
 
@@ -215,7 +215,7 @@ shape Order {
   PaymentMethod: Option<PaymentMethod>
   
   rules {
-    check Items.length > 0 else EmptyOrder("Order must have items")
+    check Items.length > 0 rejects EmptyOrder("Order must have items")
   }
 }
 
@@ -237,7 +237,7 @@ error OrderError {
 // Helper to calculate total price
 pure CalculateTotal(
   items: List<LineItem>
-): Result<Money, SystemError> 
+): Money rejects SystemError 
 {
   // Using collection operations: map then sum
   let amounts = items.map(item => item.Product.Price * item.Quantity)
@@ -248,9 +248,10 @@ contextual CreateOrder(
   email: Email,
   cart: List<LineItem>,
   inventory: Inventory
-): Result<Order, OrderError>
+): Order 
+  rejects OrderError
   using [CauseId]
-  check cart.length > 0 else EmptyOrder("Cannot create empty order")
+  check cart.length > 0 rejects EmptyOrder("Cannot create empty order")
 {
   // Validate stock availability for all items
   // We filter to find items where available stock < requested quantity
@@ -275,7 +276,7 @@ contextual CreateOrder(
       None => 0
     }
     
-    fail OrderError.InsufficientStock(issue.Product.Sku, issue.Quantity, currentStock)
+    reject OrderError.InsufficientStock(issue.Product.Sku, issue.Quantity, currentStock)
   }
 
   // Derive a deterministic ID based on CauseId and email
@@ -293,7 +294,8 @@ contextual CreateOrder(
 contextual ConfirmOrder(
   order: Order,
   method: PaymentMethod
-): Result<Order, OrderError> 
+): Order 
+  rejects OrderError
   using [Moment]
 {
   // Pattern match on current status to enforce state machine
@@ -304,14 +306,15 @@ contextual ConfirmOrder(
         PaymentMethod: Some(method)
       }
     }
-    _ => fail OrderError.InvalidStatusTransition(order.Status, "Confirmed")
+    _ => reject OrderError.InvalidStatusTransition(order.Status, "Confirmed")
   }
 }
 
 contextual ShipOrder(
   order: Order,
   tracking: String
-): Result<Order, OrderError> 
+): Order 
+  rejects OrderError
   using [Moment]
 {
   match order.Status {
@@ -320,7 +323,7 @@ contextual ShipOrder(
         Status: OrderStatus.Shipped(tracking, Moment)
       }
     }
-    Draft => fail OrderError.PaymentRequired
-    _ => fail OrderError.InvalidStatusTransition(order.Status, "Shipped")
+    Draft => reject OrderError.PaymentRequired
+    _ => reject OrderError.InvalidStatusTransition(order.Status, "Shipped")
   }
 }

@@ -123,6 +123,25 @@ Trulic does not allow `null`.
 
 This makes all *domain‑level* failure paths visible in the type system and forces callers to handle them explicitly.
 
+#### The Rejection Concept
+
+Trulic uses a unified **rejection** model across the language to express domain-level failures:
+
+* **Type Constraints**: Types can *reject* invalid values during construction
+  - Syntax: `type Email: String check value.contains("@") rejects InvalidEmail`
+  - If validation fails, construction is rejected with the specified error
+
+* **Function Returns**: Functions declare what errors they can *reject with*
+  - Syntax: `pure Calculate(x: Money): Money rejects CalculationError`
+  - Functions use `reject ErrorVariant` to return errors
+  - The success path uses plain `return value` without wrapping
+
+* **Scenario Assertions**: Scenarios verify that operations *reject* as expected
+  - Syntax: `rejects ErrorVariant` or `rejects with ErrorVariant { ... }`
+  - Tests that the function rejected with the expected error type
+
+This consistent use of "rejection" terminology creates a clear mental model: domain logic validates inputs and operations, **rejecting** those that don't meet requirements, rather than "failing" (which implies bugs) or "throwing exceptions" (which implies runtime errors).
+
 ---
 
 ### 4. Domain Errors vs Runtime Defects
@@ -213,7 +232,7 @@ fixture StandardUser("Default user"): User {
 
 type Email: String
   check value.contains("@")
-  else InvalidEmail
+  rejects InvalidEmail
 
 union OrderStatus {
   Draft
@@ -227,10 +246,10 @@ shape Order {
   Status: OrderStatus
 }
 
-pure Submit(order: Order, by: User): Result<Order, OrderError> {
+pure Submit(order: Order, by: User): Order rejects OrderError {
   match order.Status {
-    Draft => Ok(order with { Status: Submitted })
-    _     => Error(InvalidStateTransition)
+    Draft => return order with { Status: Submitted }
+    _     => reject InvalidStateTransition
   }
 }
 
@@ -331,7 +350,8 @@ Contextual functions are boundary adapters that may access explicitly declared s
 contextual LogTransaction(
   amount: Money,
   account: AccountId
-): Result<Receipt, LogError>
+): Receipt 
+  rejects LogError
   using [Moment, CauseId] {
   // Can access declared capabilities: Moment, CauseId
   // Used only where runtime interaction is required
@@ -408,7 +428,8 @@ Example with multiple capabilities:
 contextual ProcessOrder(
   order: Order,
   customer: CustomerId
-): Result<Receipt, OrderError>
+): Receipt 
+  rejects OrderError
   using [Moment, CauseId, Seed] {
   // Has access to: Moment, CauseId, Seed
   // Plus user parameters: order, customer
@@ -457,14 +478,14 @@ let load = 500.grams + 1.kg // Result is 1.5kg (Weight type)
 
 Aliases impart semantic meaning to primitives and enforce validation logic. All constrained types are valid by construction—there is no "pending" or "unvalidated" state within Trulic.
 
-- **Syntax**: `type <Name>: <BaseType> check <Condition> else <Error>`
+- **Syntax**: `type <Name>: <BaseType> check <Condition> rejects <Error>`
 - **Implementation**: Generates a C# `record struct` that wraps the validated value.
   - **Host Boundary**: At the boundary between host code and Trulic, the compiler generates an implicit input-binding phase that validates primitives before the Trulic function executes.
   - **Internal Invariant**: Once created, a constrained alias always holds a valid value. The type system guarantees validity.
 
 ```trulic
 type ZipCode: String
-  check value.length == 5 else InvalidFormat("Zip must be 5 chars")
+  check value.length == 5 rejects InvalidFormat("Zip must be 5 chars")
 ```
 
 ### 3.4 Standard Library (Built-in Aliases)
@@ -512,7 +533,7 @@ shape Order {
   Id: Uuid
   Items: List<LineItem>
   rules {
-    check Items.length > 0 else EmptyOrder
+    check Items.length > 0 rejects EmptyOrder
   }
 }
 ```
@@ -562,7 +583,7 @@ pure Transfer(
   amount: Money,
   from: AccountId,
   to: AccountId
-): Result<Accounts, TransferError> {
+): Accounts rejects TransferError {
   // Cannot access time, IDs, or randomness
   // All dependencies explicit in signature
 }
@@ -579,7 +600,8 @@ contextual RecordTransfer(
   amount: Money,
   from: AccountId,
   to: AccountId
-): Result<AuditLog, LogError>
+): AuditLog 
+  rejects LogError
   using [Moment, CauseId] {
   // Can access: Moment (current time), CauseId (correlation ID)
   // Plus user parameters: amount, from, to
@@ -611,7 +633,8 @@ To maintain ergonomics while ensuring safety, the AST rewriter performs **Operat
 Capabilities are accessed as named parameters within contextual functions:
 
 ```trulic
-contextual ProcessOrder(order: Order): Receipt
+contextual ProcessOrder(order: Order): Receipt 
+  rejects OrderError
   using [Moment, CauseId, Seed] {
   // Access capabilities directly by name
   let timestamp = Moment
@@ -645,7 +668,7 @@ To preserve host ergonomics without overload explosion, the compiler introduces 
 
 ```trulic
 // Clean Trulic signature
-pure ShipOrder(order: Order): Result<Receipt, OrderError>
+pure ShipOrder(order: Order): Receipt rejects OrderError
 
 // Host can call with:
 // - A primitive DTO (validated at boundary)
@@ -830,13 +853,13 @@ Decision points **do not** include:
 pure CalculateDiscount(
   amount: Money,
   tier: CustomerTier
-): Result<Money, DiscountError>
+): Money rejects DiscountError
 {
   // DPC: This 'match' creates 1 decision point with 3 decision outcomes (Bronze, Silver, Gold)
   match tier {
-    Bronze => return Ok(amount * 0.05)
-    Silver => return Ok(amount * 0.10)
-    Gold => return Ok(amount * 0.15)
+    Bronze => return amount * 0.05
+    Silver => return amount * 0.10
+    Gold => return amount * 0.15
   }
 }
 
@@ -851,7 +874,7 @@ feature "Discount Calculation" {
 
       when CalculateDiscount(amount, tier)
 
-      then it.Value is Money(5.00, "USD")
+      then it is Money(5.00, "USD")
     }
 
     scenario "Silver tier gets 10% discount" {
@@ -860,7 +883,7 @@ feature "Discount Calculation" {
 
       when CalculateDiscount(amount, tier)
 
-      then it.Value is Money(10.00, "USD")
+      then it is Money(10.00, "USD")
     }
 
     scenario "Gold tier gets 15% discount" {
@@ -869,7 +892,7 @@ feature "Discount Calculation" {
 
       when CalculateDiscount(amount, tier)
 
-      then it.Value is Money(15.00, "USD")
+      then it is Money(15.00, "USD")
     }
   }
 }
