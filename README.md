@@ -56,9 +56,10 @@ Behavior is defined via explicit preconditions (`check`) and data invariants (`r
 
 In Trulic, **tests are not separate from domain logic**. Scenarios are written alongside the rules they specify.
 
-* If a scenario fails, the build fails.
+* Scenarios are **transpiled** into standard .NET test suites (xUnit/NUnit) that execute against the actual generated domain code.
+* If a scenario fails during the test run, the build fails.
 * Scenarios serve as executable documentation of allowed business behavior.
-* Because scenarios are executed during compilation, generated documentation never contains failing scenarios—if it builds, the documented behavior is verified.
+* Because scenarios are executed as standard .NET tests, you get perfect fidelity between testing and production—both use the same runtime.
 
 ### 4. Explicit Domain Failures
 
@@ -69,9 +70,16 @@ Trulic focuses on making *domain-level* failures explicit and visible in the typ
 
 Trulic does not attempt to universally mask low-level runtime defects (such as arithmetic overflow or invalid indexing). These remain programmer responsibilities and are treated as defects, not domain outcomes.
 
-### 5. Logic Completeness
+### 5. Logic Completeness via Instrumented Verification
 
 Public domain logic is expected to be fully specified via scenarios.
+
+To ensure completeness without requiring an interpreter, Trulic uses **Instrumented Verification**:
+
+* **Semantic Coverage Probes**: The compiler injects "semantic probes" into the generated code to track:
+  - **Decision-Point Coverage (DPC)**: Every logical branch defined in the Trulic source is exercised by a specific scenario.
+  - **Scenario Obligation for Public Contracts (SOPC)**: Every public success and error outcome is explicitly demonstrated by a scenario.
+* **Build Enforcement**: The build pipeline fails if the generated test suite reports unmet obligations (missing probes hit).
 
 Scenarios are used to demonstrate:
 
@@ -185,7 +193,7 @@ Trulic will generate **product-owner-friendly documentation** directly from the 
 
 * **Always Current**: Documentation is derived from the compiler’s semantic model (types, rules, functions, and scenarios), so it stays in lockstep with the logic.
 * **Scenario-Driven Specs**: Scenarios are emitted as readable Given/When/Then specifications, alongside the domain rules they assert.
-* **No Failing Docs**: If a scenario would fail, the build fails—so published docs are inherently consistent with verified behavior.
+* **No Failing Docs**: If a scenario fails during the test run, the build fails—so published docs are inherently consistent with verified behavior.
 * **Structured for Tooling**: Documentation is emitted as a canonical JSON artifact (intended for downstream tooling to render into Markdown/HTML or other formats).
 * **Co-Located with Output**: For now (pre-configuration), the JSON documentation is emitted next to the generated C# code.
 
@@ -291,12 +299,12 @@ A pure, contract-driven specification language designed for narrative readabilit
 
 - **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
 - **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Validation is **fail-fast**; only the first failing invariant is reported.
-- **Verified Builds (Compile-Time Testing)**: Scenarios are not unit tests that can be skipped. They are **compiler assertions**. The Trulic compiler executes all defined scenarios during the build. If a scenario fails, the project **fails to compile**.
-- **Logic Completeness**: The compiler ensures complete specification of public contracts and decision points.
-  - **Decision-Point Coverage (DPC)**: Tracks coverage on semantic decision points (not syntactic branches).
-  - **Scenario Obligation for Public Contracts (SOPC)**: Requires scenarios demonstrating all success outcomes of public functions.
-  - **Release Builds**: Incomplete decision coverage or missing public contract scenarios cause compilation **Errors**.
-  - **Debug Builds**: Gaps generate **Warnings** to facilitate prototyping.
+- **Verified Builds (Smart Transpiler)**: Scenarios are not unit tests that can be skipped. They are **transpiled** into standard .NET test suites (xUnit/NUnit) that execute against the actual generated domain code. The Trulic compiler verifies structural validity and generates both domain code and test code. If a scenario fails during the test run, the build fails.
+- **Logic Completeness via Instrumented Verification**: The compiler ensures complete specification of public contracts and decision points through semantic probes injected into the generated code.
+  - **Decision-Point Coverage (DPC)**: Tracks coverage on semantic decision points (not syntactic branches) via instrumentation.
+  - **Scenario Obligation for Public Contracts (SOPC)**: Requires scenarios demonstrating all success outcomes of public functions, verified via probes.
+  - **Release Builds**: Incomplete decision coverage or missing public contract scenarios cause the test suite to fail, failing the build.
+  - **Debug Builds**: Gaps generate test warnings to facilitate prototyping.
 - **Safe Semantics (No Partial Operations)**: The standard library avoids partial operations. Arithmetic, indexing, and conversions are defined through checked or total operations that make failure explicit in the type system.
 - **Null-Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
 - **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per `contextual` function, not globally available.
@@ -680,7 +688,7 @@ pure ShipOrder(order: Order): Receipt rejects OrderError
 
 Scenarios act as mandatory executable specifications using a block-based structure.
 
-**Key Rule**: If a scenario fails, the code **does not compile**.
+**Key Rule**: Scenarios are **transpiled** into standard .NET test suites (xUnit/NUnit). If a scenario fails during test execution, the build fails.
 
 **Structure**: Scenarios are organized in a strict hierarchy: `Feature` → `Rule` → `Scenario`
 
@@ -774,11 +782,13 @@ rule "Pricing Logic" {
 }
 ```
 
-### 6.1 Logic Completeness (Decision-Point Coverage & Scenario Obligation)
+### 6.1 Logic Completeness via Instrumented Verification (Decision-Point Coverage & Scenario Obligation)
 
-To ensure system reliability and prevent under-specification, Trulic enforces **Logic Completeness** through two complementary mechanisms:
+To ensure system reliability and prevent under-specification, Trulic enforces **Logic Completeness** through **Instrumented Verification**:
 
-#### 6.1.1 Decision-Point Coverage (DPC)
+Instead of executing scenarios during compilation, the compiler injects "semantic probes" into the generated code. These probes track which decision points and public contract outcomes have been exercised during test execution. The generated test suite validates that all obligations are met.
+
+#### 6.1.1 Decision-Point Coverage (DPC) via Instrumentation
 
 **Definition**: A decision point is any expression or construct that can yield multiple semantically distinct outcomes, where the compiler can identify the set of possible outcomes.
 
@@ -798,18 +808,30 @@ Decision points **do not** include:
 - Arithmetic or string operations — these are deterministic calculations.
 - Function calls themselves — the decision points within the called function are tracked separately.
 
+**Instrumentation Approach**:
+
+- The compiler injects a probe call at each decision outcome (e.g., `TrulicCoverage.RecordDecisionPoint("Module.Function", "decision-1", "branch-a")`).
+- During test execution, these probes record which decision outcomes were exercised.
+- After all tests complete, the coverage report is validated against the required obligations.
+
 **Coverage Rule**:
 
 - Every decision point must be exercised by at least one scenario.
-- **Release Builds**: Uncovered decision points emit compilation **Errors**.
-- **Debug Builds**: Uncovered decision points emit **Warnings**.
+- **Release Builds**: Uncovered decision points cause the test suite to report failure, failing the build.
+- **Debug Builds**: Uncovered decision points emit test warnings.
 - **Unreachable Paths**: Developers must explicitly mark logically impossible paths using `unreachable("reason")`.
 
-**Rationale**: DPC focuses on semantic decisions rather than syntactic branches. A refactor that changes the branching structure but preserves decision semantics does not change the coverage requirement.
+**Rationale**: DPC via instrumentation focuses on semantic decisions rather than syntactic branches. Unlike line coverage tools (which can be gamed), semantic probes ensure that business logic decision points are explicitly tested. This approach also ensures perfect fidelity between testing and production, as both use the same .NET runtime.
 
-#### 6.1.2 Scenario Obligation for Public Contracts (SOPC)
+#### 6.1.2 Scenario Obligation for Public Contracts (SOPC) via Instrumentation
 
 **Definition**: Every `public` function must have at least one scenario demonstrating each **success outcome** (returning an `Ok` result with semantically distinct output states) and each **reachable error outcome**.
+
+**Instrumentation Approach**:
+
+- The compiler injects probes at each public function's success and error return points (e.g., `TrulicCoverage.RecordContractOutcome("Module.Function", "success")` or `TrulicCoverage.RecordContractOutcome("Module.Function", "error:InvalidState")`).
+- During test execution, these probes record which contract outcomes were exercised.
+- After all tests complete, the coverage report validates that all public contract obligations are met.
 
 **Obligation Rule**:
 
@@ -828,10 +850,10 @@ Decision points **do not** include:
   - No complex business logic or state transitions.
   - Examples: property concatenation, simple unit conversions, straightforward formatting.
 
-**Release Builds**: Missing scenario obligations for public contracts emit compilation **Errors**.
-**Debug Builds**: Missing scenario obligations emit **Warnings**.
+**Release Builds**: Missing scenario obligations for public contracts cause the test suite to report failure, failing the build.
+**Debug Builds**: Missing scenario obligations emit test warnings.
 
-**Rationale**: SOPC ensures that external API contracts are explicitly specified and validated. It prevents "API drift" where public functions evolve without corresponding specification updates.
+**Rationale**: SOPC via instrumentation ensures that external API contracts are explicitly specified and validated. It prevents "API drift" where public functions evolve without corresponding specification updates. Unlike generic code coverage tools, SOPC probes track semantic obligations, not just line hits.
 
 #### 6.1.3 Interaction Between DPC and SOPC
 
@@ -903,18 +925,19 @@ feature "Discount Calculation" {
 // SOPC would additionally require scenarios demonstrating those error outcomes.
 ```
 
-**Implementation Note**: The compiler tracks decision points via AST analysis and cross-references them with executed scenario paths to compute coverage metrics.
+**Implementation Note**: The compiler injects semantic probes via AST analysis during code generation. The generated test suite collects probe hits and validates coverage after all tests execute. This replaces the need for an interpreter while maintaining the same correctness guarantees.
 
 ### 6.2 Replay Tokens (Logic Identity)
 
-To facilitate "Zero-Repro" debugging, the runtime supports generating Replay Tokens. To verify that the token matches the current code version, the token includes a Logic Hash.
+To facilitate "Zero-Repro" debugging in production environments, the runtime supports generating Replay Tokens. To verify that the token matches the current code version, the token includes a Logic Hash.
 
-- **Trigger**: On any `SystemError` or explicit failure logging.
+- **Trigger**: On any `SystemError` or explicit failure logging in production.
 - **Format**: `TRULIC-v1::{ModuleHash}::{CommitSha}::{Base64ContextAndInputs}`.
-  - **ModuleHash**: SHA-256 of the compiled Trulic logic (AST). Ensures the rules haven't changed.
+  - **ModuleHash**: SHA-256 of the compiled Trulic logic (generated C#). Ensures the rules haven't changed.
   - **CommitSha**: Git hash (if available) for source linking.
   - **Payload**: The Context and Inputs.
-- **Usage**: Developers can paste this token into the IDE. If the Hash matches, the Scenario instantiates. If it mismatches, the IDE warns that behavior may differ.
+- **Usage**: Developers can paste this token into a test runner or IDE tool. If the Hash matches, a test instantiates with the captured inputs. If it mismatches, the tool warns that behavior may differ from production.
+- **Integration**: Replay tokens can be used to generate new test cases or reproduce failures locally using the standard test suite and debugging tools.
 
 ## 7. Fixtures
 
@@ -951,18 +974,48 @@ Safe date calculation logic.
 
 The Trulic compiler is built as a **.NET Source Generator**.
 
-## 1. Compiler Stack
+## 1. Compiler Stack (Smart Transpiler Architecture)
 
 1. **Frontend (Parsing)**: Uses **Pidgin** to parse `.trulic` files into a custom AST.
-2. **Middleend (Interpreter & Analysis)**:
-   - **Verification**: Executes all `scenario` blocks in-memory during the build.
-3. **Backend (Generation)**: Uses **Roslyn SyntaxFactory** to emit safe C# code.
+2. **Middleend (Analysis & Instrumentation)**:
+   - **Structural Verification**: Validates type safety, contract completeness, and semantic correctness via AST analysis.
+   - **Probe Injection**: Identifies decision points and public contract outcomes, planning where to inject semantic probes.
+3. **Backend (Code Generation)**: Uses **Roslyn SyntaxFactory** to emit two artifacts:
+   - **Domain Code**: Safe, idiomatic C# implementation of the Trulic logic with injected semantic probes.
+   - **Test Suite**: Standard .NET test files (xUnit/NUnit) transpiled from Trulic scenarios. Each scenario becomes a test method that exercises the domain code and validates coverage obligations.
 
-## 2. Interoperability
+**Key Architectural Shift**: Instead of executing scenarios during compilation (interpreter approach), the compiler transpiles them into standard .NET tests. This delegates execution to the battle-tested .NET runtime, ensuring perfect fidelity between testing and production while maintaining Logic Completeness guarantees via instrumented verification.
+
+## 2. Smart Transpiler Benefits
+
+The shift from an interpreter-based "Compiler Platform" to a "Smart Transpiler" provides several key advantages:
+
+1. **Perfect Runtime Fidelity**: Generated tests execute against the actual generated domain code using the .NET runtime. There is zero risk of "behavioral drift" between testing and production.
+
+2. **Zero-Repro Debugging**: Developers can debug failing scenarios using standard IDE tools:
+   - Set breakpoints directly in generated test files or domain code
+   - Step through execution with the debugger
+   - Inspect variables and stack traces
+   - Use familiar testing tools (Test Explorer, ReSharper, etc.)
+
+3. **Ecosystem Integration**: Generated tests work out-of-the-box with existing CI/CD pipelines:
+   - GitHub Actions, Azure DevOps, Jenkins, etc.
+   - Standard test runners (dotnet test, Visual Studio Test Explorer)
+   - Coverage tools and reporting infrastructure
+   - No custom tooling or special build steps required
+
+4. **Faster MVP & Reduced Complexity**: Eliminates the need to build and maintain a custom interpreter that replicates C# runtime behaviors (arithmetic, overflow, library semantics).
+
+5. **Semantic Coverage Guarantees**: Unlike generic line coverage tools (which can be gamed), instrumented verification via semantic probes ensures that:
+   - Every logical decision point is exercised (DPC)
+   - Every public contract outcome is demonstrated (SOPC)
+   - Coverage is measured at the semantic level, not syntactic lines
+
+## 3. Interoperability
 
 Trulic creates a "Functional Core" within an "Imperative Shell".
 
-## 3. Exposure Pattern (Facade & Implicit Entry)
+## 4. Exposure Pattern (Facade & Implicit Entry)
 
 To satisfy both performance and usability, the Source Generator emits code in a "Dual Exposure" pattern.
 
@@ -978,7 +1031,7 @@ public interface IOrderProcessing {
 }
 ```
 
-## 4. Serialization & Persistence
+## 5. Serialization & Persistence
 
 Trulic treats serialization as a high-risk boundary. The compiler generates artifacts to ensure data integrity at rest.
 
