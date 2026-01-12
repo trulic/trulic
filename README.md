@@ -661,6 +661,12 @@ Scenarios act as mandatory executable specifications using a block-based structu
 
 **Structure**: Scenarios are organized in a strict hierarchy: `Feature` → `Rule` → `Scenario`
 
+**Calling Functions**: In `when` clauses, argument names are optional.
+
+- You can pass arguments positionally: `when CalculateDiscount(100.0, 10.0)`
+- Or by name for clarity: `when Transfer(amount: 100.00, from: "A", to: "B")`
+- You may mix both; if you do, positional arguments must come first
+
 ```trulic
 feature "Account Transfers" {
   
