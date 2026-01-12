@@ -70,21 +70,24 @@ Trulic focuses on making *domain-level* failures explicit and visible in the typ
 
 Trulic does not attempt to universally mask low-level runtime defects (such as arithmetic overflow or invalid indexing). These remain programmer responsibilities and are treated as defects, not domain outcomes.
 
-### 5. Logic Completeness via Instrumented Verification
+### 5. Logic Completeness via Contract-Based Scenario Obligations
 
 Public domain logic is expected to be fully specified via scenarios.
 
-To ensure completeness without requiring an interpreter, Trulic uses **Instrumented Verification**:
+Trulic uses **Contract-Based Scenario Obligations** to ensure completeness:
 
-* **Semantic Coverage Probes**: The compiler injects "semantic probes" into the generated code to track:
-  - **Decision-Point Coverage (DPC)**: Every logical branch defined in the Trulic source is exercised by a specific scenario.
-  - **Scenario Obligation for Public Contracts (SOPC)**: Every public success and error outcome is explicitly demonstrated by a scenario.
-* **Build Enforcement**: The build pipeline fails if the generated test suite reports unmet obligations (probes that were not hit).
+* **Contract Scenario Obligations**: For every exported/public function:
+  - **Happy Path Obligation**: At least one scenario must exist where the function returns a success outcome.
+  - **Contract Rejection Obligations**: For each declared rejection kind in the function's signature/contract, at least one scenario must exist where the function returns that rejection kind.
+  - **Closed Rejection Set**: It is a compile/verifier error if a function rejects with a kind not declared in its contract.
+* **Trulic Cyclomatic Complexity (TCC)**: The number of required happy-path scenarios increases based on cyclomatic complexity computed from the Trulic AST/IR (not emitted C#), using the formula: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
+* **No Dead Contract Members**: Every declared rejection kind must be reachable and demonstrated by at least one scenario.
+* **Build Enforcement**: The build pipeline fails if any function lacks required scenarios or declares rejection kinds without proof.
 
 Scenarios are used to demonstrate:
 
-* Valid success outcomes
-* Expected domain error cases
+* Valid success outcomes (scaled by complexity)
+* Expected domain error cases (all declared rejection kinds)
 * Legal state transitions
 
 This prevents under-specified or "happy-path-only" domain logic from evolving unnoticed.
@@ -300,11 +303,12 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
 - **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Validation is **fail-fast**; only the first failing invariant is reported.
 - **Verified Builds (Smart Transpiler)**: Scenarios are not unit tests that can be skipped. They are **transpiled** into standard .NET test suites that execute against the actual generated domain code. The Trulic compiler verifies structural validity and generates both domain code and test code. If a scenario fails during test execution, the build fails.
-- **Logic Completeness via Instrumented Verification**: The compiler ensures complete specification of public contracts and decision points through semantic probes injected into the generated code.
-  - **Decision-Point Coverage (DPC)**: Tracks coverage on semantic decision points (not syntactic branches) via instrumentation.
-  - **Scenario Obligation for Public Contracts (SOPC)**: Requires scenarios demonstrating all success outcomes of public functions, verified via probes.
-  - **Release Builds**: Incomplete decision coverage or missing public contract scenarios cause the test suite to report failure, failing the build.
-  - **Debug Builds**: Gaps cause the generated test suite to report warnings during test execution, but do not fail the build.
+- **Logic Completeness via Contract-Based Scenario Obligations**: The compiler ensures complete specification of public contracts through deterministic, contract-driven obligations.
+  - **Contract Scenario Obligations**: Every public function requires at least one happy-path scenario (scaled by Trulic Cyclomatic Complexity) and one scenario per declared rejection kind.
+  - **Trulic Cyclomatic Complexity (TCC)**: Computed from the Trulic AST/IR, ignoring binding/guards. Determines the number of required happy-path scenarios via: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
+  - **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one scenario. No `unreachable` loopholes.
+  - **Closed Rejection Set**: Functions cannot reject with kinds not declared in their contract.
+  - **Build Enforcement**: Missing scenario obligations or undeclared rejections cause the build to fail.
 - **Safe Semantics (No Partial Operations)**: The standard library avoids partial operations. Arithmetic, indexing, and conversions are defined through checked or total operations that make failure explicit in the type system.
 - **Null-Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
 - **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per `contextual` function, not globally available.
@@ -1152,150 +1156,189 @@ rule "Pricing Logic" {
 }
 ```
 
-### 6.1 Logic Completeness via Instrumented Verification (Decision-Point Coverage & Scenario Obligation)
+### 6.1 Logic Completeness via Contract-Based Scenario Obligations
 
-To ensure system reliability and prevent under-specification, Trulic enforces **Logic Completeness** through **Instrumented Verification**:
+To ensure system reliability and prevent under-specification, Trulic enforces **Logic Completeness** through **Contract-Based Scenario Obligations**:
 
-Instead of executing scenarios during compilation, the compiler injects "semantic probes" into the generated code. These probes track which decision points and public contract outcomes have been exercised during test execution. The generated test suite validates that all obligations are met.
+Verification is deterministic and contract-driven. It is objective, stable across codegen changes, and aligned with the function's declared contract.
 
-#### 6.1.1 Decision-Point Coverage (DPC) via Instrumentation
+#### 6.1.1 Contract Scenario Obligations
 
-**Definition**: A decision point is any expression or construct that can yield multiple semantically distinct outcomes, where the compiler can identify the set of possible outcomes.
+**Definition**: For every exported/public Trulic function, specific scenarios are required based on the function's contract and complexity.
 
-Decision points include:
+**Required Scenarios**:
 
-- **`if` expressions**:
-  - A standalone `if` without an `else` has **two** decision outcomes: the `if` body when the condition is `true`, and the implicit fall-through (no-op) when the condition is `false`.
-  - An `if` / `else if` / `else` chain is treated as a **single** decision point whose decision outcomes are each explicit branch (`if`, every `else if`, and `else`). If the chain has no final `else`, there is an additional implicit fall-through outcome when no branch condition holds.
-- **`match` expressions**: Each pattern arm represents a decision outcome.
-- **`Option<T>` unwrapping**: `Some` and `None` cases represent decision outcomes.
-- **`Result<T, E>` handling**: `Ok` and `Error` cases represent decision outcomes.
-- **Boolean operators with early exit** (`&&`, `||`): Each short-circuit path represents a decision outcome.
+1. **Happy Path Obligation**
+   - At least one scenario must exist where the function returns a success outcome.
+   - The number of required happy-path scenarios scales with the function's Trulic Cyclomatic Complexity (TCC).
+   
+2. **Contract Rejection Obligations**
+   - For each declared rejection kind in the function's signature/contract, at least one scenario must exist where the function returns that specific rejection kind.
+   - All rejection kinds declared in the contract must be provably reachable.
 
-Decision points **do not** include:
+**Contract Enforcement**:
 
-- Collection operations (`.map`, `.filter`, `.fold`) — these are data transformations, not control flow decisions.
-- Arithmetic or string operations — these are deterministic calculations.
-- Function calls themselves — the decision points within the called function are tracked separately.
+- **Closed Rejection Set**: It is a compile/verifier error if a function rejects with a kind not declared in its contract.
+- **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one scenario. If a rejection kind cannot be proven, it must be removed from the contract.
+- **No Unreachable Annotations**: The `unreachable` mechanism is not supported. All declared rejection kinds must be reachable and demonstrable.
 
-**Instrumentation Approach**:
+**Total Required Scenarios**:
 
-- The compiler injects a probe call at each decision outcome to track coverage. For illustration, a probe might record the module, function, decision identifier, and branch taken (e.g., a call like `RecordDecisionPoint("Module.Function", "decision-1", "branch-a")`), but the exact API surface is implementation-defined.
-- During test execution, these probes record which decision outcomes were exercised.
-- After all tests complete, the coverage report is validated against the required obligations.
-
-**Coverage Rule**:
-
-- Every decision point must be exercised by at least one scenario.
-- **Release Builds**: Uncovered decision points cause the test suite to report failure, failing the build.
-- **Debug Builds**: Uncovered decision points cause the generated test suite to report warnings during test execution, but do not fail the build.
-- **Unreachable Paths**: Developers must explicitly mark logically impossible paths using `unreachable("reason")`.
-
-**Rationale**: DPC via instrumentation focuses on semantic decisions rather than syntactic branches. Unlike line coverage tools (which can be gamed), semantic probes ensure that business logic decision points are explicitly tested. This approach also ensures perfect fidelity between testing and production, as both use the same .NET runtime.
-
-#### 6.1.2 Scenario Obligation for Public Contracts (SOPC) via Instrumentation
-
-**Definition**: Every `public` function must have at least one scenario demonstrating each **success outcome** (returning an `Ok` result with semantically distinct output states) and each **reachable error outcome**.
-
-**Instrumentation Approach**:
-
-- The compiler injects probes at each public function's success and error return points. In the generated code, this may appear as calls to a coverage API that records a contract identifier and an outcome identifier (illustrative example: `RecordContractOutcome(contractId, outcomeId)`).
-- During test execution, these probes record which contract outcomes were exercised.
-- After all tests complete, the coverage report validates that all public contract obligations are met.
-
-**Obligation Rule**:
-
-- If a public function can produce multiple semantically distinct success outputs (e.g., different states, different calculated values based on inputs), there must be scenarios demonstrating each distinct outcome.
-- Functions returning `Result<T, E>` must have scenarios covering:
-  - At least one success case (`Ok` path) for each distinct business outcome.
-  - At least one error case for each reachable error variant in `E`.
-- Functions with complex state machines (unions like `OrderStatus`) must demonstrate transitions between states.
-
-**Exemptions**:
-
-- `private` functions are not subject to SOPC (they are implementation details).
-- Simple public functions may be exempted if they meet **all** of the following criteria:
-  - No decision points (no `if`, `match`, `Option`/`Result` unwrapping).
-  - Single, deterministic output for any valid input (e.g., `pure GetFullName(first: String, last: String): String = first + " " + last`).
-  - No complex business logic or state transitions.
-  - Examples: property concatenation, simple unit conversions, straightforward formatting.
-
-**Release Builds**: Missing scenario obligations for public contracts cause the test suite to report failure, failing the build.
-**Debug Builds**: Missing scenario obligations cause the generated test suite to report warnings during test execution, but do not fail the build.
-
-**Rationale**: SOPC via instrumentation ensures that external API contracts are explicitly specified and validated. It prevents "API drift" where public functions evolve without corresponding specification updates. Unlike generic code coverage tools, SOPC probes track semantic obligations, not just line hits.
-
-#### 6.1.3 Interaction Between DPC and SOPC
-
-- **DPC** ensures internal logic correctness (all decision paths are tested).
-- **SOPC** ensures external contract completeness (all public behaviors are specified).
-- Together, they provide both **internal coverage** (no hidden bugs) and **external clarity** (clear contracts).
-
-**Relationship**: For public functions, DPC and SOPC often require overlapping coverage. However, they serve distinct purposes:
-
-- **DPC** applies to all functions (public and private) and requires coverage of all decision outcomes, including internal implementation details.
-- **SOPC** applies only to public functions and requires coverage of semantically distinct contract outcomes (success cases and reachable error cases).
-- A private function with decision points needs only DPC coverage.
-- A public function needs both: DPC for all internal decision outcomes, and SOPC for all contract-level success/error outcomes.
-
-**Example**:
-
-```trulic
-// Public function subject to both DPC and SOPC
-pure CalculateDiscount(
-  amount: Money,
-  tier: CustomerTier
-): Money rejects DiscountError
-{
-  // DPC: This 'match' creates 1 decision point with 3 decision outcomes (Bronze, Silver, Gold)
-  match tier {
-    Bronze => return amount * 0.05
-    Silver => return amount * 0.10
-    Gold => return amount * 0.15
-  }
-}
-
-// SOPC requires scenarios demonstrating all three success outcomes:
-feature "Discount Calculation" {
-  
-  rule "Discounts vary by customer tier" {
-    
-    scenario "Bronze tier gets 5% discount" {
-      given amount = Money(100.00, "USD")
-      and tier = CustomerTier.Bronze
-
-      when CalculateDiscount(amount, tier)
-
-      then it is Money(5.00, "USD")
-    }
-
-    scenario "Silver tier gets 10% discount" {
-      given amount = Money(100.00, "USD")
-      and tier = CustomerTier.Silver
-
-      when CalculateDiscount(amount, tier)
-
-      then it is Money(10.00, "USD")
-    }
-
-    scenario "Gold tier gets 15% discount" {
-      given amount = Money(100.00, "USD")
-      and tier = CustomerTier.Gold
-
-      when CalculateDiscount(amount, tier)
-
-      then it is Money(15.00, "USD")
-    }
-  }
-}
-
-// Note: In this example, DPC and SOPC require the same three scenarios
-// because the match arms directly correspond to public success outcomes.
-// If DiscountError had reachable error cases (e.g., NegativeAmount),
-// SOPC would additionally require scenarios demonstrating those error outcomes.
+```
+requiredTotal = requiredHappy + numberOfDeclaredRejectionKinds
 ```
 
-**Implementation Note**: The compiler injects semantic probes via AST analysis during code generation. The generated test suite collects probe hits and validates coverage after all tests execute. This replaces the need for an interpreter while maintaining the same correctness guarantees.
+Where `requiredHappy` is computed from TCC (see next section).
+
+#### 6.1.2 Trulic Cyclomatic Complexity (TCC)
+
+To improve confidence for complex business logic, the number of required happy-path scenarios increases based on cyclomatic complexity computed over the **Trulic AST/IR**, not emitted C#.
+
+**Key Rule: Ignore Binding + Guards**
+
+Complexity is computed from the authored Trulic logic only, explicitly ignoring:
+- Host boundary binding / DTO mapping
+- Output guards / invariant enforcement scaffolding
+- Generated validation code
+- Auto-generated deep-recursive guard checks
+
+**Complexity Definition (Trulic CC / TCC)**
+
+Per function:
+- Start TCC = 1
+- Add +1 for each:
+  - `if` statement
+  - `else if` clause
+  - Case guard (`when` clause on match cases)
+  - `&&` or `||` within condition expressions (boolean short-circuit operators)
+- For `match` / pattern branching:
+  - Add `(cases - 1)`
+
+**TCC to Required Happy-Path Scenarios Mapping**
+
+```
+requiredHappy = 1 + floor((TCC - 1) / 4)
+```
+
+So:
+- TCC 1–4 → 1 happy scenario
+- TCC 5–8 → 2 happy scenarios
+- TCC 9–12 → 3 happy scenarios
+- TCC 13–16 → 4 happy scenarios
+- … and so on
+
+**No Overrides**: No annotations, caps, or exemptions are supported in this model.
+
+#### 6.1.3 Verification Rules and Diagnostics
+
+**Verification Failures**:
+
+The build fails if any of the following conditions are not met:
+
+1. **Missing Happy Scenarios** (TRULIC2001):
+   - A function has fewer happy-path scenarios than required by its TCC.
+   - Example: `TRULIC2001: Function ShipOrder has TCC=9 → requires 3 happy scenarios; found 1.`
+
+2. **Dead Contract Member** (TRULIC2002):
+   - A function declares a rejection kind that is not demonstrated by any scenario.
+   - Example: `TRULIC2002: Function ShipOrder declares rejection Reject:PastCutoff but no scenario demonstrates it.`
+
+3. **Undeclared Rejection** (TRULIC2003):
+   - A function rejects with a kind that is not declared in its contract.
+   - Example: `TRULIC2003: Function ShipOrder rejected with Reject:InvalidCurrency which is not declared in its contract.`
+
+**Rationale**: This contract-based approach is:
+- **Objective**: Based on function signature and AST structure
+- **Deterministic**: Same code always produces same obligations
+- **Contract-Aligned**: Directly reflects the function's declared behavior
+- **Stable**: Not affected by codegen implementation details
+- **Simple**: Straightforward mapping from contracts to required scenarios
+- **Hard to Game**: Cannot be satisfied with artificial scenarios that bypass actual logic
+
+#### 6.1.4 Example
+
+```trulic
+// Function with TCC = 5 → requires 2 happy scenarios + 2 rejection scenarios
+pure ProcessOrder(
+  order: Order,
+  inventory: Inventory
+): Receipt rejects OrderError {
+  // TCC breakdown:
+  // Start: 1
+  // +1 for if (empty order check)
+  // +1 for if (stock availability check)
+  // +2 for match with 3 cases (3-1=2)
+  // Total TCC = 5
+  
+  if order.Items.length == 0 {
+    reject OrderError.EmptyOrder
+  }
+  
+  if !hasStock(order, inventory) {
+    reject OrderError.InsufficientStock
+  }
+  
+  match order.Status {
+    Draft => return processAsDraft(order)
+    Confirmed => return processAsConfirmed(order)
+    Shipped => return processAsShipped(order)
+  }
+}
+
+// Required scenarios:
+// - 2 happy-path scenarios (TCC=5 → 1 + floor(4/4) = 2)
+// - 1 scenario demonstrating OrderError.EmptyOrder
+// - 1 scenario demonstrating OrderError.InsufficientStock
+// Total: 4 scenarios required
+
+feature "Order Processing" {
+  
+  rule "Valid orders are processed successfully" {
+    
+    scenario "Process draft order with stock" {
+      given order = DraftOrderWithItems
+      and inventory = SufficientInventory
+      
+      when ProcessOrder(order, inventory)
+      
+      then it.Status is Success
+    }
+    
+    scenario "Process confirmed order with stock" {
+      given order = ConfirmedOrderWithItems
+      and inventory = SufficientInventory
+      
+      when ProcessOrder(order, inventory)
+      
+      then it.Status is Success
+    }
+  }
+  
+  rule "Empty orders are rejected" {
+    
+    scenario "Order with no items is rejected" {
+      given order = EmptyOrder
+      and inventory = SufficientInventory
+      
+      when ProcessOrder(order, inventory)
+      
+      rejects OrderError.EmptyOrder
+    }
+  }
+  
+  rule "Insufficient stock is rejected" {
+    
+    scenario "Order exceeding stock is rejected" {
+      given order = DraftOrderWithItems
+      and inventory = InsufficientInventory
+      
+      when ProcessOrder(order, inventory)
+      
+      rejects OrderError.InsufficientStock
+    }
+  }
+}
+```
 
 ### 6.2 Replay Tokens (Logic Identity)
 
@@ -1347,14 +1390,15 @@ The Trulic compiler is built as a **.NET Source Generator**.
 ## 1. Compiler Stack (Smart Transpiler Architecture)
 
 1. **Frontend (Parsing)**: Uses **Pidgin** to parse `.trulic` files into a custom AST.
-2. **Middleend (Analysis & Instrumentation)**:
+2. **Middleend (Analysis & Verification)**:
    - **Structural Verification**: Validates type safety, contract completeness, and semantic correctness via AST analysis.
-   - **Probe Injection**: Identifies decision points and public contract outcomes, planning where to inject semantic probes.
+   - **TCC Computation**: Calculates Trulic Cyclomatic Complexity from the AST to determine required scenario obligations.
+   - **Contract Validation**: Ensures all declared rejection kinds are demonstrated and no undeclared rejections occur.
 3. **Backend (Code Generation)**: Uses **Roslyn SyntaxFactory** to emit two artifacts:
-   - **Domain Code**: Safe, idiomatic C# implementation of the Trulic logic with injected semantic probes.
-   - **Test Suite**: Standard .NET test files transpiled from Trulic scenarios. Each scenario becomes a test method that exercises the domain code and validates coverage obligations.
+   - **Domain Code**: Safe, idiomatic C# implementation of the Trulic logic.
+   - **Test Suite**: Standard .NET test files transpiled from Trulic scenarios. Each scenario becomes a test method that exercises the domain code and validates contract obligations.
 
-**Key Architectural Shift**: Instead of executing scenarios during compilation (interpreter approach), the compiler transpiles them into standard .NET tests. This delegates execution to the battle-tested .NET runtime, ensuring perfect fidelity between testing and production while maintaining Logic Completeness guarantees via instrumented verification.
+**Key Architectural Approach**: The compiler transpiles scenarios into standard .NET tests. This delegates execution to the battle-tested .NET runtime, ensuring perfect fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based scenario obligations.
 
 ## 2. Interoperability
 

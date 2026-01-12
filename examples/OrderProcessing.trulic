@@ -321,7 +321,7 @@ contextual CreateOrder(
     // Get the first issue to report
     let issue = match stockIssues.first() { 
       Some(i) => i
-      // Should be unreachable given length > 0 check
+      // Logically impossible given length > 0 check, but handle for safety
       None => stockIssues[0] 
     }
     
