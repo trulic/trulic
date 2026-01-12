@@ -37,7 +37,7 @@
     },
     "comments": {
       "patterns": [
-        { "name": "comment.line.double-slash.trulic", "match": "//.*$" },
+        { "name": "comment.line.double-slash.trulic", "match": "//(?!/).*$" },
         {
           "name": "comment.block.trulic",
           "begin": "/\\*",
