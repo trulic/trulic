@@ -1265,8 +1265,8 @@ pure ProcessOrder(
 ): Receipt rejects OrderError {
   // TCC breakdown:
   // Start: 1
-  // +1 for if (line 1)
-  // +1 for if (line 2)
+  // +1 for if (empty order check)
+  // +1 for if (stock availability check)
   // +2 for match with 3 cases (3-1=2)
   // Total TCC = 5
   
