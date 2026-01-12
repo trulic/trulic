@@ -98,7 +98,7 @@ feature "Order Processing" {
       
       when ShipOrder(order: order, tracking: "TRACK-FAIL")
       
-      fails OrderError.PaymentRequired
+      fail OrderError.PaymentRequired
     }
   }
 
@@ -114,7 +114,7 @@ feature "Order Processing" {
       
       when CreateOrder(email: "bob@example.com", cart: [hugeItem], inventory: inventory)
       
-      fails OrderError.InsufficientStock
+      fail OrderError.InsufficientStock
     }
   }
 
@@ -275,7 +275,7 @@ contextual CreateOrder(
       None => 0
     }
     
-    fails OrderError.InsufficientStock(issue.Product.Sku, issue.Quantity, currentStock)
+    fail OrderError.InsufficientStock(issue.Product.Sku, issue.Quantity, currentStock)
   }
 
   // Derive a deterministic ID based on CauseId and email
@@ -304,7 +304,7 @@ contextual ConfirmOrder(
         PaymentMethod: Some(method)
       }
     }
-    _ => fails OrderError.InvalidStatusTransition(order.Status, "Confirmed")
+    _ => fail OrderError.InvalidStatusTransition(order.Status, "Confirmed")
   }
 }
 
@@ -320,7 +320,7 @@ contextual ShipOrder(
         Status: OrderStatus.Shipped(tracking, Moment)
       }
     }
-    Draft => fails OrderError.PaymentRequired
-    _ => fails OrderError.InvalidStatusTransition(order.Status, "Shipped")
+    Draft => fail OrderError.PaymentRequired
+    _ => fail OrderError.InvalidStatusTransition(order.Status, "Shipped")
   }
 }
