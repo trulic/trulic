@@ -5,7 +5,7 @@ module Examples.ContextualDemo
 // -----------------------------------------------------------------------------
 
 type UserId: String
-  check value.length > 0 else InvalidUserId("User ID cannot be empty")
+  check value.length > 0 otherwise InvalidUserId("User ID cannot be empty")
 
 // -----------------------------------------------------------------------------
 // Pure Functions

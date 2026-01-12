@@ -149,16 +149,16 @@ feature "Order Processing" {
 // -----------------------------------------------------------------------------
 
 type Money: Decimal
-  check value >= 0.0 else InvalidMoney("Money cannot be negative")
+  check value >= 0.0 otherwise InvalidMoney("Money cannot be negative")
 
 type Quantity: Integer
-  check value > 0 else InvalidQuantity("Quantity must be positive")
+  check value > 0 otherwise InvalidQuantity("Quantity must be positive")
 
 type Sku: String
-  check value.length > 0 else InvalidSku("SKU cannot be empty")
+  check value.length > 0 otherwise InvalidSku("SKU cannot be empty")
 
 type Email: String
-  check value.contains("@") else InvalidEmail("Invalid email format")
+  check value.contains("@") otherwise InvalidEmail("Invalid email format")
 
 // -----------------------------------------------------------------------------
 // 4. Unions (State Machines)
@@ -194,7 +194,7 @@ shape LineItem {
   
   rules {
     // Redundant check since Quantity is constrained, but shows shape rules
-    check Quantity < 100 else BulkOrderRequired("Orders over 100 require bulk processing")
+    check Quantity < 100 otherwise BulkOrderRequired("Orders over 100 require bulk processing")
   }
 }
 
@@ -203,7 +203,7 @@ shape Inventory {
 
   rules {
     check forall sku in Stock: Stock[sku] >= 0 
-      else NegativeStock("Inventory cannot be negative")
+      otherwise NegativeStock("Inventory cannot be negative")
   }
 }
 
@@ -215,7 +215,7 @@ shape Order {
   PaymentMethod: Option<PaymentMethod>
   
   rules {
-    check Items.length > 0 else EmptyOrder("Order must have items")
+    check Items.length > 0 otherwise EmptyOrder("Order must have items")
   }
 }
 
@@ -237,7 +237,7 @@ error OrderError {
 // Helper to calculate total price
 pure CalculateTotal(
   items: List<LineItem>
-): Money else SystemError 
+): Money otherwise SystemError 
 {
   // Using collection operations: map then sum
   let amounts = items.map(item => item.Product.Price * item.Quantity)
@@ -249,9 +249,9 @@ contextual CreateOrder(
   cart: List<LineItem>,
   inventory: Inventory
 ): Order 
-  else OrderError
+  otherwise OrderError
   using [CauseId]
-  check cart.length > 0 else EmptyOrder("Cannot create empty order")
+  check cart.length > 0 otherwise EmptyOrder("Cannot create empty order")
 {
   // Validate stock availability for all items
   // We filter to find items where available stock < requested quantity
@@ -295,7 +295,7 @@ contextual ConfirmOrder(
   order: Order,
   method: PaymentMethod
 ): Order 
-  else OrderError
+  otherwise OrderError
   using [Moment]
 {
   // Pattern match on current status to enforce state machine
@@ -314,7 +314,7 @@ contextual ShipOrder(
   order: Order,
   tracking: String
 ): Order 
-  else OrderError
+  otherwise OrderError
   using [Moment]
 {
   match order.Status {

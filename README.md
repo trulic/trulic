@@ -213,7 +213,7 @@ fixture StandardUser("Default user"): User {
 
 type Email: String
   check value.contains("@")
-  else InvalidEmail
+  otherwise InvalidEmail
 
 union OrderStatus {
   Draft
@@ -227,7 +227,7 @@ shape Order {
   Status: OrderStatus
 }
 
-pure Submit(order: Order, by: User): Order else OrderError {
+pure Submit(order: Order, by: User): Order otherwise OrderError {
   match order.Status {
     Draft => return order with { Status: Submitted }
     _     => fail InvalidStateTransition
@@ -332,7 +332,7 @@ contextual LogTransaction(
   amount: Money,
   account: AccountId
 ): Receipt 
-  else LogError
+  otherwise LogError
   using [Moment, CauseId] {
   // Can access declared capabilities: Moment, CauseId
   // Used only where runtime interaction is required
@@ -410,7 +410,7 @@ contextual ProcessOrder(
   order: Order,
   customer: CustomerId
 ): Receipt 
-  else OrderError
+  otherwise OrderError
   using [Moment, CauseId, Seed] {
   // Has access to: Moment, CauseId, Seed
   // Plus user parameters: order, customer
@@ -459,14 +459,14 @@ let load = 500.grams + 1.kg // Result is 1.5kg (Weight type)
 
 Aliases impart semantic meaning to primitives and enforce validation logic. All constrained types are valid by construction—there is no "pending" or "unvalidated" state within Trulic.
 
-- **Syntax**: `type <Name>: <BaseType> check <Condition> else <Error>`
+- **Syntax**: `type <Name>: <BaseType> check <Condition> otherwise <Error>`
 - **Implementation**: Generates a C# `record struct` that wraps the validated value.
   - **Host Boundary**: At the boundary between host code and Trulic, the compiler generates an implicit input-binding phase that validates primitives before the Trulic function executes.
   - **Internal Invariant**: Once created, a constrained alias always holds a valid value. The type system guarantees validity.
 
 ```trulic
 type ZipCode: String
-  check value.length == 5 else InvalidFormat("Zip must be 5 chars")
+  check value.length == 5 otherwise InvalidFormat("Zip must be 5 chars")
 ```
 
 ### 3.4 Standard Library (Built-in Aliases)
@@ -514,7 +514,7 @@ shape Order {
   Id: Uuid
   Items: List<LineItem>
   rules {
-    check Items.length > 0 else EmptyOrder
+    check Items.length > 0 otherwise EmptyOrder
   }
 }
 ```
@@ -564,7 +564,7 @@ pure Transfer(
   amount: Money,
   from: AccountId,
   to: AccountId
-): Accounts else TransferError {
+): Accounts otherwise TransferError {
   // Cannot access time, IDs, or randomness
   // All dependencies explicit in signature
 }
@@ -582,7 +582,7 @@ contextual RecordTransfer(
   from: AccountId,
   to: AccountId
 ): AuditLog 
-  else LogError
+  otherwise LogError
   using [Moment, CauseId] {
   // Can access: Moment (current time), CauseId (correlation ID)
   // Plus user parameters: amount, from, to
@@ -615,7 +615,7 @@ Capabilities are accessed as named parameters within contextual functions:
 
 ```trulic
 contextual ProcessOrder(order: Order): Receipt 
-  else OrderError
+  otherwise OrderError
   using [Moment, CauseId, Seed] {
   // Access capabilities directly by name
   let timestamp = Moment
@@ -649,7 +649,7 @@ To preserve host ergonomics without overload explosion, the compiler introduces 
 
 ```trulic
 // Clean Trulic signature
-pure ShipOrder(order: Order): Receipt else OrderError
+pure ShipOrder(order: Order): Receipt otherwise OrderError
 
 // Host can call with:
 // - A primitive DTO (validated at boundary)
@@ -834,7 +834,7 @@ Decision points **do not** include:
 pure CalculateDiscount(
   amount: Money,
   tier: CustomerTier
-): Money else DiscountError
+): Money otherwise DiscountError
 {
   // DPC: This 'match' creates 1 decision point with 3 decision outcomes (Bronze, Silver, Gold)
   match tier {
