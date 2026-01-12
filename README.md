@@ -10,23 +10,6 @@ The generated output is idiomatic C#, intended to be embedded inside a larger .N
 
 ---
 
-## Quick Start
-
-**Try the Accumulating Parsers Demo:**
-
-```bash
-./demo.sh
-```
-
-This demonstrates the "Parse, don't validate" pattern for boundary code. See [proof-of-concept/README.md](proof-of-concept/README.md) for details.
-
-**Explore the Examples:**
-
-- [OrderProcessing.trulic](examples/OrderProcessing.trulic) - Complete domain model with state machines
-- [AccumulatingParsers.trulic](examples/AccumulatingParsers.trulic) - Boundary parsing patterns
-
----
-
 ## What is Trulic?
 
 At its heart, Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. It solves the problem of "business logic drift"—where requirements and implementation diverge—by treating specifications (scenarios) as executable, verifiable assertions.
@@ -109,30 +92,65 @@ Scenarios are used to demonstrate:
 
 This prevents under-specified or "happy-path-only" domain logic from evolving unnoticed.
 
-### 6. Accumulating Parsers (Parse, Don't Validate)
+### 6. Boundary Parsers (Parse, Don't Validate)
 
-Trulic's correct-by-construction model is ideal for the domain core, where invalid states should not exist. However, **UX forms, public APIs, batch imports, and configuration workflows** need accumulated error reporting (multiple issues per request).
+Trulic's correct-by-construction model is ideal for the domain core, where invalid states should not exist. However, **UX forms, public APIs, batch imports, and configuration workflows** need accumulated error reporting—multiple issues per request, not iterative fail-fast loops.
 
-Trulic generates boundary parsers that follow the **"Parse, don't validate"** pattern:
+The compiler generates **boundary parsers** that follow the "Parse, don't validate" pattern:
 
-* **Parsing Functions**: Convert raw/unvalidated DTOs into valid domain types OR return structured accumulated errors
-* **Error Accumulation**: Collects ALL validation errors across the entire object graph before returning
-* **Stable Error Contracts**: Each error includes path, code, optional message, and metadata
-* **Draft Mode Support**: Optional progressive validation for multi-step workflows
-* **Domain Integrity**: Domain functions remain fail-fast and invariant-safe; accumulation is purely at the boundary
+* **Parsing = Transformation**: Raw/unvalidated DTOs are parsed into valid domain types OR structured accumulated errors are returned
+* **Error Accumulation**: ALL validation errors across the entire object graph are collected before returning
+* **Stable Contracts**: Each error includes a stable path (JSONPath-style), code, optional message, and metadata
+* **Draft Mode**: Optional progressive validation for multi-step workflows where fields may be incomplete
+* **Domain Integrity Preserved**: Domain functions remain fail-fast and invariant-safe; accumulation exists only at the boundary
 
-**Example: API Endpoint**
+#### Generated Types
+
+For each exported Trulic type, the compiler generates boundary parsing functions:
+
 ```csharp
-var parsed = TrulicParsers.ParseOrder(dto);
+public sealed record ParseError(
+    string Path,     // e.g. "customer.email", "items[2].price"
+    string Code,     // e.g. "InvalidEmail", "OutOfRange", "MissingRequired"
+    string? Message, // optional; localization-friendly
+    object? Meta     // optional; min/max/expected format etc
+);
 
-if (!parsed.IsSuccess)
-    return BadRequest(parsed.Errors); // All errors at once!
+public sealed record ParseResult<T>(
+    T? Value,
+    IReadOnlyList<ParseError> Errors
+)
+{
+    public bool IsSuccess => Errors.Count == 0;
+}
 
-// Domain receives guaranteed-valid order
-var result = OrderDomain.PlaceOrder(parsed.Value);
+// Generated for each exported type
+public static ParseResult<Customer> ParseCustomer(CustomerDto dto);
+public static ParseResult<Order> ParseOrder(OrderDto dto);
+
+// Optional draft mode parsers
+public static ParseResult<CustomerDraft> ParseCustomerDraft(CustomerDraftDto dto);
 ```
 
-**Example Error Response:**
+#### Usage Example
+
+**API Endpoint:**
+```csharp
+[HttpPost("orders")]
+public IActionResult CreateOrder([FromBody] OrderDto dto)
+{
+    var parsed = TrulicParsers.ParseOrder(dto);
+    
+    if (!parsed.IsSuccess)
+        return BadRequest(new { errors = parsed.Errors });
+    
+    // Domain receives guaranteed-valid order
+    var result = OrderDomain.PlaceOrder(parsed.Value!);
+    return Ok(result);
+}
+```
+
+**Error Response (all errors at once):**
 ```json
 {
   "errors": [
@@ -143,7 +161,51 @@ var result = OrderDomain.PlaceOrder(parsed.Value);
 }
 ```
 
-See the [proof-of-concept implementation](proof-of-concept/README.md) for complete examples and usage patterns.
+#### Error Path Format
+
+Paths use JSONPath-style notation for consistency:
+
+* Simple fields: `customer.email`
+* Nested objects: `customer.address.zip`
+* List elements: `items[2].product.price`
+* Union variants: `paymentMethod.type`
+
+#### Standard Error Codes
+
+* `MissingRequired`: Required field not provided
+* `InvalidFormat`: Value doesn't match expected format
+* `OutOfRange`: Value outside allowed range (includes min/max in metadata)
+* `InvalidEmail`, `InvalidZip`, etc.: Type-specific validation failures
+* `UnknownUnionTag`: Unknown discriminator/variant in union type
+* `EmptyList`: List is empty when at least one item is required
+
+#### Draft Mode
+
+For progressive workflows (multi-step forms, wizards, save-draft functionality), draft parsers validate only present fields:
+
+```csharp
+// Save partial data
+var draftResult = TrulicParsers.ParseOrderDraft(dto);
+if (!draftResult.IsSuccess)
+    return BadRequest(draftResult.Errors); // Only errors for invalid data
+
+await SaveDraft(draftResult.Value);
+
+// Later, validate completeness for submission
+var submitResult = TrulicParsers.ValidateOrderDraftForSubmission(draft);
+if (!submitResult.IsSuccess)
+    return BadRequest(submitResult.Errors); // MissingRequired errors for incomplete fields
+```
+
+#### Design Rationale
+
+This feature addresses the boundary/UX problem without compromising domain correctness:
+
+* **Better UX**: Users see all errors at once, not one-by-one through retry loops
+* **Stable API Contracts**: Error paths and codes remain consistent across versions
+* **Operational Efficiency**: Batch imports and config validation report all issues upfront
+* **No Domain Compromise**: Domain types remain correct-by-construction; parsers are a boundary concern only
+* **Clear Separation**: Parsing happens at the edge (APIs, forms), invariants live in the core
 
 ---
 
