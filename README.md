@@ -57,7 +57,7 @@ Behavior is defined via explicit preconditions (`check`) and data invariants (`r
 In Trulic, **tests are not separate from domain logic**. Scenarios are written alongside the rules they specify.
 
 * Scenarios are **transpiled** into standard .NET test suites that execute against the actual generated domain code.
-* If a scenario fails during the test run, the build fails.
+* If a scenario fails during test execution, the build fails.
 * Scenarios serve as executable documentation of allowed business behavior.
 * Because scenarios are executed as standard .NET tests, you get perfect fidelity between testing and production—both use the same runtime.
 
@@ -79,7 +79,7 @@ To ensure completeness without requiring an interpreter, Trulic uses **Instrumen
 * **Semantic Coverage Probes**: The compiler injects "semantic probes" into the generated code to track:
   - **Decision-Point Coverage (DPC)**: Every logical branch defined in the Trulic source is exercised by a specific scenario.
   - **Scenario Obligation for Public Contracts (SOPC)**: Every public success and error outcome is explicitly demonstrated by a scenario.
-* **Build Enforcement**: The build pipeline fails if the generated test suite reports unmet obligations (missing probes hit).
+* **Build Enforcement**: The build pipeline fails if the generated test suite reports unmet obligations (probes that were not hit).
 
 Scenarios are used to demonstrate:
 
@@ -193,7 +193,7 @@ Trulic will generate **product-owner-friendly documentation** directly from the 
 
 * **Always Current**: Documentation is derived from the compiler’s semantic model (types, rules, functions, and scenarios), so it stays in lockstep with the logic.
 * **Scenario-Driven Specs**: Scenarios are emitted as readable Given/When/Then specifications, alongside the domain rules they assert.
-* **No Failing Docs**: If a scenario fails during the test run, the build fails—so published docs are inherently consistent with verified behavior.
+* **No Failing Docs**: If a scenario fails during test execution, the build fails—so published docs are inherently consistent with verified behavior.
 * **Structured for Tooling**: Documentation is emitted as a canonical JSON artifact (intended for downstream tooling to render into Markdown/HTML or other formats).
 * **Co-Located with Output**: For now (pre-configuration), the JSON documentation is emitted next to the generated C# code.
 
@@ -299,12 +299,12 @@ A pure, contract-driven specification language designed for narrative readabilit
 
 - **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
 - **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Validation is **fail-fast**; only the first failing invariant is reported.
-- **Verified Builds (Smart Transpiler)**: Scenarios are not unit tests that can be skipped. They are **transpiled** into standard .NET test suites that execute against the actual generated domain code. The Trulic compiler verifies structural validity and generates both domain code and test code. If a scenario fails during the test run, the build fails.
+- **Verified Builds (Smart Transpiler)**: Scenarios are not unit tests that can be skipped. They are **transpiled** into standard .NET test suites that execute against the actual generated domain code. The Trulic compiler verifies structural validity and generates both domain code and test code. If a scenario fails during test execution, the build fails.
 - **Logic Completeness via Instrumented Verification**: The compiler ensures complete specification of public contracts and decision points through semantic probes injected into the generated code.
   - **Decision-Point Coverage (DPC)**: Tracks coverage on semantic decision points (not syntactic branches) via instrumentation.
   - **Scenario Obligation for Public Contracts (SOPC)**: Requires scenarios demonstrating all success outcomes of public functions, verified via probes.
-  - **Release Builds**: Incomplete decision coverage or missing public contract scenarios cause the test suite to fail, failing the build.
-  - **Debug Builds**: Gaps generate test warnings to facilitate prototyping.
+  - **Release Builds**: Incomplete decision coverage or missing public contract scenarios cause the test suite to report failure, failing the build.
+  - **Debug Builds**: Gaps cause the generated test suite to report warnings during test execution, but do not fail the build.
 - **Safe Semantics (No Partial Operations)**: The standard library avoids partial operations. Arithmetic, indexing, and conversions are defined through checked or total operations that make failure explicit in the type system.
 - **Null-Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
 - **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per `contextual` function, not globally available.
@@ -810,7 +810,7 @@ Decision points **do not** include:
 
 **Instrumentation Approach**:
 
-- The compiler injects a probe call at each decision outcome (e.g., `TrulicCoverage.RecordDecisionPoint("Module.Function", "decision-1", "branch-a")`).
+- The compiler injects a probe call at each decision outcome to track coverage. For illustration, a probe might record the module, function, decision identifier, and branch taken (e.g., a call like `RecordDecisionPoint("Module.Function", "decision-1", "branch-a")`), but the exact API surface is implementation-defined.
 - During test execution, these probes record which decision outcomes were exercised.
 - After all tests complete, the coverage report is validated against the required obligations.
 
@@ -818,7 +818,7 @@ Decision points **do not** include:
 
 - Every decision point must be exercised by at least one scenario.
 - **Release Builds**: Uncovered decision points cause the test suite to report failure, failing the build.
-- **Debug Builds**: Uncovered decision points emit test warnings.
+- **Debug Builds**: Uncovered decision points cause the generated test suite to report warnings during test execution, but do not fail the build.
 - **Unreachable Paths**: Developers must explicitly mark logically impossible paths using `unreachable("reason")`.
 
 **Rationale**: DPC via instrumentation focuses on semantic decisions rather than syntactic branches. Unlike line coverage tools (which can be gamed), semantic probes ensure that business logic decision points are explicitly tested. This approach also ensures perfect fidelity between testing and production, as both use the same .NET runtime.
@@ -829,7 +829,7 @@ Decision points **do not** include:
 
 **Instrumentation Approach**:
 
-- The compiler injects probes at each public function's success and error return points (e.g., `TrulicCoverage.RecordContractOutcome("Module.Function", "success")` or `TrulicCoverage.RecordContractOutcome("Module.Function", "error:InvalidState")`).
+- The compiler injects probes at each public function's success and error return points. In the generated code, this may appear as calls to a coverage API that records a contract identifier and an outcome identifier (illustrative example: `RecordContractOutcome(contractId, outcomeId)`).
 - During test execution, these probes record which contract outcomes were exercised.
 - After all tests complete, the coverage report validates that all public contract obligations are met.
 
@@ -851,7 +851,7 @@ Decision points **do not** include:
   - Examples: property concatenation, simple unit conversions, straightforward formatting.
 
 **Release Builds**: Missing scenario obligations for public contracts cause the test suite to report failure, failing the build.
-**Debug Builds**: Missing scenario obligations emit test warnings.
+**Debug Builds**: Missing scenario obligations cause the generated test suite to report warnings during test execution, but do not fail the build.
 
 **Rationale**: SOPC via instrumentation ensures that external API contracts are explicitly specified and validated. It prevents "API drift" where public functions evolve without corresponding specification updates. Unlike generic code coverage tools, SOPC probes track semantic obligations, not just line hits.
 
