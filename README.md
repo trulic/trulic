@@ -1,4 +1,4 @@
-# Trulic: Domain Logic DSL (v0.2)
+# Trulic: Domain Logic DSL (v0.3)
 
 **Status**: Draft
 
