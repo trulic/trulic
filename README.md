@@ -56,7 +56,7 @@ Behavior is defined via explicit preconditions (`check`) and data invariants (`r
 
 In Trulic, **tests are not separate from domain logic**. Scenarios are written alongside the rules they specify.
 
-* Scenarios are **transpiled** into standard .NET test suites (xUnit/NUnit) that execute against the actual generated domain code.
+* Scenarios are **transpiled** into standard .NET test suites that execute against the actual generated domain code.
 * If a scenario fails during the test run, the build fails.
 * Scenarios serve as executable documentation of allowed business behavior.
 * Because scenarios are executed as standard .NET tests, you get perfect fidelity between testing and production—both use the same runtime.
@@ -299,7 +299,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 
 - **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
 - **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Validation is **fail-fast**; only the first failing invariant is reported.
-- **Verified Builds (Smart Transpiler)**: Scenarios are not unit tests that can be skipped. They are **transpiled** into standard .NET test suites (xUnit/NUnit) that execute against the actual generated domain code. The Trulic compiler verifies structural validity and generates both domain code and test code. If a scenario fails during the test run, the build fails.
+- **Verified Builds (Smart Transpiler)**: Scenarios are not unit tests that can be skipped. They are **transpiled** into standard .NET test suites that execute against the actual generated domain code. The Trulic compiler verifies structural validity and generates both domain code and test code. If a scenario fails during the test run, the build fails.
 - **Logic Completeness via Instrumented Verification**: The compiler ensures complete specification of public contracts and decision points through semantic probes injected into the generated code.
   - **Decision-Point Coverage (DPC)**: Tracks coverage on semantic decision points (not syntactic branches) via instrumentation.
   - **Scenario Obligation for Public Contracts (SOPC)**: Requires scenarios demonstrating all success outcomes of public functions, verified via probes.
@@ -688,7 +688,7 @@ pure ShipOrder(order: Order): Receipt rejects OrderError
 
 Scenarios act as mandatory executable specifications using a block-based structure.
 
-**Key Rule**: Scenarios are **transpiled** into standard .NET test suites (xUnit/NUnit). If a scenario fails during test execution, the build fails.
+**Key Rule**: Scenarios are **transpiled** into standard .NET test suites. If a scenario fails during test execution, the build fails.
 
 **Structure**: Scenarios are organized in a strict hierarchy: `Feature` → `Rule` → `Scenario`
 
@@ -982,7 +982,7 @@ The Trulic compiler is built as a **.NET Source Generator**.
    - **Probe Injection**: Identifies decision points and public contract outcomes, planning where to inject semantic probes.
 3. **Backend (Code Generation)**: Uses **Roslyn SyntaxFactory** to emit two artifacts:
    - **Domain Code**: Safe, idiomatic C# implementation of the Trulic logic with injected semantic probes.
-   - **Test Suite**: Standard .NET test files (xUnit/NUnit) transpiled from Trulic scenarios. Each scenario becomes a test method that exercises the domain code and validates coverage obligations.
+   - **Test Suite**: Standard .NET test files transpiled from Trulic scenarios. Each scenario becomes a test method that exercises the domain code and validates coverage obligations.
 
 **Key Architectural Shift**: Instead of executing scenarios during compilation (interpreter approach), the compiler transpiles them into standard .NET tests. This delegates execution to the battle-tested .NET runtime, ensuring perfect fidelity between testing and production while maintaining Logic Completeness guarantees via instrumented verification.
 
