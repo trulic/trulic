@@ -53,9 +53,9 @@ feature "Contextual Functions Demo" {
 
   background {
     given Context with {
-      moment: "2024-01-01T12:00:00Z"
-      causeId: "20000000-0000-0000-0000-000000000001"
-      seed: 42
+      Moment: "2024-01-01T12:00:00Z"
+      CauseId: "20000000-0000-0000-0000-000000000001"
+      Seed: 42
     }
   }
 

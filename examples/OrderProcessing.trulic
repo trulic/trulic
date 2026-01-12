@@ -56,8 +56,8 @@ feature "Order Processing" {
 
   background {
     given Context with {
-      moment: "2026-01-01T00:00:00Z"
-      causeId: "10000000-0000-0000-0000-000000000001"
+      Moment: "2026-01-01T00:00:00Z"
+      CauseId: "10000000-0000-0000-0000-000000000001"
     }
   }
 

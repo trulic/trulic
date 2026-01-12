@@ -375,7 +375,7 @@ feature "Time-dependent Processing" {
   background {
     // Set default "Now" for all scenarios in this feature
     given Context with { 
-      moment: "2024-01-01T12:00:00Z" 
+      Moment: "2024-01-01T12:00:00Z" 
     }
   }
   
@@ -671,7 +671,7 @@ feature "Account Transfers" {
   rule "Valid transfers update balances" {
     
     scenario "Transfer deducts from source" {
-      when Transfer(amount: 100.00, from: "A", to: "B", using: state)
+      when Transfer(amount: 100.00, from: "A", to: "B", state: state)
       
       then Ledger["A"] is 900.00
     }
