@@ -1160,7 +1160,7 @@ rule "Pricing Logic" {
 
 To ensure system reliability and prevent under-specification, Trulic enforces **Logic Completeness** through **Contract-Based Scenario Obligations**:
 
-This approach replaces probe-based semantic coverage with a simpler, deterministic, contract-driven obligation model. Verification is objective, stable across codegen changes, and aligned with the function's declared contract.
+Verification is deterministic and contract-driven. It is objective, stable across codegen changes, and aligned with the function's declared contract.
 
 #### 6.1.1 Contract Scenario Obligations
 
@@ -1248,11 +1248,11 @@ The build fails if any of the following conditions are not met:
    - Example: `TRULIC2003: Function ShipOrder rejected with Reject:InvalidCurrency which is not declared in its contract.`
 
 **Rationale**: This contract-based approach is:
-- **Objective**: Based on function signature and AST structure, not subjective "semantic coverage"
+- **Objective**: Based on function signature and AST structure
 - **Deterministic**: Same code always produces same obligations
 - **Contract-Aligned**: Directly reflects the function's declared behavior
 - **Stable**: Not affected by codegen implementation details
-- **Simple**: No probe instrumentation, no semantic coverage debates
+- **Simple**: Straightforward mapping from contracts to required scenarios
 - **Hard to Game**: Cannot be satisfied with artificial scenarios that bypass actual logic
 
 #### 6.1.4 Example
@@ -1398,7 +1398,7 @@ The Trulic compiler is built as a **.NET Source Generator**.
    - **Domain Code**: Safe, idiomatic C# implementation of the Trulic logic.
    - **Test Suite**: Standard .NET test files transpiled from Trulic scenarios. Each scenario becomes a test method that exercises the domain code and validates contract obligations.
 
-**Key Architectural Shift**: Instead of executing scenarios during compilation (interpreter approach), the compiler transpiles them into standard .NET tests. This delegates execution to the battle-tested .NET runtime, ensuring perfect fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based scenario obligations.
+**Key Architectural Approach**: The compiler transpiles scenarios into standard .NET tests. This delegates execution to the battle-tested .NET runtime, ensuring perfect fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based scenario obligations.
 
 ## 2. Interoperability
 
