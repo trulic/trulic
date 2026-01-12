@@ -201,14 +201,14 @@ module Commerce.Orders
 
 // Fixtures use identifier-first syntax for better scannability
 fixture StandardOrder("Basic draft order"): Order {
-  id: "o1"
-  email: "test@example.com"
-  status: Draft
+  Id: "o1"
+  Email: "test@example.com"
+  Status: Draft
 }
 
 fixture StandardUser("Default user"): User {
-  id: "u1"
-  role: Customer
+  Id: "u1"
+  Role: Customer
 }
 
 type Email: String
@@ -222,14 +222,14 @@ union OrderStatus {
 }
 
 shape Order {
-  id: Uuid
-  email: Email
-  status: OrderStatus
+  Id: Uuid
+  Email: Email
+  Status: OrderStatus
 }
 
 pure Submit(order: Order, by: User): Result<Order, OrderError> {
-  match order.status {
-    Draft => Ok(order with { status: Submitted })
+  match order.Status {
+    Draft => Ok(order with { Status: Submitted })
     _     => Error(InvalidStateTransition)
   }
 }
@@ -245,7 +245,7 @@ feature "Order Submission" {
       
       when Submit(order, by: user)
       
-      then status is Submitted
+      then Status is Submitted
     }
   }
 }
@@ -387,7 +387,7 @@ feature "Time-dependent Processing" {
       // Compiler injects moment: "2024-01-01T12:00:00Z" from background
       when Process(order)
       
-      then processedAt is "2024-01-01T12:00:00Z"
+      then ProcessedAt is "2024-01-01T12:00:00Z"
     }
     
     scenario "Specific time override" {
@@ -396,7 +396,7 @@ feature "Time-dependent Processing" {
       // Explicitly override the injected value
       when Process(order, moment: "2025-01-01T00:00:00Z")
       
-      then processedAt is "2025-01-01T00:00:00Z"
+      then ProcessedAt is "2025-01-01T00:00:00Z"
     }
   }
 }
@@ -485,13 +485,14 @@ Trulic provides a standard library of constrained types to ensure consistency ac
 Unions are closed hierarchies representing mutually exclusive states.
 
 - **Syntax**: `union <Name> { Variant1, Variant2(Type), ... }`
+- **Naming**: Union payload field names are PascalCase (C#-style properties).
 - **Implementation**: Transpiles to a C# `abstract record` with `sealed` nested records (current) or native `union` types (future).
 - **Forward Compatibility**: The backing implementation utilizes a **"Bridge Pattern"** (structs with pattern-matching support). This ensures zero-change migration to **Native C# Unions** (`union` / `enum class`) upon their release in future .NET versions.
 
 ```trulic
 union PaymentMethod {
   Cash
-  Card(info: CardInfo)
+  Card(Info: CardInfo)
 }
 ```
 
@@ -500,6 +501,7 @@ union PaymentMethod {
 Shapes define `rules` (invariants) that establish domain constraints. Validation is deep, recursive, and fail-fast.
 
 - **Fail-Fast Validation**: The `rules` block executes checks in order and stops at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
+- **Naming**: Shape property names are PascalCase (C#-style properties).
 - **Implementation**: Transpiles to C# `record` types.
 - **Validation**: A `Validate()` method is generated that recursively checks all children. This method is called automatically at function return boundaries (Output Guards).
 - **Valid by Construction**: Shapes represent canonical domain states only. If multiple states are required (e.g., "Draft" vs "Published"), they must be modeled as distinct shapes with explicit conversions.
@@ -507,10 +509,10 @@ Shapes define `rules` (invariants) that establish domain constraints. Validation
 ```trulic
 // A canonical shape with strict invariants
 shape Order {
-  id: Uuid
-  items: List<LineItem>
+  Id: Uuid
+  Items: List<LineItem>
   rules {
-    check items.length > 0 else EmptyOrder
+    check Items.length > 0 else EmptyOrder
   }
 }
 ```
@@ -671,7 +673,7 @@ feature "Account Transfers" {
     scenario "Transfer deducts from source" {
       when Transfer(amount: 100.00, from: "A", to: "B", using: state)
       
-      then ledger["A"] is 900.00
+      then Ledger["A"] is 900.00
     }
   }
 }
@@ -706,8 +708,8 @@ scenario "Complex return value" {
   when ProcessOrder(order)
   
   then {
-    status is Confirmed
-    total is 100.00
+    Status is Confirmed
+    Total is 100.00
   }
 }
 ```
@@ -723,11 +725,11 @@ rule "Pricing Logic" {
   scenario "Bulk Pricing Calculation" (qty: Integer, expectedTotal: Decimal) {
     
     // 2. Use variables naturally (No <brackets>)
-    given items = [ LineItem { quantity: qty } ]
+    given items = [ LineItem { Quantity: qty } ]
 
     when Calculate(items)
 
-    then total is expectedTotal
+    then Total is expectedTotal
   }
   
   // 3. Provide Data in examples block
@@ -840,7 +842,7 @@ feature "Discount Calculation" {
 
       when CalculateDiscount(amount, tier)
 
-      then value is Money(5.00, "USD")
+      then Value is Money(5.00, "USD")
     }
 
     scenario "Silver tier gets 10% discount" {
@@ -849,7 +851,7 @@ feature "Discount Calculation" {
 
       when CalculateDiscount(amount, tier)
 
-      then value is Money(10.00, "USD")
+      then Value is Money(10.00, "USD")
     }
 
     scenario "Gold tier gets 15% discount" {
@@ -858,7 +860,7 @@ feature "Discount Calculation" {
 
       when CalculateDiscount(amount, tier)
 
-      then value is Money(15.00, "USD")
+      then Value is Money(15.00, "USD")
     }
   }
 }
@@ -889,15 +891,15 @@ Reusable constants for scenarios using identifier-first syntax with optional des
 ```trulic
 // Identifier-first syntax improves code scannability
 fixture StandardState("Base ledger state"): Accounts {
-  ledger: {
+  Ledger: {
     "A": 1000.00,
     "B": 500.00
   }
 }
 
 fixture StandardUser("Default customer"): User {
-  id: "u1"
-  role: Customer
+  Id: "u1"
+  Role: Customer
 }
 ```
 

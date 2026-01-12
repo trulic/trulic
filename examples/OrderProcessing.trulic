@@ -9,21 +9,21 @@ fixture BaseInventory("Standard product inventory"): InventoryState {
   sku2: "GADGET-999"
   
   prod1: Product {
-    sku: sku1
-    name: "Widget"
-    price: 10.00
-    tags: ["Utility"]
+    Sku: sku1
+    Name: "Widget"
+    Price: 10.00
+    Tags: ["Utility"]
   }
   
   prod2: Product {
-    sku: sku2
-    name: "Gadget"
-    price: 50.00
-    tags: ["Luxury"]
+    Sku: sku2
+    Name: "Gadget"
+    Price: 50.00
+    Tags: ["Luxury"]
   }
 
   inventory: Inventory {
-    stock: { 
+    Stock: { 
       sku1: 100, 
       sku2: 5 
     }
@@ -34,17 +34,17 @@ fixture StandardOrder("Standard customer order"): OrderState includes BaseInvent
   email: "alice@example.com"
   
   item1: LineItem {
-    product: prod1
-    quantity: 2
+    Product: prod1
+    Quantity: 2
   }
   
   // Setup a draft order
   draftOrder: Order {
-    id: "11111111-1111-1111-1111-111111111111"
-    customerEmail: email
-    items: [item1]
-    status: OrderStatus.Draft
-    paymentMethod: None
+    Id: "11111111-1111-1111-1111-111111111111"
+    CustomerEmail: email
+    Items: [item1]
+    Status: OrderStatus.Draft
+    PaymentMethod: None
   }
 }
 
@@ -70,22 +70,22 @@ feature "Order Processing" {
       when CreateOrder(email: email, cart: [item1], inventory: inventory)
       
       then {
-        status is OrderStatus.Draft
-        items.length is 1
+        Status is OrderStatus.Draft
+        Items.length is 1
       }
 
       // 2. Confirm (using result from previous when)
       when ConfirmOrder(order: created, method: PaymentMethod.StoreCredit)
       
       then {
-        status is OrderStatus.Confirmed(Moment)
-        paymentMethod is Some(PaymentMethod.StoreCredit)
+        Status is OrderStatus.Confirmed(Moment)
+        PaymentMethod is Some(PaymentMethod.StoreCredit)
       }
 
       // 3. Ship
       when ShipOrder(order: confirmed, tracking: "TRACK-123")
       
-      then status is OrderStatus.Shipped("TRACK-123", Moment)
+      then Status is OrderStatus.Shipped("TRACK-123", Moment)
     }
   }
 
@@ -108,8 +108,8 @@ feature "Order Processing" {
       given BaseInventory
       
       let hugeItem = LineItem {
-        product: prod2
-        quantity: 100  // Only 5 in stock
+        Product: prod2
+        Quantity: 100  // Only 5 in stock
       }
       
       when CreateOrder(email: "bob@example.com", cart: [hugeItem], inventory: inventory)
@@ -126,8 +126,8 @@ feature "Order Processing" {
       
       // Use variables naturally (No <brackets>)
       let items = [LineItem {
-        product: prod1
-        quantity: qty
+        Product: prod1
+        Quantity: qty
       }]
 
       when CalculateTotal(items: items)
@@ -166,14 +166,14 @@ type Email: String
 
 union OrderStatus {
   Draft
-  Confirmed(at: DateTime)
-  Shipped(trackingNumber: String, shippedAt: DateTime)
-  Delivered(deliveredAt: DateTime)
-  Cancelled(reason: String)
+  Confirmed(At: DateTime)
+  Shipped(TrackingNumber: String, ShippedAt: DateTime)
+  Delivered(DeliveredAt: DateTime)
+  Cancelled(Reason: String)
 }
 
 union PaymentMethod {
-  CreditCard(last4: String)
+  CreditCard(Last4: String)
   StoreCredit
 }
 
@@ -182,40 +182,40 @@ union PaymentMethod {
 // -----------------------------------------------------------------------------
 
 shape Product {
-  sku: Sku
-  name: String
-  price: Money
-  tags: List<String>
+  Sku: Sku
+  Name: String
+  Price: Money
+  Tags: List<String>
 }
 
 shape LineItem {
-  product: Product
-  quantity: Quantity
+  Product: Product
+  Quantity: Quantity
   
   rules {
     // Redundant check since Quantity is constrained, but shows shape rules
-    check quantity < 100 else BulkOrderRequired("Orders over 100 require bulk processing")
+    check Quantity < 100 else BulkOrderRequired("Orders over 100 require bulk processing")
   }
 }
 
 shape Inventory {
-  stock: Map<Sku, Integer>
+  Stock: Map<Sku, Integer>
 
   rules {
-    check forall sku in stock: stock[sku] >= 0 
+    check forall sku in Stock: Stock[sku] >= 0 
       else NegativeStock("Inventory cannot be negative")
   }
 }
 
 shape Order {
-  id: Uuid
-  customerEmail: Email
-  items: List<LineItem>
-  status: OrderStatus
-  paymentMethod: Option<PaymentMethod>
+  Id: Uuid
+  CustomerEmail: Email
+  Items: List<LineItem>
+  Status: OrderStatus
+  PaymentMethod: Option<PaymentMethod>
   
   rules {
-    check items.length > 0 else EmptyOrder("Order must have items")
+    check Items.length > 0 else EmptyOrder("Order must have items")
   }
 }
 
@@ -224,9 +224,9 @@ shape Order {
 // -----------------------------------------------------------------------------
 
 error OrderError {
-  ProductNotFound(sku: Sku)
-  InsufficientStock(sku: Sku, requested: Integer, available: Integer)
-  InvalidStatusTransition(current: OrderStatus, target: String)
+  ProductNotFound(Sku: Sku)
+  InsufficientStock(Sku: Sku, Requested: Integer, Available: Integer)
+  InvalidStatusTransition(Current: OrderStatus, Target: String)
   PaymentRequired
 }
 
@@ -240,7 +240,7 @@ pure CalculateTotal(
 ): Result<Money, SystemError> 
 {
   // Using collection operations: map then sum
-  let amounts = items.map(item => item.product.price * item.quantity)
+  let amounts = items.map(item => item.Product.Price * item.Quantity)
   return amounts.sum()
 }
 
@@ -255,11 +255,11 @@ contextual CreateOrder(
   // Validate stock availability for all items
   // We filter to find items where available stock < requested quantity
   let stockIssues = cart.filter(item => 
-    let available = match inventory.stock.get(item.product.sku) {
+    let available = match inventory.Stock.get(item.Product.Sku) {
       Some(qty) => qty
       None => 0
     }
-    available < item.quantity
+    available < item.Quantity
   )
 
   if stockIssues.length > 0 {
@@ -270,23 +270,23 @@ contextual CreateOrder(
       None => stockIssues[0] 
     }
     
-    let currentStock = match inventory.stock.get(issue.product.sku) {
+    let currentStock = match inventory.Stock.get(issue.Product.Sku) {
       Some(q) => q
       None => 0
     }
     
-    fails OrderError.InsufficientStock(issue.product.sku, issue.quantity, currentStock)
+    fails OrderError.InsufficientStock(issue.Product.Sku, issue.Quantity, currentStock)
   }
 
   // Derive a deterministic ID based on CauseId and email
   let orderId = Uuid.derive(CauseId, email)
 
   return Order {
-    id: orderId
-    customerEmail: email
-    items: cart
-    status: OrderStatus.Draft
-    paymentMethod: None
+    Id: orderId
+    CustomerEmail: email
+    Items: cart
+    Status: OrderStatus.Draft
+    PaymentMethod: None
   }
 }
 
@@ -297,14 +297,14 @@ contextual ConfirmOrder(
   using [Moment]
 {
   // Pattern match on current status to enforce state machine
-  match order.status {
+  match order.Status {
     Draft => {
       return order with {
-        status: OrderStatus.Confirmed(Moment)
-        paymentMethod: Some(method)
+        Status: OrderStatus.Confirmed(Moment)
+        PaymentMethod: Some(method)
       }
     }
-    _ => fails OrderError.InvalidStatusTransition(order.status, "Confirmed")
+    _ => fails OrderError.InvalidStatusTransition(order.Status, "Confirmed")
   }
 }
 
@@ -314,13 +314,13 @@ contextual ShipOrder(
 ): Result<Order, OrderError> 
   using [Moment]
 {
-  match order.status {
+  match order.Status {
     Confirmed(_) => {
       return order with {
-        status: OrderStatus.Shipped(tracking, Moment)
+        Status: OrderStatus.Shipped(tracking, Moment)
       }
     }
     Draft => fails OrderError.PaymentRequired
-    _ => fails OrderError.InvalidStatusTransition(order.status, "Shipped")
+    _ => fails OrderError.InvalidStatusTransition(order.Status, "Shipped")
   }
 }
