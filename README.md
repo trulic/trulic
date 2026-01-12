@@ -986,36 +986,11 @@ The Trulic compiler is built as a **.NET Source Generator**.
 
 **Key Architectural Shift**: Instead of executing scenarios during compilation (interpreter approach), the compiler transpiles them into standard .NET tests. This delegates execution to the battle-tested .NET runtime, ensuring perfect fidelity between testing and production while maintaining Logic Completeness guarantees via instrumented verification.
 
-## 2. Smart Transpiler Benefits
-
-The shift from an interpreter-based "Compiler Platform" to a "Smart Transpiler" provides several key advantages:
-
-1. **Perfect Runtime Fidelity**: Generated tests execute against the actual generated domain code using the .NET runtime. There is zero risk of "behavioral drift" between testing and production.
-
-2. **Zero-Repro Debugging**: Developers can debug failing scenarios using standard IDE tools:
-   - Set breakpoints directly in generated test files or domain code
-   - Step through execution with the debugger
-   - Inspect variables and stack traces
-   - Use familiar testing tools (Test Explorer, ReSharper, etc.)
-
-3. **Ecosystem Integration**: Generated tests work out-of-the-box with existing CI/CD pipelines:
-   - GitHub Actions, Azure DevOps, Jenkins, etc.
-   - Standard test runners (dotnet test, Visual Studio Test Explorer)
-   - Coverage tools and reporting infrastructure
-   - No custom tooling or special build steps required
-
-4. **Faster MVP & Reduced Complexity**: Eliminates the need to build and maintain a custom interpreter that replicates C# runtime behaviors (arithmetic, overflow, library semantics).
-
-5. **Semantic Coverage Guarantees**: Unlike generic line coverage tools (which can be gamed), instrumented verification via semantic probes ensures that:
-   - Every logical decision point is exercised (DPC)
-   - Every public contract outcome is demonstrated (SOPC)
-   - Coverage is measured at the semantic level, not syntactic lines
-
-## 3. Interoperability
+## 2. Interoperability
 
 Trulic creates a "Functional Core" within an "Imperative Shell".
 
-## 4. Exposure Pattern (Facade & Implicit Entry)
+## 3. Exposure Pattern (Facade & Implicit Entry)
 
 To satisfy both performance and usability, the Source Generator emits code in a "Dual Exposure" pattern.
 
@@ -1031,7 +1006,7 @@ public interface IOrderProcessing {
 }
 ```
 
-## 5. Serialization & Persistence
+## 4. Serialization & Persistence
 
 Trulic treats serialization as a high-risk boundary. The compiler generates artifacts to ensure data integrity at rest.
 
