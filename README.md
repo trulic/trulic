@@ -579,23 +579,23 @@ public class DiscountPricingTests
 
 #### 2.2.3 Scenario Injection (Usage Examples)
 
-**Scenario Injection** automatically generates `<example>` XML tags in function documentation by extracting relevant scenarios that demonstrate the function's usage. This provides concrete, verified usage examples directly in IntelliSense.
+**Scenario Injection** automatically adds a **Verified Scenarios** list to the `<remarks>` section of function documentation. This provides a concise reference to all scenarios that demonstrate and validate the function's behavior.
 
 **Purpose:**
 
-- **Living Examples**: Examples stay in sync with code because they're derived from passing tests
-- **Discoverability**: Developers see how to use functions without leaving their IDE
-- **Context-Rich**: Examples include the business context (feature/rule) that motivated the function
-- **Verified Accuracy**: Only passing scenarios appear as examples, ensuring documentation accuracy
+- **Living Examples**: Scenario references stay in sync with code because they're derived from passing tests
+- **Discoverability**: Developers see which scenarios validate each function without leaving their IDE
+- **Context-Rich**: Includes the feature and rule context for business understanding
+- **Verified Accuracy**: Only passing scenarios appear in the list, ensuring documentation accuracy
 
 **Mechanism:**
 
 When scenarios reference a function in their `when` clause, the compiler automatically:
 
 1. Identifies which public functions are used in each scenario
-2. Extracts the scenario's Given/When/Then structure
-3. Injects the scenario as an `<example>` block in the function's XML documentation
-4. Includes the feature and rule context for business understanding
+2. Extracts the scenario name and its feature/rule context
+3. Injects a "Verified Scenarios" list in the function's `<remarks>` XML documentation
+4. Maintains the list as scenarios are added, modified, or removed
 
 **Trulic Source:**
 
@@ -624,32 +624,36 @@ feature "Discount Pricing" {
       then it is 5.0
     }
   }
+  
+  rule "Standard tier benefits" {
+    scenario "Standard customers receive 10% discount" {
+      given tier = CustomerTier.Standard
+      and amount = 100.0
+      
+      when CalculateTierDiscount(tier, amount)
+      
+      then it is 10.0
+    }
+  }
 }
 ```
 
-**Generated C# with Injected Scenario:**
+**Generated C# with Injected Scenarios:**
 
 ```csharp
 /// <summary>
 /// Calculates the discount rate based on customer tier.
 /// Guest users are capped at 5% to prevent promotional abuse.
 /// </summary>
-/// <example>
-/// <para><strong>Feature:</strong> Discount Pricing</para>
-/// <para><strong>Rule:</strong> Guest discount cap</para>
-/// <para><strong>Scenario:</strong> Guest users receive maximum 5% discount</para>
-/// <code>
-/// // Given
-/// var tier = CustomerTier.Guest;
-/// var amount = 100.0m;
-/// 
-/// // When
-/// var result = CalculateTierDiscount(tier, amount);
-/// 
-/// // Then
-/// Assert.That(result, Is.EqualTo(5.0m));
-/// </code>
-/// </example>
+/// <remarks>
+/// <para>
+/// <strong>Verified Scenarios:</strong>
+/// <list type="bullet">
+///   <item><description>Discount Pricing: Guest discount cap: Guest users receive maximum 5% discount</description></item>
+///   <item><description>Discount Pricing: Standard tier benefits: Standard customers receive 10% discount</description></item>
+/// </list>
+/// </para>
+/// </remarks>
 /// <param name="tier">Customer tier for discount calculation</param>
 /// <param name="orderAmount">Order amount to calculate discount for</param>
 /// <returns>Discount percentage (0-100)</returns>
@@ -665,54 +669,102 @@ public static decimal CalculateTierDiscount(
 
 When a developer hovers over `CalculateTierDiscount` in their IDE, they see:
 
-- The function's purpose from `///` comments
-- A concrete usage example from a real scenario
-- The business context (Feature/Rule) explaining why this function exists
-- The expected behavior verified by tests
+- The function's purpose from `///` comments (in the summary)
+- A "Verified Scenarios" list showing which test scenarios validate this function
+- The full context path: Feature → Rule → Scenario
+- Confidence that the function is tested and the examples are accurate
+
+**Combining with Manual Remarks:**
+
+If the developer adds their own remarks in the `///` comments, the scenario list is appended:
+
+```trulic
+/// Calculates the discount rate based on customer tier.
+/// 
+/// We prioritize long-term retention over one-time acquisition.
+/// This policy drives our tiered discount structure.
+pure CalculateTierDiscount(tier: CustomerTier, amount: Decimal): Decimal
+```
+
+Generates:
+
+```csharp
+/// <summary>
+/// Calculates the discount rate based on customer tier.
+/// </summary>
+/// <remarks>
+/// <para>We prioritize long-term retention over one-time acquisition.</para>
+/// <para>This policy drives our tiered discount structure.</para>
+/// <para>
+/// <strong>Verified Scenarios:</strong>
+/// <list type="bullet">
+///   <item><description>Discount Pricing: Guest discount cap: Guest users receive maximum 5% discount</description></item>
+///   <item><description>Discount Pricing: Standard tier benefits: Standard customers receive 10% discount</description></item>
+/// </list>
+/// </para>
+/// </remarks>
+public static decimal CalculateTierDiscount(
+    CustomerTier tier,
+    decimal orderAmount)
+```
 
 **Configuration:**
 
 Scenario injection can be controlled per function:
 
-- **Automatic** (default): All scenarios using the function are injected as examples
-- **Selective**: Use `/// <example scenario="scenario-name">` to reference specific scenarios
-- **Disabled**: Use `/// <noexamples/>` to exclude scenario injection for a function
+- **Automatic** (default): All scenarios using the function appear in the Verified Scenarios list
+- **Disabled**: Use a compiler directive or attribute to exclude scenario injection for specific functions
+- **Filtered**: Only scenarios from specific features or rules can be injected using configuration
 
-**Multiple Scenarios:**
+**Rationale Integration:**
 
-If multiple scenarios use the same function, the compiler injects multiple `<example>` blocks:
+When combined with rationale blocks, the generated documentation provides complete context:
+
+```trulic
+feature "Discount Pricing" {
+  rationale {
+    We prioritize long-term retention over one-time acquisition.
+  }
+  
+  rule "VIP Discount" {
+    scenario "Premium members get enhanced discount" {
+      when Calculate(cart)
+      then it.Discount > standardDiscount
+    }
+  }
+}
+
+/// Calculates the final discount for a shopping cart.
+pure Calculate(cart: Cart): Result<Money, Error>
+```
+
+Generates:
 
 ```csharp
 /// <summary>
-/// Applies a discount to the given amount.
+/// Calculates the final discount for a shopping cart.
 /// </summary>
-/// <example>
-/// <para><strong>Scenario:</strong> Standard customer discount</para>
-/// <code>
-/// var result = ApplyDiscount(100.0m, 10.0m, CustomerTier.Standard);
-/// Assert.That(result.FinalAmount, Is.EqualTo(90.0m));
-/// </code>
-/// </example>
-/// <example>
-/// <para><strong>Scenario:</strong> Premium customer discount</para>
-/// <code>
-/// var result = ApplyDiscount(100.0m, 15.0m, CustomerTier.Premium);
-/// Assert.That(result.FinalAmount, Is.EqualTo(85.0m));
-/// </code>
-/// </example>
-public static DiscountResult ApplyDiscount(
-    decimal amount,
-    decimal discountPercent,
-    CustomerTier tier)
+/// <remarks>
+/// <para>We prioritize long-term retention over one-time acquisition.</para>
+/// <para>
+/// <strong>Verified Scenarios:</strong>
+/// <list type="bullet">
+///   <item><description>Discount Pricing: VIP Discount: Premium members get enhanced discount</description></item>
+/// </list>
+/// </para>
+/// </remarks>
+public static Result<Money, Error> Calculate(Cart cart)
 ```
+
+The rationale from the feature is extracted and included as context in the remarks, alongside the verified scenarios.
 
 **Best Practices:**
 
-1. **Scenario Naming**: Use descriptive scenario names that make good example titles
-2. **Focused Scenarios**: Create scenarios that demonstrate a single usage pattern
-3. **Representative Data**: Use realistic data in scenarios that will become examples
-4. **Clear Structure**: Follow Given/When/Then structure for clarity in generated examples
-5. **Limit Injection**: For functions with many scenarios, use selective injection to avoid overwhelming IntelliSense
+1. **Scenario Naming**: Use descriptive scenario names that clearly convey the behavior being verified
+2. **Focused Scenarios**: Create scenarios that demonstrate distinct use cases of the function
+3. **Meaningful Context**: Ensure feature and rule names provide business context
+4. **Balanced Coverage**: Include enough scenarios to document behavior without overwhelming the reader
+5. **Integration with Rationale**: Use rationale blocks at the feature level to provide business context that complements the scenario list
 
 #### 2.2.4 Documentation Semantics
 

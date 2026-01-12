@@ -3,8 +3,12 @@ module Examples.Documentation
 /// This example demonstrates first-class documentation features in Trulic:
 /// 
 /// 1. Triple-slash comments (///) provide rich IntelliSense in generated C# code
-/// 2. Rationale blocks preserve business context for Product Owners
-/// 3. Scenario Injection automatically adds usage examples to function docs
+/// 2. Rationale blocks preserve business context for Product Owners  
+/// 3. Scenario Injection adds "Verified Scenarios" lists to <remarks> tags
+///
+/// When scenarios reference a function, they automatically appear in the
+/// generated C# documentation as a bulleted list under "Verified Scenarios",
+/// providing developers with concrete examples of tested behavior.
 
 // -----------------------------------------------------------------------------
 // Type Definitions with Documentation
@@ -79,8 +83,8 @@ error DiscountError {
 /// Premium customers receive 15% plus an additional 5% if they've been
 /// members for more than one year.
 ///
-/// Note: Scenarios that use this function will be automatically injected
-/// as <example> blocks in the generated C# XML documentation.
+/// Note: Scenarios that reference this function will be automatically listed
+/// in the "Verified Scenarios" section of the generated C# <remarks> tag.
 pure CalculateTierDiscount(
   tier: CustomerTier,
   orderAmount: Decimal
@@ -100,6 +104,9 @@ pure CalculateTierDiscount(
 /// 
 /// This function performs validation to ensure the discount doesn't
 /// exceed the original price, which would result in a negative amount.
+/// 
+/// We prioritize data integrity over permissive behavior. If a discount
+/// calculation error occurs, we reject rather than silently cap or adjust.
 pure ApplyDiscount(
   amount: Decimal,
   discountPercent: Decimal,
