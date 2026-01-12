@@ -77,7 +77,7 @@ Public domain logic is expected to be fully specified via scenarios.
 Trulic uses **Contract-Based Scenario Obligations** to ensure completeness:
 
 * **Contract Scenario Obligations**: For every exported/public function:
-  - **Happy Path Obligation**: At least one scenario must exist where the function returns a success outcome (Accept).
+  - **Happy Path Obligation**: At least one scenario must exist where the function returns a success outcome.
   - **Contract Rejection Obligations**: For each declared rejection kind in the function's signature/contract, at least one scenario must exist where the function returns that rejection kind.
   - **Closed Rejection Set**: It is a compile/verifier error if a function rejects with a kind not declared in its contract.
 * **Trulic Cyclomatic Complexity (TCC)**: The number of required happy-path scenarios increases based on cyclomatic complexity computed from the Trulic AST/IR (not emitted C#), using the formula: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
@@ -1169,7 +1169,7 @@ This approach replaces probe-based semantic coverage with a simpler, determinist
 **Required Scenarios**:
 
 1. **Happy Path Obligation**
-   - At least one scenario must exist where the function returns a success outcome (Accept/Ok).
+   - At least one scenario must exist where the function returns a success outcome.
    - The number of required happy-path scenarios scales with the function's Trulic Cyclomatic Complexity (TCC).
    
 2. **Contract Rejection Obligations**
@@ -1281,7 +1281,7 @@ pure ProcessOrder(
   match order.Status {
     Draft => return processAsDraft(order)
     Confirmed(_) => return processAsConfirmed(order)
-    _ => return processDefault(order)
+    Shipped(_) => return processAsShipped(order)
   }
 }
 
