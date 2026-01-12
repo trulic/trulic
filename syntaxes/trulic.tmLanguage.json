@@ -28,10 +28,7 @@
       "patterns": [
         { 
           "name": "comment.line.documentation.trulic", 
-          "match": "///.*$",
-          "captures": {
-            "0": { "name": "comment.line.documentation.trulic" }
-          }
+          "match": "///.*$"
         }
       ]
     },
