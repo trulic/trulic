@@ -1280,8 +1280,8 @@ pure ProcessOrder(
   
   match order.Status {
     Draft => return processAsDraft(order)
-    Confirmed(_) => return processAsConfirmed(order)
-    Shipped(_) => return processAsShipped(order)
+    Confirmed => return processAsConfirmed(order)
+    Shipped => return processAsShipped(order)
   }
 }
 
