@@ -278,7 +278,6 @@ A pure, contract-driven specification language designed for narrative readabilit
   - **Scenario Obligation for Public Contracts (SOPC)**: Requires scenarios demonstrating all success outcomes of public functions.
   - **Release Builds**: Incomplete decision coverage or missing public contract scenarios cause compilation **Errors**.
   - **Debug Builds**: Gaps generate **Warnings** to facilitate prototyping.
-- **Narrative Syntax**: Function signatures and invocations use prepositional parameters to mimic natural language.
 - **Safe Semantics (No Partial Operations)**: The standard library avoids partial operations. Arithmetic, indexing, and conversions are defined through checked or total operations that make failure explicit in the type system.
 - **Null-Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
 - **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per `contextual` function, not globally available.
