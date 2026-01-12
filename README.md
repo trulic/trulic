@@ -577,7 +577,144 @@ public class DiscountPricingTests
 }
 ```
 
-#### 2.2.3 Documentation Semantics
+#### 2.2.3 Scenario Injection (Usage Examples)
+
+**Scenario Injection** automatically generates `<example>` XML tags in function documentation by extracting relevant scenarios that demonstrate the function's usage. This provides concrete, verified usage examples directly in IntelliSense.
+
+**Purpose:**
+
+- **Living Examples**: Examples stay in sync with code because they're derived from passing tests
+- **Discoverability**: Developers see how to use functions without leaving their IDE
+- **Context-Rich**: Examples include the business context (feature/rule) that motivated the function
+- **Verified Accuracy**: Only passing scenarios appear as examples, ensuring documentation accuracy
+
+**Mechanism:**
+
+When scenarios reference a function in their `when` clause, the compiler automatically:
+
+1. Identifies which public functions are used in each scenario
+2. Extracts the scenario's Given/When/Then structure
+3. Injects the scenario as an `<example>` block in the function's XML documentation
+4. Includes the feature and rule context for business understanding
+
+**Trulic Source:**
+
+```trulic
+/// Calculates the discount rate based on customer tier.
+/// Guest users are capped at 5% to prevent promotional abuse.
+pure CalculateTierDiscount(
+  tier: CustomerTier,
+  orderAmount: Decimal
+): Decimal {
+  match tier {
+    Guest => return 5.0
+    Standard => return 10.0
+    Premium(_) => return 15.0
+  }
+}
+
+feature "Discount Pricing" {
+  rule "Guest discount cap" {
+    scenario "Guest users receive maximum 5% discount" {
+      given tier = CustomerTier.Guest
+      and amount = 100.0
+      
+      when CalculateTierDiscount(tier, amount)
+      
+      then it is 5.0
+    }
+  }
+}
+```
+
+**Generated C# with Injected Scenario:**
+
+```csharp
+/// <summary>
+/// Calculates the discount rate based on customer tier.
+/// Guest users are capped at 5% to prevent promotional abuse.
+/// </summary>
+/// <example>
+/// <para><strong>Feature:</strong> Discount Pricing</para>
+/// <para><strong>Rule:</strong> Guest discount cap</para>
+/// <para><strong>Scenario:</strong> Guest users receive maximum 5% discount</para>
+/// <code>
+/// // Given
+/// var tier = CustomerTier.Guest;
+/// var amount = 100.0m;
+/// 
+/// // When
+/// var result = CalculateTierDiscount(tier, amount);
+/// 
+/// // Then
+/// Assert.That(result, Is.EqualTo(5.0m));
+/// </code>
+/// </example>
+/// <param name="tier">Customer tier for discount calculation</param>
+/// <param name="orderAmount">Order amount to calculate discount for</param>
+/// <returns>Discount percentage (0-100)</returns>
+public static decimal CalculateTierDiscount(
+    CustomerTier tier,
+    decimal orderAmount)
+{
+  // Implementation...
+}
+```
+
+**IntelliSense Benefits:**
+
+When a developer hovers over `CalculateTierDiscount` in their IDE, they see:
+
+- The function's purpose from `///` comments
+- A concrete usage example from a real scenario
+- The business context (Feature/Rule) explaining why this function exists
+- The expected behavior verified by tests
+
+**Configuration:**
+
+Scenario injection can be controlled per function:
+
+- **Automatic** (default): All scenarios using the function are injected as examples
+- **Selective**: Use `/// <example scenario="scenario-name">` to reference specific scenarios
+- **Disabled**: Use `/// <noexamples/>` to exclude scenario injection for a function
+
+**Multiple Scenarios:**
+
+If multiple scenarios use the same function, the compiler injects multiple `<example>` blocks:
+
+```csharp
+/// <summary>
+/// Applies a discount to the given amount.
+/// </summary>
+/// <example>
+/// <para><strong>Scenario:</strong> Standard customer discount</para>
+/// <code>
+/// var result = ApplyDiscount(100.0m, 10.0m, CustomerTier.Standard);
+/// Assert.That(result.FinalAmount, Is.EqualTo(90.0m));
+/// </code>
+/// </example>
+/// <example>
+/// <para><strong>Scenario:</strong> Premium customer discount</para>
+/// <code>
+/// var result = ApplyDiscount(100.0m, 15.0m, CustomerTier.Premium);
+/// Assert.That(result.FinalAmount, Is.EqualTo(85.0m));
+/// </code>
+/// </example>
+public static DiscountResult ApplyDiscount(
+    decimal amount,
+    decimal discountPercent,
+    CustomerTier tier)
+```
+
+**Best Practices:**
+
+1. **Scenario Naming**: Use descriptive scenario names that make good example titles
+2. **Focused Scenarios**: Create scenarios that demonstrate a single usage pattern
+3. **Representative Data**: Use realistic data in scenarios that will become examples
+4. **Clear Structure**: Follow Given/When/Then structure for clarity in generated examples
+5. **Limit Injection**: For functions with many scenarios, use selective injection to avoid overwhelming IntelliSense
+
+#### 2.2.4 Documentation Semantics
 
 **Visibility Rules:**
 

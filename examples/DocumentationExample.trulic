@@ -1,8 +1,10 @@
 module Examples.Documentation
 
-/// This example demonstrates first-class documentation features in Trulic.
-/// Triple-slash comments provide rich IntelliSense support in generated C# code,
-/// while rationale blocks preserve business context for Product Owners.
+/// This example demonstrates first-class documentation features in Trulic:
+/// 
+/// 1. Triple-slash comments (///) provide rich IntelliSense in generated C# code
+/// 2. Rationale blocks preserve business context for Product Owners
+/// 3. Scenario Injection automatically adds usage examples to function docs
 
 // -----------------------------------------------------------------------------
 // Type Definitions with Documentation
@@ -76,6 +78,9 @@ error DiscountError {
 /// Standard customers receive 10% on all orders.
 /// Premium customers receive 15% plus an additional 5% if they've been
 /// members for more than one year.
+///
+/// Note: Scenarios that use this function will be automatically injected
+/// as <example> blocks in the generated C# XML documentation.
 pure CalculateTierDiscount(
   tier: CustomerTier,
   orderAmount: Decimal
