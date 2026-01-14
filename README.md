@@ -92,6 +92,39 @@ Scenarios are used to demonstrate:
 
 This prevents under-specified or "happy-path-only" domain logic from evolving unnoticed.
 
+### 6. Boundary Parsers (Parse, Don't Validate)
+
+Trulic's fail-fast validation is correct for the domain core but problematic at boundaries where UX forms, APIs, and batch imports need accumulated error reporting.
+
+The compiler generates **boundary parsers** that accumulate all validation errors across object graphs before returning, while domain functions remain fail-fast and invariant-safe.
+
+**Generated types:**
+
+```csharp
+public sealed record ParseError(
+    string Path,     // JSONPath-style: "customer.email", "items[2].price"
+    string Code,     // e.g. "InvalidEmail", "OutOfRange", "MissingRequired"
+    string? Message,
+    object? Meta
+);
+
+public sealed record ParseResult<T>(
+    T? Value,
+    IReadOnlyList<ParseError> Errors
+)
+{
+    public bool IsSuccess => Errors.Count == 0;
+}
+```
+
+**Generated parsers:**
+- `ParseX(dto)` for each exported type - accumulates all errors
+- `ParseXDraft(dto)` for draft mode - validates only present fields
+
+**Standard error codes:** `MissingRequired`, `InvalidFormat`, `OutOfRange`, `InvalidEmail`, `UnknownUnionTag`, `EmptyList`
+
+This enables better UX (all errors at once), stable API contracts (consistent error paths/codes), and operational efficiency (complete error reports for imports/config) without compromising domain correctness.
+
 ---
 
 ## Design Principles
