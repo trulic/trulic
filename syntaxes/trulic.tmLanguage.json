@@ -255,7 +255,7 @@
         },
         {
           "name": "keyword.control.trulic",
-          "match": "\\b(if|else|match|return|reject|rejects|check|rules|forall|exists|with)\\b"
+          "match": "\\b(if|else|match|return|reject|rejects|check|rules|forall|exists|foreach|with)\\b"
         },
         {
           "name": "keyword.declaration.trulic",
