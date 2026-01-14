@@ -959,7 +959,21 @@ shape Order {
 }
 ```
 
-### 3.7 Optionality (The "Air Lock")
+### 3.7 Generics (C#-Style)
+
+Trulic supports generics closely aligned with C#. Types and functions can declare type parameters using angle brackets, and those parameters are preserved in the generated C#.
+
+```trulic
+shape Box<T> {
+  Value: T
+}
+
+pure Identity<T>(value: T): T {
+  return value
+}
+```
+
+### 3.8 Optionality (The "Air Lock")
 
 Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 
@@ -967,12 +981,12 @@ Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 - **Variants**: `Some(T)`, `None`.
 - **Implementation**: Mapped to a C# `readonly struct Option<T>` that enforces explicit unwrapping.
 
-### 3.8 System Failures (Explicit and Checked)
+### 3.9 System Failures (Explicit and Checked)
 
 Operations that may fail (e.g., arithmetic overflow, division by zero, out-of-range access) are exposed through explicit, checked APIs. These failures must be modeled using `Result` or `Option`, making all failure paths visible in the type system.
 
 
-### 3.9 Collection Operations (Multi-Paradigm)
+### 3.10 Collection Operations (Multi-Paradigm)
 
 Trulic supports both **LINQ-style** (Fluent C#) and **Functional-style** naming for collection operations. These are pure, functional operations that return new collections.
 
