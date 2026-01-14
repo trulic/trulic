@@ -347,6 +347,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per `contextual` function, not globally available.
 - **Valid by Construction**: Domain types are valid by construction. If a value exists inside Trulic, it is guaranteed to be valid. Invalid data may only exist outside Trulic at the host boundary.
 - **Implicit Input Binding**: The compiler introduces an implicit input-binding phase at the host boundary. Host code may pass primitives (strings, numbers) that map to simple aliases or DTOs. Complex shapes must be explicitly constructed or mapped by the host. Inputs are parsed and validated before function execution.
+- **Boundary Enforcement (Input Guards)**: The Interface Facade validates every Trulic Alias or Shape parameter via deep recursive `Validate()` before core execution. Invalid inputs are rejected immediately with the standard validation error result.
 - **Output Guards**: Type invariants are enforced at the return boundary of functions via deep recursive validation.
 
 ## 2. File Structure & Modules
@@ -939,7 +940,7 @@ Shapes define `rules` (invariants) that establish domain constraints. Validation
 - **Fail-Fast Validation**: The `rules` block executes checks in order and stops at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
 - **Naming**: Shape property names are PascalCase (C#-style properties).
 - **Implementation**: Transpiles to C# `record` types.
-- **Validation**: A `Validate()` method is generated that recursively checks all children. This method is called automatically at function return boundaries (Output Guards).
+- **Validation**: A `Validate()` method is generated that recursively checks all children. This method is called automatically at Interface Facade entry for Alias/Shape inputs and at function return boundaries (Output Guards).
 - **Valid by Construction**: Shapes represent canonical domain states only. If multiple states are required (e.g., "Draft" vs "Published"), they must be modeled as distinct shapes with explicit conversions.
 
 ```trulic
@@ -1443,12 +1444,12 @@ To satisfy both performance and usability, the Source Generator emits code in a 
 
 1. **Static Core (Performance)**: The implementation resides in a `public static partial class`.
 2. **Interface Facade (Ergonomics)**: The generator emits an interface and default implementation that serves as the **Implicit Entry Point**.
-   - **Mechanism**: Methods in the Facade accept raw C# types (e.g., `string`) or Trulic types. Raw inputs are wrapped and passed to the core, where **Input Guards** resolve their validity safely.
+   - **Mechanism**: Methods in the Facade accept raw C# types (e.g., `string`) or Trulic types. Raw inputs are wrapped and passed to the core. Any Trulic Alias or Shape arguments are validated via deep recursive `Validate()` before execution, and invalid inputs are rejected with the standard validation error result.
 
 ```csharp
 // Generated Interface Facade
 public interface IOrderProcessing {
-    // Allows calling with raw "12345" string; Input Guards inside core handle validation.
+    // Allows calling with raw "12345" string; Facade validates Trulic inputs before core execution.
     Result<Order, OrderError> CreateOrder(string zip, string name);
 }
 ```
@@ -1458,4 +1459,4 @@ public interface IOrderProcessing {
 Trulic treats serialization as a high-risk boundary. The compiler generates artifacts to ensure data integrity at rest.
 
 - **JsonConverters**: Custom `System.Text.Json` converters are generated for all Aliases and Shapes. They enforce validation during deserialization, throwing standard `JsonException` if invariants are violated.
-- **Persistence Hooks**: For document stores (e.g., RavenDB), Trulic generates `Validate()` extensions that must be hooked into the database `OnLoad` lifecycle event. This prevents "Invalid Objects" (which bypass constructors via reflection) from existing unchecked within the application memory.
+- **Persistence Hooks**: For document stores (e.g., RavenDB), Trulic generates `Validate()` extensions for `OnLoad` lifecycle events. Loaded objects are validated immediately to prevent invalid data from persisting unchecked within application memory.
