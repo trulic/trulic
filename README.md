@@ -49,7 +49,8 @@ This keeps the domain core predictable and testable while still allowing control
 
 Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`).
 
-* **Fail-Fast Validation**: Data cannot exist in an invalid *domain* state within Trulic. Validation happens at construction or at the host boundary.
+* **Fail-Fast Validation**: Data cannot exist in an invalid *domain* state within Trulic. Core validation happens at construction or at domain boundaries and stops at the first failure.
+* **Accumulating Validation is Host-Only**: Any "validate all" behavior is generated as a host-facing helper and is not part of the domain core’s execution model.
 * **Explicit Constraints**: Rules are first-class citizens, ensuring that types like `Email` or `ZipCode` always satisfy their domain requirements.
 
 ### 3. Verified Builds (Executable Specifications)
@@ -96,7 +97,10 @@ This prevents under-specified or "happy-path-only" domain logic from evolving un
 
 Trulic's fail-fast validation is correct for the domain core but problematic at boundaries where UX forms, APIs, and batch imports need accumulated error reporting.
 
-The compiler generates **boundary parsers** that accumulate all validation errors across object graphs before returning, while domain functions remain fail-fast and invariant-safe.
+The compiler generates two distinct validation artifacts for each type:
+
+* **Core Validator (`Validate`)**: Fail-fast validation used by Trulic constructors, function boundaries, and the domain core. It stops at the first failure to keep the domain model pure and efficient.
+* **Host Helper (`ValidateAll` / `ParseAccumulating`)**: Accumulates all validation errors across object graphs and returns a full error list. This helper is generated exclusively for host-layer UX and API needs and never changes the core execution model.
 
 **Generated types:**
 
@@ -117,9 +121,10 @@ public sealed record ParseResult<T>(
 }
 ```
 
-**Generated parsers:**
-- `ParseX(dto)` for each exported type - accumulates all errors
+**Generated parsers/helpers:**
+- `ParseX(dto)` / `ParseAccumulatingX(dto)` for each exported type - accumulates all errors
 - `ParseXDraft(dto)` for draft mode - validates only present fields
+- `ValidateAll()` - host helper for accumulating all rule failures
 
 **Standard error codes:** `MissingRequired`, `InvalidFormat`, `OutOfRange`, `InvalidEmail`, `UnknownUnionTag`, `EmptyList`
 
@@ -935,12 +940,12 @@ union PaymentMethod {
 
 ### 3.6 Shapes (Domain Records)
 
-Shapes define `rules` (invariants) that establish domain constraints. Validation is deep, recursive, and fail-fast.
+Shapes define `rules` (invariants) that establish domain constraints. Validation is deep, recursive, and fail-fast in the domain core.
 
 - **Fail-Fast Validation**: The `rules` block executes checks in order and stops at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
 - **Naming**: Shape property names are PascalCase (C#-style properties).
 - **Implementation**: Transpiles to C# `record` types.
-- **Validation**: A `Validate()` method is generated that recursively checks all children. This method is called automatically at Interface Facade entry for Alias/Shape inputs and at function return boundaries (Output Guards).
+- **Validation**: A `Validate()` method is generated that recursively checks all children and fails fast. This method is called automatically at Interface Facade entry for Alias/Shape inputs and at function return boundaries (Output Guards). A separate `ValidateAll()` host helper is generated for accumulated error reporting.
 - **Valid by Construction**: Shapes represent canonical domain states only. If multiple states are required (e.g., "Draft" vs "Published"), they must be modeled as distinct shapes with explicit conversions.
 
 ```trulic
