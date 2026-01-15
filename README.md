@@ -12,7 +12,7 @@ The generated output is idiomatic C#, intended to be embedded inside a larger .N
 
 ## What is Trulic?
 
-At its heart, Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. It solves the problem of "business logic drift"—where requirements and implementation diverge—by treating specifications (scenarios) as executable, verifiable assertions.
+At its heart, Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. It solves the problem of "business logic drift"—where requirements and implementation diverge—by treating specifications (verification blocks) as executable, verifiable assertions.
 
 It is designed to be embedded within a larger "host" application (currently .NET/C#). You write your critical domain rules in `.trulic` files, and the compiler generates the C# code to execute them.
 
@@ -62,7 +62,7 @@ In Trulic, **tests are not separate from domain logic**. Verification blocks are
 * Verifications serve as executable documentation of allowed business behavior.
 * Because verifications are executed as standard .NET tests, you get perfect fidelity between testing and production—both use the same runtime.
 * Scenarios serve as executable documentation of allowed business behavior.
-* Because scenarios are executed as standard .NET tests, you get perfect fidelity between testing and production—both use the same runtime.
+* Because verifications are executed as standard .NET tests, you get perfect fidelity between testing and production—both use the same runtime.
 
 ### 4. Explicit Domain Failures
 
@@ -346,11 +346,11 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Validation is **fail-fast**; only the first failing invariant is reported.
 - **Verified Builds (Smart Transpiler)**: Scenarios are not unit tests that can be skipped. They are **transpiled** into standard .NET test suites that execute against the actual generated domain code. The Trulic compiler verifies structural validity and generates both domain code and test code. If a verification fails during test execution, the build fails.
 - **Logic Completeness via Contract-Based Scenario Obligations**: The compiler ensures complete specification of public contracts through deterministic, contract-driven obligations.
-  - **Contract Scenario Obligations**: Every public function requires at least one happy-path scenario (scaled by Trulic Cyclomatic Complexity) and one scenario per declared rejection kind.
-  - **Trulic Cyclomatic Complexity (TCC)**: Computed from the Trulic AST/IR, ignoring binding/guards. Determines the number of required happy-path scenarios via: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
-  - **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one scenario. No `unreachable` loopholes.
+  - **Contract Verification Obligations**: Every public function requires at least one happy-path verification (scaled by Trulic Cyclomatic Complexity) and one verification per declared rejection kind.
+  - **Trulic Cyclomatic Complexity (TCC)**: Computed from the Trulic AST/IR, ignoring binding/guards. Determines the number of required happy-path verifications via: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
+  - **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one verification. No `unreachable` loopholes.
   - **Closed Rejection Set**: Functions cannot reject with kinds not declared in their contract.
-  - **Build Enforcement**: Missing scenario obligations or undeclared rejections cause the build to fail.
+  - **Build Enforcement**: Missing verification obligations or undeclared rejections cause the build to fail.
 - **Safe Semantics (No Partial Operations)**: The standard library avoids partial operations. Arithmetic, indexing, and conversions are defined through checked or total operations that make failure explicit in the type system.
 - **Null-Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
 - **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per `contextual` function, not globally available.
@@ -445,43 +445,24 @@ Capabilities are:
 - Only accessible inside contextual functions
 - Must be explicitly declared per function
 
-#### Handling Contextual Logic in Tests (Context Fixture)
+#### Handling Contextual Logic in Verifications
 
-Tests must be deterministic. Trulic provides a built-in `Context` fixture to control system capabilities in scenarios.
+Verifications must be deterministic. For `contextual` functions, capabilities are passed as **named arguments** within the input tuple.
 
-* **Implicit Injection:** Values set in `Context` are automatically passed to `contextual` functions during scenario execution.
-* **Explicit Override:** Capabilities can be passed as named arguments in `when` calls to override defaults.
+* **Implicit Injection:** If omitted, the test runner injects standard deterministic defaults (e.g., Epoch time for Moment)
+* **Explicit Override:** Capabilities can be passed as named arguments to override defaults
 
 ```trulic
-feature "Time-dependent Processing" {
+contextual Process(order: Order): ProcessedOrder 
+  rejects ProcessError
+  using [Moment]
+
+verify "Time-dependent Processing" {
+  // Implicit moment - uses default (Epoch time)
+  (Order.Standard) is { ProcessedAt: "1970-01-01T00:00:00Z" }
   
-  background {
-    // Set default "Now" for all scenarios in this feature
-    given Context with { 
-      Moment: "2024-01-01T12:00:00Z" 
-    }
-  }
-  
-  rule "Orders use contextual time" {
-    
-    scenario "Time-dependent logic uses background context" {
-      given order = StandardOrder
-      
-      // Compiler injects moment: "2024-01-01T12:00:00Z" from background
-      when Process(order)
-      
-      then it.ProcessedAt is "2024-01-01T12:00:00Z"
-    }
-    
-    scenario "Specific time override" {
-      given order = StandardOrder
-      
-      // Explicitly override the injected value
-      when Process(order, moment: "2025-01-01T00:00:00Z")
-      
-      then it.ProcessedAt is "2025-01-01T00:00:00Z"
-    }
-  }
+  // Explicit moment override
+  (Order.Standard, moment: "2025-01-01T00:00:00Z") is { ProcessedAt: "2025-01-01T00:00:00Z" }
 }
 ```
 
@@ -563,38 +544,29 @@ pure ValidateTransition(from: OrderStatus, to: OrderStatus): Boolean
 
 #### 2.2.2 Rationale Blocks
 
-**Rationale blocks** capture high-level business justifications separate from technical implementation. They are available for `feature` and `rule` nodes in scenarios.
+**Rationale blocks** capture high-level business justifications separate from technical implementation. They are available at the module level.
 
 **Syntax:**
 
 ```trulic
-feature "Discount Pricing" {
+module Pricing.Discounts
+
+rationale {
+  Guest users have restricted discounts to prevent abuse
+  of promotional codes without account verification.
   
-  rationale {
-    Guest users have restricted discounts to prevent abuse
-    of promotional codes without account verification.
-    
-    This policy was established after the Q3 2023 incident
-    where automated bots exploited unlimited guest discounts.
-  }
+  This policy was established after the Q3 2023 incident
+  where automated bots exploited unlimited guest discounts.
   
-  rule "Guest discount cap" {
-    
-    rationale {
-      The 5% cap balances conversion optimization (allowing
-      first-time buyers a small discount) with fraud prevention.
-    }
-    
-    scenario "Guest users receive maximum 5% discount" {
-      /// This scenario verifies the guest discount ceiling
-      given user = GuestUser
-      and amount = Money(100.00, "USD")
-      
-      when CalculateDiscount(amount, user.Tier)
-      
-      then it is Money(5.00, "USD")
-    }
-  }
+  The 5% cap balances conversion optimization (allowing
+  first-time buyers a small discount) with fraud prevention.
+}
+
+/// Calculates discount rate for guest users
+pure CalculateDiscount(amount: Money, tier: Tier): Money
+
+verify {
+  (Money(100.00, "USD"), Tier.Guest) == Money(5.00, "USD")
 }
 ```
 
@@ -610,47 +582,27 @@ feature "Discount Pricing" {
 Rationale blocks are **not** included in generated C# code but are preserved in:
 
 1. **Generated Documentation JSON**: Used for product-owner-friendly documentation
-2. **Test Class Remarks**: Added as XML `<remarks>` tags on generated test classes
+2. **Module-Level Documentation**: Added as module-level comments in generated code
 
-Example test class:
+#### 2.2.3 Verification Injection (Usage Examples)
 
-```csharp
-/// <summary>
-/// Feature: Discount Pricing
-/// </summary>
-/// <remarks>
-/// Rationale: Guest users have restricted discounts to prevent abuse
-/// of promotional codes without account verification.
-/// 
-/// This policy was established after the Q3 2023 incident
-/// where automated bots exploited unlimited guest discounts.
-/// </remarks>
-[TestFixture]
-public class DiscountPricingTests
-{
-  // Generated test methods...
-}
-```
-
-#### 2.2.3 Scenario Injection (Usage Examples)
-
-**Scenario Injection** automatically adds a **Verified Scenarios** list to the `<remarks>` section of function documentation. This provides a concise reference to all scenarios that demonstrate and validate the function's behavior.
+**Verification Injection** automatically adds a **Verified Behavior** list to the `<remarks>` section of function documentation. This provides a concise reference to all verifications that demonstrate and validate the function's behavior.
 
 **Purpose:**
 
-- **Living Examples**: Scenario references stay in sync with code because they're derived from passing tests
-- **Discoverability**: Developers see which scenarios validate each function without leaving their IDE
-- **Context-Rich**: Includes the feature and rule context for business understanding
-- **Verified Accuracy**: Only passing scenarios appear in the list, ensuring documentation accuracy
+- **Living Examples**: Verification references stay in sync with code because they're derived from passing tests
+- **Discoverability**: Developers see which verifications validate each function without leaving their IDE
+- **Context-Rich**: Includes descriptive verification names for business understanding
+- **Verified Accuracy**: Only passing verifications appear in the list, ensuring documentation accuracy
 
 **Mechanism:**
 
-When scenarios reference a function in their `when` clause, the compiler automatically:
+When verifications demonstrate a function's behavior, the compiler automatically:
 
-1. Identifies which public functions are used in each scenario
-2. Extracts the scenario name and its feature/rule context
-3. Injects a "Verified Scenarios" list in the function's `<remarks>` XML documentation
-4. Maintains the list as scenarios are added, modified, or removed
+1. Identifies which public functions are verified
+2. Extracts the verification block names and assertions
+3. Injects a "Verified Behavior" list in the function's `<remarks>` XML documentation
+4. Maintains the list as verifications are added, modified, or removed
 
 **Trulic Source:**
 
@@ -665,35 +617,25 @@ pure CalculateTierDiscount(
     Guest => return 5.0
     Standard => return 10.0
     Premium(_) => return 15.0
+pure CalculateTierDiscount(
+  tier: CustomerTier,
+  orderAmount: Decimal
+): Decimal {
+  match tier {
+    Guest => return 5.0
+    Standard => return 10.0
+    Premium(_) => return 15.0
   }
 }
 
-feature "Discount Pricing" {
-  rule "Guest discount cap" {
-    scenario "Guest users receive maximum 5% discount" {
-      given tier = CustomerTier.Guest
-      and amount = 100.0
-      
-      when CalculateTierDiscount(tier, amount)
-      
-      then it is 5.0
-    }
-  }
-  
-  rule "Standard tier benefits" {
-    scenario "Standard customers receive 10% discount" {
-      given tier = CustomerTier.Standard
-      and amount = 100.0
-      
-      when CalculateTierDiscount(tier, amount)
-      
-      then it is 10.0
-    }
-  }
+verify "Tier Discounts" {
+  (CustomerTier.Guest, 100.0) == 5.0
+  (CustomerTier.Standard, 100.0) == 10.0
+  (CustomerTier.Premium("2023-01-01"), 100.0) == 15.0
 }
 ```
 
-**Generated C# with Injected Scenarios:**
+**Generated C# with Injected Verifications:**
 
 ```csharp
 /// <summary>
@@ -702,10 +644,11 @@ feature "Discount Pricing" {
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>Verified Scenarios:</strong>
+/// <strong>Verified Behavior:</strong>
 /// <list type="bullet">
-///   <item><description>Discount Pricing: Guest discount cap: Guest users receive maximum 5% discount</description></item>
-///   <item><description>Discount Pricing: Standard tier benefits: Standard customers receive 10% discount</description></item>
+///   <item><description>Tier Discounts: Guest tier discount (5%)</description></item>
+///   <item><description>Tier Discounts: Standard tier discount (10%)</description></item>
+///   <item><description>Tier Discounts: Premium tier discount (15%)</description></item>
 /// </list>
 /// </para>
 /// </remarks>
@@ -725,13 +668,13 @@ public static decimal CalculateTierDiscount(
 When a developer hovers over `CalculateTierDiscount` in their IDE, they see:
 
 - The function's purpose from `///` comments (in the summary)
-- A "Verified Scenarios" list showing which test scenarios validate this function
+- A "Verified Behavior" list showing which test verifications validate this function
 - The full context path: Feature → Rule → Scenario
 - Confidence that the function is tested and the examples are accurate
 
 **Combining with Manual Remarks:**
 
-If the developer adds their own remarks in the `///` comments, the scenario list is appended:
+If the developer adds their own remarks in the `///` comments, the verification list is appended:
 
 ```trulic
 /// Calculates the discount rate based on customer tier.
@@ -751,7 +694,7 @@ Generates:
 /// <para>We prioritize long-term retention over one-time acquisition.</para>
 /// <para>This policy drives our tiered discount structure.</para>
 /// <para>
-/// <strong>Verified Scenarios:</strong>
+/// <strong>Verified Behavior:</strong>
 /// <list type="bullet">
 ///   <item><description>Discount Pricing: Guest discount cap: Guest users receive maximum 5% discount</description></item>
 ///   <item><description>Discount Pricing: Standard tier benefits: Standard customers receive 10% discount</description></item>
@@ -765,32 +708,30 @@ public static decimal CalculateTierDiscount(
 
 **Configuration:**
 
-Scenario injection can be controlled per function:
+Verification injection can be controlled per function:
 
-- **Automatic** (default): All scenarios using the function appear in the Verified Scenarios list
-- **Disabled**: Use a compiler directive or attribute to exclude scenario injection for specific functions
-- **Filtered**: Only scenarios from specific features or rules can be injected using configuration
+- **Automatic** (default): All verifications for the function appear in the Verified Behavior list
+- **Disabled**: Use a compiler directive or attribute to exclude verification injection for specific functions
+- **Filtered**: Only verifications matching specific patterns can be injected using configuration
 
 **Rationale Integration:**
 
-When combined with rationale blocks, the generated documentation provides complete context:
+When combined with module-level rationale blocks, the generated documentation provides complete context:
 
 ```trulic
-feature "Discount Pricing" {
-  rationale {
-    We prioritize long-term retention over one-time acquisition.
-  }
-  
-  rule "VIP Discount" {
-    scenario "Premium members get enhanced discount" {
-      when Calculate(cart)
-      then it.Discount > standardDiscount
-    }
-  }
+module Pricing.Discounts
+
+rationale {
+  We prioritize long-term retention over one-time acquisition.
 }
 
 /// Calculates the final discount for a shopping cart.
 pure Calculate(cart: Cart): Result<Money, Error>
+
+verify "VIP Discounts" {
+  (Cart.Premium) is { Discount: 15.0 }
+  (Cart.Standard) is { Discount: 10.0 }
+}
 ```
 
 Generates:
@@ -800,26 +741,27 @@ Generates:
 /// Calculates the final discount for a shopping cart.
 /// </summary>
 /// <remarks>
-/// <para>We prioritize long-term retention over one-time acquisition.</para>
+/// <para>Module Context: We prioritize long-term retention over one-time acquisition.</para>
 /// <para>
-/// <strong>Verified Scenarios:</strong>
+/// <strong>Verified Behavior:</strong>
 /// <list type="bullet">
-///   <item><description>Discount Pricing: VIP Discount: Premium members get enhanced discount</description></item>
+///   <item><description>VIP Discounts: Premium cart discount (15%)</description></item>
+///   <item><description>VIP Discounts: Standard cart discount (10%)</description></item>
 /// </list>
 /// </para>
 /// </remarks>
 public static Result<Money, Error> Calculate(Cart cart)
 ```
 
-The rationale from the feature is extracted and included as context in the remarks, alongside the verified scenarios.
+The rationale from the module is extracted and included as context in the remarks, alongside the verified behavior.
 
 **Best Practices:**
 
-1. **Scenario Naming**: Use descriptive scenario names that clearly convey the behavior being verified
-2. **Focused Scenarios**: Create scenarios that demonstrate distinct use cases of the function
-3. **Meaningful Context**: Ensure feature and rule names provide business context
-4. **Balanced Coverage**: Include enough scenarios to document behavior without overwhelming the reader
-5. **Integration with Rationale**: Use rationale blocks at the feature level to provide business context that complements the scenario list
+1. **Verification Naming**: Use descriptive verification block names that clearly convey the behavior being verified
+2. **Focused Verifications**: Create verifications that demonstrate distinct use cases of the function
+3. **Clear Assertions**: Write clear input/output assertions that serve as documentation
+4. **Balanced Coverage**: Include enough verifications to document behavior without overwhelming the reader
+5. **Integration with Rationale**: Use rationale blocks at the module level to provide business context that complements the verification list
 
 #### 2.2.4 Documentation Semantics
 
