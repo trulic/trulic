@@ -989,6 +989,16 @@ Trulic supports both **LINQ-style** (Fluent C#) and **Functional-style** naming 
 | Sorting        | `.OrderBy(x => ...)`   | `.sort(x => ...)`                   |
 | First Item     | `.FirstOrNone()`       | `.head()`                           |
 
+### 3.10 Iteration (Bounded)
+
+Trulic supports bounded iteration over collections using a `foreach` loop to align with C# familiarity. Unbounded `while` loops are intentionally disallowed to preserve predictability and ensure all iteration is tied to a known collection size.
+
+```trulic
+foreach item in items {
+  // collection-scoped logic
+}
+```
+
 ## 4. Functions & Execution Model
 
 Trulic functions are pure or contextual, transparent, and transpiled via AST rewriting.
