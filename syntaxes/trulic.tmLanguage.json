@@ -10,8 +10,8 @@
     { "include": "#module" },
     { "include": "#import" },
     { "include": "#rationale" },
-    { "include": "#scenario" },
-    { "include": "#fixtures" },
+    { "include": "#verify" },
+    { "include": "#examples" },
     { "include": "#typeDefs" },
     { "include": "#shapeDefs" },
     { "include": "#unionDefs" },
@@ -92,11 +92,11 @@
       ],
       "contentName": "string.unquoted.rationale.trulic"
     },
-    "scenario": {
-      "name": "meta.scenario.trulic",
-      "begin": "\\b(scenario)\\b\\s+(\"[^\"]*\")",
+    "verify": {
+      "name": "meta.verify.trulic",
+      "begin": "\\b(verify)\\b(?:\\s+(\"[^\"]*\"))?\\s*\\{",
       "beginCaptures": {
-        "1": { "name": "keyword.declaration.scenario.trulic" },
+        "1": { "name": "keyword.declaration.verify.trulic" },
         "2": { "name": "string.quoted.double.title.trulic" }
       },
       "end": "\\}",
@@ -110,17 +110,16 @@
         { "include": "#numbers" },
         { "include": "#keywords" },
         { "include": "#constants" },
-        { "include": "#identTypes" },
-        { "name": "punctuation.section.block.begin.trulic", "match": "\\{" },
-        { "name": "punctuation.separator.table.trulic", "match": "^\\s*\\|.*\\|\\s*$" }
+        { "include": "#identTypes" }
       ]
     },
-    "fixtures": {
-      "name": "meta.fixture.trulic",
-      "begin": "\\b(fixture)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)",
+    "examples": {
+      "name": "meta.example.trulic",
+      "begin": "\\b(example)\\b(?:\\s+([A-Za-z_][A-Za-z0-9_]*))?(?:\\s+(\"[^\"]*\"))?\\s*\\{",
       "beginCaptures": {
-        "1": { "name": "keyword.declaration.fixture.trulic" },
-        "2": { "name": "entity.name.struct.trulic" }
+        "1": { "name": "keyword.declaration.example.trulic" },
+        "2": { "name": "entity.name.struct.trulic" },
+        "3": { "name": "string.quoted.double.description.trulic" }
       },
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
@@ -132,7 +131,6 @@
         { "include": "#keywords" },
         { "include": "#constants" },
         { "include": "#identTypes" },
-        { "name": "keyword.declaration.includes.trulic", "match": "\\bincludes\\b" },
         { "name": "punctuation.section.block.begin.trulic", "match": "\\{" }
       ]
     },
@@ -259,11 +257,11 @@
         },
         {
           "name": "keyword.declaration.trulic",
-          "match": "\\b(feature|rule|scenario|background|examples|rationale)\\b"
+          "match": "\\b(verify|example|rationale)\\b"
         },
         {
           "name": "keyword.other.trulic",
-          "match": "\\b(given|when|then|and|let|includes|using|from|to|by|as)\\b"
+          "match": "\\b(let|using|from|to|by|as|is)\\b"
         }
       ]
     },
