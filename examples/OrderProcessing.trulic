@@ -346,3 +346,79 @@ verify "Ship Order" {
   // Rejection: invalid state transition
   (Order.Draft with { Status: OrderStatus.Cancelled("Out of stock") }, "TRACK-X") rejects OrderError.InvalidStatusTransition
 }
+
+// -----------------------------------------------------------------------------
+// 6. Deep Path Updates (Nested Structure Updates)
+// -----------------------------------------------------------------------------
+
+/// Updates the quantity of a specific line item using deep path syntax.
+/// 
+/// This demonstrates the deep path feature where you can directly update
+/// nested fields without manually reconstructing the parent hierarchy.
+/// 
+/// Instead of:
+///   order with { Items: order.Items.set(0, order.Items[0] with { Quantity: newQty }) }
+/// 
+/// You can write:
+///   order with { Items[0].Quantity: newQty }
+pure UpdateLineItemQuantity(
+  order: Order,
+  itemIndex: Integer,
+  newQuantity: Quantity
+): Order rejects OrderError {
+  return order with {
+      Items[itemIndex].Quantity: newQuantity
+  }
+}
+
+verify "Update Line Item Quantity" {
+  // Update first item's quantity
+  (Order.Draft, 0, 5) is {
+    Items[0].Quantity: 5,
+    Items[0].Product.Sku: "WIDGET-001"  // unchanged
+  }
+}
+
+/// Updates the price of a specific product in a line item.
+/// Demonstrates deep path with multiple levels: Items[index].Product.Price
+pure UpdateLineItemPrice(
+  order: Order,
+  itemIndex: Integer,
+  newPrice: Money
+): Order rejects OrderError {
+  return order with {
+      Items[itemIndex].Product.Price: newPrice
+  }
+}
+
+verify "Update Line Item Price" {
+  // Update product price nested in line item
+  (Order.Draft, 0, 15.00) is {
+    Items[0].Product.Price: 15.00,
+    Items[0].Product.Name: "Widget",  // unchanged
+    Items[0].Quantity: 2  // unchanged
+  }
+}
+
+/// Demonstrates multiple deep path updates in a single with expression.
+/// This shows how you can update several nested fields at once cleanly.
+pure BulkUpdateLineItem(
+  order: Order,
+  itemIndex: Integer,
+  newQuantity: Quantity,
+  newPrice: Money
+): Order rejects OrderError {
+  return order with {
+      Items[itemIndex].Quantity: newQuantity,
+      Items[itemIndex].Product.Price: newPrice
+  }
+}
+
+verify "Bulk Update Line Item" {
+  // Update both quantity and price in one operation
+  (Order.Draft, 0, 10, 12.50) is {
+    Items[0].Quantity: 10,
+    Items[0].Product.Price: 12.50,
+    Items[0].Product.Sku: "WIDGET-001"  // unchanged
+  }
+}
