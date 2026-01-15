@@ -994,7 +994,7 @@ Trulic supports both **LINQ-style** (Fluent C#) and **Functional-style** naming 
 Trulic supports bounded iteration over collections using a `foreach` loop to align with C# familiarity. Unbounded `while` loops are intentionally disallowed to preserve predictability and ensure all iteration is tied to a known collection size.
 
 ```trulic
-foreach item in Items {
+foreach item in items {
   // collection-scoped logic
 }
 ```
