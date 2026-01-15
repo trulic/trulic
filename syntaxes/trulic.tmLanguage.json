@@ -298,7 +298,11 @@
         },
         {
           "name": "support.type.primitive.trulic",
-          "match": "\\b(Integer|Decimal|Byte|Date|Time|DateTime|Uuid|Duration|Boolean|String|Money|Quantity|Sku|Email|Option|Result|List|Map)\\b"
+          "match": "\\b(Integer|Decimal|Byte|Date|Time|DateTime|Uuid|Duration|Boolean|String|Money|Quantity|Sku|Email)\\b"
+        },
+        {
+          "name": "support.type.generic.trulic",
+          "match": "\\b(Option|Result|List|Map)\\b"
         },
         {
           "name": "entity.name.type.custom.trulic",
