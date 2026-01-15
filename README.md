@@ -961,15 +961,11 @@ shape Order {
 
 ### 3.7 Generics (C#-Style)
 
-Trulic uses C#-style generics with angle brackets on types and functions, and the type parameters are preserved in generated C#.
+Trulic uses C#-style generics with angle brackets on types, and the type parameters are preserved in generated C#.
 
 ```trulic
 shape Box<T> {
   Value: T
-}
-
-pure Identity<T>(value: T): T {
-  return value
 }
 ```
 
