@@ -51,11 +51,29 @@ union ValidationError {
   /// Email format is invalid
   InvalidEmailFormat(Email: String)
   
+  /// Invalid email address
+  InvalidEmail(Message: String)
+  
+  /// Invalid SKU format
+  InvalidSku(Message: String)
+  
+  /// Invalid coupon code format
+  InvalidCoupon(Message: String)
+  
+  /// Invalid price value
+  InvalidPrice(Message: String)
+  
   /// Product not found in catalog
   ProductNotFound(Sku: Sku)
   
   /// Coupon code has expired
   CouponExpired(Code: CouponCode, ExpiredAt: DateTime)
+  
+  /// Shopping cart is empty
+  EmptyCart(Message: String)
+  
+  /// Invalid quantity value
+  InvalidQuantity(Message: String)
 }
 
 // -----------------------------------------------------------------------------
@@ -223,12 +241,12 @@ verify "Validate Emails" {
 /// Calculates the total price of items in a shopping cart.
 /// Returns Error if any product is not found in the catalog.
 /// 
-/// This demonstrates using Result<T, E> for operations that may fail,
+/// This demonstrates using the rejects clause for operations that may fail,
 /// with automatic error propagation through the computation.
 pure CalculateCartTotal(
   cart: ShoppingCart,
   catalog: Map<Sku, Product>
-): Result<Price, ValidationError> {
+): Price rejects ValidationError {
   // Check that all products exist in catalog
   let missingProducts = cart.Items.filter(item => 
     !catalog.contains(item.Product.Sku)
