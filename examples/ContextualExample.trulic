@@ -1,5 +1,12 @@
 module Examples.ContextualDemo
 
+rationale {
+  This example demonstrates how contextual functions access
+  system capabilities (Moment, CauseId, Seed) for deterministic
+  operations that require controlled access to time, correlation
+  IDs, and randomness.
+}
+
 // -----------------------------------------------------------------------------
 // Domain Types
 // -----------------------------------------------------------------------------
@@ -16,6 +23,12 @@ pure CalculateDiscount(price: Decimal, percentage: Decimal): Decimal {
   return price * (percentage / 100.0)
 }
 
+verify "Calculate Discount" {
+  (100.0, 10.0) == 10.0
+  (200.0, 25.0) == 50.0
+  (50.0, 0.0) == 0.0
+}
+
 // -----------------------------------------------------------------------------
 // Contextual Functions
 // -----------------------------------------------------------------------------
@@ -26,16 +39,33 @@ contextual LogTransaction(amount: Decimal, userId: UserId): Boolean using [Momen
   return true
 }
 
+verify "Log Transaction" {
+  // Implicit moment - uses default
+  (50.0, "user123") == true
+  
+  // Explicit moment override
+  (75.0, "user999", moment: "2025-12-31T23:59:59Z") == true
+}
+
 // Contextual function - uses CauseId capability for deterministic ID derivation
 contextual GenerateOrderId(customerId: UserId): String using [CauseId] {
   // In real implementation, would derive ID from CauseId
   return customerId
 }
 
+verify "Generate Order ID" {
+  ("cust456") == "cust456"
+  ("cust789", causeId: "10000000-0000-0000-0000-000000000001") == "cust789"
+}
+
 // Contextual function - uses Seed capability for deterministic randomness
 contextual SelectRandomPromotion(): Integer using [Seed] {
   // In real implementation, would use Seed for deterministic randomness
   return 1
+}
+
+verify "Select Random Promotion" {
+  () == 1
 }
 
 // Contextual function - uses multiple capabilities
@@ -45,69 +75,10 @@ contextual ProcessOrder(orderId: String, amount: Decimal): Boolean using [Moment
   return true
 }
 
-// -----------------------------------------------------------------------------
-// Feature & Scenarios
-// -----------------------------------------------------------------------------
-
-feature "Contextual Functions Demo" {
-
-  background {
-    given Context with {
-      Moment: "2024-01-01T12:00:00Z"
-      CauseId: "20000000-0000-0000-0000-000000000001"
-      Seed: 42
-    }
-  }
-
-  rule "Pure functions work without context" {
-
-    scenario "Discount calculation" {
-      when CalculateDiscount(price: 100.0, percentage: 10.0)
-      
-      then it is 10.0
-    }
-  }
-
-  rule "Contextual functions use capabilities" {
-
-    scenario "Log transaction with timestamp" {
-      given user = "user123"
-      
-      when LogTransaction(amount: 50.0, userId: user)
-      
-      then it is true
-    }
-
-    scenario "Generate deterministic order ID" {
-      given customer = "cust456"
-      
-      when GenerateOrderId(customerId: customer)
-      
-      then it is "cust456"
-    }
-
-    scenario "Select random promotion" {
-      when SelectRandomPromotion()
-      
-      then it is 1
-    }
-
-    scenario "Process order with all capabilities" {
-      when ProcessOrder(orderId: "order789", amount: 100.0)
-      
-      then it is true
-    }
-  }
-
-  rule "Capabilities can be overridden" {
-
-    scenario "Override moment for specific test" {
-      given user = "user999"
-      
-      // Explicitly override the moment from background
-      when LogTransaction(amount: 75.0, userId: user, moment: "2025-12-31T23:59:59Z")
-      
-      then it is true
-    }
-  }
+verify "Process Order" {
+  // All capabilities implicit
+  ("order789", 100.0) == true
+  
+  // Explicit capability overrides
+  ("order999", 250.0, moment: "2024-06-15T10:30:00Z", causeId: "20000000-0000-0000-0000-000000000002") == true
 }
