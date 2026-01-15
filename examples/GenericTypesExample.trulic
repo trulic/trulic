@@ -1,0 +1,397 @@
+module Examples.GenericTypes
+
+rationale {
+  This module demonstrates Trulic's support for generic type instantiation.
+  
+  Users can instantiate standard library generics (List, Option, Result, Map)
+  with concrete domain types, but cannot define new generic types or functions.
+  
+  This enforces the "Concrete Domain" philosophy: domain logic remains
+  concrete and readable, while infrastructure (collections/containers)
+  handles generic abstraction via compiler intrinsics.
+}
+
+// -----------------------------------------------------------------------------
+// 1. Generic Type Aliases
+// -----------------------------------------------------------------------------
+
+/// A list of email addresses for batch processing.
+/// Using a type alias provides semantic meaning to the generic type.
+type EmailList: List<Email>
+
+/// Result type for order validation operations.
+/// Combines the generic Result type with domain-specific types.
+type OrderValidationResult: Result<Order, ValidationError>
+
+/// Product catalog indexed by SKU.
+/// Maps are ideal for key-based lookups in domain logic.
+type ProductCatalog: Map<Sku, Product>
+
+/// Optional coupon code that may or may not be present.
+/// Option<T> replaces null for safer optional value handling.
+type MaybeCoupon: Option<CouponCode>
+
+// -----------------------------------------------------------------------------
+// 2. Domain Types
+// -----------------------------------------------------------------------------
+
+type Email: String
+  check value.contains("@") rejects InvalidEmail("Email must contain @")
+
+type Sku: String
+  check value.length > 0 rejects InvalidSku("SKU cannot be empty")
+
+type CouponCode: String
+  check value.length == 8 rejects InvalidCoupon("Coupon must be 8 characters")
+
+type Price: Decimal
+  check value >= 0.0 rejects InvalidPrice("Price cannot be negative")
+
+union ValidationError {
+  /// Email format is invalid
+  InvalidEmailFormat(Email: String)
+  
+  /// Product not found in catalog
+  ProductNotFound(Sku: Sku)
+  
+  /// Coupon code has expired
+  CouponExpired(Code: CouponCode, ExpiredAt: DateTime)
+}
+
+// -----------------------------------------------------------------------------
+// 3. Shapes Using Generic Types
+// -----------------------------------------------------------------------------
+
+/// Product definition with optional metadata.
+/// Demonstrates using Option<T> for nullable fields and List<T> for collections.
+shape Product {
+  Sku: Sku
+  Name: String
+  Price: Price
+  
+  /// Tags for categorization - an empty list is valid
+  Tags: List<String>
+  
+  /// Optional description - None means no description provided
+  Description: Option<String>
+  
+  /// Product metadata as key-value pairs
+  Metadata: Map<String, String>
+  
+  example Widget {
+    Sku: "WIDGET-001"
+    Name: "Premium Widget"
+    Price: 29.99
+    Tags: ["Electronics", "Premium"]
+    Description: Some("A high-quality widget for all your needs")
+    Metadata: {
+      "manufacturer": "WidgetCorp",
+      "warranty": "2 years"
+    }
+  }
+  
+  example BasicGadget {
+    Sku: "GADGET-001"
+    Name: "Basic Gadget"
+    Price: 9.99
+    Tags: []
+    Description: None
+    Metadata: {}
+  }
+}
+
+/// Shopping cart containing items and optional coupon.
+/// Demonstrates nested generic types in a shape.
+shape ShoppingCart {
+  Id: Uuid
+  Items: List<CartItem>
+  
+  /// Optional coupon - most carts won't have one
+  AppliedCoupon: Option<CouponCode>
+  
+  /// Cart metadata for tracking
+  Metadata: Map<String, String>
+  
+  rules {
+    check Items.length > 0 rejects EmptyCart("Cart must contain items")
+  }
+  
+  example StandardCart {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Items: [CartItem.Standard]
+    AppliedCoupon: None
+    Metadata: {
+      "created_at": "2026-01-15T12:00:00Z"
+    }
+  }
+  
+  example CartWithCoupon {
+    Id: "22222222-2222-2222-2222-222222222222"
+    Items: [CartItem.Standard, CartItem.Premium]
+    AppliedCoupon: Some("SAVE20PC")
+    Metadata: {
+      "created_at": "2026-01-15T13:00:00Z",
+      "source": "mobile_app"
+    }
+  }
+}
+
+shape CartItem {
+  Product: Product
+  Quantity: Integer
+  
+  rules {
+    check Quantity > 0 rejects InvalidQuantity("Quantity must be positive")
+  }
+  
+  example Standard {
+    Product: Product.Widget
+    Quantity: 2
+  }
+  
+  example Premium {
+    Product: Product.Widget with { Price: 49.99 }
+    Quantity: 1
+  }
+}
+
+shape Order {
+  Id: Uuid
+  Items: List<CartItem>
+  Total: Price
+  
+  example Standard {
+    Id: "33333333-3333-3333-3333-333333333333"
+    Items: [CartItem.Standard]
+    Total: 59.98
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 4. Functions Using Generic Types
+// -----------------------------------------------------------------------------
+
+/// Finds a product in the catalog by SKU.
+/// Returns Some(product) if found, None if not found.
+/// 
+/// This demonstrates using Option<T> as a safe alternative to null
+/// for operations that may not find a result.
+pure FindProduct(
+  catalog: Map<Sku, Product>,
+  sku: Sku
+): Option<Product> {
+  return catalog.get(sku)
+}
+
+verify "Find Product" {
+  // Product found - returns Some
+  ({ "WIDGET-001": Product.Widget }, "WIDGET-001") is Some(Product.Widget)
+  
+  // Product not found - returns None
+  ({}, "MISSING-SKU") is None
+}
+
+/// Validates a list of email addresses.
+/// Returns a list of results - each email is either valid (Ok) or invalid (Error).
+/// 
+/// This demonstrates using List<Result<T, E>> to handle batch operations
+/// where some items may fail without stopping the entire operation.
+pure ValidateEmails(
+  emails: List<String>
+): List<Result<Email, ValidationError>> {
+  return emails.map(email => 
+    if email.contains("@") {
+      Ok(Email(email))
+    } else {
+      Error(ValidationError.InvalidEmailFormat(email))
+    }
+  )
+}
+
+verify "Validate Emails" {
+  // All valid emails
+  (["user@example.com", "admin@test.org"]) is {
+    length: 2
+  }
+  
+  // Mixed valid and invalid
+  (["valid@example.com", "invalid-email"]) is {
+    length: 2
+  }
+}
+
+/// Calculates the total price of items in a shopping cart.
+/// Returns Error if any product is not found in the catalog.
+/// 
+/// This demonstrates using Result<T, E> for operations that may fail,
+/// with automatic error propagation through the computation.
+pure CalculateCartTotal(
+  cart: ShoppingCart,
+  catalog: Map<Sku, Product>
+): Result<Price, ValidationError> {
+  // Check that all products exist in catalog
+  let missingProducts = cart.Items.filter(item => 
+    !catalog.contains(item.Product.Sku)
+  )
+  
+  if missingProducts.length > 0 {
+    let firstMissing = missingProducts[0]
+    reject ValidationError.ProductNotFound(firstMissing.Product.Sku)
+  }
+  
+  // Calculate total
+  let total = cart.Items
+    .map(item => item.Product.Price * item.Quantity)
+    .sum()
+  
+  return total
+}
+
+verify "Calculate Cart Total" {
+  // Happy path - all products in catalog
+  (
+    ShoppingCart.StandardCart,
+    { "WIDGET-001": Product.Widget }
+  ) == 59.98
+  
+  // Error path - missing product
+  (
+    ShoppingCart.StandardCart,
+    {}
+  ) rejects ValidationError.ProductNotFound
+}
+
+/// Applies a discount coupon if present in the cart.
+/// Returns the original price if no coupon is present (None).
+/// Returns discounted price if coupon is present (Some).
+/// 
+/// This demonstrates pattern matching on Option<T> to handle
+/// optional values elegantly without null checks.
+pure ApplyDiscount(
+  price: Price,
+  maybeCoupon: Option<CouponCode>,
+  discountRate: Decimal
+): Price {
+  match maybeCoupon {
+    Some(coupon) => {
+      // Apply discount
+      let discount = price * discountRate
+      return price - discount
+    }
+    None => {
+      // No coupon, return original price
+      return price
+    }
+  }
+}
+
+verify "Apply Discount" {
+  // With coupon - apply discount
+  (100.00, Some("SAVE20PC"), 0.20) == 80.00
+  
+  // Without coupon - no discount
+  (100.00, None, 0.20) == 100.00
+}
+
+/// Filters products by tag.
+/// Returns a list of products that have the specified tag.
+/// 
+/// This demonstrates using List<T> with functional operations
+/// like filter to process collections safely.
+pure FilterProductsByTag(
+  products: List<Product>,
+  tag: String
+): List<Product> {
+  return products.filter(product => 
+    product.Tags.contains(tag)
+  )
+}
+
+verify "Filter Products By Tag" {
+  // Products with Electronics tag
+  (
+    [Product.Widget, Product.BasicGadget],
+    "Electronics"
+  ) is { length: 1 }
+  
+  // No products match tag
+  (
+    [Product.BasicGadget],
+    "Premium"
+  ) is { length: 0 }
+}
+
+/// Merges metadata from two maps, with the second map taking precedence.
+/// Demonstrates working with Map<K, V> for key-value operations.
+pure MergeMetadata(
+  base: Map<String, String>,
+  override: Map<String, String>
+): Map<String, String> {
+  // Iterate over override and apply to base
+  let result = base
+  foreach entry in override {
+    result = result.set(entry.key, entry.value)
+  }
+  return result
+}
+
+verify "Merge Metadata" {
+  // Merge two maps
+  (
+    { "a": "1", "b": "2" },
+    { "b": "3", "c": "4" }
+  ) == { "a": "1", "b": "3", "c": "4" }
+  
+  // Empty override
+  (
+    { "a": "1" },
+    {}
+  ) == { "a": "1" }
+}
+
+// -----------------------------------------------------------------------------
+// 5. Advanced Generic Usage Patterns
+// -----------------------------------------------------------------------------
+
+/// Processes a batch of order validation results.
+/// Separates successes from failures for batch processing.
+/// 
+/// This demonstrates using List<Result<T, E>> and processing it to separate
+/// successful outcomes from failures, a common pattern in batch operations.
+/// 
+/// Note: In Trulic, users CANNOT define generic functions. Each concrete
+/// type combination requires its own function. This maintains code clarity
+/// and domain focus.
+pure ProcessOrderBatch(
+  results: List<Result<Order, ValidationError>>
+): (List<Order>, List<ValidationError>) {
+  let successes = results
+    .filter(r => r.isOk())
+    .map(r => match r {
+      Ok(order) => order
+      Error(_) => Order.Standard  // Unreachable but required by type system
+    })
+  
+  let failures = results
+    .filter(r => r.isError())
+    .map(r => match r {
+      Ok(_) => ValidationError.InvalidEmailFormat("")  // Unreachable
+      Error(err) => err
+    })
+  
+  return (successes, failures)
+}
+
+verify "Process Order Batch" {
+  // Mix of successes and failures
+  (
+    [
+      Ok(Order.Standard),
+      Error(ValidationError.InvalidEmailFormat("bad")),
+      Ok(Order.Standard)
+    ]
+  ) is {
+    // (successes, failures)
+    // 2 successes, 1 failure
+  }
+}

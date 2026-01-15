@@ -911,7 +911,238 @@ shape Order {
 }
 ```
 
-### 3.7 Optionality (The "Air Lock")
+### 3.7 Generic Type Instantiation (Standard Library Containers)
+
+Trulic supports **consuming** generic types through instantiation syntax, enabling safe composition of domain types with standard library containers. This provides the benefits of parametric polymorphism while maintaining the "Concrete Domain" philosophy.
+
+#### 3.7.1 Design Philosophy: Infrastructure vs Domain
+
+**Users can INSTANTIATE generics but CANNOT DEFINE them.**
+
+This architectural constraint enforces a clear separation:
+
+- **Infrastructure Layer** (Trulic Standard Library): Provides generic containers as **compiler intrinsics** (`List<T>`, `Option<T>`, `Result<T, E>`, `Map<K, V>`)
+- **Domain Layer** (Your Code): Uses concrete, business-focused types. Generic abstractions are forbidden to maintain narrative readability.
+
+**Why this constraint?**
+
+1. **Prevents "Generic Hell"**: Domain logic stays concrete and readable. A signature like `pure ValidateOrder(order: Order)` is universally understood, while `pure Validate<T>(entity: T)` obscures business intent.
+
+2. **Maintains Verification Determinism**: Verifying generic logic requires complex constraint solving. By forcing logic to be concrete, verification remains deterministic and fast.
+
+3. **Models Business Reality**: Most business concepts are concrete entities (`Order`, `Customer`, `Invoice`), not abstract types. The rare cases that benefit from generics (collections, optionality, errors) are already solved by the standard library.
+
+4. **Enforces Composition Over Abstraction**: Code reuse across types is better achieved through **unions** or **shape composition**, making relationships explicit rather than hidden behind type parameters.
+
+#### 3.7.2 Generic Instantiation Syntax
+
+**Syntax**: `<BaseType><<TypeArg>>` or `<BaseType><<TypeArg1>, <TypeArg2>>`
+
+```trulic
+// ✅ Valid: Instantiating standard library generics with domain types
+type OrderList: List<Order>
+type MaybeEmail: Option<Email>
+type ValidationResult: Result<Order, OrderError>
+type ProductCatalog: Map<Sku, Product>
+
+// ✅ Valid: Using generic types directly in shapes
+shape Customer {
+  Id: Uuid
+  Orders: List<Order>
+  PrimaryEmail: Option<Email>
+  Preferences: Map<String, String>
+}
+
+// ✅ Valid: Generic types in function signatures
+pure ProcessOrders(orders: List<Order>): Result<Receipt, OrderError>
+
+// ❌ Invalid: User-defined generic types (forbidden)
+// type Container<T>: ...  // Compile error: User-defined generics not allowed
+
+// ❌ Invalid: User-defined generic functions (forbidden)
+// pure Process<T>(item: T): T  // Compile error: Generic functions not allowed
+```
+
+#### 3.7.3 Standard Library Generic Types (Compiler Intrinsics)
+
+The following generic types are provided as **compiler intrinsics** and are the only generic types available in Trulic:
+
+| Generic Type      | Purpose                                    | Variants/Methods                          |
+| :---------------- | :----------------------------------------- | :---------------------------------------- |
+| `Option<T>`       | Represents optional values (no `null`)     | `Some(T)`, `None`                         |
+| `Result<T, E>`    | Represents operations that may fail        | `Ok(T)`, `Error(E)`                       |
+| `List<T>`         | Immutable sequence of values               | `.map()`, `.filter()`, `.fold()`, etc.    |
+| `Map<K, V>`       | Immutable key-value dictionary             | `.get()`, `.contains()`, `.keys()`, etc.  |
+
+**Type Parameter Constraints:**
+
+- Generic type arguments must be concrete Trulic types (aliases, shapes, unions, or primitives)
+- Type arguments cannot be generic themselves in instantiation (no higher-kinded types like `List<Option<T>>` as a type alias, though `List<Option<Email>>` is valid)
+- Type arguments must satisfy any constraints imposed by the generic type (e.g., `Map` keys must be comparable)
+
+#### 3.7.4 Examples of Generic Usage
+
+**Type Aliases:**
+
+```trulic
+// Creating semantic aliases for commonly-used generic types
+type EmailList: List<Email>
+type OrderResult: Result<Order, OrderError>
+type StockLevels: Map<Sku, Integer>
+```
+
+**In Shapes:**
+
+```trulic
+shape ShoppingCart {
+  Id: Uuid
+  Items: List<LineItem>              // Generic field
+  Coupon: Option<CouponCode>         // Optional field (no null)
+  Metadata: Map<String, String>      // Key-value store
+}
+```
+
+**In Functions:**
+
+```trulic
+/// Validates a list of orders and returns successful validations.
+/// Failed validations are logged but don't stop processing.
+pure ValidateOrders(
+  orders: List<Order>
+): List<Result<Order, OrderError>> {
+  return orders.map(order => ValidateOrder(order))
+}
+
+/// Finds a product by SKU in the catalog.
+/// Returns None if product doesn't exist.
+pure FindProduct(
+  catalog: Map<Sku, Product>,
+  sku: Sku
+): Option<Product> {
+  return catalog.get(sku)
+}
+```
+
+**Nested Generics (Concrete):**
+
+```trulic
+// ✅ Valid: Concrete nested generics
+shape OrderBatch {
+  Orders: List<Order>
+  Results: List<Result<Receipt, OrderError>>
+  Metadata: Option<Map<String, String>>
+}
+
+// ✅ Valid: Using in verifications
+verify "Order Validation" {
+  ([Order.Draft, Order.Confirmed]) is { length: 2 }
+}
+```
+
+#### 3.7.5 Working with Generic Types
+
+**Option<T> (Null Safety):**
+
+```trulic
+// Pattern matching on Option
+let maybeEmail: Option<Email> = Some("user@example.com")
+
+match maybeEmail {
+  Some(email) => // Use email here
+  None => // Handle missing case
+}
+
+// Helper methods
+let hasValue = maybeEmail.isSome()
+let isEmpty = maybeEmail.isNone()
+```
+
+**Result<T, E> (Error Handling):**
+
+```trulic
+pure ProcessOrder(order: Order): Result<Receipt, OrderError> {
+  // Function can return Ok(receipt) or Error(orderError)
+  if order.Items.length == 0 {
+    return Error(OrderError.EmptyOrder)
+  }
+  return Ok(generateReceipt(order))
+}
+
+// Implicit unwrapping in verifications
+verify "Process Order" {
+  (Order.Valid) == Receipt.Standard  // Implicitly unwraps Ok()
+  (Order.Empty) rejects OrderError.EmptyOrder  // Matches Error()
+}
+```
+
+**List<T> (Collections):**
+
+```trulic
+// Functional operations
+let orders: List<Order> = [Order.Draft, Order.Confirmed]
+let emails = orders.map(o => o.CustomerEmail)
+let draftOrders = orders.filter(o => o.Status == OrderStatus.Draft)
+let totalItems = orders.map(o => o.Items.length).sum()
+
+// Accessing elements
+let first = orders.first()  // Returns Option<Order>
+let second = orders[1]      // Direct access (checked)
+```
+
+**Map<K, V> (Dictionaries):**
+
+```trulic
+// Creating and using maps
+let inventory: Map<Sku, Integer> = {
+  "WIDGET-001": 100,
+  "GADGET-999": 50
+}
+
+let widgetStock = inventory.get("WIDGET-001")  // Returns Option<Integer>
+let hasGadget = inventory.contains("GADGET-999")  // Returns Boolean
+let allSkus = inventory.keys()  // Returns List<Sku>
+```
+
+#### 3.7.6 Migration from Non-Generic Code
+
+If you have existing code that doesn't use generics explicitly:
+
+```trulic
+// Before: Implicit typing
+shape Order {
+  Items: LineItem[]  // Array syntax (if supported)
+}
+
+// After: Explicit generic typing (preferred)
+shape Order {
+  Items: List<LineItem>  // Clear generic instantiation
+}
+```
+
+#### 3.7.7 Intrinsic Function Support
+
+The compiler provides intrinsic functions for working with generic types. These are not user-definable and are provided by the runtime:
+
+```trulic
+// Option intrinsics
+Option.some(value)     // Wraps value in Some
+Option.none()          // Creates None
+
+// Result intrinsics  
+Result.ok(value)       // Wraps value in Ok
+Result.error(err)      // Wraps error in Error
+
+// List intrinsics
+List.empty()           // Creates empty list
+List.of(items)         // Creates list from items
+List.range(start, end) // Creates range
+
+// Map intrinsics
+Map.empty()            // Creates empty map
+Map.fromList(pairs)    // Creates map from key-value pairs
+```
+
+### 3.8 Optionality (The "Air Lock")
 
 Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 
@@ -919,17 +1150,22 @@ Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 - **Variants**: `Some(T)`, `None`.
 - **Implementation**: Mapped to a C# `readonly struct Option<T>` that enforces explicit unwrapping.
 
-### 3.8 System Failures (Explicit and Checked)
+**Note**: See section 3.7 for comprehensive details on `Option<T>` as part of the generic type system.
+
+### 3.9 System Failures (Explicit and Checked)
 
 Operations that may fail (e.g., arithmetic overflow, division by zero, out-of-range access) are exposed through explicit, checked APIs. These failures must be modeled using `Result` or `Option`, making all failure paths visible in the type system.
 
+**Note**: See section 3.7 for comprehensive details on `Result<T, E>` as part of the generic type system.
 
-### 3.9 Collection Operations (Multi-Paradigm)
+### 3.10 Collection Operations (Multi-Paradigm)
 
 Trulic supports both **LINQ-style** (Fluent C#) and **Functional-style** naming for collection operations. These are pure, functional operations that return new collections.
 
 - **Backing Types**: `TrulicList<T>` and `TrulicMap<K,V>` (wrappers around `System.Collections.Immutable`).
 - **Equality**: Structural (Value) Equality is enforced.
+
+**Note**: See section 3.7 for comprehensive details on `List<T>` and `Map<K, V>` as part of the generic type system.
 
 | Operation      | LINQ Name              | Functional Name                     |
 | :------------- | :--------------------- | :---------------------------------- |
@@ -941,7 +1177,7 @@ Trulic supports both **LINQ-style** (Fluent C#) and **Functional-style** naming 
 | Sorting        | `.OrderBy(x => ...)`   | `.sort(x => ...)`                   |
 | First Item     | `.FirstOrNone()`       | `.head()`                           |
 
-### 3.10 Iteration (Bounded)
+### 3.11 Iteration (Bounded)
 
 Trulic supports bounded iteration over collections using a `foreach` loop to align with C# familiarity. Unbounded `while` loops are intentionally disallowed to preserve predictability and ensure all iteration is tied to a known collection size.
 
