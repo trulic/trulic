@@ -4,11 +4,18 @@ module Examples.Documentation
 /// 
 /// 1. Triple-slash comments (///) provide rich IntelliSense in generated C# code
 /// 2. Rationale blocks preserve business context for Product Owners  
-/// 3. Scenario Injection adds "Verified Scenarios" lists to <remarks> tags
-///
-/// When scenarios reference a function, they automatically appear in the
-/// generated C# documentation as a bulleted list under "Verified Scenarios",
-/// providing developers with concrete examples of tested behavior.
+/// 3. Attached examples provide canonical test data without namespace pollution
+/// 4. Verification blocks prove contracts with implicit unwrapping
+
+rationale {
+  Discount pricing is a critical revenue optimization strategy.
+  Our tiered discount structure balances customer acquisition
+  with fraud prevention, based on learnings from the Q3 2023
+  incident where automated bots exploited unlimited guest discounts.
+  
+  All discount rules must be verifiable and fully tested to
+  prevent revenue leakage.
+}
 
 // -----------------------------------------------------------------------------
 // Type Definitions with Documentation
@@ -55,6 +62,18 @@ shape DiscountResult {
     check AppliedRate >= 0.0 && AppliedRate <= 100.0 
       rejects InvalidRate("Discount rate must be between 0 and 100")
   }
+  
+  example Standard {
+    FinalAmount: 90.0
+    AppliedRate: 10.0
+    Tier: CustomerTier.Standard
+  }
+  
+  example Guest {
+    FinalAmount: 95.0
+    AppliedRate: 5.0
+    Tier: CustomerTier.Guest
+  }
 }
 
 /// Errors that can occur during discount processing
@@ -70,7 +89,7 @@ error DiscountError {
 }
 
 // -----------------------------------------------------------------------------
-// Functions with Documentation
+// Functions with Documentation and Verifications
 // -----------------------------------------------------------------------------
 
 /// Calculates the discount rate based on customer tier.
@@ -82,9 +101,6 @@ error DiscountError {
 /// Standard customers receive 10% on all orders.
 /// Premium customers receive 15% plus an additional 5% if they've been
 /// members for more than one year.
-///
-/// Note: Scenarios that reference this function will be automatically listed
-/// in the "Verified Scenarios" section of the generated C# <remarks> tag.
 pure CalculateTierDiscount(
   tier: CustomerTier,
   orderAmount: Decimal
@@ -98,6 +114,20 @@ pure CalculateTierDiscount(
       return 15.0
     }
   }
+}
+
+verify "Tier Discount Calculation" {
+  // Guest tier discount cap
+  (CustomerTier.Guest, 100.0) == 5.0
+  (CustomerTier.Guest, 1000.0) == 5.0
+  
+  // Standard tier discount
+  (CustomerTier.Standard, 100.0) == 10.0
+  (CustomerTier.Standard, 500.0) == 10.0
+  
+  // Premium tier discount
+  (CustomerTier.Premium("2023-01-01"), 100.0) == 15.0
+  (CustomerTier.Premium("2020-01-01"), 1000.0) == 15.0
 }
 
 /// Applies a discount to the given amount and returns the final price.
@@ -129,6 +159,21 @@ pure ApplyDiscount(
   }
 }
 
+verify "Apply Discount" {
+  // Happy path: valid discounts
+  (100.0, 10.0, CustomerTier.Standard) == DiscountResult.Standard
+  (100.0, 5.0, CustomerTier.Guest) == DiscountResult.Guest
+  
+  // Edge case: zero amount
+  (0.0, 10.0, CustomerTier.Standard) is { FinalAmount: 0.0 }
+  
+  // Edge case: zero discount
+  (100.0, 0.0, CustomerTier.Standard) is { FinalAmount: 100.0 }
+  
+  // Rejection: excessive discount
+  (100.0, 150.0, CustomerTier.Standard) rejects DiscountError.DiscountExceedsPrice
+}
+
 /// Validates and applies a promotional code for a customer.
 /// 
 /// Promotional codes may have tier restrictions. For example, some
@@ -156,204 +201,86 @@ contextual ProcessPromoCode(
   }
 }
 
-// -----------------------------------------------------------------------------
-// Fixtures for Testing
-// -----------------------------------------------------------------------------
-
-fixture GuestCustomer("Anonymous guest user"): CustomerTier {
-  tier: CustomerTier.Guest
-}
-
-fixture StandardCustomer("Regular registered customer"): CustomerTier {
-  tier: CustomerTier.Standard
-}
-
-fixture PremiumCustomer("Premium tier customer"): CustomerTier {
-  tier: CustomerTier.Premium("2023-01-01")
-}
-
-fixture StandardOrder("$100 order for testing"): Decimal {
-  amount: 100.0
+verify "Process Promo Code" {
+  // Happy path: Standard customer with promo code
+  ("SAVE20", CustomerTier.Standard, 100.0) is {
+    FinalAmount: 80.0
+    AppliedRate: 20.0
+  }
+  
+  // Happy path: Premium customer with promo code
+  ("SAVE20", CustomerTier.Premium("2023-01-01"), 100.0) is {
+    FinalAmount: 80.0
+    AppliedRate: 20.0
+  }
+  
+  // Rejection: Guest user cannot use promo codes
+  ("SAVE20", CustomerTier.Guest, 100.0) rejects DiscountError.UnauthorizedTier
 }
 
 // -----------------------------------------------------------------------------
-// Scenarios with Documentation and Rationale
+// Additional Examples Demonstrating Edge Cases
 // -----------------------------------------------------------------------------
 
-feature "Discount Pricing" {
+/// Calculates compound discounts (tier + promotional).
+/// Maximum total discount is capped at 50% to prevent revenue loss.
+pure CalculateCompoundDiscount(
+  baseAmount: Decimal,
+  tierRate: Decimal,
+  promoRate: Decimal
+): DiscountResult rejects DiscountError {
+  // Calculate combined discount, capped at 50%
+  let combinedRate = tierRate + promoRate
+  let cappedRate = if combinedRate > 50.0 then 50.0 else combinedRate
   
-  rationale {
-    Guest users have restricted discounts to prevent abuse
-    of promotional codes without account verification.
-    
-    This policy was established after the Q3 2023 incident
-    where automated bots exploited unlimited guest discounts,
-    costing the company $47,000 in fraudulent transactions.
-    
-    The discount structure is designed to incentivize account
-    creation while still allowing first-time buyers to benefit
-    from promotions.
-  }
+  let discountAmount = baseAmount * (cappedRate / 100.0)
+  let finalAmount = baseAmount - discountAmount
   
-  background {
-    given Context with {
-      Moment: "2024-01-01T12:00:00Z"
-    }
-  }
-  
-  rule "Guest discount cap" {
-    
-    rationale {
-      The 5% cap balances conversion optimization (allowing
-      first-time buyers a small discount) with fraud prevention.
-      
-      Market research showed that 5% is enough to encourage
-      trial purchases without attracting bad actors.
-    }
-    
-    /// This scenario verifies that guest users cannot receive
-    /// more than a 5% discount regardless of order size.
-    scenario "Guest users receive maximum 5% discount" {
-      given tier = GuestCustomer.tier
-      and amount = StandardOrder.amount
-      
-      when CalculateTierDiscount(tier, amount)
-      
-      then it is 5.0
-    }
-    
-    /// Verifies that applying the guest discount rate produces
-    /// the expected final amount.
-    scenario "Guest discount application" {
-      given tier = GuestCustomer.tier
-      and amount = 100.0
-      and rate = 5.0
-      
-      when ApplyDiscount(amount, rate, tier)
-      
-      then {
-        FinalAmount is 95.0
-        AppliedRate is 5.0
-      }
-    }
-  }
-  
-  rule "Standard customer discounts" {
-    
-    rationale {
-      Standard customers receive 10% as a baseline benefit
-      for creating an account. This rate was determined through
-      A/B testing that showed it maximized customer lifetime value.
-    }
-    
-    /// Standard customers receive a 10% discount rate
-    scenario "Standard tier discount rate" {
-      given tier = StandardCustomer.tier
-      and amount = 100.0
-      
-      when CalculateTierDiscount(tier, amount)
-      
-      then it is 10.0
-    }
-  }
-  
-  rule "Premium customer benefits" {
-    
-    /// Premium customers receive enhanced 15% discount
-    scenario "Premium tier discount rate" {
-      given tier = PremiumCustomer.tier
-      and amount = 100.0
-      
-      when CalculateTierDiscount(tier, amount)
-      
-      then it is 15.0
-    }
-  }
-  
-  rule "Promotional code restrictions" {
-    
-    rationale {
-      Promotional codes are restricted to registered customers
-      to prevent coupon abuse and ensure marketing spend is
-      invested in building a loyal customer base rather than
-      serving anonymous one-time purchasers.
-    }
-    
-    /// Guest users cannot use promotional codes
-    scenario "Guest promotional code rejection" {
-      given tier = GuestCustomer.tier
-      and code = "SAVE20"
-      and amount = 100.0
-      
-      when ProcessPromoCode(code, tier, amount)
-      
-      rejects DiscountError.UnauthorizedTier
-    }
-    
-    /// Standard customers can apply promotional codes
-    scenario "Standard customer promotional code" {
-      given tier = StandardCustomer.tier
-      and code = "SAVE20"
-      and amount = 100.0
-      
-      when ProcessPromoCode(code, tier, amount)
-      
-      then {
-        FinalAmount is 80.0
-        AppliedRate is 20.0
-      }
-    }
-  }
-  
-  rule "Discount validation" {
-    
-    /// Discounts cannot exceed the original price
-    scenario "Excessive discount rejection" {
-      given tier = StandardCustomer.tier
-      and amount = 100.0
-      and rate = 150.0  // 150% discount would be negative
-      
-      when ApplyDiscount(amount, rate, tier)
-      
-      rejects DiscountError.DiscountExceedsPrice
-    }
+  return DiscountResult {
+    FinalAmount: finalAmount
+    AppliedRate: cappedRate
+    Tier: CustomerTier.Standard  // Simplified for example
   }
 }
 
-// -----------------------------------------------------------------------------
-// Edge Cases and Domain Rules
-// -----------------------------------------------------------------------------
+verify "Compound Discount" {
+  // Normal case: tier + promo under cap
+  (100.0, 10.0, 15.0) is {
+    FinalAmount: 75.0
+    AppliedRate: 25.0
+  }
+  
+  // Cap case: combined discount exceeds 50%
+  (100.0, 30.0, 30.0) is {
+    FinalAmount: 50.0
+    AppliedRate: 50.0
+  }
+  
+  // Edge case: exactly at cap
+  (100.0, 25.0, 25.0) is {
+    FinalAmount: 50.0
+    AppliedRate: 50.0
+  }
+}
 
-feature "Discount Edge Cases" {
+/// Validates minimum order amount for discount eligibility.
+/// Small orders (< $10) are not eligible for discounts.
+pure ValidateMinimumForDiscount(
+  amount: Decimal,
+  tier: CustomerTier
+): Boolean {
+  return amount >= 10.0
+}
+
+verify "Minimum Discount Validation" {
+  // Above minimum
+  (10.0, CustomerTier.Standard) == true
+  (100.0, CustomerTier.Standard) == true
   
-  rationale {
-    These scenarios capture edge cases discovered during
-    production incidents and user testing that aren't obvious
-    from the main business rules.
-  }
+  // Below minimum
+  (9.99, CustomerTier.Standard) == false
+  (5.0, CustomerTier.Guest) == false
   
-  rule "Zero and boundary values" {
-    
-    /// Zero amount orders receive no discount
-    scenario "Zero amount discount" {
-      given tier = StandardCustomer.tier
-      and amount = 0.0
-      and rate = 10.0
-      
-      when ApplyDiscount(amount, rate, tier)
-      
-      then FinalAmount is 0.0
-    }
-    
-    /// Zero discount rate returns original amount
-    scenario "Zero discount rate" {
-      given tier = StandardCustomer.tier
-      and amount = 100.0
-      and rate = 0.0
-      
-      when ApplyDiscount(amount, rate, tier)
-      
-      then FinalAmount is 100.0
-    }
-  }
+  // Exactly at minimum
+  (10.0, CustomerTier.Guest) == true
 }

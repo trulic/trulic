@@ -1,168 +1,17 @@
 module Examples.OrderProcessing
 
-// -----------------------------------------------------------------------------
-// 1. Fixtures (Identifier-First Syntax)
-// -----------------------------------------------------------------------------
-
-fixture BaseInventory("Standard product inventory"): InventoryState {
-  sku1: "WIDGET-001"
-  sku2: "GADGET-999"
+rationale {
+  Order processing follows a strict state machine to ensure
+  payment is always collected before fulfillment. This prevents
+  revenue loss from orders shipping without valid payment.
   
-  prod1: Product {
-    Sku: sku1
-    Name: "Widget"
-    Price: 10.00
-    Tags: ["Utility"]
-  }
-  
-  prod2: Product {
-    Sku: sku2
-    Name: "Gadget"
-    Price: 50.00
-    Tags: ["Luxury"]
-  }
-
-  inventory: Inventory {
-    Stock: { 
-      sku1: 100, 
-      sku2: 5 
-    }
-  }
-}
-
-fixture StandardOrder("Standard customer order"): OrderState includes BaseInventory {
-  email: "alice@example.com"
-  
-  item1: LineItem {
-    Product: prod1
-    Quantity: 2
-  }
-  
-  // Setup a draft order
-  draftOrder: Order {
-    Id: "11111111-1111-1111-1111-111111111111"
-    CustomerEmail: email
-    Items: [item1]
-    Status: OrderStatus.Draft
-    PaymentMethod: None
-  }
+  The Draft → Confirmed → Shipped → Delivered flow enforces
+  business rules at each transition point, making invalid
+  states impossible to represent in the system.
 }
 
 // -----------------------------------------------------------------------------
-// 2. Feature & Scenarios (Strict Gherkin Structure)
-// -----------------------------------------------------------------------------
-
-feature "Order Processing" {
-
-  rationale {
-    Order processing follows a strict state machine to ensure
-    payment is always collected before fulfillment. This prevents
-    revenue loss from orders shipping without valid payment.
-    
-    The Draft → Confirmed → Shipped → Delivered flow enforces
-    business rules at each transition point, making invalid
-    states impossible to represent in the system.
-  }
-
-  background {
-    given Context with {
-      Moment: "2026-01-01T00:00:00Z"
-      CauseId: "10000000-0000-0000-0000-000000000001"
-    }
-  }
-
-  rule "Order lifecycle flows correctly" {
-
-    scenario "Happy Path: Create, Confirm, Ship" {
-      given StandardOrder
-      
-      // 1. Create
-      when CreateOrder(email: email, cart: [item1], inventory: inventory)
-      
-      then {
-        Status is OrderStatus.Draft
-        Items.length is 1
-      }
-
-      // 2. Confirm (using result from previous when)
-      when ConfirmOrder(order: created, method: PaymentMethod.StoreCredit)
-      
-      then {
-        Status is OrderStatus.Confirmed(Moment)
-        PaymentMethod is Some(PaymentMethod.StoreCredit)
-      }
-
-      // 3. Ship
-      when ShipOrder(order: confirmed, tracking: "TRACK-123")
-      
-      then it.Status is OrderStatus.Shipped("TRACK-123", Moment)
-    }
-  }
-
-  rule "Shipping requires proper order status" {
-
-    scenario "Draft order shipping is rejected" {
-      given("Order that has not been confirmed") {
-        order = draftOrder
-      }
-      
-      when ShipOrder(order: order, tracking: "TRACK-FAIL")
-      
-      rejects OrderError.PaymentRequired
-    }
-  }
-
-  rule "Stock validation prevents overselling" {
-
-    rationale {
-      Inventory validation happens at order creation to prevent
-      overselling situations. This is a critical business rule
-      that protects customer satisfaction and prevents fulfillment
-      errors that are costly to resolve.
-    }
-
-    scenario "Insufficient Stock Rejection" {
-      given BaseInventory
-      
-      let hugeItem = LineItem {
-        Product: prod2
-        Quantity: 100  // Only 5 in stock
-      }
-      
-      when CreateOrder(email: "bob@example.com", cart: [hugeItem], inventory: inventory)
-      
-      rejects OrderError.InsufficientStock
-    }
-  }
-
-  rule "Bulk pricing calculation" {
-
-    // Define scenario with typed parameters
-    scenario "Bulk Pricing Calculation" (qty: Integer, expectedTotal: Decimal) {
-      given BaseInventory
-      
-      // Use variables naturally (No <brackets>)
-      let items = [LineItem {
-        Product: prod1
-        Quantity: qty
-      }]
-
-      when CalculateTotal(items: items)
-
-      then it is expectedTotal
-    }
-    
-    // Provide data in examples block
-    examples {
-      | qty | expectedTotal |
-      | 1   | 10.00         |
-      | 5   | 50.00         |
-    }
-  }
-}
-
-// -----------------------------------------------------------------------------
-// 3. Domain Types & Aliases
+// 1. Domain Types & Aliases
 // -----------------------------------------------------------------------------
 
 /// Represents a monetary amount.
@@ -186,7 +35,7 @@ type Email: String
   check value.contains("@") rejects InvalidEmail("Invalid email format")
 
 // -----------------------------------------------------------------------------
-// 4. Unions (State Machines)
+// 2. Unions (State Machines)
 // -----------------------------------------------------------------------------
 
 /// Represents the lifecycle state of an order.
@@ -218,7 +67,7 @@ union PaymentMethod {
 }
 
 // -----------------------------------------------------------------------------
-// 5. Shapes & Data Structures
+// 3. Shapes & Data Structures with Examples
 // -----------------------------------------------------------------------------
 
 shape Product {
@@ -226,6 +75,20 @@ shape Product {
   Name: String
   Price: Money
   Tags: List<String>
+  
+  example Widget {
+    Sku: "WIDGET-001"
+    Name: "Widget"
+    Price: 10.00
+    Tags: ["Utility"]
+  }
+  
+  example Gadget {
+    Sku: "GADGET-999"
+    Name: "Gadget"
+    Price: 50.00
+    Tags: ["Luxury"]
+  }
 }
 
 shape LineItem {
@@ -236,6 +99,16 @@ shape LineItem {
     // Redundant check since Quantity is constrained, but shows shape rules
     check Quantity < 100 rejects BulkOrderRequired("Orders over 100 require bulk processing")
   }
+  
+  example StandardItem {
+    Product: Product.Widget
+    Quantity: 2
+  }
+  
+  example LargeItem {
+    Product: Product.Gadget
+    Quantity: 100
+  }
 }
 
 shape Inventory {
@@ -244,6 +117,20 @@ shape Inventory {
   rules {
     check forall sku in Stock: Stock[sku] >= 0 
       rejects NegativeStock("Inventory cannot be negative")
+  }
+  
+  example Standard {
+    Stock: { 
+      "WIDGET-001": 100,
+      "GADGET-999": 5
+    }
+  }
+  
+  example LowStock {
+    Stock: {
+      "WIDGET-001": 2,
+      "GADGET-999": 0
+    }
   }
 }
 
@@ -257,10 +144,34 @@ shape Order {
   rules {
     check Items.length > 0 rejects EmptyOrder("Order must have items")
   }
+  
+  example Draft {
+    Id: "11111111-1111-1111-1111-111111111111"
+    CustomerEmail: "alice@example.com"
+    Items: [LineItem.StandardItem]
+    Status: OrderStatus.Draft
+    PaymentMethod: None
+  }
+  
+  example Confirmed {
+    Id: "22222222-2222-2222-2222-222222222222"
+    CustomerEmail: "bob@example.com"
+    Items: [LineItem.StandardItem]
+    Status: OrderStatus.Confirmed("2026-01-01T00:00:00Z")
+    PaymentMethod: Some(PaymentMethod.StoreCredit)
+  }
+  
+  example Empty {
+    Id: "33333333-3333-3333-3333-333333333333"
+    CustomerEmail: "test@example.com"
+    Items: []
+    Status: OrderStatus.Draft
+    PaymentMethod: None
+  }
 }
 
 // -----------------------------------------------------------------------------
-// 6. Errors
+// 4. Errors
 // -----------------------------------------------------------------------------
 
 /// Domain errors that can occur during order processing
@@ -279,7 +190,7 @@ error OrderError {
 }
 
 // -----------------------------------------------------------------------------
-// 7. Pure Functions
+// 5. Pure Functions
 // -----------------------------------------------------------------------------
 
 /// Calculates the total price for a list of line items.
@@ -291,6 +202,14 @@ pure CalculateTotal(
   // Using collection operations: map then sum
   let amounts = items.map(item => item.Product.Price * item.Quantity)
   return amounts.sum()
+}
+
+verify "Calculate Total" {
+  // Single item
+  ([LineItem.StandardItem]) == 20.00
+  
+  // Empty list should sum to zero
+  ([]) == 0.00
 }
 
 /// Creates a new order with stock validation.
@@ -345,6 +264,20 @@ contextual CreateOrder(
   }
 }
 
+verify "Create Order" {
+  // Happy path: sufficient stock
+  ("alice@example.com", [LineItem.StandardItem], Inventory.Standard) is {
+    CustomerEmail: "alice@example.com"
+    Status: OrderStatus.Draft
+  }
+  
+  // Rejection: insufficient stock
+  ("bob@example.com", [LineItem.LargeItem], Inventory.Standard) rejects OrderError.InsufficientStock
+  
+  // Rejection: empty cart (via precondition)
+  ("test@example.com", [], Inventory.Standard) rejects EmptyOrder
+}
+
 /// Confirms an order by recording payment method and timestamp.
 /// 
 /// Orders can only be confirmed from Draft status. Attempting to confirm
@@ -368,6 +301,17 @@ contextual ConfirmOrder(
   }
 }
 
+verify "Confirm Order" {
+  // Happy path: confirm draft order
+  (Order.Draft, PaymentMethod.StoreCredit, moment: "2026-01-01T12:00:00Z") is {
+    Status: OrderStatus.Confirmed("2026-01-01T12:00:00Z")
+    PaymentMethod: Some(PaymentMethod.StoreCredit)
+  }
+  
+  // Rejection: cannot confirm already confirmed order
+  (Order.Confirmed, PaymentMethod.StoreCredit) rejects OrderError.InvalidStatusTransition
+}
+
 /// Ships a confirmed order with tracking information.
 /// 
 /// Only confirmed orders can be shipped. Draft orders must be confirmed
@@ -388,4 +332,17 @@ contextual ShipOrder(
     Draft => reject OrderError.PaymentRequired
     _ => reject OrderError.InvalidStatusTransition(order.Status, "Shipped")
   }
+}
+
+verify "Ship Order" {
+  // Happy path: ship confirmed order
+  (Order.Confirmed, "TRACK-123", moment: "2026-01-01T12:00:00Z") is {
+    Status: OrderStatus.Shipped("TRACK-123", "2026-01-01T12:00:00Z")
+  }
+  
+  // Rejection: cannot ship draft order (payment required)
+  (Order.Draft, "TRACK-FAIL") rejects OrderError.PaymentRequired
+  
+  // Rejection: invalid state transition
+  (Order.Draft with { Status: OrderStatus.Cancelled("Out of stock") }, "TRACK-X") rejects OrderError.InvalidStatusTransition
 }

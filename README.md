@@ -12,7 +12,7 @@ The generated output is idiomatic C#, intended to be embedded inside a larger .N
 
 ## What is Trulic?
 
-At its heart, Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. It solves the problem of "business logic drift"—where requirements and implementation diverge—by treating specifications (scenarios) as executable, verifiable assertions.
+At its heart, Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. It solves the problem of "business logic drift"—where requirements and implementation diverge—by treating specifications (verification blocks) as executable, verifiable assertions.
 
 It is designed to be embedded within a larger "host" application (currently .NET/C#). You write your critical domain rules in `.trulic` files, and the compiler generates the C# code to execute them.
 
@@ -55,12 +55,12 @@ Behavior is defined via explicit preconditions (`check`) and data invariants (`r
 
 ### 3. Verified Builds (Executable Specifications)
 
-In Trulic, **tests are not separate from domain logic**. Scenarios are written alongside the rules they specify.
+In Trulic, **tests are not separate from domain logic**. Verification blocks are written alongside the functions they specify.
 
-* Scenarios are **transpiled** into standard .NET test suites that execute against the actual generated domain code.
-* If a scenario fails during test execution, the build fails.
-* Scenarios serve as executable documentation of allowed business behavior.
-* Because scenarios are executed as standard .NET tests, you get perfect fidelity between testing and production—both use the same runtime.
+* Verification blocks are **transpiled** into standard .NET test suites that execute against the actual generated domain code.
+* If a verification fails during test execution, the build fails.
+* Verifications serve as executable documentation of allowed business behavior.
+* Because verifications are executed as standard .NET tests, you get perfect fidelity between testing and production—both use the same runtime.
 
 ### 4. Explicit Domain Failures
 
@@ -71,21 +71,21 @@ Trulic focuses on making *domain-level* failures explicit and visible in the typ
 
 Trulic does not attempt to universally mask low-level runtime defects (such as arithmetic overflow or invalid indexing). These remain programmer responsibilities and are treated as defects, not domain outcomes.
 
-### 5. Logic Completeness via Contract-Based Scenario Obligations
+### 5. Logic Completeness via Contract-Based Verification Obligations
 
-Public domain logic is expected to be fully specified via scenarios.
+Public domain logic is expected to be fully specified via verification blocks.
 
-Trulic uses **Contract-Based Scenario Obligations** to ensure completeness:
+Trulic uses **Contract-Based Verification Obligations** to ensure completeness:
 
-* **Contract Scenario Obligations**: For every exported/public function:
-  - **Happy Path Obligation**: At least one scenario must exist where the function returns a success outcome.
-  - **Contract Rejection Obligations**: For each declared rejection kind in the function's signature/contract, at least one scenario must exist where the function returns that rejection kind.
+* **Contract Verification Obligations**: For every exported/public function:
+  - **Happy Path Obligation**: At least one verification must exist where the function returns a success outcome.
+  - **Contract Rejection Obligations**: For each declared rejection kind in the function's signature/contract, at least one verification must exist where the function returns that rejection kind.
   - **Closed Rejection Set**: It is a compile/verifier error if a function rejects with a kind not declared in its contract.
-* **Trulic Cyclomatic Complexity (TCC)**: The number of required happy-path scenarios increases based on cyclomatic complexity computed from the Trulic AST/IR (not emitted C#), using the formula: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
-* **No Dead Contract Members**: Every declared rejection kind must be reachable and demonstrated by at least one scenario.
-* **Build Enforcement**: The build pipeline fails if any function lacks required scenarios or declares rejection kinds without proof.
+* **Trulic Cyclomatic Complexity (TCC)**: The number of required happy-path verifications increases based on cyclomatic complexity computed from the Trulic AST/IR (not emitted C#), using the formula: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
+* **No Dead Contract Members**: Every declared rejection kind must be reachable and demonstrated by at least one verification.
+* **Build Enforcement**: The build pipeline fails if any function lacks required verifications or declares rejection kinds without proof.
 
-Scenarios are used to demonstrate:
+Verifications are used to demonstrate:
 
 * Valid success outcomes (scaled by complexity)
 * Expected domain error cases (all declared rejection kinds)
@@ -216,15 +216,15 @@ This separation keeps domain logic honest and avoids hiding defects behind gener
 
 ---
 
-### 5. Scenarios as Executable Domain Specifications
+### 5. Verifications as Executable Domain Specifications
 
-Trulic scenarios describe **observable business behavior**, not implementation details.
+Trulic verification blocks describe **observable business behavior**, not implementation details.
 
-* Scenarios serve as executable specifications
+* Verifications serve as executable specifications
 * They document what the domain allows and forbids
 * They guard against accidental business‑rule regressions
 
-Scenarios focus on **meaningful domain outcomes**, not exhaustive execution paths or low‑level edge cases.
+Verifications focus on **meaningful domain outcomes**, not exhaustive execution paths or low‑level edge cases.
 
 ---
 
@@ -232,9 +232,9 @@ Scenarios focus on **meaningful domain outcomes**, not exhaustive execution path
 
 Trulic will generate **product-owner-friendly documentation** directly from the same source that produces the executable C# output.
 
-* **Always Current**: Documentation is derived from the compiler’s semantic model (types, rules, functions, and scenarios), so it stays in lockstep with the logic.
-* **Scenario-Driven Specs**: Scenarios are emitted as readable Given/When/Then specifications, alongside the domain rules they assert.
-* **No Failing Docs**: If a scenario fails during test execution, the build fails—so published docs are inherently consistent with verified behavior.
+* **Always Current**: Documentation is derived from the compiler’s semantic model (types, rules, functions, and verification blocks), so it stays in lockstep with the logic.
+* **Verification-Driven Specs**: Verifications are emitted as readable specifications, alongside the domain rules they assert.
+* **No Failing Docs**: If a verification fails during test execution, the build fails—so published docs are inherently consistent with verified behavior.
 * **Structured for Tooling**: Documentation is emitted as a canonical JSON artifact (intended for downstream tooling to render into Markdown/HTML or other formats).
 * **Co-Located with Output**: For now (pre-configuration), the JSON documentation is emitted next to the generated C# code.
 
@@ -267,16 +267,10 @@ The shell feeds validated data into the Trulic core and reacts to the explicit d
 ```trulic
 module Commerce.Orders
 
-// Fixtures use identifier-first syntax for better scannability
-fixture StandardOrder("Basic draft order"): Order {
-  Id: "o1"
-  Email: "test@example.com"
-  Status: Draft
-}
-
-fixture StandardUser("Default user"): User {
-  Id: "u1"
-  Role: Customer
+rationale {
+  Order submission follows a strict state machine to ensure
+  payment is collected before fulfillment. Draft orders can
+  be submitted once all validation passes.
 }
 
 type Email: String
@@ -293,6 +287,22 @@ shape Order {
   Id: Uuid
   Email: Email
   Status: OrderStatus
+  
+  example Standard {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Email: "test@example.com"
+    Status: Draft
+  }
+}
+
+shape User {
+  Id: Uuid
+  Role: String
+  
+  example Standard {
+    Id: "22222222-2222-2222-2222-222222222222"
+    Role: "Customer"
+  }
 }
 
 pure Submit(order: Order, by: User): Order rejects OrderError {
@@ -302,20 +312,12 @@ pure Submit(order: Order, by: User): Order rejects OrderError {
   }
 }
 
-// Block-based scenario structure with feature/rule hierarchy
-feature "Order Submission" {
+verify "Order Submission" {
+  // Success case - implicit Ok() unwrapping
+  (Order.Standard, User.Standard) == Order.Standard with { Status: Submitted }
   
-  rule "Draft orders can be submitted" {
-    
-    scenario "Submission succeeds for valid draft" {
-      given order = StandardOrder
-      given user = StandardUser
-      
-      when Submit(order, by: user)
-      
-      then it.Status is Submitted
-    }
-  }
+  // Error case - using rejects operator
+  (Order.Standard with { Status: Submitted }, User.Standard) rejects InvalidStateTransition
 }
 ```
 
@@ -340,13 +342,13 @@ A pure, contract-driven specification language designed for narrative readabilit
 
 - **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
 - **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Validation is **fail-fast**; only the first failing invariant is reported.
-- **Verified Builds (Smart Transpiler)**: Scenarios are not unit tests that can be skipped. They are **transpiled** into standard .NET test suites that execute against the actual generated domain code. The Trulic compiler verifies structural validity and generates both domain code and test code. If a scenario fails during test execution, the build fails.
+- **Verified Builds (Smart Transpiler)**: Verifications are not unit tests that can be skipped. They are **transpiled** into standard .NET test suites that execute against the actual generated domain code. The Trulic compiler verifies structural validity and generates both domain code and test code. If a verification fails during test execution, the build fails.
 - **Logic Completeness via Contract-Based Scenario Obligations**: The compiler ensures complete specification of public contracts through deterministic, contract-driven obligations.
-  - **Contract Scenario Obligations**: Every public function requires at least one happy-path scenario (scaled by Trulic Cyclomatic Complexity) and one scenario per declared rejection kind.
-  - **Trulic Cyclomatic Complexity (TCC)**: Computed from the Trulic AST/IR, ignoring binding/guards. Determines the number of required happy-path scenarios via: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
-  - **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one scenario. No `unreachable` loopholes.
+  - **Contract Verification Obligations**: Every public function requires at least one happy-path verification (scaled by Trulic Cyclomatic Complexity) and one verification per declared rejection kind.
+  - **Trulic Cyclomatic Complexity (TCC)**: Computed from the Trulic AST/IR, ignoring binding/guards. Determines the number of required happy-path verifications via: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
+  - **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one verification. No `unreachable` loopholes.
   - **Closed Rejection Set**: Functions cannot reject with kinds not declared in their contract.
-  - **Build Enforcement**: Missing scenario obligations or undeclared rejections cause the build to fail.
+  - **Build Enforcement**: Missing verification obligations or undeclared rejections cause the build to fail.
 - **Safe Semantics (No Partial Operations)**: The standard library avoids partial operations. Arithmetic, indexing, and conversions are defined through checked or total operations that make failure explicit in the type system.
 - **Null-Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
 - **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per `contextual` function, not globally available.
@@ -360,9 +362,17 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Extension**: Source files use `.trulic`.
 - **Module Definition**: Files declare a module namespace.
 - **Visibility**: Types and functions are `public` by default; `private` restricts usage to the current module.
+- **Module-Level Rationale**: High-level business context and documentation previously found in `feature` blocks now lives at the module level.
 
 ```trulic
 module Finance.Banking
+
+rationale {
+  Banking operations follow strict regulatory requirements
+  for transaction validation and audit trails. All money
+  movements must be traceable and reversible within 30 days
+  per federal guidelines.
+}
 
 import Finance.Common as Common {
   types: [Currency]
@@ -433,43 +443,24 @@ Capabilities are:
 - Only accessible inside contextual functions
 - Must be explicitly declared per function
 
-#### Handling Contextual Logic in Tests (Context Fixture)
+#### Handling Contextual Logic in Verifications
 
-Tests must be deterministic. Trulic provides a built-in `Context` fixture to control system capabilities in scenarios.
+Verifications must be deterministic. For `contextual` functions, capabilities are passed as **named arguments** within the input tuple.
 
-* **Implicit Injection:** Values set in `Context` are automatically passed to `contextual` functions during scenario execution.
-* **Explicit Override:** Capabilities can be passed as named arguments in `when` calls to override defaults.
+* **Implicit Injection:** If omitted, the test runner injects standard deterministic defaults (e.g., Epoch time for Moment)
+* **Explicit Override:** Capabilities can be passed as named arguments to override defaults
 
 ```trulic
-feature "Time-dependent Processing" {
+contextual Process(order: Order): ProcessedOrder 
+  rejects ProcessError
+  using [Moment]
+
+verify "Time-dependent Processing" {
+  // Implicit moment - uses default (Epoch time)
+  (Order.Standard) is { ProcessedAt: "1970-01-01T00:00:00Z" }
   
-  background {
-    // Set default "Now" for all scenarios in this feature
-    given Context with { 
-      Moment: "2024-01-01T12:00:00Z" 
-    }
-  }
-  
-  rule "Orders use contextual time" {
-    
-    scenario "Time-dependent logic uses background context" {
-      given order = StandardOrder
-      
-      // Compiler injects moment: "2024-01-01T12:00:00Z" from background
-      when Process(order)
-      
-      then it.ProcessedAt is "2024-01-01T12:00:00Z"
-    }
-    
-    scenario "Specific time override" {
-      given order = StandardOrder
-      
-      // Explicitly override the injected value
-      when Process(order, moment: "2025-01-01T00:00:00Z")
-      
-      then it.ProcessedAt is "2025-01-01T00:00:00Z"
-    }
-  }
+  // Explicit moment override
+  (Order.Standard, moment: "2025-01-01T00:00:00Z") is { ProcessedAt: "2025-01-01T00:00:00Z" }
 }
 ```
 
@@ -551,38 +542,29 @@ pure ValidateTransition(from: OrderStatus, to: OrderStatus): Boolean
 
 #### 2.2.2 Rationale Blocks
 
-**Rationale blocks** capture high-level business justifications separate from technical implementation. They are available for `feature` and `rule` nodes in scenarios.
+**Rationale blocks** capture high-level business justifications separate from technical implementation. They are available at the module level.
 
 **Syntax:**
 
 ```trulic
-feature "Discount Pricing" {
+module Pricing.Discounts
+
+rationale {
+  Guest users have restricted discounts to prevent abuse
+  of promotional codes without account verification.
   
-  rationale {
-    Guest users have restricted discounts to prevent abuse
-    of promotional codes without account verification.
-    
-    This policy was established after the Q3 2023 incident
-    where automated bots exploited unlimited guest discounts.
-  }
+  This policy was established after the Q3 2023 incident
+  where automated bots exploited unlimited guest discounts.
   
-  rule "Guest discount cap" {
-    
-    rationale {
-      The 5% cap balances conversion optimization (allowing
-      first-time buyers a small discount) with fraud prevention.
-    }
-    
-    scenario "Guest users receive maximum 5% discount" {
-      /// This scenario verifies the guest discount ceiling
-      given user = GuestUser
-      and amount = Money(100.00, "USD")
-      
-      when CalculateDiscount(amount, user.Tier)
-      
-      then it is Money(5.00, "USD")
-    }
-  }
+  The 5% cap balances conversion optimization (allowing
+  first-time buyers a small discount) with fraud prevention.
+}
+
+/// Calculates discount rate for guest users
+pure CalculateDiscount(amount: Money, tier: Tier): Money
+
+verify {
+  (Money(100.00, "USD"), Tier.Guest) == Money(5.00, "USD")
 }
 ```
 
@@ -598,47 +580,27 @@ feature "Discount Pricing" {
 Rationale blocks are **not** included in generated C# code but are preserved in:
 
 1. **Generated Documentation JSON**: Used for product-owner-friendly documentation
-2. **Test Class Remarks**: Added as XML `<remarks>` tags on generated test classes
+2. **Module-Level Documentation**: Added as module-level comments in generated code
 
-Example test class:
+#### 2.2.3 Verification Injection (Usage Examples)
 
-```csharp
-/// <summary>
-/// Feature: Discount Pricing
-/// </summary>
-/// <remarks>
-/// Rationale: Guest users have restricted discounts to prevent abuse
-/// of promotional codes without account verification.
-/// 
-/// This policy was established after the Q3 2023 incident
-/// where automated bots exploited unlimited guest discounts.
-/// </remarks>
-[TestFixture]
-public class DiscountPricingTests
-{
-  // Generated test methods...
-}
-```
-
-#### 2.2.3 Scenario Injection (Usage Examples)
-
-**Scenario Injection** automatically adds a **Verified Scenarios** list to the `<remarks>` section of function documentation. This provides a concise reference to all scenarios that demonstrate and validate the function's behavior.
+**Verification Injection** automatically adds a **Verified Behavior** list to the `<remarks>` section of function documentation. This provides a concise reference to all verifications that demonstrate and validate the function's behavior.
 
 **Purpose:**
 
-- **Living Examples**: Scenario references stay in sync with code because they're derived from passing tests
-- **Discoverability**: Developers see which scenarios validate each function without leaving their IDE
-- **Context-Rich**: Includes the feature and rule context for business understanding
-- **Verified Accuracy**: Only passing scenarios appear in the list, ensuring documentation accuracy
+- **Living Examples**: Verification references stay in sync with code because they're derived from passing tests
+- **Discoverability**: Developers see which verifications validate each function without leaving their IDE
+- **Context-Rich**: Includes descriptive verification names for business understanding
+- **Verified Accuracy**: Only passing verifications appear in the list, ensuring documentation accuracy
 
 **Mechanism:**
 
-When scenarios reference a function in their `when` clause, the compiler automatically:
+When verifications demonstrate a function's behavior, the compiler automatically:
 
-1. Identifies which public functions are used in each scenario
-2. Extracts the scenario name and its feature/rule context
-3. Injects a "Verified Scenarios" list in the function's `<remarks>` XML documentation
-4. Maintains the list as scenarios are added, modified, or removed
+1. Identifies which public functions are verified
+2. Extracts the verification block names and assertions
+3. Injects a "Verified Behavior" list in the function's `<remarks>` XML documentation
+4. Maintains the list as verifications are added, modified, or removed
 
 **Trulic Source:**
 
@@ -653,35 +615,25 @@ pure CalculateTierDiscount(
     Guest => return 5.0
     Standard => return 10.0
     Premium(_) => return 15.0
+pure CalculateTierDiscount(
+  tier: CustomerTier,
+  orderAmount: Decimal
+): Decimal {
+  match tier {
+    Guest => return 5.0
+    Standard => return 10.0
+    Premium(_) => return 15.0
   }
 }
 
-feature "Discount Pricing" {
-  rule "Guest discount cap" {
-    scenario "Guest users receive maximum 5% discount" {
-      given tier = CustomerTier.Guest
-      and amount = 100.0
-      
-      when CalculateTierDiscount(tier, amount)
-      
-      then it is 5.0
-    }
-  }
-  
-  rule "Standard tier benefits" {
-    scenario "Standard customers receive 10% discount" {
-      given tier = CustomerTier.Standard
-      and amount = 100.0
-      
-      when CalculateTierDiscount(tier, amount)
-      
-      then it is 10.0
-    }
-  }
+verify "Tier Discounts" {
+  (CustomerTier.Guest, 100.0) == 5.0
+  (CustomerTier.Standard, 100.0) == 10.0
+  (CustomerTier.Premium("2023-01-01"), 100.0) == 15.0
 }
 ```
 
-**Generated C# with Injected Scenarios:**
+**Generated C# with Injected Verifications:**
 
 ```csharp
 /// <summary>
@@ -690,10 +642,11 @@ feature "Discount Pricing" {
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>Verified Scenarios:</strong>
+/// <strong>Verified Behavior:</strong>
 /// <list type="bullet">
-///   <item><description>Discount Pricing: Guest discount cap: Guest users receive maximum 5% discount</description></item>
-///   <item><description>Discount Pricing: Standard tier benefits: Standard customers receive 10% discount</description></item>
+///   <item><description>Tier Discounts: Guest tier discount (5%)</description></item>
+///   <item><description>Tier Discounts: Standard tier discount (10%)</description></item>
+///   <item><description>Tier Discounts: Premium tier discount (15%)</description></item>
 /// </list>
 /// </para>
 /// </remarks>
@@ -713,13 +666,13 @@ public static decimal CalculateTierDiscount(
 When a developer hovers over `CalculateTierDiscount` in their IDE, they see:
 
 - The function's purpose from `///` comments (in the summary)
-- A "Verified Scenarios" list showing which test scenarios validate this function
+- A "Verified Behavior" list showing which test verifications validate this function
 - The full context path: Feature → Rule → Scenario
 - Confidence that the function is tested and the examples are accurate
 
 **Combining with Manual Remarks:**
 
-If the developer adds their own remarks in the `///` comments, the scenario list is appended:
+If the developer adds their own remarks in the `///` comments, the verification list is appended:
 
 ```trulic
 /// Calculates the discount rate based on customer tier.
@@ -739,7 +692,7 @@ Generates:
 /// <para>We prioritize long-term retention over one-time acquisition.</para>
 /// <para>This policy drives our tiered discount structure.</para>
 /// <para>
-/// <strong>Verified Scenarios:</strong>
+/// <strong>Verified Behavior:</strong>
 /// <list type="bullet">
 ///   <item><description>Discount Pricing: Guest discount cap: Guest users receive maximum 5% discount</description></item>
 ///   <item><description>Discount Pricing: Standard tier benefits: Standard customers receive 10% discount</description></item>
@@ -753,32 +706,30 @@ public static decimal CalculateTierDiscount(
 
 **Configuration:**
 
-Scenario injection can be controlled per function:
+Verification injection can be controlled per function:
 
-- **Automatic** (default): All scenarios using the function appear in the Verified Scenarios list
-- **Disabled**: Use a compiler directive or attribute to exclude scenario injection for specific functions
-- **Filtered**: Only scenarios from specific features or rules can be injected using configuration
+- **Automatic** (default): All verifications for the function appear in the Verified Behavior list
+- **Disabled**: Use a compiler directive or attribute to exclude verification injection for specific functions
+- **Filtered**: Only verifications matching specific patterns can be injected using configuration
 
 **Rationale Integration:**
 
-When combined with rationale blocks, the generated documentation provides complete context:
+When combined with module-level rationale blocks, the generated documentation provides complete context:
 
 ```trulic
-feature "Discount Pricing" {
-  rationale {
-    We prioritize long-term retention over one-time acquisition.
-  }
-  
-  rule "VIP Discount" {
-    scenario "Premium members get enhanced discount" {
-      when Calculate(cart)
-      then it.Discount > standardDiscount
-    }
-  }
+module Pricing.Discounts
+
+rationale {
+  We prioritize long-term retention over one-time acquisition.
 }
 
 /// Calculates the final discount for a shopping cart.
 pure Calculate(cart: Cart): Result<Money, Error>
+
+verify "VIP Discounts" {
+  (Cart.Premium) is { Discount: 15.0 }
+  (Cart.Standard) is { Discount: 10.0 }
+}
 ```
 
 Generates:
@@ -788,26 +739,27 @@ Generates:
 /// Calculates the final discount for a shopping cart.
 /// </summary>
 /// <remarks>
-/// <para>We prioritize long-term retention over one-time acquisition.</para>
+/// <para>Module Context: We prioritize long-term retention over one-time acquisition.</para>
 /// <para>
-/// <strong>Verified Scenarios:</strong>
+/// <strong>Verified Behavior:</strong>
 /// <list type="bullet">
-///   <item><description>Discount Pricing: VIP Discount: Premium members get enhanced discount</description></item>
+///   <item><description>VIP Discounts: Premium cart discount (15%)</description></item>
+///   <item><description>VIP Discounts: Standard cart discount (10%)</description></item>
 /// </list>
 /// </para>
 /// </remarks>
 public static Result<Money, Error> Calculate(Cart cart)
 ```
 
-The rationale from the feature is extracted and included as context in the remarks, alongside the verified scenarios.
+The rationale from the module is extracted and included as context in the remarks, alongside the verified behavior.
 
 **Best Practices:**
 
-1. **Scenario Naming**: Use descriptive scenario names that clearly convey the behavior being verified
-2. **Focused Scenarios**: Create scenarios that demonstrate distinct use cases of the function
-3. **Meaningful Context**: Ensure feature and rule names provide business context
-4. **Balanced Coverage**: Include enough scenarios to document behavior without overwhelming the reader
-5. **Integration with Rationale**: Use rationale blocks at the feature level to provide business context that complements the scenario list
+1. **Verification Naming**: Use descriptive verification block names that clearly convey the behavior being verified
+2. **Focused Verifications**: Create verifications that demonstrate distinct use cases of the function
+3. **Clear Assertions**: Write clear input/output assertions that serve as documentation
+4. **Balanced Coverage**: Include enough verifications to document behavior without overwhelming the reader
+5. **Integration with Rationale**: Use rationale blocks at the module level to provide business context that complements the verification list
 
 #### 2.2.4 Documentation Semantics
 
@@ -1107,131 +1059,122 @@ pure ShipOrder(order: Order): Receipt rejects OrderError
 // Validation errors are returned as Result.Error, never thrown
 ```
 
-## 6. Verification & Scenarios
+## 6. Verification & Attached Verification Blocks
 
-Scenarios act as mandatory executable specifications using a block-based structure.
+Trulic uses **Attached Verification Blocks** defined directly on function signatures. This enforces "Verification by Definition" - the specification travels with the logic.
 
-**Key Rule**: Scenarios are **transpiled** into standard .NET test suites. If a scenario fails during test execution, the build fails.
+**Key Rule**: Verification blocks are **transpiled** into standard .NET test suites. If a verification fails during test execution, the build fails.
 
-**Structure**: Scenarios are organized in a strict hierarchy: `Feature` → `Rule` → `Scenario`
+### 6.1 The `verify` Block
 
-**Calling Functions**: In `when` clauses, argument names are optional.
+The `verify` block is attached to functions and proves the function fulfills its contract (both success and failure cases).
 
-- You can pass arguments positionally: `when CalculateDiscount(100.0, 10.0)`
-- Or by name for clarity: `when Transfer(amount: 100.00, from: "A", to: "B")`
-- You may mix both; if you do, positional arguments must come first
+- **Default Behavior**: Implicitly asserts `Ok(Value)` and unwraps the value
+- **`rejects` Operator**: Implicitly asserts `Error(E)` and unwraps the error
+- **Optional Description**: Provide a descriptive name for the verification block
 
 ```trulic
-feature "Account Transfers" {
+pure Transfer(
+  amount: Money,
+  from: AccountId,
+  to: AccountId
+): Accounts rejects TransferError
+
+verify "Account Transfers" {
+  // Success assertion - implicit Ok() unwrapping
+  (100.00, "A", "B") == Accounts { Ledger: { "A": 900.00, "B": 600.00 } }
   
-  background {
-    given state = StandardState
-  }
-  
-  rule "Valid transfers update balances" {
-    
-    scenario "Transfer deducts from source" {
-      when Transfer(amount: 100.00, from: "A", to: "B", state: state)
-      
-      then Ledger["A"] is 900.00
-    }
-  }
+  // Error assertion - using rejects operator
+  (-50.00, "A", "B") rejects TransferError.NegativeAmount
 }
 ```
 
-**Asserting Return Values**: Use `it` to reference the return value of the `when` expression.
+### 6.2 Implicit Unwrapping
+
+Success cases implicitly unwrap `Ok(Value)`, eliminating strict `Result` handling in tests:
 
 ```trulic
-scenario "Boolean return value" {
-  when IsValid(order)
-  
-  then it is true
-}
+// Before (verbose): (input) is Ok(5)
+// After (concise): (input) == 5
+```
 
-scenario "String return value" {
-  when GetMessage()
-  
-  then it is "Hello"
-}
+### 6.3 Pattern Matching in Verifications
 
-scenario "Numeric return value" {
-  when CalculateDiscount(100.0, 10.0)
+For complex return types (shapes, unions), you can use pattern matching:
+
+```trulic
+pure ProcessOrder(order: Order): Receipt rejects OrderError
+
+verify {
+  // Simple equality
+  (Order.Standard) == Receipt { Id: "...", Total: 100.0 }
   
-  then it is 10.0
+  // Pattern matching
+  (Order.Standard) is { Total: 100.0, Status: Confirmed }
 }
 ```
 
-For complex return types (shapes, unions), you can assert members in two equivalent ways:
+### 6.4 Table of Tuples
 
-- **Inline**: use an explicit subject (e.g., `it.Total`)
-- **Block form**: inside `then { ... }`, bare identifiers are treated as members of `it` (so `Total` means `it.Total`)
+The input list in a `verify` block acts as a **Table of Tuples**, replacing rigid pipe-based tables:
 
 ```trulic
-scenario "Complex return value" {
-  when ProcessOrder(order)
+pure CalculateDiscount(amount: Decimal, tier: Tier): Decimal
+
+verify {
+  (100.0, Tier.Guest) == 5.0
+  (100.0, Tier.Standard) == 10.0
+  (100.0, Tier.Premium) == 15.0
+}
+```
+### 6.5 Contextual Capabilities in Verifications
+
+For `contextual` functions, capabilities (like `Moment`, `Seed`, `CauseId`) are passed as **Named Arguments** within the input tuple.
+
+- **Implicit**: If omitted, the test runner injects standard deterministic defaults (e.g., Epoch time)
+- **Explicit**: If specific values are needed for logic (e.g., expiration), they are passed by name
+
+```trulic
+contextual ProcessOrder(order: Order): Receipt 
+  rejects OrderError
+  using [Moment, CauseId]
+
+verify {
+  // Implicit - uses default moment and causeId
+  (Order.Standard) == Receipt { ProcessedAt: "1970-01-01T00:00:00Z" }
   
-  then {
-    Status is Confirmed
-    Total is 100.00
-  }
+  // Explicit - override specific capabilities
+  (Order.Standard, moment: "2024-01-01T12:00:00Z") == Receipt { ProcessedAt: "2024-01-01T12:00:00Z" }
 }
 ```
 
-### 6.0 Table-Driven Scenarios
+### 6.6 Logic Completeness via Contract-Based Verification Obligations
 
-For scenarios that need to test multiple input combinations, use typed parameters with an `examples` block:
-
-```trulic
-rule "Pricing Logic" {
-
-  // 1. Define Typed Parameters in scenario signature
-  scenario "Bulk Pricing Calculation" (qty: Integer, expectedTotal: Decimal) {
-    
-    // 2. Use variables naturally (No <brackets>)
-    given items = [ LineItem { Quantity: qty } ]
-
-    when Calculate(items)
-
-    then it.Total is expectedTotal
-  }
-  
-  // 3. Provide Data in examples block
-  examples {
-    | qty | expectedTotal |
-    | 1   | 10.00         |
-    | 5   | 45.00         | // Discount applied
-    | 10  | 80.00         | // Bulk discount
-  }
-}
-```
-
-### 6.1 Logic Completeness via Contract-Based Scenario Obligations
-
-To ensure system reliability and prevent under-specification, Trulic enforces **Logic Completeness** through **Contract-Based Scenario Obligations**:
+To ensure system reliability and prevent under-specification, Trulic enforces **Logic Completeness** through **Contract-Based Verification Obligations**:
 
 Verification is deterministic and contract-driven. It is objective, stable across codegen changes, and aligned with the function's declared contract.
 
-#### 6.1.1 Contract Scenario Obligations
+#### 6.6.1 Contract Verification Obligations
 
-**Definition**: For every exported/public Trulic function, specific scenarios are required based on the function's contract and complexity.
+**Definition**: For every exported/public Trulic function, specific verifications are required based on the function's contract and complexity.
 
-**Required Scenarios**:
+**Required Verifications**:
 
 1. **Happy Path Obligation**
-   - At least one scenario must exist where the function returns a success outcome.
-   - The number of required happy-path scenarios scales with the function's Trulic Cyclomatic Complexity (TCC).
+   - At least one verification must exist where the function returns a success outcome.
+   - The number of required happy-path verifications scales with the function's Trulic Cyclomatic Complexity (TCC).
    
 2. **Contract Rejection Obligations**
-   - For each declared rejection kind in the function's signature/contract, at least one scenario must exist where the function returns that specific rejection kind.
+   - For each declared rejection kind in the function's signature/contract, at least one verification must exist where the function returns that specific rejection kind.
    - All rejection kinds declared in the contract must be provably reachable.
 
 **Contract Enforcement**:
 
 - **Closed Rejection Set**: It is a compile/verifier error if a function rejects with a kind not declared in its contract.
-- **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one scenario. If a rejection kind cannot be proven, it must be removed from the contract.
+- **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one verification. If a rejection kind cannot be proven, it must be removed from the contract.
 - **No Unreachable Annotations**: The `unreachable` mechanism is not supported. All declared rejection kinds must be reachable and demonstrable.
 
-**Total Required Scenarios**:
+**Total Required Verifications**:
 
 ```
 requiredTotal = requiredHappy + numberOfDeclaredRejectionKinds
@@ -1239,9 +1182,9 @@ requiredTotal = requiredHappy + numberOfDeclaredRejectionKinds
 
 Where `requiredHappy` is computed from TCC (see next section).
 
-#### 6.1.2 Trulic Cyclomatic Complexity (TCC)
+#### 6.6.2 Trulic Cyclomatic Complexity (TCC)
 
-To improve confidence for complex business logic, the number of required happy-path scenarios increases based on cyclomatic complexity computed over the **Trulic AST/IR**, not emitted C#.
+To improve confidence for complex business logic, the number of required happy-path verifications increases based on cyclomatic complexity computed over the **Trulic AST/IR**, not emitted C#.
 
 **Key Rule: Ignore Binding + Guards**
 
@@ -1263,34 +1206,34 @@ Per function:
 - For `match` / pattern branching:
   - Add `(cases - 1)`
 
-**TCC to Required Happy-Path Scenarios Mapping**
+**TCC to Required Happy-Path Verifications Mapping**
 
 ```
 requiredHappy = 1 + floor((TCC - 1) / 4)
 ```
 
 So:
-- TCC 1–4 → 1 happy scenario
-- TCC 5–8 → 2 happy scenarios
-- TCC 9–12 → 3 happy scenarios
-- TCC 13–16 → 4 happy scenarios
+- TCC 1–4 → 1 happy verification
+- TCC 5–8 → 2 happy verifications
+- TCC 9–12 → 3 happy verifications
+- TCC 13–16 → 4 happy verifications
 - … and so on
 
 **No Overrides**: No annotations, caps, or exemptions are supported in this model.
 
-#### 6.1.3 Verification Rules and Diagnostics
+#### 6.6.3 Verification Rules and Diagnostics
 
 **Verification Failures**:
 
 The build fails if any of the following conditions are not met:
 
-1. **Missing Happy Scenarios** (TRULIC2001):
-   - A function has fewer happy-path scenarios than required by its TCC.
-   - Example: `TRULIC2001: Function ShipOrder has TCC=9 → requires 3 happy scenarios; found 1.`
+1. **Missing Happy Verifications** (TRULIC2001):
+   - A function has fewer happy-path verifications than required by its TCC.
+   - Example: `TRULIC2001: Function ShipOrder has TCC=9 → requires 3 happy verifications; found 1.`
 
 2. **Dead Contract Member** (TRULIC2002):
-   - A function declares a rejection kind that is not demonstrated by any scenario.
-   - Example: `TRULIC2002: Function ShipOrder declares rejection Reject:PastCutoff but no scenario demonstrates it.`
+   - A function declares a rejection kind that is not demonstrated by any verification.
+   - Example: `TRULIC2002: Function ShipOrder declares rejection Reject:PastCutoff but no verification demonstrates it.`
 
 3. **Undeclared Rejection** (TRULIC2003):
    - A function rejects with a kind that is not declared in its contract.
@@ -1301,13 +1244,13 @@ The build fails if any of the following conditions are not met:
 - **Deterministic**: Same code always produces same obligations
 - **Contract-Aligned**: Directly reflects the function's declared behavior
 - **Stable**: Not affected by codegen implementation details
-- **Simple**: Straightforward mapping from contracts to required scenarios
-- **Hard to Game**: Cannot be satisfied with artificial scenarios that bypass actual logic
+- **Simple**: Straightforward mapping from contracts to required verifications
+- **Hard to Game**: Cannot be satisfied with artificial verifications that bypass actual logic
 
-#### 6.1.4 Example
+#### 6.6.4 Example
 
 ```trulic
-// Function with TCC = 5 → requires 2 happy scenarios + 2 rejection scenarios
+// Function with TCC = 5 → requires 2 happy verifications + 2 rejection verifications
 pure ProcessOrder(
   order: Order,
   inventory: Inventory
@@ -1334,62 +1277,28 @@ pure ProcessOrder(
   }
 }
 
-// Required scenarios:
-// - 2 happy-path scenarios (TCC=5 → 1 + floor(4/4) = 2)
-// - 1 scenario demonstrating OrderError.EmptyOrder
-// - 1 scenario demonstrating OrderError.InsufficientStock
-// Total: 4 scenarios required
+// Required verifications:
+// - 2 happy-path verifications (TCC=5 → 1 + floor(4/4) = 2)
+// - 1 verification demonstrating OrderError.EmptyOrder
+// - 1 verification demonstrating OrderError.InsufficientStock
+// Total: 4 verifications required
 
-feature "Order Processing" {
+verify "Order Processing" {
+  // Happy path verification 1: Draft order with stock
+  (Order.DraftWithItems, Inventory.Sufficient) is { Status: Success }
   
-  rule "Valid orders are processed successfully" {
-    
-    scenario "Process draft order with stock" {
-      given order = DraftOrderWithItems
-      and inventory = SufficientInventory
-      
-      when ProcessOrder(order, inventory)
-      
-      then it.Status is Success
-    }
-    
-    scenario "Process confirmed order with stock" {
-      given order = ConfirmedOrderWithItems
-      and inventory = SufficientInventory
-      
-      when ProcessOrder(order, inventory)
-      
-      then it.Status is Success
-    }
-  }
+  // Happy path verification 2: Confirmed order with stock
+  (Order.ConfirmedWithItems, Inventory.Sufficient) is { Status: Success }
   
-  rule "Empty orders are rejected" {
-    
-    scenario "Order with no items is rejected" {
-      given order = EmptyOrder
-      and inventory = SufficientInventory
-      
-      when ProcessOrder(order, inventory)
-      
-      rejects OrderError.EmptyOrder
-    }
-  }
+  // Rejection verification 1: Empty order
+  (Order.Empty, Inventory.Sufficient) rejects OrderError.EmptyOrder
   
-  rule "Insufficient stock is rejected" {
-    
-    scenario "Order exceeding stock is rejected" {
-      given order = DraftOrderWithItems
-      and inventory = InsufficientInventory
-      
-      when ProcessOrder(order, inventory)
-      
-      rejects OrderError.InsufficientStock
-    }
-  }
+  // Rejection verification 2: Insufficient stock
+  (Order.DraftWithItems, Inventory.Insufficient) rejects OrderError.InsufficientStock
 }
 ```
 
-### 6.2 Replay Tokens (Logic Identity)
+### 6.7 Replay Tokens (Logic Identity)
 
 To facilitate "Zero-Repro" debugging in production environments, the runtime supports generating Replay Tokens. To verify that the token matches the current code version, the token includes a Logic Hash.
 
@@ -1401,24 +1310,57 @@ To facilitate "Zero-Repro" debugging in production environments, the runtime sup
 - **Usage**: Developers can paste this token into a test runner or IDE tool. If the Hash matches, a test instantiates with the captured inputs. If it mismatches, the tool warns that behavior may differ from production.
 - **Integration**: Replay tokens can be used to generate new test cases or reproduce failures locally using the standard test suite and debugging tools.
 
-## 7. Fixtures
+## 7. Attached Examples
 
-Reusable constants for scenarios using identifier-first syntax with optional descriptions.
+To provide canonical test data without polluting the global namespace, Trulic introduces **Attached Examples**. Examples are defined *inside* the shape or type definition using the `example` keyword and support **optional descriptions**.
 
 ```trulic
-// Identifier-first syntax improves code scannability
-fixture StandardState("Base ledger state"): Accounts {
-  Ledger: {
-    "A": 1000.00,
-    "B": 500.00
+shape Order {
+  Id: Uuid
+  Email: Email
+  Status: OrderStatus
+  
+  example Standard {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Email: "test@example.com"
+    Status: OrderStatus.Draft
+  }
+  
+  example Premium("High-value order") {
+    Id: "22222222-2222-2222-2222-222222222222"
+    Email: "vip@example.com"
+    Status: OrderStatus.Confirmed("2024-01-01T12:00:00Z")
   }
 }
 
-fixture StandardUser("Default customer"): User {
-  Id: "u1"
-  Role: Customer
+shape User {
+  Id: Uuid
+  Role: String
+  
+  example Standard {
+    Id: "33333333-3333-3333-3333-333333333333"
+    Role: "Customer"
+  }
 }
 ```
+
+**Usage in Verifications:**
+
+Examples are accessed via dot notation: `TypeName.ExampleName`
+
+```trulic
+verify {
+  (Order.Standard, User.Standard) == Receipt { ... }
+  (Order.Premium, User.Standard) is { Total: 1000.0 }
+}
+```
+
+**Benefits:**
+
+- **Namespace Hygiene**: Examples don't pollute the global namespace
+- **Discoverability**: Examples are co-located with their type definition
+- **Type Safety**: Examples are validated at compile time
+- **Refactoring Safety**: Changing a type automatically breaks invalid examples
 
 ## 8. Standard Library Modules
 
@@ -1441,13 +1383,13 @@ The Trulic compiler is built as a **.NET Source Generator**.
 1. **Frontend (Parsing)**: Uses **Pidgin** to parse `.trulic` files into a custom AST.
 2. **Middleend (Analysis & Verification)**:
    - **Structural Verification**: Validates type safety, contract completeness, and semantic correctness via AST analysis.
-   - **TCC Computation**: Calculates Trulic Cyclomatic Complexity from the AST to determine required scenario obligations.
+   - **TCC Computation**: Calculates Trulic Cyclomatic Complexity from the AST to determine required verification obligations.
    - **Contract Validation**: Ensures all declared rejection kinds are demonstrated and no undeclared rejections occur.
 3. **Backend (Code Generation)**: Uses **Roslyn SyntaxFactory** to emit two artifacts:
    - **Domain Code**: Safe, idiomatic C# implementation of the Trulic logic.
-   - **Test Suite**: Standard .NET test files transpiled from Trulic scenarios. Each scenario becomes a test method that exercises the domain code and validates contract obligations.
+   - **Test Suite**: Standard .NET test files transpiled from Trulic verification blocks. Each verification becomes a test method that exercises the domain code and validates contract obligations.
 
-**Key Architectural Approach**: The compiler transpiles scenarios into standard .NET tests. This delegates execution to the battle-tested .NET runtime, ensuring perfect fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based scenario obligations.
+**Key Architectural Approach**: The compiler transpiles verification blocks into standard .NET tests. This delegates execution to the battle-tested .NET runtime, ensuring perfect fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based verification obligations.
 
 ## 2. Interoperability
 
