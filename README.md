@@ -61,8 +61,6 @@ In Trulic, **tests are not separate from domain logic**. Verification blocks are
 * If a verification fails during test execution, the build fails.
 * Verifications serve as executable documentation of allowed business behavior.
 * Because verifications are executed as standard .NET tests, you get perfect fidelity between testing and production—both use the same runtime.
-* Scenarios serve as executable documentation of allowed business behavior.
-* Because verifications are executed as standard .NET tests, you get perfect fidelity between testing and production—both use the same runtime.
 
 ### 4. Explicit Domain Failures
 
@@ -344,7 +342,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 
 - **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
 - **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Validation is **fail-fast**; only the first failing invariant is reported.
-- **Verified Builds (Smart Transpiler)**: Scenarios are not unit tests that can be skipped. They are **transpiled** into standard .NET test suites that execute against the actual generated domain code. The Trulic compiler verifies structural validity and generates both domain code and test code. If a verification fails during test execution, the build fails.
+- **Verified Builds (Smart Transpiler)**: Verifications are not unit tests that can be skipped. They are **transpiled** into standard .NET test suites that execute against the actual generated domain code. The Trulic compiler verifies structural validity and generates both domain code and test code. If a verification fails during test execution, the build fails.
 - **Logic Completeness via Contract-Based Scenario Obligations**: The compiler ensures complete specification of public contracts through deterministic, contract-driven obligations.
   - **Contract Verification Obligations**: Every public function requires at least one happy-path verification (scaled by Trulic Cyclomatic Complexity) and one verification per declared rejection kind.
   - **Trulic Cyclomatic Complexity (TCC)**: Computed from the Trulic AST/IR, ignoring binding/guards. Determines the number of required happy-path verifications via: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
