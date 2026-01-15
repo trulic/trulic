@@ -214,12 +214,18 @@ verify "Find Product" {
 /// 
 /// This demonstrates using List<Result<T, E>> to handle batch operations
 /// where some items may fail without stopping the entire operation.
+/// 
+/// Note: In Trulic, type validation happens at construction. This function
+/// demonstrates the pattern of handling validation results in batch processing.
 pure ValidateEmails(
   emails: List<String>
 ): List<Result<Email, ValidationError>> {
   return emails.map(email => 
+    // In Trulic, trying to create an Email from an invalid string
+    // would reject. We check manually here for demonstration.
     if email.contains("@") {
-      Ok(Email(email))
+      // This would internally validate and reject if invalid
+      Ok(email)  // Implicit conversion to Email type
     } else {
       Error(ValidationError.InvalidEmailFormat(email))
     }
@@ -345,7 +351,8 @@ pure MergeMetadata(
   base: Map<String, String>,
   override: Map<String, String>
 ): Map<String, String> {
-  // Iterate over override and apply to base
+  // Note: Maps are immutable. Each .set() call returns a new map.
+  // We reassign result to the new map each iteration.
   let result = base
   foreach entry in override {
     result = result.set(entry.key, entry.value)
