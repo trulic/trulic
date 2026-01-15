@@ -936,7 +936,7 @@ This architectural constraint enforces a clear separation:
 
 #### 3.7.2 Generic Instantiation Syntax
 
-**Syntax**: `<BaseType><<TypeArg>>` or `<BaseType><<TypeArg1>, <TypeArg2>>`
+**Syntax**: `<BaseType><TypeArg>` or `<BaseType><TypeArg1, TypeArg2>`
 
 ```trulic
 // ✅ Valid: Instantiating standard library generics with domain types
@@ -977,7 +977,7 @@ The following generic types are provided as **compiler intrinsics** and are the 
 **Type Parameter Constraints:**
 
 - Generic type arguments must be concrete Trulic types (aliases, shapes, unions, or primitives)
-- Type arguments cannot be generic themselves in instantiation (no higher-kinded types like `List<Option<T>>` as a type alias, though `List<Option<Email>>` is valid)
+- Type aliases cannot use generic type variables (e.g., `type MyList<T>: List<T>` is forbidden), though concrete nested generics like `List<Option<Email>>` are valid
 - Type arguments must satisfy any constraints imposed by the generic type (e.g., `Map` keys must be comparable)
 
 #### 3.7.4 Examples of Generic Usage

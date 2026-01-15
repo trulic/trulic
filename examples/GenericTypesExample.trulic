@@ -215,18 +215,18 @@ verify "Find Product" {
 /// This demonstrates using List<Result<T, E>> to handle batch operations
 /// where some items may fail without stopping the entire operation.
 /// 
-/// Note: In Trulic, type validation happens at construction. This function
-/// demonstrates the pattern of handling validation results in batch processing.
+/// Note: This function manually checks and wraps in Result. In practice,
+/// attempting to construct Email from invalid string would automatically reject.
 pure ValidateEmails(
   emails: List<String>
 ): List<Result<Email, ValidationError>> {
   return emails.map(email => 
-    // In Trulic, trying to create an Email from an invalid string
-    // would reject. We check manually here for demonstration.
+    // Manual validation for demonstration
     if email.contains("@") {
-      // This would internally validate and reject if invalid
-      Ok(email)  // Implicit conversion to Email type
+      // Wrap valid email in Ok
+      Ok(email)  // email is converted to Email type
     } else {
+      // Wrap error in Error
       Error(ValidationError.InvalidEmailFormat(email))
     }
   )
@@ -390,19 +390,12 @@ verify "Merge Metadata" {
 pure ProcessOrderBatch(
   results: List<Result<Order, ValidationError>>
 ): (List<Order>, List<ValidationError>) {
-  // Separate successes from failures
-  // In a real implementation, we would use unwrap methods that exist
-  // only when we've filtered for the specific variant
-  let successCount = results.filter(r => r.isOk()).length
-  let failureCount = results.filter(r => r.isError()).length
+  // This is a conceptual example showing the pattern
+  // A complete implementation would require compiler intrinsics
+  // for safe Result unwrapping after filtering by variant
   
-  // For this example, we demonstrate the pattern conceptually
-  // A real implementation would provide safe unwrap methods
-  // after filtering, avoiding the need for match on filtered results
-  
-  // Return empty lists as placeholder
-  // (A complete implementation would require compiler intrinsics
-  // for safe Result unwrapping after filtering)
+  // For now, return empty lists as placeholder
+  // (The pattern is: filter by isOk/isError, then safely unwrap)
   return ([], [])
 }
 
