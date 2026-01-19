@@ -374,17 +374,18 @@ pure UpdateLineItemQuantity(
   order: Order,
   itemIndex: Integer,
   newQuantity: Quantity
-): Order rejects OrderError {
+): Order 
+  rejects OrderError
+  verify "Update Line Item Quantity" {
+    // Update first item's quantity
+    (Order.Draft, 0, 5) is {
+      Items[0].Quantity: 5,
+      Items[0].Product.Sku: "WIDGET-001"  // unchanged
+    }
+  }
+{
   return order with {
       Items[itemIndex].Quantity: newQuantity
-  }
-}
-
-verify "Update Line Item Quantity" {
-  // Update first item's quantity
-  (Order.Draft, 0, 5) is {
-    Items[0].Quantity: 5,
-    Items[0].Product.Sku: "WIDGET-001"  // unchanged
   }
 }
 
@@ -394,18 +395,19 @@ pure UpdateLineItemPrice(
   order: Order,
   itemIndex: Integer,
   newPrice: Money
-): Order rejects OrderError {
+): Order 
+  rejects OrderError
+  verify "Update Line Item Price" {
+    // Update product price nested in line item
+    (Order.Draft, 0, 15.00) is {
+      Items[0].Product.Price: 15.00,
+      Items[0].Product.Name: "Widget",  // unchanged
+      Items[0].Quantity: 2  // unchanged
+    }
+  }
+{
   return order with {
       Items[itemIndex].Product.Price: newPrice
-  }
-}
-
-verify "Update Line Item Price" {
-  // Update product price nested in line item
-  (Order.Draft, 0, 15.00) is {
-    Items[0].Product.Price: 15.00,
-    Items[0].Product.Name: "Widget",  // unchanged
-    Items[0].Quantity: 2  // unchanged
   }
 }
 
@@ -416,18 +418,19 @@ pure BulkUpdateLineItem(
   itemIndex: Integer,
   newQuantity: Quantity,
   newPrice: Money
-): Order rejects OrderError {
+): Order 
+  rejects OrderError
+  verify "Bulk Update Line Item" {
+    // Update both quantity and price in one operation
+    (Order.Draft, 0, 10, 12.50) is {
+      Items[0].Quantity: 10,
+      Items[0].Product.Price: 12.50,
+      Items[0].Product.Sku: "WIDGET-001"  // unchanged
+    }
+  }
+{
   return order with {
       Items[itemIndex].Quantity: newQuantity,
       Items[itemIndex].Product.Price: newPrice
-  }
-}
-
-verify "Bulk Update Line Item" {
-  // Update both quantity and price in one operation
-  (Order.Draft, 0, 10, 12.50) is {
-    Items[0].Quantity: 10,
-    Items[0].Product.Price: 12.50,
-    Items[0].Product.Sku: "WIDGET-001"  // unchanged
   }
 }
