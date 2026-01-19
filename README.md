@@ -305,19 +305,19 @@ shape User {
   }
 }
 
-pure Submit(order: Order, by: User): Order rejects OrderError {
+pure Submit(order: Order, by: User): Order rejects OrderError
+  verify "Order Submission" {
+    // Success case - implicit Ok() unwrapping
+    (Order.Standard, User.Standard) == Order.Standard with { Status: Submitted }
+    
+    // Error case - using rejects operator
+    (Order.Standard with { Status: Submitted }, User.Standard) rejects InvalidStateTransition
+  }
+{
   match order.Status {
     Draft => return order with { Status: Submitted }
     _     => reject InvalidStateTransition
   }
-}
-
-verify "Order Submission" {
-  // Success case - implicit Ok() unwrapping
-  (Order.Standard, User.Standard) == Order.Standard with { Status: Submitted }
-  
-  // Error case - using rejects operator
-  (Order.Standard with { Status: Submitted }, User.Standard) rejects InvalidStateTransition
 }
 ```
 
@@ -455,12 +455,15 @@ contextual Process(order: Order): ProcessedOrder
   rejects ProcessError
   using [Moment]
 
-verify "Time-dependent Processing" {
-  // Implicit moment - uses default (Epoch time)
-  (Order.Standard) is { ProcessedAt: "1970-01-01T00:00:00Z" }
-  
-  // Explicit moment override
-  (Order.Standard, moment: "2025-01-01T00:00:00Z") is { ProcessedAt: "2025-01-01T00:00:00Z" }
+  verify "Time-dependent Processing" {
+    // Implicit moment - uses default (Epoch time)
+    (Order.Standard) is { ProcessedAt: "1970-01-01T00:00:00Z" }
+    
+    // Explicit moment override
+    (Order.Standard, moment: "2025-01-01T00:00:00Z") is { ProcessedAt: "2025-01-01T00:00:00Z" }
+  }
+{
+  // ...
 }
 ```
 
@@ -562,9 +565,11 @@ rationale {
 
 /// Calculates discount rate for guest users
 pure CalculateDiscount(amount: Money, tier: Tier): Money
-
-verify {
-  (Money(100.00, "USD"), Tier.Guest) == Money(5.00, "USD")
+  verify {
+    (Money(100.00, "USD"), Tier.Guest) == Money(5.00, "USD")
+  }
+{
+  // ...
 }
 ```
 
@@ -610,26 +615,18 @@ When verifications demonstrate a function's behavior, the compiler automatically
 pure CalculateTierDiscount(
   tier: CustomerTier,
   orderAmount: Decimal
-): Decimal {
-  match tier {
-    Guest => return 5.0
-    Standard => return 10.0
-    Premium(_) => return 15.0
-pure CalculateTierDiscount(
-  tier: CustomerTier,
-  orderAmount: Decimal
-): Decimal {
+): Decimal
+  verify "Tier Discounts" {
+    (CustomerTier.Guest, 100.0) == 5.0
+    (CustomerTier.Standard, 100.0) == 10.0
+    (CustomerTier.Premium("2023-01-01"), 100.0) == 15.0
+  }
+{
   match tier {
     Guest => return 5.0
     Standard => return 10.0
     Premium(_) => return 15.0
   }
-}
-
-verify "Tier Discounts" {
-  (CustomerTier.Guest, 100.0) == 5.0
-  (CustomerTier.Standard, 100.0) == 10.0
-  (CustomerTier.Premium("2023-01-01"), 100.0) == 15.0
 }
 ```
 
@@ -726,9 +723,12 @@ rationale {
 /// Calculates the final discount for a shopping cart.
 pure Calculate(cart: Cart): Result<Money, Error>
 
-verify "VIP Discounts" {
-  (Cart.Premium) is { Discount: 15.0 }
-  (Cart.Standard) is { Discount: 10.0 }
+  verify "VIP Discounts" {
+    (Cart.Premium) is { Discount: 15.0 }
+    (Cart.Standard) is { Discount: 10.0 }
+  }
+{
+  // ...
 }
 ```
 
@@ -1295,6 +1295,371 @@ pure ShipOrder(order: Order): Receipt rejects OrderError
 // Validation errors are returned as Result.Error, never thrown
 ```
 
+## 5. With Expressions & Immutable Updates
+
+Trulic embraces **immutability** as a core principle. All data structures (shapes, unions, aliases) are immutable by default. To update values, Trulic provides the **`with` expression**, which creates a modified copy of an existing value while preserving the original.
+
+The `with` expression syntax has been designed to handle both **shallow field updates** and **deep nested updates** via dot-notation and indexers, eliminating verbose boilerplate for complex domain models.
+
+### 5.1 Basic With Syntax (Shallow Updates)
+
+The simplest form of `with` updates top-level fields of a shape or union:
+
+```trulic
+shape Order {
+  Id: Uuid
+  Status: OrderStatus
+  Total: Money
+}
+
+pure UpdateStatus(order: Order, newStatus: OrderStatus): Order {
+  return order with { Status: newStatus }
+}
+```
+
+**Characteristics:**
+- Creates a new `Order` instance with the updated `Status` field
+- All other fields (`Id`, `Total`) are copied from the original
+- The original `order` remains unchanged
+
+**Generated C# (Concept):**
+```csharp
+public static Order UpdateStatus(Order order, OrderStatus newStatus) {
+    return order with { Status = newStatus };
+}
+```
+
+### 5.2 Deep Path Updates (Dot-Notation)
+
+For deeply nested structures, Trulic supports **deep path assignments** using standard dot-notation. This allows you to update nested fields without manually reconstructing the entire hierarchy.
+
+**Problem: Verbose Shallow Updates**
+
+Without deep paths, updating a nested field requires manually copying each level:
+
+```trulic
+// Goal: Update the Quantity of the first line item
+return order with {
+    Items: order.Items.set(
+        0, 
+        order.Items[0] with { Quantity: 5 }
+    )
+}
+```
+
+This is verbose, error-prone, and obscures the intent.
+
+**Solution: Deep Path Syntax**
+
+With deep paths, you can directly specify the path to the nested field:
+
+```trulic
+// Clean deep update syntax
+return order with {
+    Items[0].Quantity: 5
+}
+```
+
+**How It Works:**
+
+The compiler **desugars** deep paths into nested `with` chains automatically. You write the intent clearly, and the compiler generates the correct immutable update operations.
+
+### 5.3 Deep Path Syntax Rules
+
+Deep paths in `with` blocks support:
+
+1. **Dot-notation for nested fields:** `Config.Settings.IsEnabled`
+2. **Array/list indexers:** `Items[0]`, `History[2]`
+3. **Combinations:** `Items[0].Product.Price`, `Config.Servers[1].Host`
+4. **Multiple paths in one block:**
+   ```trulic
+   order with {
+       Items[0].Quantity: 5,
+       Header.Status: Processing,
+       Header.Audit.UpdatedBy: "System"
+   }
+   ```
+
+**Path Resolution:**
+- Paths are evaluated **left-to-right**
+- Each segment must be a valid field or valid index
+- The compiler validates paths at compile-time
+- Type safety is fully preserved
+
+### 5.4 Compilation & Transpilation
+
+Deep path updates are **compiler transpilation features**, not runtime behavior. The compiler transforms deep paths into idiomatic C# nested `with` expressions.
+
+**Trulic Input:**
+```trulic
+let updated = current with { 
+    Config.Settings.IsEnabled: true,
+    Config.Settings.MaxRetries: 3
+}
+```
+
+**Generated C# Output:**
+```csharp
+var updated = current with { 
+    Config = current.Config with {
+        Settings = current.Config.Settings with {
+            IsEnabled = true,
+            MaxRetries = 3
+        }
+    }
+};
+```
+
+**Key Points:**
+- The transpilation is deterministic and predictable
+- No runtime overhead - same performance as manual nested updates
+- Type safety is enforced at compile-time
+- Each intermediate level maintains immutability
+
+### 5.5 Array/List Indexers in Deep Paths
+
+Deep paths support array indexing for collections:
+
+```trulic
+shape OrderHeader {
+  OrderId: Uuid
+  Status: OrderStatus
+}
+
+shape Order {
+  Header: OrderHeader
+  Items: List<LineItem>
+}
+
+// Update the quantity of a specific item
+pure UpdateItemQuantity(
+  order: Order, 
+  itemIndex: Integer,
+  newQuantity: Quantity
+): Order {
+  return order with {
+      Items[itemIndex].Quantity: newQuantity
+  }
+}
+```
+
+**Generated C# (Concept):**
+```csharp
+public static Order UpdateItemQuantity(
+    Order order, 
+    int itemIndex,
+    Quantity newQuantity)
+{
+    return order with {
+        Items = order.Items.SetItem(
+            itemIndex,
+            order.Items[itemIndex] with {
+                Quantity = newQuantity
+            }
+        )
+    };
+}
+```
+
+**Index Validation:**
+- Indexers are bounds-checked at runtime
+- Out-of-bounds access results in a domain error (not a crash)
+- Use with preconditions or guards to ensure valid indices
+
+### 5.6 Multiple Deep Updates in One Block
+
+You can update multiple nested paths in a single `with` block:
+
+```trulic
+shape AuditInfo {
+  UpdatedBy: String
+  UpdatedAt: DateTime
+}
+
+shape Header {
+  Status: OrderStatus
+  Audit: AuditInfo
+}
+
+shape Order {
+  Header: Header
+  Items: List<LineItem>
+}
+
+contextual ProcessOrder(order: Order): Order 
+  using [Moment]
+{
+  return order with {
+      // Update nested header status
+      Header.Status: OrderStatus.Processing,
+      
+      // Update nested audit info
+      Header.Audit.UpdatedBy: "System",
+      Header.Audit.UpdatedAt: Moment,
+      
+      // Update first item quantity
+      Items[0].Quantity: 1
+  }
+}
+```
+
+**Optimization:**
+
+The compiler **optimizes common paths** to avoid redundant copying:
+
+**Before Optimization (Naive):**
+```csharp
+// Would create intermediate copies wastefully
+order with { Header = order.Header with { Status = Processing } }
+     with { Header = order.Header with { Audit = ... } }
+```
+
+**After Optimization:**
+```csharp
+// Compiler merges common path prefixes
+order with {
+    Header = order.Header with {
+        Status = Processing,
+        Audit = order.Header.Audit with {
+            UpdatedBy = "System",
+            UpdatedAt = moment
+        }
+    },
+    Items = order.Items.SetItem(0, order.Items[0] with { Quantity = 1 })
+}
+```
+
+### 5.7 Benefits of Deep Path Updates
+
+**1. Readability:**
+Deep paths eliminate structural noise and focus entirely on **what changed**, not how to reconstruct the object graph.
+
+**2. Safety:**
+Eliminates manual reconstruction errors (copying wrong variables, forgetting fields).
+
+**3. Maintainability:**
+When domain models evolve, deep path updates require fewer code changes.
+
+**4. Philosophical Fit:**
+- Maintains **total immutability**
+- Preserves **declarative syntax**
+- No imperative "draft" or mutation blocks
+
+**5. Domain Modeling Freedom:**
+Developers can model domain hierarchies naturally without fear of update complexity. Deep domain models remain practical.
+
+### 5.8 Comparison: Before vs After
+
+**Before (Shallow Updates Only):**
+```trulic
+// Verbose and error-prone
+pure UpdateOrderDetails(order: Order): Order {
+  return order with {
+      Items: order.Items.set(
+          0,
+          order.Items[0] with {
+              Quantity: order.Items[0].Quantity + 1,
+              Product: order.Items[0].Product with {
+                  Price: 15.99
+              }
+          }
+      ),
+      Header: order.Header with {
+          Audit: order.Header.Audit with {
+              UpdatedBy: "Admin"
+          }
+      }
+  }
+}
+```
+
+**After (Deep Path Updates):**
+```trulic
+// Clean and intent-focused
+pure UpdateOrderDetails(order: Order): Order {
+  return order with {
+      Items[0].Quantity: order.Items[0].Quantity + 1,
+      Items[0].Product.Price: 15.99,
+      Header.Audit.UpdatedBy: "Admin"
+  }
+}
+```
+
+### 5.9 Limitations and Edge Cases
+
+**Paths Must Be Concrete:**
+Deep paths must be resolvable at compile-time. Dynamic property access is not supported:
+
+```trulic
+// ❌ Not allowed - dynamic path
+let fieldName = "Status"
+order with { Header[fieldName]: newValue }
+
+// ✅ Allowed - concrete path
+order with { Header.Status: newValue }
+```
+
+**Indexers Must Be Expressions:**
+You can use variables or expressions for indexers:
+
+```trulic
+// ✅ Allowed - variable index
+let index = 0
+order with { Items[index].Quantity: 5 }
+
+// ✅ Allowed - expression index
+order with { Items[index + 1].Quantity: 5 }
+```
+
+**Optional Fields:**
+When updating through optional fields, you must handle `None` cases:
+
+```trulic
+shape Order {
+  Discount: Option<DiscountInfo>
+}
+
+// ❌ Compiler error if Discount could be None
+order with { Discount.Amount: 10.0 }
+
+// ✅ Correct - handle Option explicitly
+match order.Discount {
+  Some(discount) => order with { Discount: Some(discount with { Amount: 10.0 }) }
+  None => order  // or reject, or create new discount
+}
+```
+
+**Union Variants:**
+Deep paths work with union payload fields:
+
+```trulic
+union OrderStatus {
+  Draft
+  Confirmed(At: DateTime, By: UserId)
+}
+
+// ✅ Allowed when Status is Confirmed variant
+match order.Status {
+  Confirmed(_, _) => order with { Status.By: newUserId }
+  _ => order
+}
+```
+
+### 5.10 When to Use Deep Paths
+
+**Use deep paths when:**
+- ✅ Updating nested fields in complex domain models
+- ✅ Expressing intent clearly ("change this specific value")
+- ✅ Reducing boilerplate for deep hierarchies
+- ✅ Multiple related changes in one operation
+
+**Avoid deep paths when:**
+- ❌ The logic is complex and requires intermediate validation
+- ❌ Multiple fields need computed values based on other fields
+- ❌ The transformation is better expressed as a dedicated function
+
+In such cases, prefer explicit helper functions with clear names that encapsulate the business logic.
+
 ## 6. Verification & Attached Verification Blocks
 
 Trulic uses **Attached Verification Blocks** defined directly on function signatures. This enforces "Verification by Definition" - the specification travels with the logic.
@@ -1316,12 +1681,15 @@ pure Transfer(
   to: AccountId
 ): Accounts rejects TransferError
 
-verify "Account Transfers" {
-  // Success assertion - implicit Ok() unwrapping
-  (100.00, "A", "B") == Accounts { Ledger: { "A": 900.00, "B": 600.00 } }
-  
-  // Error assertion - using rejects operator
-  (-50.00, "A", "B") rejects TransferError.NegativeAmount
+  verify "Account Transfers" {
+    // Success assertion - implicit Ok() unwrapping
+    (100.00, "A", "B") == Accounts { Ledger: { "A": 900.00, "B": 600.00 } }
+    
+    // Error assertion - using rejects operator
+    (-50.00, "A", "B") rejects TransferError.NegativeAmount
+  }
+{
+  // ...
 }
 ```
 
@@ -1341,12 +1709,15 @@ For complex return types (shapes, unions), you can use pattern matching:
 ```trulic
 pure ProcessOrder(order: Order): Receipt rejects OrderError
 
-verify {
-  // Simple equality
-  (Order.Standard) == Receipt { Id: "...", Total: 100.0 }
-  
-  // Pattern matching
-  (Order.Standard) is { Total: 100.0, Status: Confirmed }
+  verify {
+    // Simple equality
+    (Order.Standard) == Receipt { Id: "...", Total: 100.0 }
+    
+    // Pattern matching
+    (Order.Standard) is { Total: 100.0, Status: Confirmed }
+  }
+{
+  // ...
 }
 ```
 
@@ -1357,10 +1728,13 @@ The input list in a `verify` block acts as a **Table of Tuples**, replacing rigi
 ```trulic
 pure CalculateDiscount(amount: Decimal, tier: Tier): Decimal
 
-verify {
-  (100.0, Tier.Guest) == 5.0
-  (100.0, Tier.Standard) == 10.0
-  (100.0, Tier.Premium) == 15.0
+  verify {
+    (100.0, Tier.Guest) == 5.0
+    (100.0, Tier.Standard) == 10.0
+    (100.0, Tier.Premium) == 15.0
+  }
+{
+  // ...
 }
 ```
 ### 6.5 Contextual Capabilities in Verifications
@@ -1375,12 +1749,15 @@ contextual ProcessOrder(order: Order): Receipt
   rejects OrderError
   using [Moment, CauseId]
 
-verify {
-  // Implicit - uses default moment and causeId
-  (Order.Standard) == Receipt { ProcessedAt: "1970-01-01T00:00:00Z" }
-  
-  // Explicit - override specific capabilities
-  (Order.Standard, moment: "2024-01-01T12:00:00Z") == Receipt { ProcessedAt: "2024-01-01T12:00:00Z" }
+  verify {
+    // Implicit - uses default moment and causeId
+    (Order.Standard) == Receipt { ProcessedAt: "1970-01-01T00:00:00Z" }
+    
+    // Explicit - override specific capabilities
+    (Order.Standard, moment: "2024-01-01T12:00:00Z") == Receipt { ProcessedAt: "2024-01-01T12:00:00Z" }
+  }
+{
+  // ...
 }
 ```
 
@@ -1490,7 +1867,21 @@ The build fails if any of the following conditions are not met:
 pure ProcessOrder(
   order: Order,
   inventory: Inventory
-): Receipt rejects OrderError {
+): Receipt rejects OrderError
+  verify "Order Processing" {
+    // Happy path verification 1: Draft order with stock
+    (Order.DraftWithItems, Inventory.Sufficient) is { Status: Success }
+    
+    // Happy path verification 2: Confirmed order with stock
+    (Order.ConfirmedWithItems, Inventory.Sufficient) is { Status: Success }
+    
+    // Rejection verification 1: Empty order
+    (Order.Empty, Inventory.Sufficient) rejects OrderError.EmptyOrder
+    
+    // Rejection verification 2: Insufficient stock
+    (Order.DraftWithItems, Inventory.Insufficient) rejects OrderError.InsufficientStock
+  }
+{
   // TCC breakdown:
   // Start: 1
   // +1 for if (empty order check)
@@ -1514,24 +1905,10 @@ pure ProcessOrder(
 }
 
 // Required verifications:
-// - 2 happy-path verifications (TCC=5 → 1 + floor(4/4) = 2)
+// - 2 happy-path verifications (TCC=5 -> 1 + floor(4/4) = 2)
 // - 1 verification demonstrating OrderError.EmptyOrder
 // - 1 verification demonstrating OrderError.InsufficientStock
 // Total: 4 verifications required
-
-verify "Order Processing" {
-  // Happy path verification 1: Draft order with stock
-  (Order.DraftWithItems, Inventory.Sufficient) is { Status: Success }
-  
-  // Happy path verification 2: Confirmed order with stock
-  (Order.ConfirmedWithItems, Inventory.Sufficient) is { Status: Success }
-  
-  // Rejection verification 1: Empty order
-  (Order.Empty, Inventory.Sufficient) rejects OrderError.EmptyOrder
-  
-  // Rejection verification 2: Insufficient stock
-  (Order.DraftWithItems, Inventory.Insufficient) rejects OrderError.InsufficientStock
-}
 ```
 
 ### 6.7 Replay Tokens (Logic Identity)
@@ -1585,9 +1962,13 @@ shape User {
 Examples are accessed via dot notation: `TypeName.ExampleName`
 
 ```trulic
-verify {
-  (Order.Standard, User.Standard) == Receipt { ... }
-  (Order.Premium, User.Standard) is { Total: 1000.0 }
+pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt
+  verify {
+    (Order.Standard, User.Standard) == Receipt { ... }
+    (Order.Premium, User.Standard) is { Total: 1000.0 }
+  }
+{
+  // ...
 }
 ```
 

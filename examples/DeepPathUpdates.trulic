@@ -1,0 +1,378 @@
+module Examples.DeepPathUpdates
+
+rationale {
+  This example demonstrates the deep path update feature for `with` expressions.
+  
+  Deep paths allow updating nested fields without verbose boilerplate,
+  making complex domain models practical and maintainable.
+  
+  The compiler automatically desugars deep paths into nested immutable
+  update operations, preserving type safety and performance.
+}
+
+// -----------------------------------------------------------------------------
+// 1. Domain Types for Deep Nesting Examples
+// -----------------------------------------------------------------------------
+
+type Percentage: Decimal
+  check value >= 0.0 && value <= 100.0 rejects InvalidPercentage("Percentage must be 0-100")
+
+type PositiveInteger: Integer
+  check value > 0 rejects InvalidValue("Value must be positive")
+
+// -----------------------------------------------------------------------------
+// 2. Nested Configuration Example
+// -----------------------------------------------------------------------------
+
+/// Application feature flags
+shape FeatureFlags {
+  DarkMode: Boolean
+  BetaFeatures: Boolean
+  
+  example Default {
+    DarkMode: false
+    BetaFeatures: false
+  }
+}
+
+/// Connection settings for external services
+shape ConnectionSettings {
+  Timeout: PositiveInteger
+  MaxRetries: PositiveInteger
+  EnableSsl: Boolean
+  
+  example Standard {
+    Timeout: 30
+    MaxRetries: 3
+    EnableSsl: true
+  }
+}
+
+/// Application settings container
+shape Settings {
+  Features: FeatureFlags
+  Connection: ConnectionSettings
+  ApiVersion: String
+  
+  example Standard {
+    Features: FeatureFlags.Default
+    Connection: ConnectionSettings.Standard
+    ApiVersion: "v1"
+  }
+}
+
+/// Top-level configuration
+shape Config {
+  AppName: String
+  Settings: Settings
+  IsEnabled: Boolean
+  
+  example Default {
+    AppName: "MyApp"
+    Settings: Settings.Standard
+    IsEnabled: true
+  }
+}
+
+/// Demonstrates deep path update vs shallow approach
+pure EnableDarkMode(config: Config): Config {
+  // Using deep path - clean and direct
+  return config with {
+      Settings.Features.DarkMode: true
+  }
+  
+  // Without deep paths, would require:
+  // return config with {
+  //     Settings: config.Settings with {
+  //         Features: config.Settings.Features with {
+  //             DarkMode: true
+  //         }
+  //     }
+  // }
+}
+
+verify "Enable Dark Mode" {
+  // Verify deep path updates only the target field
+  (Config.Default) is {
+    Settings.Features.DarkMode: true,
+    Settings.Features.BetaFeatures: false,  // unchanged
+    IsEnabled: true  // unchanged
+  }
+}
+
+/// Updates multiple nested fields in one operation
+pure ConfigureBetaMode(config: Config): Config {
+  return config with {
+      Settings.Features.BetaFeatures: true,
+      Settings.Features.DarkMode: true,
+      Settings.Connection.MaxRetries: 5,
+      Settings.ApiVersion: "v2-beta"
+  }
+}
+
+verify "Configure Beta Mode" {
+  (Config.Default) is {
+    Settings.Features.BetaFeatures: true,
+    Settings.Features.DarkMode: true,
+    Settings.Connection.MaxRetries: 5,
+    Settings.ApiVersion: "v2-beta"
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 3. Order Processing with Array Indexers
+// -----------------------------------------------------------------------------
+
+type Money: Decimal
+  check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
+
+type Quantity: Integer
+  check value > 0 rejects InvalidQuantity("Quantity must be positive")
+
+shape Product {
+  Sku: String
+  Name: String
+  Price: Money
+  
+  example Widget {
+    Sku: "WDG-001"
+    Name: "Standard Widget"
+    Price: 10.00
+  }
+  
+  example Gadget {
+    Sku: "GDG-999"
+    Name: "Premium Gadget"
+    Price: 50.00
+  }
+}
+
+shape LineItem {
+  Product: Product
+  Quantity: Quantity
+  
+  example WidgetItem {
+    Product: Product.Widget
+    Quantity: 2
+  }
+  
+  example GadgetItem {
+    Product: Product.Gadget
+    Quantity: 1
+  }
+}
+
+/// Audit trail information
+shape AuditInfo {
+  CreatedBy: String
+  CreatedAt: DateTime
+  UpdatedBy: Option<String>
+  UpdatedAt: Option<DateTime>
+  
+  example Initial {
+    CreatedBy: "System"
+    CreatedAt: "2026-01-01T00:00:00Z"
+    UpdatedBy: None
+    UpdatedAt: None
+  }
+}
+
+/// Order status union
+union OrderStatus {
+  Draft
+  Processing
+  Completed
+  Cancelled(Reason: String)
+}
+
+/// Order header with metadata
+shape OrderHeader {
+  OrderId: Uuid
+  Status: OrderStatus
+  Audit: AuditInfo
+  
+  example Standard {
+    OrderId: "11111111-1111-1111-1111-111111111111"
+    Status: OrderStatus.Draft
+    Audit: AuditInfo.Initial
+  }
+}
+
+/// Complete order structure
+shape Order {
+  Header: OrderHeader
+  Items: List<LineItem>
+  TotalAmount: Money
+  
+  rules {
+    check Items.length > 0 rejects EmptyOrder("Order must have items")
+  }
+  
+  example Standard {
+    Header: OrderHeader.Standard
+    Items: [LineItem.WidgetItem, LineItem.GadgetItem]
+    TotalAmount: 70.00
+  }
+  
+  example SingleItem {
+    Header: OrderHeader.Standard
+    Items: [LineItem.WidgetItem]
+    TotalAmount: 20.00
+  }
+}
+
+/// Updates a specific line item's quantity using array indexer
+pure UpdateItemQuantity(
+  order: Order,
+  itemIndex: Integer,
+  newQuantity: Quantity
+): Order {
+  return order with {
+      Items[itemIndex].Quantity: newQuantity
+  }
+}
+
+verify "Update Item Quantity" {
+  // Update first item quantity
+  (Order.Standard, 0, 5) is {
+    Items[0].Quantity: 5,
+    Items[1].Quantity: 1  // unchanged
+  }
+  
+  // Update second item quantity
+  (Order.Standard, 1, 3) is {
+    Items[0].Quantity: 2,  // unchanged
+    Items[1].Quantity: 3
+  }
+}
+
+/// Updates item price in a nested structure
+pure UpdateItemPrice(
+  order: Order,
+  itemIndex: Integer,
+  newPrice: Money
+): Order {
+  return order with {
+      Items[itemIndex].Product.Price: newPrice
+  }
+}
+
+verify "Update Item Price" {
+  (Order.Standard, 0, 15.00) is {
+    Items[0].Product.Price: 15.00,
+    Items[0].Product.Name: "Standard Widget"  // unchanged
+  }
+}
+
+/// Demonstrates multiple deep paths including array indexers
+contextual ProcessOrder(order: Order, userId: String): Order
+  using [Moment]
+{
+  return order with {
+      // Update header status
+      Header.Status: OrderStatus.Processing,
+      
+      // Update audit trail
+      Header.Audit.UpdatedBy: Some(userId),
+      Header.Audit.UpdatedAt: Some(Moment),
+      
+      // Adjust first item quantity
+      Items[0].Quantity: 1
+  }
+}
+
+verify "Process Order with Deep Paths" {
+  (
+    Order.Standard, 
+    "alice@example.com",
+    moment: "2026-01-15T12:00:00Z"
+  ) is {
+    Header.Status: OrderStatus.Processing,
+    Header.Audit.UpdatedBy: Some("alice@example.com"),
+    Header.Audit.UpdatedAt: Some("2026-01-15T12:00:00Z"),
+    Items[0].Quantity: 1,
+    Items[1].Quantity: 1  // unchanged
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 4. Real-World Scenario: Discount Application
+// -----------------------------------------------------------------------------
+
+shape DiscountRule {
+  MinQuantity: Integer
+  DiscountPercent: Percentage
+  
+  example Standard {
+    MinQuantity: 10
+    DiscountPercent: 15.0
+  }
+}
+
+shape PricingPolicy {
+  BaseDiscount: Percentage
+  BulkRule: Option<DiscountRule>
+  
+  example Standard {
+    BaseDiscount: 5.0
+    BulkRule: Some(DiscountRule.Standard)
+  }
+  
+  example NoDiscount {
+    BaseDiscount: 0.0
+    BulkRule: None
+  }
+}
+
+shape StoreConfig {
+  Name: String
+  Pricing: PricingPolicy
+  
+  example Standard {
+    Name: "My Store"
+    Pricing: PricingPolicy.Standard
+  }
+}
+
+/// Updates bulk discount threshold without recreating entire config
+pure UpdateBulkThreshold(
+  config: StoreConfig,
+  newMinQuantity: Integer
+): Option<StoreConfig> {
+  match config.Pricing.BulkRule {
+    Some(_) => {
+      return Some(config with {
+          Pricing.BulkRule.MinQuantity: newMinQuantity
+      })
+    }
+    None => return None
+  }
+}
+
+verify "Update Bulk Threshold" {
+  // Successfully update when rule exists
+  (StoreConfig.Standard, 20) == Some(StoreConfig.Standard with {
+    Pricing.BulkRule: Some(DiscountRule.Standard with { MinQuantity: 20 })
+  })
+  
+  // Return None when no bulk rule exists
+  (StoreConfig.Standard with { Pricing: PricingPolicy.NoDiscount }, 20) == None
+}
+
+/// Applies promotional discount by updating pricing policy
+pure ApplyPromotion(
+  config: StoreConfig,
+  promoPercent: Percentage
+): StoreConfig {
+  return config with {
+      Pricing.BaseDiscount: promoPercent,
+      Pricing.BulkRule.DiscountPercent: promoPercent * 1.5
+  }
+}
+
+verify "Apply Promotion" {
+  (StoreConfig.Standard, 10.0) is {
+    Pricing.BaseDiscount: 10.0,
+    Pricing.BulkRule.DiscountPercent: 15.0
+  }
+}

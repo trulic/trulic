@@ -197,19 +197,18 @@ error OrderError {
 /// Returns the sum of (price × quantity) for all items.
 pure CalculateTotal(
   items: List<LineItem>
-): Money rejects SystemError 
+): Money rejects SystemError
+  verify "Calculate Total" {
+    // Single item
+    ([LineItem.StandardItem]) == 20.00
+    
+    // Empty list should sum to zero
+    ([]) == 0.00
+  }
 {
   // Using collection operations: map then sum
   let amounts = items.map(item => item.Product.Price * item.Quantity)
   return amounts.sum()
-}
-
-verify "Calculate Total" {
-  // Single item
-  ([LineItem.StandardItem]) == 20.00
-  
-  // Empty list should sum to zero
-  ([]) == 0.00
 }
 
 /// Creates a new order with stock validation.
@@ -225,6 +224,19 @@ contextual CreateOrder(
   rejects OrderError
   using [CauseId]
   check cart.length > 0 rejects EmptyOrder("Cannot create empty order")
+  verify "Create Order" {
+    // Happy path: sufficient stock
+    ("alice@example.com", [LineItem.StandardItem], Inventory.Standard) is {
+      CustomerEmail: "alice@example.com"
+      Status: OrderStatus.Draft
+    }
+    
+    // Rejection: insufficient stock
+    ("bob@example.com", [LineItem.LargeItem], Inventory.Standard) rejects OrderError.InsufficientStock
+    
+    // Rejection: empty cart (via precondition)
+    ("test@example.com", [], Inventory.Standard) rejects EmptyOrder
+  }
 {
   // Validate stock availability for all items
   // We filter to find items where available stock < requested quantity
@@ -264,20 +276,6 @@ contextual CreateOrder(
   }
 }
 
-verify "Create Order" {
-  // Happy path: sufficient stock
-  ("alice@example.com", [LineItem.StandardItem], Inventory.Standard) is {
-    CustomerEmail: "alice@example.com"
-    Status: OrderStatus.Draft
-  }
-  
-  // Rejection: insufficient stock
-  ("bob@example.com", [LineItem.LargeItem], Inventory.Standard) rejects OrderError.InsufficientStock
-  
-  // Rejection: empty cart (via precondition)
-  ("test@example.com", [], Inventory.Standard) rejects EmptyOrder
-}
-
 /// Confirms an order by recording payment method and timestamp.
 /// 
 /// Orders can only be confirmed from Draft status. Attempting to confirm
@@ -288,6 +286,16 @@ contextual ConfirmOrder(
 ): Order 
   rejects OrderError
   using [Moment]
+  verify "Confirm Order" {
+    // Happy path: confirm draft order
+    (Order.Draft, PaymentMethod.StoreCredit, moment: "2026-01-01T12:00:00Z") is {
+      Status: OrderStatus.Confirmed("2026-01-01T12:00:00Z")
+      PaymentMethod: Some(PaymentMethod.StoreCredit)
+    }
+    
+    // Rejection: cannot confirm already confirmed order
+    (Order.Confirmed, PaymentMethod.StoreCredit) rejects OrderError.InvalidStatusTransition
+  }
 {
   // Pattern match on current status to enforce state machine
   match order.Status {
@@ -301,17 +309,6 @@ contextual ConfirmOrder(
   }
 }
 
-verify "Confirm Order" {
-  // Happy path: confirm draft order
-  (Order.Draft, PaymentMethod.StoreCredit, moment: "2026-01-01T12:00:00Z") is {
-    Status: OrderStatus.Confirmed("2026-01-01T12:00:00Z")
-    PaymentMethod: Some(PaymentMethod.StoreCredit)
-  }
-  
-  // Rejection: cannot confirm already confirmed order
-  (Order.Confirmed, PaymentMethod.StoreCredit) rejects OrderError.InvalidStatusTransition
-}
-
 /// Ships a confirmed order with tracking information.
 /// 
 /// Only confirmed orders can be shipped. Draft orders must be confirmed
@@ -322,6 +319,18 @@ contextual ShipOrder(
 ): Order 
   rejects OrderError
   using [Moment]
+  verify "Ship Order" {
+    // Happy path: ship confirmed order
+    (Order.Confirmed, "TRACK-123", moment: "2026-01-01T12:00:00Z") is {
+      Status: OrderStatus.Shipped("TRACK-123", "2026-01-01T12:00:00Z")
+    }
+    
+    // Rejection: cannot ship draft order (payment required)
+    (Order.Draft, "TRACK-FAIL") rejects OrderError.PaymentRequired
+    
+    // Rejection: invalid state transition
+    (Order.Draft with { Status: OrderStatus.Cancelled("Out of stock") }, "TRACK-X") rejects OrderError.InvalidStatusTransition
+  }
 {
   match order.Status {
     Confirmed(_) => {
@@ -345,4 +354,83 @@ verify "Ship Order" {
   
   // Rejection: invalid state transition
   (Order.Draft with { Status: OrderStatus.Cancelled("Out of stock") }, "TRACK-X") rejects OrderError.InvalidStatusTransition
+}
+
+// -----------------------------------------------------------------------------
+// 6. Deep Path Updates (Nested Structure Updates)
+// -----------------------------------------------------------------------------
+
+/// Updates the quantity of a specific line item using deep path syntax.
+/// 
+/// This demonstrates the deep path feature where you can directly update
+/// nested fields without manually reconstructing the parent hierarchy.
+/// 
+/// Instead of:
+///   order with { Items: order.Items.set(0, order.Items[0] with { Quantity: newQty }) }
+/// 
+/// You can write:
+///   order with { Items[0].Quantity: newQty }
+pure UpdateLineItemQuantity(
+  order: Order,
+  itemIndex: Integer,
+  newQuantity: Quantity
+): Order 
+  rejects OrderError
+  verify "Update Line Item Quantity" {
+    // Update first item's quantity
+    (Order.Draft, 0, 5) is {
+      Items[0].Quantity: 5,
+      Items[0].Product.Sku: "WIDGET-001"  // unchanged
+    }
+  }
+{
+  return order with {
+      Items[itemIndex].Quantity: newQuantity
+  }
+}
+
+/// Updates the price of a specific product in a line item.
+/// Demonstrates deep path with multiple levels: Items[index].Product.Price
+pure UpdateLineItemPrice(
+  order: Order,
+  itemIndex: Integer,
+  newPrice: Money
+): Order 
+  rejects OrderError
+  verify "Update Line Item Price" {
+    // Update product price nested in line item
+    (Order.Draft, 0, 15.00) is {
+      Items[0].Product.Price: 15.00,
+      Items[0].Product.Name: "Widget",  // unchanged
+      Items[0].Quantity: 2  // unchanged
+    }
+  }
+{
+  return order with {
+      Items[itemIndex].Product.Price: newPrice
+  }
+}
+
+/// Demonstrates multiple deep path updates in a single with expression.
+/// This shows how you can update several nested fields at once cleanly.
+pure BulkUpdateLineItem(
+  order: Order,
+  itemIndex: Integer,
+  newQuantity: Quantity,
+  newPrice: Money
+): Order 
+  rejects OrderError
+  verify "Bulk Update Line Item" {
+    // Update both quantity and price in one operation
+    (Order.Draft, 0, 10, 12.50) is {
+      Items[0].Quantity: 10,
+      Items[0].Product.Price: 12.50,
+      Items[0].Product.Sku: "WIDGET-001"  // unchanged
+    }
+  }
+{
+  return order with {
+      Items[itemIndex].Quantity: newQuantity,
+      Items[itemIndex].Product.Price: newPrice
+  }
 }

@@ -10,6 +10,7 @@
     { "include": "#module" },
     { "include": "#import" },
     { "include": "#rationale" },
+    { "include": "#verifyAttached" },
     { "include": "#verify" },
     { "include": "#examples" },
     { "include": "#typeDefs" },
@@ -24,6 +25,28 @@
     { "include": "#identTypes" }
   ],
   "repository": {
+    "block": {
+      "name": "meta.block.trulic",
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": { "name": "punctuation.section.block.begin.trulic" }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": { "name": "punctuation.section.block.end.trulic" }
+      },
+      "patterns": [
+        { "include": "#docComments" },
+        { "include": "#comments" },
+        { "include": "#strings" },
+        { "include": "#numbers" },
+        { "include": "#keywords" },
+        { "include": "#constants" },
+        { "include": "#operators" },
+        { "include": "#identTypes" },
+        { "include": "#block" }
+      ]
+    },
     "docComments": {
       "patterns": [
         { 
@@ -88,13 +111,14 @@
       "patterns": [
         { "include": "#docComments" },
         { "include": "#comments" },
+        { "include": "#block" },
         { "include": "#strings" }
       ],
       "contentName": "string.unquoted.rationale.trulic"
     },
-    "verify": {
-      "name": "meta.verify.trulic",
-      "begin": "\\b(verify)\\b(?:\\s+(\"[^\"]*\"))?\\s*\\{",
+    "verifyAttached": {
+      "name": "meta.verify.attached.trulic",
+      "begin": "(?m)^\\s+(verify)\\b(?:\\s+(\"[^\"]*\"))?\\s*\\{",
       "beginCaptures": {
         "1": { "name": "keyword.declaration.verify.trulic" },
         "2": { "name": "string.quoted.double.title.trulic" }
@@ -106,6 +130,29 @@
       "patterns": [
         { "include": "#docComments" },
         { "include": "#comments" },
+        { "include": "#block" },
+        { "include": "#strings" },
+        { "include": "#numbers" },
+        { "include": "#keywords" },
+        { "include": "#constants" },
+        { "include": "#identTypes" }
+      ]
+    },
+    "verify": {
+      "name": "meta.verify.trulic",
+      "begin": "(?m)^\\s*(verify)\\b(?:\\s+(\"[^\"]*\"))?\\s*\\{",
+      "beginCaptures": {
+        "1": { "name": "keyword.declaration.verify.trulic" },
+        "2": { "name": "string.quoted.double.title.trulic" }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": { "name": "punctuation.section.block.end.trulic" }
+      },
+      "patterns": [
+        { "include": "#docComments" },
+        { "include": "#comments" },
+        { "include": "#block" },
         { "include": "#strings" },
         { "include": "#numbers" },
         { "include": "#keywords" },
@@ -126,6 +173,7 @@
       "patterns": [
         { "include": "#docComments" },
         { "include": "#comments" },
+        { "include": "#block" },
         { "include": "#strings" },
         { "include": "#numbers" },
         { "include": "#keywords" },
@@ -146,16 +194,19 @@
     },
     "shapeDefs": {
       "name": "meta.shape.trulic",
-      "begin": "\\b(shape)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "begin": "\\b(shape)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
       "beginCaptures": {
         "1": { "name": "storage.type.shape.trulic" },
-        "2": { "name": "entity.name.struct.trulic" }
+        "2": { "name": "entity.name.struct.trulic" },
+        "3": { "name": "punctuation.section.block.begin.trulic" }
       },
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
       "patterns": [
         { "include": "#docComments" },
         { "include": "#comments" },
+        { "include": "#block" },
+        { "include": "#examples" },
         { "include": "#strings" },
         { "include": "#numbers" },
         { "include": "#keywords" },
@@ -169,16 +220,18 @@
     },
     "unionDefs": {
       "name": "meta.union.trulic",
-      "begin": "\\b(union)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "begin": "\\b(union)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
       "beginCaptures": {
         "1": { "name": "storage.type.union.trulic" },
-        "2": { "name": "entity.name.union.trulic" }
+        "2": { "name": "entity.name.union.trulic" },
+        "3": { "name": "punctuation.section.block.begin.trulic" }
       },
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
       "patterns": [
         { "include": "#docComments" },
         { "include": "#comments" },
+        { "include": "#block" },
         { "include": "#strings" },
         { "include": "#numbers" },
         { "include": "#constants" },
@@ -188,16 +241,18 @@
     },
     "errors": {
       "name": "meta.error.trulic",
-      "begin": "\\b(error)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "begin": "\\b(error)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
       "beginCaptures": {
         "1": { "name": "storage.type.error.trulic" },
-        "2": { "name": "entity.name.enum.trulic" }
+        "2": { "name": "entity.name.enum.trulic" },
+        "3": { "name": "punctuation.section.block.begin.trulic" }
       },
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
       "patterns": [
         { "include": "#docComments" },
         { "include": "#comments" },
+        { "include": "#block" },
         { "include": "#strings" },
         { "include": "#numbers" },
         { "include": "#constants" },
