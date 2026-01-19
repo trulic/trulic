@@ -911,6 +911,115 @@ shape Order {
 }
 ```
 
+#### 3.6.1 Declarative State Transitions (`transitions` block)
+
+Trulic supports first-class state machines through the `transitions` block, which can be defined inline within `shape` definitions. This replaces imperative validation logic with structural definitions of valid state changes, enabling compiler-enforced correctness and automatic graph verification.
+
+**The Problem:**
+
+While Trulic supports Sum Types (Unions) to model states, developers traditionally had to implement state machines manually using imperative `match` statements inside `pure` functions. This approach has several issues:
+
+1. **Buried Domain Rules**: The rules of the lifecycle (e.g., "An Order can only be Paid if it is currently Submitted") are hidden inside function implementations rather than being visible properties of the type definition.
+2. **Fragility**: As complexity grows, it's easy to accidentally introduce "dead end" states or "orphan" states that are unreachable.
+3. **Lack of Visibility**: There's no way to automatically visualize the entity's lifecycle for documentation.
+
+**Solution: The `transitions` Block**
+
+The `transitions` block uses a concise arrow syntax (`From => To`) to define valid state transition paths declaratively:
+
+```trulic
+union OrderStatus { Draft, Submitted, Paid, Shipped, Cancelled }
+
+shape Order {
+  // Data Fields
+  Id: Uuid
+  Status: OrderStatus
+  Total: Money
+  PaidAt: Option<DateTime>
+
+  // The Lifecycle Definition
+  transitions {
+    // Optional: Declare capabilities for contextual transitions
+    using [Moment]
+
+    // Transition: Submit order for processing
+    Submit(user: User) {
+      Draft => Submitted
+        check user.IsActive rejects OrderError.Unauthorized
+    }
+
+    // Transition: Process payment (supports multiple source states)
+    Pay(amount: Money) {
+      [Draft, Submitted] => Paid
+        check amount == Total rejects PaymentError.WrongAmount
+        with { PaidAt: Some(Moment) }
+    }
+
+    // Transition: Ship the order
+    Ship() {
+      Paid => Shipped
+    }
+
+    // Transition: Cancel order (multiple source states)
+    Cancel(reason: String) {
+      [Draft, Submitted, Paid] => Cancelled
+    }
+  }
+}
+```
+
+**Key Semantics:**
+
+1. **Inline Definition**: The block is defined inside the `shape`, creating high cohesion between data and its lifecycle.
+2. **Smart Inference**: The compiler automatically identifies which field drives the state machine by analyzing the Union variants used in the arrows (e.g., inferring `Status` because `Draft` and `Paid` belong to `OrderStatus`).
+3. **Arrow Syntax**: `Draft => Submitted` is declarative. It replaces manual checks like `if (status != Draft) return Error`.
+4. **Multiple Source States**: Use array syntax `[Draft, Submitted] => Paid` to allow transitions from multiple states to a single target state.
+5. **Unified Capabilities**: The `using [...]` clause allows transitions to access capabilities (like `Moment` or `CauseId`) without polluting the function signature with infrastructure arguments, keeping the domain API clean.
+6. **Immutable Updates**: The `with { ... }` clause specifies additional field updates that occur during the transition.
+7. **Validation**: Use `check ... rejects` clauses to add business rule validation to transitions.
+
+**Compiler & Tooling Behavior:**
+
+- **Graph Verification**: The compiler analyzes the transition graph to detect:
+  - **Unreachable States**: Variants in the Union that are never entered.
+  - **Dead Ends**: Non-terminal states with no outgoing transitions.
+- **Documentation**: The compiler emits **Mermaid.js** state diagrams alongside the generated documentation, ensuring the "visual truth" always matches the logic.
+- **Code Generation**:
+  - Generates static methods on the Shape (e.g., `Order.Submit(order, user)`).
+  - Automatically injects guard clauses to check the current state.
+  - Automatically injects capability arguments where required.
+
+**Host Usage (C#):**
+
+The generated API abstracts the state checking, allowing the host to focus on orchestration:
+
+```csharp
+// Host Application
+public Result<Order, Error> ProcessPayment(Order currentOrder, Money amount)
+{
+    // Compiler-generated static method on the type
+    // Note: 'Moment' is injected automatically if configured, or passed here
+    var result = Order.Pay(currentOrder, amount);
+
+    return result switch
+    {
+        { IsSuccess: true } => Save(result.Value),
+        { Error: InvalidState } => /* Logic prevented invalid transition */,
+        { Error: PaymentError } => /* Business rule failed */
+    };
+}
+```
+
+**Benefits:**
+
+1. **Declarative Clarity**: State machine rules are visible at a glance within the shape definition.
+2. **Compiler Enforcement**: Invalid transitions are caught at compile time rather than at runtime.
+3. **Automatic Documentation**: State diagrams are generated automatically and stay synchronized with code.
+4. **Reduced Boilerplate**: No need to write repetitive state validation logic in every transition function.
+5. **Graph Analysis**: Compiler can detect unreachable states, dead ends, and other state machine issues.
+
+For a complete example, see `examples/StateTransitions.trulic`.
+
 ### 3.7 Generic Type Instantiation (Standard Library Containers)
 
 Trulic supports **consuming** generic types through instantiation syntax, enabling safe composition of domain types with standard library containers. This provides the benefits of parametric polymorphism while maintaining the "Concrete Domain" philosophy.
