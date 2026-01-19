@@ -197,16 +197,16 @@ shape Order {
 pure FindProduct(
   catalog: Map<Sku, Product>,
   sku: Sku
-): Option<Product> {
+): Option<Product>
+  verify "Find Product" {
+    // Product found - returns Some
+    ({ "WIDGET-001": Product.Widget }, "WIDGET-001") is Some(Product.Widget)
+    
+    // Product not found - returns None
+    ({}, "MISSING-SKU") is None
+  }
+{
   return catalog.get(sku)
-}
-
-verify "Find Product" {
-  // Product found - returns Some
-  ({ "WIDGET-001": Product.Widget }, "WIDGET-001") is Some(Product.Widget)
-  
-  // Product not found - returns None
-  ({}, "MISSING-SKU") is None
 }
 
 /// Validates a list of email addresses.
@@ -219,7 +219,19 @@ verify "Find Product" {
 /// attempting to construct Email from invalid string would automatically reject.
 pure ValidateEmails(
   emails: List<String>
-): List<Result<Email, ValidationError>> {
+): List<Result<Email, ValidationError>>
+  verify "Validate Emails" {
+    // All valid emails
+    (["user@example.com", "admin@test.org"]) is {
+      length: 2
+    }
+    
+    // Mixed valid and invalid
+    (["valid@example.com", "invalid-email"]) is {
+      length: 2
+    }
+  }
+{
   return emails.map(email => 
     // Manual validation for demonstration
     if email.contains("@") {
@@ -232,18 +244,6 @@ pure ValidateEmails(
   )
 }
 
-verify "Validate Emails" {
-  // All valid emails
-  (["user@example.com", "admin@test.org"]) is {
-    length: 2
-  }
-  
-  // Mixed valid and invalid
-  (["valid@example.com", "invalid-email"]) is {
-    length: 2
-  }
-}
-
 /// Calculates the total price of items in a shopping cart.
 /// Returns Error if any product is not found in the catalog.
 /// 
@@ -252,7 +252,22 @@ verify "Validate Emails" {
 pure CalculateCartTotal(
   cart: ShoppingCart,
   catalog: Map<Sku, Product>
-): Price rejects ValidationError {
+): Price 
+  rejects ValidationError
+  verify "Calculate Cart Total" {
+    // Happy path - all products in catalog
+    (
+      ShoppingCart.StandardCart,
+      { "WIDGET-001": Product.Widget }
+    ) == 59.98
+    
+    // Error path - missing product
+    (
+      ShoppingCart.StandardCart,
+      {}
+    ) rejects ValidationError.ProductNotFound
+  }
+{
   // Check that all products exist in catalog
   let missingProducts = cart.Items.filter(item => 
     !catalog.contains(item.Product.Sku)
@@ -271,20 +286,6 @@ pure CalculateCartTotal(
   return total
 }
 
-verify "Calculate Cart Total" {
-  // Happy path - all products in catalog
-  (
-    ShoppingCart.StandardCart,
-    { "WIDGET-001": Product.Widget }
-  ) == 59.98
-  
-  // Error path - missing product
-  (
-    ShoppingCart.StandardCart,
-    {}
-  ) rejects ValidationError.ProductNotFound
-}
-
 /// Applies a discount coupon if present in the cart.
 /// Returns the original price if no coupon is present (None).
 /// Returns discounted price if coupon is present (Some).
@@ -295,7 +296,15 @@ pure ApplyDiscount(
   price: Price,
   maybeCoupon: Option<CouponCode>,
   discountRate: Decimal
-): Price {
+): Price
+  verify "Apply Discount" {
+    // With coupon - apply discount
+    (100.00, Some("SAVE20PC"), 0.20) == 80.00
+    
+    // Without coupon - no discount
+    (100.00, None, 0.20) == 100.00
+  }
+{
   match maybeCoupon {
     Some(coupon) => {
       // Apply discount
@@ -309,14 +318,6 @@ pure ApplyDiscount(
   }
 }
 
-verify "Apply Discount" {
-  // With coupon - apply discount
-  (100.00, Some("SAVE20PC"), 0.20) == 80.00
-  
-  // Without coupon - no discount
-  (100.00, None, 0.20) == 100.00
-}
-
 /// Filters products by tag.
 /// Returns a list of products that have the specified tag.
 /// 
@@ -325,24 +326,24 @@ verify "Apply Discount" {
 pure FilterProductsByTag(
   products: List<Product>,
   tag: String
-): List<Product> {
+): List<Product>
+  verify "Filter Products By Tag" {
+    // Products with Electronics tag
+    (
+      [Product.Widget, Product.BasicGadget],
+      "Electronics"
+    ) is { length: 1 }
+    
+    // No products match tag
+    (
+      [Product.BasicGadget],
+      "Premium"
+    ) is { length: 0 }
+  }
+{
   return products.filter(product => 
     product.Tags.contains(tag)
   )
-}
-
-verify "Filter Products By Tag" {
-  // Products with Electronics tag
-  (
-    [Product.Widget, Product.BasicGadget],
-    "Electronics"
-  ) is { length: 1 }
-  
-  // No products match tag
-  (
-    [Product.BasicGadget],
-    "Premium"
-  ) is { length: 0 }
 }
 
 /// Merges metadata from two maps, with the second map taking precedence.
@@ -350,7 +351,21 @@ verify "Filter Products By Tag" {
 pure MergeMetadata(
   base: Map<String, String>,
   override: Map<String, String>
-): Map<String, String> {
+): Map<String, String>
+  verify "Merge Metadata" {
+    // Merge two maps
+    (
+      { "a": "1", "b": "2" },
+      { "b": "3", "c": "4" }
+    ) == { "a": "1", "b": "3", "c": "4" }
+    
+    // Empty override
+    (
+      { "a": "1" },
+      {}
+    ) == { "a": "1" }
+  }
+{
   // Note: Maps are immutable. Each .set() call returns a new map.
   // We reassign result to the new map each iteration.
   let result = base
@@ -358,20 +373,6 @@ pure MergeMetadata(
     result = result.set(entry.key, entry.value)
   }
   return result
-}
-
-verify "Merge Metadata" {
-  // Merge two maps
-  (
-    { "a": "1", "b": "2" },
-    { "b": "3", "c": "4" }
-  ) == { "a": "1", "b": "3", "c": "4" }
-  
-  // Empty override
-  (
-    { "a": "1" },
-    {}
-  ) == { "a": "1" }
 }
 
 // -----------------------------------------------------------------------------
@@ -389,7 +390,21 @@ verify "Merge Metadata" {
 /// and domain focus.
 pure ProcessOrderBatch(
   results: List<Result<Order, ValidationError>>
-): (List<Order>, List<ValidationError>) {
+): (List<Order>, List<ValidationError>)
+  verify "Process Order Batch" {
+    // This verification demonstrates the intended behavior pattern
+    // The actual implementation would separate Ok and Error values
+    (
+      [
+        Ok(Order.Standard),
+        Error(ValidationError.InvalidEmailFormat("bad")),
+        Ok(Order.Standard)
+      ]
+    ) is {
+      // Would return (2 orders, 1 error) when fully implemented
+    }
+  }
+{
   // This is a conceptual example showing the pattern
   // A complete implementation would require compiler intrinsics
   // for safe Result unwrapping after filtering by variant
@@ -397,18 +412,4 @@ pure ProcessOrderBatch(
   // For now, return empty lists as placeholder
   // (The pattern is: filter by isOk/isError, then safely unwrap)
   return ([], [])
-}
-
-verify "Process Order Batch" {
-  // This verification demonstrates the intended behavior pattern
-  // The actual implementation would separate Ok and Error values
-  (
-    [
-      Ok(Order.Standard),
-      Error(ValidationError.InvalidEmailFormat("bad")),
-      Ok(Order.Standard)
-    ]
-  ) is {
-    // Would return (2 orders, 1 error) when fully implemented
-  }
 }
