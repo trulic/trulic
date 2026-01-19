@@ -19,7 +19,6 @@
     { "include": "#errors" },
     { "include": "#pureFns" },
     { "include": "#contextualFns" },
-    { "include": "#transitions" },
     { "include": "#keywords" },
     { "include": "#constants" },
     { "include": "#operators" },

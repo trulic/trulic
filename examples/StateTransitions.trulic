@@ -114,8 +114,8 @@ shape Order {
     }
     
     // Transition: Cancel order
-    // Can cancel from any state except Shipped
-    Cancel(reason: String) {
+    // Can cancel from Draft, Submitted, or Paid states
+    Cancel() {
       [Draft, Submitted, Paid] => Cancelled
     }
   }
@@ -175,7 +175,7 @@ shape Document {
     }
     
     // Allow returning to draft from review
-    ReturnToDraft(feedback: String) {
+    ReturnToDraft() {
       UnderReview => Draft
     }
   }
@@ -201,6 +201,9 @@ union TicketStatus {
   Closed
 }
 
+// Note: In real implementation, Moment would be converted to DateTime
+// when transitioning. For this example, we'll use DateTime directly.
+
 error TicketError {
   AlreadyAssigned
   NotAssigned
@@ -214,11 +217,11 @@ shape Ticket {
   Priority: Integer
   
   transitions {
-    using [Moment, CauseId]
+    using [Moment]
     
     // Start work on an open ticket
-    StartWork(assignee: String) {
-      Open => InProgress(assignee, Moment)
+    StartWork(assignee: String, startedAt: DateTime) {
+      Open => InProgress(assignee, startedAt)
     }
     
     // Block a ticket that's in progress
@@ -227,8 +230,8 @@ shape Ticket {
     }
     
     // Unblock and return to progress
-    Unblock(assignee: String) {
-      Blocked => InProgress(assignee, Moment)
+    Unblock(assignee: String, startedAt: DateTime) {
+      Blocked => InProgress(assignee, startedAt)
     }
     
     // Submit for review from in-progress
@@ -237,8 +240,8 @@ shape Ticket {
     }
     
     // Resolve ticket
-    Resolve(resolver: String) {
-      [InProgress, UnderReview] => Resolved(resolver, Moment)
+    Resolve(resolver: String, resolvedAt: DateTime) {
+      [InProgress, UnderReview] => Resolved(resolver, resolvedAt)
     }
     
     // Close resolved tickets
