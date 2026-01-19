@@ -19,14 +19,14 @@ type UserId: String
 // -----------------------------------------------------------------------------
 
 // Pure function - no system capabilities needed
-pure CalculateDiscount(price: Decimal, percentage: Decimal): Decimal {
+pure CalculateDiscount(price: Decimal, percentage: Decimal): Decimal
+  verify "Calculate Discount" {
+    (100.0, 10.0) == 10.0
+    (200.0, 25.0) == 50.0
+    (50.0, 0.0) == 0.0
+  }
+{
   return price * (percentage / 100.0)
-}
-
-verify "Calculate Discount" {
-  (100.0, 10.0) == 10.0
-  (200.0, 25.0) == 50.0
-  (50.0, 0.0) == 0.0
 }
 
 // -----------------------------------------------------------------------------
@@ -34,51 +34,55 @@ verify "Calculate Discount" {
 // -----------------------------------------------------------------------------
 
 // Contextual function - uses Moment capability to access current time
-contextual LogTransaction(amount: Decimal, userId: UserId): Boolean using [Moment] {
+contextual LogTransaction(amount: Decimal, userId: UserId): Boolean
+  using [Moment]
+  verify "Log Transaction" {
+    // Implicit moment - uses default
+    (50.0, "user123") == true
+    
+    // Explicit moment override
+    (75.0, "user999", moment: "2025-12-31T23:59:59Z") == true
+  }
+{
   // In real implementation, would log with timestamp from Moment
   return true
 }
 
-verify "Log Transaction" {
-  // Implicit moment - uses default
-  (50.0, "user123") == true
-  
-  // Explicit moment override
-  (75.0, "user999", moment: "2025-12-31T23:59:59Z") == true
-}
-
 // Contextual function - uses CauseId capability for deterministic ID derivation
-contextual GenerateOrderId(customerId: UserId): String using [CauseId] {
+contextual GenerateOrderId(customerId: UserId): String
+  using [CauseId]
+  verify "Generate Order ID" {
+    ("cust456") == "cust456"
+    ("cust789", causeId: "10000000-0000-0000-0000-000000000001") == "cust789"
+  }
+{
   // In real implementation, would derive ID from CauseId
   return customerId
 }
 
-verify "Generate Order ID" {
-  ("cust456") == "cust456"
-  ("cust789", causeId: "10000000-0000-0000-0000-000000000001") == "cust789"
-}
-
 // Contextual function - uses Seed capability for deterministic randomness
-contextual SelectRandomPromotion(): Integer using [Seed] {
+contextual SelectRandomPromotion(): Integer
+  using [Seed]
+  verify "Select Random Promotion" {
+    () == 1
+  }
+{
   // In real implementation, would use Seed for deterministic randomness
   return 1
 }
 
-verify "Select Random Promotion" {
-  () == 1
-}
-
 // Contextual function - uses multiple capabilities
-contextual ProcessOrder(orderId: String, amount: Decimal): Boolean using [Moment, CauseId, Seed] {
+contextual ProcessOrder(orderId: String, amount: Decimal): Boolean
+  using [Moment, CauseId, Seed]
+  verify "Process Order" {
+    // All capabilities implicit
+    ("order789", 100.0) == true
+    
+    // Explicit capability overrides
+    ("order999", 250.0, moment: "2024-06-15T10:30:00Z", causeId: "20000000-0000-0000-0000-000000000002") == true
+  }
+{
   // Has access to: Moment, CauseId, Seed
   // Plus user parameters: orderId, amount
   return true
-}
-
-verify "Process Order" {
-  // All capabilities implicit
-  ("order789", 100.0) == true
-  
-  // Explicit capability overrides
-  ("order999", 250.0, moment: "2024-06-15T10:30:00Z", causeId: "20000000-0000-0000-0000-000000000002") == true
 }
