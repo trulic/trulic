@@ -305,19 +305,19 @@ shape User {
   }
 }
 
-pure Submit(order: Order, by: User): Order rejects OrderError {
+pure Submit(order: Order, by: User): Order rejects OrderError
+  verify "Order Submission" {
+    // Success case - implicit Ok() unwrapping
+    (Order.Standard, User.Standard) == Order.Standard with { Status: Submitted }
+    
+    // Error case - using rejects operator
+    (Order.Standard with { Status: Submitted }, User.Standard) rejects InvalidStateTransition
+  }
+{
   match order.Status {
     Draft => return order with { Status: Submitted }
     _     => reject InvalidStateTransition
   }
-}
-
-verify "Order Submission" {
-  // Success case - implicit Ok() unwrapping
-  (Order.Standard, User.Standard) == Order.Standard with { Status: Submitted }
-  
-  // Error case - using rejects operator
-  (Order.Standard with { Status: Submitted }, User.Standard) rejects InvalidStateTransition
 }
 ```
 
@@ -455,12 +455,15 @@ contextual Process(order: Order): ProcessedOrder
   rejects ProcessError
   using [Moment]
 
-verify "Time-dependent Processing" {
-  // Implicit moment - uses default (Epoch time)
-  (Order.Standard) is { ProcessedAt: "1970-01-01T00:00:00Z" }
-  
-  // Explicit moment override
-  (Order.Standard, moment: "2025-01-01T00:00:00Z") is { ProcessedAt: "2025-01-01T00:00:00Z" }
+  verify "Time-dependent Processing" {
+    // Implicit moment - uses default (Epoch time)
+    (Order.Standard) is { ProcessedAt: "1970-01-01T00:00:00Z" }
+    
+    // Explicit moment override
+    (Order.Standard, moment: "2025-01-01T00:00:00Z") is { ProcessedAt: "2025-01-01T00:00:00Z" }
+  }
+{
+  // ...
 }
 ```
 
@@ -562,9 +565,11 @@ rationale {
 
 /// Calculates discount rate for guest users
 pure CalculateDiscount(amount: Money, tier: Tier): Money
-
-verify {
-  (Money(100.00, "USD"), Tier.Guest) == Money(5.00, "USD")
+  verify {
+    (Money(100.00, "USD"), Tier.Guest) == Money(5.00, "USD")
+  }
+{
+  // ...
 }
 ```
 
@@ -610,26 +615,18 @@ When verifications demonstrate a function's behavior, the compiler automatically
 pure CalculateTierDiscount(
   tier: CustomerTier,
   orderAmount: Decimal
-): Decimal {
-  match tier {
-    Guest => return 5.0
-    Standard => return 10.0
-    Premium(_) => return 15.0
-pure CalculateTierDiscount(
-  tier: CustomerTier,
-  orderAmount: Decimal
-): Decimal {
+): Decimal
+  verify "Tier Discounts" {
+    (CustomerTier.Guest, 100.0) == 5.0
+    (CustomerTier.Standard, 100.0) == 10.0
+    (CustomerTier.Premium("2023-01-01"), 100.0) == 15.0
+  }
+{
   match tier {
     Guest => return 5.0
     Standard => return 10.0
     Premium(_) => return 15.0
   }
-}
-
-verify "Tier Discounts" {
-  (CustomerTier.Guest, 100.0) == 5.0
-  (CustomerTier.Standard, 100.0) == 10.0
-  (CustomerTier.Premium("2023-01-01"), 100.0) == 15.0
 }
 ```
 
@@ -726,9 +723,12 @@ rationale {
 /// Calculates the final discount for a shopping cart.
 pure Calculate(cart: Cart): Result<Money, Error>
 
-verify "VIP Discounts" {
-  (Cart.Premium) is { Discount: 15.0 }
-  (Cart.Standard) is { Discount: 10.0 }
+  verify "VIP Discounts" {
+    (Cart.Premium) is { Discount: 15.0 }
+    (Cart.Standard) is { Discount: 10.0 }
+  }
+{
+  // ...
 }
 ```
 
@@ -1445,12 +1445,15 @@ pure Transfer(
   to: AccountId
 ): Accounts rejects TransferError
 
-verify "Account Transfers" {
-  // Success assertion - implicit Ok() unwrapping
-  (100.00, "A", "B") == Accounts { Ledger: { "A": 900.00, "B": 600.00 } }
-  
-  // Error assertion - using rejects operator
-  (-50.00, "A", "B") rejects TransferError.NegativeAmount
+  verify "Account Transfers" {
+    // Success assertion - implicit Ok() unwrapping
+    (100.00, "A", "B") == Accounts { Ledger: { "A": 900.00, "B": 600.00 } }
+    
+    // Error assertion - using rejects operator
+    (-50.00, "A", "B") rejects TransferError.NegativeAmount
+  }
+{
+  // ...
 }
 ```
 
@@ -1470,12 +1473,15 @@ For complex return types (shapes, unions), you can use pattern matching:
 ```trulic
 pure ProcessOrder(order: Order): Receipt rejects OrderError
 
-verify {
-  // Simple equality
-  (Order.Standard) == Receipt { Id: "...", Total: 100.0 }
-  
-  // Pattern matching
-  (Order.Standard) is { Total: 100.0, Status: Confirmed }
+  verify {
+    // Simple equality
+    (Order.Standard) == Receipt { Id: "...", Total: 100.0 }
+    
+    // Pattern matching
+    (Order.Standard) is { Total: 100.0, Status: Confirmed }
+  }
+{
+  // ...
 }
 ```
 
@@ -1486,10 +1492,13 @@ The input list in a `verify` block acts as a **Table of Tuples**, replacing rigi
 ```trulic
 pure CalculateDiscount(amount: Decimal, tier: Tier): Decimal
 
-verify {
-  (100.0, Tier.Guest) == 5.0
-  (100.0, Tier.Standard) == 10.0
-  (100.0, Tier.Premium) == 15.0
+  verify {
+    (100.0, Tier.Guest) == 5.0
+    (100.0, Tier.Standard) == 10.0
+    (100.0, Tier.Premium) == 15.0
+  }
+{
+  // ...
 }
 ```
 ### 6.5 Contextual Capabilities in Verifications
@@ -1504,12 +1513,15 @@ contextual ProcessOrder(order: Order): Receipt
   rejects OrderError
   using [Moment, CauseId]
 
-verify {
-  // Implicit - uses default moment and causeId
-  (Order.Standard) == Receipt { ProcessedAt: "1970-01-01T00:00:00Z" }
-  
-  // Explicit - override specific capabilities
-  (Order.Standard, moment: "2024-01-01T12:00:00Z") == Receipt { ProcessedAt: "2024-01-01T12:00:00Z" }
+  verify {
+    // Implicit - uses default moment and causeId
+    (Order.Standard) == Receipt { ProcessedAt: "1970-01-01T00:00:00Z" }
+    
+    // Explicit - override specific capabilities
+    (Order.Standard, moment: "2024-01-01T12:00:00Z") == Receipt { ProcessedAt: "2024-01-01T12:00:00Z" }
+  }
+{
+  // ...
 }
 ```
 
@@ -1619,7 +1631,21 @@ The build fails if any of the following conditions are not met:
 pure ProcessOrder(
   order: Order,
   inventory: Inventory
-): Receipt rejects OrderError {
+): Receipt rejects OrderError
+  verify "Order Processing" {
+    // Happy path verification 1: Draft order with stock
+    (Order.DraftWithItems, Inventory.Sufficient) is { Status: Success }
+    
+    // Happy path verification 2: Confirmed order with stock
+    (Order.ConfirmedWithItems, Inventory.Sufficient) is { Status: Success }
+    
+    // Rejection verification 1: Empty order
+    (Order.Empty, Inventory.Sufficient) rejects OrderError.EmptyOrder
+    
+    // Rejection verification 2: Insufficient stock
+    (Order.DraftWithItems, Inventory.Insufficient) rejects OrderError.InsufficientStock
+  }
+{
   // TCC breakdown:
   // Start: 1
   // +1 for if (empty order check)
@@ -1643,24 +1669,10 @@ pure ProcessOrder(
 }
 
 // Required verifications:
-// - 2 happy-path verifications (TCC=5 → 1 + floor(4/4) = 2)
+// - 2 happy-path verifications (TCC=5 -> 1 + floor(4/4) = 2)
 // - 1 verification demonstrating OrderError.EmptyOrder
 // - 1 verification demonstrating OrderError.InsufficientStock
 // Total: 4 verifications required
-
-verify "Order Processing" {
-  // Happy path verification 1: Draft order with stock
-  (Order.DraftWithItems, Inventory.Sufficient) is { Status: Success }
-  
-  // Happy path verification 2: Confirmed order with stock
-  (Order.ConfirmedWithItems, Inventory.Sufficient) is { Status: Success }
-  
-  // Rejection verification 1: Empty order
-  (Order.Empty, Inventory.Sufficient) rejects OrderError.EmptyOrder
-  
-  // Rejection verification 2: Insufficient stock
-  (Order.DraftWithItems, Inventory.Insufficient) rejects OrderError.InsufficientStock
-}
 ```
 
 ### 6.7 Replay Tokens (Logic Identity)
@@ -1714,9 +1726,13 @@ shape User {
 Examples are accessed via dot notation: `TypeName.ExampleName`
 
 ```trulic
-verify {
-  (Order.Standard, User.Standard) == Receipt { ... }
-  (Order.Premium, User.Standard) is { Total: 1000.0 }
+pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt
+  verify {
+    (Order.Standard, User.Standard) == Receipt { ... }
+    (Order.Premium, User.Standard) is { Total: 1000.0 }
+  }
+{
+  // ...
 }
 ```
 
