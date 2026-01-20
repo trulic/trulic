@@ -148,10 +148,10 @@ pure ApplyDiscount(
     (100.0, 5.0, CustomerTier.Guest) == DiscountResult.Guest
     
     // Edge case: zero amount
-    (0.0, 10.0, CustomerTier.Standard) is { FinalAmount: 0.0 }
+    (0.0, 10.0, CustomerTier.Standard) is { FinalAmount: 0.0, }
     
     // Edge case: zero discount
-    (100.0, 0.0, CustomerTier.Standard) is { FinalAmount: 100.0 }
+    (100.0, 0.0, CustomerTier.Standard) is { FinalAmount: 100.0, }
     
     // Rejection: excessive discount
     (100.0, 150.0, CustomerTier.Standard) rejects DiscountError.DiscountExceedsPrice
@@ -168,9 +168,9 @@ pure ApplyDiscount(
   let finalAmount = amount - discountAmount
   
   return DiscountResult {
-    FinalAmount: finalAmount
-    AppliedRate: discountPercent
-    Tier: tier
+    FinalAmount: finalAmount,
+    AppliedRate: discountPercent,
+    Tier: tier,
   }
 }
 
@@ -188,14 +188,14 @@ contextual ProcessPromoCode(
   verify "Process Promo Code" {
     // Happy path: Standard customer with promo code
     ("SAVE20", CustomerTier.Standard, 100.0) is {
-      FinalAmount: 80.0
-      AppliedRate: 20.0
+      FinalAmount: 80.0,
+      AppliedRate: 20.0,
     }
     
     // Happy path: Premium customer with promo code
     ("SAVE20", CustomerTier.Premium("2023-01-01"), 100.0) is {
-      FinalAmount: 80.0
-      AppliedRate: 20.0
+      FinalAmount: 80.0,
+      AppliedRate: 20.0,
     }
     
     // Rejection: Guest user cannot use promo codes
@@ -232,20 +232,20 @@ pure CalculateCompoundDiscount(
   verify "Compound Discount" {
     // Normal case: tier + promo under cap
     (100.0, 10.0, 15.0) is {
-      FinalAmount: 75.0
-      AppliedRate: 25.0
+      FinalAmount: 75.0,
+      AppliedRate: 25.0,
     }
     
     // Cap case: combined discount exceeds 50%
     (100.0, 30.0, 30.0) is {
-      FinalAmount: 50.0
-      AppliedRate: 50.0
+      FinalAmount: 50.0,
+      AppliedRate: 50.0,
     }
     
     // Edge case: exactly at cap
     (100.0, 25.0, 25.0) is {
-      FinalAmount: 50.0
-      AppliedRate: 50.0
+      FinalAmount: 50.0,
+      AppliedRate: 50.0,
     }
   }
 {
@@ -257,9 +257,9 @@ pure CalculateCompoundDiscount(
   let finalAmount = baseAmount - discountAmount
   
   return DiscountResult {
-    FinalAmount: finalAmount
-    AppliedRate: cappedRate
-    Tier: CustomerTier.Standard  // Simplified for example
+    FinalAmount: finalAmount,
+    AppliedRate: cappedRate,
+    Tier: CustomerTier.Standard,  // Simplified for example
   }
 }
 
