@@ -1075,39 +1075,115 @@ return order with {
 }
 ```
 
-### 3.7 Generic Type Instantiation (Standard Library Containers)
+### 3.7 Generic Types
 
-Trulic supports **consuming** generic types through instantiation syntax, enabling safe composition of domain types with standard library containers. This provides the benefits of parametric polymorphism while maintaining the "Concrete Domain" philosophy.
+Trulic supports **generic types** through both standard library containers and **user-defined generic data structures** (shapes and unions). This provides the benefits of parametric polymorphism for data modeling while maintaining the "Concrete Domain" philosophy for logic.
 
-#### 3.7.1 Design Philosophy: Infrastructure vs Domain
+#### 3.7.1 Design Philosophy: Data Envelopes vs Generic Logic
 
-**Users can INSTANTIATE generics but CANNOT DEFINE them.**
+**Users can DEFINE generic DATA STRUCTURES (shapes and unions) but CANNOT define generic FUNCTIONS.**
 
 This architectural constraint enforces a clear separation:
 
 - **Infrastructure Layer** (Trulic Standard Library): Provides generic containers as **compiler intrinsics** (`List<T>`, `Option<T>`, `Result<T, E>`, `Map<K, V>`)
-- **Domain Layer** (Your Code): Uses concrete, business-focused types. Generic abstractions are forbidden to maintain narrative readability.
+- **Domain Data Layer** (User-Defined): Can define **generic data envelopes** (`shape<T>`, `union<T>`) for reusable structural patterns like pagination, ranges, and state machines
+- **Domain Logic Layer** (All Functions): Must use **concrete types** in signatures. Generic functions are forbidden to maintain narrative readability and verification determinism.
 
-**Why this constraint?**
+**Why allow generic data structures?**
+
+1. **Eliminates Structural Duplication**: Common patterns like `Page<Order>`, `Page<Customer>`, `Page<Product>` share identical structure. Generic shapes eliminate this duplication without obscuring domain intent.
+
+2. **Maintains Readability**: A signature like `pure SearchProducts(): Page<Product>` is as clear as `pure SearchProducts(): ProductPage`. The generic envelope doesn't obscure business intent—it clarifies the structural pattern.
+
+3. **Preserves Verification**: Since functions must instantiate generics with concrete types, verification remains deterministic. The compiler calculates complexity and verifies logic against specific types (e.g., `Order`), exactly as before.
+
+4. **Domain Reality**: Structural patterns like pagination, ranges, async states, and validation results genuinely recur across domain entities. Generic envelopes capture this without compromising domain focus.
+
+**Why forbid generic functions?**
 
 1. **Prevents "Generic Hell"**: Domain logic stays concrete and readable. A signature like `pure ValidateOrder(order: Order)` is universally understood, while `pure Validate<T>(entity: T)` obscures business intent.
 
 2. **Maintains Verification Determinism**: Verifying generic logic requires complex constraint solving. By forcing logic to be concrete, verification remains deterministic and fast.
 
-3. **Models Business Reality**: Most business concepts are concrete entities (`Order`, `Customer`, `Invoice`), not abstract types. The rare cases that benefit from generics (collections, optionality, errors) are already solved by the standard library.
+3. **Enforces Narrative Code**: Business logic should read like domain documentation. Generic functions create abstraction that hides the specific entities being processed.
 
-4. **Enforces Composition Over Abstraction**: Code reuse across types is better achieved through **unions** or **shape composition**, making relationships explicit rather than hidden behind type parameters.
+#### 3.7.2 Defining Generic Data Structures
 
-#### 3.7.2 Generic Instantiation Syntax
+**Syntax for Generic Shapes**: `shape <Name><TypeParam> { ... }`  
+**Syntax for Generic Unions**: `union <Name><TypeParam> { ... }`
+
+Users can define reusable structural templates (data envelopes) using type parameters:
+
+```trulic
+// ✅ Valid: Generic shape definition
+shape Page<T> {
+  Items: List<T>
+  TotalCount: Integer
+  PageNumber: Integer
+  
+  rules {
+    check PageNumber > 0 rejects InvalidPage("Page number must be positive")
+    check TotalCount >= 0 rejects InvalidPage("Total count cannot be negative")
+  }
+}
+
+// ✅ Valid: Generic union definition
+union AsyncState<T> {
+  Idle
+  Loading
+  Loaded(Data: T)
+  Failed(Reason: String)
+}
+
+// ✅ Valid: Generic shape with constraints
+shape Range<T> {
+  Start: T
+  End: T
+  
+  rules {
+    check Start <= End rejects InvalidRange("Start must be before or equal to End")
+  }
+}
+
+// ✅ Valid: Using user-defined generics with concrete types
+type ProductPage: Page<Product>
+type OrderState: AsyncState<Order>
+type DateRange: Range<DateTime>
+
+// ✅ Valid: Using generics directly in function signatures (concrete instantiation)
+pure SearchProducts(query: String): Page<Product>
+pure GetOrderStatus(orderId: Uuid): AsyncState<Order>
+
+// ❌ Invalid: Generic functions remain forbidden
+// pure GetPage<T>(items: List<T>): Page<T>  // Compile error: Generic functions not allowed
+// pure Map<T, U>(value: T): U  // Compile error: Generic functions not allowed
+```
+
+**Type Parameter Rules:**
+
+- Type parameters are written in angle brackets: `<T>`, `<T, U>`, etc.
+- Type parameters can be used in field types, union variant data, and rules
+- Type parameters must be instantiated with concrete types when used in:
+  - Type aliases
+  - Function signatures
+  - Shape field types
+- Multiple type parameters are supported: `shape Pair<A, B> { First: A, Second: B }`
+
+#### 3.7.3 Generic Instantiation Syntax
 
 **Syntax**: `<BaseType><TypeArg>` or `<BaseType><TypeArg1, TypeArg2>`
 
 ```trulic
-// ✅ Valid: Instantiating standard library generics with domain types
+// ✅ Valid: Instantiating standard library generics
 type OrderList: List<Order>
 type MaybeEmail: Option<Email>
 type ValidationResult: Result<Order, OrderError>
 type ProductCatalog: Map<Sku, Product>
+
+// ✅ Valid: Instantiating user-defined generics
+type CustomerPage: Page<Customer>
+type ProductLoadState: AsyncState<Product>
+type PriceRange: Range<Decimal>
 
 // ✅ Valid: Using generic types directly in shapes
 shape Customer {
@@ -1115,21 +1191,21 @@ shape Customer {
   Orders: List<Order>
   PrimaryEmail: Option<Email>
   Preferences: Map<String, String>
+  LoadState: AsyncState<CustomerData>  // User-defined generic
 }
 
-// ✅ Valid: Generic types in function signatures
+// ✅ Valid: Generic types in function signatures (must be concrete)
 pure ProcessOrders(orders: List<Order>): Result<Receipt, OrderError>
+pure GetOrderPage(pageNum: Integer): Page<Order>
 
-// ❌ Invalid: User-defined generic types (forbidden)
-// type Container<T>: ...  // Compile error: User-defined generics not allowed
-
-// ❌ Invalid: User-defined generic functions (forbidden)
+// ❌ Invalid: Generic functions (forbidden)
 // pure Process<T>(item: T): T  // Compile error: Generic functions not allowed
+// pure GetAnyPage<T>(items: List<T>): Page<T>  // Compile error
 ```
 
-#### 3.7.3 Standard Library Generic Types (Compiler Intrinsics)
+#### 3.7.4 Standard Library Generic Types (Compiler Intrinsics)
 
-The following generic types are provided as **compiler intrinsics** and are the only generic types available in Trulic:
+The following generic types are provided as **compiler intrinsics**:
 
 | Generic Type      | Purpose                                    | Variants/Methods                          |
 | :---------------- | :----------------------------------------- | :---------------------------------------- |
@@ -1138,13 +1214,16 @@ The following generic types are provided as **compiler intrinsics** and are the 
 | `List<T>`         | Immutable sequence of values               | `.map()`, `.filter()`, `.fold()`, etc.    |
 | `Map<K, V>`       | Immutable key-value dictionary             | `.get()`, `.contains()`, `.keys()`, etc.  |
 
+These standard library types, combined with user-defined generic shapes and unions, provide a complete toolkit for modeling domain data structures.
+
 **Type Parameter Constraints:**
 
 - Generic type arguments must be concrete Trulic types (aliases, shapes, unions, or primitives)
-- Type aliases cannot use generic type variables (e.g., `type MyList<T>: List<T>` is forbidden), though concrete nested generics like `List<Option<Email>>` are valid
+- Generic shapes/unions cannot have generic type parameters in their definition (no higher-kinded types)
 - Type arguments must satisfy any constraints imposed by the generic type (e.g., `Map` keys must be comparable)
+- Type parameters in shape rules and union variants follow normal type checking
 
-#### 3.7.4 Examples of Generic Usage
+#### 3.7.5 Examples of Generic Usage
 
 **Type Aliases:**
 
@@ -1203,7 +1282,73 @@ verify "Order Validation" {
 }
 ```
 
-#### 3.7.5 Working with Generic Types
+**User-Defined Generic Envelopes:**
+
+```trulic
+// Pagination pattern (reusable across all domain entities)
+shape Page<T> {
+  Items: List<T>
+  TotalCount: Integer
+  PageNumber: Integer
+  PageSize: Integer
+  
+  rules {
+    check PageNumber > 0 rejects InvalidPage("Page number must be positive")
+    check PageSize > 0 rejects InvalidPage("Page size must be positive")
+    check TotalCount >= 0 rejects InvalidPage("Total count cannot be negative")
+  }
+  
+  example FirstOrderPage {
+    Items: [Order.Standard, Order.Premium]
+    TotalCount: 150
+    PageNumber: 1
+    PageSize: 10
+  }
+}
+
+// Async state pattern (for loading operations)
+union AsyncState<T> {
+  Idle
+  Loading
+  Loaded(Data: T)
+  Failed(Reason: String)
+}
+
+// Range pattern (for bounded values)
+shape Range<T> {
+  Start: T
+  End: T
+  
+  rules {
+    check Start <= End rejects InvalidRange("Start must be before or equal to End")
+  }
+}
+
+// Validation result pattern (accumulating errors)
+shape ValidationResult<T> {
+  Value: Option<T>
+  Errors: List<String>
+  IsValid: Boolean
+  
+  rules {
+    check (IsValid && Value.isSome()) || (!IsValid && Value.isNone())
+      rejects InvalidValidationResult("Validity must match value presence")
+  }
+}
+
+// Using these envelopes with concrete types
+type ProductPage: Page<Product>
+type OrderLoadState: AsyncState<Order>
+type DateRange: Range<DateTime>
+type CustomerValidation: ValidationResult<Customer>
+
+// In function signatures (always concrete)
+pure SearchProducts(query: String, page: Integer): Page<Product>
+pure LoadOrder(id: Uuid): AsyncState<Order>
+pure GetDateRange(start: DateTime, end: DateTime): Range<DateTime>
+```
+
+#### 3.7.6 Working with Generic Types
 
 **Option<T> (Null Safety):**
 
@@ -1267,7 +1412,7 @@ let hasGadget = inventory.contains("GADGET-999")  // Returns Boolean
 let allSkus = inventory.keys()  // Returns List<Sku>
 ```
 
-#### 3.7.6 Migration from Non-Generic Code
+#### 3.7.7 Migration from Non-Generic Code
 
 If you have existing code that doesn't use generics explicitly:
 
@@ -1283,7 +1428,7 @@ shape Order {
 }
 ```
 
-#### 3.7.7 Intrinsic Function Support
+#### 3.7.8 Intrinsic Function Support
 
 The compiler provides intrinsic functions for working with generic types. These are not user-definable and are provided by the runtime:
 

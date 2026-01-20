@@ -250,11 +250,14 @@
     },
     "shapeDefs": {
       "name": "meta.shape.trulic",
-      "begin": "\\b(shape)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
+      "begin": "\\b(shape)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s*(<)([A-Za-z0-9_, ]+)(>))?\\s*(\\{)",
       "beginCaptures": {
         "1": { "name": "storage.type.shape.trulic" },
         "2": { "name": "entity.name.struct.trulic" },
-        "3": { "name": "punctuation.section.block.begin.trulic" }
+        "3": { "name": "punctuation.definition.typeparameters.begin.trulic" },
+        "4": { "name": "entity.name.type.parameter.trulic" },
+        "5": { "name": "punctuation.definition.typeparameters.end.trulic" },
+        "6": { "name": "punctuation.section.block.begin.trulic" }
       },
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
@@ -277,11 +280,14 @@
     },
     "unionDefs": {
       "name": "meta.union.trulic",
-      "begin": "\\b(union)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
+      "begin": "\\b(union)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s*(<)([A-Za-z0-9_, ]+)(>))?\\s*(\\{)",
       "beginCaptures": {
         "1": { "name": "storage.type.union.trulic" },
         "2": { "name": "entity.name.union.trulic" },
-        "3": { "name": "punctuation.section.block.begin.trulic" }
+        "3": { "name": "punctuation.definition.typeparameters.begin.trulic" },
+        "4": { "name": "entity.name.type.parameter.trulic" },
+        "5": { "name": "punctuation.definition.typeparameters.end.trulic" },
+        "6": { "name": "punctuation.section.block.begin.trulic" }
       },
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
@@ -400,7 +406,7 @@
       "patterns": [
         {
           "name": "meta.type.generic.trulic",
-          "begin": "\\b(Option|Result|List|Map)\\s*<",
+          "begin": "\\b(Option|Result|List|Map|Page|AsyncState|Range|ValidationResult|GraphNode|[A-Z][A-Za-z0-9_]*)\\s*<",
           "beginCaptures": {
             "1": { "name": "support.type.generic.trulic" }
           },

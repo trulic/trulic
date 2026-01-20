@@ -1,0 +1,488 @@
+module Examples.GenericEnvelopes
+
+rationale {
+  This module demonstrates Trulic's support for user-defined generic data 
+  structures (shapes and unions).
+  
+  Users can now define reusable structural patterns using type parameters:
+  - Generic shapes for data envelopes like Page<T>, Range<T>
+  - Generic unions for state machines like AsyncState<T>
+  
+  This eliminates structural duplication across domain entities while 
+  maintaining the "Concrete Domain" philosophy:
+  - Generic FUNCTIONS remain FORBIDDEN
+  - Functions must use CONCRETE instantiations in their signatures
+  - Verification remains deterministic
+  - Business logic stays readable
+  
+  This feature aligns with the standard library's approach: Option<T>, 
+  List<T>, Result<T,E> are generic containers, but functions using them 
+  must specify concrete types.
+}
+
+// -----------------------------------------------------------------------------
+// Domain Types
+// -----------------------------------------------------------------------------
+
+type Email: String
+  check value.contains("@") rejects InvalidEmail("Email must contain @")
+
+type Sku: String
+  check value.length > 0 rejects InvalidSku("SKU cannot be empty")
+
+type Price: Decimal
+  check value >= 0.0 rejects InvalidPrice("Price cannot be negative")
+
+// Domain entities
+shape Product {
+  Sku: Sku
+  Name: String
+  Price: Price
+  Description: Option<String>
+  
+  example Widget {
+    Sku: "WIDGET-001"
+    Name: "Premium Widget"
+    Price: 29.99
+    Description: Some("A high-quality widget")
+  }
+  
+  example Gadget {
+    Sku: "GADGET-001"
+    Name: "Basic Gadget"
+    Price: 9.99
+    Description: None
+  }
+}
+
+shape Order {
+  Id: Uuid
+  CustomerEmail: Email
+  Total: Price
+  
+  example Standard {
+    Id: "11111111-1111-1111-1111-111111111111"
+    CustomerEmail: "customer@example.com"
+    Total: 99.99
+  }
+  
+  example Premium {
+    Id: "22222222-2222-2222-2222-222222222222"
+    CustomerEmail: "vip@example.com"
+    Total: 299.99
+  }
+}
+
+shape Customer {
+  Id: Uuid
+  Email: Email
+  Name: String
+  
+  example Standard {
+    Id: "33333333-3333-3333-3333-333333333333"
+    Email: "john@example.com"
+    Name: "John Doe"
+  }
+}
+
+// Domain errors
+union ValidationError {
+  InvalidEmail(Message: String)
+  InvalidSku(Message: String)
+  InvalidPrice(Message: String)
+  InvalidPage(Message: String)
+  InvalidRange(Message: String)
+  InvalidValidationResult(Message: String)
+  NotFound(EntityType: String, Id: String)
+}
+
+// -----------------------------------------------------------------------------
+// Generic Data Envelopes (User-Defined)
+// -----------------------------------------------------------------------------
+
+/// Pagination envelope - reusable across all domain entities.
+/// This eliminates the need for ProductPage, OrderPage, CustomerPage, etc.
+shape Page<T> {
+  Items: List<T>
+  TotalCount: Integer
+  PageNumber: Integer
+  PageSize: Integer
+  
+  rules {
+    check PageNumber > 0 rejects ValidationError.InvalidPage("Page number must be positive")
+    check PageSize > 0 rejects ValidationError.InvalidPage("Page size must be positive")
+    check TotalCount >= 0 rejects ValidationError.InvalidPage("Total count cannot be negative")
+    check Items.length <= PageSize rejects ValidationError.InvalidPage("Items cannot exceed page size")
+  }
+  
+  example FirstProductPage {
+    Items: [Product.Widget, Product.Gadget]
+    TotalCount: 100
+    PageNumber: 1
+    PageSize: 10
+  }
+  
+  example FirstOrderPage {
+    Items: [Order.Standard]
+    TotalCount: 50
+    PageNumber: 1
+    PageSize: 10
+  }
+}
+
+/// Async state envelope - for modeling loading operations.
+/// Replaces the need for ProductLoadingState, OrderLoadingState, etc.
+union AsyncState<T> {
+  /// Initial state - no operation started
+  Idle
+  
+  /// Operation in progress
+  Loading
+  
+  /// Operation completed successfully
+  Loaded(Data: T)
+  
+  /// Operation failed
+  Failed(Reason: String)
+}
+
+/// Range envelope - for bounded values with validation.
+/// Works with any comparable type: dates, numbers, strings, etc.
+shape Range<T> {
+  Start: T
+  End: T
+  
+  rules {
+    check Start <= End rejects ValidationError.InvalidRange("Start must be before or equal to End")
+  }
+  
+  example DateRange {
+    Start: "2026-01-01"  // Would be DateTime in practice
+    End: "2026-12-31"
+  }
+  
+  example PriceRange {
+    Start: 10.00
+    End: 100.00
+  }
+}
+
+/// Validation result envelope - accumulates errors for UX forms.
+/// Unlike Result<T,E> which fails fast, this collects all validation issues.
+shape ValidationResult<T> {
+  Value: Option<T>
+  Errors: List<String>
+  IsValid: Boolean
+  
+  rules {
+    check (IsValid && Value.isSome()) || (!IsValid && Value.isNone())
+      rejects ValidationError.InvalidValidationResult("Validity must match value presence")
+    check (IsValid && Errors.length == 0) || (!IsValid && Errors.length > 0)
+      rejects ValidationError.InvalidValidationResult("Errors must match validity")
+  }
+  
+  example Valid {
+    Value: Some(Order.Standard)
+    Errors: []
+    IsValid: true
+  }
+  
+  example Invalid {
+    Value: None
+    Errors: ["Email is invalid", "Price must be positive"]
+    IsValid: false
+  }
+}
+
+/// Graph node envelope - for representing tree/graph structures.
+/// Demonstrates multiple type parameters.
+shape GraphNode<TData, TEdge> {
+  Id: String
+  Data: TData
+  Edges: List<TEdge>
+  
+  example ProductNode {
+    Id: "node-1"
+    Data: Product.Widget
+    Edges: []
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Concrete Type Aliases (Required for Function Signatures)
+// -----------------------------------------------------------------------------
+
+/// Concrete instantiations of generic envelopes.
+/// These provide semantic meaning and are used in function signatures.
+
+type ProductPage: Page<Product>
+type OrderPage: Page<Order>
+type CustomerPage: Page<Customer>
+
+type ProductLoadState: AsyncState<Product>
+type OrderLoadState: AsyncState<Order>
+
+type DateRange: Range<DateTime>
+type PriceRange: Range<Price>
+
+type OrderValidation: ValidationResult<Order>
+type ProductValidation: ValidationResult<Product>
+
+// -----------------------------------------------------------------------------
+// Functions Using Generic Envelopes (ALWAYS CONCRETE)
+// -----------------------------------------------------------------------------
+
+/// Searches products and returns paginated results.
+/// The return type is a concrete instantiation: Page<Product>
+/// 
+/// ✅ This is VALID - function signature uses concrete type
+pure SearchProducts(
+  query: String,
+  pageNumber: Integer
+): Page<Product>
+  verify "Search Products - First Page" {
+    ("widget", 1) is {
+      PageNumber: 1,
+      Items: { length: 2 }
+    }
+  }
+  verify "Search Products - Empty Results" {
+    ("nonexistent", 1) is {
+      Items: { length: 0 }
+    }
+  }
+{
+  // Simplified implementation for demonstration
+  // In practice, this would query a catalog
+  if query == "widget" {
+    return Page<Product> {
+      Items: [Product.Widget, Product.Gadget]
+      TotalCount: 2
+      PageNumber: pageNumber
+      PageSize: 10
+    }
+  } else {
+    return Page<Product> {
+      Items: []
+      TotalCount: 0
+      PageNumber: pageNumber
+      PageSize: 10
+    }
+  }
+}
+
+/// Lists orders for a customer with pagination.
+/// Again, concrete type: Page<Order>
+pure ListOrders(
+  customerEmail: Email,
+  pageNumber: Integer
+): Page<Order>
+  verify "List Orders - Has Orders" {
+    ("customer@example.com", 1) is {
+      PageNumber: 1,
+      TotalCount: 1
+    }
+  }
+{
+  return Page<Order> {
+    Items: [Order.Standard]
+    TotalCount: 1
+    PageNumber: pageNumber
+    PageSize: 10
+  }
+}
+
+/// Simulates loading a product asynchronously.
+/// Returns concrete AsyncState<Product>
+pure SimulateProductLoad(
+  sku: Sku,
+  shouldFail: Boolean
+): AsyncState<Product>
+  verify "Load Success" {
+    ("WIDGET-001", false) is AsyncState.Loaded
+  }
+  verify "Load Failure" {
+    ("INVALID", true) is AsyncState.Failed
+  }
+{
+  if shouldFail {
+    return AsyncState.Failed("Product not found")
+  }
+  
+  return AsyncState.Loaded(Product.Widget)
+}
+
+/// Creates a price range with validation.
+/// Returns concrete Range<Price>
+pure CreatePriceRange(
+  min: Price,
+  max: Price
+): Range<Price>
+  rejects ValidationError
+  verify "Valid Range" {
+    (10.00, 100.00) == Range<Price> {
+      Start: 10.00
+      End: 100.00
+    }
+  }
+  verify "Invalid Range - Rejects" {
+    (100.00, 10.00) rejects ValidationError.InvalidRange
+  }
+{
+  return Range<Price> {
+    Start: min
+    End: max
+  }
+}
+
+/// Validates a product and accumulates errors.
+/// Returns concrete ValidationResult<Product>
+pure ValidateProduct(
+  sku: String,
+  name: String,
+  price: Decimal
+): ValidationResult<Product>
+  verify "Valid Product" {
+    ("WIDGET-001", "Widget", 29.99) is {
+      IsValid: true
+    }
+  }
+  verify "Invalid Product" {
+    ("", "Widget", -10.00) is {
+      IsValid: false,
+      Errors: { length: 2 }
+    }
+  }
+{
+  let errors: List<String> = []
+  
+  // Accumulate all validation errors
+  if sku.length == 0 {
+    errors = errors.append("SKU cannot be empty")
+  }
+  if price < 0.0 {
+    errors = errors.append("Price cannot be negative")
+  }
+  
+  if errors.length > 0 {
+    return ValidationResult<Product> {
+      Value: None
+      Errors: errors
+      IsValid: false
+    }
+  }
+  
+  // All valid - create product
+  let product = Product {
+    Sku: sku
+    Name: name
+    Price: price
+    Description: None
+  }
+  
+  return ValidationResult<Product> {
+    Value: Some(product)
+    Errors: []
+    IsValid: true
+  }
+}
+
+/// Maps page items to a different type.
+/// This demonstrates a common pattern: transforming paginated data.
+/// 
+/// Note: This is NOT a generic function - it has concrete input and output types.
+/// A generic version like pure MapPage<T, U>(page: Page<T>, fn: T -> U): Page<U>
+/// would be FORBIDDEN.
+pure MapProductPageToSkus(
+  page: Page<Product>
+): Page<Sku>
+  verify "Map Products to SKUs" {
+    (Page<Product> {
+      Items: [Product.Widget, Product.Gadget]
+      TotalCount: 2
+      PageNumber: 1
+      PageSize: 10
+    }) is {
+      Items: { length: 2 },
+      TotalCount: 2
+    }
+  }
+{
+  return Page<Sku> {
+    Items: page.Items.map(p => p.Sku)
+    TotalCount: page.TotalCount
+    PageNumber: page.PageNumber
+    PageSize: page.PageSize
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Invalid Examples (Would Cause Compile Errors)
+// -----------------------------------------------------------------------------
+
+/// ❌ FORBIDDEN: Generic function with type parameter
+/// This would be rejected by the compiler
+/// 
+/// pure GetPage<T>(items: List<T>, pageNum: Integer): Page<T> {
+///   return Page<T> {
+///     Items: items
+///     TotalCount: items.length
+///     PageNumber: pageNum
+///     PageSize: 10
+///   }
+/// }
+/// 
+/// Reason: Generic FUNCTIONS obscure business intent and complicate verification.
+/// The compiler cannot calculate Trulic Cyclomatic Complexity (TCC) for abstract types.
+
+/// ❌ FORBIDDEN: Generic mapping function
+/// 
+/// pure MapPage<T, U>(page: Page<T>, fn: T -> U): Page<U> {
+///   return Page<U> {
+///     Items: page.Items.map(fn)
+///     TotalCount: page.TotalCount
+///     PageNumber: page.PageNumber
+///     PageSize: page.PageSize
+///   }
+/// }
+/// 
+/// Reason: While this pattern is useful, it belongs in the standard library
+/// as a compiler intrinsic, not in domain code. Domain logic should be concrete.
+
+/// ❌ FORBIDDEN: Generic state transition
+/// 
+/// pure Transition<T>(state: AsyncState<T>, data: T): AsyncState<T> {
+///   match state {
+///     AsyncState.Loading => AsyncState.Loaded(data)
+///     _ => state
+///   }
+/// }
+/// 
+/// Reason: State transitions should be concrete and tied to specific domain entities.
+/// A generic transition hides what entity is being loaded, reducing code readability.
+
+// -----------------------------------------------------------------------------
+// Best Practices
+// -----------------------------------------------------------------------------
+
+/// ✅ DO: Define generic shapes for structural patterns
+///   - Pagination, ranges, async states, validation results
+///   - These are "data envelopes" that genuinely recur across entities
+///
+/// ✅ DO: Create concrete type aliases for clarity
+///   - type ProductPage: Page<Product>
+///   - Makes function signatures more semantic
+///
+/// ✅ DO: Use concrete types in ALL function signatures
+///   - pure SearchProducts(): Page<Product>
+///   - Never: pure Search<T>(): Page<T>
+///
+/// ❌ DON'T: Create generic functions
+///   - They obscure business intent
+///   - They complicate verification
+///   - They violate the "Concrete Domain" philosophy
+///
+/// ❌ DON'T: Over-generalize domain concepts
+///   - If OrderPage and CustomerPage need different fields, don't force them
+///     into a generic envelope
+///   - Generics are for TRUE structural identity, not superficial similarity
