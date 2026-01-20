@@ -1,0 +1,402 @@
+module Examples.DomainEvents
+
+rationale {
+  Domain events capture significant business occurrences as first-class
+  data outputs. This example demonstrates the Writer Monad pattern built
+  into Trulic's type system, where events are automatically aggregated
+  without compromising function purity or requiring explicit tuple management.
+  
+  The emits contract ensures events are never accidentally lost - if a
+  function calls an emitting function, it MUST declare emits in its own
+  signature, making event propagation explicit and verified at compile time.
+}
+
+// -----------------------------------------------------------------------------
+// Domain Types
+// -----------------------------------------------------------------------------
+
+type Sku: String
+  check value.length > 0 rejects InvalidSku("SKU cannot be empty")
+
+type Money: Decimal
+  check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
+
+type Quantity: Integer
+  check value > 0 rejects InvalidQuantity("Quantity must be positive")
+
+// -----------------------------------------------------------------------------
+// Domain Events
+// -----------------------------------------------------------------------------
+
+/// Events emitted during order lifecycle operations.
+/// These events can be consumed by external systems for auditing,
+/// notifications, analytics, or triggering downstream processes.
+union OrderEvent {
+  /// Emitted when a line item is successfully added to an order
+  ItemAdded(Sku: Sku, Quantity: Quantity)
+  
+  /// Emitted when item limit is exceeded (even if operation is rejected)
+  LimitExceeded(CurrentCount: Integer, MaxAllowed: Integer)
+  
+  /// Emitted when an order transitions to submitted state
+  OrderSubmitted(OrderId: Uuid, SubmittedBy: String, SubmittedAt: DateTime)
+  
+  /// Emitted when payment is processed successfully
+  PaymentProcessed(OrderId: Uuid, Amount: Money, Method: String)
+  
+  /// Emitted when inventory is reserved for an order
+  InventoryReserved(Sku: Sku, Quantity: Quantity)
+}
+
+// -----------------------------------------------------------------------------
+// Errors
+// -----------------------------------------------------------------------------
+
+error OrderError {
+  /// Order has too many items
+  TooManyItems(Current: Integer, Limit: Integer)
+  
+  /// Invalid state transition attempted
+  InvalidStateTransition(From: String, To: String)
+  
+  /// Insufficient stock to fulfill order
+  InsufficientStock(Sku: Sku, Requested: Integer, Available: Integer)
+}
+
+// -----------------------------------------------------------------------------
+// Domain Shapes
+// -----------------------------------------------------------------------------
+
+union OrderStatus {
+  Draft
+  Submitted
+  Processing
+  Completed
+}
+
+shape LineItem {
+  Sku: Sku
+  Quantity: Quantity
+  Price: Money
+  
+  example Standard {
+    Sku: "WIDGET-001"
+    Quantity: 2
+    Price: 10.00
+  }
+  
+  example Bulk {
+    Sku: "GADGET-999"
+    Quantity: 10
+    Price: 50.00
+  }
+}
+
+shape Order {
+  Id: Uuid
+  Items: List<LineItem>
+  Status: OrderStatus
+  TotalAmount: Money
+  
+  example Draft {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Items: [LineItem.Standard]
+    Status: OrderStatus.Draft
+    TotalAmount: 20.00
+  }
+  
+  example WithMultipleItems {
+    Id: "22222222-2222-2222-2222-222222222222"
+    Items: [LineItem.Standard, LineItem.Bulk]
+    Status: OrderStatus.Draft
+    TotalAmount: 520.00
+  }
+}
+
+shape User {
+  Id: Uuid
+  Email: String
+  Role: String
+  
+  example Standard {
+    Id: "33333333-3333-3333-3333-333333333333"
+    Email: "user@example.com"
+    Role: "Customer"
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Pure Functions with Event Emission
+// -----------------------------------------------------------------------------
+
+/// Adds a line item to an order, enforcing a maximum item limit.
+/// This is a PURE function that produces events as side-outputs.
+/// 
+/// Events emitted:
+/// - ItemAdded: When item is successfully added
+/// - LimitExceeded: When the limit is hit (even if we reject)
+/// 
+/// Note: The function remains pure because events are treated as
+/// mandatory output data, not side effects. They're part of the
+/// function's contract.
+pure AddItem(
+  order: Order,
+  item: LineItem
+): Order 
+  rejects OrderError 
+  emits OrderEvent
+  verify "Add Item to Order" {
+    // Success case: Add item and verify event emission
+    (Order.Draft, LineItem.Standard) 
+      == Order.Draft with { 
+        Items: [LineItem.Standard, LineItem.Standard]
+        TotalAmount: 40.00
+      }
+      emits [
+        OrderEvent.ItemAdded { Sku: "WIDGET-001", Quantity: 2 }
+      ]
+    
+    // Rejection case: Adding 11th item exceeds limit (10 items already)
+    (Order.Draft with { Items: [
+        LineItem.Standard, LineItem.Standard, LineItem.Standard,
+        LineItem.Standard, LineItem.Standard, LineItem.Standard,
+        LineItem.Standard, LineItem.Standard, LineItem.Standard,
+        LineItem.Standard
+      ] }, LineItem.Bulk) 
+      rejects OrderError.TooManyItems
+      emits [
+        OrderEvent.LimitExceeded { CurrentCount: 10, MaxAllowed: 10 }
+      ]
+  }
+{
+  // Check item limit before adding
+  if order.Items.length >= 10 {
+    // Emit event even when rejecting - this is valuable audit data
+    emit OrderEvent.LimitExceeded(order.Items.length, 10)
+    reject OrderError.TooManyItems(order.Items.length + 1, 10)
+  }
+  
+  // Emit success event
+  emit OrderEvent.ItemAdded(item.Sku, item.Quantity)
+  
+  // Return updated order
+  let newTotal = order.TotalAmount + (item.Price * item.Quantity)
+  return order with { 
+    Items: order.Items.add(item)
+    TotalAmount: newTotal
+  }
+}
+
+/// Submits an order for processing.
+/// Demonstrates contextual function with event emission using capabilities.
+contextual SubmitOrder(
+  order: Order,
+  user: User
+): Order
+  rejects OrderError
+  emits OrderEvent
+  using [Moment]
+  verify "Submit Order" {
+    // Success case with explicit moment
+    (Order.Draft, User.Standard, moment: "2026-01-20T12:00:00Z")
+      == Order.Draft with { Status: OrderStatus.Submitted }
+      emits [
+        OrderEvent.OrderSubmitted {
+          OrderId: "11111111-1111-1111-1111-111111111111"
+          SubmittedBy: "user@example.com"
+          SubmittedAt: "2026-01-20T12:00:00Z"
+        }
+      ]
+    
+    // Rejection: Invalid state transition
+    (Order.Draft with { Status: OrderStatus.Completed }, User.Standard)
+      rejects OrderError.InvalidStateTransition
+      emits []  // No events on invalid transition
+  }
+{
+  // Validate state transition
+  match order.Status {
+    Draft => {
+      // Emit the submission event
+      emit OrderEvent.OrderSubmitted(order.Id, user.Email, Moment)
+      
+      return order with {
+        Status: OrderStatus.Submitted
+      }
+    }
+    _ => reject OrderError.InvalidStateTransition("Draft", "Submitted")
+  }
+}
+
+/// Processes multiple items, demonstrating automatic event aggregation.
+/// This function calls AddItem multiple times - the compiler automatically
+/// merges all child events into the parent's event stream.
+pure AddMultipleItems(
+  order: Order,
+  items: List<LineItem>
+): Order
+  rejects OrderError
+  emits OrderEvent  // MUST declare emits because AddItem emits events
+  verify "Add Multiple Items" {
+    // Adding two items produces two ItemAdded events
+    (Order.Draft, [LineItem.Standard, LineItem.Bulk])
+      is { Items.length: 3 }  // Original 1 + 2 new items
+      emits [
+        OrderEvent.ItemAdded { Sku: "WIDGET-001", Quantity: 2 }
+        OrderEvent.ItemAdded { Sku: "GADGET-999", Quantity: 10 }
+      ]
+  }
+{
+  // Fold over items, accumulating the updated order
+  // The compiler automatically merges events from each AddItem call
+  return items.fold(order, (acc, item) => AddItem(acc, item))
+}
+
+// -----------------------------------------------------------------------------
+// Declarative Transitions with Event Emission
+// -----------------------------------------------------------------------------
+
+/// Example: Order with state transitions that emit events automatically.
+/// The transitions block supports an emits clause that binds events
+/// to specific state changes, ensuring events cannot be forgotten.
+shape OrderWithTransitions {
+  Id: Uuid
+  Items: List<LineItem>
+  Status: OrderStatus
+  TotalAmount: Money
+  ProcessedAt: Option<DateTime>
+  
+  transitions {
+    using [Moment, CauseId]
+    
+    /// Submit transition automatically emits OrderSubmitted event
+    Submit(user: User) {
+      Draft => Submitted
+        // Event is generated automatically upon successful transition
+        emits OrderEvent.OrderSubmitted(Id, user.Email, Moment)
+    }
+    
+    /// Process transition with multiple field updates and event
+    Process(paymentMethod: String) {
+      Submitted => Processing
+        check TotalAmount > 0.0 rejects OrderError.InvalidStateTransition("Submitted", "Processing")
+        emits OrderEvent.PaymentProcessed(Id, TotalAmount, paymentMethod)
+        with { ProcessedAt: Some(Moment) }
+    }
+    
+    /// Complete transition
+    Complete() {
+      Processing => Completed
+    }
+  }
+  
+  example Draft {
+    Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    Items: [LineItem.Standard]
+    Status: OrderStatus.Draft
+    TotalAmount: 20.00
+    ProcessedAt: None
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Compile-Time Checked Propagation Examples
+// -----------------------------------------------------------------------------
+
+/// ✅ VALID: Parent declares emits, propagating child events
+pure ParentWithEvents(order: Order, item: LineItem): Order 
+  rejects OrderError
+  emits OrderEvent
+{
+  // Compiler automatically merges AddItem's events into Parent's stream
+  return AddItem(order, item)
+}
+
+/// ❌ COMPILE ERROR: Child emits events, but Parent hides them
+/// This would cause: "Error: Unhandled event emission from AddItem"
+///
+/// pure SilentParent(order: Order, item: LineItem): Order 
+///   rejects OrderError
+/// {
+///   return AddItem(order, item)  // ERROR: AddItem emits OrderEvent but Parent doesn't declare it
+/// }
+
+/// ✅ VALID: Mixed operations - only functions with emits need declaration
+pure MixedOperations(order: Order, item: LineItem): Money 
+  rejects OrderError
+  emits OrderEvent
+{
+  // This calls AddItem (which emits) - must propagate events
+  let updatedOrder = AddItem(order, item)
+  
+  // This is a pure calculation (no events) - fine to call
+  return updatedOrder.TotalAmount
+}
+
+/// ✅ VALID: Function that doesn't call any emitters doesn't need emits
+pure CalculateDiscount(amount: Money): Money
+{
+  // Pure calculation, no event emission
+  return amount * 0.10
+}
+
+// -----------------------------------------------------------------------------
+// Advanced Pattern Matching in Verifications
+// -----------------------------------------------------------------------------
+
+/// Demonstrates verification syntax for event assertions with pattern matching
+pure ProcessOrderItem(
+  order: Order,
+  item: LineItem
+): Order
+  rejects OrderError
+  emits OrderEvent
+  verify "Process Order Item" {
+    // Exact event matching with named properties
+    (Order.Draft, LineItem.Standard)
+      is { Items.length: 2 }
+      emits [
+        OrderEvent.ItemAdded { Sku: "WIDGET-001", Quantity: 2 }
+      ]
+    
+    // Pattern matching on event type only (ignores payload details)
+    (Order.Draft, LineItem.Bulk)
+      is { TotalAmount: 520.00 }
+      emits [
+        OrderEvent.ItemAdded  // Matches any ItemAdded event
+      ]
+    
+    // Partial matching - only check Sku
+    (Order.WithMultipleItems, LineItem.Standard)
+      is { Items.length: 3 }
+      emits [
+        OrderEvent.ItemAdded { Sku: "WIDGET-001" }
+      ]
+  }
+{
+  return AddItem(order, item)
+}
+
+// -----------------------------------------------------------------------------
+// Benefits Demonstrated
+// -----------------------------------------------------------------------------
+
+/// This example demonstrates:
+///
+/// 1. **Pure Functions with Events**: AddItem is pure but produces events
+///    as mandatory output data (Writer Monad pattern).
+///
+/// 2. **Automatic Aggregation**: AddMultipleItems calls AddItem repeatedly,
+///    and the compiler merges all events without manual tuple management.
+///
+/// 3. **Checked Propagation**: Calling an emitting function requires the
+///    caller to declare emits, preventing hidden side effects.
+///
+/// 4. **Declarative Transitions**: OrderWithTransitions binds events to
+///    state changes, ensuring they cannot be forgotten.
+///
+/// 5. **Verification Support**: The verify block includes emits assertions
+///    to test both business logic AND event emission in one place.
+///
+/// 6. **Clean Signatures**: No infrastructure concerns (Emitter<T>, tuples)
+///    pollute the function signatures - events are first-class contract elements.

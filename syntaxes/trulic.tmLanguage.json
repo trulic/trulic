@@ -365,7 +365,7 @@
         },
         {
           "name": "keyword.control.trulic",
-          "match": "\\b(if|else|match|return|reject|rejects|check|rules|forall|exists|foreach|in|with)\\b"
+          "match": "\\b(if|else|match|return|reject|rejects|check|rules|forall|exists|foreach|in|with|emit|emits)\\b"
         },
         {
           "name": "keyword.declaration.trulic",
