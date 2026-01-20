@@ -156,7 +156,7 @@ pure AddItem(
         OrderEvent.ItemAdded("WIDGET-001", 2)
       ]
     
-    // Rejection case: Exceeds limit (11 items total)
+    // Rejection case: Adding 11th item exceeds limit (10 items already)
     (Order.Draft with { Items: [
         LineItem.Standard, LineItem.Standard, LineItem.Standard,
         LineItem.Standard, LineItem.Standard, LineItem.Standard,
@@ -305,8 +305,8 @@ shape OrderWithTransitions {
 
 /// ✅ VALID: Parent declares emits, propagating child events
 pure ParentWithEvents(order: Order, item: LineItem): Order 
-  emits OrderEvent
   rejects OrderError
+  emits OrderEvent
 {
   // Compiler automatically merges AddItem's events into Parent's stream
   return AddItem(order, item)
@@ -323,8 +323,8 @@ pure ParentWithEvents(order: Order, item: LineItem): Order
 
 /// ✅ VALID: Mixed operations - only functions with emits need declaration
 pure MixedOperations(order: Order, item: LineItem): Money 
-  emits OrderEvent
   rejects OrderError
+  emits OrderEvent
 {
   // This calls AddItem (which emits) - must propagate events
   let updatedOrder = AddItem(order, item)
@@ -335,7 +335,6 @@ pure MixedOperations(order: Order, item: LineItem): Money
 
 /// ✅ VALID: Function that doesn't call any emitters doesn't need emits
 pure CalculateDiscount(amount: Money): Money
-  rejects OrderError
 {
   // Pure calculation, no event emission
   return amount * 0.10

@@ -2128,7 +2128,9 @@ This guarantees that a developer can trust the signature of any function. If it 
 
 ```trulic
 // ✅ Valid: Parent declares it emits the union of events
-pure Parent(order: Order): Order emits OrderEvent {
+pure Parent(order: Order): Order
+  emits OrderEvent
+{
   // Compiler automatically merges Child's events into Parent's stream
   return Child(order)
 }
@@ -2195,7 +2197,8 @@ The compiler performs **Operator Lifting** to transform `emits` functions into C
 **Trulic Source:**
 
 ```trulic
-pure DoWork(): Data emits Event
+pure DoWork(): Data
+  emits Event
 ```
 
 **Generated C# (Conceptual):**
