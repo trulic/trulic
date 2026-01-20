@@ -223,12 +223,12 @@ pure ValidateEmails(
   verify "Validate Emails" {
     // All valid emails
     (["user@example.com", "admin@test.org"]) is {
-      length: 2
+      length: 2,
     }
     
     // Mixed valid and invalid
     (["valid@example.com", "invalid-email"]) is {
-      length: 2
+      length: 2,
     }
   }
 {
@@ -332,13 +332,13 @@ pure FilterProductsByTag(
     (
       [Product.Widget, Product.BasicGadget],
       "Electronics"
-    ) is { length: 1 }
+    ) is { length: 1, }
     
     // No products match tag
     (
       [Product.BasicGadget],
       "Premium"
-    ) is { length: 0 }
+    ) is { length: 0, }
   }
 {
   return products.filter(product => 

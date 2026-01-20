@@ -78,7 +78,7 @@ shape Config {
 pure EnableDarkMode(config: Config): Config {
   // Using deep path - clean and direct
   return config with {
-      Settings.Features.DarkMode: true
+      Settings.Features.DarkMode: true,
   }
   
   // Without deep paths, would require:
@@ -106,7 +106,7 @@ pure ConfigureBetaMode(config: Config): Config {
       Settings.Features.BetaFeatures: true,
       Settings.Features.DarkMode: true,
       Settings.Connection.MaxRetries: 5,
-      Settings.ApiVersion: "v2-beta"
+      Settings.ApiVersion: "v2-beta",
   }
 }
 
@@ -115,7 +115,7 @@ verify "Configure Beta Mode" {
     Settings.Features.BetaFeatures: true,
     Settings.Features.DarkMode: true,
     Settings.Connection.MaxRetries: 5,
-    Settings.ApiVersion: "v2-beta"
+    Settings.ApiVersion: "v2-beta",
   }
 }
 
@@ -228,7 +228,7 @@ pure UpdateItemQuantity(
   newQuantity: Quantity
 ): Order {
   return order with {
-      Items[itemIndex].Quantity: newQuantity
+      Items[itemIndex].Quantity: newQuantity,
   }
 }
 
@@ -236,13 +236,13 @@ verify "Update Item Quantity" {
   // Update first item quantity
   (Order.Standard, 0, 5) is {
     Items[0].Quantity: 5,
-    Items[1].Quantity: 1  // unchanged
+    Items[1].Quantity: 1,  // unchanged
   }
   
   // Update second item quantity
   (Order.Standard, 1, 3) is {
     Items[0].Quantity: 2,  // unchanged
-    Items[1].Quantity: 3
+    Items[1].Quantity: 3,
   }
 }
 
@@ -253,14 +253,14 @@ pure UpdateItemPrice(
   newPrice: Money
 ): Order {
   return order with {
-      Items[itemIndex].Product.Price: newPrice
+      Items[itemIndex].Product.Price: newPrice,
   }
 }
 
 verify "Update Item Price" {
   (Order.Standard, 0, 15.00) is {
     Items[0].Product.Price: 15.00,
-    Items[0].Product.Name: "Standard Widget"  // unchanged
+    Items[0].Product.Name: "Standard Widget",  // unchanged
   }
 }
 
@@ -277,7 +277,7 @@ contextual ProcessOrder(order: Order, userId: String): Order
       Header.Audit.UpdatedAt: Some(Moment),
       
       // Adjust first item quantity
-      Items[0].Quantity: 1
+      Items[0].Quantity: 1,
   }
 }
 
@@ -291,7 +291,7 @@ verify "Process Order with Deep Paths" {
     Header.Audit.UpdatedBy: Some("alice@example.com"),
     Header.Audit.UpdatedAt: Some("2026-01-15T12:00:00Z"),
     Items[0].Quantity: 1,
-    Items[1].Quantity: 1  // unchanged
+    Items[1].Quantity: 1,  // unchanged
   }
 }
 
@@ -342,7 +342,7 @@ pure UpdateBulkThreshold(
   match config.Pricing.BulkRule {
     Some(_) => {
       return Some(config with {
-          Pricing.BulkRule.MinQuantity: newMinQuantity
+          Pricing.BulkRule.MinQuantity: newMinQuantity,
       })
     }
     None => return None
@@ -366,13 +366,13 @@ pure ApplyPromotion(
 ): StoreConfig {
   return config with {
       Pricing.BaseDiscount: promoPercent,
-      Pricing.BulkRule.DiscountPercent: promoPercent * 1.5
+      Pricing.BulkRule.DiscountPercent: promoPercent * 1.5,
   }
 }
 
 verify "Apply Promotion" {
   (StoreConfig.Standard, 10.0) is {
     Pricing.BaseDiscount: 10.0,
-    Pricing.BulkRule.DiscountPercent: 15.0
+    Pricing.BulkRule.DiscountPercent: 15.0,
   }
 }
