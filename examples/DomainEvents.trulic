@@ -153,7 +153,7 @@ pure AddItem(
         TotalAmount: 40.00
       }
       emits [
-        OrderEvent.ItemAdded("WIDGET-001", 2)
+        OrderEvent.ItemAdded { Sku: "WIDGET-001", Quantity: 2 }
       ]
     
     // Rejection case: Adding 11th item exceeds limit (10 items already)
@@ -165,7 +165,7 @@ pure AddItem(
       ] }, LineItem.Bulk) 
       rejects OrderError.TooManyItems
       emits [
-        OrderEvent.LimitExceeded(10, 10)
+        OrderEvent.LimitExceeded { CurrentCount: 10, MaxAllowed: 10 }
       ]
   }
 {
@@ -201,11 +201,11 @@ contextual SubmitOrder(
     (Order.Draft, User.Standard, moment: "2026-01-20T12:00:00Z")
       == Order.Draft with { Status: OrderStatus.Submitted }
       emits [
-        OrderEvent.OrderSubmitted(
-          "11111111-1111-1111-1111-111111111111",
-          "user@example.com",
-          "2026-01-20T12:00:00Z"
-        )
+        OrderEvent.OrderSubmitted {
+          OrderId: "11111111-1111-1111-1111-111111111111"
+          SubmittedBy: "user@example.com"
+          SubmittedAt: "2026-01-20T12:00:00Z"
+        }
       ]
     
     // Rejection: Invalid state transition
@@ -242,8 +242,8 @@ pure AddMultipleItems(
     (Order.Draft, [LineItem.Standard, LineItem.Bulk])
       is { Items.length: 3 }  // Original 1 + 2 new items
       emits [
-        OrderEvent.ItemAdded("WIDGET-001", 2),
-        OrderEvent.ItemAdded("GADGET-999", 10)
+        OrderEvent.ItemAdded { Sku: "WIDGET-001", Quantity: 2 }
+        OrderEvent.ItemAdded { Sku: "GADGET-999", Quantity: 10 }
       ]
   }
 {
@@ -352,25 +352,25 @@ pure ProcessOrderItem(
   rejects OrderError
   emits OrderEvent
   verify "Process Order Item" {
-    // Exact event matching (strict ordering and completeness)
+    // Exact event matching with named properties
     (Order.Draft, LineItem.Standard)
       is { Items.length: 2 }
       emits [
-        OrderEvent.ItemAdded("WIDGET-001", 2)
+        OrderEvent.ItemAdded { Sku: "WIDGET-001", Quantity: 2 }
       ]
     
-    // Pattern matching on event type (ignores payload details)
+    // Pattern matching on event type only (ignores payload details)
     (Order.Draft, LineItem.Bulk)
       is { TotalAmount: 520.00 }
       emits [
         OrderEvent.ItemAdded  // Matches any ItemAdded event
       ]
     
-    // Multiple events with ordering
+    // Partial matching - only check Sku
     (Order.WithMultipleItems, LineItem.Standard)
       is { Items.length: 3 }
       emits [
-        OrderEvent.ItemAdded("WIDGET-001", 2)
+        OrderEvent.ItemAdded { Sku: "WIDGET-001" }
       ]
   }
 {

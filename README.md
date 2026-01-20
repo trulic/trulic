@@ -2162,33 +2162,53 @@ pure AddMultipleItems(
 
 The `verify` block is updated with an `emits` operator to assert on these side-outputs.
 
-- **Strict Ordering:** Assertions check the exact sequence of events.
-- **Completeness:** Assertions must list all expected events (strict equality).
+**Event Matching Strategies:**
+
+1. **Type-Only Matching**: When you don't care about property values
+2. **Named Property Matching**: For readable, explicit assertions (recommended)
+3. **Partial Matching**: Check only the fields that matter for the test
 
 ```trulic
 verify "Order Submission" {
-    // Assert Result AND Events in one statement
+    // 1. Type-only matching - verifies event type, ignores payload
     (Order.Draft, User.Standard) 
       == Order.Submitted 
       emits [
-        OrderEvent.Submitted(Moment, User.Standard)
+        OrderEvent.Submitted  // Matches any Submitted event
       ]
 
-    // Pattern matching support
+    // 2. Named property matching (recommended)
+    // Clean, readable, uses object initialization syntax
+    (Order.Draft, User.Standard) 
+      == Order.Submitted 
+      emits [
+        OrderEvent.Submitted { 
+            SubmittedAt: Moment
+            SubmittedBy: User.Standard
+            Method: "Manual"
+        }
+      ]
+
+    // 3. Partial matching - check only specific fields
     (Order.Draft, User.Standard) 
       is { Status: Submitted } 
       emits [
-        OrderEvent.Submitted // Matches type, ignores payload
+        OrderEvent.Submitted { 
+            SubmittedBy: User.Standard
+            // Omitting SubmittedAt - only verify the user
+        }
       ]
 }
 ```
 
 **Verification Features:**
 
-- **Exact Matching:** `emits [Event1, Event2]` asserts exact events in exact order
-- **Pattern Matching:** `emits [EventType]` matches event type, ignoring payload
-- **Empty Events:** `emits []` asserts no events were emitted
-- **Combined Assertions:** Test both return value and events in a single assertion
+- **Strict Ordering**: Assertions check the exact sequence of events
+- **Type Matching**: `emits [EventType]` matches event type, ignoring payload
+- **Named Properties**: `emits [EventType { Field: Value }]` readable property assertions
+- **Partial Matching**: Omit properties you don't need to verify
+- **Empty Events**: `emits []` asserts no events were emitted
+- **Combined Assertions**: Test both return value and events in a single assertion
 
 ### 7.6 Compiler & Transpilation Strategy
 
