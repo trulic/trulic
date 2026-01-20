@@ -227,8 +227,8 @@ contextual CreateOrder(
   verify "Create Order" {
     // Happy path: sufficient stock
     ("alice@example.com", [LineItem.StandardItem], Inventory.Standard) is {
-      CustomerEmail: "alice@example.com"
-      Status: OrderStatus.Draft
+      CustomerEmail: "alice@example.com",
+      Status: OrderStatus.Draft,
     }
     
     // Rejection: insufficient stock
@@ -268,11 +268,11 @@ contextual CreateOrder(
   let orderId = Uuid.derive(CauseId, email)
 
   return Order {
-    Id: orderId
-    CustomerEmail: email
-    Items: cart
-    Status: OrderStatus.Draft
-    PaymentMethod: None
+    Id: orderId,
+    CustomerEmail: email,
+    Items: cart,
+    Status: OrderStatus.Draft,
+    PaymentMethod: None,
   }
 }
 
@@ -289,8 +289,8 @@ contextual ConfirmOrder(
   verify "Confirm Order" {
     // Happy path: confirm draft order
     (Order.Draft, PaymentMethod.StoreCredit, moment: "2026-01-01T12:00:00Z") is {
-      Status: OrderStatus.Confirmed("2026-01-01T12:00:00Z")
-      PaymentMethod: Some(PaymentMethod.StoreCredit)
+      Status: OrderStatus.Confirmed("2026-01-01T12:00:00Z"),
+      PaymentMethod: Some(PaymentMethod.StoreCredit),
     }
     
     // Rejection: cannot confirm already confirmed order
@@ -301,8 +301,8 @@ contextual ConfirmOrder(
   match order.Status {
     Draft => {
       return order with {
-        Status: OrderStatus.Confirmed(Moment)
-        PaymentMethod: Some(method)
+        Status: OrderStatus.Confirmed(Moment),
+        PaymentMethod: Some(method),
       }
     }
     _ => reject OrderError.InvalidStatusTransition(order.Status, "Confirmed")
@@ -322,7 +322,7 @@ contextual ShipOrder(
   verify "Ship Order" {
     // Happy path: ship confirmed order
     (Order.Confirmed, "TRACK-123", moment: "2026-01-01T12:00:00Z") is {
-      Status: OrderStatus.Shipped("TRACK-123", "2026-01-01T12:00:00Z")
+      Status: OrderStatus.Shipped("TRACK-123", "2026-01-01T12:00:00Z"),
     }
     
     // Rejection: cannot ship draft order (payment required)
@@ -335,7 +335,7 @@ contextual ShipOrder(
   match order.Status {
     Confirmed(_) => {
       return order with {
-        Status: OrderStatus.Shipped(tracking, Moment)
+        Status: OrderStatus.Shipped(tracking, Moment),
       }
     }
     Draft => reject OrderError.PaymentRequired
@@ -346,7 +346,7 @@ contextual ShipOrder(
 verify "Ship Order" {
   // Happy path: ship confirmed order
   (Order.Confirmed, "TRACK-123", moment: "2026-01-01T12:00:00Z") is {
-    Status: OrderStatus.Shipped("TRACK-123", "2026-01-01T12:00:00Z")
+    Status: OrderStatus.Shipped("TRACK-123", "2026-01-01T12:00:00Z"),
   }
   
   // Rejection: cannot ship draft order (payment required)
@@ -380,12 +380,12 @@ pure UpdateLineItemQuantity(
     // Update first item's quantity
     (Order.Draft, 0, 5) is {
       Items[0].Quantity: 5,
-      Items[0].Product.Sku: "WIDGET-001"  // unchanged
+      Items[0].Product.Sku: "WIDGET-001",  // unchanged
     }
   }
 {
   return order with {
-      Items[itemIndex].Quantity: newQuantity
+      Items[itemIndex].Quantity: newQuantity,
   }
 }
 
@@ -402,12 +402,12 @@ pure UpdateLineItemPrice(
     (Order.Draft, 0, 15.00) is {
       Items[0].Product.Price: 15.00,
       Items[0].Product.Name: "Widget",  // unchanged
-      Items[0].Quantity: 2  // unchanged
+      Items[0].Quantity: 2,  // unchanged
     }
   }
 {
   return order with {
-      Items[itemIndex].Product.Price: newPrice
+      Items[itemIndex].Product.Price: newPrice,
   }
 }
 
@@ -425,12 +425,12 @@ pure BulkUpdateLineItem(
     (Order.Draft, 0, 10, 12.50) is {
       Items[0].Quantity: 10,
       Items[0].Product.Price: 12.50,
-      Items[0].Product.Sku: "WIDGET-001"  // unchanged
+      Items[0].Product.Sku: "WIDGET-001",  // unchanged
     }
   }
 {
   return order with {
       Items[itemIndex].Quantity: newQuantity,
-      Items[itemIndex].Product.Price: newPrice
+      Items[itemIndex].Product.Price: newPrice,
   }
 }
