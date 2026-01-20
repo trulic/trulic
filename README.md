@@ -2032,7 +2032,198 @@ To facilitate "Zero-Repro" debugging in production environments, the runtime sup
 - **Usage**: Developers can paste this token into a test runner or IDE tool. If the Hash matches, a test instantiates with the captured inputs. If it mismatches, the tool warns that behavior may differ from production.
 - **Integration**: Replay tokens can be used to generate new test cases or reproduce failures locally using the standard test suite and debugging tools.
 
-## 7. Attached Examples
+## 7. Domain Events (First-Class Event Emission)
+
+Trulic provides first-class support for **Domain Events** via the `emits` contract. This feature allows functions and state transitions to produce side-outputs (events) without compromising purity, requiring explicit "Emitter" capabilities, or forcing manual tuple return management.
+
+This implements the **Writer Monad pattern** directly into the language semantics, treating events as accumulated data outputs rather than side effects.
+
+### 7.1 Motivation
+
+Domain events capture significant business occurrences as first-class outputs. Traditional approaches have drawbacks:
+
+1. **The "Capability" Pattern**: Passing an `Emitter<T>` or `ICollector<T>` into `contextual` functions.
+   - *Drawback:* Forces functions to be `contextual` even if the logic is pure. Pollutes signatures with infrastructure concerns.
+
+2. **The "Explicit Tuple" Pattern**: Manually returning `(Result<T>, List<Event>)`.
+   - *Drawback:* Destroys developer ergonomics. Requires manual aggregation (merging lists) whenever a parent function calls a child function.
+
+Trulic treats events as **mandatory output data** that is automatically aggregated by the compiler, maintaining the "Correct by Construction" philosophy while keeping signatures clean.
+
+### 7.2 The `emits` Contract
+
+Functions can declare an output stream of events using the `emits` keyword. Inside the body, the `emit` statement appends to this stream.
+
+```trulic
+union OrderEvent {
+  ItemAdded(Sku: Sku)
+  LimitExceeded
+}
+
+// Pure function, but produces events
+pure AddItem(order: Order, item: LineItem): Order 
+  rejects OrderError 
+  emits OrderEvent  // <--- Contract
+{
+  if order.Items.length > 10 {
+    emit OrderEvent.LimitExceeded // <--- Imperative emission
+    reject OrderError.TooManyItems
+  }
+  
+  emit OrderEvent.ItemAdded(item.Sku)
+  return order with { Items: order.Items.add(item) }
+}
+```
+
+**Key Points:**
+
+- Functions remain **pure** - events are treated as mandatory output data, not side effects
+- Events are part of the function's contract and must be declared explicitly
+- The `emit` statement appends events to the function's output stream
+- Multiple `emit` statements accumulate events in order
+
+### 7.3 Declarative Transitions with Events
+
+The `transitions` block supports an `emits` clause. This binds specific events to specific state changes, ensuring the event cannot be forgotten if the transition succeeds.
+
+```trulic
+shape Order {
+  Status: OrderStatus
+  
+  transitions {
+    using [Moment, User] // Capabilities available for payload construction
+
+    Submit(user: User) {
+      Draft => Submitted
+        // Event is generated automatically upon successful transition
+        emits OrderEvent.Submitted(Moment, user) 
+    }
+  }
+}
+```
+
+**Benefits:**
+
+- Events are structurally tied to state transitions
+- Impossible to forget to emit an event when a transition succeeds
+- Declarative rather than imperative event emission
+- Events can access capabilities (Moment, CauseId, etc.) for payload construction
+
+### 7.4 Automatic Aggregation & Checked Propagation
+
+Trulic handles the "plumbing" of moving events up the stack while enforcing **Explicit Contracts** to prevent hidden side effects.
+
+**Runtime Behavior (The "Writer" Monad):**
+
+When a function is invoked, the compiler automatically captures any emitted events and merges them into the caller's event list.
+
+**Compile-Time Rule (Checked Propagation):**
+
+If `ParentFunction` calls `ChildFunction`, and `ChildFunction` has an `emits ChildEvent` contract, then `ParentFunction` MUST also declare `emits` in its signature (either `ChildEvent` or a Union containing it).
+
+- **Error:** Calling an emitter from a function that claims to emit nothing.
+- **Fix:** Add `emits` to the parent signature.
+
+This guarantees that a developer can trust the signature of any function. If it doesn't say `emits`, it is guaranteed to be side-effect free, all the way down the call stack.
+
+```trulic
+// ✅ Valid: Parent declares it emits the union of events
+pure Parent(order: Order): Order emits OrderEvent {
+  // Compiler automatically merges Child's events into Parent's stream
+  return Child(order)
+}
+
+// ❌ Compile Error: Child emits events, but Parent signature hides them
+pure SilentParent(order: Order): Order {
+  return Child(order) // Error: Unhandled event emission from Child
+}
+```
+
+**Example: Automatic Event Merging**
+
+```trulic
+/// Processes multiple items, demonstrating automatic event aggregation
+pure AddMultipleItems(
+  order: Order,
+  items: List<LineItem>
+): Order
+  rejects OrderError
+  emits OrderEvent  // MUST declare emits because AddItem emits events
+{
+  // Fold over items, accumulating the updated order
+  // The compiler automatically merges events from each AddItem call
+  return items.fold(order, (acc, item) => AddItem(acc, item))
+}
+```
+
+### 7.5 Verification Syntax
+
+The `verify` block is updated with an `emits` operator to assert on these side-outputs.
+
+- **Strict Ordering:** Assertions check the exact sequence of events.
+- **Completeness:** Assertions must list all expected events (strict equality).
+
+```trulic
+verify "Order Submission" {
+    // Assert Result AND Events in one statement
+    (Order.Draft, User.Standard) 
+      == Order.Submitted 
+      emits [
+        OrderEvent.Submitted(Moment, User.Standard)
+      ]
+
+    // Pattern matching support
+    (Order.Draft, User.Standard) 
+      is { Status: Submitted } 
+      emits [
+        OrderEvent.Submitted // Matches type, ignores payload
+      ]
+}
+```
+
+**Verification Features:**
+
+- **Exact Matching:** `emits [Event1, Event2]` asserts exact events in exact order
+- **Pattern Matching:** `emits [EventType]` matches event type, ignoring payload
+- **Empty Events:** `emits []` asserts no events were emitted
+- **Combined Assertions:** Test both return value and events in a single assertion
+
+### 7.6 Compiler & Transpilation Strategy
+
+The compiler performs **Operator Lifting** to transform `emits` functions into C# methods returning tuples.
+
+**Trulic Source:**
+
+```trulic
+pure DoWork(): Data emits Event
+```
+
+**Generated C# (Conceptual):**
+
+```csharp
+public static (Result<Data, Error>, IReadOnlyList<Event>) DoWork() 
+{
+    var _events = new List<Event>();
+    
+    // ... logic ...
+    _events.Add(new Event.Something());
+    
+    return (Result.Ok(data), _events);
+}
+```
+
+### 7.7 Benefits
+
+1. **Clean Signatures**: No infrastructure concerns (Emitter<T>, tuples) pollute function signatures
+2. **Automatic Aggregation**: Compiler merges events from nested function calls automatically
+3. **Type Safety**: Events are part of the contract and checked at compile time
+4. **Maintained Purity**: Functions remain pure - events are data outputs, not side effects
+5. **Explicit Propagation**: Checked propagation prevents hidden event emission
+6. **Verification Integration**: Events can be verified alongside business logic
+
+For a complete example, see `examples/DomainEvents.trulic`.
+
+## 8. Attached Examples
 
 To provide canonical test data without polluting the global namespace, Trulic introduces **Attached Examples**. Examples are defined *inside* the shape or type definition using the `example` keyword and support **optional descriptions**.
 
@@ -2088,15 +2279,15 @@ pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt
 - **Type Safety**: Examples are validated at compile time
 - **Refactoring Safety**: Changing a type automatically breaks invalid examples
 
-## 8. Standard Library Modules
+## 9. Standard Library Modules
 
 Trulic provides specific modules to handle complex domain logic safely.
 
-### 8.1 Money
+### 9.1 Money
 
 A specialized record preventing currency mismatches.
 
-### 8.2 BusinessCalendar (Backed by Nager.Date)
+### 9.2 BusinessCalendar (Backed by Nager.Date)
 
 Safe date calculation logic.
 
