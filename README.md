@@ -1020,6 +1020,61 @@ public Result<Order, Error> ProcessPayment(Order currentOrder, Money amount)
 
 For a complete example, see `examples/StateTransitions.trulic`.
 
+#### 3.6.2 Syntax Separators: Definitions vs Expressions
+
+Trulic enforces a strict syntactic distinction between **definitions** (structure declarations) and **expressions** (evaluation contexts):
+
+**Definitions use newlines/whitespace as separators:**
+- Shape field declarations
+- Union variant declarations  
+- Example blocks
+- Error variant declarations
+
+**Expressions and patterns use commas as separators:**
+- Object constructors in code (e.g., `Order { Id: x, Status: Draft, }`)
+- `with` expressions (e.g., `order with { Status: Paid, Items: [], }`)
+- Pattern matching in `verify` blocks (e.g., `is { Total: 100.0, Status: Draft, }`)
+
+**Rationale:**
+
+1. **C# Alignment**: This mirrors C# where class definitions use newlines (`class X { int A; int B; }`) while object initializers use commas (`new X { A=1, B=2, }`).
+
+2. **Parser Safety**: Mandating commas in expressions prevents ambiguity in multi-line arithmetic expressions inside constructors.
+
+3. **Visual Clarity**: The syntax distinction makes it immediately clear whether you're looking at a static definition or runtime evaluation.
+
+**Trailing Commas:**
+
+Trailing commas are **permitted** (but not required) after the final element in any multi-line expression or pattern block. This supports clean diffs and refactoring:
+
+```trulic
+// Definitions: No commas
+shape Order {
+  Id: Uuid
+  Items: List<LineItem>
+  Status: OrderStatus
+}
+
+// Expressions: Commas required, trailing comma allowed
+let order = Order {
+  Id: someId,
+  Items: cart,
+  Status: OrderStatus.Draft,  // trailing comma OK
+}
+
+// Pattern matching: Commas required
+(order) is {
+  Status: OrderStatus.Draft,
+  Items.length: 1,  // trailing comma OK
+}
+
+// With expressions: Commas required  
+return order with {
+  Status: OrderStatus.Paid,
+  PaidAt: Some(Moment),  // trailing comma OK
+}
+```
+
 ### 3.7 Generic Type Instantiation (Standard Library Containers)
 
 Trulic supports **consuming** generic types through instantiation syntax, enabling safe composition of domain types with standard library containers. This provides the benefits of parametric polymorphism while maintaining the "Concrete Domain" philosophy.
