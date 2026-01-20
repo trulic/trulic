@@ -876,24 +876,36 @@ Trulic provides a standard library of constrained types to ensure consistency ac
 
 ### 3.5 Unions (Sum Types)
 
-Unions are closed hierarchies representing mutually exclusive states.
+Unions are closed hierarchies representing mutually exclusive states. Unions can be **generic** (parameterized by type) or concrete.
 
-- **Syntax**: `union <Name> { Variant1, Variant2(Type), ... }`
+- **Syntax**: `union <Name> { Variant1, Variant2(Type), ... }` or `union <Name><T> { ... }` for generic unions
 - **Naming**: Union payload field names are PascalCase (C#-style properties).
 - **Implementation**: Transpiles to a C# `abstract record` with `sealed` nested records (current) or native `union` types (future).
 - **Forward Compatibility**: The backing implementation utilizes a **"Bridge Pattern"** (structs with pattern-matching support). This ensures zero-change migration to **Native C# Unions** (`union` / `enum class`) upon their release in future .NET versions.
 
 ```trulic
+// Concrete union
 union PaymentMethod {
   Cash
   Card(Info: CardInfo)
 }
+
+// Generic union (new in v0.3)
+union AsyncState<T> {
+  Idle
+  Loading
+  Loaded(Data: T)
+  Failed(Reason: String)
+}
 ```
+
+**Note**: See section 3.7 for details on generic unions and type parameters.
 
 ### 3.6 Shapes (Domain Records)
 
-Shapes define `rules` (invariants) that establish domain constraints. Validation is deep, recursive, and fail-fast in the domain core.
+Shapes define `rules` (invariants) that establish domain constraints. Validation is deep, recursive, and fail-fast in the domain core. Shapes can be **generic** (parameterized by type) or concrete.
 
+- **Syntax**: `shape <Name> { ... }` or `shape <Name><T> { ... }` for generic shapes
 - **Fail-Fast Validation**: The `rules` block executes checks in order and stops at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
 - **Naming**: Shape property names are PascalCase (C#-style properties).
 - **Implementation**: Transpiles to C# `record` types.
@@ -901,7 +913,7 @@ Shapes define `rules` (invariants) that establish domain constraints. Validation
 - **Valid by Construction**: Shapes represent canonical domain states only. If multiple states are required (e.g., "Draft" vs "Published"), they must be modeled as distinct shapes with explicit conversions.
 
 ```trulic
-// A canonical shape with strict invariants
+// A concrete canonical shape with strict invariants
 shape Order {
   Id: Uuid
   Items: List<LineItem>
@@ -909,7 +921,18 @@ shape Order {
     check Items.length > 0 rejects EmptyOrder
   }
 }
+
+// A generic shape for pagination (new in v0.3)
+shape Page<T> {
+  Items: List<T>
+  PageNumber: Integer
+  rules {
+    check PageNumber > 0 rejects InvalidPage("Page must be positive")
+  }
+}
 ```
+
+**Note**: See section 3.7 for details on generic shapes and type parameters.
 
 #### 3.6.1 Declarative State Transitions (`transitions` block)
 
