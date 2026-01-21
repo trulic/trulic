@@ -2,6 +2,13 @@
 
 **Status**: Draft
 
+## Table of Contents
+- [Overview](#what-is-trulic)
+- [Part 1: Language Specification](#part-1-language-specification)
+- [Part 2: Architecture & Tooling](#part-2-architecture-tooling)
+
+---
+
 **Trulic** (from *Truth + Logic*) is a **domain‑focused specification language** for expressing business rules and invariants as executable, verifiable logic.
 
 Trulic is **not** a general‑purpose programming language. It is designed to implement the **domain core / kernel** of an application: the part that defines what is valid, what transitions are allowed, and how business decisions are derived from inputs.
@@ -334,11 +341,11 @@ This keeps the language small, honest, and suitable for long‑lived domain core
 ---
 
 
-# Trulic Language Specification
+## Part 1: Language Specification
 
 A pure, contract-driven specification language designed for narrative readability and rigid logical guarantees. The name derives from **Truth + Logic**.
 
-## 1. Core Principles
+### 1. Core Principles
 
 - **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
 - **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Validation is **fail-fast**; only the first failing invariant is reported.
@@ -357,7 +364,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Boundary Enforcement (Input Guards)**: The Interface Facade validates every Trulic Alias or Shape parameter via deep recursive `Validate()` before core execution. Invalid inputs are rejected immediately with the standard validation error result.
 - **Output Guards**: Type invariants are enforced at the return boundary of functions via deep recursive validation.
 
-## 2. File Structure & Modules
+### 2. File Structure & Modules
 
 - **Extension**: Source files use `.trulic`.
 - **Module Definition**: Files declare a module namespace.
@@ -809,7 +816,7 @@ pure CalculateDiscount(amount: Money): Money
    - `///` for developers consuming the API
    - `rationale` for product owners and business analysts
 
-## 3. Type System & C# Mapping
+### 3. Type System & C# Mapping
 
 Trulic employs a structural type system that is **transpiled** to idiomatic, safe C# types.
 
@@ -1351,7 +1358,7 @@ foreach item in items {
 }
 ```
 
-## 4. Functions & Execution Model
+### 4. Functions & Execution Model
 
 Trulic functions are pure or contextual, transparent, and transpiled via AST rewriting.
 
@@ -1459,7 +1466,7 @@ pure ShipOrder(order: Order): Receipt rejects OrderError
 // Validation errors are returned as Result.Error, never thrown
 ```
 
-## 5. With Expressions & Immutable Updates
+### 5. With Expressions & Immutable Updates
 
 Trulic embraces **immutability** as a core principle. All data structures (shapes, unions, aliases) are immutable by default. To update values, Trulic provides the **`with` expression**, which creates a modified copy of an existing value while preserving the original.
 
@@ -1824,7 +1831,7 @@ match order.Status {
 
 In such cases, prefer explicit helper functions with clear names that encapsulate the business logic.
 
-## 6. Verification & Attached Verification Blocks
+### 6. Verification & Attached Verification Blocks
 
 Trulic uses **Attached Verification Blocks** defined directly on function signatures. This enforces "Verification by Definition" - the specification travels with the logic.
 
@@ -2087,7 +2094,7 @@ To facilitate "Zero-Repro" debugging in production environments, the runtime sup
 - **Usage**: Developers can paste this token into a test runner or IDE tool. If the Hash matches, a test instantiates with the captured inputs. If it mismatches, the tool warns that behavior may differ from production.
 - **Integration**: Replay tokens can be used to generate new test cases or reproduce failures locally using the standard test suite and debugging tools.
 
-## 7. Domain Events (First-Class Event Emission)
+### 7. Domain Events (First-Class Event Emission)
 
 Trulic provides first-class support for **Domain Events** via the `emits` contract. This feature allows functions and state transitions to produce side-outputs (events) without compromising purity, requiring explicit "Emitter" capabilities, or forcing manual tuple return management.
 
@@ -2295,7 +2302,7 @@ public static (Result<Data, Error>, IReadOnlyList<Event>) DoWork()
 
 For a complete example, see `examples/DomainEvents.trulic`.
 
-## 8. Attached Examples
+### 8. Attached Examples
 
 To provide canonical test data without polluting the global namespace, Trulic introduces **Attached Examples**. Examples are defined *inside* the shape or type definition using the `example` keyword and support **optional descriptions**.
 
@@ -2351,23 +2358,23 @@ pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt
 - **Type Safety**: Examples are validated at compile time
 - **Refactoring Safety**: Changing a type automatically breaks invalid examples
 
-## 9. Standard Library Modules
+### 9. Standard Library Modules
 
 Trulic provides specific modules to handle complex domain logic safely.
 
-### 9.1 Money
+#### 9.1 Money
 
 A specialized record preventing currency mismatches.
 
-### 9.2 BusinessCalendar (Backed by Nager.Date)
+#### 9.2 BusinessCalendar (Backed by Nager.Date)
 
 Safe date calculation logic.
 
-# Architecture & Tooling
+## Part 2: Architecture & Tooling
 
 The Trulic compiler is built as a **.NET Source Generator**.
 
-## 1. Compiler Stack (Smart Transpiler Architecture)
+### 1. Compiler Stack (Smart Transpiler Architecture)
 
 1. **Frontend (Parsing)**: Uses **Pidgin** to parse `.trulic` files into a custom AST.
 2. **Middleend (Analysis & Verification)**:
@@ -2380,11 +2387,11 @@ The Trulic compiler is built as a **.NET Source Generator**.
 
 **Key Architectural Approach**: The compiler transpiles verification blocks into standard .NET tests. This delegates execution to the battle-tested .NET runtime, ensuring perfect fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based verification obligations.
 
-## 2. Interoperability
+### 2. Interoperability
 
 Trulic creates a "Functional Core" within an "Imperative Shell".
 
-## 3. Exposure Pattern (Facade & Implicit Entry)
+### 3. Exposure Pattern (Facade & Implicit Entry)
 
 To satisfy both performance and usability, the Source Generator emits code in a "Dual Exposure" pattern.
 
@@ -2400,7 +2407,7 @@ public interface IOrderProcessing {
 }
 ```
 
-## 4. Serialization & Persistence
+### 4. Serialization & Persistence
 
 Trulic treats serialization as a high-risk boundary. The compiler generates artifacts to ensure data integrity at rest.
 
