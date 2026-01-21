@@ -12,9 +12,9 @@ The generated output is idiomatic C#, intended to be embedded inside a larger .N
 
 ## What is Trulic?
 
-At its heart, Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. It solves the problem of "business logic drift"—where requirements and implementation diverge—by treating specifications (verification blocks) as executable, verifiable assertions.
+Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. Verification blocks are executable assertions that prevent business‑logic drift.
 
-It is designed to be embedded within a larger "host" application (currently .NET/C#). You write your critical domain rules in `.trulic` files, and the compiler generates the C# code to execute them.
+It is embedded within a larger host application (currently .NET/C#): write critical rules in `.trulic` files, and the compiler generates C# code to execute them.
 
 Most business logic is expressed as `pure` functions. When controlled access to system data is required (such as a frozen "now" time, a correlation ID, or deterministic randomness), Trulic provides `contextual` functions with explicitly declared capabilities.
 
@@ -236,7 +236,7 @@ Trulic will generate **product-owner-friendly documentation** directly from the 
 * **Verification-Driven Specs**: Verifications are emitted as readable specifications, alongside the domain rules they assert.
 * **No Failing Docs**: If a verification fails during test execution, the build fails—so published docs are inherently consistent with verified behavior.
 * **Structured for Tooling**: Documentation is emitted as a canonical JSON artifact (intended for downstream tooling to render into Markdown/HTML or other formats).
-* **Co-Located with Output**: For now (pre-configuration), the JSON documentation is emitted next to the generated C# code.
+* **Co-Located with Output**: The JSON documentation is emitted next to the generated C# code.
 
 ---
 
@@ -362,7 +362,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Extension**: Source files use `.trulic`.
 - **Module Definition**: Files declare a module namespace.
 - **Visibility**: Types and functions are `public` by default; `private` restricts usage to the current module.
-- **Module-Level Rationale**: High-level business context and documentation previously found in `feature` blocks now lives at the module level.
+- **Module-Level Rationale**: High-level business context and documentation lives at the module level.
 
 ```trulic
 module Finance.Banking
@@ -2095,13 +2095,7 @@ This implements the **Writer Monad pattern** directly into the language semantic
 
 ### 7.1 Motivation
 
-Domain events capture significant business occurrences as first-class outputs. Traditional approaches have drawbacks:
-
-1. **The "Capability" Pattern**: Passing an `Emitter<T>` or `ICollector<T>` into `contextual` functions.
-   - *Drawback:* Forces functions to be `contextual` even if the logic is pure. Pollutes signatures with infrastructure concerns.
-
-2. **The "Explicit Tuple" Pattern**: Manually returning `(Result<T>, List<Event>)`.
-   - *Drawback:* Destroys developer ergonomics. Requires manual aggregation (merging lists) whenever a parent function calls a child function.
+Domain events capture significant business occurrences as first-class outputs.
 
 Trulic treats events as **mandatory output data** that is automatically aggregated by the compiler, maintaining the "Correct by Construction" philosophy while keeping signatures clean.
 
