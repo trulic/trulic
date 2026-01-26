@@ -1,0 +1,422 @@
+module Examples.Governance
+
+rationale {
+  This example demonstrates Trulic's Typed Tags system for encoding
+  governance metadata (PII classifications, security policies, data ownership)
+  directly in the type system with compile-time enforcement.
+  
+  The typed tags system enables:
+  - Build-time proof of PII isolation (GDPR/CCPA compliance)
+  - Automated data lineage tracking (BCBS 239 compliance)
+  - Capability firewalls preventing data leakage
+  - Explicit sanitization boundaries with audit trails
+  
+  All enforcement happens at compile time with zero runtime overhead.
+}
+
+// -----------------------------------------------------------------------------
+// 1. Tag Definitions (The Governance Vocabulary)
+// -----------------------------------------------------------------------------
+
+/// Marks data as Personally Identifiable Information (PII).
+/// Automatically propagates through derived data via flow analysis.
+tag PII propagates
+
+/// Marks data as secret/confidential.
+/// Propagates and blocks logging to prevent leakage.
+tag Secret propagates blocks [Logging]
+
+/// Marks data as public/non-sensitive.
+/// Used for explicit declassification boundaries.
+tag Public
+
+/// Structured tag for data ownership and accountability.
+/// Enables data mesh and data contract enforcement.
+tag DataOwner {
+    Team: String
+    Contact: Email
+}
+
+/// Marks data subject to GDPR regulations.
+/// Tracks legal basis and retention requirements.
+tag GDPR propagates {
+    LegalBasis: String
+    RetentionDays: Integer
+}
+
+/// High-risk data requiring strict controls.
+/// Combines propagation with multiple capability blocks.
+tag HighRisk propagates blocks [Logging, ExternalIO] {
+    Owner: Email
+    Reason: String
+}
+
+// -----------------------------------------------------------------------------
+// 2. Domain Types
+// -----------------------------------------------------------------------------
+
+type Email: String
+  check value.contains("@") rejects InvalidEmail("Invalid email format")
+
+type SSN: String
+  check value.length == 11 rejects InvalidSSN("SSN must be 11 characters")
+
+type PhoneNumber: String
+  check value.length >= 10 rejects InvalidPhone("Phone must be at least 10 digits")
+
+// -----------------------------------------------------------------------------
+// 3. Tagged Data Structures
+// -----------------------------------------------------------------------------
+
+/// User profile with PII and ownership metadata
+@DataOwner(Team: "Compliance", Contact: "dpo@example.com")
+shape User {
+    Id: Uuid
+    
+    @PII
+    @GDPR(LegalBasis: "Consent", RetentionDays: 365)
+    Email: Email
+    
+    @PII
+    FirstName: String
+    
+    @PII
+    LastName: String
+    
+    @PII
+    @GDPR(LegalBasis: "Contract", RetentionDays: 2555)
+    SSN: SSN
+    
+    @Secret
+    PasswordHash: String
+    
+    // Non-tagged fields are public
+    AccountCreated: DateTime
+    AccountType: String
+    
+    example Standard {
+        Id: "11111111-1111-1111-1111-111111111111"
+        Email: "alice@example.com"
+        FirstName: "Alice"
+        LastName: "Smith"
+        SSN: "123-45-6789"
+        PasswordHash: "hashedpwd123"
+        AccountCreated: "2026-01-01T00:00:00Z"
+        AccountType: "Premium"
+    }
+    
+    example Basic {
+        Id: "22222222-2222-2222-2222-222222222222"
+        Email: "bob@example.com"
+        FirstName: "Bob"
+        LastName: "Jones"
+        SSN: "987-65-4321"
+        PasswordHash: "hashedpwd456"
+        AccountCreated: "2026-01-15T00:00:00Z"
+        AccountType: "Basic"
+    }
+}
+
+/// Payment information with high-risk classification
+@DataOwner(Team: "Finance", Contact: "finance@example.com")
+shape PaymentInfo {
+    @HighRisk(Owner: "finance@example.com", Reason: "Financial data")
+    @Secret
+    CardNumber: String
+    
+    @Secret
+    CVV: String
+    
+    @PII
+    BillingAddress: String
+    
+    example Standard {
+        CardNumber: "4111-1111-1111-1111"
+        CVV: "123"
+        BillingAddress: "123 Main St"
+    }
+}
+
+/// Anonymized user data for analytics
+shape AnonymizedUser {
+    Id: Uuid
+    
+    @Public
+    EmailDomain: String
+    
+    @Public
+    AccountType: String
+    
+    AccountCreated: DateTime
+    
+    example Standard {
+        Id: "33333333-3333-3333-3333-333333333333"
+        EmailDomain: "example.com"
+        AccountType: "Premium"
+        AccountCreated: "2026-01-01T00:00:00Z"
+    }
+}
+
+// -----------------------------------------------------------------------------
+// 4. Contextual Functions (Capabilities)
+// -----------------------------------------------------------------------------
+
+/// Logs a message (requires Logging capability)
+contextual Log(msg: String): Unit using [Logging] {
+    // In real implementation, would use logging framework
+    // For this example, we just demonstrate the signature
+    return Unit
+}
+
+/// Sends data to external system (requires ExternalIO capability)
+contextual SendToExternalSystem(data: String): Unit using [ExternalIO] {
+    // In real implementation, would call external API
+    return Unit
+}
+
+// -----------------------------------------------------------------------------
+// 5. Errors
+// -----------------------------------------------------------------------------
+
+error GovernanceError {
+    InvalidPIIOperation(Message: String)
+    UnauthorizedAccess(Resource: String)
+    SanitizationFailed(Reason: String)
+}
+
+// -----------------------------------------------------------------------------
+// 6. Pure Functions (Tag Propagation Examples)
+// -----------------------------------------------------------------------------
+
+/// Extract email domain - demonstrates automatic tag propagation
+/// Input is @PII, so output is automatically inferred as @PII String
+pure ExtractEmailDomain(email: @PII Email): String
+  verify "Extract Domain from PII Email" {
+    ("alice@example.com") returns @PII String
+    ("bob@test.com") is { value: "test.com" } // Still @PII tagged
+  }
+{
+    // The compiler automatically tags the return value as @PII
+    // because the input is @PII and the tag propagates
+    return email.split("@")[1]
+}
+
+/// Combine PII data - demonstrates union rule (multiple tags)
+/// Both inputs are @PII, output inherits @PII tag
+pure CombineName(
+    @PII firstName: String,
+    @PII lastName: String
+): String
+  verify "Combine PII Names" {
+    ("Alice", "Smith") returns @PII String
+  }
+{
+    // Return value is automatically '@PII String'
+    return firstName + " " + lastName
+}
+
+/// Mix PII and Secret - demonstrates multi-tag propagation
+/// Output inherits BOTH @PII and @Secret tags via union rule
+pure MixSensitiveData(
+    @PII email: Email,
+    @Secret password: String
+): String
+  verify "Mix PII and Secret Data" {
+    ("alice@example.com", "secret123") returns @PII @Secret String
+  }
+{
+    // Return value is automatically '@PII @Secret String'
+    // Subject to restrictions of BOTH tags
+    return email + ":" + password
+}
+
+// -----------------------------------------------------------------------------
+// 7. Declassification (Explicit Sanitization)
+// -----------------------------------------------------------------------------
+
+/// Anonymize email - demonstrates explicit declassification
+/// Input is @PII, output is explicitly @Public (tag removed)
+pure AnonymizeEmail(email: @PII Email): @Public String
+  verify "Anonymize PII Email" {
+    ("alice@example.com") returns @Public String
+  }
+{
+    // Explicit contract: input is @PII, output is @Public
+    // This creates a traceable sanitization boundary
+    return "***@" + email.split("@")[1]
+}
+
+/// Redact SSN - complete sanitization
+pure RedactSSN(ssn: @PII SSN): @Public String
+  verify "Redact PII SSN" {
+    ("123-45-6789") returns @Public String
+  }
+{
+    return "***-**-****"
+}
+
+/// Hash password - declassify secret to public hash
+/// Input is @Secret, output is @Public (no longer secret)
+pure HashPassword(password: @Secret String): @Public String
+  verify "Hash Secret Password" {
+    ("mypassword123") returns @Public String
+  }
+{
+    // In real implementation, would use cryptographic hash
+    return "hashed:" + password
+}
+
+/// Anonymize user - demonstrates field-by-field declassification
+pure AnonymizeUser(user: User): AnonymizedUser
+  verify "Anonymize User Profile" {
+    (User.Standard) is {
+        EmailDomain: "example.com",
+        AccountType: "Premium",
+    }
+  }
+{
+    return AnonymizedUser {
+        Id: user.Id,
+        EmailDomain: AnonymizeEmail(user.Email),  // @PII → @Public
+        AccountType: user.AccountType,  // Already public
+        AccountCreated: user.AccountCreated,
+    }
+}
+
+// -----------------------------------------------------------------------------
+// 8. Capability Firewall Examples (Compile-time Prevention)
+// -----------------------------------------------------------------------------
+
+/// ❌ This would cause a COMPILE ERROR if uncommented
+/// Cannot log @Secret data because @Secret blocks [Logging]
+// pure LogPassword(pwd: @Secret String): Unit {
+//     Log(pwd)  // ❌ COMPILE ERROR: @Secret blocks Logging capability
+//     return Unit
+// }
+
+/// ✅ This is OK - logging public data
+pure LogPublicInfo(info: String): Unit
+  verify "Log Public Data" {
+    ("public information") returns Unit
+  }
+{
+    // OK: No sensitive tags, logging is allowed
+    // In real implementation:
+    // Log(info)
+    return Unit
+}
+
+/// ❌ This would cause a COMPILE ERROR if uncommented
+/// Cannot send @HighRisk data externally
+// pure SendPaymentInfo(payment: PaymentInfo): Unit {
+//     SendToExternalSystem(payment.CardNumber)  
+//     // ❌ COMPILE ERROR: @HighRisk blocks ExternalIO capability
+//     return Unit
+// }
+
+/// ✅ This is OK - sending sanitized data externally
+pure SendAnonymizedData(user: AnonymizedUser): Unit
+  verify "Send Anonymized Data" {
+    (AnonymizedUser.Standard) returns Unit
+  }
+{
+    // OK: Data is @Public, no restrictions
+    // In real implementation:
+    // SendToExternalSystem(user.EmailDomain)
+    return Unit
+}
+
+// -----------------------------------------------------------------------------
+// 9. Selective Declassification Examples
+// -----------------------------------------------------------------------------
+
+/// Remove only PII tag, keep Secret tag
+/// Demonstrates selective declassification
+pure ExtractCredential(mixed: @PII @Secret String): @Secret String
+  verify "Extract Secret from Mixed Data" {
+    ("alice@example.com:secret123") returns @Secret String
+  }
+{
+    // Output is @Secret (no longer @PII)
+    // Still cannot be logged due to @Secret
+    return mixed.split(":")[1]
+}
+
+/// Remove only Secret tag, keep PII tag
+pure ExtractIdentity(mixed: @PII @Secret String): @PII String
+  verify "Extract PII from Mixed Data" {
+    ("alice@example.com:secret123") returns @PII String
+  }
+{
+    // Output is @PII (no longer @Secret)
+    // Can be logged, but still tracked as PII
+    return mixed.split(":")[0]
+}
+
+// -----------------------------------------------------------------------------
+// 10. GDPR Compliance Examples
+// -----------------------------------------------------------------------------
+
+/// Check if data should be deleted per retention policy
+contextual ShouldDeleteUserData(user: User): Boolean
+  using [Moment]
+  verify "GDPR Retention Check" {
+    (User.Standard, moment: "2027-01-01T00:00:00Z") == true  // 1 year passed
+    (User.Standard, moment: "2026-06-01T00:00:00Z") == false  // Within retention
+  }
+{
+    // User.Email has @GDPR(RetentionDays: 365)
+    // Check if 365 days have passed since account creation
+    let daysSinceCreation = (Moment - user.AccountCreated).Days
+    return daysSinceCreation > 365
+}
+
+/// Generate GDPR-compliant data export
+pure ExportUserData(user: User): String
+  verify "GDPR Data Export" {
+    (User.Standard) is { value: "Email: alice@example.com, Name: Alice Smith" }
+  }
+{
+    // All @PII and @GDPR tagged fields must be included
+    return "Email: " + user.Email + ", Name: " + user.FirstName + " " + user.LastName
+}
+
+// -----------------------------------------------------------------------------
+// 11. Data Lineage Examples
+// -----------------------------------------------------------------------------
+
+/// Process user data - full lineage tracking via tag propagation
+pure ProcessUserForAnalytics(user: User): AnonymizedUser
+  verify "User Analytics Processing" {
+    (User.Standard) is {
+        EmailDomain: "example.com",
+        AccountType: "Premium",
+    }
+  }
+{
+    // Clear transformation path:
+    // 1. Extract domain from @PII Email → @PII String
+    // 2. Anonymize to @Public String
+    // 3. Build AnonymizedUser with @Public data
+    
+    let domain = ExtractEmailDomain(user.Email)  // @PII String
+    let publicDomain = AnonymizeEmail(user.Email)  // @Public String
+    
+    return AnonymizedUser {
+        Id: user.Id,
+        EmailDomain: publicDomain,
+        AccountType: user.AccountType,
+        AccountCreated: user.AccountCreated,
+    }
+}
+
+/// Audit trail for data transformation
+pure CreateAuditTrail(user: User): String
+  verify "Create Audit Trail" {
+    (User.Standard) is { value: "User alice@example.com processed" }
+  }
+{
+    // This function demonstrates that @PII data can be used
+    // in audit trails, as long as the audit itself is protected
+    return "User " + user.Email + " processed"
+}

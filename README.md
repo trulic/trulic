@@ -2358,15 +2358,490 @@ pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt
 - **Type Safety**: Examples are validated at compile time
 - **Refactoring Safety**: Changing a type automatically breaks invalid examples
 
-### 9. Standard Library Modules
+### 9. Typed Tags & Governance Metadata (Metadata-as-Code)
+
+Trulic supports **Typed Tags** to encode governance metadata (PII classifications, ownership, security policies) directly in the type system. This enables **Policy-as-Code** enforcement at compile time, shifting compliance left and preventing documentation drift.
+
+#### 9.1 The Problem: Governance Debt
+
+Governance metadata typically lives outside the codebase (Wikis, spreadsheets, data catalogs), resulting in:
+
+* **Documentation Drift** – Code evolves but governance metadata does not
+* **Compliance Risk** – Developers unknowingly violate policies (GDPR, BCBS 239, etc.)
+* **Governance Debt** – Audits become manual, slow, and reactive
+
+Trulic solves this by making governance rules **first-class citizens** in the language, enforced at compile time with zero runtime overhead.
+
+#### 9.2 Tag Definitions (The Vocabulary)
+
+Just as `shape` defines data structure, `tag` defines governance vocabulary. This prevents fragile, string-based tagging (e.g., `@PII` vs `@Sensitive`).
+
+**Syntax:**
+
+```trulic
+tag <Name> { <Params> }
+```
+
+**Examples:**
+
+```trulic
+// Boolean marker tag
+tag PII
+
+// Structured tag with metadata
+tag DataOwner {
+    Team: String
+    Contact: Email
+}
+
+// Security classification tag
+tag Secret
+
+// Regulatory compliance tag
+tag GDPR {
+    LegalBasis: String
+    RetentionDays: Integer
+}
+```
+
+Tags can be:
+* **Marker tags** (no parameters) – Boolean flags like `@PII` or `@Secret`
+* **Structured tags** (with parameters) – Carry metadata like `@DataOwner(Team: "Compliance", Contact: "dpo@example.com")`
+
+#### 9.3 Applying Tags (Usage)
+
+Tags are applied using the `@` prefix and validated at compile time. Tags can be applied to:
+
+* Shape fields
+* Shape definitions
+* Function parameters
+* Function return types
+
+**Syntax:**
+
+```trulic
+@TagName
+@TagName(Param: Value, ...)
+```
+
+**Examples:**
+
+```trulic
+@DataOwner(Team: "Compliance", Contact: "dpo@example.com")
+shape User {
+    @PII
+    Id: Uuid
+    
+    @PII
+    Email: Email
+    
+    @Secret
+    PasswordHash: String
+    
+    Name: String  // Not tagged - public data
+}
+
+// Tagged function parameters
+pure ProcessUser(
+    @PII email: Email,
+    name: String
+): Result rejects ProcessError {
+    // ...
+}
+
+// Tagged return types
+pure GetSensitiveData(): @Secret String {
+    // ...
+}
+```
+
+**Tag Validation:**
+
+* Tags are validated at compile time – undefined tags or invalid parameters cause compilation errors
+* Tags with parameters must provide all required fields
+* Parameter types must match the tag definition
+
+#### 9.4 Active Linter Rules (Enforcement)
+
+To move beyond passive labeling, tags support **active enforcement** through additional modifiers on tag definitions.
+
+##### 9.4.1 Propagation (Auto-Taint)
+
+Tags marked with `propagates` automatically flow through derived data via compiler flow analysis. This solves **data lineage** and prevents accidental exposure of sensitive data.
+
+**Syntax:**
+
+```trulic
+tag PII propagates
+
+// With structured metadata
+tag PII propagates {
+    Level: Integer
+}
+```
+
+**Example:**
+
+```trulic
+tag PII propagates
+
+pure ExtractDomain(email: @PII String): String {
+    // Compiler automatically infers return type as '@PII String'
+    // because input is tagged with a propagating tag
+    return email.split("@")[1]
+}
+
+pure ProcessEmail(email: @PII String): Email {
+    // Return value is automatically @PII Email
+    return Email(email)
+}
+```
+
+**Propagation Rules:**
+
+* **Automatic Inference**: If a function's return type is not explicitly tagged, the compiler infers tags from inputs
+* **Union Rule**: Multiple tagged inputs combine their tags (the output inherits all propagating tags)
+* **Conservative Analysis**: The compiler errs on the side of safety – if there's any path where a tag might flow, it propagates
+
+**Union Rule Example:**
+
+```trulic
+tag PII propagates
+tag Secret propagates
+
+pure Combine(
+    a: @PII String,
+    b: @Secret String
+): String {
+    // Return type is automatically '@PII @Secret String'
+    // Output is subject to restrictions of BOTH tags
+    return a + b
+}
+```
+
+##### 9.4.2 Containment (Capability Firewalls)
+
+Tags can declare incompatibility with specific system capabilities using the `blocks` modifier. This solves **data leakage** by preventing sensitive data from being used with certain operations.
+
+**Syntax:**
+
+```trulic
+tag Secret blocks [Logging]
+
+tag Secret blocks [Logging, ExternalIO]
+
+// Combined with propagation
+tag HighRisk propagates blocks [Logging, ExternalIO] {
+    Owner: Email
+}
+```
+
+**Example:**
+
+```trulic
+tag Secret blocks [Logging]
+
+// This contextual function requires Logging capability
+contextual Log(msg: String): Unit using [Logging] {
+    // Implementation would log the message
+}
+
+pure ProcessPassword(pwd: @Secret String): Result {
+    // ❌ COMPILE ERROR: Cannot use @Secret data with Logging capability
+    Log(pwd)
+    
+    // ✅ OK: Can use @Secret data in pure functions
+    let hash = HashPassword(pwd)
+    return hash
+}
+```
+
+**Built-in Capabilities:**
+
+The following capabilities can be blocked by tags:
+
+| Capability   | Purpose                                  |
+| :----------- | :--------------------------------------- |
+| `Logging`    | Logging operations (prevents leak to logs) |
+| `ExternalIO` | External system calls (prevents data exfiltration) |
+| `Persistence`| Database/storage operations (prevents unauthorized storage) |
+| `Network`    | Network operations (prevents transmission) |
+
+**Enforcement:**
+
+* **Compile-time checking**: The compiler prevents calling functions that require blocked capabilities with tagged data
+* **Transitive enforcement**: If a function accepts tagged data with blocks, it cannot call functions requiring those capabilities
+* **Zero runtime overhead**: All enforcement happens at compile time
+
+##### 9.4.3 Declassification (Explicit Cleansing)
+
+To remove a propagating tag, you must explicitly declare the output type without the tag. This creates a **traceable sanitization boundary** and prevents accidental exposure.
+
+**Positive Typing (Explicit Contracts):**
+
+Trulic uses **Positive Typing** – you specify what the output *is*, not what it *isn't*. This is safer and more explicit than negative operations like `clear @PII`.
+
+**Syntax:**
+
+```trulic
+tag PII propagates
+tag Public  // Non-propagating tag for public data
+
+pure Anonymize(input: @PII String): @Public String {
+    // Explicit contract: input is @PII, output is @Public
+    // This creates an audit trail for declassification
+    return "REDACTED"
+}
+
+pure Sanitize(input: @PII String): String {
+    // Explicit contract: input is @PII, output has no tags
+    // The developer explicitly declares the output is safe
+    return MaskEmail(input)
+}
+```
+
+**Why Positive Typing?**
+
+* **Ambiguity Prevention**: `clear @PII` doesn't clarify if `@Secret` or other tags remain
+* **Explicit Contracts**: The return type signature becomes the absolute truth
+* **Audit Trail**: Easy to find all declassification points by searching for functions with mismatched input/output tags
+* **Safety**: Forces developers to think about the end state, not just what to remove
+
+**Inference vs Contract:**
+
+```trulic
+tag PII propagates
+
+// IMPLICIT INFERENCE (default behavior)
+pure ProcessPII(input: @PII String): String {
+    // Return type inferred as '@PII String' due to propagation
+    return input.trim()
+}
+
+// EXPLICIT CONTRACT (override inference)
+pure SanitizePII(input: @PII String): @Public String {
+    // Return type explicitly declared as '@Public String'
+    // Compiler accepts this as the contract and allows declassification
+    return "REDACTED"
+}
+```
+
+##### 9.4.4 Combined Rules
+
+Tags can combine multiple enforcement mechanisms:
+
+```trulic
+// Propagating tag with blocking
+tag HighRisk propagates blocks [Logging, ExternalIO] {
+    Owner: Email
+    Reason: String
+}
+
+// Multiple security layers
+tag Classified propagates blocks [Logging, ExternalIO, Network] {
+    Level: Integer
+    Clearance: String
+}
+```
+
+#### 9.5 Tag Interaction & Clearing
+
+##### 9.5.1 Handling Multiple Tags (The Union Rule)
+
+When a function consumes multiple inputs with different propagating tags, the compiler enforces a **Union Rule**. Taints accumulate conservatively.
+
+**Logic:**
+
+```
+Input A (@PII) + Input B (@Secret) → Output (@PII + @Secret)
+```
+
+**Result:**
+
+The output is subject to the restrictions of **all** input tags. If any tag blocks a capability, the operation is forbidden.
+
+**Example:**
+
+```trulic
+tag PII propagates
+tag Secret propagates blocks [Logging]
+
+pure MergeData(
+    personal: @PII String,
+    credential: @Secret String
+): String {
+    // Return type is '@PII @Secret String'
+    // Cannot be used with Logging (blocked by @Secret)
+    return personal + ":" + credential
+}
+
+contextual ProcessMerged(data: @PII @Secret String): Unit using [Logging] {
+    // ❌ COMPILE ERROR: @Secret blocks Logging
+    Log(data)
+}
+```
+
+##### 9.5.2 Clearing Tags (Positive Typing vs. Explicit Clearing)
+
+Trulic rejects "negative logic" (e.g., `clear @PII`) in favor of **Positive Typing**. To clear a tag, declare a return type without it.
+
+**Mechanism:**
+
+* **Inference (Default)**: If the return type has no tags (e.g., `: String`), the compiler infers them from inputs (Propagation)
+* **Contract (Override)**: If the return type has tags (e.g., `: @Public String`), the compiler accepts this as truth, "resetting" the state
+
+**Safety Benefit:**
+
+Explicit contracts force developers to define the allowed end-state (e.g., `: @Public String`). Negative syntax like `clear @PII` is ambiguous – it removes PII but doesn't clarify if `@Secret` remains.
+
+**Example:**
+
+```trulic
+tag PII propagates
+tag Secret propagates
+tag Public
+
+// ✅ EXPLICIT CLEARING (Recommended)
+pure SanitizeAll(input: @PII @Secret String): @Public String {
+    // Explicit contract: output is @Public (no PII, no Secret)
+    return "SANITIZED"
+}
+
+// ❌ INFERENCE (Default - keeps tags)
+pure ProcessData(input: @PII @Secret String): String {
+    // Return type inferred as '@PII @Secret String'
+    return input.trim()
+}
+
+// ✅ SELECTIVE CLEARING
+pure RemovePII(input: @PII @Secret String): @Secret String {
+    // Output is still @Secret, but PII is removed
+    return ExtractCredential(input)
+}
+```
+
+#### 9.6 Verification with Tags
+
+Tags can be verified in verification blocks to ensure correct propagation and enforcement:
+
+```trulic
+tag PII propagates
+
+pure ProcessPII(input: @PII String): String
+  verify "PII Propagation" {
+    // Verify that output maintains PII tag
+    ("sensitive@example.com") returns @PII String
+  }
+{
+    return input.trim()
+}
+
+pure SanitizePII(input: @PII String): @Public String
+  verify "PII Sanitization" {
+    // Verify that output is declassified
+    ("sensitive@example.com") returns @Public String
+  }
+{
+    return "REDACTED"
+}
+```
+
+#### 9.7 Industry Alignment
+
+Typed tags align Trulic with major regulatory and architectural drivers:
+
+* **GDPR / CCPA** – Build-time proof of PII isolation and data lineage
+* **BCBS 239** – Automated, accurate data lineage for regulatory reporting
+* **Data Contracts** – Shapes become full contracts (Schema + Semantics + Metadata)
+* **Zero Trust Architecture** – Capability firewalls enforce least-privilege access
+* **Data Mesh** – Embedded ownership and governance metadata
+
+#### 9.8 Implementation & Interoperability
+
+**C# Transpilation:**
+
+Tags transpile to C# `[Attribute]` classes for host interoperability:
+
+```csharp
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter | AttributeTargets.ReturnValue)]
+public sealed class PIIAttribute : Attribute { }
+
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
+public sealed class DataOwnerAttribute : Attribute
+{
+    public string Team { get; }
+    public string Contact { get; }
+    
+    public DataOwnerAttribute(string team, string contact)
+    {
+        Team = team;
+        Contact = contact;
+    }
+}
+```
+
+**Documentation Export:**
+
+Tags are emitted into `documentation.json` for ingestion by governance tools:
+
+```json
+{
+  "shapes": [
+    {
+      "name": "User",
+      "tags": [
+        {
+          "name": "DataOwner",
+          "params": {
+            "Team": "Compliance",
+            "Contact": "dpo@example.com"
+          }
+        }
+      ],
+      "fields": [
+        {
+          "name": "Email",
+          "type": "Email",
+          "tags": ["PII"]
+        },
+        {
+          "name": "PasswordHash",
+          "type": "String",
+          "tags": ["Secret"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+This enables integration with data catalogs like Collibra, DataHub, and custom governance platforms.
+
+**Runtime Behavior:**
+
+* **Zero runtime overhead** – All enforcement occurs at compile time
+* **Attributes are metadata** – No runtime checks or performance impact
+* **Host can inspect** – Host code can use reflection to read tag attributes if needed
+
+#### 9.9 Alternatives Considered
+
+| Approach                               | Why Not                                     |
+| -------------------------------------- | ------------------------------------------- |
+| Comments / Docstrings (`/// @PII`)     | No enforcement, typo-prone, not queryable   |
+| External YAML/JSON config              | Drifts from code, hard to version correctly |
+| Naming conventions (`User_PII_String`) | Verbose, fragile, unenforceable             |
+
+Trulic's typed tags provide the best of both worlds: the flexibility of metadata with the safety of compile-time enforcement.
+
+### 10. Standard Library Modules
 
 Trulic provides specific modules to handle complex domain logic safely.
 
-#### 9.1 Money
+#### 10.1 Money
 
 A specialized record preventing currency mismatches.
 
-#### 9.2 BusinessCalendar (Backed by Nager.Date)
+#### 10.2 BusinessCalendar (Backed by Nager.Date)
 
 Safe date calculation logic.
 
