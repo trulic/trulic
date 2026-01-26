@@ -2421,12 +2421,10 @@ pure Combine(a: @PII String, b: @Secret String): String {
 Tags can block capabilities to prevent data leakage:
 
 ```trulic
-tag Secret blocks [Logging]
+tag Secret blocks [Log]
 
-contextual Log(msg: String): Unit using [Logging]
-
-pure ProcessPassword(pwd: @Secret String): Result {
-    Log(pwd)  // ❌ COMPILE ERROR: @Secret blocks Logging
+contextual ProcessPassword(pwd: @Secret String): Result using [Log] {
+    Log(pwd)  // ❌ COMPILE ERROR: @Secret blocks Log
 }
 ```
 
