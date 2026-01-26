@@ -2528,10 +2528,8 @@ Tags can declare incompatibility with specific system capabilities using the `bl
 ```trulic
 tag Secret blocks [Logging]
 
-tag Secret blocks [Logging, ExternalIO]
-
 // Combined with propagation
-tag HighRisk propagates blocks [Logging, ExternalIO] {
+tag HighRisk propagates blocks [Logging] {
     Owner: Email
 }
 ```
@@ -2556,16 +2554,13 @@ pure ProcessPassword(pwd: @Secret String): Result {
 }
 ```
 
-**Built-in Capabilities:**
+**Blockable Capabilities:**
 
-The following capabilities can be blocked by tags:
+Tags can block the following capability:
 
 | Capability   | Purpose                                  |
 | :----------- | :--------------------------------------- |
 | `Logging`    | Logging operations (prevents leak to logs) |
-| `ExternalIO` | External system calls (prevents data exfiltration) |
-| `Persistence`| Database/storage operations (prevents unauthorized storage) |
-| `Network`    | Network operations (prevents transmission) |
 
 **Enforcement:**
 
@@ -2637,8 +2632,8 @@ tag HighRisk propagates blocks [Logging, ExternalIO] {
     Reason: String
 }
 
-// Multiple security layers
-tag Classified propagates blocks [Logging, ExternalIO, Network] {
+// Multiple blocking modifiers
+tag Classified propagates blocks [Logging] {
     Level: Integer
     Clearance: String
 }

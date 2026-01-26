@@ -45,8 +45,8 @@ tag GDPR propagates {
 }
 
 /// High-risk data requiring strict controls.
-/// Combines propagation with multiple capability blocks.
-tag HighRisk propagates blocks [Logging, ExternalIO] {
+/// Combines propagation with capability blocking.
+tag HighRisk propagates blocks [Logging] {
     Owner: Email
     Reason: String
 }
@@ -165,12 +165,6 @@ shape AnonymizedUser {
 contextual Log(msg: String): Unit using [Logging] {
     // In real implementation, would use logging framework
     // For this example, we just demonstrate the signature
-    return Unit
-}
-
-/// Sends data to external system (requires ExternalIO capability)
-contextual SendToExternalSystem(data: String): Unit using [ExternalIO] {
-    // In real implementation, would call external API
     return Unit
 }
 
@@ -303,26 +297,6 @@ pure LogPublicInfo(info: String): Unit
     // OK: No sensitive tags, logging is allowed
     // In real implementation:
     // Log(info)
-    return Unit
-}
-
-/// ❌ This would cause a COMPILE ERROR if uncommented
-/// Cannot send @HighRisk data externally
-// pure SendPaymentInfo(payment: PaymentInfo): Unit {
-//     SendToExternalSystem(payment.CardNumber)  
-//     // ❌ COMPILE ERROR: @HighRisk blocks ExternalIO capability
-//     return Unit
-// }
-
-/// ✅ This is OK - sending sanitized data externally
-pure SendAnonymizedData(user: AnonymizedUser): Unit
-  verify "Send Anonymized Data" {
-    (AnonymizedUser.Standard) returns Unit
-  }
-{
-    // OK: Data is @Public, no restrictions
-    // In real implementation:
-    // SendToExternalSystem(user.EmailDomain)
     return Unit
 }
 

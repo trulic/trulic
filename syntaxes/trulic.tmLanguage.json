@@ -435,7 +435,7 @@
         { "name": "constant.language.boolean.trulic", "match": "\\b(true|false)\\b" },
         { "name": "constant.language.option.trulic", "match": "\\b(Some|None)\\b" },
         { "name": "variable.language.context.trulic", "match": "\\bcontext\\b" },
-        { "name": "variable.language.capability.trulic", "match": "\\b(Moment|CauseId|Seed|Logging|ExternalIO|Persistence|Network)\\b" },
+        { "name": "variable.language.capability.trulic", "match": "\\b(Moment|CauseId|Seed|Logging)\\b" },
         { "name": "keyword.other.trace.trulic", "match": "\\btraceId\\b" },
         { "name": "keyword.other.time.trulic", "match": "\\bmoment\\b" }
       ]
