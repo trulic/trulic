@@ -313,7 +313,7 @@ pure AnonymizeUser(user: User): AnonymizedUser
 /// ✅ This is OK - logging public data
 pure LogPublicInfo(info: String): Unit
   verify "Log Public Data" {
-    ("public information") returns Unit
+    ("public information") == Unit
   }
 {
     // OK: No sensitive tags, logging is allowed
@@ -329,7 +329,7 @@ pure LogPublicInfo(info: String): Unit
 /// Process data in US context
 pure ProcessInUS(data: @US_Context String): String
   verify "US Processing" {
-    ("us-data") returns String
+    ("us-data") == "Processed in US: us-data"
   }
 {
     return "Processed in US: " + data
@@ -338,7 +338,7 @@ pure ProcessInUS(data: @US_Context String): String
 /// Process data in EU context
 pure ProcessInEU(data: @EU_Data String): String
   verify "EU Processing" {
-    ("eu-data") returns String
+    ("eu-data") == "Processed in EU: eu-data"
   }
 {
     return "Processed in EU: " + data
@@ -354,7 +354,7 @@ pure ProcessInEU(data: @EU_Data String): String
 /// Chinese Wall: Process Client A data
 pure ProcessClientA(data: @Client_A String): String
   verify "Client A Processing" {
-    ("client-a-data") returns String
+    ("client-a-data") == "Client A: client-a-data"
   }
 {
     return "Client A: " + data
@@ -363,7 +363,7 @@ pure ProcessClientA(data: @Client_A String): String
 /// Chinese Wall: Process Client B data
 pure ProcessClientB(data: @Client_B String): String
   verify "Client B Processing" {
-    ("client-b-data") returns String
+    ("client-b-data") == "Client B: client-b-data"
   }
 {
     return "Client B: " + data
