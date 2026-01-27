@@ -2448,7 +2448,59 @@ pure RemovePII(input: @PII @Secret String): @Secret String {
 
 **Why Positive Typing?** Declaring what the output *is* (e.g., `: @Public String`) is safer than negative operations like `clear @PII`, which don't clarify what remains.
 
-#### 9.4 Implementation
+#### 9.4 Governance Verification
+
+Trulic provides **governance verification** to make tag propagation explicit and testable in verify blocks. This protects against refactoring regressions where governance guarantees might be accidentally lost.
+
+##### The Problem
+
+When functions rely on inferred tag propagation (e.g., return type `: String` implicitly carrying `@PII`), there's no visible contract. A developer might refactor logic in a way that accidentally "cleanses" the data, breaking the propagation chain. The code would compile, but governance guarantees would be silently lost.
+
+##### The Solution: `returns @Tag` Assertions
+
+Use `returns @Tag Type` in verify blocks to assert both the return value and its governance tags:
+
+```trulic
+tag PII propagates
+
+pure ExtractDomain(email: @PII Email): String
+  verify "PII Propagation" {
+    // Assert output carries @PII tag (inferred from propagation)
+    ("alice@example.com") returns @PII String
+  }
+{
+    return email.split("@")[1]
+}
+
+pure Anonymize(input: @PII String): @Public String
+  verify "PII Sanitization" {
+    // Assert output is @Public (tag removed)
+    ("sensitive@example.com") returns @Public String
+  }
+{
+    return "REDACTED"
+}
+
+// Multiple tags
+pure MixData(a: @PII String, b: @Secret String): String
+  verify "Union Rule" {
+    ("pii", "secret") returns @PII @Secret String
+  }
+{
+    return a + b
+}
+```
+
+**Benefits:**
+
+* **Regression Protection**: Verify blocks fail if refactoring breaks tag propagation
+* **Audit Trail**: Test suite proves governance handling is correct
+* **Documentation**: Makes implicit tag flow explicit in code
+* **CI/CD Integration**: Governance verification runs as part of standard test suite
+
+The compiler performs flow analysis and compares inferred tags against asserted tags. Build fails if they don't match.
+
+#### 9.5 Implementation
 
 **Transpilation:** Tags become C# `[Attribute]` classes and are exported to `documentation.json` for governance tools (Collibra, DataHub).
 
