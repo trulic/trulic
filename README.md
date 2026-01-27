@@ -2358,15 +2358,135 @@ pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt
 - **Type Safety**: Examples are validated at compile time
 - **Refactoring Safety**: Changing a type automatically breaks invalid examples
 
-### 9. Standard Library Modules
+### 9. Typed Tags & Governance Metadata
+
+Trulic supports typed tags to encode governance metadata (PII, ownership, security) in the type system with compile-time enforcement.
+
+#### 9.1 Tag Definitions
+
+```trulic
+// Marker tags
+tag PII propagates
+tag Secret propagates blocks [Logging]
+
+// Structured tags
+tag DataOwner {
+    Team: String
+    Contact: Email
+}
+```
+
+#### 9.2 Applying Tags
+
+```trulic
+@DataOwner(Team: "Compliance", Contact: "dpo@example.com")
+shape User {
+    @PII
+    Email: Email
+    @Secret
+    PasswordHash: String
+    Name: String
+}
+```
+
+#### 9.3 Enforcement Mechanisms
+
+##### Propagation
+
+Tags marked `propagates` flow through transformations:
+
+```trulic
+pure ExtractDomain(email: @PII Email): String {
+    return email.split("@")[1]  // Return is @PII String
+}
+
+pure Combine(a: @PII String, b: @Secret String): String {
+    return a + b  // Return is @PII @Secret String (union rule)
+}
+```
+
+##### Containment
+
+Tags can block capabilities or other tags:
+
+```trulic
+// Block capability
+tag Secret blocks [Logging]
+
+contextual LogData(msg: String): Boolean using [Logging]
+
+pure ProcessPassword(pwd: @Secret String): String {
+    LogData(pwd)  // ❌ COMPILE ERROR
+    return "processed"
+}
+
+// Block tag (data residency)
+tag EU_Data blocks [US_Context]
+
+pure HandleEUData(data: @EU_Data String): String {
+    ProcessInUS(data)  // ❌ COMPILE ERROR
+    return "handled"
+}
+```
+
+##### Declassification
+
+Explicitly declare output type to remove tags:
+
+```trulic
+pure Anonymize(input: @PII String): @Public String {
+    return "REDACTED"
+}
+
+pure RemovePII(input: @PII @Secret String): @Secret String {
+    return ExtractCredential(input)  // Removes @PII, keeps @Secret
+}
+```
+
+#### 9.4 Governance Verification
+
+Use `is ... tagged [@Tag]` in verify blocks to test tag propagation:
+
+```trulic
+tag PII propagates
+tag Public
+
+pure ExtractDomain(email: @PII Email): String
+  verify "PII Propagation" {
+    ("alice@example.com") is "example.com" tagged [@PII]
+  }
+{
+    return email.split("@")[1]
+}
+
+pure Anonymize(input: @PII String): @Public String
+  verify "Declassification" {
+    ("sensitive@example.com") is "REDACTED" not tagged [@PII]
+  }
+{
+    return "REDACTED"
+}
+```
+
+Compiler performs flow analysis and compares inferred tags against assertions. Build fails if they don't match.
+
+#### 9.5 Implementation
+
+**Transpilation:** Tags become C# `[Attribute]` classes and are exported to `documentation.json` for governance tools (Collibra, DataHub).
+
+**Industry Alignment:** Supports GDPR/CCPA (PII isolation), BCBS 239 (data lineage), Data Contracts, and Zero Trust Architecture.
+
+**Alternatives Rejected:** Comments (no enforcement), external config (drifts), naming conventions (fragile).
+
+### 10. Standard Library Modules
 
 Trulic provides specific modules to handle complex domain logic safely.
 
-#### 9.1 Money
+#### 10.1 Money
 
 A specialized record preventing currency mismatches.
 
-#### 9.2 BusinessCalendar (Backed by Nager.Date)
+#### 10.2 BusinessCalendar (Backed by Nager.Date)
 
 Safe date calculation logic.
 
