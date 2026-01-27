@@ -831,6 +831,7 @@ Trulic types map to C# types as follows:
 | `Byte`      | `byte`                 | 8‑bit unsigned.                       |
 | `Boolean`   | `bool`                 | `true` or `false`.                    |
 | `String`    | `string`               | UTF‑8 text. **Cannot be null.**       |
+| `Bytes`     | `ReadOnlyMemory<byte>` | Immutable binary data. Hex literals: `0xDEADBEEF`. |
 | `Date`      | `DateOnly`             | No time component.                    |
 | `Time`      | `TimeOnly`             | Time of day only.                     |
 | `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time.             |
@@ -2482,11 +2483,132 @@ Compiler performs flow analysis and compares inferred tags against assertions. B
 
 Trulic provides specific modules to handle complex domain logic safely.
 
-#### 10.1 Money
+#### 10.1 Bytes Primitive
+
+A first-class immutable binary type for safe handling of binary data.
+
+**Type Name:** `Bytes`
+
+**Semantics:** 
+- Immutable, value-based equality
+- High-performance backing (.NET `ReadOnlyMemory<byte>` or `ImmutableArray<byte>`)
+
+**Literal Syntax:**
+```trulic
+let data = 0xDEADBEEF  // Hex literals for clean binary data
+let empty = 0x         // Empty bytes
+let single = 0x42      // Single byte
+```
+
+**Methods:**
+- `.Length` — Returns the number of bytes
+- `.Slice(start, length)` — Extracts a contiguous subset
+- `.Concat(other)` — Concatenates two byte arrays
+
+**Use Cases:**
+- Binary file handling
+- Cryptographic operations input/output
+- Encoding conversions
+- Network protocol data
+
+#### 10.2 Standard.Security Module
+
+A comprehensive suite of pure, deterministic cryptographic and hashing functions. All functions are pure — randomness (salts, nonces) must be provided by the caller.
+
+##### Security.Integrity (Cryptographic Hashing)
+
+Standard algorithms for signatures, data integrity, and PII masking:
+- `Sha256(data: Bytes): Bytes`
+- `Sha512(data: Bytes): Bytes`
+- `HmacSha256(key: Bytes, data: Bytes): Bytes`
+- `HmacSha512(key: Bytes, data: Bytes): Bytes`
+
+##### Security.Passwords (Key Derivation)
+
+Slow, memory-hard algorithms for credential storage. Returns PHC string format:
+- `Argon2id(password: String, salt: Bytes, iterations: Int, memory: Int, parallelism: Int): String`
+- `BCrypt(password: String, salt: Bytes, workFactor: Int): String`
+- `Pbkdf2(password: String, salt: Bytes, iterations: Int, hashAlgorithm: String): String`
+- `Verify(hash: String, password: String): Boolean` — Universal verification for all PHC formats
+
+> ⚠️ The test runner automatically clamps work factors to prevent test suite slowdowns.
+
+##### Security.Utility (Non-Cryptographic)
+
+Fast hashing for business logic sharding and bucketing:
+- `MurmurHash3(data: Bytes): Integer` — 32-bit hash for sharding
+- `Crc32(data: Bytes): Integer` — Error detection checksum
+
+##### Security.Legacy (Interoperability Only)
+
+Obsolete algorithms required only for legacy system integration:
+- `Md5(data: Bytes): Bytes` — **INSECURE**, legacy only
+- `Sha1(data: Bytes): Bytes` — **INSECURE**, legacy only
+
+**Example Usage:**
+```trulic
+import Standard.Security
+import Standard.Encoding
+
+// Password verification
+pure ValidateLogin(storedHash: String, input: String): Boolean {
+    return Security.Verify(storedHash, input)
+}
+
+// File checksum
+pure CalculateFileChecksum(content: Bytes): String {
+    let hash = Security.Sha256(content)
+    return Encoding.ToHex(hash)
+}
+
+// User sharding
+pure GetUserBucket(userId: String, buckets: Integer): Integer {
+    let bytes = Encoding.ToUtf8(userId)
+    return Security.MurmurHash3(bytes) % buckets
+}
+```
+
+#### 10.3 Standard.Encoding Module
+
+Explicit conversion between `Bytes` and `String` formats, preventing encoding confusion bugs.
+
+##### Hex Encoding
+- `ToHex(data: Bytes): String` — Converts to lowercase hex string
+- `FromHex(text: String): Result<Bytes, Error>` — Parses hex (case-insensitive)
+
+##### Base64 Encoding
+- `ToBase64(data: Bytes): String` — Standard Base64 with padding
+- `FromBase64(text: String): Result<Bytes, Error>` — Decodes Base64 (padding optional)
+
+##### UTF-8 Encoding
+- `ToUtf8(text: String): Bytes` — Encodes string as UTF-8 bytes
+- `FromUtf8(data: Bytes): Result<String, Error>` — Decodes UTF-8 bytes
+
+**Example Usage:**
+```trulic
+import Standard.Encoding
+
+// Hex encoding
+pure ChecksumToString(hash: Bytes): String {
+    return Encoding.ToHex(hash)  // "deadbeef"
+}
+
+// Base64 encoding
+pure EncodeApiKey(key: Bytes): String {
+    return Encoding.ToBase64(key)  // "SGVsbG8="
+}
+
+// UTF-8 conversion
+pure StringToBytes(text: String): Bytes {
+    return Encoding.ToUtf8(text)  // 0x48656C6C6F
+}
+```
+
+#### 10.4 Money
 
 A specialized record preventing currency mismatches.
 
-#### 10.2 BusinessCalendar (Backed by Nager.Date)
+#### 10.5 BusinessCalendar (Backed by Nager.Date)
 
 Safe date calculation logic.
 
