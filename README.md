@@ -2416,17 +2416,41 @@ pure Combine(a: @PII String, b: @Secret String): String {
 }
 ```
 
-##### Containment (Capability Firewalls)
+##### Containment (Firewalls & Segregation)
 
-Tags can block capabilities to prevent data leakage:
+Tags can block capabilities (actions) or other tags (contexts) to prevent data leakage and enforce segregation:
 
 ```trulic
+// Capability Blocking: prevent actions
 tag Secret blocks [Logging]
 
-contextual ProcessPassword(pwd: @Secret String): Result using [Logging] {
-    Logging(pwd)  // ❌ COMPILE ERROR: @Secret blocks Logging
+contextual Log(msg: String): Unit using [Logging]
+
+pure ProcessPassword(pwd: @Secret String): Result {
+    Log(pwd)  // ❌ COMPILE ERROR: @Secret blocks Logging
+}
+
+// Tag Blocking: enforce data residency and segregation
+tag EU_Data blocks [US_Context]
+tag US_Context
+
+pure ProcessInUS(data: @US_Context String): Result {
+    // US-only processing
+}
+
+pure HandleEUData(data: @EU_Data String): Result {
+    ProcessInUS(data)  // ❌ COMPILE ERROR: @EU_Data blocks @US_Context
 }
 ```
+
+**Blocking Semantics:**
+
+| Target              | Meaning                          | Governance Value                                    |
+| :------------------ | :------------------------------- | :-------------------------------------------------- |
+| **Blocks Capability** | "Cannot perform **Action**"      | Prevents IO leaks (Logging, HTTP)                   |
+| **Blocks Tag**        | "Cannot enter **Context**"       | Enforces data residency, Chinese walls, security levels |
+
+When passing an argument to a function, the compiler checks the function's input requirements against the argument's blocking list. If the function requires a tag that the argument blocks, the call is rejected.
 
 ##### Declassification (Explicit Sanitization)
 

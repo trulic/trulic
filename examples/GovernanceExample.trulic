@@ -51,6 +51,16 @@ tag HighRisk propagates blocks [Logging] {
     Reason: String
 }
 
+/// EU data subject to GDPR - cannot enter US contexts
+tag EU_Data propagates blocks [US_Context]
+
+/// US context for data processing
+tag US_Context
+
+/// Chinese wall - prevents mixing of conflicting data
+tag Client_A blocks [Client_B]
+tag Client_B blocks [Client_A]
+
 // -----------------------------------------------------------------------------
 // 2. Domain Errors
 // -----------------------------------------------------------------------------
@@ -310,6 +320,60 @@ pure LogPublicInfo(info: String): Unit
     // Log(info)
     return Unit
 }
+
+// -----------------------------------------------------------------------------
+// 9a. Tag Blocking Examples (Data Residency & Segregation)
+// -----------------------------------------------------------------------------
+
+/// Process data in US context
+pure ProcessInUS(data: @US_Context String): String
+  verify "US Processing" {
+    ("us-data") returns String
+  }
+{
+    return "Processed in US: " + data
+}
+
+/// Process data in EU context
+pure ProcessInEU(data: @EU_Data String): String
+  verify "EU Processing" {
+    ("eu-data") returns String
+  }
+{
+    return "Processed in EU: " + data
+}
+
+/// ❌ This would cause a COMPILE ERROR if uncommented
+/// Cannot pass EU data to US context because @EU_Data blocks [US_Context]
+// pure ViolateResidency(euData: @EU_Data String): String {
+//     ProcessInUS(euData)  // ❌ COMPILE ERROR: @EU_Data blocks @US_Context tag
+//     return "error"
+// }
+
+/// Chinese Wall: Process Client A data
+pure ProcessClientA(data: @Client_A String): String
+  verify "Client A Processing" {
+    ("client-a-data") returns String
+  }
+{
+    return "Client A: " + data
+}
+
+/// Chinese Wall: Process Client B data
+pure ProcessClientB(data: @Client_B String): String
+  verify "Client B Processing" {
+    ("client-b-data") returns String
+  }
+{
+    return "Client B: " + data
+}
+
+/// ❌ This would cause a COMPILE ERROR if uncommented
+/// Cannot mix Client A and Client B data due to Chinese Wall
+// pure ViolateChineseWall(dataA: @Client_A String, dataB: @Client_B String): String {
+//     ProcessClientB(dataA)  // ❌ COMPILE ERROR: @Client_A blocks @Client_B
+//     return dataA + dataB
+// }
 
 // -----------------------------------------------------------------------------
 // 10. Selective Declassification Examples
