@@ -15,7 +15,14 @@ rationale {
 }
 
 // -----------------------------------------------------------------------------
-// 1. Tag Definitions (The Governance Vocabulary)
+// 1. Domain Types (defined early for tag field references)
+// -----------------------------------------------------------------------------
+
+type Email: String
+  check value.contains("@") rejects ValidationError.InvalidEmail("Invalid email format")
+
+// -----------------------------------------------------------------------------
+// 2. Tag Definitions (The Governance Vocabulary)
 // -----------------------------------------------------------------------------
 
 /// Marks data as Personally Identifiable Information (PII).
@@ -62,7 +69,7 @@ tag Client_A blocks [Client_B]
 tag Client_B blocks [Client_A]
 
 // -----------------------------------------------------------------------------
-// 2. Domain Errors
+// 3. Domain Errors
 // -----------------------------------------------------------------------------
 
 /// Type validation errors
@@ -73,11 +80,8 @@ error ValidationError {
 }
 
 // -----------------------------------------------------------------------------
-// 3. Domain Types
+// 4. Additional Domain Types
 // -----------------------------------------------------------------------------
-
-type Email: String
-  check value.contains("@") rejects ValidationError.InvalidEmail("Invalid email format")
 
 type SSN: String
   check value.length == 11 rejects ValidationError.InvalidSSN("SSN must be 11 characters")
@@ -86,7 +90,7 @@ type PhoneNumber: String
   check value.length >= 10 rejects ValidationError.InvalidPhone("Phone must be at least 10 digits")
 
 // -----------------------------------------------------------------------------
-// 4. Tagged Data Structures
+// 5. Tagged Data Structures
 // -----------------------------------------------------------------------------
 
 /// User profile with PII and ownership metadata
@@ -179,7 +183,7 @@ shape AnonymizedUser {
 }
 
 // -----------------------------------------------------------------------------
-// 5. Contextual Functions (Capabilities)
+// 6. Contextual Functions (Capabilities)
 // -----------------------------------------------------------------------------
 
 /// Logs a message (requires Logging capability)
@@ -190,7 +194,7 @@ contextual Log(msg: String): Boolean using [Logging] {
 }
 
 // -----------------------------------------------------------------------------
-// 6. Errors
+// 7. Errors
 // -----------------------------------------------------------------------------
 
 error GovernanceError {
@@ -200,7 +204,7 @@ error GovernanceError {
 }
 
 // -----------------------------------------------------------------------------
-// 7. Pure Functions (Tag Propagation Examples)
+// 8. Pure Functions (Tag Propagation Examples)
 // -----------------------------------------------------------------------------
 
 /// Extract email domain - demonstrates automatic tag propagation
@@ -246,7 +250,7 @@ pure MixSensitiveData(
 }
 
 // -----------------------------------------------------------------------------
-// 8. Declassification (Explicit Sanitization)
+// 9. Declassification (Explicit Sanitization)
 // -----------------------------------------------------------------------------
 
 /// Anonymize email - demonstrates explicit declassification
@@ -300,7 +304,7 @@ pure AnonymizeUser(user: User): AnonymizedUser
 }
 
 // -----------------------------------------------------------------------------
-// 9. Capability Firewall Examples (Compile-time Prevention)
+// 10. Capability Firewall Examples (Compile-time Prevention)
 // -----------------------------------------------------------------------------
 
 /// ❌ This would cause a COMPILE ERROR if uncommented
@@ -425,7 +429,7 @@ contextual ShouldDeleteUserData(user: User): Boolean
 /// Generate GDPR-compliant data export
 pure ExportUserData(user: User): String
   verify "GDPR Data Export" {
-    (User.Standard) is { value: "Email: alice@example.com, Name: Alice Smith" }
+    (User.Standard) == "Email: alice@example.com, Name: Alice Smith"
   }
 {
     // All @PII and @GDPR tagged fields must be included
@@ -464,7 +468,7 @@ pure ProcessUserForAnalytics(user: User): AnonymizedUser
 /// Audit trail for data transformation
 pure CreateAuditTrail(user: User): String
   verify "Create Audit Trail" {
-    (User.Standard) is { value: "User alice@example.com processed" }
+    (User.Standard) == "User alice@example.com processed"
   }
 {
     // This function demonstrates that @PII data can be used

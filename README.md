@@ -2381,8 +2381,10 @@ tag DataOwner {
 ```trulic
 @DataOwner(Team: "Compliance", Contact: "dpo@example.com")
 shape User {
-    @PII Email: Email
-    @Secret PasswordHash: String
+    @PII
+    Email: Email
+    @Secret
+    PasswordHash: String
     Name: String
 }
 ```
@@ -2394,7 +2396,7 @@ shape User {
 Tags marked `propagates` flow through transformations:
 
 ```trulic
-pure ExtractDomain(email: @PII String): String {
+pure ExtractDomain(email: @PII Email): String {
     return email.split("@")[1]  // Return is @PII String
 }
 
