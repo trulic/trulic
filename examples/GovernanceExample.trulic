@@ -326,7 +326,7 @@ pure LogPublicInfo(info: String): Boolean
 }
 
 // -----------------------------------------------------------------------------
-// 9a. Tag Blocking Examples (Data Residency & Segregation)
+// 11. Tag Blocking Examples (Data Residency & Segregation)
 // -----------------------------------------------------------------------------
 
 /// Process data in US context
