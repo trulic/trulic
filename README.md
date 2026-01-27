@@ -2411,15 +2411,19 @@ Tags can block capabilities or other tags:
 // Block capability
 tag Secret blocks [Logging]
 
-pure ProcessPassword(pwd: @Secret String): Result {
-    Log(pwd)  // ❌ COMPILE ERROR
+contextual LogData(msg: String): Boolean using [Logging]
+
+pure ProcessPassword(pwd: @Secret String): String {
+    LogData(pwd)  // ❌ COMPILE ERROR
+    return "processed"
 }
 
 // Block tag (data residency)
 tag EU_Data blocks [US_Context]
 
-pure HandleEUData(data: @EU_Data String): Result {
+pure HandleEUData(data: @EU_Data String): String {
     ProcessInUS(data)  // ❌ COMPILE ERROR
+    return "handled"
 }
 ```
 

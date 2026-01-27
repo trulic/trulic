@@ -183,10 +183,10 @@ shape AnonymizedUser {
 // -----------------------------------------------------------------------------
 
 /// Logs a message (requires Logging capability)
-contextual Log(msg: String): Unit using [Logging] {
+contextual Log(msg: String): Boolean using [Logging] {
     // In real implementation, would use logging framework
-    // For this example, we just demonstrate the signature
-    return Unit
+    // Returns true if logging succeeded
+    return true
 }
 
 // -----------------------------------------------------------------------------
@@ -305,21 +305,20 @@ pure AnonymizeUser(user: User): AnonymizedUser
 
 /// ❌ This would cause a COMPILE ERROR if uncommented
 /// Cannot log @Secret data because @Secret blocks [Logging]
-// pure LogPassword(pwd: @Secret String): Unit {
+// pure LogPassword(pwd: @Secret String): Boolean {
 //     Log(pwd)  // ❌ COMPILE ERROR: @Secret blocks Logging capability
-//     return Unit
+//     return true
 // }
 
 /// ✅ This is OK - logging public data
-pure LogPublicInfo(info: String): Unit
+pure LogPublicInfo(info: String): Boolean
   verify "Log Public Data" {
-    ("public information") == Unit
+    ("public information") == true
   }
 {
     // OK: No sensitive tags, logging is allowed
-    // In real implementation:
-    // Log(info)
-    return Unit
+    // In real implementation would call Log(info)
+    return true
 }
 
 // -----------------------------------------------------------------------------
