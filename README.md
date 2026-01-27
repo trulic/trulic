@@ -2358,24 +2358,18 @@ pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt
 - **Type Safety**: Examples are validated at compile time
 - **Refactoring Safety**: Changing a type automatically breaks invalid examples
 
-### 9. Typed Tags & Governance Metadata (Metadata-as-Code)
+### 9. Typed Tags & Governance Metadata
 
-Trulic supports **Typed Tags** to encode governance metadata (PII classifications, ownership, security policies) directly in the type system with compile-time enforcement.
-
-**The Problem:** Governance metadata typically lives outside the codebase (Wikis, spreadsheets, data catalogs), causing documentation drift, compliance risk, and governance debt.
-
-**The Solution:** Make governance rules first-class citizens in the language, enforced at compile time with zero runtime overhead.
+Trulic supports typed tags to encode governance metadata (PII, ownership, security) in the type system with compile-time enforcement.
 
 #### 9.1 Tag Definitions
-
-Tags define governance vocabulary, preventing fragile string-based tagging.
 
 ```trulic
 // Marker tags
 tag PII propagates
 tag Secret propagates blocks [Logging]
 
-// Structured tags with metadata
+// Structured tags
 tag DataOwner {
     Team: String
     Contact: Email
@@ -2384,105 +2378,68 @@ tag DataOwner {
 
 #### 9.2 Applying Tags
 
-Apply tags using `@` syntax on shape fields, parameters, or return types:
-
 ```trulic
 @DataOwner(Team: "Compliance", Contact: "dpo@example.com")
 shape User {
     @PII Email: Email
     @Secret PasswordHash: String
-    Name: String  // Not tagged
+    Name: String
 }
 ```
 
 #### 9.3 Enforcement Mechanisms
 
-##### Propagation (Auto-Taint)
+##### Propagation
 
-Tags marked `propagates` automatically flow through transformations:
+Tags marked `propagates` flow through transformations:
 
 ```trulic
-tag PII propagates
-
 pure ExtractDomain(email: @PII String): String {
-    // Return type automatically inferred as '@PII String'
-    return email.split("@")[1]
+    return email.split("@")[1]  // Return is @PII String
 }
 
-// Union Rule: multiple tags combine
 pure Combine(a: @PII String, b: @Secret String): String {
-    // Return type is '@PII @Secret String'
-    return a + b
+    return a + b  // Return is @PII @Secret String (union rule)
 }
 ```
 
-##### Containment (Firewalls & Segregation)
+##### Containment
 
-Tags can block capabilities (actions) or other tags (contexts) to prevent data leakage and enforce segregation:
+Tags can block capabilities or other tags:
 
 ```trulic
-// Capability Blocking: prevent actions
+// Block capability
 tag Secret blocks [Logging]
 
-contextual Log(msg: String): Unit using [Logging]
-
 pure ProcessPassword(pwd: @Secret String): Result {
-    Log(pwd)  // ❌ COMPILE ERROR: @Secret blocks Logging
+    Log(pwd)  // ❌ COMPILE ERROR
 }
 
-// Tag Blocking: enforce data residency and segregation
+// Block tag (data residency)
 tag EU_Data blocks [US_Context]
-tag US_Context
-
-pure ProcessInUS(data: @US_Context String): Result {
-    // US-only processing
-}
 
 pure HandleEUData(data: @EU_Data String): Result {
-    ProcessInUS(data)  // ❌ COMPILE ERROR: @EU_Data blocks @US_Context
+    ProcessInUS(data)  // ❌ COMPILE ERROR
 }
 ```
 
-**Blocking Semantics:**
+##### Declassification
 
-| Target              | Meaning                          | Governance Value                                    |
-| :------------------ | :------------------------------- | :-------------------------------------------------- |
-| **Blocks Capability** | "Cannot perform **Action**"      | Prevents IO leaks (Logging, HTTP)                   |
-| **Blocks Tag**        | "Cannot enter **Context**"       | Enforces data residency, Chinese walls, security levels |
-
-When passing an argument to a function, the compiler checks the function's input requirements against the argument's blocking list. If the function requires a tag that the argument blocks, the call is rejected.
-
-##### Declassification (Explicit Sanitization)
-
-Remove tags by explicitly declaring the output type:
+Explicitly declare output type to remove tags:
 
 ```trulic
-tag Public
-
 pure Anonymize(input: @PII String): @Public String {
-    // Explicit contract creates traceable audit trail
     return "REDACTED"
 }
 
 pure RemovePII(input: @PII @Secret String): @Secret String {
-    // Selective: removes @PII, keeps @Secret
-    return ExtractCredential(input)
+    return ExtractCredential(input)  // Removes @PII, keeps @Secret
 }
 ```
 
-**Why Positive Typing?** Declaring what the output *is* (e.g., `: @Public String`) is safer than negative operations like `clear @PII`, which don't clarify what remains.
-
 #### 9.4 Governance Verification
 
-Trulic provides **governance verification** to make tag propagation explicit and testable in verify blocks. This protects against refactoring regressions where governance guarantees might be accidentally lost.
-
-##### The Problem
-
-When functions rely on inferred tag propagation (e.g., return type `: String` implicitly carrying `@PII`), there's no visible contract. A developer might refactor logic in a way that accidentally "cleanses" the data, breaking the propagation chain. The code would compile, but governance guarantees would be silently lost.
-
-##### The Solution: `tagged` Assertions
-
-Use `is ... tagged [@Tag]` in verify blocks to assert governance tags separately from value assertions:
+Use `is ... tagged [@Tag]` in verify blocks to test tag propagation:
 
 ```trulic
 tag PII propagates
@@ -2490,7 +2447,6 @@ tag Public
 
 pure ExtractDomain(email: @PII Email): String
   verify "PII Propagation" {
-    // Assert output value AND that it carries @PII tag
     ("alice@example.com") is "example.com" tagged [@PII]
   }
 {
@@ -2498,52 +2454,15 @@ pure ExtractDomain(email: @PII Email): String
 }
 
 pure Anonymize(input: @PII String): @Public String
-  verify "PII Sanitization" {
-    // Assert output is declassified (no PII tag)
-    ("sensitive@example.com") is "REDACTED" tagged [@Public]
-    
-    // Or verify tag was removed with negation
+  verify "Declassification" {
     ("sensitive@example.com") is "REDACTED" not tagged [@PII]
   }
 {
     return "REDACTED"
 }
-
-// Multiple tags (union rule)
-pure MixData(a: @PII String, b: @Secret String): String
-  verify "Union Rule" {
-    ("pii", "secret") is "piisecret" tagged [@PII, @Secret]
-  }
-{
-    return a + b
-}
-
-// Complex pattern matching with tags
-pure ProcessUser(user: User): ProcessedUser
-  verify "Conditional Tags" {
-    // Check both structure and tags
-    (User.Standard) is { Status: Active } tagged [@PII]
-  }
-{
-    // ...
-}
 ```
 
-**Syntax Benefits:**
-
-* **Separation of Concerns**: Value assertion (`is`) and tag assertion (`tagged`) are distinct
-* **Composability**: Works naturally with pattern matching (`is { Status: Active } tagged [@PII]`)
-* **Negation Support**: Natural negative assertions (`not tagged [@Secret]`) for declassification tests
-* **Readability**: Reads like English ("result is Hidden and tagged Secret")
-
-**Benefits:**
-
-* **Regression Protection**: Verify blocks fail if refactoring breaks tag propagation
-* **Audit Trail**: Test suite proves governance handling is correct
-* **Documentation**: Makes implicit tag flow explicit and testable
-* **CI/CD Integration**: Governance verification runs as part of standard test suite
-
-The compiler performs flow analysis and compares inferred tags against asserted tags. Build fails if they don't match.
+Compiler performs flow analysis and compares inferred tags against assertions. Build fails if they don't match.
 
 #### 9.5 Implementation
 
