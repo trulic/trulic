@@ -52,20 +52,31 @@ tag HighRisk propagates blocks [Logging] {
 }
 
 // -----------------------------------------------------------------------------
-// 2. Domain Types
+// 2. Domain Errors
+// -----------------------------------------------------------------------------
+
+/// Type validation errors
+error ValidationError {
+    InvalidEmail(Message: String)
+    InvalidSSN(Message: String)
+    InvalidPhone(Message: String)
+}
+
+// -----------------------------------------------------------------------------
+// 3. Domain Types
 // -----------------------------------------------------------------------------
 
 type Email: String
-  check value.contains("@") rejects InvalidEmail("Invalid email format")
+  check value.contains("@") rejects ValidationError.InvalidEmail("Invalid email format")
 
 type SSN: String
-  check value.length == 11 rejects InvalidSSN("SSN must be 11 characters")
+  check value.length == 11 rejects ValidationError.InvalidSSN("SSN must be 11 characters")
 
 type PhoneNumber: String
-  check value.length >= 10 rejects InvalidPhone("Phone must be at least 10 digits")
+  check value.length >= 10 rejects ValidationError.InvalidPhone("Phone must be at least 10 digits")
 
 // -----------------------------------------------------------------------------
-// 3. Tagged Data Structures
+// 4. Tagged Data Structures
 // -----------------------------------------------------------------------------
 
 /// User profile with PII and ownership metadata
@@ -158,7 +169,7 @@ shape AnonymizedUser {
 }
 
 // -----------------------------------------------------------------------------
-// 4. Contextual Functions (Capabilities)
+// 5. Contextual Functions (Capabilities)
 // -----------------------------------------------------------------------------
 
 /// Logs a message (requires Logging capability)
@@ -169,7 +180,7 @@ contextual Log(msg: String): Unit using [Logging] {
 }
 
 // -----------------------------------------------------------------------------
-// 5. Errors
+// 6. Errors
 // -----------------------------------------------------------------------------
 
 error GovernanceError {
@@ -179,7 +190,7 @@ error GovernanceError {
 }
 
 // -----------------------------------------------------------------------------
-// 6. Pure Functions (Tag Propagation Examples)
+// 7. Pure Functions (Tag Propagation Examples)
 // -----------------------------------------------------------------------------
 
 /// Extract email domain - demonstrates automatic tag propagation
@@ -198,8 +209,8 @@ pure ExtractEmailDomain(email: @PII Email): String
 /// Combine PII data - demonstrates union rule (multiple tags)
 /// Both inputs are @PII, output inherits @PII tag
 pure CombineName(
-    @PII firstName: String,
-    @PII lastName: String
+    firstName: @PII String,
+    lastName: @PII String
 ): String
   verify "Combine PII Names" {
     ("Alice", "Smith") returns @PII String
@@ -212,8 +223,8 @@ pure CombineName(
 /// Mix PII and Secret - demonstrates multi-tag propagation
 /// Output inherits BOTH @PII and @Secret tags via union rule
 pure MixSensitiveData(
-    @PII email: Email,
-    @Secret password: String
+    email: @PII Email,
+    password: @Secret String
 ): String
   verify "Mix PII and Secret Data" {
     ("alice@example.com", "secret123") returns @PII @Secret String
@@ -225,7 +236,7 @@ pure MixSensitiveData(
 }
 
 // -----------------------------------------------------------------------------
-// 7. Declassification (Explicit Sanitization)
+// 8. Declassification (Explicit Sanitization)
 // -----------------------------------------------------------------------------
 
 /// Anonymize email - demonstrates explicit declassification
@@ -237,7 +248,7 @@ pure AnonymizeEmail(email: @PII Email): @Public String
 {
     // Explicit contract: input is @PII, output is @Public
     // This creates a traceable sanitization boundary
-    return "***@" + email.split("@")[1]
+    return email.split("@")[1]
 }
 
 /// Redact SSN - complete sanitization
@@ -278,7 +289,7 @@ pure AnonymizeUser(user: User): AnonymizedUser
 }
 
 // -----------------------------------------------------------------------------
-// 8. Capability Firewall Examples (Compile-time Prevention)
+// 9. Capability Firewall Examples (Compile-time Prevention)
 // -----------------------------------------------------------------------------
 
 /// ❌ This would cause a COMPILE ERROR if uncommented
@@ -301,7 +312,7 @@ pure LogPublicInfo(info: String): Unit
 }
 
 // -----------------------------------------------------------------------------
-// 9. Selective Declassification Examples
+// 10. Selective Declassification Examples
 // -----------------------------------------------------------------------------
 
 /// Remove only PII tag, keep Secret tag
@@ -328,7 +339,7 @@ pure ExtractIdentity(mixed: @PII @Secret String): @PII String
 }
 
 // -----------------------------------------------------------------------------
-// 10. GDPR Compliance Examples
+// 11. GDPR Compliance Examples
 // -----------------------------------------------------------------------------
 
 /// Check if data should be deleted per retention policy
@@ -356,7 +367,7 @@ pure ExportUserData(user: User): String
 }
 
 // -----------------------------------------------------------------------------
-// 11. Data Lineage Examples
+// 12. Data Lineage Examples
 // -----------------------------------------------------------------------------
 
 /// Process user data - full lineage tracking via tag propagation
