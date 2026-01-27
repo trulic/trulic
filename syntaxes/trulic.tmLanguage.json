@@ -426,7 +426,7 @@
         },
         {
           "name": "keyword.other.trulic",
-          "match": "\\b(let|using|from|to|by|as|is|propagates|blocks|returns)\\b"
+          "match": "\\b(let|using|from|to|by|as|is|propagates|blocks|tagged|not)\\b"
         }
       ]
     },

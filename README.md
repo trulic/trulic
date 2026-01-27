@@ -2480,17 +2480,18 @@ Trulic provides **governance verification** to make tag propagation explicit and
 
 When functions rely on inferred tag propagation (e.g., return type `: String` implicitly carrying `@PII`), there's no visible contract. A developer might refactor logic in a way that accidentally "cleanses" the data, breaking the propagation chain. The code would compile, but governance guarantees would be silently lost.
 
-##### The Solution: `returns @Tag` Assertions
+##### The Solution: `tagged` Assertions
 
-Use `returns @Tag Type` in verify blocks to assert both the return value and its governance tags:
+Use `is ... tagged [@Tag]` in verify blocks to assert governance tags separately from value assertions:
 
 ```trulic
 tag PII propagates
+tag Public
 
 pure ExtractDomain(email: @PII Email): String
   verify "PII Propagation" {
-    // Assert output carries @PII tag (inferred from propagation)
-    ("alice@example.com") returns @PII String
+    // Assert output value AND that it carries @PII tag
+    ("alice@example.com") is "example.com" tagged [@PII]
   }
 {
     return email.split("@")[1]
@@ -2498,28 +2499,48 @@ pure ExtractDomain(email: @PII Email): String
 
 pure Anonymize(input: @PII String): @Public String
   verify "PII Sanitization" {
-    // Assert output is @Public (tag removed)
-    ("sensitive@example.com") returns @Public String
+    // Assert output is declassified (no PII tag)
+    ("sensitive@example.com") is "REDACTED" tagged [@Public]
+    
+    // Or verify tag was removed with negation
+    ("sensitive@example.com") is "REDACTED" not tagged [@PII]
   }
 {
     return "REDACTED"
 }
 
-// Multiple tags
+// Multiple tags (union rule)
 pure MixData(a: @PII String, b: @Secret String): String
   verify "Union Rule" {
-    ("pii", "secret") returns @PII @Secret String
+    ("pii", "secret") is "piisecret" tagged [@PII, @Secret]
   }
 {
     return a + b
 }
+
+// Complex pattern matching with tags
+pure ProcessUser(user: User): ProcessedUser
+  verify "Conditional Tags" {
+    // Check both structure and tags
+    (User.Standard) is { Status: Active } tagged [@PII]
+  }
+{
+    // ...
+}
 ```
+
+**Syntax Benefits:**
+
+* **Separation of Concerns**: Value assertion (`is`) and tag assertion (`tagged`) are distinct
+* **Composability**: Works naturally with pattern matching (`is { Status: Active } tagged [@PII]`)
+* **Negation Support**: Natural negative assertions (`not tagged [@Secret]`) for declassification tests
+* **Readability**: Reads like English ("result is Hidden and tagged Secret")
 
 **Benefits:**
 
 * **Regression Protection**: Verify blocks fail if refactoring breaks tag propagation
 * **Audit Trail**: Test suite proves governance handling is correct
-* **Documentation**: Makes implicit tag flow explicit in code
+* **Documentation**: Makes implicit tag flow explicit and testable
 * **CI/CD Integration**: Governance verification runs as part of standard test suite
 
 The compiler performs flow analysis and compares inferred tags against asserted tags. Build fails if they don't match.

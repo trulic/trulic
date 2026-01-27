@@ -207,8 +207,8 @@ error GovernanceError {
 /// Input is @PII, so output is automatically inferred as @PII String
 pure ExtractEmailDomain(email: @PII Email): String
   verify "Extract Domain from PII Email" {
-    ("alice@example.com") returns @PII String
-    ("bob@test.com") is { value: "test.com" } // Still @PII tagged
+    ("alice@example.com") is "example.com" tagged [@PII]
+    ("bob@test.com") is "test.com" tagged [@PII]
   }
 {
     // The compiler automatically tags the return value as @PII
@@ -223,7 +223,7 @@ pure CombineName(
     lastName: @PII String
 ): String
   verify "Combine PII Names" {
-    ("Alice", "Smith") returns @PII String
+    ("Alice", "Smith") is "Alice Smith" tagged [@PII]
   }
 {
     // Return value is automatically '@PII String'
@@ -237,7 +237,7 @@ pure MixSensitiveData(
     password: @Secret String
 ): String
   verify "Mix PII and Secret Data" {
-    ("alice@example.com", "secret123") returns @PII @Secret String
+    ("alice@example.com", "secret123") is "alice@example.com:secret123" tagged [@PII, @Secret]
   }
 {
     // Return value is automatically '@PII @Secret String'
@@ -253,7 +253,8 @@ pure MixSensitiveData(
 /// Input is @PII, output is explicitly @Public (tag removed)
 pure AnonymizeEmail(email: @PII Email): @Public String
   verify "Anonymize PII Email" {
-    ("alice@example.com") returns @Public String
+    ("alice@example.com") is "example.com" tagged [@Public]
+    ("alice@example.com") is "example.com" not tagged [@PII]
   }
 {
     // Explicit contract: input is @PII, output is @Public
@@ -264,7 +265,7 @@ pure AnonymizeEmail(email: @PII Email): @Public String
 /// Redact SSN - complete sanitization
 pure RedactSSN(ssn: @PII SSN): @Public String
   verify "Redact PII SSN" {
-    ("123-45-6789") returns @Public String
+    ("123-45-6789") is "***-**-****" tagged [@Public]
   }
 {
     return "***-**-****"
@@ -274,7 +275,7 @@ pure RedactSSN(ssn: @PII SSN): @Public String
 /// Input is @Secret, output is @Public (no longer secret)
 pure HashPassword(password: @Secret String): @Public String
   verify "Hash Secret Password" {
-    ("mypassword123") returns @Public String
+    ("mypassword123") is "hashed:mypassword123" not tagged [@Secret]
   }
 {
     // In real implementation, would use cryptographic hash
@@ -383,7 +384,8 @@ pure ProcessClientB(data: @Client_B String): String
 /// Demonstrates selective declassification
 pure ExtractCredential(mixed: @PII @Secret String): @Secret String
   verify "Extract Secret from Mixed Data" {
-    ("alice@example.com:secret123") returns @Secret String
+    ("alice@example.com:secret123") is "secret123" tagged [@Secret]
+    ("alice@example.com:secret123") is "secret123" not tagged [@PII]
   }
 {
     // Output is @Secret (no longer @PII)
@@ -394,7 +396,8 @@ pure ExtractCredential(mixed: @PII @Secret String): @Secret String
 /// Remove only Secret tag, keep PII tag
 pure ExtractIdentity(mixed: @PII @Secret String): @PII String
   verify "Extract PII from Mixed Data" {
-    ("alice@example.com:secret123") returns @PII String
+    ("alice@example.com:secret123") is "alice@example.com" tagged [@PII]
+    ("alice@example.com:secret123") is "alice@example.com" not tagged [@Secret]
   }
 {
     // Output is @PII (no longer @Secret)
