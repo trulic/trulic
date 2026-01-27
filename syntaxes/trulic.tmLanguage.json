@@ -268,7 +268,7 @@
         "4": { "name": "keyword.other.blocks.trulic" },
         "5": { "name": "punctuation.section.brackets.begin.trulic" }
       },
-      "end": "(?:\\}|(?<=\\]))",
+      "end": "(?:\\}|(?<=\\])|\\n)",
       "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
       "patterns": [
         { "include": "#docComments" },
