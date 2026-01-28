@@ -1,0 +1,45 @@
+module Examples.SecurityAndEncoding
+
+import Standard.Security
+import Standard.Encoding
+
+rationale {
+  Demonstrates Security, Encoding, and Bytes features.
+}
+
+pure ValidateLogin(storedHash: String, inputPassword: String): Boolean
+  verify "Login Validation" {
+    ("$argon2id$v=19$m=65536,t=2,p=1$c2FsdA$hash", "password123") == true
+  }
+{
+  return Security.Verify(storedHash, inputPassword)
+}
+
+pure ValidateLoginBytes(
+  storedHash: Bytes, 
+  inputPassword: String, 
+  salt: Bytes
+): Boolean
+  verify "Login Validation Bytes" {
+    (0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20, 
+     "password123", 
+     0x73616C7473616C7473616C7473616C74) == true
+  }
+{
+  return Security.VerifyPbkdf2Bytes(
+    storedHash, 
+    inputPassword, 
+    salt, 
+    100000,
+    Security.HashAlgorithm.SHA256
+  )
+}
+
+pure CalculateFileChecksum(fileContent: Bytes): String
+  verify "File Checksum" {
+    (0x68656C6C6F) == "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+  }
+{
+  let hash = Security.Sha256(fileContent)
+  return Encoding.ToHex(hash)
+}

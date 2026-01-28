@@ -831,6 +831,7 @@ Trulic types map to C# types as follows:
 | `Byte`      | `byte`                 | 8‑bit unsigned.                       |
 | `Boolean`   | `bool`                 | `true` or `false`.                    |
 | `String`    | `string`               | UTF‑8 text. **Cannot be null.**       |
+| `Bytes`     | `ReadOnlyMemory<byte>` | Immutable binary data. Hex literals: `0xDEADBEEF`. |
 | `Date`      | `DateOnly`             | No time component.                    |
 | `Time`      | `TimeOnly`             | Time of day only.                     |
 | `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time.             |
@@ -1231,18 +1232,20 @@ let isEmpty = maybeEmail.isNone()
 **Result<T, E> (Error Handling):**
 
 ```trulic
-pure ProcessOrder(order: Order): Result<Receipt, OrderError> {
-  // Function can return Ok(receipt) or Error(orderError)
+pure ProcessOrder(order: Order): Receipt
+  rejects OrderError
+{
+  // Function returns receipt or rejects OrderError
   if order.Items.length == 0 {
-    return Error(OrderError.EmptyOrder)
+    reject OrderError.EmptyOrder
   }
-  return Ok(generateReceipt(order))
+  return generateReceipt(order)
 }
 
 // Implicit unwrapping in verifications
 verify "Process Order" {
-  (Order.Valid) == Receipt.Standard  // Implicitly unwraps Ok()
-  (Order.Empty) rejects OrderError.EmptyOrder  // Matches Error()
+  (Order.Valid) == Receipt.Standard  // Implicitly unwraps success
+  (Order.Empty) rejects OrderError.EmptyOrder  // Matches rejection
 }
 ```
 
@@ -2482,11 +2485,42 @@ Compiler performs flow analysis and compares inferred tags against assertions. B
 
 Trulic provides specific modules to handle complex domain logic safely.
 
-#### 10.1 Money
+#### 10.1 Bytes Primitive
+
+Immutable binary type with hex literal syntax (`0xDEADBEEF`). Methods: `.Length`, `.Slice(start, length)`, `.Concat(other)`.
+
+#### 10.2 Standard.Security Module
+
+Pure cryptographic and hashing functions. All randomness provided by caller.
+
+Functions are organized conceptually but accessed directly under Security:
+
+**Integrity functions**: `Security.Sha256`, `Security.Sha512`, `Security.HmacSha256`, `Security.HmacSha512`
+
+**Password functions**: `Security.Argon2id`, `Security.BCrypt`, `Security.Pbkdf2`, `Security.Verify` (PHC format), `Security.Argon2idBytes`, `Security.BCryptBytes`, `Security.Pbkdf2Bytes`, `Security.VerifyArgon2idBytes`, `Security.VerifyBCryptBytes`, `Security.VerifyPbkdf2Bytes` (raw bytes)
+> ⚠️ The test runner automatically clamps work factors to prevent test suite slowdowns.
+
+**Utility functions**: `Security.MurmurHash3`, `Security.Crc32` (non-cryptographic)
+
+**Legacy functions**: `Security.Md5`, `Security.Sha1` (INSECURE, legacy only)
+
+**Types**: `HashAlgorithm` enum (SHA256, SHA512)
+
+```trulic
+pure ValidateLogin(hash: String, input: String): Boolean {
+    return Security.Verify(hash, input)
+}
+```
+
+#### 10.3 Standard.Encoding Module
+
+Conversions between `Bytes` and `String`: `Encoding.ToHex`/`Encoding.FromHex`, `Encoding.ToBase64`/`Encoding.FromBase64`, `Encoding.ToUtf8`/`Encoding.FromUtf8`.
+
+#### 10.4 Money
 
 A specialized record preventing currency mismatches.
 
-#### 10.2 BusinessCalendar (Backed by Nager.Date)
+#### 10.5 BusinessCalendar (Backed by Nager.Date)
 
 Safe date calculation logic.
 

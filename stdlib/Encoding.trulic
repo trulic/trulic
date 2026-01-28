@@ -1,0 +1,64 @@
+module Standard.Encoding
+
+rationale {
+  Safe, explicit conversion between Bytes and String formats prevents
+  encoding confusion bugs and "String as Bytes" anti-patterns.
+  All conversions are pure and deterministic.
+}
+
+// =============================================================================
+// Hexadecimal Encoding
+// =============================================================================
+
+/// Converts bytes to hexadecimal string (lowercase).
+/// Used for checksums, binary data display, and debugging.
+pure ToHex(data: Bytes): String
+
+/// Converts hexadecimal string to bytes.
+/// Accepts both lowercase and uppercase hex.
+/// Returns error for invalid hex characters or odd-length strings.
+pure FromHex(text: String): Result<Bytes, EncodingError>
+
+// =============================================================================
+// Base64 Encoding
+// =============================================================================
+
+/// Converts bytes to Base64 string.
+/// Uses standard Base64 alphabet with padding.
+pure ToBase64(data: Bytes): String
+
+/// Converts Base64 string to bytes.
+/// Accepts standard Base64 with or without padding.
+/// Returns error for invalid Base64 characters.
+pure FromBase64(text: String): Result<Bytes, EncodingError>
+
+// =============================================================================
+// UTF-8 Encoding
+// =============================================================================
+
+/// Converts string to UTF-8 bytes.
+/// All valid Unicode strings can be encoded.
+pure ToUtf8(text: String): Bytes
+
+/// Converts UTF-8 bytes to string.
+/// Returns error for invalid UTF-8 byte sequences.
+pure FromUtf8(data: Bytes): Result<String, EncodingError>
+
+// =============================================================================
+// Error Types
+// =============================================================================
+
+/// Errors that can occur during encoding/decoding operations.
+error EncodingError {
+  /// Invalid hexadecimal character encountered
+  InvalidHexCharacter(Position: Integer, Character: String)
+  
+  /// Hexadecimal string has odd length (must be even)
+  InvalidHexLength(Length: Integer)
+  
+  /// Invalid Base64 character encountered
+  InvalidBase64Character(Position: Integer, Character: String)
+  
+  /// Invalid UTF-8 byte sequence
+  InvalidUtf8Sequence(Position: Integer)
+}
