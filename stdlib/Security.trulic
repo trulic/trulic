@@ -43,6 +43,7 @@ pure HmacSha512(key: Bytes, data: Bytes): Bytes
 
 /// Derives a password hash using Argon2id (modern default).
 /// Returns PHC string format for storage.
+/// Salt must be at least 8 bytes (16 bytes recommended).
 /// Work factors are automatically clamped during test execution.
 pure Argon2id(
   password: String, 
@@ -54,11 +55,13 @@ pure Argon2id(
 
 /// Derives a password hash using BCrypt (legacy support).
 /// Returns PHC string format for storage.
+/// Salt must be exactly 16 bytes.
 /// Work factor is automatically clamped during test execution.
 pure BCrypt(password: String, salt: Bytes, workFactor: Integer): String
 
 /// Derives a password hash using PBKDF2 (FIPS-compliant).
 /// Returns PHC string format for storage.
+/// Salt must be at least 8 bytes (16 bytes recommended).
 /// Iterations are automatically clamped during test execution.
 pure Pbkdf2(
   password: String, 
@@ -72,7 +75,8 @@ pure Pbkdf2(
 pure Verify(hash: String, password: String): Boolean
 
 /// Derives a password hash using Argon2id returning raw bytes.
-/// For applications that need the raw hash for custom storage.
+/// For applications that need the raw hash bytes for custom encoding or storage formats.
+/// Salt must be at least 8 bytes (16 bytes recommended).
 pure Argon2idBytes(
   password: String, 
   salt: Bytes, 
@@ -82,11 +86,13 @@ pure Argon2idBytes(
 ): Bytes
 
 /// Derives a password hash using BCrypt returning raw bytes.
-/// For applications that need the raw hash for custom storage.
+/// For applications that need the raw hash bytes for custom encoding or storage formats.
+/// Salt must be exactly 16 bytes.
 pure BCryptBytes(password: String, salt: Bytes, workFactor: Integer): Bytes
 
 /// Derives a password hash using PBKDF2 returning raw bytes.
-/// For applications that need the raw hash for custom storage.
+/// For applications that need the raw hash bytes for custom encoding or storage formats.
+/// Salt must be at least 8 bytes (16 bytes recommended).
 pure Pbkdf2Bytes(
   password: String, 
   salt: Bytes, 
