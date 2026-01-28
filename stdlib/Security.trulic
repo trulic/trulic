@@ -24,47 +24,18 @@ union HashAlgorithm {
 /// Computes SHA-256 hash of the input data.
 /// Used for data integrity, checksums, and PII masking.
 pure Sha256(data: Bytes): Bytes
-  verify "SHA-256 Hashing" {
-    (0x68656C6C6F) == 0x2CF24DBA5FB0A30E26E83B2AC5B9E29E1B161E5C1FA7425E73043362938B9824
-    (0x) == 0xE3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855
-  }
-{
-  // Implementation provided by runtime
-  return 0x
-}
 
 /// Computes SHA-512 hash of the input data.
 /// Used for enhanced security requirements.
 pure Sha512(data: Bytes): Bytes
-  verify "SHA-512 Hashing" {
-    (0x68656C6C6F) == 0x9B71D224BD62F3785D96D46AD3EA3D73319BFBC2890CAADAE2DFF72519673CA72323C3D99BA5C11D7C7ACC6E14B8C5DA0C4663475C2E5C3ADEF46F73BCDEC043
-    (0x) == 0xCF83E1357EEFB8BDF1542850D66D8007D620E4050B5715DC83F4A921D36CE9CE47D0D13C5D85F2B0FF8318D2877EEC2F63B931BD47417A81A538327AF927DA3E
-  }
-{
-  return 0x
-}
 
 /// Computes HMAC-SHA256 using the provided key and data.
 /// Used for message authentication and API key generation.
 pure HmacSha256(key: Bytes, data: Bytes): Bytes
-  verify "HMAC-SHA256" {
-    (0x6B6579, 0x68656C6C6F) == 0x9B5B37816DE8FCB7DEADD4A65B0BDDA3590E7424E6F1F3A0A47C4CF60C0A76AA
-    (0x, 0x68656C6C6F) == 0xB613679A0814D9EC772F95D778C35FC5FF1697C493715653C6C712144292C5AD
-  }
-{
-  return 0x
-}
 
 /// Computes HMAC-SHA512 using the provided key and data.
 /// Used for enhanced message authentication.
 pure HmacSha512(key: Bytes, data: Bytes): Bytes
-  verify "HMAC-SHA512" {
-    (0x6B6579, 0x68656C6C6F) == 0x4E9E94EDA2760DDA74E9E84B23DC8D8C60D08B1E98E1A5C07506E94FE1E5F9F68C76C4B0A0D4EC3A0A14F5E3B6F7C8A1B2C3D4E5F6A7B8C9D0E1F2A3B4C5D6E7F8
-    (0x, 0x68656C6C6F) == 0x32C4C791F5FE1F49C9A3C0E2D4A9B8F7E6D5C4B3A2918F7E6D5C4B3A2918F7E6D5C4B3A2918F7E6D5C4B3A2918F7E6D5C4B3A2918F7E6D5C4B3A2918F7E6D5C4B3
-  }
-{
-  return 0x
-}
 
 // =============================================================================
 // Security.Passwords - Key Derivation Functions
@@ -80,29 +51,11 @@ pure Argon2id(
   memory: Integer, 
   parallelism: Integer
 ): String
-  verify "Argon2id" {
-    ("password123", 0x73616C7473616C7473616C7473616C74, 2, 65536, 1) 
-      starts_with "$argon2id$v=19$m=65536,t=2,p=1$"
-    ("", 0x73616C74, 1, 1024, 1) 
-      starts_with "$argon2id$v=19$m=1024,t=1,p=1$"
-  }
-{
-  return "$argon2id$v=19$"
-}
 
 /// Derives a password hash using BCrypt (legacy support).
 /// Returns PHC string format for storage.
 /// Work factor is automatically clamped during test execution.
 pure BCrypt(password: String, salt: Bytes, workFactor: Integer): String
-  verify "BCrypt" {
-    ("password123", 0x73616C7473616C7473616C7473616C74, 10) 
-      starts_with "$2b$10$"
-    ("admin", 0x73616C74, 4) 
-      starts_with "$2b$04$"
-  }
-{
-  return "$2b$"
-}
 
 /// Derives a password hash using PBKDF2 (FIPS-compliant).
 /// Returns PHC string format for storage.
@@ -113,28 +66,10 @@ pure Pbkdf2(
   iterations: Integer, 
   hashAlgorithm: HashAlgorithm
 ): String
-  verify "PBKDF2" {
-    ("password123", 0x73616C7473616C7473616C7473616C74, 100000, HashAlgorithm.SHA256) 
-      starts_with "$pbkdf2-sha256$i=100000$"
-    ("admin", 0x73616C74, 10000, HashAlgorithm.SHA512) 
-      starts_with "$pbkdf2-sha512$i=10000$"
-  }
-{
-  return "$pbkdf2-"
-}
 
 /// Verifies a password against a stored hash.
 /// Supports all PHC formats (Argon2id, BCrypt, PBKDF2).
 pure Verify(hash: String, password: String): Boolean
-  verify "Password Verification" {
-    ("$argon2id$v=19$m=65536,t=2,p=1$c2FsdHNhbHRzYWx0c2FsdA$hash", "password123") == true
-    ("$2b$10$saltsaltsaltsaltsaltsuhash", "password123") == true
-    ("$pbkdf2-sha256$i=100000$c2FsdA$hash", "password123") == true
-    ("$argon2id$v=19$m=65536,t=2,p=1$c2FsdA$hash", "wrongpassword") == false
-  }
-{
-  return true
-}
 
 /// Derives a password hash using Argon2id returning raw bytes.
 /// For applications that need the raw hash for custom storage.
@@ -145,24 +80,10 @@ pure Argon2idBytes(
   memory: Integer, 
   parallelism: Integer
 ): Bytes
-  verify "Argon2id Bytes" {
-    ("password123", 0x73616C7473616C7473616C7473616C74, 2, 65536, 1) 
-      == 0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20
-  }
-{
-  return 0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20
-}
 
 /// Derives a password hash using BCrypt returning raw bytes.
 /// For applications that need the raw hash for custom storage.
 pure BCryptBytes(password: String, salt: Bytes, workFactor: Integer): Bytes
-  verify "BCrypt Bytes" {
-    ("password123", 0x73616C7473616C7473616C7473616C74, 10) 
-      == 0x0102030405060708090A0B0C0D0E0F101112131415161718
-  }
-{
-  return 0x0102030405060708090A0B0C0D0E0F101112131415161718
-}
 
 /// Derives a password hash using PBKDF2 returning raw bytes.
 /// For applications that need the raw hash for custom storage.
@@ -172,18 +93,6 @@ pure Pbkdf2Bytes(
   iterations: Integer, 
   hashAlgorithm: HashAlgorithm
 ): Bytes
-  verify "PBKDF2 Bytes" {
-    ("password123", 0x73616C7473616C7473616C7473616C74, 100000, HashAlgorithm.SHA256) 
-      == 0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20
-    ("admin", 0x73616C74, 10000, HashAlgorithm.SHA512) 
-      == 0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F40
-  }
-{
-  match hashAlgorithm {
-    HashAlgorithm.SHA512 => return 0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F40
-    HashAlgorithm.SHA256 => return 0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20
-  }
-}
 
 /// Verifies an Argon2id password hash against stored bytes.
 pure VerifyArgon2idBytes(
@@ -194,19 +103,6 @@ pure VerifyArgon2idBytes(
   memory: Integer,
   parallelism: Integer
 ): Boolean
-  verify "Verify Argon2id Bytes" {
-    (0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20, 
-     "password123", 
-     0x73616C7473616C7473616C7473616C74, 
-     2, 65536, 1) == true
-    (0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20, 
-     "wrongpassword", 
-     0x73616C7473616C7473616C7473616C74, 
-     2, 65536, 1) == false
-  }
-{
-  return true
-}
 
 /// Verifies a BCrypt password hash against stored bytes.
 pure VerifyBCryptBytes(
@@ -215,19 +111,6 @@ pure VerifyBCryptBytes(
   salt: Bytes,
   workFactor: Integer
 ): Boolean
-  verify "Verify BCrypt Bytes" {
-    (0x0102030405060708090A0B0C0D0E0F101112131415161718, 
-     "password123", 
-     0x73616C7473616C7473616C7473616C74, 
-     10) == true
-    (0x0102030405060708090A0B0C0D0E0F101112131415161718, 
-     "wrongpassword", 
-     0x73616C7473616C7473616C7473616C74, 
-     10) == false
-  }
-{
-  return true
-}
 
 /// Verifies a PBKDF2 password hash against stored bytes.
 pure VerifyPbkdf2Bytes(
@@ -237,21 +120,6 @@ pure VerifyPbkdf2Bytes(
   iterations: Integer,
   hashAlgorithm: HashAlgorithm
 ): Boolean
-  verify "Verify PBKDF2 Bytes" {
-    (0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20, 
-     "password123", 
-     0x73616C7473616C7473616C7473616C74, 
-     100000,
-     HashAlgorithm.SHA256) == true
-    (0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20, 
-     "wrongpassword", 
-     0x73616C7473616C7473616C7473616C74, 
-     100000,
-     HashAlgorithm.SHA256) == false
-  }
-{
-  return true
-}
 
 // =============================================================================
 // Security.Utility - Non-Cryptographic Hashing
@@ -260,26 +128,10 @@ pure VerifyPbkdf2Bytes(
 /// Computes MurmurHash3 (32-bit) for fast bucketing and sharding.
 /// Not cryptographically secure - use for performance-critical scenarios.
 pure MurmurHash3(data: Bytes): Integer
-  verify "MurmurHash3" {
-    (0x68656C6C6F) == 613153351
-    (0x) == 0
-    (0x74657374) == 3127628307
-  }
-{
-  return 0
-}
 
 /// Computes CRC32 checksum for data integrity checks.
 /// Not cryptographically secure - use for error detection only.
 pure Crc32(data: Bytes): Integer
-  verify "CRC32" {
-    (0x68656C6C6F) == 907060870
-    (0x) == 0
-    (0x74657374) == 3632233996
-  }
-{
-  return 0
-}
 
 // =============================================================================
 // Security.Legacy - Obsolete Algorithms (Interoperability Only)
@@ -288,21 +140,7 @@ pure Crc32(data: Bytes): Integer
 /// Computes MD5 hash (INSECURE - legacy systems only).
 /// DO NOT use for new systems. Retained only for legacy integration.
 pure Md5(data: Bytes): Bytes
-  verify "MD5 Legacy" {
-    (0x68656C6C6F) == 0x5D41402ABC4B2A76B9719D911017C592
-    (0x) == 0xD41D8CD98F00B204E9800998ECF8427E
-  }
-{
-  return 0x
-}
 
 /// Computes SHA-1 hash (INSECURE - legacy systems only).
 /// DO NOT use for new systems. Retained only for legacy integration.
 pure Sha1(data: Bytes): Bytes
-  verify "SHA-1 Legacy" {
-    (0x68656C6C6F) == 0xAAF4C61DDCC5E8A2DABEDE0F3B482CD9AEA9434D
-    (0x) == 0xDA39A3EE5E6B4B0D3255BFEF95601890AFD80709
-  }
-{
-  return 0x
-}

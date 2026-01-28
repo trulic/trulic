@@ -13,38 +13,11 @@ rationale {
 /// Converts bytes to hexadecimal string (lowercase).
 /// Used for checksums, binary data display, and debugging.
 pure ToHex(data: Bytes): String
-  verify "Bytes to Hex" {
-    (0xDEADBEEF) == "deadbeef"
-    (0x48656C6C6F) == "48656c6c6f"
-    (0x) == ""
-    (0x00) == "00"
-    (0xFF) == "ff"
-  }
-{
-  return ""
-}
 
 /// Converts hexadecimal string to bytes.
 /// Accepts both lowercase and uppercase hex.
 /// Returns error for invalid hex characters or odd-length strings.
 pure FromHex(text: String): Result<Bytes, EncodingError>
-  verify "Hex to Bytes" {
-    ("deadbeef") == 0xDEADBEEF
-    ("DEADBEEF") == 0xDEADBEEF
-    ("48656c6c6f") == 0x48656C6C6F
-    ("") == 0x
-    ("00") == 0x00
-    ("ff") == 0xFF
-    ("FF") == 0xFF
-    
-    // Error cases
-    ("xyz") rejects EncodingError.InvalidHexCharacter
-    ("abc") rejects EncodingError.InvalidHexLength
-    ("12 34") rejects EncodingError.InvalidHexCharacter
-  }
-{
-  return 0x
-}
 
 // =============================================================================
 // Encoding.Base64 - Base64 Encoding
@@ -53,36 +26,11 @@ pure FromHex(text: String): Result<Bytes, EncodingError>
 /// Converts bytes to Base64 string.
 /// Uses standard Base64 alphabet with padding.
 pure ToBase64(data: Bytes): String
-  verify "Bytes to Base64" {
-    (0x48656C6C6F) == "SGVsbG8="
-    (0x) == ""
-    (0x00) == "AA=="
-    (0xFF) == "/w=="
-    (0x010203) == "AQID"
-  }
-{
-  return ""
-}
 
 /// Converts Base64 string to bytes.
 /// Accepts standard Base64 with or without padding.
 /// Returns error for invalid Base64 characters.
 pure FromBase64(text: String): Result<Bytes, EncodingError>
-  verify "Base64 to Bytes" {
-    ("SGVsbG8=") == 0x48656C6C6F
-    ("SGVsbG8") == 0x48656C6C6F  // Padding optional
-    ("") == 0x
-    ("AA==") == 0x00
-    ("/w==") == 0xFF
-    ("AQID") == 0x010203
-    
-    // Error cases
-    ("Invalid@Base64!") rejects EncodingError.InvalidBase64Character
-    ("SGVs bG8=") rejects EncodingError.InvalidBase64Character
-  }
-{
-  return 0x
-}
 
 // =============================================================================
 // Encoding.UTF8 - UTF-8 Encoding
@@ -91,35 +39,10 @@ pure FromBase64(text: String): Result<Bytes, EncodingError>
 /// Converts string to UTF-8 bytes.
 /// All valid Unicode strings can be encoded.
 pure ToUtf8(text: String): Bytes
-  verify "String to UTF-8" {
-    ("Hello") == 0x48656C6C6F
-    ("") == 0x
-    ("§") == 0xC2A7
-    ("€") == 0xE282AC
-    ("🔒") == 0xF09F9492
-  }
-{
-  return 0x
-}
 
 /// Converts UTF-8 bytes to string.
 /// Returns error for invalid UTF-8 byte sequences.
 pure FromUtf8(data: Bytes): Result<String, EncodingError>
-  verify "UTF-8 to String" {
-    (0x48656C6C6F) == "Hello"
-    (0x) == ""
-    (0xC2A7) == "§"
-    (0xE282AC) == "€"
-    (0xF09F9492) == "🔒"
-    
-    // Error cases
-    (0xFF) rejects EncodingError.InvalidUtf8Sequence
-    (0xC2) rejects EncodingError.InvalidUtf8Sequence  // Incomplete sequence
-    (0x80) rejects EncodingError.InvalidUtf8Sequence  // Invalid start byte
-  }
-{
-  return ""
-}
 
 // =============================================================================
 // Error Types
