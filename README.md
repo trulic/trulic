@@ -2493,7 +2493,7 @@ Pure cryptographic and hashing functions. All randomness provided by caller.
 
 **Security.Integrity**: `Sha256`, `Sha512`, `HmacSha256`, `HmacSha512`
 
-**Security.Passwords**: `Argon2id`, `BCrypt`, `Pbkdf2`, `Verify` (PHC format), `Argon2idBytes`, `BCryptBytes`, `Pbkdf2Bytes`, `VerifyBytes` (raw bytes)
+**Security.Passwords**: `Argon2id`, `BCrypt`, `Pbkdf2`, `Verify` (PHC format), `Argon2idBytes`, `BCryptBytes`, `Pbkdf2Bytes`, `VerifyArgon2idBytes`, `VerifyBCryptBytes`, `VerifyPbkdf2Bytes` (raw bytes)
 
 **Security.Utility**: `MurmurHash3`, `Crc32` (non-cryptographic)
 

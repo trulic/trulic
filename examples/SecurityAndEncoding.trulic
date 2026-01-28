@@ -26,12 +26,12 @@ pure ValidateLoginBytes(
      0x73616C7473616C7473616C7473616C74) == true
   }
 {
-  return Security.VerifyBytes(
+  return Security.VerifyPbkdf2Bytes(
     storedHash, 
     inputPassword, 
     salt, 
-    Security.HashAlgorithm.SHA256, 
-    100000
+    100000,
+    Security.HashAlgorithm.SHA256
   )
 }
 
