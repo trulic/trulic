@@ -18,7 +18,7 @@ union HashAlgorithm {
 }
 
 // =============================================================================
-// Security.Integrity - Cryptographic Hashing
+// Cryptographic Hashing (Integrity)
 // =============================================================================
 
 /// Computes SHA-256 hash of the input data.
@@ -38,7 +38,7 @@ pure HmacSha256(key: Bytes, data: Bytes): Bytes
 pure HmacSha512(key: Bytes, data: Bytes): Bytes
 
 // =============================================================================
-// Security.Passwords - Key Derivation Functions
+// Key Derivation Functions (Passwords)
 // =============================================================================
 
 /// Derives a password hash using Argon2id (modern default).
@@ -128,7 +128,7 @@ pure VerifyPbkdf2Bytes(
 ): Boolean
 
 // =============================================================================
-// Security.Utility - Non-Cryptographic Hashing
+// Non-Cryptographic Hashing (Utility)
 // =============================================================================
 
 /// Computes MurmurHash3 (32-bit) for fast bucketing and sharding.
@@ -140,7 +140,7 @@ pure MurmurHash3(data: Bytes): Integer
 pure Crc32(data: Bytes): Integer
 
 // =============================================================================
-// Security.Legacy - Obsolete Algorithms (Interoperability Only)
+// Obsolete Algorithms - Legacy Interoperability Only
 // =============================================================================
 
 /// Computes MD5 hash (INSECURE - legacy systems only).

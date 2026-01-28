@@ -2511,7 +2511,7 @@ pure ValidateLogin(hash: String, input: String): Boolean {
 
 #### 10.3 Standard.Encoding Module
 
-Conversions between `Bytes` and `String`: `ToHex`/`FromHex`, `ToBase64`/`FromBase64`, `ToUtf8`/`FromUtf8`.
+Conversions between `Bytes` and `String`: `Encoding.ToHex`/`Encoding.FromHex`, `Encoding.ToBase64`/`Encoding.FromBase64`, `Encoding.ToUtf8`/`Encoding.FromUtf8`.
 
 #### 10.4 Money
 

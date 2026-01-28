@@ -7,7 +7,7 @@ rationale {
 }
 
 // =============================================================================
-// Encoding.Hex - Hexadecimal Encoding
+// Hexadecimal Encoding
 // =============================================================================
 
 /// Converts bytes to hexadecimal string (lowercase).
@@ -20,7 +20,7 @@ pure ToHex(data: Bytes): String
 pure FromHex(text: String): Result<Bytes, EncodingError>
 
 // =============================================================================
-// Encoding.Base64 - Base64 Encoding
+// Base64 Encoding
 // =============================================================================
 
 /// Converts bytes to Base64 string.
@@ -33,7 +33,7 @@ pure ToBase64(data: Bytes): String
 pure FromBase64(text: String): Result<Bytes, EncodingError>
 
 // =============================================================================
-// Encoding.UTF8 - UTF-8 Encoding
+// UTF-8 Encoding
 // =============================================================================
 
 /// Converts string to UTF-8 bytes.
