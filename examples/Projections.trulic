@@ -1,0 +1,372 @@
+module Examples.Projections
+
+rationale {
+  Projections are pure deterministic transformations that reduce event
+  streams into read models. This extends Trulic's correctness guarantees
+  from the write side to the read side.
+  
+  Key properties:
+  - Pure functions: (State, Event) -> State
+  - Compiler-enforced completeness for event handling
+  - Automatic tag propagation for governance
+  - Deterministic and replayable
+}
+
+// -----------------------------------------------------------------------------
+// Domain Types
+// -----------------------------------------------------------------------------
+
+type Money: Decimal
+  check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
+
+type Quantity: Integer
+  check value > 0 rejects InvalidQuantity("Quantity must be positive")
+
+// -----------------------------------------------------------------------------
+// Domain Events
+// -----------------------------------------------------------------------------
+
+/// Events emitted during order lifecycle
+union OrderEvent {
+  /// Customer placed an order
+  OrderPlaced(
+    OrderId: Uuid,
+    CustomerId: Uuid,
+    Total: Money,
+    Timestamp: DateTime
+  )
+  
+  /// Order was fulfilled and shipped
+  OrderShipped(
+    OrderId: Uuid,
+    ShippedAt: DateTime
+  )
+  
+  /// Customer was refunded
+  OrderRefunded(
+    OrderId: Uuid,
+    Amount: Money,
+    Timestamp: DateTime
+  )
+  
+  /// Order was cancelled
+  OrderCancelled(
+    OrderId: Uuid,
+    Reason: String,
+    Timestamp: DateTime
+  )
+}
+
+/// Events for inventory management
+union InventoryEvent {
+  /// Stock was added to inventory
+  StockAdded(
+    Sku: String,
+    Quantity: Quantity,
+    Timestamp: DateTime
+  )
+  
+  /// Items were reserved for an order
+  StockReserved(
+    Sku: String,
+    Quantity: Quantity,
+    OrderId: Uuid
+  )
+  
+  /// Items were shipped from inventory
+  StockShipped(
+    Sku: String,
+    Quantity: Quantity
+  )
+  
+  /// Stock was returned
+  StockReturned(
+    Sku: String,
+    Quantity: Quantity,
+    Reason: String
+  )
+}
+
+// -----------------------------------------------------------------------------
+// Read Model Shapes
+// -----------------------------------------------------------------------------
+
+/// Customer dashboard aggregating order history
+shape UserDashboard {
+  UserId: Uuid
+  TotalSpend: Money
+  OrderCount: Integer
+  LastOrderAt: Option<DateTime>
+  TotalRefunds: Money
+}
+
+/// Inventory status for a product
+shape InventoryStatus {
+  Sku: String
+  Available: Integer
+  Reserved: Integer
+  Shipped: Integer
+}
+
+// -----------------------------------------------------------------------------
+// Simple Projection Example
+// -----------------------------------------------------------------------------
+
+/// Projects order events into a customer dashboard
+projection UserDashboard handles OrderEvent {
+  // Initial state for a new user
+  init {
+    UserId: Uuid.Empty,
+    TotalSpend: 0.USD,
+    OrderCount: 0,
+    LastOrderAt: None,
+    TotalRefunds: 0.USD,
+  }
+
+  // Handle order placement - increment spend and count
+  when OrderPlaced(evt) {
+    return state with {
+      UserId: evt.CustomerId,
+      TotalSpend: state.TotalSpend + evt.Total,
+      OrderCount: state.OrderCount + 1,
+      LastOrderAt: Some(evt.Timestamp),
+    }
+  }
+
+  // Handle refunds - subtract from total spend
+  when OrderRefunded(evt) {
+    return state with {
+      TotalSpend: state.TotalSpend - evt.Amount,
+      TotalRefunds: state.TotalRefunds + evt.Amount,
+    }
+  }
+
+  // Handle cancellation - decrement order count if not yet shipped
+  when OrderCancelled(evt) {
+    return state with {
+      OrderCount: state.OrderCount - 1,
+    }
+  }
+
+  // Shipping doesn't affect the dashboard
+  when OrderShipped(evt) {
+    return state
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Complex Projection with Multiple Event Handlers
+// -----------------------------------------------------------------------------
+
+/// Projects inventory events into current stock levels
+projection InventoryStatus handles InventoryEvent {
+  init {
+    Sku: "",
+    Available: 0,
+    Reserved: 0,
+    Shipped: 0,
+  }
+
+  when StockAdded(evt) {
+    return state with {
+      Sku: evt.Sku,
+      Available: state.Available + evt.Quantity,
+    }
+  }
+
+  when StockReserved(evt) {
+    return state with {
+      Available: state.Available - evt.Quantity,
+      Reserved: state.Reserved + evt.Quantity,
+    }
+  }
+
+  when StockShipped(evt) {
+    return state with {
+      Reserved: state.Reserved - evt.Quantity,
+      Shipped: state.Shipped + evt.Quantity,
+    }
+  }
+
+  when StockReturned(evt) {
+    return state with {
+      Available: state.Available + evt.Quantity,
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Projection with Pattern Matching
+// -----------------------------------------------------------------------------
+
+union PaymentStatus { Pending, Paid, Failed }
+
+shape PaymentSummary {
+  TotalPaid: Money
+  TotalFailed: Money
+  Status: PaymentStatus
+}
+
+union PaymentEvent {
+  PaymentReceived(Amount: Money, Timestamp: DateTime)
+  PaymentFailed(Amount: Money, Reason: String)
+  PaymentRetried(Timestamp: DateTime)
+}
+
+projection PaymentSummary handles PaymentEvent {
+  init {
+    TotalPaid: 0.USD,
+    TotalFailed: 0.USD,
+    Status: PaymentStatus.Pending,
+  }
+
+  when PaymentReceived(evt) {
+    return state with {
+      TotalPaid: state.TotalPaid + evt.Amount,
+      Status: PaymentStatus.Paid,
+    }
+  }
+
+  when PaymentFailed(evt) {
+    return state with {
+      TotalFailed: state.TotalFailed + evt.Amount,
+      Status: PaymentStatus.Failed,
+    }
+  }
+
+  when PaymentRetried(evt) {
+    return state with {
+      Status: PaymentStatus.Pending,
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Governance Example: Tag Propagation
+// -----------------------------------------------------------------------------
+
+/// Sensitive customer event with PII
+@PII
+union CustomerEvent {
+  ProfileUpdated(
+    CustomerId: Uuid,
+    Email: String,
+    PhoneNumber: String
+  )
+  
+  AddressChanged(
+    CustomerId: Uuid,
+    Address: String
+  )
+}
+
+/// This shape will automatically inherit @PII tag due to projection
+shape CustomerProfile {
+  CustomerId: Uuid
+  Email: String
+  PhoneNumber: String
+  Address: Option<String>
+}
+
+/// Projection automatically propagates @PII tag to resulting state
+projection CustomerProfile handles CustomerEvent {
+  init {
+    CustomerId: Uuid.Empty,
+    Email: "",
+    PhoneNumber: "",
+    Address: None,
+  }
+
+  when ProfileUpdated(evt) {
+    return state with {
+      CustomerId: evt.CustomerId,
+      Email: evt.Email,
+      PhoneNumber: evt.PhoneNumber,
+    }
+  }
+
+  when AddressChanged(evt) {
+    return state with {
+      Address: Some(evt.Address),
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Multiple Event Type Handling
+// -----------------------------------------------------------------------------
+
+union AllEvents {
+  Order(OrderEvent)
+  Inventory(InventoryEvent)
+}
+
+shape SystemMetrics {
+  TotalOrders: Integer
+  TotalInventoryChanges: Integer
+  LastEventAt: Option<DateTime>
+}
+
+/// Projections can handle union variants with nested events
+projection SystemMetrics handles AllEvents {
+  init {
+    TotalOrders: 0,
+    TotalInventoryChanges: 0,
+    LastEventAt: None,
+  }
+
+  // Handle nested order events
+  when Order(orderEvt) {
+    match orderEvt {
+      OrderPlaced => return state with {
+        TotalOrders: state.TotalOrders + 1,
+        LastEventAt: Some(orderEvt.Timestamp),
+      }
+      _ => return state with {
+        LastEventAt: Some(DateTime.Now),
+      }
+    }
+  }
+
+  // Handle nested inventory events
+  when Inventory(invEvt) {
+    return state with {
+      TotalInventoryChanges: state.TotalInventoryChanges + 1,
+      LastEventAt: Some(invEvt.Timestamp),
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Projection Semantics Notes
+// -----------------------------------------------------------------------------
+
+/// Projections in Trulic are:
+///
+/// 1. **Pure Functions**: (State, Event) -> State
+///    - No database access
+///    - No external service calls
+///    - Fully deterministic
+///
+/// 2. **Compiler-Enforced Completeness**:
+///    - Warning if event variants are unhandled
+///    - Prevents silent event drops
+///
+/// 3. **Tag Propagation**:
+///    - @PII and @Secret tags flow from events to state
+///    - Prevents accidental data exposure
+///
+/// 4. **Replayable**:
+///    - Can rebuild state from event log
+///    - Enables zero-database testing
+///
+/// 5. **Generated Code**:
+///    - Emits C# reducer functions
+///    - Compatible with event sourcing frameworks
+///
+/// Example generated C# signature:
+///
+/// public static UserDashboard Apply(
+///     UserDashboard state,
+///     OrderEvent evt
+/// )

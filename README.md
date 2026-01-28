@@ -1361,6 +1361,83 @@ foreach item in items {
 }
 ```
 
+### 3.12 Projections (Verified Read Models)
+
+Projections are deterministic transformations that reduce event streams into read models. This extends Trulic's correctness guarantees from write-side transitions to read-side aggregation.
+
+#### Problem
+
+While Trulic enforces correctness on the write side through transitions and validation, read-side logic (dashboards, reports) traditionally lives in the host language, creating:
+
+- **Logic Drift**: Domain concepts exist in both Trulic and SQL/C#
+- **Unverified Aggregation**: Event handling is error-prone without type safety
+- **Governance Leakage**: Tags like `@PII` don't propagate to read models
+
+#### Solution: Pure Left Folds
+
+A projection is a **pure function** `(State, Event) -> State` that:
+
+1. Starts from an `init` state
+2. Handles each event with `when` clauses
+3. Returns updated state immutably
+
+```trulic
+shape UserDashboard {
+  UserId: Uuid
+  TotalSpend: Money
+  LastActive: Option<Moment>
+}
+
+projection UserDashboard handles OrderEvent {
+  // Identity (Initial State)
+  init {
+    UserId: Uuid.Empty,
+    TotalSpend: 0.USD,
+    LastActive: None,
+  }
+
+  // Pure Event Handlers
+  when OrderPlaced(evt) {
+    return state with {
+      TotalSpend: state.TotalSpend + evt.Total,
+      LastActive: Some(evt.Timestamp),
+    }
+  }
+
+  when OrderRefunded(evt) {
+    return state with {
+      TotalSpend: state.TotalSpend - evt.Amount,
+    }
+  }
+}
+```
+
+#### Semantics
+
+**Completeness**: If the event union has unhandled variants, the compiler emits a warning to ensure no events are silently ignored.
+
+**Total Purity**: Projections are strictly `(State, Event) -> State`. They cannot access databases, external services, or side effects, guaranteeing determinism and replayability.
+
+**Tag Propagation**: Governance tags (`@PII`, `@Secret`) automatically propagate from events to projection state through taint accumulation, preventing accidental data exposure.
+
+**Generated Code**: The compiler emits reducer functions suitable for event sourcing frameworks, maintaining idiomatic C# patterns.
+
+#### Benefits
+
+This completes the CQRS loop within Trulic:
+
+| Side                    | Responsibility               |
+| ----------------------- | ---------------------------- |
+| **Transitions (Write)** | Produce events (Validation)  |
+| **Projections (Read)**  | Consume events (Aggregation) |
+
+Benefits:
+- Logic reuse across write and read sides
+- Zero-database testing of read models
+- Governance continuity across data lifecycle
+
+For a complete example, see `examples/Projections.trulic`.
+
 ### 4. Functions & Execution Model
 
 Trulic functions are pure or contextual, transparent, and transpiled via AST rewriting.
