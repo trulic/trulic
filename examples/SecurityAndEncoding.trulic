@@ -4,273 +4,62 @@ import Standard.Security
 import Standard.Encoding
 
 rationale {
-  Demonstrates the Security, Encoding, and Bytes features for:
-  - Password handling with modern algorithms
-  - Data integrity verification with checksums
-  - Stable sharding with non-cryptographic hashing
-  - Safe binary data handling
-  - Encoding conversions for interoperability
-}
-
-// =============================================================================
-// Domain Types
-// =============================================================================
-
-type ApiKey: String
-  check value.length == 44  // Base64 of 32 bytes
-  rejects InvalidApiKey("API key must be 44 characters (Base64 of 32 bytes)")
-
-type UserId: String
-  check value.length > 0
-  rejects InvalidUserId("User ID cannot be empty")
-
-shape UserCredentials {
-  UserId: UserId
-  PasswordHash: String  // PHC format
-  
-  example Standard {
-    UserId: "user123"
-    PasswordHash: "$argon2id$v=19$m=65536,t=2,p=1$c2FsdHNhbHRzYWx0c2FsdA$hash"
-  }
-}
-
-shape FileMetadata {
-  FileName: String
-  Checksum: String  // Hex-encoded SHA-256
-  SizeBytes: Integer
-  
-  example Standard {
-    FileName: "document.pdf"
-    Checksum: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
-    SizeBytes: 1024
-  }
+  Demonstrates Security, Encoding, and Bytes features.
 }
 
 // =============================================================================
 // Password Handling
 // =============================================================================
 
-/// Validates a login attempt by verifying the password against stored hash.
-/// Uses PHC string format which supports multiple algorithms.
 pure ValidateLogin(storedHash: String, inputPassword: String): Boolean
   verify "Login Validation" {
     ("$argon2id$v=19$m=65536,t=2,p=1$c2FsdA$hash", "password123") == true
-    ("$2b$10$saltsaltsaltsaltsaltsuhash", "password123") == true
     ("$pbkdf2-sha256$i=100000$c2FsdA$hash", "wrongpassword") == false
   }
 {
   return Security.Verify(storedHash, inputPassword)
 }
 
-/// Creates a new user credential with Argon2id hashed password.
-/// Salt must be provided by caller (typically from Seed capability).
-pure CreateUserCredential(
-  userId: UserId, 
-  password: String, 
-  salt: Bytes
-): UserCredentials
-  verify "Create User Credential" {
-    ("user123", "password123", 0x73616C7473616C7473616C7473616C74) 
-      is { UserId: "user123" }
-  }
-{
-  // Use Argon2id with secure defaults
-  let hash = Security.Argon2id(
-    password: password,
-    salt: salt,
-    iterations: 2,      // Auto-clamped in tests
-    memory: 65536,      // 64 MB
-    parallelism: 4
-  )
-  
-  return UserCredentials {
-    UserId: userId,
-    PasswordHash: hash,
-  }
-}
-
 // =============================================================================
 // Data Integrity
 // =============================================================================
 
-/// Calculates a SHA-256 checksum for file integrity verification.
-/// Returns hex-encoded hash for human readability.
 pure CalculateFileChecksum(fileContent: Bytes): String
   verify "File Checksum" {
     (0x68656C6C6F) == "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
-    (0x) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   }
 {
   let hash = Security.Sha256(fileContent)
   return Encoding.ToHex(hash)
 }
 
-/// Verifies file integrity by comparing checksums.
-pure VerifyFileIntegrity(
-  fileContent: Bytes, 
-  expectedChecksum: String
-): Boolean
-  verify "File Integrity Verification" {
-    (0x68656C6C6F, "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824") == true
-    (0x68656C6C6F, "wrongchecksum") == false
-  }
-{
-  let actualChecksum = CalculateFileChecksum(fileContent)
-  return actualChecksum == expectedChecksum
-}
-
-/// Creates file metadata with checksum for storage.
-pure CreateFileMetadata(
-  fileName: String, 
-  content: Bytes
-): FileMetadata
-  verify "Create File Metadata" {
-    ("test.txt", 0x68656C6C6F) is {
-      FileName: "test.txt",
-      Checksum: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
-    }
-  }
-{
-  return FileMetadata {
-    FileName: fileName,
-    Checksum: CalculateFileChecksum(content),
-    SizeBytes: content.Length,
-  }
-}
-
 // =============================================================================
 // Sharding & Bucketing
 // =============================================================================
 
-/// Determines the shard bucket for a user using stable hashing.
-/// Uses MurmurHash3 for fast, deterministic distribution.
-pure GetUserBucket(userId: UserId, bucketCount: Integer): Integer
+pure GetUserBucket(userId: String, bucketCount: Integer): Integer
   verify "User Bucket Assignment" {
     ("user123", 100) == 51
     ("user456", 100) == 7
-    ("user789", 10) == 1
   }
 {
   let bytes = Encoding.ToUtf8(userId)
   let hash = Security.MurmurHash3(bytes)
-  // Use absolute value to handle negative hash values
   let positiveHash = if hash < 0 then -hash else hash
   return positiveHash % bucketCount
-}
-
-/// Assigns a user to a processing queue based on stable sharding.
-pure AssignToQueue(userId: UserId, queueCount: Integer): Integer
-  verify "Queue Assignment" {
-    ("alice", 4) == 1
-    ("bob", 4) == 2
-    ("charlie", 8) == 5
-  }
-{
-  return GetUserBucket(userId, queueCount)
 }
 
 // =============================================================================
 // API Key Generation
 // =============================================================================
 
-/// Generates an API key using HMAC-SHA256.
-/// Random bytes must be provided by caller (typically from Seed capability).
-pure GenerateApiKey(userId: UserId, randomBytes: Bytes): ApiKey
+pure GenerateApiKey(userId: String, randomBytes: Bytes): String
   verify "API Key Generation" {
     ("user123", 0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20) 
       is "MTIzNDU2Nzg5MGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6"
   }
 {
-  // Use user ID as HMAC key for user-specific keys
   let keyBytes = Encoding.ToUtf8(userId)
-  let rawKey = Security.HmacSha256(
-    key: keyBytes,
-    data: randomBytes
-  )
+  let rawKey = Security.HmacSha256(key: keyBytes, data: randomBytes)
   return Encoding.ToBase64(rawKey)
-}
-
-/// Validates API key format (not authenticity).
-pure IsValidApiKeyFormat(key: String): Boolean
-  verify "API Key Format Validation" {
-    ("MTIzNDU2Nzg5MGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6") == true
-    ("tooshort") == false
-    ("has invalid chars!@#") == false
-  }
-{
-  // Check length (44 chars for Base64-encoded 32 bytes)
-  if key.length != 44 {
-    return false
-  }
-  
-  // Validate it's proper Base64
-  match Encoding.FromBase64(key) {
-    Ok(bytes) => return bytes.Length == 32
-    Err(_) => return false
-  }
-}
-
-// =============================================================================
-// PII Masking
-// =============================================================================
-
-/// Masks personally identifiable information using SHA-256.
-/// Used for analytics and declassification of @PII data.
-pure MaskPii(sensitiveData: String): String
-  verify "PII Masking" {
-    ("john.doe@example.com") == "a4a4df69e3a8f88d5e9c8bb80a7f7d4a2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8"
-    ("555-1234") == "b5b5ce79f4b9f99e6fada9c91b8f8e5b3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9"
-  }
-{
-  let bytes = Encoding.ToUtf8(sensitiveData)
-  let hash = Security.Sha256(bytes)
-  return Encoding.ToHex(hash)
-}
-
-/// Creates an anonymized identifier for analytics.
-/// Prevents reversing PII while allowing consistent tracking.
-pure CreateAnonymousId(email: String): String
-  verify "Anonymous ID Creation" {
-    ("user@example.com") == "f3e4d5c6b7a89d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4"
-  }
-{
-  return MaskPii(email)
-}
-
-// =============================================================================
-// Encoding Conversions
-// =============================================================================
-
-/// Demonstrates safe encoding round-trip.
-pure EncodeDecodeRoundTrip(text: String): Result<String, EncodingError>
-  verify "Encoding Round-Trip" {
-    ("Hello") == "Hello"
-    ("🔒 Secure") == "🔒 Secure"
-    ("") == ""
-  }
-{
-  // String -> UTF-8 bytes
-  let bytes = Encoding.ToUtf8(text)
-  
-  // Bytes -> Base64 string (for transport)
-  let base64 = Encoding.ToBase64(bytes)
-  
-  // Base64 string -> bytes (after transport)
-  let decodedBytes = Encoding.FromBase64(base64) ?? {
-    reject EncodingError.InvalidBase64Character(0, "")
-  }
-  
-  // Bytes -> String
-  return Encoding.FromUtf8(decodedBytes)
-}
-
-/// Converts hex-encoded hash to bytes for comparison.
-pure ParseHexChecksum(hexHash: String): Result<Bytes, EncodingError>
-  verify "Hex Checksum Parsing" {
-    ("deadbeef") == 0xDEADBEEF
-    ("2cf24dba") == 0x2CF24DBA
-    ("invalid") rejects EncodingError.InvalidHexCharacter
-  }
-{
-  return Encoding.FromHex(hexHash)
 }

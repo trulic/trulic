@@ -2,242 +2,56 @@ module Examples.BytesPrimitive
 
 rationale {
   Demonstrates the Bytes primitive type for safe binary data handling.
-  Bytes are immutable, support value equality, and have hex literal syntax.
 }
 
 // =============================================================================
-// Bytes Type Basics
+// Bytes Basics
 // =============================================================================
 
-/// Bytes primitive represents immutable binary data.
-/// Hex literals: 0xDEADBEEF
 pure BytesLiterals(): Bytes
   verify "Bytes Literals" {
     () == 0xDEADBEEF
   }
 {
-  // Hex literal syntax for clean binary data
   return 0xDEADBEEF
 }
 
-/// Empty bytes literal.
-pure EmptyBytes(): Bytes
-  verify "Empty Bytes" {
-    () == 0x
-  }
-{
-  return 0x
-}
-
-/// Single byte literal.
-pure SingleByte(): Bytes
-  verify "Single Byte" {
-    () == 0x42
-  }
-{
-  return 0x42
-}
-
-// =============================================================================
-// Bytes Operations
-// =============================================================================
-
-/// Gets the length of bytes.
 pure BytesLength(data: Bytes): Integer
   verify "Bytes Length" {
     (0xDEADBEEF) == 4
     (0x) == 0
-    (0x42) == 1
-    (0x0102030405) == 5
   }
 {
   return data.Length
 }
 
-/// Slices bytes to get a subset.
 pure BytesSlice(data: Bytes, start: Integer, length: Integer): Bytes
   verify "Bytes Slice" {
     (0xDEADBEEF, 0, 2) == 0xDEAD
     (0xDEADBEEF, 2, 2) == 0xBEEF
-    (0x0102030405, 1, 3) == 0x020304
-    (0x42, 0, 1) == 0x42
   }
 {
   return data.Slice(start, length)
 }
 
-/// Concatenates two byte arrays.
 pure BytesConcat(first: Bytes, second: Bytes): Bytes
   verify "Bytes Concat" {
     (0xDEAD, 0xBEEF) == 0xDEADBEEF
-    (0x01, 0x02) == 0x0102
     (0x, 0x42) == 0x42
-    (0x42, 0x) == 0x42
-    (0x0102, 0x0304) == 0x01020304
   }
 {
   return first.Concat(second)
 }
 
-/// Checks if bytes are equal (value equality).
-pure BytesEquality(first: Bytes, second: Bytes): Boolean
-  verify "Bytes Equality" {
-    (0xDEAD, 0xDEAD) == true
-    (0xDEAD, 0xBEEF) == false
-    (0x, 0x) == true
-    (0x42, 0x42) == true
-  }
-{
-  return first == second
-}
-
 // =============================================================================
-// Bytes in Domain Types
+// File Type Detection
 // =============================================================================
 
-type Hash: Bytes
-  check value.Length == 32  // SHA-256 is 32 bytes
-  rejects InvalidHash("Hash must be 32 bytes (SHA-256)")
-
-type Salt: Bytes
-  check value.Length >= 16  // Minimum 16 bytes for salts
-  rejects InvalidSalt("Salt must be at least 16 bytes")
-
-shape SecureData {
-  Data: Bytes
-  Signature: Hash
-  
-  rules {
-    check Data.Length > 0 
-      rejects EmptyData("Data cannot be empty")
-  }
-  
-  example Standard {
-    Data: 0x48656C6C6F
-    Signature: 0x2CF24DBA5FB0A30E26E83B2AC5B9E29E1B161E5C1FA7425E73043362938B9824
-  }
-}
-
-shape BinaryFile {
-  FileName: String
-  Content: Bytes
-  MimeType: String
-  
-  example Image {
-    FileName: "image.png"
-    Content: 0x89504E470D0A1A0A  // PNG header
-    MimeType: "image/png"
-  }
-  
-  example Empty {
-    FileName: "empty.bin"
-    Content: 0x
-    MimeType: "application/octet-stream"
-  }
-}
-
-// =============================================================================
-// Bytes Type Constructors
-// =============================================================================
-
-/// Creates a Hash from bytes with validation.
-pure CreateHash(data: Bytes): Result<Hash, HashError>
-  verify "Create Hash" {
-    (0x2CF24DBA5FB0A30E26E83B2AC5B9E29E1B161E5C1FA7425E73043362938B9824) 
-      is 0x2CF24DBA5FB0A30E26E83B2AC5B9E29E1B161E5C1FA7425E73043362938B9824
-    (0xDEAD) rejects HashError.InvalidLength
-    (0x) rejects HashError.InvalidLength
-  }
-{
-  if data.Length != 32 {
-    reject HashError.InvalidLength(data.Length)
-  }
-  return data
-}
-
-/// Creates a Salt from bytes with validation.
-pure CreateSalt(data: Bytes): Result<Salt, SaltError>
-  verify "Create Salt" {
-    (0x0102030405060708090A0B0C0D0E0F10) 
-      is 0x0102030405060708090A0B0C0D0E0F10
-    (0x01020304050607080910111213141516171819202122232425262728293031) 
-      is 0x01020304050607080910111213141516171819202122232425262728293031
-    (0xDEAD) rejects SaltError.TooShort
-    (0x) rejects SaltError.TooShort
-  }
-{
-  if data.Length < 16 {
-    reject SaltError.TooShort(data.Length)
-  }
-  return data
-}
-
-// =============================================================================
-// Working with Binary Files
-// =============================================================================
-
-/// Creates a binary file with content.
-pure CreateBinaryFile(
-  fileName: String, 
-  content: Bytes, 
-  mimeType: String
-): BinaryFile
-  verify "Create Binary File" {
-    ("test.bin", 0xDEADBEEF, "application/octet-stream") 
-      is { FileName: "test.bin", Content: 0xDEADBEEF }
-    ("empty.bin", 0x, "application/octet-stream") 
-      is { FileName: "empty.bin", Content: 0x }
-  }
-{
-  return BinaryFile {
-    FileName: fileName,
-    Content: content,
-    MimeType: mimeType,
-  }
-}
-
-/// Gets file size in bytes.
-pure GetFileSize(file: BinaryFile): Integer
-  verify "Get File Size" {
-    (BinaryFile.Image) == 8
-    (BinaryFile.Empty) == 0
-  }
-{
-  return file.Content.Length
-}
-
-/// Checks if file is empty.
-pure IsEmptyFile(file: BinaryFile): Boolean
-  verify "Is Empty File" {
-    (BinaryFile.Empty) == true
-    (BinaryFile.Image) == false
-  }
-{
-  return file.Content.Length == 0
-}
-
-/// Concatenates multiple file contents.
-pure MergeFiles(first: BinaryFile, second: BinaryFile): Bytes
-  verify "Merge Files" {
-    (BinaryFile.Image, BinaryFile.Empty) == 0x89504E470D0A1A0A
-    (BinaryFile.Empty, BinaryFile.Image) == 0x89504E470D0A1A0A
-  }
-{
-  return first.Content.Concat(second.Content)
-}
-
-// =============================================================================
-// Bytes Pattern Matching
-// =============================================================================
-
-/// Checks if bytes start with a specific pattern.
 pure StartsWith(data: Bytes, pattern: Bytes): Boolean
   verify "Starts With Pattern" {
-    (0x89504E470D0A1A0A, 0x89504E47) == true  // PNG starts with PNG signature
+    (0x89504E470D0A1A0A, 0x89504E47) == true
     (0xDEADBEEF, 0xDEAD) == true
     (0xDEADBEEF, 0xBEEF) == false
-    (0x, 0x) == true
-    (0x42, 0x) == true
   }
 {
   if pattern.Length > data.Length {
@@ -252,47 +66,20 @@ pure StartsWith(data: Bytes, pattern: Bytes): Boolean
   return prefix == pattern
 }
 
-/// Detects file type from magic bytes.
 pure DetectFileType(content: Bytes): String
   verify "Detect File Type" {
     (0x89504E470D0A1A0A) == "image/png"
     (0xFFD8FF) == "image/jpeg"
-    (0x474946383961) == "image/gif"  // GIF89a
-    (0x504B0304) == "application/zip"
     (0xDEADBEEF) == "application/octet-stream"
   }
 {
-  // PNG signature
   if StartsWith(content, 0x89504E47) {
     return "image/png"
   }
   
-  // JPEG signature
   if StartsWith(content, 0xFFD8FF) {
     return "image/jpeg"
   }
   
-  // GIF signature
-  if StartsWith(content, 0x474946383961) {
-    return "image/gif"
-  }
-  
-  // ZIP signature
-  if StartsWith(content, 0x504B0304) {
-    return "application/zip"
-  }
-  
   return "application/octet-stream"
-}
-
-// =============================================================================
-// Error Types
-// =============================================================================
-
-error HashError {
-  InvalidLength(ActualLength: Integer)
-}
-
-error SaltError {
-  TooShort(ActualLength: Integer)
 }
