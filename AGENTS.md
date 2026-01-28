@@ -1,0 +1,6 @@
+- This is a language proposal repository without any implementations
+- Keep descriptions concise, avoid verbosity 
+- Do not create examples for everything, prefer fever examples with better descriptions
+- Do not mention older versions or iterations 
+- Do not mention alternatives that were considered 
+- Do not create inconsistencies 
