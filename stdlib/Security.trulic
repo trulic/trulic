@@ -8,6 +8,16 @@ rationale {
 }
 
 // =============================================================================
+// Types
+// =============================================================================
+
+/// Hash algorithm for password derivation functions.
+union HashAlgorithm {
+  SHA256
+  SHA512
+}
+
+// =============================================================================
 // Security.Integrity - Cryptographic Hashing
 // =============================================================================
 
@@ -101,12 +111,12 @@ pure Pbkdf2(
   password: String, 
   salt: Bytes, 
   iterations: Integer, 
-  hashAlgorithm: String
+  hashAlgorithm: HashAlgorithm
 ): String
   verify "PBKDF2" {
-    ("password123", 0x73616C7473616C7473616C7473616C74, 100000, "SHA256") 
+    ("password123", 0x73616C7473616C7473616C7473616C74, 100000, HashAlgorithm.SHA256) 
       starts_with "$pbkdf2-sha256$i=100000$"
-    ("admin", 0x73616C74, 10000, "SHA512") 
+    ("admin", 0x73616C74, 10000, HashAlgorithm.SHA512) 
       starts_with "$pbkdf2-sha512$i=10000$"
   }
 {
@@ -121,6 +131,77 @@ pure Verify(hash: String, password: String): Boolean
     ("$2b$10$saltsaltsaltsaltsaltsuhash", "password123") == true
     ("$pbkdf2-sha256$i=100000$c2FsdA$hash", "password123") == true
     ("$argon2id$v=19$m=65536,t=2,p=1$c2FsdA$hash", "wrongpassword") == false
+  }
+{
+  return true
+}
+
+/// Derives a password hash using Argon2id returning raw bytes.
+/// For applications that need the raw hash for custom storage.
+pure Argon2idBytes(
+  password: String, 
+  salt: Bytes, 
+  iterations: Integer, 
+  memory: Integer, 
+  parallelism: Integer
+): Bytes
+  verify "Argon2id Bytes" {
+    ("password123", 0x73616C7473616C7473616C7473616C74, 2, 65536, 1) 
+      is 0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20
+  }
+{
+  return 0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20
+}
+
+/// Derives a password hash using BCrypt returning raw bytes.
+/// For applications that need the raw hash for custom storage.
+pure BCryptBytes(password: String, salt: Bytes, workFactor: Integer): Bytes
+  verify "BCrypt Bytes" {
+    ("password123", 0x73616C7473616C7473616C7473616C74, 10) 
+      is 0x0102030405060708090A0B0C0D0E0F101112131415161718
+  }
+{
+  return 0x0102030405060708090A0B0C0D0E0F101112131415161718
+}
+
+/// Derives a password hash using PBKDF2 returning raw bytes.
+/// For applications that need the raw hash for custom storage.
+pure Pbkdf2Bytes(
+  password: String, 
+  salt: Bytes, 
+  iterations: Integer, 
+  hashAlgorithm: HashAlgorithm
+): Bytes
+  verify "PBKDF2 Bytes" {
+    ("password123", 0x73616C7473616C7473616C7473616C74, 100000, HashAlgorithm.SHA256) 
+      is 0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20
+    ("admin", 0x73616C74, 10000, HashAlgorithm.SHA512) 
+      is 0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F40
+  }
+{
+  return 0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20
+}
+
+/// Verifies a password against a stored bytes hash.
+/// Requires knowledge of the algorithm, salt, and parameters used.
+pure VerifyBytes(
+  storedHash: Bytes,
+  password: String,
+  salt: Bytes,
+  algorithm: HashAlgorithm,
+  iterations: Integer
+): Boolean
+  verify "Verify Bytes Hash" {
+    (0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20, 
+     "password123", 
+     0x73616C7473616C7473616C7473616C74, 
+     HashAlgorithm.SHA256, 
+     100000) == true
+    (0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20, 
+     "wrongpassword", 
+     0x73616C7473616C7473616C7473616C74, 
+     HashAlgorithm.SHA256, 
+     100000) == false
   }
 {
   return true

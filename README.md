@@ -2493,11 +2493,13 @@ Pure cryptographic and hashing functions. All randomness provided by caller.
 
 **Security.Integrity**: `Sha256`, `Sha512`, `HmacSha256`, `HmacSha512`
 
-**Security.Passwords**: `Argon2id`, `BCrypt`, `Pbkdf2`, `Verify` (PHC format)
+**Security.Passwords**: `Argon2id`, `BCrypt`, `Pbkdf2`, `Verify` (PHC format), `Argon2idBytes`, `BCryptBytes`, `Pbkdf2Bytes`, `VerifyBytes` (raw bytes)
 
 **Security.Utility**: `MurmurHash3`, `Crc32` (non-cryptographic)
 
 **Security.Legacy**: `Md5`, `Sha1` (INSECURE, legacy only)
+
+**Types**: `HashAlgorithm` enum (SHA256, SHA512)
 
 ```trulic
 pure ValidateLogin(hash: String, input: String): Boolean {
