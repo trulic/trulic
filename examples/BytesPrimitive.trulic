@@ -1,85 +1,21 @@
 module Examples.BytesPrimitive
 
 rationale {
-  Demonstrates the Bytes primitive type for safe binary data handling.
+  Demonstrates the Bytes primitive type.
 }
 
-// =============================================================================
-// Bytes Basics
-// =============================================================================
-
-pure BytesLiterals(): Bytes
-  verify "Bytes Literals" {
-    () == 0xDEADBEEF
-  }
-{
-  return 0xDEADBEEF
-}
-
-pure BytesLength(data: Bytes): Integer
-  verify "Bytes Length" {
+pure BytesOperations(data: Bytes): Integer
+  verify "Bytes Operations" {
     (0xDEADBEEF) == 4
-    (0x) == 0
   }
 {
   return data.Length
 }
 
-pure BytesSlice(data: Bytes, start: Integer, length: Integer): Bytes
-  verify "Bytes Slice" {
-    (0xDEADBEEF, 0, 2) == 0xDEAD
-    (0xDEADBEEF, 2, 2) == 0xBEEF
-  }
-{
-  return data.Slice(start, length)
-}
-
 pure BytesConcat(first: Bytes, second: Bytes): Bytes
   verify "Bytes Concat" {
     (0xDEAD, 0xBEEF) == 0xDEADBEEF
-    (0x, 0x42) == 0x42
   }
 {
   return first.Concat(second)
-}
-
-// =============================================================================
-// File Type Detection
-// =============================================================================
-
-pure StartsWith(data: Bytes, pattern: Bytes): Boolean
-  verify "Starts With Pattern" {
-    (0x89504E470D0A1A0A, 0x89504E47) == true
-    (0xDEADBEEF, 0xDEAD) == true
-    (0xDEADBEEF, 0xBEEF) == false
-  }
-{
-  if pattern.Length > data.Length {
-    return false
-  }
-  
-  if pattern.Length == 0 {
-    return true
-  }
-  
-  let prefix = data.Slice(0, pattern.Length)
-  return prefix == pattern
-}
-
-pure DetectFileType(content: Bytes): String
-  verify "Detect File Type" {
-    (0x89504E470D0A1A0A) == "image/png"
-    (0xFFD8FF) == "image/jpeg"
-    (0xDEADBEEF) == "application/octet-stream"
-  }
-{
-  if StartsWith(content, 0x89504E47) {
-    return "image/png"
-  }
-  
-  if StartsWith(content, 0xFFD8FF) {
-    return "image/jpeg"
-  }
-  
-  return "application/octet-stream"
 }

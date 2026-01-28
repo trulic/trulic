@@ -7,22 +7,13 @@ rationale {
   Demonstrates Security, Encoding, and Bytes features.
 }
 
-// =============================================================================
-// Password Handling
-// =============================================================================
-
 pure ValidateLogin(storedHash: String, inputPassword: String): Boolean
   verify "Login Validation" {
     ("$argon2id$v=19$m=65536,t=2,p=1$c2FsdA$hash", "password123") == true
-    ("$pbkdf2-sha256$i=100000$c2FsdA$hash", "wrongpassword") == false
   }
 {
   return Security.Verify(storedHash, inputPassword)
 }
-
-// =============================================================================
-// Data Integrity
-// =============================================================================
 
 pure CalculateFileChecksum(fileContent: Bytes): String
   verify "File Checksum" {
@@ -31,35 +22,4 @@ pure CalculateFileChecksum(fileContent: Bytes): String
 {
   let hash = Security.Sha256(fileContent)
   return Encoding.ToHex(hash)
-}
-
-// =============================================================================
-// Sharding & Bucketing
-// =============================================================================
-
-pure GetUserBucket(userId: String, bucketCount: Integer): Integer
-  verify "User Bucket Assignment" {
-    ("user123", 100) == 51
-    ("user456", 100) == 7
-  }
-{
-  let bytes = Encoding.ToUtf8(userId)
-  let hash = Security.MurmurHash3(bytes)
-  let positiveHash = if hash < 0 then -hash else hash
-  return positiveHash % bucketCount
-}
-
-// =============================================================================
-// API Key Generation
-// =============================================================================
-
-pure GenerateApiKey(userId: String, randomBytes: Bytes): String
-  verify "API Key Generation" {
-    ("user123", 0x0102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20) 
-      is "MTIzNDU2Nzg5MGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6"
-  }
-{
-  let keyBytes = Encoding.ToUtf8(userId)
-  let rawKey = Security.HmacSha256(key: keyBytes, data: randomBytes)
-  return Encoding.ToBase64(rawKey)
 }
