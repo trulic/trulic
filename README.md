@@ -1232,18 +1232,20 @@ let isEmpty = maybeEmail.isNone()
 **Result<T, E> (Error Handling):**
 
 ```trulic
-pure ProcessOrder(order: Order): Result<Receipt, OrderError> {
-  // Function can return Ok(receipt) or Error(orderError)
+pure ProcessOrder(order: Order): Receipt
+  rejects OrderError
+{
+  // Function returns receipt or rejects OrderError
   if order.Items.length == 0 {
-    return Error(OrderError.EmptyOrder)
+    reject OrderError.EmptyOrder
   }
-  return Ok(generateReceipt(order))
+  return generateReceipt(order)
 }
 
 // Implicit unwrapping in verifications
 verify "Process Order" {
-  (Order.Valid) == Receipt.Standard  // Implicitly unwraps Ok()
-  (Order.Empty) rejects OrderError.EmptyOrder  // Matches Error()
+  (Order.Valid) == Receipt.Standard  // Implicitly unwraps success
+  (Order.Empty) rejects OrderError.EmptyOrder  // Matches rejection
 }
 ```
 
