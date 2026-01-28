@@ -2496,6 +2496,7 @@ Functions are organized conceptually but accessed directly under Security:
 **Integrity functions**: `Security.Sha256`, `Security.Sha512`, `Security.HmacSha256`, `Security.HmacSha512`
 
 **Password functions**: `Security.Argon2id`, `Security.BCrypt`, `Security.Pbkdf2`, `Security.Verify` (PHC format), `Security.Argon2idBytes`, `Security.BCryptBytes`, `Security.Pbkdf2Bytes`, `Security.VerifyArgon2idBytes`, `Security.VerifyBCryptBytes`, `Security.VerifyPbkdf2Bytes` (raw bytes)
+> ⚠️ The test runner automatically clamps work factors to prevent test suite slowdowns.
 
 **Utility functions**: `Security.MurmurHash3`, `Security.Crc32` (non-cryptographic)
 
