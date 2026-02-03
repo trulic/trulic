@@ -6,6 +6,7 @@
 - [Overview](#what-is-trulic)
 - [Part 1: Language Specification](#part-1-language-specification)
 - [Part 2: Architecture & Tooling](#part-2-architecture-tooling)
+- [Part 3: Future Directions](#part-3-future-directions)
 
 ---
 
@@ -2644,3 +2645,36 @@ Trulic treats serialization as a high-risk boundary. The compiler generates arti
 
 - **JsonConverters**: Custom `System.Text.Json` converters are generated for all Aliases and Shapes. They enforce validation during deserialization, throwing standard `JsonException` if invariants are violated.
 - **Persistence Hooks**: For document stores (e.g., RavenDB), Trulic generates `Validate()` extensions for `OnLoad` lifecycle events. Loaded objects are validated immediately to prevent invalid data from persisting unchecked within application memory.
+
+## Part 3: Future Directions
+Trulic is an evolving language. Proposed future enhancements include (but are not limited to):
+
+### [Explicit Traits (Polymorphic Contracts)](https://github.com/trulic/trulic/issues/55)
+
+The proposal introduces **explicit traits** in Trulic—lightweight, read‑only data contracts that shapes must intentionally implement. This enables **safe polymorphism**, shared logic across related shapes, and **predictable C# interface generation**, while avoiding accidental structural matches. Traits define required fields, shapes opt in explicitly, and functions can operate on any implementing type without compromising Trulic’s “Correct by Construction” guarantees.
+
+### [User-Defined Generic Data Envelopes (Shapes & Unions)](https://github.com/trulic/trulic/issues/58)
+
+The proposal introduces **user‑defined generic data envelopes** in Trulic, allowing developers to define reusable generic shapes and unions (e.g., `Page<T>`, `Range<T>`, `AsyncState<T>`). These generics reduce duplication in common structural patterns while preserving Trulic’s rule that **generic functions remain forbidden**. Functions must still operate on **concrete instantiations**, ensuring narrative clarity, deterministic verification, and alignment with the language’s “concrete domain” philosophy.
+
+### [First-Class Projections (Verified Read Models)](https://github.com/trulic/trulic/issues/61)
+
+The proposal introduces **first‑class projections** in Trulic—pure, deterministic read‑model reducers that transform event streams into validated view‑state shapes. This brings the **read side** under the same correctness, completeness, and governance guarantees as the write side, eliminating logic drift, ensuring all events are handled, and automatically propagating data‑classification tags. Projections become a core language construct, enabling fully verified, replayable, side‑effect‑free read models within the Trulic kernel.
+
+### [Decentralized Source-Based Package Manager](https://github.com/trulic/trulic/issues/66)
+
+This proposal outlines a **fully decentralized, source‑based package manager for Trulic**, where all dependencies are resolved directly from Git repositories and verified through **AST‑based logic hashing**. The system enforces strict integrity, licensing, and vulnerability rules, uses a **single authoritative lockfile**, and performs deep audits to ensure every dependency—direct or transitive—meets Trulic’s “Correct by Construction” guarantees. 
+
+### [Safe Import and Validation Layer for Existing C# Classes](https://github.com/trulic/trulic/issues/28)
+
+This feature request proposes an **adapter** construct that lets Trulic safely import existing C# classes by reflecting their structure, selectively mapping or renaming fields, enforcing domain‑specific types, and applying validation rules. The adapter acts as a **clean boundary layer**, generating a validated Trulic shape plus a factory method that handles conversion, nullability, exclusions, and nested object graphs—making it easier to integrate legacy DTOs without leaking unsafe or untyped data into the domain. 
+
+### [Trulic Saga & Orchestration Proposal](https://github.com/trulic/trulic/issues/20)
+
+This proposal extends Trulic from a **state‑validation engine** into a full **process‑orchestration engine** by introducing contracts, intents, and verifiable saga state machines. It defines explicit outbound service dependencies, models side‑effects as declarative intents (`emit`, `request`, `schedule`), and adds scenario‑based verification that simulates service responses and time. The result is a fully specified, compile‑time‑verified workflow where business processes, external interactions, and failure paths are all expressed and validated within Trulic itself.  
+
+### Versioned Shapes & Inline Migrations
+
+Trulic introduces native support for **Domain Evolution** to solve the "Temporal Coupling" problem, where strict validation rules in new code unintentionally reject valid historical data. By allowing shapes to define explicit versions (e.g., `shape Order v2`) and pure `migration` blocks, Trulic decouples the **Storage Contract** (what was saved) from the **Domain Contract** (what is valid now).
+
+At runtime, the generated parser acts as a "Tolerant Reader": it automatically detects legacy data versions, executes the defined migration logic to upcast them, and delivers a fully validated, current-version object to the domain core. This ensures zero-downtime deployments and keeps business logic pure by eliminating the need for "optional" fields solely to support legacy data.
