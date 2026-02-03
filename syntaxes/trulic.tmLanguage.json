@@ -19,6 +19,7 @@
     { "include": "#shapeDefs" },
     { "include": "#unionDefs" },
     { "include": "#errors" },
+    { "include": "#projectionDefs" },
     { "include": "#pureFns" },
     { "include": "#contextualFns" },
     { "include": "#keywords" },
@@ -366,6 +367,29 @@
         { "name": "punctuation.section.block.begin.trulic", "match": "\\{" }
       ]
     },
+    "projectionDefs": {
+      "name": "meta.projection.trulic",
+      "begin": "\\b(projection)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+\\b(handles)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "storage.type.projection.trulic" },
+        "2": { "name": "entity.name.type.trulic" },
+        "3": { "name": "keyword.control.trulic" },
+        "4": { "name": "entity.name.union.trulic" },
+        "5": { "name": "punctuation.section.block.begin.trulic" }
+      },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
+      "patterns": [
+        { "include": "#docComments" },
+        { "include": "#comments" },
+        { "include": "#block" },
+        { "include": "#strings" },
+        { "include": "#numbers" },
+        { "include": "#keywords" },
+        { "include": "#constants" },
+        { "name": "punctuation.section.block.begin.trulic", "match": "\\{" }
+      ]
+    },
     "pureFns": {
       "name": "meta.function.trulic",
       "begin": "\\b(pure)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\()",
@@ -410,7 +434,7 @@
       "patterns": [
         {
           "name": "storage.type.function.trulic",
-          "match": "\\b(pure|contextual)\\b"
+          "match": "\\b(pure|contextual|projection)\\b"
         },
         {
           "name": "storage.type.tag.trulic",
@@ -422,7 +446,7 @@
         },
         {
           "name": "keyword.declaration.trulic",
-          "match": "\\b(verify|example|rationale|transitions)\\b"
+          "match": "\\b(verify|example|rationale|transitions|init|when|handles)\\b"
         },
         {
           "name": "keyword.other.trulic",
