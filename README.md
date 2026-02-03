@@ -1549,6 +1549,130 @@ pure ShipOrder(order: Order): Receipt rejects OrderError
 // Validation errors are returned as Result.Error, never thrown
 ```
 
+### 4.7 Decision Tables (Combinatorial Logic)
+
+Decision tables provide a declarative syntax for combinatorial business rules where multiple inputs determine an output value. They replace nested if/else chains with a grid-like structure that is easier to verify and maintain.
+
+#### 4.7.1 Motivation
+
+Implementing combinatorial rules (pricing grids, insurance tiers, shipping rates) using nested conditionals leads to:
+
+* **Readability Issues**: Nested logic scatters return values across the screen, making it difficult to verify correctness
+* **Correctness Gaps**: Detecting unreachable branches (shadowing) or missing cases (gaps) in complex nested logic is mathematically difficult
+* **Verification Inflation**: Standard branching artificially inflates Trulic Cyclomatic Complexity (TCC), requiring excessive verifications for what is conceptually a single "lookup" operation
+
+#### 4.7.2 Syntax
+
+The `table` keyword takes a tuple of inputs and matches them against rows of predicates. Each row specifies patterns for inputs and maps to a result value:
+
+```trulic
+type ZipCode: String
+  check value.length == 5 rejects InvalidZipCode("ZipCode must be 5 digits")
+
+pure CalculateShipping(zip: ZipCode, weight: Weight): Money {
+  return table (zip, weight) {
+    // ZipCode (String)    Weight (Unit)    => Cost
+    ("90210",              _)               => 50.00   // Beverly Hills surcharge
+    ("10001",              > 10.kg)         => 25.00   // NYC Heavy
+    ("10001",              _)               => 15.00   // NYC Light
+    (_,                    > 50.kg)         => 100.00  // Heavy anywhere else
+    (_,                    _)               => 10.00   // Standard flat rate
+  }
+}
+```
+
+Tables support:
+* **All Primitives**: String, Integer, Decimal, Boolean, DateTime
+* **Aliases**: User-defined constrained types (e.g., ZipCode, Email)
+* **Physical Units**: Weight, Distance, etc.
+* **Wildcards**: `_` matches any value
+* **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`, `== value`
+* **Literal Matches**: Exact value comparisons
+
+#### 4.7.3 Semantics & Compiler Guarantees
+
+The compiler enforces three critical properties:
+
+1. **Exhaustiveness**: All possible input combinations must be covered by at least one row. A missing case is a compile-time error.
+
+2. **Reachability (Dead Code Detection)**: The compiler detects shadowed rows—rules that can never be hit because a prior row matches a superset of inputs. This prevents the "First-Match Trap."
+
+3. **Determinism**: Tables evaluate top-down. The first matching row determines the result.
+
+Example of shadowing (compile error):
+
+```trulic
+// ❌ Compile error: Row 2 is unreachable (shadowed by Row 1)
+table (zip, weight) {
+  (_,      _)         => 10.00   // Matches everything
+  ("10001", > 10.kg)  => 25.00   // ❌ Never reachable
+}
+```
+
+#### 4.7.4 Verification Obligations
+
+To prevent under-testing of complex tables, Trulic introduces **TableComplexity**:
+
+```
+TableComplexity = Count(Distinct_Right_Hand_Side_Values)
+```
+
+The number of required happy-path verifications equals the number of distinct values the table can return.
+
+**Reasoning**: If a table can return 5 different rates, the developer must provide at least 5 verifications to prove those specific rates are reachable and correct.
+
+Example:
+
+```trulic
+pure CalculateShipping(zip: ZipCode, weight: Weight): Money
+  verify "Shipping Rates" {
+    // Must verify all 5 distinct outcomes (TableComplexity = 5)
+    ("90210", 5.kg)   == 50.00   // Beverly Hills
+    ("10001", 15.kg)  == 25.00   // NYC Heavy
+    ("10001", 5.kg)   == 15.00   // NYC Light
+    ("12345", 60.kg)  == 100.00  // Heavy elsewhere
+    ("12345", 5.kg)   == 10.00   // Standard
+  }
+{
+  return table (zip, weight) {
+    ("90210", _)        => 50.00
+    ("10001", > 10.kg)  => 25.00
+    ("10001", _)        => 15.00
+    (_,       > 50.kg)  => 100.00
+    (_,       _)        => 10.00
+  }
+}
+```
+
+**Key Properties**:
+* **TableComplexity** applies only to `table` expressions, not to standard `match` or `if/else`
+* Duplicate right-hand-side values count as one (e.g., three rows returning `10.00` count as TableComplexity = 1 for that value)
+* Tables do not contribute to standard TCC calculation (they are treated as single expressions for TCC purposes)
+
+#### 4.7.5 Comparison to Pattern Matching
+
+While `match` expressions work for single-variable decisions, tables offer advantages for multi-variable combinatorial logic:
+
+| Feature | `match` | `table` |
+|---------|---------|---------|
+| **Visual Structure** | Linear list | Grid-like rows |
+| **Multi-Variable Input** | Requires guards | Native tuple support |
+| **Exhaustiveness Check** | Per variable | Per combination |
+| **Reachability Analysis** | Limited | Full shadowing detection |
+| **Verification Metric** | TCC-based | TableComplexity-based |
+
+When to use `table`:
+* Multiple input variables determine the outcome
+* Business rules form a natural grid or matrix
+* Different combinations of inputs map to distinct values
+* Domain experts need to verify rule completeness
+
+When to use `match`:
+* Single variable with multiple cases
+* State machine transitions
+* Union type discrimination
+* Linear decision flow
+
 ### 5. With Expressions & Immutable Updates
 
 Trulic embraces **immutability** as a core principle. All data structures (shapes, unions, aliases) are immutable by default. To update values, Trulic provides the **`with` expression**, which creates a modified copy of an existing value while preserving the original.
@@ -2072,6 +2196,9 @@ Per function:
   - `&&` or `||` within condition expressions (boolean short-circuit operators)
 - For `match` / pattern branching:
   - Add `(cases - 1)`
+- For `table` expressions:
+  - Do **not** add to TCC (table is treated as a single expression)
+  - Instead, use **TableComplexity** for verification obligations (see below)
 
 **TCC to Required Happy-Path Verifications Mapping**
 
@@ -2087,6 +2214,40 @@ So:
 - … and so on
 
 **No Overrides**: No annotations, caps, or exemptions are supported in this model.
+
+**TableComplexity (Decision Tables)**
+
+For functions using `table` expressions, verification obligations follow a different rule:
+
+```
+TableComplexity = Count(Distinct_Right_Hand_Side_Values)
+requiredHappy = TableComplexity
+```
+
+This ensures that every distinct outcome a table can produce is verified at least once.
+
+Example:
+
+```trulic
+pure CalculateShipping(zip: ZipCode, weight: Weight): Money {
+  return table (zip, weight) {
+    ("90210", _)        => 50.00   // Distinct value 1
+    ("10001", > 10.kg)  => 25.00   // Distinct value 2
+    ("10001", _)        => 15.00   // Distinct value 3
+    (_,       > 50.kg)  => 100.00  // Distinct value 4
+    (_,       _)        => 10.00   // Distinct value 5
+  }
+}
+// TableComplexity = 5 → requires 5 happy verifications
+```
+
+**Key Rules**:
+- Duplicate right-hand-side values count as one (e.g., multiple rows returning `10.00` contribute 1 to TableComplexity)
+- `table` expressions do not add to TCC; they are treated as single expressions
+- If a function contains both `table` and other control flow, both metrics apply:
+  - TCC for non-table control flow
+  - TableComplexity for each table expression
+  - `requiredHappy = max(TCC-based, sum(TableComplexity))`
 
 #### 6.6.3 Verification Rules and Diagnostics
 
@@ -2105,6 +2266,18 @@ The build fails if any of the following conditions are not met:
 3. **Undeclared Rejection** (TRULIC2003):
    - A function rejects with a kind that is not declared in its contract.
    - Example: `TRULIC2003: Function ShipOrder rejected with Reject:InvalidCurrency which is not declared in its contract.`
+
+4. **Incomplete Table Coverage** (TRULIC2004):
+   - A function contains a `table` expression with TableComplexity N, but fewer than N happy-path verifications exist.
+   - Example: `TRULIC2004: Function CalculateShipping has TableComplexity=5 (5 distinct outcomes) → requires 5 happy verifications; found 3.`
+
+5. **Unreachable Table Row** (TRULIC2005):
+   - A `table` expression contains a row that is shadowed by a previous row (dead code).
+   - Example: `TRULIC2005: Table row 3 in CalculateShipping is unreachable (shadowed by row 1).`
+
+6. **Non-Exhaustive Table** (TRULIC2006):
+   - A `table` expression does not cover all possible input combinations.
+   - Example: `TRULIC2006: Table in CalculateShipping is non-exhaustive. Missing coverage for: (zip: "99999", weight: 5.kg).`
 
 **Rationale**: This contract-based approach is:
 - **Objective**: Based on function signature and AST structure

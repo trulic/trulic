@@ -1,0 +1,269 @@
+module Examples.DecisionTables
+
+rationale {
+  Decision tables provide a declarative syntax for combinatorial
+  business rules where multiple inputs determine an output value.
+  They replace nested if/else chains with a grid-like structure
+  that is easier to verify and maintain.
+  
+  Tables are checked for exhaustiveness (all cases covered) and
+  reachability (no shadowed rows) at compile time, preventing
+  common bugs in complex decision logic.
+}
+
+// -----------------------------------------------------------------------------
+// 1. Domain Types for Examples
+// -----------------------------------------------------------------------------
+
+/// Five-digit US postal code
+type ZipCode: String
+  check value.length == 5 rejects InvalidZipCode("ZipCode must be 5 digits")
+
+/// Credit score for loan applications (300-850 range)
+type CreditScore: Integer
+  check value >= 300 && value <= 850 rejects InvalidCreditScore("Score must be 300-850")
+
+/// Years of account history
+type TenureYears: Integer
+  check value >= 0 rejects InvalidTenure("Tenure cannot be negative")
+
+/// Insurance coverage tier
+union CoverageTier {
+  Basic
+  Standard
+  Premium
+}
+
+/// Vehicle classification for insurance
+union VehicleType {
+  Sedan
+  SUV
+  Truck
+  Motorcycle
+}
+
+/// Represents a monetary amount
+type Money: Decimal
+  check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
+
+/// Interest rate as a decimal (e.g., 0.045 = 4.5%)
+type InterestRate: Decimal
+  check value >= 0.0 && value <= 1.0 rejects InvalidRate("Rate must be 0.0-1.0")
+
+// -----------------------------------------------------------------------------
+// 2. Shipping Rate Calculation (Geographic + Weight-Based)
+// -----------------------------------------------------------------------------
+
+/// Calculates shipping cost based on destination ZIP code and package weight.
+/// 
+/// This demonstrates a real-world pricing grid where special zones receive
+/// different rates, and weight thresholds affect pricing everywhere.
+pure CalculateShipping(zip: ZipCode, weight: Weight): Money
+  verify "Shipping Rates" {
+    // Beverly Hills surcharge (50.00)
+    ("90210", 5.kg)   == 50.00
+    
+    // NYC Heavy (25.00)
+    ("10001", 15.kg)  == 25.00
+    
+    // NYC Light (15.00)
+    ("10001", 5.kg)   == 15.00
+    
+    // Heavy package anywhere else (100.00)
+    ("12345", 60.kg)  == 100.00
+    
+    // Standard flat rate (10.00)
+    ("12345", 5.kg)   == 10.00
+  }
+{
+  return table (zip, weight) {
+    // ZipCode (String)    Weight (Unit)    => Cost
+    ("90210",              _)               => 50.00   // Beverly Hills surcharge
+    ("10001",              > 10.kg)         => 25.00   // NYC Heavy
+    ("10001",              _)               => 15.00   // NYC Light
+    (_,                    > 50.kg)         => 100.00  // Heavy anywhere else
+    (_,                    _)               => 10.00   // Standard flat rate
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 3. Loan Interest Rate (Credit Score + Tenure-Based)
+// -----------------------------------------------------------------------------
+
+/// Determines loan interest rate based on credit score and account tenure.
+/// 
+/// Better rates are offered to customers with high credit scores and long
+/// account history. This is a classic risk-based pricing grid.
+pure CalculateLoanRate(score: CreditScore, tenure: TenureYears): InterestRate
+  verify "Loan Rates" {
+    // Excellent credit, long tenure (2.5%)
+    (800, 15) == 0.025
+    
+    // Excellent credit, short tenure (3.0%)
+    (800, 3)  == 0.030
+    
+    // Good credit, long tenure (3.5%)
+    (700, 12) == 0.035
+    
+    // Good credit, short tenure (4.0%)
+    (700, 5)  == 0.040
+    
+    // Fair credit, any tenure (5.5%)
+    (650, 8)  == 0.055
+    
+    // Below fair credit (7.0%)
+    (550, 2)  == 0.070
+  }
+{
+  return table (score, tenure) {
+    // CreditScore    TenureYears    => InterestRate
+    (> 750,           > 10)         => 0.025   // Excellent/Long
+    (> 750,           _)            => 0.030   // Excellent/Short
+    (>= 700,          > 10)         => 0.035   // Good/Long
+    (>= 700,          _)            => 0.040   // Good/Short
+    (>= 600,          _)            => 0.055   // Fair
+    (_,               _)            => 0.070   // Below Fair
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 4. Insurance Premium (Coverage Tier + Vehicle Type)
+// -----------------------------------------------------------------------------
+
+/// Calculates monthly insurance premium based on coverage tier and vehicle type.
+/// 
+/// Different vehicle types have different base rates, and premium coverage
+/// multiplies the cost. Motorcycles have separate rate structure.
+pure CalculateInsurancePremium(tier: CoverageTier, vehicle: VehicleType): Money
+  verify "Insurance Premiums" {
+    // Basic coverage
+    (CoverageTier.Basic, VehicleType.Sedan)      == 100.00
+    (CoverageTier.Basic, VehicleType.SUV)        == 120.00
+    (CoverageTier.Basic, VehicleType.Truck)      == 130.00
+    (CoverageTier.Basic, VehicleType.Motorcycle) == 80.00
+    
+    // Standard coverage
+    (CoverageTier.Standard, VehicleType.Sedan)      == 150.00
+    (CoverageTier.Standard, VehicleType.SUV)        == 180.00
+    (CoverageTier.Standard, VehicleType.Truck)      == 195.00
+    (CoverageTier.Standard, VehicleType.Motorcycle) == 120.00
+    
+    // Premium coverage
+    (CoverageTier.Premium, VehicleType.Sedan)      == 250.00
+    (CoverageTier.Premium, VehicleType.SUV)        == 300.00
+    (CoverageTier.Premium, VehicleType.Truck)      == 325.00
+    (CoverageTier.Premium, VehicleType.Motorcycle) == 200.00
+  }
+{
+  return table (tier, vehicle) {
+    // Coverage             Vehicle                 => Monthly Premium
+    (CoverageTier.Basic,    VehicleType.Sedan)      => 100.00
+    (CoverageTier.Basic,    VehicleType.SUV)        => 120.00
+    (CoverageTier.Basic,    VehicleType.Truck)      => 130.00
+    (CoverageTier.Basic,    VehicleType.Motorcycle) => 80.00
+    (CoverageTier.Standard, VehicleType.Sedan)      => 150.00
+    (CoverageTier.Standard, VehicleType.SUV)        => 180.00
+    (CoverageTier.Standard, VehicleType.Truck)      => 195.00
+    (CoverageTier.Standard, VehicleType.Motorcycle) => 120.00
+    (CoverageTier.Premium,  VehicleType.Sedan)      => 250.00
+    (CoverageTier.Premium,  VehicleType.SUV)        => 300.00
+    (CoverageTier.Premium,  VehicleType.Truck)      => 325.00
+    (CoverageTier.Premium,  VehicleType.Motorcycle) => 200.00
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 5. Three-Variable Decision Table (Complex Business Rules)
+// -----------------------------------------------------------------------------
+
+/// Discount tier for enterprise customers
+union CustomerTier {
+  Bronze
+  Silver
+  Gold
+}
+
+/// Order size classification
+union OrderSize {
+  Small   // < $1000
+  Medium  // $1000-$5000
+  Large   // > $5000
+}
+
+/// Region for regional pricing
+union Region {
+  Domestic
+  International
+}
+
+/// Discount percentage as decimal (0.0 = 0%, 0.15 = 15%)
+type DiscountRate: Decimal
+  check value >= 0.0 && value <= 1.0 rejects InvalidDiscount("Discount must be 0.0-1.0")
+
+/// Calculates discount rate based on customer tier, order size, and region.
+/// 
+/// This demonstrates a three-variable decision table where discounts increase
+/// with customer tier and order size, but international orders have lower
+/// discount caps due to higher operational costs.
+pure CalculateDiscount(
+  tier: CustomerTier,
+  size: OrderSize,
+  region: Region
+): DiscountRate
+  verify "Discount Rates" {
+    // Domestic Bronze
+    (CustomerTier.Bronze, OrderSize.Small,  Region.Domestic) == 0.00
+    (CustomerTier.Bronze, OrderSize.Medium, Region.Domestic) == 0.05
+    (CustomerTier.Bronze, OrderSize.Large,  Region.Domestic) == 0.10
+    
+    // Domestic Silver
+    (CustomerTier.Silver, OrderSize.Small,  Region.Domestic) == 0.05
+    (CustomerTier.Silver, OrderSize.Medium, Region.Domestic) == 0.10
+    (CustomerTier.Silver, OrderSize.Large,  Region.Domestic) == 0.15
+    
+    // Domestic Gold
+    (CustomerTier.Gold, OrderSize.Small,  Region.Domestic) == 0.10
+    (CustomerTier.Gold, OrderSize.Medium, Region.Domestic) == 0.15
+    (CustomerTier.Gold, OrderSize.Large,  Region.Domestic) == 0.20
+    
+    // International Bronze
+    (CustomerTier.Bronze, OrderSize.Small,  Region.International) == 0.00
+    (CustomerTier.Bronze, OrderSize.Medium, Region.International) == 0.03
+    (CustomerTier.Bronze, OrderSize.Large,  Region.International) == 0.05
+    
+    // International Silver
+    (CustomerTier.Silver, OrderSize.Small,  Region.International) == 0.03
+    (CustomerTier.Silver, OrderSize.Medium, Region.International) == 0.05
+    (CustomerTier.Silver, OrderSize.Large,  Region.International) == 0.08
+    
+    // International Gold
+    (CustomerTier.Gold, OrderSize.Small,  Region.International) == 0.05
+    (CustomerTier.Gold, OrderSize.Medium, Region.International) == 0.08
+    (CustomerTier.Gold, OrderSize.Large,  Region.International) == 0.12
+  }
+{
+  return table (tier, size, region) {
+    // Tier                 Size                  Region                      => Discount
+    // Domestic rates (higher discounts)
+    (CustomerTier.Bronze,  OrderSize.Small,      Region.Domestic)            => 0.00
+    (CustomerTier.Bronze,  OrderSize.Medium,     Region.Domestic)            => 0.05
+    (CustomerTier.Bronze,  OrderSize.Large,      Region.Domestic)            => 0.10
+    (CustomerTier.Silver,  OrderSize.Small,      Region.Domestic)            => 0.05
+    (CustomerTier.Silver,  OrderSize.Medium,     Region.Domestic)            => 0.10
+    (CustomerTier.Silver,  OrderSize.Large,      Region.Domestic)            => 0.15
+    (CustomerTier.Gold,    OrderSize.Small,      Region.Domestic)            => 0.10
+    (CustomerTier.Gold,    OrderSize.Medium,     Region.Domestic)            => 0.15
+    (CustomerTier.Gold,    OrderSize.Large,      Region.Domestic)            => 0.20
+    
+    // International rates (lower discounts due to higher costs)
+    (CustomerTier.Bronze,  OrderSize.Small,      Region.International)       => 0.00
+    (CustomerTier.Bronze,  OrderSize.Medium,     Region.International)       => 0.03
+    (CustomerTier.Bronze,  OrderSize.Large,      Region.International)       => 0.05
+    (CustomerTier.Silver,  OrderSize.Small,      Region.International)       => 0.03
+    (CustomerTier.Silver,  OrderSize.Medium,     Region.International)       => 0.05
+    (CustomerTier.Silver,  OrderSize.Large,      Region.International)       => 0.08
+    (CustomerTier.Gold,    OrderSize.Small,      Region.International)       => 0.05
+    (CustomerTier.Gold,    OrderSize.Medium,     Region.International)       => 0.08
+    (CustomerTier.Gold,    OrderSize.Large,      Region.International)       => 0.12
+  }
+}
