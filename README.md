@@ -2823,10 +2823,6 @@ Trulic is an evolving language. Proposed future enhancements include (but are no
 
 The proposal introduces **explicit traits** in Trulic—lightweight, read‑only data contracts that shapes must intentionally implement. This enables **safe polymorphism**, shared logic across related shapes, and **predictable C# interface generation**, while avoiding accidental structural matches. Traits define required fields, shapes opt in explicitly, and functions can operate on any implementing type without compromising Trulic’s “Correct by Construction” guarantees.
 
-### [User-Defined Generic Data Envelopes (Shapes & Unions)](https://github.com/trulic/trulic/issues/58)
-
-The proposal introduces **user‑defined generic data envelopes** in Trulic, allowing developers to define reusable generic shapes and unions (e.g., `Page<T>`, `Range<T>`, `AsyncState<T>`). These generics reduce duplication in common structural patterns while preserving Trulic’s rule that **generic functions remain forbidden**. Functions must still operate on **concrete instantiations**, ensuring narrative clarity, deterministic verification, and alignment with the language’s “concrete domain” philosophy.
-
 ### [Decentralized Source-Based Package Manager](https://github.com/trulic/trulic/issues/66)
 
 This proposal outlines a **fully decentralized, source‑based package manager for Trulic**, where all dependencies are resolved directly from Git repositories and verified through **AST‑based logic hashing**. The system enforces strict integrity, licensing, and vulnerability rules, uses a **single authoritative lockfile**, and performs deep audits to ensure every dependency—direct or transitive—meets Trulic’s “Correct by Construction” guarantees. 
