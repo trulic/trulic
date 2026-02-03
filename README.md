@@ -1386,7 +1386,7 @@ A projection is a **pure function** `(State, Event) -> State` that:
 shape UserDashboard {
   UserId: Uuid
   TotalSpend: Money
-  LastActive: Option<Moment>
+  LastActive: Option<DateTime>
 }
 
 projection UserDashboard handles OrderEvent {
@@ -1418,6 +1418,8 @@ projection UserDashboard handles OrderEvent {
 **Completeness**: If the event union has unhandled variants, the compiler emits a warning to ensure no events are silently ignored.
 
 **Total Purity**: Projections are strictly `(State, Event) -> State`. They cannot access databases, external services, or side effects, guaranteeing determinism and replayability.
+
+**Implicit State Parameter**: Within each `when` handler, the current projection state is available via the implicit `state` parameter.
 
 **Tag Propagation**: Governance tags (`@PII`, `@Secret`) automatically propagate from events to projection state through taint accumulation, preventing accidental data exposure.
 

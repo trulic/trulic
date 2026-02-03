@@ -141,10 +141,10 @@ projection UserDashboard handles OrderEvent {
     }
   }
 
-  // Handle cancellation - decrement order count if not yet shipped
+  // Handle cancellation - decrement order count only if it's positive
   when OrderCancelled(evt) {
     return state with {
-      OrderCount: state.OrderCount - 1,
+      OrderCount: if state.OrderCount > 0 then state.OrderCount - 1 else 0,
     }
   }
 
@@ -322,17 +322,28 @@ projection SystemMetrics handles AllEvents {
         TotalOrders: state.TotalOrders + 1,
         LastEventAt: Some(orderEvt.Timestamp),
       }
-      _ => return state with {
-        LastEventAt: Some(DateTime.Now),
+      OrderShipped => return state with {
+        LastEventAt: Some(orderEvt.ShippedAt),
+      }
+      OrderRefunded => return state with {
+        LastEventAt: Some(orderEvt.Timestamp),
+      }
+      OrderCancelled => return state with {
+        LastEventAt: Some(orderEvt.Timestamp),
       }
     }
   }
 
   // Handle nested inventory events
   when Inventory(invEvt) {
-    return state with {
-      TotalInventoryChanges: state.TotalInventoryChanges + 1,
-      LastEventAt: Some(invEvt.Timestamp),
+    match invEvt {
+      StockAdded => return state with {
+        TotalInventoryChanges: state.TotalInventoryChanges + 1,
+        LastEventAt: Some(invEvt.Timestamp),
+      }
+      _ => return state with {
+        TotalInventoryChanges: state.TotalInventoryChanges + 1,
+      }
     }
   }
 }
