@@ -2659,10 +2659,6 @@ The proposal introduces **explicit traits** in Trulic—lightweight, read‑only
 
 The proposal introduces **user‑defined generic data envelopes** in Trulic, allowing developers to define reusable generic shapes and unions (e.g., `Page<T>`, `Range<T>`, `AsyncState<T>`). These generics reduce duplication in common structural patterns while preserving Trulic’s rule that **generic functions remain forbidden**. Functions must still operate on **concrete instantiations**, ensuring narrative clarity, deterministic verification, and alignment with the language’s “concrete domain” philosophy.
 
-### [First-Class Projections (Verified Read Models)](https://github.com/trulic/trulic/issues/61)
-
-The proposal introduces **first‑class projections** in Trulic—pure, deterministic read‑model reducers that transform event streams into validated view‑state shapes. This brings the **read side** under the same correctness, completeness, and governance guarantees as the write side, eliminating logic drift, ensuring all events are handled, and automatically propagating data‑classification tags. Projections become a core language construct, enabling fully verified, replayable, side‑effect‑free read models within the Trulic kernel.
-
 ### [Decentralized Source-Based Package Manager](https://github.com/trulic/trulic/issues/66)
 
 This proposal outlines a **fully decentralized, source‑based package manager for Trulic**, where all dependencies are resolved directly from Git repositories and verified through **AST‑based logic hashing**. The system enforces strict integrity, licensing, and vulnerability rules, uses a **single authoritative lockfile**, and performs deep audits to ensure every dependency—direct or transitive—meets Trulic’s “Correct by Construction” guarantees. 
