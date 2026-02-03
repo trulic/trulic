@@ -2,6 +2,14 @@
 
 **Status**: Draft
 
+## Table of Contents
+- [Overview](#what-is-trulic)
+- [Part 1: Language Specification](#part-1-language-specification)
+- [Part 2: Architecture & Tooling](#part-2-architecture-tooling)
+- [Part 3: Future Directions](#part-3-future-directions)
+
+---
+
 **Trulic** (from *Truth + Logic*) is a **domain‑focused specification language** for expressing business rules and invariants as executable, verifiable logic.
 
 Trulic is **not** a general‑purpose programming language. It is designed to implement the **domain core / kernel** of an application: the part that defines what is valid, what transitions are allowed, and how business decisions are derived from inputs.
@@ -12,9 +20,9 @@ The generated output is idiomatic C#, intended to be embedded inside a larger .N
 
 ## What is Trulic?
 
-At its heart, Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. It solves the problem of "business logic drift"—where requirements and implementation diverge—by treating specifications (verification blocks) as executable, verifiable assertions.
+Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. Verification blocks are executable assertions that prevent business‑logic drift.
 
-It is designed to be embedded within a larger "host" application (currently .NET/C#). You write your critical domain rules in `.trulic` files, and the compiler generates the C# code to execute them.
+It is embedded within a larger host application (currently .NET/C#): write critical rules in `.trulic` files, and the compiler generates C# code to execute them.
 
 Most business logic is expressed as `pure` functions. When controlled access to system data is required (such as a frozen "now" time, a correlation ID, or deterministic randomness), Trulic provides `contextual` functions with explicitly declared capabilities.
 
@@ -236,7 +244,7 @@ Trulic will generate **product-owner-friendly documentation** directly from the 
 * **Verification-Driven Specs**: Verifications are emitted as readable specifications, alongside the domain rules they assert.
 * **No Failing Docs**: If a verification fails during test execution, the build fails—so published docs are inherently consistent with verified behavior.
 * **Structured for Tooling**: Documentation is emitted as a canonical JSON artifact (intended for downstream tooling to render into Markdown/HTML or other formats).
-* **Co-Located with Output**: For now (pre-configuration), the JSON documentation is emitted next to the generated C# code.
+* **Co-Located with Output**: The JSON documentation is emitted next to the generated C# code.
 
 ---
 
@@ -334,11 +342,11 @@ This keeps the language small, honest, and suitable for long‑lived domain core
 ---
 
 
-# Trulic Language Specification
+## Part 1: Language Specification
 
 A pure, contract-driven specification language designed for narrative readability and rigid logical guarantees. The name derives from **Truth + Logic**.
 
-## 1. Core Principles
+### 1. Core Principles
 
 - **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
 - **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Validation is **fail-fast**; only the first failing invariant is reported.
@@ -357,12 +365,12 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Boundary Enforcement (Input Guards)**: The Interface Facade validates every Trulic Alias or Shape parameter via deep recursive `Validate()` before core execution. Invalid inputs are rejected immediately with the standard validation error result.
 - **Output Guards**: Type invariants are enforced at the return boundary of functions via deep recursive validation.
 
-## 2. File Structure & Modules
+### 2. File Structure & Modules
 
 - **Extension**: Source files use `.trulic`.
 - **Module Definition**: Files declare a module namespace.
 - **Visibility**: Types and functions are `public` by default; `private` restricts usage to the current module.
-- **Module-Level Rationale**: High-level business context and documentation previously found in `feature` blocks now lives at the module level.
+- **Module-Level Rationale**: High-level business context and documentation lives at the module level.
 
 ```trulic
 module Finance.Banking
@@ -809,7 +817,7 @@ pure CalculateDiscount(amount: Money): Money
    - `///` for developers consuming the API
    - `rationale` for product owners and business analysts
 
-## 3. Type System & C# Mapping
+### 3. Type System & C# Mapping
 
 Trulic employs a structural type system that is **transpiled** to idiomatic, safe C# types.
 
@@ -824,6 +832,7 @@ Trulic types map to C# types as follows:
 | `Byte`      | `byte`                 | 8‑bit unsigned.                       |
 | `Boolean`   | `bool`                 | `true` or `false`.                    |
 | `String`    | `string`               | UTF‑8 text. **Cannot be null.**       |
+| `Bytes`     | `ReadOnlyMemory<byte>` | Immutable binary data. Hex literals: `0xDEADBEEF`. |
 | `Date`      | `DateOnly`             | No time component.                    |
 | `Time`      | `TimeOnly`             | Time of day only.                     |
 | `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time.             |
@@ -1392,18 +1401,20 @@ let isEmpty = maybeEmail.isNone()
 **Result<T, E> (Error Handling):**
 
 ```trulic
-pure ProcessOrder(order: Order): Result<Receipt, OrderError> {
-  // Function can return Ok(receipt) or Error(orderError)
+pure ProcessOrder(order: Order): Receipt
+  rejects OrderError
+{
+  // Function returns receipt or rejects OrderError
   if order.Items.length == 0 {
-    return Error(OrderError.EmptyOrder)
+    reject OrderError.EmptyOrder
   }
-  return Ok(generateReceipt(order))
+  return generateReceipt(order)
 }
 
 // Implicit unwrapping in verifications
 verify "Process Order" {
-  (Order.Valid) == Receipt.Standard  // Implicitly unwraps Ok()
-  (Order.Empty) rejects OrderError.EmptyOrder  // Matches Error()
+  (Order.Valid) == Receipt.Standard  // Implicitly unwraps success
+  (Order.Empty) rejects OrderError.EmptyOrder  // Matches rejection
 }
 ```
 
@@ -1519,7 +1530,86 @@ foreach item in items {
 }
 ```
 
-## 4. Functions & Execution Model
+### 3.12 Projections (Verified Read Models)
+
+Projections are deterministic transformations that reduce event streams into read models. This extends Trulic's correctness guarantees from write-side transitions to read-side aggregation.
+
+#### Problem
+
+While Trulic enforces correctness on the write side through transitions and validation, read-side logic (dashboards, reports) traditionally lives in the host language, creating:
+
+- **Logic Drift**: Domain concepts exist in both Trulic and SQL/C#
+- **Unverified Aggregation**: Event handling is error-prone without type safety
+- **Governance Leakage**: Tags like `@PII` don't propagate to read models
+
+#### Solution: Pure Left Folds
+
+A projection is a **pure function** `(State, Event) -> State` that:
+
+1. Starts from an `init` state
+2. Handles each event with `when` clauses
+3. Returns updated state immutably
+
+```trulic
+shape UserDashboard {
+  UserId: Uuid
+  TotalSpend: Money
+  LastActive: Option<DateTime>
+}
+
+projection UserDashboard handles OrderEvent {
+  // Identity (Initial State)
+  init {
+    UserId: Uuid.Empty,
+    TotalSpend: 0.USD,
+    LastActive: None,
+  }
+
+  // Pure Event Handlers
+  when OrderPlaced(evt) {
+    return state with {
+      TotalSpend: state.TotalSpend + evt.Total,
+      LastActive: Some(evt.Timestamp),
+    }
+  }
+
+  when OrderRefunded(evt) {
+    return state with {
+      TotalSpend: state.TotalSpend - evt.Amount,
+    }
+  }
+}
+```
+
+#### Semantics
+
+**Completeness**: If the event union has unhandled variants, the compiler emits a warning to ensure no events are silently ignored.
+
+**Total Purity**: Projections are strictly `(State, Event) -> State`. They cannot access databases, external services, or side effects, guaranteeing determinism and replayability.
+
+**Implicit State Parameter**: Within each `when` handler, the current projection state is available via the implicit `state` parameter.
+
+**Tag Propagation**: Governance tags (`@PII`, `@Secret`) automatically propagate from events to projection state through taint accumulation, preventing accidental data exposure.
+
+**Generated Code**: The compiler emits reducer functions suitable for event sourcing frameworks, maintaining idiomatic C# patterns.
+
+#### Benefits
+
+This completes the CQRS loop within Trulic:
+
+| Side                    | Responsibility               |
+| ----------------------- | ---------------------------- |
+| **Transitions (Write)** | Produce events (Validation)  |
+| **Projections (Read)**  | Consume events (Aggregation) |
+
+Benefits:
+- Logic reuse across write and read sides
+- Zero-database testing of read models
+- Governance continuity across data lifecycle
+
+For a complete example, see `examples/Projections.trulic`.
+
+### 4. Functions & Execution Model
 
 Trulic functions are pure or contextual, transparent, and transpiled via AST rewriting.
 
@@ -1627,7 +1717,7 @@ pure ShipOrder(order: Order): Receipt rejects OrderError
 // Validation errors are returned as Result.Error, never thrown
 ```
 
-## 5. With Expressions & Immutable Updates
+### 5. With Expressions & Immutable Updates
 
 Trulic embraces **immutability** as a core principle. All data structures (shapes, unions, aliases) are immutable by default. To update values, Trulic provides the **`with` expression**, which creates a modified copy of an existing value while preserving the original.
 
@@ -1992,7 +2082,7 @@ match order.Status {
 
 In such cases, prefer explicit helper functions with clear names that encapsulate the business logic.
 
-## 6. Verification & Attached Verification Blocks
+### 6. Verification & Attached Verification Blocks
 
 Trulic uses **Attached Verification Blocks** defined directly on function signatures. This enforces "Verification by Definition" - the specification travels with the logic.
 
@@ -2255,7 +2345,7 @@ To facilitate "Zero-Repro" debugging in production environments, the runtime sup
 - **Usage**: Developers can paste this token into a test runner or IDE tool. If the Hash matches, a test instantiates with the captured inputs. If it mismatches, the tool warns that behavior may differ from production.
 - **Integration**: Replay tokens can be used to generate new test cases or reproduce failures locally using the standard test suite and debugging tools.
 
-## 7. Domain Events (First-Class Event Emission)
+### 7. Domain Events (First-Class Event Emission)
 
 Trulic provides first-class support for **Domain Events** via the `emits` contract. This feature allows functions and state transitions to produce side-outputs (events) without compromising purity, requiring explicit "Emitter" capabilities, or forcing manual tuple return management.
 
@@ -2263,13 +2353,7 @@ This implements the **Writer Monad pattern** directly into the language semantic
 
 ### 7.1 Motivation
 
-Domain events capture significant business occurrences as first-class outputs. Traditional approaches have drawbacks:
-
-1. **The "Capability" Pattern**: Passing an `Emitter<T>` or `ICollector<T>` into `contextual` functions.
-   - *Drawback:* Forces functions to be `contextual` even if the logic is pure. Pollutes signatures with infrastructure concerns.
-
-2. **The "Explicit Tuple" Pattern**: Manually returning `(Result<T>, List<Event>)`.
-   - *Drawback:* Destroys developer ergonomics. Requires manual aggregation (merging lists) whenever a parent function calls a child function.
+Domain events capture significant business occurrences as first-class outputs.
 
 Trulic treats events as **mandatory output data** that is automatically aggregated by the compiler, maintaining the "Correct by Construction" philosophy while keeping signatures clean.
 
@@ -2469,7 +2553,7 @@ public static (Result<Data, Error>, IReadOnlyList<Event>) DoWork()
 
 For a complete example, see `examples/DomainEvents.trulic`.
 
-## 8. Attached Examples
+### 8. Attached Examples
 
 To provide canonical test data without polluting the global namespace, Trulic introduces **Attached Examples**. Examples are defined *inside* the shape or type definition using the `example` keyword and support **optional descriptions**.
 
@@ -2525,23 +2609,174 @@ pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt
 - **Type Safety**: Examples are validated at compile time
 - **Refactoring Safety**: Changing a type automatically breaks invalid examples
 
-## 9. Standard Library Modules
+### 9. Typed Tags & Governance Metadata
+
+Trulic supports typed tags to encode governance metadata (PII, ownership, security) in the type system with compile-time enforcement.
+
+#### 9.1 Tag Definitions
+
+```trulic
+// Marker tags
+tag PII propagates
+tag Secret propagates blocks [Logging]
+
+// Structured tags
+tag DataOwner {
+    Team: String
+    Contact: Email
+}
+```
+
+#### 9.2 Applying Tags
+
+```trulic
+@DataOwner(Team: "Compliance", Contact: "dpo@example.com")
+shape User {
+    @PII
+    Email: Email
+    @Secret
+    PasswordHash: String
+    Name: String
+}
+```
+
+#### 9.3 Enforcement Mechanisms
+
+##### Propagation
+
+Tags marked `propagates` flow through transformations:
+
+```trulic
+pure ExtractDomain(email: @PII Email): String {
+    return email.split("@")[1]  // Return is @PII String
+}
+
+pure Combine(a: @PII String, b: @Secret String): String {
+    return a + b  // Return is @PII @Secret String (union rule)
+}
+```
+
+##### Containment
+
+Tags can block capabilities or other tags:
+
+```trulic
+// Block capability
+tag Secret blocks [Logging]
+
+contextual LogData(msg: String): Boolean using [Logging]
+
+pure ProcessPassword(pwd: @Secret String): String {
+    LogData(pwd)  // ❌ COMPILE ERROR
+    return "processed"
+}
+
+// Block tag (data residency)
+tag EU_Data blocks [US_Context]
+
+pure HandleEUData(data: @EU_Data String): String {
+    ProcessInUS(data)  // ❌ COMPILE ERROR
+    return "handled"
+}
+```
+
+##### Declassification
+
+Explicitly declare output type to remove tags:
+
+```trulic
+pure Anonymize(input: @PII String): @Public String {
+    return "REDACTED"
+}
+
+pure RemovePII(input: @PII @Secret String): @Secret String {
+    return ExtractCredential(input)  // Removes @PII, keeps @Secret
+}
+```
+
+#### 9.4 Governance Verification
+
+Use `is ... tagged [@Tag]` in verify blocks to test tag propagation:
+
+```trulic
+tag PII propagates
+tag Public
+
+pure ExtractDomain(email: @PII Email): String
+  verify "PII Propagation" {
+    ("alice@example.com") is "example.com" tagged [@PII]
+  }
+{
+    return email.split("@")[1]
+}
+
+pure Anonymize(input: @PII String): @Public String
+  verify "Declassification" {
+    ("sensitive@example.com") is "REDACTED" not tagged [@PII]
+  }
+{
+    return "REDACTED"
+}
+```
+
+Compiler performs flow analysis and compares inferred tags against assertions. Build fails if they don't match.
+
+#### 9.5 Implementation
+
+**Transpilation:** Tags become C# `[Attribute]` classes and are exported to `documentation.json` for governance tools (Collibra, DataHub).
+
+**Industry Alignment:** Supports GDPR/CCPA (PII isolation), BCBS 239 (data lineage), Data Contracts, and Zero Trust Architecture.
+
+**Alternatives Rejected:** Comments (no enforcement), external config (drifts), naming conventions (fragile).
+
+### 10. Standard Library Modules
 
 Trulic provides specific modules to handle complex domain logic safely.
 
-### 9.1 Money
+#### 10.1 Bytes Primitive
+
+Immutable binary type with hex literal syntax (`0xDEADBEEF`). Methods: `.Length`, `.Slice(start, length)`, `.Concat(other)`.
+
+#### 10.2 Standard.Security Module
+
+Pure cryptographic and hashing functions. All randomness provided by caller.
+
+Functions are organized conceptually but accessed directly under Security:
+
+**Integrity functions**: `Security.Sha256`, `Security.Sha512`, `Security.HmacSha256`, `Security.HmacSha512`
+
+**Password functions**: `Security.Argon2id`, `Security.BCrypt`, `Security.Pbkdf2`, `Security.Verify` (PHC format), `Security.Argon2idBytes`, `Security.BCryptBytes`, `Security.Pbkdf2Bytes`, `Security.VerifyArgon2idBytes`, `Security.VerifyBCryptBytes`, `Security.VerifyPbkdf2Bytes` (raw bytes)
+> ⚠️ The test runner automatically clamps work factors to prevent test suite slowdowns.
+
+**Utility functions**: `Security.MurmurHash3`, `Security.Crc32` (non-cryptographic)
+
+**Legacy functions**: `Security.Md5`, `Security.Sha1` (INSECURE, legacy only)
+
+**Types**: `HashAlgorithm` enum (SHA256, SHA512)
+
+```trulic
+pure ValidateLogin(hash: String, input: String): Boolean {
+    return Security.Verify(hash, input)
+}
+```
+
+#### 10.3 Standard.Encoding Module
+
+Conversions between `Bytes` and `String`: `Encoding.ToHex`/`Encoding.FromHex`, `Encoding.ToBase64`/`Encoding.FromBase64`, `Encoding.ToUtf8`/`Encoding.FromUtf8`.
+
+#### 10.4 Money
 
 A specialized record preventing currency mismatches.
 
-### 9.2 BusinessCalendar (Backed by Nager.Date)
+#### 10.5 BusinessCalendar (Backed by Nager.Date)
 
 Safe date calculation logic.
 
-# Architecture & Tooling
+## Part 2: Architecture & Tooling
 
 The Trulic compiler is built as a **.NET Source Generator**.
 
-## 1. Compiler Stack (Smart Transpiler Architecture)
+### 1. Compiler Stack (Smart Transpiler Architecture)
 
 1. **Frontend (Parsing)**: Uses **Pidgin** to parse `.trulic` files into a custom AST.
 2. **Middleend (Analysis & Verification)**:
@@ -2554,11 +2789,11 @@ The Trulic compiler is built as a **.NET Source Generator**.
 
 **Key Architectural Approach**: The compiler transpiles verification blocks into standard .NET tests. This delegates execution to the battle-tested .NET runtime, ensuring perfect fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based verification obligations.
 
-## 2. Interoperability
+### 2. Interoperability
 
 Trulic creates a "Functional Core" within an "Imperative Shell".
 
-## 3. Exposure Pattern (Facade & Implicit Entry)
+### 3. Exposure Pattern (Facade & Implicit Entry)
 
 To satisfy both performance and usability, the Source Generator emits code in a "Dual Exposure" pattern.
 
@@ -2574,9 +2809,38 @@ public interface IOrderProcessing {
 }
 ```
 
-## 4. Serialization & Persistence
+### 4. Serialization & Persistence
 
 Trulic treats serialization as a high-risk boundary. The compiler generates artifacts to ensure data integrity at rest.
 
 - **JsonConverters**: Custom `System.Text.Json` converters are generated for all Aliases and Shapes. They enforce validation during deserialization, throwing standard `JsonException` if invariants are violated.
 - **Persistence Hooks**: For document stores (e.g., RavenDB), Trulic generates `Validate()` extensions for `OnLoad` lifecycle events. Loaded objects are validated immediately to prevent invalid data from persisting unchecked within application memory.
+
+## Part 3: Future Directions
+Trulic is an evolving language. Proposed future enhancements include (but are not limited to):
+
+### [Explicit Traits (Polymorphic Contracts)](https://github.com/trulic/trulic/issues/55)
+
+The proposal introduces **explicit traits** in Trulic—lightweight, read‑only data contracts that shapes must intentionally implement. This enables **safe polymorphism**, shared logic across related shapes, and **predictable C# interface generation**, while avoiding accidental structural matches. Traits define required fields, shapes opt in explicitly, and functions can operate on any implementing type without compromising Trulic’s “Correct by Construction” guarantees.
+
+### [User-Defined Generic Data Envelopes (Shapes & Unions)](https://github.com/trulic/trulic/issues/58)
+
+The proposal introduces **user‑defined generic data envelopes** in Trulic, allowing developers to define reusable generic shapes and unions (e.g., `Page<T>`, `Range<T>`, `AsyncState<T>`). These generics reduce duplication in common structural patterns while preserving Trulic’s rule that **generic functions remain forbidden**. Functions must still operate on **concrete instantiations**, ensuring narrative clarity, deterministic verification, and alignment with the language’s “concrete domain” philosophy.
+
+### [Decentralized Source-Based Package Manager](https://github.com/trulic/trulic/issues/66)
+
+This proposal outlines a **fully decentralized, source‑based package manager for Trulic**, where all dependencies are resolved directly from Git repositories and verified through **AST‑based logic hashing**. The system enforces strict integrity, licensing, and vulnerability rules, uses a **single authoritative lockfile**, and performs deep audits to ensure every dependency—direct or transitive—meets Trulic’s “Correct by Construction” guarantees. 
+
+### [Safe Import and Validation Layer for Existing C# Classes](https://github.com/trulic/trulic/issues/28)
+
+This feature request proposes an **adapter** construct that lets Trulic safely import existing C# classes by reflecting their structure, selectively mapping or renaming fields, enforcing domain‑specific types, and applying validation rules. The adapter acts as a **clean boundary layer**, generating a validated Trulic shape plus a factory method that handles conversion, nullability, exclusions, and nested object graphs—making it easier to integrate legacy DTOs without leaking unsafe or untyped data into the domain. 
+
+### [Trulic Saga & Orchestration Proposal](https://github.com/trulic/trulic/issues/20)
+
+This proposal extends Trulic from a **state‑validation engine** into a full **process‑orchestration engine** by introducing contracts, intents, and verifiable saga state machines. It defines explicit outbound service dependencies, models side‑effects as declarative intents (`emit`, `request`, `schedule`), and adds scenario‑based verification that simulates service responses and time. The result is a fully specified, compile‑time‑verified workflow where business processes, external interactions, and failure paths are all expressed and validated within Trulic itself.  
+
+### Versioned Shapes & Inline Migrations
+
+Trulic introduces native support for **Domain Evolution** to solve the "Temporal Coupling" problem, where strict validation rules in new code unintentionally reject valid historical data. By allowing shapes to define explicit versions (e.g., `shape Order v2`) and pure `migration` blocks, Trulic decouples the **Storage Contract** (what was saved) from the **Domain Contract** (what is valid now).
+
+At runtime, the generated parser acts as a "Tolerant Reader": it automatically detects legacy data versions, executes the defined migration logic to upcast them, and delivers a fully validated, current-version object to the domain core. This ensures zero-downtime deployments and keeps business logic pure by eliminating the need for "optional" fields solely to support legacy data.
