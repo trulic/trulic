@@ -1567,7 +1567,7 @@ The `table` keyword takes a tuple of inputs and matches them against rows of pre
 
 ```trulic
 type ZipCode: String
-  check value.length == 5 rejects InvalidZipCode("ZipCode must be 5 digits")
+  check value.length == 5 rejects InvalidZipCode("ZipCode must be 5 characters")
 
 pure CalculateShipping(zip: ZipCode, weight: Weight): Money {
   return table (zip, weight) {
@@ -2217,12 +2217,16 @@ So:
 
 **TableComplexity (Decision Tables)**
 
-For functions using `table` expressions, verification obligations follow a different rule:
+For functions using `table` expressions, verification obligations are based on the distinct outcomes each table can produce:
 
 ```
-TableComplexity = Count(Distinct_Right_Hand_Side_Values)
-requiredHappy = TableComplexity
+TableComplexity(per table) = Count(Distinct_Right_Hand_Side_Values)
 ```
+
+**Required Verifications**:
+- **Single table, no other control flow**: `requiredHappy = TableComplexity`
+- **Multiple tables in one function**: `requiredHappy = sum(TableComplexity for each table)`
+- **Table(s) with other control flow (if/match/etc.)**: `requiredHappy = max(TCC-based, sum(TableComplexity))`
 
 This ensures that every distinct outcome a table can produce is verified at least once.
 
@@ -2244,10 +2248,7 @@ pure CalculateShipping(zip: ZipCode, weight: Weight): Money {
 **Key Rules**:
 - Duplicate right-hand-side values count as one (e.g., multiple rows returning `10.00` contribute 1 to TableComplexity)
 - `table` expressions do not add to TCC; they are treated as single expressions
-- If a function contains both `table` and other control flow, both metrics apply:
-  - TCC for non-table control flow
-  - TableComplexity for each table expression
-  - `requiredHappy = max(TCC-based, sum(TableComplexity))`
+- See verification formula above for how tables combine with other control flow
 
 #### 6.6.3 Verification Rules and Diagnostics
 
@@ -2268,8 +2269,8 @@ The build fails if any of the following conditions are not met:
    - Example: `TRULIC2003: Function ShipOrder rejected with Reject:InvalidCurrency which is not declared in its contract.`
 
 4. **Incomplete Table Coverage** (TRULIC2004):
-   - A function contains a `table` expression with TableComplexity N, but fewer than N happy-path verifications exist.
-   - Example: `TRULIC2004: Function CalculateShipping has TableComplexity=5 (5 distinct outcomes) → requires 5 happy verifications; found 3.`
+   - A `table` expression has distinct RHS outcomes that are not all covered by happy-path verifications. Each distinct RHS value must appear in at least one happy-path verification.
+   - Example: `TRULIC2004: Function CalculateShipping has TableComplexity=5 (5 distinct RHS outcomes) → only 3 of these outcomes are covered by happy-path verifications.`
 
 5. **Unreachable Table Row** (TRULIC2005):
    - A `table` expression contains a row that is shadowed by a previous row (dead code).

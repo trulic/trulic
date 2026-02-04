@@ -15,9 +15,9 @@ rationale {
 // 1. Domain Types for Examples
 // -----------------------------------------------------------------------------
 
-/// Five-digit US postal code
+/// Five-character US postal code
 type ZipCode: String
-  check value.length == 5 rejects InvalidZipCode("ZipCode must be 5 digits")
+  check value.length == 5 rejects InvalidZipCode("ZipCode must be 5 characters")
 
 /// Credit score for loan applications (300-850 range)
 type CreditScore: Integer
