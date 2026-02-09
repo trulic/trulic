@@ -8,7 +8,7 @@ rationale {
   
   This enforces the "Concrete Domain" philosophy: domain logic remains
   concrete and readable, while infrastructure (collections/containers)
-  handles generic abstraction via compiler intrinsics.
+  handles generic abstraction via language intrinsics.
 }
 
 // -----------------------------------------------------------------------------
@@ -47,7 +47,7 @@ type CouponCode: String
 type Price: Decimal
   check value >= 0.0 rejects InvalidPrice("Price cannot be negative")
 
-union ValidationError {
+error ValidationError {
   /// Email format is invalid
   InvalidEmailFormat(Email: String)
   

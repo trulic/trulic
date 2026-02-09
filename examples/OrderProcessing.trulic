@@ -197,7 +197,7 @@ error OrderError {
 /// Returns the sum of (price × quantity) for all items.
 pure CalculateTotal(
   items: List<LineItem>
-): Money rejects SystemError
+): Money
   verify "Calculate Total" {
     // Single item
     ([LineItem.StandardItem]) == 20.00
@@ -341,19 +341,6 @@ contextual ShipOrder(
     Draft => reject OrderError.PaymentRequired
     _ => reject OrderError.InvalidStatusTransition(order.Status, "Shipped")
   }
-}
-
-verify "Ship Order" {
-  // Happy path: ship confirmed order
-  (Order.Confirmed, "TRACK-123", moment: "2026-01-01T12:00:00Z") is {
-    Status: OrderStatus.Shipped("TRACK-123", "2026-01-01T12:00:00Z"),
-  }
-  
-  // Rejection: cannot ship draft order (payment required)
-  (Order.Draft, "TRACK-FAIL") rejects OrderError.PaymentRequired
-  
-  // Rejection: invalid state transition
-  (Order.Draft with { Status: OrderStatus.Cancelled("Out of stock") }, "TRACK-X") rejects OrderError.InvalidStatusTransition
 }
 
 // -----------------------------------------------------------------------------

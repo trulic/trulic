@@ -14,7 +14,7 @@
 
 Trulic is **not** a general‑purpose programming language. It is designed to implement the **domain core / kernel** of an application: the part that defines what is valid, what transitions are allowed, and how business decisions are derived from inputs.
 
-The generated output is idiomatic C#, intended to be embedded inside a larger .NET application that provides infrastructure, I/O, persistence, and orchestration.
+The intended output is host-language code (for example, C#), embedded inside a larger application that provides infrastructure, I/O, persistence, and orchestration.
 
 ---
 
@@ -22,7 +22,7 @@ The generated output is idiomatic C#, intended to be embedded inside a larger .N
 
 Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. Verification blocks are executable assertions that prevent business‑logic drift.
 
-It is embedded within a larger host application (currently .NET/C#): write critical rules in `.trulic` files, and the compiler generates C# code to execute them.
+It is intended to be embedded within a larger host application: write critical rules in `.trulic` files, and tooling can translate them into host-language artifacts (for example, C#) to execute them.
 
 Most business logic is expressed as `pure` functions. When controlled access to system data is required (such as a frozen "now" time, a correlation ID, or deterministic randomness), Trulic provides `contextual` functions with explicitly declared capabilities.
 
@@ -33,7 +33,7 @@ Most business logic is expressed as `pure` functions. When controlled access to 
 | Category              | Description                                                                                                                                                                                                                                 |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Language**          | Trulic is a small, standalone **domain-specific language** with its own syntax, type system, and semantics, focused exclusively on modeling business rules and invariants.                                                                  |
-| **Compiler**          | Trulic is compiled via a .NET-based toolchain into idiomatic C# code intended to live inside a larger application. The generated code is explicit, predictable, and easy to debug.                                                          |
+| **Tooling (Proposed)**| Trulic is intended to be translated by host-language tooling into explicit, predictable artifacts that live inside a larger application.                                                   |
 | **Domain Guardrails** | Trulic prevents *domain bugs* (invalid states, missing data, illegal transitions) by construction. It does **not** attempt to mask low-level runtime defects, which remain the responsibility of the host language and surrounding tooling. |
 
 ---
@@ -58,17 +58,17 @@ This keeps the domain core predictable and testable while still allowing control
 Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`).
 
 * **Fail-Fast Validation**: Data cannot exist in an invalid *domain* state within Trulic. Core validation happens at construction or at domain boundaries and stops at the first failure.
-* **Accumulating Validation is Host-Only**: Any "validate all" behavior is generated as a host-facing helper and is not part of the domain core’s execution model.
+* **Accumulating Validation is Host-Only**: Any "validate all" behavior is provided by tooling as a host-facing helper and is not part of the domain core’s execution model.
 * **Explicit Constraints**: Rules are first-class citizens, ensuring that types like `Email` or `ZipCode` always satisfy their domain requirements.
 
 ### 3. Verified Builds (Executable Specifications)
 
 In Trulic, **tests are not separate from domain logic**. Verification blocks are written alongside the functions they specify.
 
-* Verification blocks are **transpiled** into standard .NET test suites that execute against the actual generated domain code.
-* If a verification fails during test execution, the build fails.
+* Verification blocks are executed by a verification runner against the domain logic artifacts produced by tooling.
+* If a verification fails during execution, the build fails.
 * Verifications serve as executable documentation of allowed business behavior.
-* Because verifications are executed as standard .NET tests, you get perfect fidelity between testing and production—both use the same runtime.
+* Verifications run against the same domain logic that the host uses in production, keeping test behavior aligned with runtime behavior.
 
 ### 4. Explicit Domain Failures
 
@@ -89,7 +89,7 @@ Trulic uses **Contract-Based Verification Obligations** to ensure completeness:
   - **Happy Path Obligation**: At least one verification must exist where the function returns a success outcome.
   - **Contract Rejection Obligations**: For each declared rejection kind in the function's signature/contract, at least one verification must exist where the function returns that rejection kind.
   - **Closed Rejection Set**: It is a compile/verifier error if a function rejects with a kind not declared in its contract.
-* **Trulic Cyclomatic Complexity (TCC)**: The number of required happy-path verifications increases based on cyclomatic complexity computed from the Trulic AST/IR (not emitted C#), using the formula: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
+* **Trulic Cyclomatic Complexity (TCC)**: The number of required happy-path verifications increases based on cyclomatic complexity computed from the Trulic AST/IR (not emitted host artifacts), using the formula: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
 * **No Dead Contract Members**: Every declared rejection kind must be reachable and demonstrated by at least one verification.
 * **Build Enforcement**: The build pipeline fails if any function lacks required verifications or declares rejection kinds without proof.
 
@@ -105,12 +105,12 @@ This prevents under-specified or "happy-path-only" domain logic from evolving un
 
 Trulic's fail-fast validation is correct for the domain core but problematic at boundaries where UX forms, APIs, and batch imports need accumulated error reporting.
 
-The compiler generates two distinct validation artifacts for each type:
+The language model distinguishes two distinct validation artifacts for each type. Tooling may provide both:
 
 * **Core Validator (`Validate`)**: Fail-fast validation used by Trulic constructors, function boundaries, and the domain core. It stops at the first failure to keep the domain model pure and efficient.
-* **Host Helper (`ValidateAll` / `ParseAccumulating`)**: Accumulates all validation errors across object graphs and returns a full error list. This helper is generated exclusively for host-layer UX and API needs and never changes the core execution model.
+* **Host Helper (`ValidateAll` / `ParseAccumulating`)**: Accumulates all validation errors across object graphs and returns a full error list. This helper is intended for host-layer UX and API needs and never changes the core execution model.
 
-**Generated types:**
+**Proposed host artifacts (illustrative):**
 
 ```csharp
 public sealed record ParseError(
@@ -129,7 +129,7 @@ public sealed record ParseResult<T>(
 }
 ```
 
-**Generated parsers/helpers:**
+**Proposed host parsers/helpers:**
 - `ParseX(dto)` / `ParseAccumulatingX(dto)` for each exported type - accumulates all errors
 - `ParseXDraft(dto)` for draft mode - validates only present fields
 - `ValidateAll()` - host helper for accumulating all rule failures
@@ -144,7 +144,7 @@ This enables better UX (all errors at once), stable API contracts (consistent er
 
 ### 1. Pure, Deterministic Domain Logic
 
-All Trulic functions are **pure** and deterministic.
+All Trulic functions are deterministic. `pure` functions are the default; `contextual` functions access declared capabilities while remaining deterministic.
 
 * No I/O
 * No global state
@@ -238,13 +238,13 @@ Verifications focus on **meaningful domain outcomes**, not exhaustive execution 
 
 ### 6. Always-Up-to-Date Documentation
 
-Trulic will generate **product-owner-friendly documentation** directly from the same source that produces the executable C# output.
+Trulic can generate **product-owner-friendly documentation** directly from the same source that produces host-language artifacts.
 
-* **Always Current**: Documentation is derived from the compiler’s semantic model (types, rules, functions, and verification blocks), so it stays in lockstep with the logic.
+* **Always Current**: Documentation is derived from the tooling semantic model (types, rules, functions, and verification blocks), so it stays in lockstep with the logic.
 * **Verification-Driven Specs**: Verifications are emitted as readable specifications, alongside the domain rules they assert.
-* **No Failing Docs**: If a verification fails during test execution, the build fails—so published docs are inherently consistent with verified behavior.
+* **No Failing Docs**: If a verification fails during execution, the build fails—so published docs are inherently consistent with verified behavior.
 * **Structured for Tooling**: Documentation is emitted as a canonical JSON artifact (intended for downstream tooling to render into Markdown/HTML or other formats).
-* **Co-Located with Output**: The JSON documentation is emitted next to the generated C# code.
+* **Co-Located with Output**: The JSON documentation is emitted next to the host-language artifacts.
 
 ---
 
@@ -348,10 +348,10 @@ A pure, contract-driven specification language designed for narrative readabilit
 
 ### 1. Core Principles
 
-- **Total Purity**: All logic defined in Trulic is pure. Functions are deterministic and side‑effect free.
+- **Deterministic Logic**: `pure` is the default; `contextual` can access declared capabilities while remaining deterministic.
 - **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Validation is **fail-fast**; only the first failing invariant is reported.
-- **Verified Builds (Smart Transpiler)**: Verifications are not unit tests that can be skipped. They are **transpiled** into standard .NET test suites that execute against the actual generated domain code. The Trulic compiler verifies structural validity and generates both domain code and test code. If a verification fails during test execution, the build fails.
-- **Logic Completeness via Contract-Based Scenario Obligations**: The compiler ensures complete specification of public contracts through deterministic, contract-driven obligations.
+- **Verified Builds (Specification Runner)**: Verifications are not unit tests that can be skipped. They are executed by a verification runner against the domain logic artifacts produced by tooling. If a verification fails during execution, the build fails.
+- **Logic Completeness via Contract-Based Scenario Obligations**: Tooling enforces complete specification of public contracts through deterministic, contract-driven obligations.
   - **Contract Verification Obligations**: Every public function requires at least one happy-path verification (scaled by Trulic Cyclomatic Complexity) and one verification per declared rejection kind.
   - **Trulic Cyclomatic Complexity (TCC)**: Computed from the Trulic AST/IR, ignoring binding/guards. Determines the number of required happy-path verifications via: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
   - **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one verification. No `unreachable` loopholes.
@@ -361,8 +361,8 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Null-Free Core**: `null` does not exist within the language. Missing data is exclusively modeled via `Option<T>`.
 - **Explicit Capabilities**: System capabilities (time, causality, randomness) are explicitly declared per `contextual` function, not globally available.
 - **Valid by Construction**: Domain types are valid by construction. If a value exists inside Trulic, it is guaranteed to be valid. Invalid data may only exist outside Trulic at the host boundary.
-- **Implicit Input Binding**: The compiler introduces an implicit input-binding phase at the host boundary. Host code may pass primitives (strings, numbers) that map to simple aliases or DTOs. Complex shapes must be explicitly constructed or mapped by the host. Inputs are parsed and validated before function execution.
-- **Boundary Enforcement (Input Guards)**: The Interface Facade validates every Trulic Alias or Shape parameter via deep recursive `Validate()` before core execution. Invalid inputs are rejected immediately with the standard validation error result.
+- **Implicit Input Binding**: The language model assumes an implicit input-binding phase at the host boundary. Host code may pass primitives (strings, numbers) that map to simple aliases or DTOs. Complex shapes must be explicitly constructed or mapped by the host. Inputs are parsed and validated before function execution.
+- **Boundary Enforcement (Input Guards)**: Tooling is expected to validate every Trulic Alias or Shape parameter via deep recursive validation before core execution. Invalid inputs are rejected immediately with the standard validation error result.
 - **Output Guards**: Type invariants are enforced at the return boundary of functions via deep recursive validation.
 
 ### 2. File Structure & Modules
@@ -499,7 +499,7 @@ Trulic promotes documentation to a **first-class language feature** to support "
 
 #### 2.2.1 Triple-Slash Comments (`///`)
 
-**Triple-slash comments** are documentation comments that attach to the nearest AST node and are preserved in generated code. Standard `//` comments remain private implementation details.
+**Triple-slash comments** are documentation comments that attach to the nearest AST node and are preserved in generated artifacts. Standard `//` comments remain private implementation details.
 
 **Syntax:**
 ```trulic
@@ -521,9 +521,9 @@ pure CalculateDiscount(amount: Money, tier: CustomerTier): Money {
 - Union variants
 - Scenarios (for business-facing test documentation)
 
-**C# Transpilation:**
+**Host Mapping (Illustrative):**
 
-Triple-slash comments are mapped to **XML Documentation Comments** (`///` in C#):
+Triple-slash comments can be mapped to host-language documentation comments (for example, XML documentation in C#):
 
 ```csharp
 /// <summary>
@@ -537,7 +537,7 @@ public static Money CalculateDiscount(Money amount, CustomerTier tier)
 }
 ```
 
-This enables **IntelliSense support** in Visual Studio, VS Code, and other C# IDEs, allowing developers to see domain specifications without leaving their editor.
+This enables **IDE documentation support** (for example, Visual Studio, VS Code) so developers can see domain specifications without leaving their editor.
 
 **Multiple Lines:**
 
@@ -588,12 +588,12 @@ pure CalculateDiscount(amount: Money, tier: Tier): Money
 - **Audit Trail**: Documents business policy evolution
 - **Product Owner Visibility**: Surfaces in generated documentation for non-technical stakeholders
 
-**C# Transpilation:**
+**Host Mapping (Illustrative):**
 
-Rationale blocks are **not** included in generated C# code but are preserved in:
+Rationale blocks are **not** included in executable host artifacts but are preserved in:
 
-1. **Generated Documentation JSON**: Used for product-owner-friendly documentation
-2. **Module-Level Documentation**: Added as module-level comments in generated code
+1. **Documentation JSON**: Used for product-owner-friendly documentation
+2. **Module-Level Documentation**: Added as module-level comments in host artifacts
 
 #### 2.2.3 Verification Injection (Usage Examples)
 
@@ -608,7 +608,7 @@ Rationale blocks are **not** included in generated C# code but are preserved in:
 
 **Mechanism:**
 
-When verifications demonstrate a function's behavior, the compiler automatically:
+When verifications demonstrate a function's behavior, tooling can automatically:
 
 1. Identifies which public functions are verified
 2. Extracts the verification block names and assertions
@@ -638,7 +638,7 @@ pure CalculateTierDiscount(
 }
 ```
 
-**Generated C# with Injected Verifications:**
+**Illustrative Host Docs (C# Example):**
 
 ```csharp
 /// <summary>
@@ -714,7 +714,7 @@ public static decimal CalculateTierDiscount(
 Verification injection can be controlled per function:
 
 - **Automatic** (default): All verifications for the function appear in the Verified Behavior list
-- **Disabled**: Use a compiler directive or attribute to exclude verification injection for specific functions
+- **Disabled**: Use a tooling directive or attribute to exclude verification injection for specific functions
 - **Filtered**: Only verifications matching specific patterns can be injected using configuration
 
 **Rationale Integration:**
@@ -775,7 +775,7 @@ The rationale from the module is extracted and included as context in the remark
 
 - `///` comments are **always public** (visible in generated code and docs)
 - `//` comments are **always private** (stripped from generated code)
-- Rationale blocks are **public for documentation**, but not in C# code
+- Rationale blocks are **public for documentation**, but not in executable host artifacts
 
 **Attachment Behavior:**
 
@@ -817,15 +817,15 @@ pure CalculateDiscount(amount: Money): Money
    - `///` for developers consuming the API
    - `rationale` for product owners and business analysts
 
-### 3. Type System & C# Mapping
+### 3. Type System & Host Mapping (Illustrative)
 
-Trulic employs a structural type system that is **transpiled** to idiomatic, safe C# types.
+Trulic employs a structural type system that can be mapped to idiomatic, safe host-language types.
 
 ### 3.1 Primitives
 
-Trulic types map to C# types as follows:
+Example C# mapping:
 
-| Trulic Type | Backing C# Type        | Notes                                 |
+| Trulic Type | Example C# Type        | Notes                                 |
 | :---------- | :--------------------- | :------------------------------------ |
 | `Integer`   | `long`                 | 64‑bit signed. Guarded arithmetic.    |
 | `Decimal`   | `decimal`              | 128‑bit financial precision.          |
@@ -845,7 +845,7 @@ Trulic types map to C# types as follows:
 
 Trulic provides type-safe physical units to prevent conversion errors. The backing implementation is a lightweight native subset inspired by `UnitsNet`, ensuring portability without external dependencies.
 
-| Trulic Type | Backing C# Type       | Example Literal      |
+| Trulic Type | Example C# Type       | Example Literal      |
 | :---------- | :-------------------- | :------------------- |
 | `Weight`    | `Trulic.Units.Weight` | `10.kg`, `500.grams` |
 | `Length`    | `Trulic.Units.Length` | `100.meters`, `5.ft` |
@@ -861,8 +861,8 @@ let load = 500.grams + 1.kg // Result is 1.5kg (Weight type)
 Aliases impart semantic meaning to primitives and enforce validation logic. All constrained types are valid by construction—there is no "pending" or "unvalidated" state within Trulic.
 
 - **Syntax**: `type <Name>: <BaseType> check <Condition> rejects <Error>`
-- **Implementation**: Generates a C# `record struct` that wraps the validated value.
-  - **Host Boundary**: At the boundary between host code and Trulic, the compiler generates an implicit input-binding phase that validates primitives before the Trulic function executes.
+- **Host Mapping (Proposed)**: Map to a host-language value type that wraps the validated value.
+  - **Host Boundary**: At the boundary between host code and Trulic, tooling can provide an implicit input-binding phase that validates primitives before the Trulic function executes.
   - **Internal Invariant**: Once created, a constrained alias always holds a valid value. The type system guarantees validity.
 
 ```trulic
@@ -889,8 +889,7 @@ Unions are closed hierarchies representing mutually exclusive states.
 
 - **Syntax**: `union <Name> { Variant1, Variant2(Type), ... }`
 - **Naming**: Union payload field names are PascalCase (C#-style properties).
-- **Implementation**: Transpiles to a C# `abstract record` with `sealed` nested records (current) or native `union` types (future).
-- **Forward Compatibility**: The backing implementation utilizes a **"Bridge Pattern"** (structs with pattern-matching support). This ensures zero-change migration to **Native C# Unions** (`union` / `enum class`) upon their release in future .NET versions.
+- **Host Mapping (Proposed)**: Map to host-language sum types or tagged records with explicit pattern matching.
 
 ```trulic
 union PaymentMethod {
@@ -905,9 +904,9 @@ Shapes define `rules` (invariants) that establish domain constraints. Validation
 
 - **Fail-Fast Validation**: The `rules` block executes checks in order and stops at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
 - **Naming**: Shape property names are PascalCase (C#-style properties).
-- **Implementation**: Transpiles to C# `record` types.
-- **Validation**: A `Validate()` method is generated that recursively checks all children and fails fast. This method is called automatically at Interface Facade entry for Alias/Shape inputs and at function return boundaries (Output Guards). A separate `ValidateAll()` host helper is generated for accumulated error reporting.
-- **Valid by Construction**: Shapes represent canonical domain states only. If multiple states are required (e.g., "Draft" vs "Published"), they must be modeled as distinct shapes with explicit conversions.
+- **Host Mapping (Proposed)**: Map to host-language record/struct types.
+- **Validation**: Tooling is expected to provide deep recursive validation and optional accumulated validation helpers for host UX.
+- **Valid by Construction**: Shapes represent canonical domain states. When multiple lifecycle states are needed, model them explicitly (distinct shapes or a state union field with `transitions`).
 
 ```trulic
 // A canonical shape with strict invariants
@@ -922,7 +921,7 @@ shape Order {
 
 #### 3.6.1 Declarative State Transitions (`transitions` block)
 
-Trulic supports first-class state machines through the `transitions` block, which can be defined inline within `shape` definitions. This replaces imperative validation logic with structural definitions of valid state changes, enabling compiler-enforced correctness and automatic graph verification.
+Trulic supports first-class state machines through the `transitions` block, which can be defined inline within `shape` definitions. This replaces imperative validation logic with structural definitions of valid state changes, enabling tooling-enforced correctness and automatic graph verification.
 
 **The Problem:**
 
@@ -980,34 +979,34 @@ shape Order {
 **Key Semantics:**
 
 1. **Inline Definition**: The block is defined inside the `shape`, creating high cohesion between data and its lifecycle.
-2. **Smart Inference**: The compiler automatically identifies which field drives the state machine by analyzing the Union variants used in the arrows (e.g., inferring `Status` because `Draft` and `Paid` belong to `OrderStatus`).
+2. **Smart Inference**: Tooling can automatically identify which field drives the state machine by analyzing the Union variants used in the arrows (e.g., inferring `Status` because `Draft` and `Paid` belong to `OrderStatus`).
 3. **Arrow Syntax**: `Draft => Submitted` is declarative. It replaces manual checks like `if (status != Draft) return Error`.
 4. **Multiple Source States**: Use array syntax `[Draft, Submitted] => Paid` to allow transitions from multiple states to a single target state.
 5. **Unified Capabilities**: The `using [...]` clause allows transitions to access capabilities (like `Moment` or `CauseId`) without polluting the function signature with infrastructure arguments, keeping the domain API clean.
 6. **Immutable Updates**: The `with { ... }` clause specifies additional field updates that occur during the transition.
 7. **Validation**: Use `check ... rejects` clauses to add business rule validation to transitions.
 
-**Compiler & Tooling Behavior:**
+**Tooling Behavior (Proposed):**
 
-- **Graph Verification**: The compiler analyzes the transition graph to detect:
+- **Graph Verification**: Tooling analyzes the transition graph to detect:
   - **Unreachable States**: Variants in the Union that are never entered.
   - **Dead Ends**: Non-terminal states with no outgoing transitions.
-- **Documentation**: The compiler emits **Mermaid.js** state diagrams alongside the generated documentation, ensuring the "visual truth" always matches the logic.
-- **Code Generation**:
-  - Generates static methods on the Shape (e.g., `Order.Submit(order, user)`).
-  - Automatically injects guard clauses to check the current state.
-  - Automatically injects capability arguments where required.
+- **Documentation**: Tooling emits **Mermaid.js** state diagrams alongside the generated documentation, ensuring the "visual truth" always matches the logic.
+- **Host Mapping (Proposed)**:
+  - Host integrations can expose transition helpers (e.g., `Order.Submit(order, user)`).
+  - Guards check the current state before applying transitions.
+  - Capability inputs are supplied by the host when required.
 
-**Host Usage (C#):**
+**Host Usage (Illustrative):**
 
-The generated API abstracts the state checking, allowing the host to focus on orchestration:
+The host API can abstract state checking, allowing the host to focus on orchestration:
 
 ```csharp
 // Host Application
 public Result<Order, Error> ProcessPayment(Order currentOrder, Money amount)
 {
-    // Compiler-generated static method on the type
-    // Note: 'Moment' is injected automatically if configured, or passed here
+    // Example host helper on the type
+    // Note: 'Moment' is supplied by the host if required
     var result = Order.Pay(currentOrder, amount);
 
     return result switch
@@ -1022,10 +1021,10 @@ public Result<Order, Error> ProcessPayment(Order currentOrder, Money amount)
 **Benefits:**
 
 1. **Declarative Clarity**: State machine rules are visible at a glance within the shape definition.
-2. **Compiler Enforcement**: Invalid transitions are caught at compile time rather than at runtime.
+2. **Tooling Enforcement**: Invalid transitions are caught at compile time rather than at runtime.
 3. **Automatic Documentation**: State diagrams are generated automatically and stay synchronized with code.
 4. **Reduced Boilerplate**: No need to write repetitive state validation logic in every transition function.
-5. **Graph Analysis**: Compiler can detect unreachable states, dead ends, and other state machine issues.
+5. **Graph Analysis**: Tooling can detect unreachable states, dead ends, and other state machine issues.
 
 For a complete example, see `examples/StateTransitions.trulic`.
 
@@ -1046,7 +1045,7 @@ Trulic enforces a strict syntactic distinction between **definitions** (structur
 
 **Rationale:**
 
-1. **C# Alignment**: This mirrors C# where class definitions use newlines (`class X { int A; int B; }`) while object initializers use commas (`new X { A=1, B=2, }`).
+1. **Host Alignment (C# example)**: This mirrors C# where class definitions use newlines (`class X { int A; int B; }`) while object initializers use commas (`new X { A=1, B=2, }`).
 
 2. **Parser Safety**: Mandating commas in expressions prevents ambiguity in multi-line arithmetic expressions inside constructors.
 
@@ -1094,7 +1093,7 @@ Trulic supports **consuming** generic types through instantiation syntax, enabli
 
 This architectural constraint enforces a clear separation:
 
-- **Infrastructure Layer** (Trulic Standard Library): Provides generic containers as **compiler intrinsics** (`List<T>`, `Option<T>`, `Result<T, E>`, `Map<K, V>`)
+- **Infrastructure Layer** (Trulic Standard Library): Provides generic containers as **language intrinsics** (`List<T>`, `Option<T>`, `Result<T, E>`, `Map<K, V>`)
 - **Domain Layer** (Your Code): Uses concrete, business-focused types. Generic abstractions are forbidden to maintain narrative readability.
 
 **Why this constraint?**
@@ -1136,9 +1135,9 @@ pure ProcessOrders(orders: List<Order>): Result<Receipt, OrderError>
 // pure Process<T>(item: T): T  // Compile error: Generic functions not allowed
 ```
 
-#### 3.7.3 Standard Library Generic Types (Compiler Intrinsics)
+#### 3.7.3 Standard Library Generic Types (Language Intrinsics)
 
-The following generic types are provided as **compiler intrinsics** and are the only generic types available in Trulic:
+The following generic types are provided as **language intrinsics** and are the only generic types available in Trulic:
 
 | Generic Type      | Purpose                                    | Variants/Methods                          |
 | :---------------- | :----------------------------------------- | :---------------------------------------- |
@@ -1296,7 +1295,7 @@ shape Order {
 
 #### 3.7.7 Intrinsic Function Support
 
-The compiler provides intrinsic functions for working with generic types. These are not user-definable and are provided by the runtime:
+Tooling provides intrinsic functions for working with generic types. These are not user-definable and are provided by the runtime:
 
 ```trulic
 // Option intrinsics
@@ -1323,7 +1322,7 @@ Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 
 - **Type**: `Option<T>`
 - **Variants**: `Some(T)`, `None`.
-- **Implementation**: Mapped to a C# `readonly struct Option<T>` that enforces explicit unwrapping.
+- **Host Mapping (Illustrative)**: Mapped to a C# `readonly struct Option<T>` that enforces explicit unwrapping.
 
 **Note**: See section 3.7 for comprehensive details on `Option<T>` as part of the generic type system.
 
@@ -1337,7 +1336,7 @@ Operations that may fail (e.g., arithmetic overflow, division by zero, out-of-ra
 
 Trulic supports both **LINQ-style** (Fluent C#) and **Functional-style** naming for collection operations. These are pure, functional operations that return new collections.
 
-- **Backing Types**: `TrulicList<T>` and `TrulicMap<K,V>` (wrappers around `System.Collections.Immutable`).
+- **Proposed Backing Types**: `TrulicList<T>` and `TrulicMap<K,V>` (wrappers around `System.Collections.Immutable`).
 - **Equality**: Structural (Value) Equality is enforced.
 
 **Note**: See section 3.7 for comprehensive details on `List<T>` and `Map<K, V>` as part of the generic type system.
@@ -1415,7 +1414,7 @@ projection UserDashboard handles OrderEvent {
 
 #### Semantics
 
-**Completeness**: If the event union has unhandled variants, the compiler emits a warning to ensure no events are silently ignored.
+**Completeness**: If the event union has unhandled variants, tooling can emit a warning to ensure no events are silently ignored.
 
 **Total Purity**: Projections are strictly `(State, Event) -> State`. They cannot access databases, external services, or side effects, guaranteeing determinism and replayability.
 
@@ -1423,7 +1422,7 @@ projection UserDashboard handles OrderEvent {
 
 **Tag Propagation**: Governance tags (`@PII`, `@Secret`) automatically propagate from events to projection state through taint accumulation, preventing accidental data exposure.
 
-**Generated Code**: The compiler emits reducer functions suitable for event sourcing frameworks, maintaining idiomatic C# patterns.
+**Host Mapping (Proposed)**: Tooling can emit reducer functions suitable for event sourcing frameworks, maintaining idiomatic host-language patterns.
 
 #### Benefits
 
@@ -1443,7 +1442,7 @@ For a complete example, see `examples/Projections.trulic`.
 
 ### 4. Functions & Execution Model
 
-Trulic functions are pure or contextual, transparent, and transpiled via AST rewriting.
+Trulic functions are pure or contextual, transparent, and translated by tooling.
 
 ### 4.1 Function Kinds
 
@@ -1462,7 +1461,7 @@ pure Transfer(
 }
 ```
 
-**C# Transpilation**: Pure functions are emitted as static methods with only user-declared parameters (no context or capability parameters).
+**Host Mapping (Illustrative)**: Pure functions can be emitted as static methods with only user-declared parameters (no context or capability parameters).
 
 #### Contextual Functions
 
@@ -1481,7 +1480,7 @@ contextual RecordTransfer(
 }
 ```
 
-**C# Transpilation**: Contextual functions are emitted as static methods with capability parameters last as optional parameters. If not provided, the trulic runtime will supply them.:
+**Host Mapping (Illustrative)**: Contextual functions can be emitted as static methods with capability parameters last as optional parameters. If not provided, the host runtime can supply them.
 
 ```csharp
 public static Result<AuditLog, LogError> RecordTransfer(
@@ -1497,9 +1496,9 @@ public static Result<AuditLog, LogError> RecordTransfer(
 
 Functions must explicitly declare their return type, including the error union. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability.
 
-### 4.3 The "No Trap" Transpilation & Operator Lifting
+### 4.3 The "No Trap" Transformation & Operator Lifting
 
-To maintain ergonomics while ensuring safety, the AST rewriter performs **Operator Lifting**. This allows developers to write straightforward math expressions even when operands are wrapped in `Result<T>`.
+To maintain ergonomics while ensuring safety, tooling can perform **Operator Lifting**. This allows developers to write straightforward math expressions even when operands are wrapped in `Result<T>`.
 
 ### 4.4 Capability Access in Contextual Functions
 
@@ -1530,9 +1529,9 @@ Trulic supports the F# style pipe operator for chaining functions. The pipe oper
 
 ### 4.6 Implicit Input Binding (Host Boundary Only)
 
-To preserve host ergonomics without overload explosion, the compiler introduces an implicit input-binding phase at the host boundary before function execution.
+To preserve host ergonomics without overload explosion, tooling can introduce an implicit input-binding phase at the host boundary before function execution.
 
-- **Mechanism**: The compiler generates a wrapper that:
+- **Mechanism**: Tooling can generate a wrapper that:
   1. Accepts primitives (e.g., `string`, `decimal`) that map to simpler parameters, or already-validated Trulic types from the host
   2. Parses and validates inputs before the Trulic function body runs
   3. Returns a deterministic error on the first validation failure (fail-fast)
@@ -1589,13 +1588,13 @@ Tables support:
 * **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`, `== value`
 * **Literal Matches**: Exact value comparisons
 
-#### 4.7.3 Semantics & Compiler Guarantees
+#### 4.7.3 Semantics & Tooling Guarantees
 
-The compiler enforces three critical properties:
+Tooling enforces three critical properties:
 
 1. **Exhaustiveness**: All possible input combinations must be covered by at least one row. A missing case is a compile-time error.
 
-2. **Reachability (Dead Code Detection)**: The compiler detects shadowed rows—rules that can never be hit because a prior row matches a superset of inputs. This prevents the "First-Match Trap."
+2. **Reachability (Dead Code Detection)**: Tooling detects shadowed rows—rules that can never be hit because a prior row matches a superset of inputs. This prevents the "First-Match Trap."
 
 3. **Determinism**: Tables evaluate top-down. The first matching row determines the result.
 
@@ -1700,7 +1699,7 @@ pure UpdateStatus(order: Order, newStatus: OrderStatus): Order {
 - All other fields (`Id`, `Total`) are copied from the original
 - The original `order` remains unchanged
 
-**Generated C# (Concept):**
+**Illustrative Host Output (C# Example):**
 ```csharp
 public static Order UpdateStatus(Order order, OrderStatus newStatus) {
     return order with { Status = newStatus };
@@ -1740,7 +1739,7 @@ return order with {
 
 **How It Works:**
 
-The compiler **desugars** deep paths into nested `with` chains automatically. You write the intent clearly, and the compiler generates the correct immutable update operations.
+Tooling **desugars** deep paths into nested `with` chains automatically. You write the intent clearly, and tooling generates the correct immutable update operations.
 
 ### 5.3 Deep Path Syntax Rules
 
@@ -1761,12 +1760,12 @@ Deep paths in `with` blocks support:
 **Path Resolution:**
 - Paths are evaluated **left-to-right**
 - Each segment must be a valid field or valid index
-- The compiler validates paths at compile-time
+- Tooling validates paths at compile-time
 - Type safety is fully preserved
 
-### 5.4 Compilation & Transpilation
+### 5.4 Tooling Transformations (Proposed)
 
-Deep path updates are **compiler transpilation features**, not runtime behavior. The compiler transforms deep paths into idiomatic C# nested `with` expressions.
+Deep path updates are **tooling transformations**, not runtime behavior. Tooling can transform deep paths into idiomatic host-language nested updates.
 
 **Trulic Input:**
 ```trulic
@@ -1776,7 +1775,7 @@ let updated = current with {
 }
 ```
 
-**Generated C# Output:**
+**Illustrative Host Output (C# Example):**
 ```csharp
 var updated = current with { 
     Config = current.Config with {
@@ -1789,7 +1788,7 @@ var updated = current with {
 ```
 
 **Key Points:**
-- The transpilation is deterministic and predictable
+- The transformation is deterministic and predictable
 - No runtime overhead - same performance as manual nested updates
 - Type safety is enforced at compile-time
 - Each intermediate level maintains immutability
@@ -1821,7 +1820,7 @@ pure UpdateItemQuantity(
 }
 ```
 
-**Generated C# (Concept):**
+**Illustrative Host Output (C# Example):**
 ```csharp
 public static Order UpdateItemQuantity(
     Order order, 
@@ -1883,7 +1882,7 @@ contextual ProcessOrder(order: Order): Order
 
 **Optimization:**
 
-The compiler **optimizes common paths** to avoid redundant copying:
+Tooling can **optimize common paths** to avoid redundant copying:
 
 **Before Optimization (Naive):**
 ```csharp
@@ -1894,7 +1893,7 @@ order with { Header = order.Header with { Status = Processing } }
 
 **After Optimization:**
 ```csharp
-// Compiler merges common path prefixes
+// Tooling merges common path prefixes
 order with {
     Header = order.Header with {
         Status = Processing,
@@ -1997,7 +1996,7 @@ shape Order {
   Discount: Option<DiscountInfo>
 }
 
-// ❌ Compiler error if Discount could be None
+// ❌ Tooling error if Discount could be None
 order with { Discount.Amount: 10.0 }
 
 // ✅ Correct - handle Option explicitly
@@ -2040,9 +2039,9 @@ In such cases, prefer explicit helper functions with clear names that encapsulat
 
 ### 6. Verification & Attached Verification Blocks
 
-Trulic uses **Attached Verification Blocks** defined directly on function signatures. This enforces "Verification by Definition" - the specification travels with the logic.
+Trulic uses **Attached Verification Blocks** bound to functions either inline on the signature or immediately after the function body. This enforces "Verification by Definition" - the specification travels with the logic.
 
-**Key Rule**: Verification blocks are **transpiled** into standard .NET test suites. If a verification fails during test execution, the build fails.
+**Key Rule**: Verification blocks are executed by a verification runner that translates them into host-language tests (for example, xUnit in C#). If a verification fails during execution, the build fails.
 
 ### 6.1 The `verify` Block
 
@@ -2182,8 +2181,8 @@ To improve confidence for complex business logic, the number of required happy-p
 Complexity is computed from the authored Trulic logic only, explicitly ignoring:
 - Host boundary binding / DTO mapping
 - Output guards / invariant enforcement scaffolding
-- Generated validation code
-- Auto-generated deep-recursive guard checks
+- Tooling-generated validation code
+- Tooling-generated deep-recursive guard checks
 
 **Complexity Definition (Trulic CC / TCC)**
 
@@ -2343,9 +2342,9 @@ pure ProcessOrder(
 
 To facilitate "Zero-Repro" debugging in production environments, the runtime supports generating Replay Tokens. To verify that the token matches the current code version, the token includes a Logic Hash.
 
-- **Trigger**: On any `SystemError` or explicit failure logging in production.
+- **Trigger**: On any runtime defect or explicit failure logging in production.
 - **Format**: `TRULIC-v1::{ModuleHash}::{CommitSha}::{Base64ContextAndInputs}`.
-  - **ModuleHash**: SHA-256 of the compiled Trulic logic (generated C#). Ensures the rules haven't changed.
+  - **ModuleHash**: SHA-256 of the compiled Trulic logic (host artifacts). Ensures the rules haven't changed.
   - **CommitSha**: Git hash (if available) for source linking.
   - **Payload**: The Context and Inputs.
 - **Usage**: Developers can paste this token into a test runner or IDE tool. If the Hash matches, a test instantiates with the captured inputs. If it mismatches, the tool warns that behavior may differ from production.
@@ -2361,7 +2360,7 @@ This implements the **Writer Monad pattern** directly into the language semantic
 
 Domain events capture significant business occurrences as first-class outputs.
 
-Trulic treats events as **mandatory output data** that is automatically aggregated by the compiler, maintaining the "Correct by Construction" philosophy while keeping signatures clean.
+Trulic treats events as **mandatory output data** that is automatically aggregated by the tooling/runtime, maintaining the "Correct by Construction" philosophy while keeping signatures clean.
 
 ### 7.2 The `emits` Contract
 
@@ -2408,7 +2407,7 @@ shape Order {
 
     Submit(user: User) {
       Draft => Submitted
-        // Event is generated automatically upon successful transition
+        // Event is emitted automatically upon successful transition
         emits OrderEvent.Submitted(Moment, user) 
     }
   }
@@ -2428,7 +2427,7 @@ Trulic handles the "plumbing" of moving events up the stack while enforcing **Ex
 
 **Runtime Behavior (The "Writer" Monad):**
 
-When a function is invoked, the compiler automatically captures any emitted events and merges them into the caller's event list.
+When a function is invoked, the tooling/runtime automatically captures any emitted events and merges them into the caller's event list.
 
 **Compile-Time Rule (Checked Propagation):**
 
@@ -2444,7 +2443,7 @@ This guarantees that a developer can trust the signature of any function. If it 
 pure Parent(order: Order): Order
   emits OrderEvent
 {
-  // Compiler automatically merges Child's events into Parent's stream
+  // Tooling automatically merges Child's events into Parent's stream
   return Child(order)
 }
 
@@ -2466,7 +2465,7 @@ pure AddMultipleItems(
   emits OrderEvent  // MUST declare emits because AddItem emits events
 {
   // Fold over items, accumulating the updated order
-  // The compiler automatically merges events from each AddItem call
+  // The tooling automatically merges events from each AddItem call
   return items.fold(order, (acc, item) => AddItem(acc, item))
 }
 ```
@@ -2523,9 +2522,9 @@ verify "Order Submission" {
 - **Empty Events**: `emits []` asserts no events were emitted
 - **Combined Assertions**: Test both return value and events in a single assertion
 
-### 7.6 Compiler & Transpilation Strategy
+### 7.6 Tooling Strategy (Proposed)
 
-The compiler performs **Operator Lifting** to transform `emits` functions into C# methods returning tuples.
+Tooling can perform **Operator Lifting** to transform `emits` functions into host methods returning tuples.
 
 **Trulic Source:**
 
@@ -2534,7 +2533,7 @@ pure DoWork(): Data
   emits Event
 ```
 
-**Generated C# (Conceptual):**
+**Illustrative Host Output (C# Example):**
 
 ```csharp
 public static (Result<Data, Error>, IReadOnlyList<Event>) DoWork() 
@@ -2551,7 +2550,7 @@ public static (Result<Data, Error>, IReadOnlyList<Event>) DoWork()
 ### 7.7 Benefits
 
 1. **Clean Signatures**: No infrastructure concerns (Emitter<T>, tuples) pollute function signatures
-2. **Automatic Aggregation**: Compiler merges events from nested function calls automatically
+2. **Automatic Aggregation**: Tooling merges events from nested function calls automatically
 3. **Type Safety**: Events are part of the contract and checked at compile time
 4. **Maintained Purity**: Functions remain pure - events are data outputs, not side effects
 5. **Explicit Propagation**: Checked propagation prevents hidden event emission
@@ -2725,15 +2724,14 @@ pure Anonymize(input: @PII String): @Public String
 }
 ```
 
-Compiler performs flow analysis and compares inferred tags against assertions. Build fails if they don't match.
+Tooling performs flow analysis and compares inferred tags against assertions. Build fails if they don't match.
 
 #### 9.5 Implementation
 
-**Transpilation:** Tags become C# `[Attribute]` classes and are exported to `documentation.json` for governance tools (Collibra, DataHub).
+**Proposed Host Mapping:** Tags become host-language metadata and are exported to documentation artifacts for governance tools (Collibra, DataHub).
 
 **Industry Alignment:** Supports GDPR/CCPA (PII isolation), BCBS 239 (data lineage), Data Contracts, and Zero Trust Architecture.
 
-**Alternatives Rejected:** Comments (no enforcement), external config (drifts), naming conventions (fragile).
 
 ### 10. Standard Library Modules
 
@@ -2774,26 +2772,26 @@ Conversions between `Bytes` and `String`: `Encoding.ToHex`/`Encoding.FromHex`, `
 
 A specialized record preventing currency mismatches.
 
-#### 10.5 BusinessCalendar (Backed by Nager.Date)
+#### 10.5 BusinessCalendar (Proposed Backing: Nager.Date)
 
 Safe date calculation logic.
 
 ## Part 2: Architecture & Tooling
 
-The Trulic compiler is built as a **.NET Source Generator**.
+The Trulic tooling is **proposed** as a **.NET Source Generator**.
 
-### 1. Compiler Stack (Smart Transpiler Architecture)
+### 1. Tooling Stack (Proposed Architecture)
 
-1. **Frontend (Parsing)**: Uses **Pidgin** to parse `.trulic` files into a custom AST.
+1. **Frontend (Parsing)**: Could use **Pidgin** to parse `.trulic` files into a custom AST.
 2. **Middleend (Analysis & Verification)**:
    - **Structural Verification**: Validates type safety, contract completeness, and semantic correctness via AST analysis.
    - **TCC Computation**: Calculates Trulic Cyclomatic Complexity from the AST to determine required verification obligations.
    - **Contract Validation**: Ensures all declared rejection kinds are demonstrated and no undeclared rejections occur.
-3. **Backend (Code Generation)**: Uses **Roslyn SyntaxFactory** to emit two artifacts:
-   - **Domain Code**: Safe, idiomatic C# implementation of the Trulic logic.
-   - **Test Suite**: Standard .NET test files transpiled from Trulic verification blocks. Each verification becomes a test method that exercises the domain code and validates contract obligations.
+3. **Backend (Code Generation)**: Could use **Roslyn SyntaxFactory** to emit two artifacts:
+  - **Domain Code**: Safe, idiomatic host-language implementation of the Trulic logic.
+  - **Test Suite**: Host test files translated from Trulic verification blocks. Each verification becomes a test case that exercises the domain code and validates contract obligations.
 
-**Key Architectural Approach**: The compiler transpiles verification blocks into standard .NET tests. This delegates execution to the battle-tested .NET runtime, ensuring perfect fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based verification obligations.
+**Key Architectural Approach**: The tooling would translate verification blocks into standard host tests. This delegates execution to the host runtime, ensuring fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based verification obligations.
 
 ### 2. Interoperability
 
@@ -2801,14 +2799,14 @@ Trulic creates a "Functional Core" within an "Imperative Shell".
 
 ### 3. Exposure Pattern (Facade & Implicit Entry)
 
-To satisfy both performance and usability, the Source Generator emits code in a "Dual Exposure" pattern.
+To satisfy both performance and usability, the Source Generator would emit code in a "Dual Exposure" pattern.
 
-1. **Static Core (Performance)**: The implementation resides in a `public static partial class`.
-2. **Interface Facade (Ergonomics)**: The generator emits an interface and default implementation that serves as the **Implicit Entry Point**.
-   - **Mechanism**: Methods in the Facade accept raw C# types (e.g., `string`) or Trulic types. Raw inputs are wrapped and passed to the core. Any Trulic Alias or Shape arguments are validated via deep recursive `Validate()` before execution, and invalid inputs are rejected with the standard validation error result.
+1. **Static Core (Performance)**: The implementation would reside in a `public static partial class`.
+2. **Interface Facade (Ergonomics)**: The generator would emit an interface and default implementation that serves as the **Implicit Entry Point**.
+  - **Mechanism**: Methods in the Facade accept raw host types (e.g., `string`) or Trulic types. Raw inputs are wrapped and passed to the core. Any Trulic Alias or Shape arguments are validated via deep recursive validation before execution, and invalid inputs are rejected with the standard validation error result.
 
 ```csharp
-// Generated Interface Facade
+// Illustrative Interface Facade
 public interface IOrderProcessing {
     // Allows calling with raw "12345" string; Facade validates Trulic inputs before core execution.
     Result<Order, OrderError> CreateOrder(string zip, string name);
@@ -2817,17 +2815,17 @@ public interface IOrderProcessing {
 
 ### 4. Serialization & Persistence
 
-Trulic treats serialization as a high-risk boundary. The compiler generates artifacts to ensure data integrity at rest.
+Trulic treats serialization as a high-risk boundary. Tooling could generate artifacts to ensure data integrity at rest.
 
-- **JsonConverters**: Custom `System.Text.Json` converters are generated for all Aliases and Shapes. They enforce validation during deserialization, throwing standard `JsonException` if invariants are violated.
-- **Persistence Hooks**: For document stores (e.g., RavenDB), Trulic generates `Validate()` extensions for `OnLoad` lifecycle events. Loaded objects are validated immediately to prevent invalid data from persisting unchecked within application memory.
+- **JsonConverters**: Custom `System.Text.Json` converters could be generated for all Aliases and Shapes. They enforce validation during deserialization, throwing standard `JsonException` if invariants are violated.
+- **Persistence Hooks**: For document stores (e.g., RavenDB), tooling could generate validation extensions for `OnLoad` lifecycle events. Loaded objects are validated immediately to prevent invalid data from persisting unchecked within application memory.
 
 ## Part 3: Future Directions
 Trulic is an evolving language. Proposed future enhancements include (but are not limited to):
 
 ### [Explicit Traits (Polymorphic Contracts)](https://github.com/trulic/trulic/issues/55)
 
-The proposal introduces **explicit traits** in Trulic—lightweight, read‑only data contracts that shapes must intentionally implement. This enables **safe polymorphism**, shared logic across related shapes, and **predictable C# interface generation**, while avoiding accidental structural matches. Traits define required fields, shapes opt in explicitly, and functions can operate on any implementing type without compromising Trulic’s “Correct by Construction” guarantees.
+The proposal introduces **explicit traits** in Trulic—lightweight, read‑only data contracts that shapes must intentionally implement. This enables **safe polymorphism**, shared logic across related shapes, and **predictable host interface generation**, while avoiding accidental structural matches. Traits define required fields, shapes opt in explicitly, and functions can operate on any implementing type without compromising Trulic’s “Correct by Construction” guarantees.
 
 ### [User-Defined Generic Data Envelopes (Shapes & Unions)](https://github.com/trulic/trulic/issues/58)
 
@@ -2849,4 +2847,4 @@ This proposal extends Trulic from a **state‑validation engine** into a full **
 
 Trulic introduces native support for **Domain Evolution** to solve the "Temporal Coupling" problem, where strict validation rules in new code unintentionally reject valid historical data. By allowing shapes to define explicit versions (e.g., `shape Order v2`) and pure `migration` blocks, Trulic decouples the **Storage Contract** (what was saved) from the **Domain Contract** (what is valid now).
 
-At runtime, the generated parser acts as a "Tolerant Reader": it automatically detects legacy data versions, executes the defined migration logic to upcast them, and delivers a fully validated, current-version object to the domain core. This ensures zero-downtime deployments and keeps business logic pure by eliminating the need for "optional" fields solely to support legacy data.
+At runtime, a proposed parser would act as a "Tolerant Reader": it would automatically detect legacy data versions, execute the defined migration logic to upcast them, and deliver a fully validated, current-version object to the domain core. This ensures zero-downtime deployments and keeps business logic pure by eliminating the need for "optional" fields solely to support legacy data.
