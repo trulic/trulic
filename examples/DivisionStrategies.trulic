@@ -1,0 +1,382 @@
+module Examples.DivisionStrategies
+
+rationale {
+  Division in financial domains requires explicit handling to prevent
+  "penny-shaving" bugs and silent truncation errors. Trulic provides
+  multiple division strategies:
+  
+  1. Exact Division: For operations guaranteed to be remainder-free
+  2. Ratio Division: For unitless calculations requiring high precision
+  3. Decorated Division: For approximate operations with explicit rounding
+  4. Distribution (allocate): For splitting totals without losing value
+  
+  Each strategy enforces domain correctness by making rounding and
+  precision decisions explicit in the code.
+}
+
+// -----------------------------------------------------------------------------
+// 1. Domain Types
+// -----------------------------------------------------------------------------
+
+/// Represents a monetary amount.
+/// Values must be non-negative to prevent invalid transactions.
+type Money: Decimal
+  check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
+
+/// Product quantity for pricing calculations
+type Quantity: Integer
+  check value > 0 rejects InvalidQuantity("Quantity must be positive")
+
+/// Tax rate as a decimal (e.g., 0.085 = 8.5%)
+type TaxRate: Decimal
+  check value >= 0.0 && value <= 1.0 rejects InvalidTaxRate("Rate must be 0.0-1.0")
+
+/// Interest rate as a decimal (e.g., 0.06 = 6%)
+type InterestRate: Decimal
+  check value >= 0.0 && value <= 1.0 rejects InvalidInterestRate("Rate must be 0.0-1.0")
+
+// -----------------------------------------------------------------------------
+// 2. Errors
+// -----------------------------------------------------------------------------
+
+error DivisionError {
+  /// Division is not exact (has remainder)
+  NonExactDivision(Dividend: Money, Divisor: Integer, Remainder: Decimal)
+  
+  /// Division by zero attempted
+  DivisionByZero
+}
+
+// -----------------------------------------------------------------------------
+// 3. Mode 1: Exact Division (Money / Integer)
+// -----------------------------------------------------------------------------
+
+/// Split a bill equally between diners.
+/// Enforces that the split is exact with no remainder.
+/// 
+/// This demonstrates exact division where business rules require
+/// perfect equality (e.g., splitting a check exactly in half).
+pure SplitBill(total: Money, diners: Integer): Money
+  rejects DivisionError
+  verify "Split Bill Evenly" {
+    // ✅ Exact splits work perfectly
+    (20.00, 2) == 10.00
+    (100.00, 4) == 25.00
+    (15.00, 3) == 5.00
+    
+    // 🛑 Non-exact splits are rejected at runtime
+    (10.00, 3) rejects DivisionError.NonExactDivision
+    (0.01, 2) rejects DivisionError.NonExactDivision
+    
+    // 🛑 Division by zero is prevented
+    (100.00, 0) rejects DivisionError.DivisionByZero
+  }
+{
+  if diners == 0 {
+    reject DivisionError.DivisionByZero
+  }
+  
+  // Standard division operator asserts exactness
+  // If remainder exists, triggers NonExactDivision error
+  return total / diners
+}
+
+/// Calculate the cost per unit when buying in bulk.
+/// Only works when the total divides evenly by quantity.
+pure CalculateCostPerUnit(totalCost: Money, quantity: Quantity): Money
+  rejects DivisionError
+  verify "Cost Per Unit" {
+    // ✅ Exact per-unit costs
+    (100.00, 10) == 10.00
+    (50.00, 5) == 10.00
+    
+    // 🛑 Non-exact per-unit costs rejected
+    (10.00, 3) rejects DivisionError.NonExactDivision
+  }
+{
+  // Exact division ensures clean per-unit pricing
+  return totalCost / quantity
+}
+
+// -----------------------------------------------------------------------------
+// 4. Mode 2: Ratio Division (Money / Money)
+// -----------------------------------------------------------------------------
+
+/// Calculate payment progress as a ratio between 0.0 and 1.0.
+/// Returns a unitless decimal with high precision.
+/// 
+/// This demonstrates ratio division where units cancel out and
+/// we need maximum precision for percentage calculations.
+pure CalculateProgress(paid: Money, total: Money): Decimal
+  rejects DivisionError
+  verify "Calculate Payment Progress" {
+    // ✅ Returns high-precision ratios
+    (50.00, 100.00) == 0.5
+    (75.00, 100.00) == 0.75
+    (33.33, 100.00) == 0.3333  // High precision maintained
+    (1.00, 3.00) == 0.333333333333333  // No premature rounding
+    
+    // 🛑 Division by zero prevented
+    (100.00, 0.00) rejects DivisionError.DivisionByZero
+  }
+{
+  if total == 0.00 {
+    reject DivisionError.DivisionByZero
+  }
+  
+  // Money / Money returns Decimal (unitless ratio)
+  // No rounding occurs - maintains maximum precision
+  return paid / total
+}
+
+/// Calculate discount percentage applied to a purchase.
+/// Returns a ratio showing the discount as a decimal.
+pure CalculateDiscountRatio(discountAmount: Money, originalPrice: Money): Decimal
+  rejects DivisionError
+  verify "Calculate Discount Ratio" {
+    (20.00, 100.00) == 0.2   // 20% discount
+    (15.00, 50.00) == 0.3    // 30% discount
+    (5.00, 100.00) == 0.05   // 5% discount
+  }
+{
+  if originalPrice == 0.00 {
+    reject DivisionError.DivisionByZero
+  }
+  
+  return discountAmount / originalPrice
+}
+
+// -----------------------------------------------------------------------------
+// 5. Mode 3: Decorated Division with Rounding (Approximate)
+// -----------------------------------------------------------------------------
+
+/// Calculate sales tax with explicit ceiling rounding.
+/// Tax authorities often require "always round up" behavior.
+/// 
+/// This demonstrates decorated division where rounding mode
+/// and scale must be explicitly specified.
+pure CalculateTax(subtotal: Money, taxRate: TaxRate): Money
+  verify "Calculate Sales Tax with Ceiling" {
+    // Exact tax amounts
+    (100.00, 0.08) == 8.00    // 100 * 0.08 = 8.00 (exact)
+    (100.00, 0.085) == 8.50   // 100 * 0.085 = 8.50 (exact)
+    
+    // Rounded up tax amounts (Ceiling mode)
+    (100.00, 0.086) == 8.60   // 100 * 0.086 = 8.6, ceiling rounds to 8.60
+    (10.00, 0.087) == 0.87    // 10 * 0.087 = 0.87 (exact)
+    (13.33, 0.05) == 0.67     // 13.33 * 0.05 = 0.6665, ceiling rounds to 0.67
+  }
+{
+  // Multiply rate, then divide by 100 with Ceiling rounding to 2 decimals
+  // This ensures tax is never under-collected
+  return (subtotal * taxRate) /Ceiling, 2/ 100
+}
+
+/// Calculate monthly interest with banker's rounding (HalfEven).
+/// Banker's rounding reduces bias in repeated calculations.
+/// 
+/// HalfEven rounds to the nearest even number when exactly at 0.5,
+/// which prevents systematic upward drift in iterative calculations.
+pure CalculateMonthlyInterest(principal: Money, annualRate: InterestRate): Money
+  verify "Calculate Monthly Interest with HalfEven" {
+    // Exact monthly interest
+    (1000.00, 0.06) == 5.00    // 1000 * 0.06 / 12 = 5.00 (exact)
+    
+    // HalfEven rounding cases
+    (1000.00, 0.065) == 5.42   // 1000 * 0.065 / 12 = 5.41666..., rounds to 5.42
+    (1000.00, 0.07) == 5.83    // 1000 * 0.07 / 12 = 5.83333..., rounds to 5.83
+    (1200.00, 0.055) == 5.50   // 1200 * 0.055 / 12 = 5.50 (exact)
+  }
+{
+  // Use HalfEven (Banker's Rounding) to avoid systematic bias
+  return principal * annualRate /HalfEven, 2/ 12
+}
+
+/// Calculate per-unit price with schoolbook rounding (HalfUp).
+/// Most common rounding mode - rounds 0.5 away from zero.
+pure CalculatePerUnitPriceRoundUp(totalCost: Money, units: Integer): Money
+  verify "Per Unit Price with HalfUp" {
+    (10.00, 3) == 3.33   // 10 / 3 = 3.333..., HalfUp rounds to 3.33
+    (10.00, 7) == 1.43   // 10 / 7 = 1.428..., HalfUp rounds to 1.43
+    (100.00, 3) == 33.33 // 100 / 3 = 33.333..., HalfUp rounds to 33.33
+  }
+{
+  return totalCost /HalfUp, 2/ units
+}
+
+/// Calculate per-unit price with truncation (discouraged).
+/// Truncate simply cuts off decimals - not recommended for finance.
+/// Included here for legacy system compatibility only.
+pure CalculatePerUnitPriceTruncate(totalCost: Money, units: Integer): Money
+  verify "Per Unit Price with Truncate (Legacy)" {
+    (10.00, 3) == 3.33   // 10 / 3 = 3.333..., truncated to 3.33
+    (10.00, 7) == 1.42   // 10 / 7 = 1.428..., truncated to 1.42
+    (99.99, 4) == 24.99  // 99.99 / 4 = 24.9975, truncated to 24.99
+  }
+{
+  // Truncate mode - use only for legacy compatibility
+  return totalCost /Truncate, 2/ units
+}
+
+/// Calculate commission with floor rounding (always round down).
+/// Some business rules require "never pay more" semantics.
+pure CalculateCommission(saleAmount: Money, commissionRate: Decimal): Money
+  verify "Calculate Commission with Floor" {
+    (1000.00, 0.05) == 50.00   // 1000 * 0.05 = 50.00 (exact)
+    (123.45, 0.10) == 12.34    // 123.45 * 0.10 = 12.345, floor rounds to 12.34
+    (99.99, 0.15) == 14.99     // 99.99 * 0.15 = 14.9985, floor rounds to 14.99
+  }
+{
+  // Floor ensures commission is never rounded up
+  return saleAmount * commissionRate /Floor, 2/ 1
+}
+
+// -----------------------------------------------------------------------------
+// 6. Mode 4: Distribution Strategy (allocate)
+// -----------------------------------------------------------------------------
+
+/// Distribute a payment equally among multiple recipients.
+/// Ensures the sum of all shares equals the original total.
+/// 
+/// This demonstrates the allocate method which distributes any
+/// remainder from rounding to the first N recipients.
+pure DistributePayment(total: Money, recipients: Integer): List<Money>
+  verify "Distribute Payment Equally" {
+    // Perfect splits
+    (100.00, 2) == [50.00, 50.00]
+    (100.00, 4) == [25.00, 25.00, 25.00, 25.00]
+    
+    // Imperfect splits - remainder goes to first recipients
+    (100.00, 3) == [33.34, 33.33, 33.33]  // Sum = 100.00 exactly
+    (10.00, 3) == [3.34, 3.33, 3.33]      // Sum = 10.00 exactly
+    (10.00, 7) == [1.43, 1.43, 1.43, 1.43, 1.43, 1.43, 1.42]  // Sum = 10.00
+    
+    // Single recipient
+    (50.00, 1) == [50.00]
+  }
+{
+  // allocate ensures sum equals total by distributing remainder
+  return total.allocate(recipients)
+}
+
+/// Distribute payment according to custom ownership shares.
+/// Useful for profit sharing, equity splits, etc.
+pure DistributeByShares(total: Money, shares: List<Decimal>): List<Money>
+  verify "Distribute By Custom Shares" {
+    // Exact share distributions
+    (100.00, [0.5, 0.3, 0.2]) == [50.00, 30.00, 20.00]
+    (1000.00, [0.6, 0.4]) == [600.00, 400.00]
+    
+    // Imperfect shares - remainder distributed to first recipients
+    (10.00, [0.333, 0.333, 0.334]) == [3.33, 3.33, 3.34]
+    (100.00, [0.333, 0.333, 0.334]) == [33.30, 33.30, 33.40]
+  }
+{
+  // Shares must sum to 1.0 for correct distribution
+  return total.allocate(shares)
+}
+
+/// Split transaction fees among multiple beneficiaries.
+/// Real-world example of penny-perfect distribution.
+pure SplitTransactionFees(feeTotal: Money, beneficiaries: Integer): List<Money>
+  verify "Split Transaction Fees" {
+    (2.50, 3) == [0.84, 0.83, 0.83]  // Sum = 2.50
+    (1.00, 3) == [0.34, 0.33, 0.33]  // Sum = 1.00
+    (0.01, 2) == [0.01, 0.00]        // Can't split a penny exactly
+  }
+{
+  return feeTotal.allocate(beneficiaries)
+}
+
+// -----------------------------------------------------------------------------
+// 7. Decision Examples: Choosing the Right Strategy
+// -----------------------------------------------------------------------------
+
+/// Example showing decision flow for choosing division strategy.
+/// 
+/// Decision Tree:
+/// 1. Splitting total without loss? → Use allocate(n)
+/// 2. Calculating unitless ratio? → Use Money / Money
+/// 3. Result guaranteed exact? → Use Money / Integer
+/// 4. Result approximate/rounded? → Use /Mode, Scale/
+pure ApplyDiscount(
+  originalPrice: Money,
+  discountPercent: Decimal
+): shape {
+  FinalPrice: Money,
+  DiscountAmount: Money,
+  DiscountRatio: Decimal,
+}
+  verify "Apply Discount" {
+    (100.00, 0.20) is {
+      FinalPrice: 80.00,
+      DiscountAmount: 20.00,
+      DiscountRatio: 0.20,
+    }
+    
+    (50.00, 0.15) is {
+      FinalPrice: 42.50,
+      DiscountAmount: 7.50,
+      DiscountRatio: 0.15,
+    }
+  }
+{
+  // Strategy 3: Decorated division for discount calculation (must round)
+  let discountAmount = originalPrice * discountPercent /HalfUp, 2/ 1
+  let finalPrice = originalPrice - discountAmount
+  
+  // Strategy 2: Ratio division for verification (high precision)
+  let actualRatio = discountAmount / originalPrice
+  
+  return {
+    FinalPrice: finalPrice,
+    DiscountAmount: discountAmount,
+    DiscountRatio: actualRatio,
+  }
+}
+
+/// Complex pricing calculation demonstrating multiple strategies.
+pure CalculateOrderTotal(
+  itemPrice: Money,
+  quantity: Quantity,
+  taxRate: TaxRate,
+  splitBetween: Integer
+): shape {
+  Subtotal: Money,
+  Tax: Money,
+  Total: Money,
+  PerPersonShares: List<Money>,
+}
+  verify "Calculate Order Total" {
+    (10.00, 5, 0.08, 2) is {
+      Subtotal: 50.00,
+      Tax: 4.00,
+      Total: 54.00,
+      PerPersonShares: [27.00, 27.00],
+    }
+    
+    (15.00, 3, 0.10, 3) is {
+      Subtotal: 45.00,
+      Tax: 4.50,
+      Total: 49.50,
+      PerPersonShares: [16.50, 16.50, 16.50],
+    }
+  }
+{
+  let subtotal = itemPrice * quantity
+  
+  // Strategy 3: Decorated division for tax (Ceiling rounding)
+  let tax = (subtotal * taxRate) /Ceiling, 2/ 100
+  
+  let total = subtotal + tax
+  
+  // Strategy 4: Distribution for splitting (penny-perfect)
+  let shares = total.allocate(splitBetween)
+  
+  return {
+    Subtotal: subtotal,
+    Tax: tax,
+    Total: total,
+    PerPersonShares: shares,
+  }
+}

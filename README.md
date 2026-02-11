@@ -1672,6 +1672,176 @@ When to use `match`:
 * Union type discrimination
 * Linear decision flow
 
+### 4.8 Arithmetic Operators & Division Strategies
+
+Trulic provides multiple division strategies to eliminate "penny-shaving" bugs and enforce domain correctness in financial calculations. The standard `/` operator is restricted to mathematically pure scenarios, while decorated division (`/Mode, Scale/`) handles approximate operations with explicit rounding.
+
+#### 4.8.1 The Problem
+
+In financial domains, standard division is ambiguous and hides critical business logic:
+
+* **Is it exact?** ("Split the bill in half" implies an exact split, but `$0.01 / 2` is impossible)
+* **Is it a ratio?** ("What percentage is this?") requires high precision, not currency rounding
+* **Is it approximate?** ("Calculate tax") requires statutory rounding rules (e.g., Round Half Up)
+
+Allowing implicit truncation or floating-point drift violates Trulic's "Correct by Construction" philosophy.
+
+#### 4.8.2 Standard Division Operator (`/`) - Exact & Ratios
+
+The standard `/` operator is **not** deprecated but is strictly **restricted** to scenarios where the result is mathematically pure.
+
+##### Mode 1: Exact Division (`Money / Integer`)
+
+Used when the business rule implies exactness. The operation **asserts** that the remainder is zero.
+
+```trulic
+type Money: Decimal
+  check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
+
+/// Split a bill equally between diners
+pure SplitBill(total: Money, diners: Integer): Money
+  rejects NonExactDivision
+  verify "Split Bill" {
+    (20.00, 2) == 10.00  // ✅ Exact: 20 / 2 = 10
+    (0.01, 2) rejects NonExactDivision  // 🛑 Runtime error: cannot split penny
+  }
+{
+  // If division is not exact, triggers NonExactDivision error
+  return total / diners
+}
+```
+
+**Runtime Behavior**: If the division is not exact (e.g., `10.USD / 3`), it triggers a **Domain Error** (`NonExactDivision`). This prevents silent truncation bugs.
+
+##### Mode 2: Ratio Division (`Money / Money`)
+
+Used to calculate unitless ratios. Units cancel out, returning a high-precision decimal (28+ digits practical).
+
+```trulic
+/// Calculate payment progress as a ratio
+pure CalculateProgress(paid: Money, total: Money): Decimal
+  verify "Calculate Progress" {
+    (50.00, 100.00) == 0.5
+    (33.33, 100.00) == 0.3333  // ✅ High precision maintained
+  }
+{
+  // Returns Decimal (unitless ratio), not Money
+  return paid / total
+}
+```
+
+**Return Type**: The result is a `Decimal`, not `Money`. Units cancel out, and no premature rounding occurs.
+
+#### 4.8.3 Decorated Division Operator (`/Mode, Scale/`) - Approximate
+
+For scenarios where the result must fit into a specific precision, Trulic introduces a **parameterized operator** with explicit rounding semantics.
+
+**Syntax**: `LeftOperand /RoundingMode, Scale/ RightOperand`
+
+* **Symmetrical Enclosure**: The `/` symbol acts as the delimiter for its configuration
+* **Mandatory Parameters**: Both `Mode` and `Scale` must be explicit
+
+##### Supported Rounding Modes
+
+| Mode | Behavior | Use Case |
+|------|----------|----------|
+| **Truncate** | Rounds towards zero | Legacy behavior (discouraged for finance) |
+| **Floor** | Rounds towards negative infinity | Tax buckets, standard rounding down |
+| **Ceiling** | Rounds towards positive infinity | Charging, always round up |
+| **AwayFromZero** | Rounds away from zero | Magnitude increases |
+| **Euclidean** | Remainder is always non-negative | Mathematical algorithms |
+| **HalfEven** | Banker's Rounding (rounds to even) | Statistical calculations, reduces bias |
+| **HalfUp** | Schoolbook rounding (rounds away from 0.5) | Tax, interest calculations |
+
+##### Usage Examples
+
+```trulic
+/// Calculate sales tax with explicit rounding up
+pure CalculateTax(subtotal: Money, taxRate: Decimal): Money
+  verify "Calculate Tax" {
+    (100.00, 0.085) == 8.50   // 100 * 0.085 = 8.50 (exact)
+    (100.00, 0.086) == 8.60   // 100 * 0.086 = 8.6, rounded up to 8.60
+  }
+{
+  // Multiply then divide by 100 with Ceiling rounding to 2 decimal places
+  return (subtotal * taxRate) /Ceiling, 2/ 100
+}
+
+/// Calculate monthly interest with banker's rounding
+pure CalculateMonthlyInterest(principal: Money, annualRate: Decimal): Money
+  verify "Calculate Interest" {
+    (1000.00, 0.06) == 5.00   // 1000 * 0.06 / 12 = 5.00 (exact)
+    (1000.00, 0.065) == 5.42  // 1000 * 0.065 / 12 = 5.41666..., HalfEven rounds to 5.42
+  }
+{
+  return principal * annualRate /HalfEven, 2/ 12
+}
+
+/// Per-unit pricing with truncation (discouraged)
+pure CalculatePerUnitPrice(totalCost: Money, units: Integer): Money
+  verify "Per Unit Price" {
+    (10.00, 3) == 3.33  // 10 / 3 = 3.333..., truncated to 3.33
+  }
+{
+  return totalCost /Truncate, 2/ units
+}
+```
+
+**Operator Precedence**: Both `/` and `/Mode, Scale/` share the same precedence as multiplication (`*`), enabling natural expression composition.
+
+#### 4.8.4 Distribution Strategy (`allocate`) - Penny-Perfect Splitting
+
+For splitting money among N parties where the sum must equal the total, use the `allocate` method.
+
+**Syntax**: 
+* `Money.allocate(Integer)` - Split equally among N recipients
+* `Money.allocate(List<Decimal>)` - Split by ratios
+
+```trulic
+/// Distribute payment among multiple parties without losing pennies
+pure DistributePayment(total: Money, recipients: Integer): List<Money>
+  verify "Distribute Payment" {
+    (100.00, 3) == [33.34, 33.33, 33.33]  // Sum = 100.00 (no loss)
+    (10.00, 7) == [1.43, 1.43, 1.43, 1.43, 1.43, 1.43, 1.42]
+  }
+{
+  // Distributes remainder to first N recipients to ensure sum equality
+  return total.allocate(recipients)
+}
+
+/// Distribute by custom ratios
+pure DistributeByShares(total: Money, shares: List<Decimal>): List<Money>
+  verify "Distribute By Shares" {
+    (100.00, [0.5, 0.3, 0.2]) == [50.00, 30.00, 20.00]
+    (10.00, [0.333, 0.333, 0.334]) == [3.33, 3.33, 3.34]
+  }
+{
+  return total.allocate(shares)
+}
+```
+
+**Behavior**: The `allocate` method ensures the sum of all parts equals the original total. Any remainder from rounding is distributed to the first recipients.
+
+#### 4.8.5 Decision Flowchart
+
+When performing division, follow this decision tree:
+
+1. **Do you need to split a total without loss?** → Use `allocate(n)`
+2. **Are you calculating a unitless ratio?** → Use `Money / Money` (returns `Decimal`)
+3. **Is the result guaranteed to be exact?** → Use `Money / Integer` (standard `/`)
+4. **Is the result approximate with rounding?** → Use `/Mode, Scale/` (decorated division)
+
+#### 4.8.6 Technical Implementation Notes
+
+**Parsing**: The lexer identifies `/Ident, Integer/` as a `DecoratedDivisionToken`. Both `/` and `/Mode, Scale/` share multiplication precedence.
+
+**Runtime Behavior**:
+* **Standard (`/`)**: Emits remainder check. Throws `TrulicDomainException` if remainder exists.
+* **Decorated (`/Mode, Scale/`)**: Emits `Money.Divide(dividend, divisor, mode, scale)`.
+* **Ratio (`/`)**: Emits high-precision `decimal.Divide(a, b)`.
+
+**Type Safety**: Attempting to use decorated division with incompatible types (e.g., `/Mode, Scale/` on two `Money` values without context) is a compile-time error.
+
 ### 5. With Expressions & Immutable Updates
 
 Trulic embraces **immutability** as a core principle. All data structures (shapes, unions, aliases) are immutable by default. To update values, Trulic provides the **`with` expression**, which creates a modified copy of an existing value while preserving the original.
