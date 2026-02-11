@@ -7,6 +7,7 @@
 - [Part 1: Language Specification](#part-1-language-specification)
 - [Part 2: Architecture & Tooling](#part-2-architecture-tooling)
 - [Part 3: Future Directions](#part-3-future-directions)
+- [Part 4: Missing features and limitations](#part-4-missing-features-and-limitations)
 
 ---
 
@@ -2848,3 +2849,26 @@ This proposal extends Trulic from a **state‑validation engine** into a full **
 Trulic introduces native support for **Domain Evolution** to solve the "Temporal Coupling" problem, where strict validation rules in new code unintentionally reject valid historical data. By allowing shapes to define explicit versions (e.g., `shape Order v2`) and pure `migration` blocks, Trulic decouples the **Storage Contract** (what was saved) from the **Domain Contract** (what is valid now).
 
 At runtime, a proposed parser would act as a "Tolerant Reader": it would automatically detect legacy data versions, execute the defined migration logic to upcast them, and deliver a fully validated, current-version object to the domain core. This ensures zero-downtime deployments and keeps business logic pure by eliminating the need for "optional" fields solely to support legacy data.
+
+## Part 4: Missing features and limitations
+
+### Missing Set Theoretic Operations
+The Standard Library includes List<T> and Map<K, V> as compiler intrinsics, but explicitly lacks a Set<T>.
+
+**The Gap**: Domain logic frequently relies on set operations: "User roles must intersect with required permissions," or "Ensure tags are unique."
+
+**Why it's needed**: Simulating sets using Lists ($O(n)$ containment) or Maps (boilerplate) is inefficient and obscures intent. First-class support for Set<T> and operators like union, intersection, and difference is critical for access control and categorization domains.
+
+### Advanced Temporal Logic (Recurrence & Scheduling)
+While BusinessCalendar and Duration exist, there is no mention of Recurrence Rules (e.g., "Every third Friday").
+
+**The Gap**: Validating schedules (loan amortization, subscription billing) is core domain logic.
+
+**Why it's needed**: Without a native Schedule or Recurrence type (similar to iCal standards), developers will be forced to implement complex, error-prone date math in pure functions, which is notoriously difficult to get right.
+
+### Fixed-Size Arrays / Matrices
+The spec mentions List<T> and Bytes, but implies dynamic sizing.
+
+**The Gap**: Domains like logistics (container packing) or science often require fixed-size grids or matrices where Matrix[3][3] is a type distinct from Matrix[4][4].
+
+**Why it's needed**: To prevent "Index Out of Range" runtime defects (which Trulic treats as defects, not domain errors), fixed-size types would allow compile-time verification of matrix operations.
