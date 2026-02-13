@@ -1706,8 +1706,8 @@ The following matrix defines the strict behavior for all numeric type combinatio
 | Numerator | Denominator | Standard `/` (Exact) | Standard `/` (Ratio) | Decorated `rounded` | Notes |
 |-----------|-------------|---------------------|---------------------|-------------------|-------|
 | **Money** | **Integer** | Returns `Money`<br>Rejects if rem ≠ 0 | N/A | Returns `Money`<br>Rounds to cents | Use for splitting amounts |
-| **Money** | **Decimal** | Returns `Money`<br>Rejects if rem ≠ 0 | N/A | Returns `Money` | Example: `10.USD / 2.5 = 4.USD` |
-| **Money** | **Money** | N/A | Returns `Decimal`<br>High precision | Returns `Decimal`<br>Rounds ratio | Units cancel: `10.USD / 3.USD = 3.333...` |
+| **Money** | **Decimal** | Returns `Money`<br>Rejects if rem ≠ 0 | N/A | Returns `Money` | Example: `10.0 / 2.5 = 4.0` |
+| **Money** | **Money** | N/A | Returns `Decimal`<br>High precision | Returns `Decimal`<br>Rounds ratio | Units cancel, returns ratio |
 | **Decimal** | **Integer** | Returns `Decimal`<br>Rejects if rem ≠ 0 | N/A | Returns `Decimal` | Example: `10.5 / 2 = 5.25` |
 | **Decimal** | **Decimal** | Returns `Decimal`<br>Rejects if rem ≠ 0 | N/A | Returns `Decimal` | **GOTCHA**: `1.0 / 3.0` fails Exact Mode |
 | **Integer** | **Integer** | Returns `Decimal`<br>Rejects if rem ≠ 0 | N/A | Returns `Integer` or `Decimal` | **GOTCHA**: `5 / 2` fails Exact Mode, no truncation |
@@ -1726,7 +1726,7 @@ The standard `/` operator defaults to **Exact Mode** for operands with compatibl
 // Money / Integer (Exact)
 pure SplitBill(total: Money): Money 
   rejects DivisionError {
-  return total / 2  // Rejects if total is 10.01 USD
+  return total / 2  // Rejects if total is 10.01
 }
 
 // Integer / Integer (Exact, returns Decimal)
