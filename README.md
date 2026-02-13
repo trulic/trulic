@@ -1721,6 +1721,7 @@ The standard `/` operator defaults to **Exact Mode** for operands with compatibl
 **Behavior:**
 - If the result is not exact, triggers **Domain Rejection** (`DivisionError`)
 - Functions using this **must declare `rejects DivisionError`**
+- Division by zero is a runtime defect (not a domain error), consistent with Trulic's philosophy
 
 ```trulic
 // Money / Integer (Exact)
@@ -1817,7 +1818,8 @@ let result = 5 / 2 rounded Floor to 0  // = 2
 `to 2` refers to decimal places (scale), not significant figures. `0.001 rounded to 2` becomes `0.00`.
 
 **Negative Zero:**
-`TowardsZero` on `-0.001` results in `0`. `AwayFromZero` on `-0.001` results in `-0.01` (at scale 2).
+- `(-0.001) / 1 rounded TowardsZero to 2` results in `0` (truncates toward zero)
+- `(-0.001) / 1 rounded AwayFromZero to 2` results in `-0.01` (rounds away from zero)
 
 ### 5. With Expressions & Immutable Updates
 
