@@ -1673,6 +1673,152 @@ When to use `match`:
 * Union type discrimination
 * Linear decision flow
 
+### 4.8 Arithmetic Division (Safe & Decorated Strategies)
+
+Trulic reforms arithmetic division to eliminate "penny-shaving" bugs and enforce domain correctness. Division operations use a **Multi-Mode Division Model** with three distinct strategies:
+
+1. **Exact Division**: Guarantees remainder-free operations (checked at runtime)
+2. **Ratio Division**: High-precision unitless ratios when dividing same-unit types
+3. **Decorated Division**: Explicit rounding strategies with scale or increment targets
+
+#### 4.8.1 Single Division Rule
+
+To ensure clarity and prevent ambiguous rounding scopes, Trulic enforces a strict syntactic rule:
+
+> **A single statement or expression may contain at most one division operator (`/`).**
+
+Complex formulas involving multiple divisions must be broken down into named intermediate steps. This forces developers to document the domain meaning of each intermediate value and its specific rounding behavior.
+
+```trulic
+// ❌ Not allowed: Multiple divisions in one expression
+let result = (a / b) * (c / d)
+
+// ✅ Allowed: Named intermediate steps
+let ratio1 = a / b
+let ratio2 = c / d
+let result = ratio1 * ratio2
+```
+
+#### 4.8.2 Division Matrix & Type Behavior
+
+The following matrix defines the strict behavior for all numeric type combinations:
+
+| Numerator | Denominator | Standard `/` (Exact) | Standard `/` (Ratio) | Decorated `rounded` | Notes |
+|-----------|-------------|---------------------|---------------------|-------------------|-------|
+| **Money** | **Integer** | Returns `Money`<br>Rejects if rem ≠ 0 | N/A | Returns `Money`<br>Rounds to cents | Use for splitting amounts |
+| **Money** | **Decimal** | Returns `Money`<br>Rejects if rem ≠ 0 | N/A | Returns `Money` | Example: `10.USD / 2.5 = 4.USD` |
+| **Money** | **Money** | N/A | Returns `Decimal`<br>High precision | Returns `Decimal`<br>Rounds ratio | Units cancel: `10.USD / 3.USD = 3.333...` |
+| **Decimal** | **Integer** | Returns `Decimal`<br>Rejects if rem ≠ 0 | N/A | Returns `Decimal` | Example: `10.5 / 2 = 5.25` |
+| **Decimal** | **Decimal** | Returns `Decimal`<br>Rejects if rem ≠ 0 | N/A | Returns `Decimal` | **GOTCHA**: `1.0 / 3.0` fails Exact Mode |
+| **Integer** | **Integer** | Returns `Decimal`<br>Rejects if rem ≠ 0 | N/A | Returns `Integer` or `Decimal` | **GOTCHA**: `5 / 2` fails Exact Mode, no truncation |
+
+**Note on Integer/Integer:** Standard Exact division returns `Decimal` to preserve value (e.g., `5/2` could be `2.5`). If an `Integer` result is needed, use Decorated Division (e.g., `rounded Floor to 0`).
+
+#### 4.8.3 Exact Division Mode
+
+The standard `/` operator defaults to **Exact Mode** for operands with compatible types. Runtime asserts that the remainder equals zero.
+
+**Behavior:**
+- If the result is not exact, triggers **Domain Rejection** (`DivisionError`)
+- Functions using this **must declare `rejects DivisionError`**
+
+```trulic
+// Money / Integer (Exact)
+pure SplitBill(total: Money): Money 
+  rejects DivisionError {
+  return total / 2  // Rejects if total is 10.01 USD
+}
+
+// Integer / Integer (Exact, returns Decimal)
+pure Average(a: Integer, b: Integer): Decimal 
+  rejects DivisionError {
+  return (a + b) / 2  // Returns 2.5 for (2+3)
+}
+```
+
+#### 4.8.4 Ratio Division Mode
+
+When dividing same-unit types (e.g., `Money/Money`), the `/` operator produces a **high-precision unitless ratio**.
+
+**Behavior:**
+- Units cancel out
+- Returns raw `Decimal` with maximum available precision
+- No rounding applied
+
+```trulic
+// Progress calculation (ratio)
+let progress = paidAmount / totalAmount  // Returns 0.666... for 2/3
+```
+
+#### 4.8.5 Decorated Division (Explicit Rounding)
+
+For operations where the result must fit into a specific grid, use the **decorated operator** with explicit rounding strategy.
+
+**Syntax:** `Left / Right rounded <Mode> <Target>`
+
+The **Target** defines the rounding grid:
+- **Scale:** `to <Integer>` — Rounds to N decimal places
+- **Increment:** `by <Number>` — Rounds to the nearest multiple
+
+```trulic
+// Decimal division with rounding to 4 decimal places
+let ratio = width / height rounded HalfUp to 4
+
+// Integer division with ceiling (page count)
+// 105 items / 10 per page = 11 pages
+let pages = totalItems / itemsPerPage rounded Ceiling to 0
+
+// Money allocation with rounding
+let perPerson = totalBill / guestCount rounded HalfUp to 2
+
+// Rounding to nearest increment (e.g., nearest nickel)
+let roundedPrice = rawPrice / 1 rounded HalfUp by 0.05
+```
+
+#### 4.8.6 Rounding Modes
+
+Trulic supports the following rounding modes for decorated division:
+
+| Mode | Behavior | Use Case |
+|------|----------|----------|
+| **HalfUp** | Nearest neighbor; ties away from zero | Standard tax calculations |
+| **HalfEven** | Nearest neighbor; ties to even (Banker's) | Financial statistics |
+| **AwayFromZero** | Rounds magnitude up | Symmetric markup |
+| **TowardsZero** | Rounds magnitude down (truncate) | Symmetric truncation |
+| **Ceiling** | Towards positive infinity | Mathematical bounds, page counts |
+| **Floor** | Towards negative infinity | Tax brackets |
+| **Euclidean** | Remainder always non-negative | Mathematical modulo |
+
+#### 4.8.7 Edge Cases & Gotchas
+
+**Decimal Exactness:**
+`Decimal / Decimal` in Exact Mode is strict. `1.0 / 3.0` will reject because the result is non-terminating. Developers must use decorated division with rounding or ratio mode.
+
+```trulic
+// ❌ Fails in Exact Mode
+let result = 1.0 / 3.0
+
+// ✅ Use decorated division
+let result = 1.0 / 3.0 rounded HalfUp to 4
+```
+
+**Integer Truncation:**
+Unlike many languages, `5 / 2` does **not** equal `2`. It equals `2.5` (Decimal) or rejects (if assigned to Integer without rounding).
+
+```trulic
+// ❌ Fails: Cannot assign 2.5 to Integer without rounding
+let result: Integer = 5 / 2
+
+// ✅ Use decorated division to get Integer result
+let result = 5 / 2 rounded Floor to 0  // = 2
+```
+
+**Scale vs. Precision:**
+`to 2` refers to decimal places (scale), not significant figures. `0.001 rounded to 2` becomes `0.00`.
+
+**Negative Zero:**
+`TowardsZero` on `-0.001` results in `0`. `AwayFromZero` on `-0.001` results in `-0.01` (at scale 2).
+
 ### 5. With Expressions & Immutable Updates
 
 Trulic embraces **immutability** as a core principle. All data structures (shapes, unions, aliases) are immutable by default. To update values, Trulic provides the **`with` expression**, which creates a modified copy of an existing value while preserving the original.
