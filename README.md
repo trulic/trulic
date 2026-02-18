@@ -1706,7 +1706,7 @@ The following matrix defines the strict behavior for all numeric type combinatio
 | Numerator | Denominator | Standard `/` (Exact) | Standard `/` (Ratio) | Decorated `rounded` | Notes |
 |-----------|-------------|---------------------|---------------------|-------------------|-------|
 | **Money** | **Integer** | Returns `Money`<br>Rejects if rem ≠ 0 | N/A | Returns `Money`<br>Rounds to cents | Use for splitting amounts |
-| **Money** | **Decimal** | Returns `Money`<br>Rejects if rem ≠ 0 | N/A | Returns `Money` | Example: `10.0 / 2.5 = 4.0` |
+| **Money** | **Decimal** | Returns `Money`<br>Rejects if rem ≠ 0 | N/A | Returns `Money` | Money value divided by decimal |
 | **Money** | **Money** | N/A | Returns `Decimal`<br>High precision | Returns `Decimal`<br>Rounds ratio | Units cancel, returns ratio |
 | **Decimal** | **Integer** | Returns `Decimal`<br>Rejects if rem ≠ 0 | N/A | Returns `Decimal` | Example: `10.5 / 2 = 5.25` |
 | **Decimal** | **Decimal** | Returns `Decimal`<br>Rejects if rem ≠ 0 | N/A | Returns `Decimal` | **GOTCHA**: `1.0 / 3.0` fails Exact Mode |
@@ -1815,7 +1815,7 @@ let result = 5 / 2 rounded Floor to 0  // = 2
 ```
 
 **Scale vs. Precision:**
-`to 2` refers to decimal places (scale), not significant figures. `0.001 rounded to 2` becomes `0.00`.
+`to 2` refers to decimal places (scale), not significant figures. `0.001 / 1 rounded HalfUp to 2` becomes `0.00`.
 
 **Negative Zero:**
 - `(-0.001) / 1 rounded TowardsZero to 2` results in `0` (truncates toward zero)
