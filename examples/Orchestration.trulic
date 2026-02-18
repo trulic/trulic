@@ -43,6 +43,7 @@ union BookingResult {
 // -----------------------------------------------------------------------------
 
 union SagaStatus {
+  Draft
   AwaitingFlightLock(FlightId: Uuid, Destination: String)
   AwaitingHotel(FlightLockId: Uuid, Destination: String)
   Confirmed(FlightLock: Uuid, HotelRef: Uuid)
@@ -53,13 +54,9 @@ union SagaStatus {
 union TravelEvent {
   TripBooked(SagaId: Uuid, FlightLock: Uuid, HotelRef: Uuid)
   TripFailed(SagaId: Uuid, Reason: String)
-  CompensationStarted(SagaId: Uuid, Step: String)
 }
 
-error SagaError {
-  InvalidStateTransition(Current: String, Expected: String)
-  TimeoutExceeded(Step: String)
-}
+
 
 shape TravelSaga {
   Id: Uuid
@@ -68,10 +65,7 @@ shape TravelSaga {
   
   example Initial {
     Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
-    Status: SagaStatus.AwaitingFlightLock(
-      FlightId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
-      Destination: "Paris"
-    )
+    Status: SagaStatus.Draft
     CreatedAt: "2026-01-15T10:00:00Z"
   }
 
@@ -81,7 +75,7 @@ shape TravelSaga {
 
     // START: Initiate the booking process
     Start(flightId: Uuid, destination: String) {
-      AwaitingFlightLock(_, _) => AwaitingFlightLock(FlightId: flightId, Destination: destination)
+      Draft => AwaitingFlightLock(FlightId: flightId, Destination: destination)
         request FlightService::LockPrice(FlightId: flightId)
     }
 

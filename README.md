@@ -2979,7 +2979,7 @@ contract FlightService {
 }
 
 contract HotelService {
-  BookRoom(Destination: String, CheckIn: DateTime) returns BookingResult
+  BookRoom(Destination: String, CheckIn: DateTime, Nights: Integer) returns BookingResult
 }
 ```
 
