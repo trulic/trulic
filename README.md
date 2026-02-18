@@ -934,7 +934,7 @@ While Trulic supports Sum Types (Unions) to model states, developers traditional
 
 **Solution: The `transitions` Block**
 
-The `transitions` block uses a concise arrow syntax (`From => To`) to define valid state transition paths declaratively:
+The `transitions on <StateField>` block uses a concise arrow syntax (`From => To`) to define valid state transition paths declaratively:
 
 ```trulic
 union OrderStatus { Draft, Submitted, Paid, Shipped, Cancelled }
@@ -947,7 +947,7 @@ shape Order {
   PaidAt: Option<DateTime>
 
   // The Lifecycle Definition
-  transitions {
+  transitions on Status {
     // Optional: Declare capabilities for contextual transitions
     using [Moment]
 
@@ -980,7 +980,7 @@ shape Order {
 **Key Semantics:**
 
 1. **Inline Definition**: The block is defined inside the `shape`, creating high cohesion between data and its lifecycle.
-2. **Smart Inference**: Tooling can automatically identify which field drives the state machine by analyzing the Union variants used in the arrows (e.g., inferring `Status` because `Draft` and `Paid` belong to `OrderStatus`).
+2. **Explicit State Field**: `transitions on Status { ... }` explicitly names the state-machine field, removing ambiguity when shapes contain multiple Union fields.
 3. **Arrow Syntax**: `Draft => Submitted` is declarative. It replaces manual checks like `if (status != Draft) return Error`.
 4. **Multiple Source States**: Use array syntax `[Draft, Submitted] => Paid` to allow transitions from multiple states to a single target state.
 5. **Unified Capabilities**: The `using [...]` clause allows transitions to access capabilities (like `Moment` or `CauseId`) without polluting the function signature with infrastructure arguments, keeping the domain API clean.
@@ -992,6 +992,7 @@ shape Order {
 - **Graph Verification**: Tooling analyzes the transition graph to detect:
   - **Unreachable States**: Variants in the Union that are never entered.
   - **Dead Ends**: Non-terminal states with no outgoing transitions.
+- **Deterministic Binding**: Tooling binds every transition arrow to the explicitly declared field after verifying that the source/target variants belong to that field's Union type.
 - **Documentation**: Tooling emits **Mermaid.js** state diagrams alongside the generated documentation, ensuring the "visual truth" always matches the logic.
 - **Host Mapping (Proposed)**:
   - Host integrations can expose transition helpers (e.g., `Order.Submit(order, user)`).
@@ -2406,7 +2407,7 @@ The `transitions` block supports an `emits` clause. This binds specific events t
 shape Order {
   Status: OrderStatus
   
-  transitions {
+  transitions on Status {
     using [Moment, User] // Capabilities available for payload construction
 
     Submit(user: User) {

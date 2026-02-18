@@ -86,7 +86,7 @@ shape Order {
   ShippedAt: Option<DateTime>
   
   // The Lifecycle Definition
-  transitions {
+  transitions on Status {
     // Optional: Capabilities for contextual transitions
     using [Moment]
     
@@ -155,7 +155,7 @@ shape Document {
   Status: DocumentStatus
   Version: Integer
   
-  transitions {
+  transitions on Status {
     // Simple linear workflow
     SubmitForReview() {
       Draft => UnderReview
@@ -216,7 +216,7 @@ shape Ticket {
   Status: TicketStatus
   Priority: Integer
   
-  transitions {
+  transitions on Status {
     using [Moment]
     
     // Start work on an open ticket

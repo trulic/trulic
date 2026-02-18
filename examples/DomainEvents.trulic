@@ -266,7 +266,7 @@ shape OrderWithTransitions {
   TotalAmount: Money
   ProcessedAt: Option<DateTime>
   
-  transitions {
+  transitions on Status {
     using [Moment, CauseId]
     
     /// Submit transition automatically emits OrderSubmitted event
