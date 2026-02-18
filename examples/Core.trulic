@@ -7,7 +7,8 @@ import Examples.Shared as Shared {
 rationale {
   This file groups core Trulic modeling patterns in one place:
   constrained types, attached examples, declarative state transitions,
-  decision-table logic, and deep path immutable updates.
+  decision-table logic, deep path immutable updates,
+  and division/rounding strategies.
 
   The goal is clarity over coverage: this is intentionally concise,
   not an exhaustive catalog.
@@ -146,6 +147,46 @@ pure MarkPriority(order: Order): Order
   return order with {
     Flags.Priority: true,
   }
+}
+
+// -----------------------------------------------------------------------------
+// Division and Rounding Strategies
+// -----------------------------------------------------------------------------
+
+pure SplitEvenly(total: Money, parts: Quantity): Money
+  rejects DivisionError
+  verify "Exact division" {
+    (20.00, 2) == 10.00
+  }
+{
+  return total / parts
+}
+
+/// Calculates completion percentage as a decimal ratio.
+/// Note: Integer/Integer division returns Decimal (0.25 = 1/4).
+pure CompletionRatio(done: Quantity, planned: Quantity): Decimal
+  verify "Integer division returns Decimal" {
+    (1, 4) == 0.25
+  }
+{
+  return done / planned
+}
+
+pure PageCount(totalItems: Quantity, itemsPerPage: Quantity): Integer
+  verify "Decorated division with Ceiling" {
+    (105, 10) == 11
+    (100, 10) == 10
+  }
+{
+  return totalItems / itemsPerPage rounded Ceiling to 0
+}
+
+pure SplitBill(totalBill: Money, guestCount: Quantity): Money
+  verify "Decorated division with HalfUp" {
+    (10.00, 3) == 3.33
+  }
+{
+  return totalBill / guestCount rounded HalfUp to 2
 }
 
 // -----------------------------------------------------------------------------
