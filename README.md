@@ -3038,28 +3038,28 @@ shape TravelSaga {
     emits TravelEvent
 
     Start(flight: Uuid, dest: String) {
-      Draft => AwaitingFlightLock(Destination: dest)
+      Draft => AwaitingFlightLock(FlightId: flight, Destination: dest)
         request FlightService::LockPrice(FlightId: flight)
     }
 
     HandleFlightLock(result: LockResult) {
-      AwaitingFlightLock(dest) => match result {
+      AwaitingFlightLock(flightId, dest) => match result {
         
-        Locked(lockId) => {
-          Status: AwaitingHotel(LockId: lockId)
-          request HotelService::BookRoom(Destination: dest)
+        Locked(lockId, _) => {
+          Status: AwaitingHotel(FlightLockId: lockId, Destination: dest)
+          request HotelService::BookRoom(Destination: dest, CheckIn: Moment, Nights: 3)
           schedule transition HandleTimeout() after 10.minutes
         }
 
-        Failed => {
-          Status: Failed(Reason: "Could not lock flight")
+        Failed(reason) => {
+          Status: Failed(Reason: reason)
           emit TravelEvent.TripFailed(this.Id, "Flight Lock Failed")
         }
       }
     }
 
     HandleTimeout() {
-      AwaitingHotel(lockId) => {
+      AwaitingHotel(lockId, _) => {
         Status: Failed(Reason: "Timed Out")
         request FlightService::ReleaseLock(LockId: lockId)
         emit TravelEvent.TripFailed(this.Id, "Timed Out")
