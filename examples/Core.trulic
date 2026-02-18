@@ -162,8 +162,10 @@ pure SplitEvenly(total: Money, parts: Quantity): Money
   return total / parts
 }
 
+/// Calculates completion percentage as a decimal ratio.
+/// Note: Integer/Integer division returns Decimal (0.25 = 1/4).
 pure CompletionRatio(done: Quantity, planned: Quantity): Decimal
-  verify "Ratio division" {
+  verify "Integer division returns Decimal" {
     (1, 4) == 0.25
   }
 {

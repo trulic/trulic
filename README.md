@@ -1728,9 +1728,9 @@ The following matrix defines behavior for numeric type combinations:
 | **Money** | **Money** | N/A | Returns `Decimal`<br>High precision | Returns `Decimal`<br>Rounds ratio | Units cancel, returns ratio |
 | **Decimal** | **Integer** | Returns `Decimal`<br>Rejects if rem ≠ 0 | N/A | Returns `Decimal` | Example: `10.5 / 2 = 5.25` |
 | **Decimal** | **Decimal** | Returns `Decimal`<br>Rejects if rem ≠ 0 | N/A | Returns `Decimal` | **GOTCHA**: `1.0 / 3.0` fails Exact Division |
-| **Integer** | **Integer** | Returns `Decimal`<br>Rejects if rem ≠ 0 | N/A | Returns `Integer` or `Decimal` | **GOTCHA**: `5 / 2` fails Exact Division, no truncation |
+| **Integer** | **Integer** | Returns `Decimal`<br>Rejects if not exact integer | N/A | Returns `Integer` or `Decimal` | **GOTCHA**: `5 / 2` returns `2.5` but rejects if result expected as Integer |
 
-**Note on Integer/Integer:** Standard Exact Division returns `Decimal` to preserve value (e.g., `5/2` could be `2.5`). If an `Integer` result is needed, use Decorated Division (e.g., `rounded Floor to 0`).
+**Note on Integer/Integer:** Standard `/` operator on Integer/Integer returns `Decimal` to preserve fractional results. The operation rejects with `DivisionError` only if an exact integer result is expected but cannot be produced. For integer results, use Decorated Division (e.g., `rounded Floor to 0`).
 
 #### 4.8.3 Exact Division
 
@@ -1748,10 +1748,10 @@ pure SplitBill(total: Money): Money
   return total / 2  // Rejects if total is 10.01
 }
 
-// Integer / Integer (Exact, returns Decimal)
+// Integer / Integer returns Decimal
 pure Average(a: Integer, b: Integer): Decimal 
   rejects DivisionError {
-  return (a + b) / 2  // Returns 2.5 for (2+3)
+  return (a + b) / 2  // Returns 3.0 for (2+4), 2.5 for (2+3)
 }
 ```
 
@@ -1836,7 +1836,7 @@ let result = 5 / 2 rounded Floor to 0  // = 2
 `to 2` refers to decimal places (scale), not significant figures. `0.001 / 1 rounded HalfUp to 2` becomes `0.00`.
 
 **Negative Zero:**
-- `(-0.001) / 1 rounded TowardsZero to 2` results in `0` (truncates toward zero)
+- `(-0.001) / 1 rounded TowardsZero to 2` results in `0.00` (truncates toward zero)
 - `(-0.001) / 1 rounded AwayFromZero to 2` results in `-0.01` (rounds away from zero)
 
 ### 5. With Expressions & Immutable Updates
