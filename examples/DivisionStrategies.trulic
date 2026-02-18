@@ -33,7 +33,7 @@ error DivisionError {
 
 /// Splits a bill evenly between guests.
 /// Rejects if the total cannot be divided exactly.
-pure SplitBillExact(total: Money, guests: Integer): Money
+pure SplitBillExact(total: Money, guests: Quantity): Money
   rejects DivisionError {
   return total / guests  // Exact mode: rejects if remainder != 0
 }
@@ -93,7 +93,7 @@ pure CalculateProgress(paid: Money, total: Money): Decimal {
 verify CalculateProgress {
   (50.0, 100.0) == 0.5
   (33.33, 100.0) == 0.3333
-  (2.0, 3.0) == 0.666666666666667  // High precision
+  (2.0, 4.0) == 0.5  // Exact terminating ratio
 }
 
 /// Calculates yield as a percentage.
@@ -111,7 +111,7 @@ verify CalculateYield {
 // -----------------------------------------------------------------------------
 
 /// Splits bill with rounding to cents.
-pure SplitBillRounded(total: Money, guests: Integer): Money {
+pure SplitBillRounded(total: Money, guests: Quantity): Money {
   return total / guests rounded HalfUp to 2
 }
 
@@ -132,7 +132,7 @@ verify AspectRatio {
 }
 
 /// Calculates page count using ceiling (always round up).
-pure PageCount(totalItems: Integer, itemsPerPage: Integer): Integer {
+pure PageCount(totalItems: Integer, itemsPerPage: Quantity): Integer {
   return totalItems / itemsPerPage rounded Ceiling to 0
 }
 
@@ -143,7 +143,7 @@ verify PageCount {
   (99, 10) == 10   // Round up: 9.9 → 10
 }
 
-/// Calculates quantity using floor (truncate).
+/// Calculates quantity using floor (always round down toward negative infinity).
 pure TruncateQuantity(value: Decimal): Integer {
   return value / 1 rounded Floor to 0
 }
@@ -161,41 +161,41 @@ verify TruncateQuantity {
 
 /// Demonstrates HalfEven (Banker's) rounding.
 /// Ties round to nearest even number.
-pure RoundHalfEven(value: Decimal): Decimal {
-  return value / 1 rounded HalfEven to 1
+pure RoundHalfEven(value: Decimal): Integer {
+  return value / 1 rounded HalfEven to 0
 }
 
 verify RoundHalfEven {
-  (2.5) == 2.0  // Tie: rounds to even (2)
-  (3.5) == 4.0  // Tie: rounds to even (4)
-  (2.4) == 2.0
-  (2.6) == 3.0
+  (2.5) == 2  // Tie: rounds to even (2)
+  (3.5) == 4  // Tie: rounds to even (4)
+  (2.4) == 2
+  (2.6) == 3
 }
 
 /// Demonstrates AwayFromZero rounding.
 /// Rounds magnitude up (away from zero).
-pure RoundAwayFromZero(value: Decimal): Decimal {
-  return value / 1 rounded AwayFromZero to 1
+pure RoundAwayFromZero(value: Decimal): Integer {
+  return value / 1 rounded AwayFromZero to 0
 }
 
 verify RoundAwayFromZero {
-  (2.3) == 2.0
-  (2.5) == 3.0
-  (-2.3) == -2.0
-  (-2.5) == -3.0  // Away from zero (negative)
+  (2.3) == 2
+  (2.5) == 3
+  (-2.3) == -2
+  (-2.5) == -3  // Away from zero (negative)
 }
 
 /// Demonstrates TowardsZero rounding (truncation).
 /// Rounds magnitude down (towards zero).
-pure RoundTowardsZero(value: Decimal): Decimal {
-  return value / 1 rounded TowardsZero to 1
+pure RoundTowardsZero(value: Decimal): Integer {
+  return value / 1 rounded TowardsZero to 0
 }
 
 verify RoundTowardsZero {
-  (2.9) == 2.0
-  (2.1) == 2.0
-  (-2.9) == -2.0  // Towards zero
-  (-2.1) == -2.0
+  (2.9) == 2
+  (2.1) == 2
+  (-2.9) == -2  // Towards zero
+  (-2.1) == -2
 }
 
 /// Demonstrates Euclidean rounding.

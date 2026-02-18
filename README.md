@@ -1793,7 +1793,7 @@ Trulic supports the following rounding modes for decorated division:
 #### 4.8.7 Edge Cases & Gotchas
 
 **Decimal Exactness:**
-`Decimal / Decimal` in Exact Mode is strict. `1.0 / 3.0` will reject because the result is non-terminating. Developers must use decorated division with rounding or ratio mode.
+`Decimal / Decimal` in Exact Mode is strict. `1.0 / 3.0` will reject because the result is non-terminating. Developers must use decorated division with rounding.
 
 ```trulic
 // ❌ Fails in Exact Mode
