@@ -1,0 +1,289 @@
+module Examples.Orchestration
+
+rationale {
+  This file demonstrates Trulic's process orchestration capabilities:
+  contracts for external service dependencies, intents (request, emit, schedule),
+  saga state machines with compensation, and scenario-based verification that
+  simulates service responses and time progression.
+
+  The Travel Booking Saga illustrates a complete lifecycle:
+  Decision → Action → Wait → Reaction with both happy and failure paths.
+}
+
+// -----------------------------------------------------------------------------
+// Contracts: External Service Dependencies
+// -----------------------------------------------------------------------------
+
+contract FlightService {
+  LockPrice(FlightId: Uuid) returns LockResult
+  ReleaseLock(LockId: Uuid) returns Boolean
+}
+
+contract HotelService {
+  BookRoom(Destination: String, CheckIn: DateTime, Nights: Integer) returns BookingResult
+}
+
+// -----------------------------------------------------------------------------
+// Result Types
+// -----------------------------------------------------------------------------
+
+union LockResult {
+  Locked(LockId: Uuid, ExpiresAt: DateTime)
+  Failed(Reason: String)
+}
+
+union BookingResult {
+  Success(Ref: Uuid, ConfirmationCode: String)
+  SoldOut
+  ServiceDown
+}
+
+// -----------------------------------------------------------------------------
+// Saga State Machine
+// -----------------------------------------------------------------------------
+
+union SagaStatus {
+  AwaitingFlightLock(FlightId: Uuid, Destination: String)
+  AwaitingHotel(FlightLockId: Uuid, Destination: String)
+  Confirmed(FlightLock: Uuid, HotelRef: Uuid)
+  Failed(Reason: String)
+  Compensating(Step: String)
+}
+
+union TravelEvent {
+  TripBooked(SagaId: Uuid, FlightLock: Uuid, HotelRef: Uuid)
+  TripFailed(SagaId: Uuid, Reason: String)
+  CompensationStarted(SagaId: Uuid, Step: String)
+}
+
+error SagaError {
+  InvalidStateTransition(Current: String, Expected: String)
+  TimeoutExceeded(Step: String)
+}
+
+shape TravelSaga {
+  Id: Uuid
+  Status: SagaStatus
+  CreatedAt: DateTime
+  
+  example Initial {
+    Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    Status: SagaStatus.AwaitingFlightLock(
+      FlightId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      Destination: "Paris"
+    )
+    CreatedAt: "2026-01-15T10:00:00Z"
+  }
+
+  transitions on Status {
+    using [Moment, CauseId]
+    emits TravelEvent
+
+    // START: Initiate the booking process
+    Start(flightId: Uuid, destination: String) {
+      AwaitingFlightLock(_, _) => AwaitingFlightLock(FlightId: flightId, Destination: destination)
+        request FlightService::LockPrice(FlightId: flightId)
+    }
+
+    // REACT: Handle flight lock response
+    HandleFlightLock(result: LockResult) {
+      AwaitingFlightLock(flightId, dest) => match result {
+        
+        Locked(lockId, _) => {
+          Status: AwaitingHotel(FlightLockId: lockId, Destination: dest)
+          request HotelService::BookRoom(
+            Destination: dest,
+            CheckIn: Moment,
+            Nights: 3
+          )
+          schedule transition HandleTimeout() after 10.minutes
+        }
+        
+        Failed(reason) => {
+          Status: Failed(Reason: reason)
+          emit TravelEvent.TripFailed(this.Id, reason)
+        }
+      }
+    }
+
+    // REACT: Handle hotel booking response
+    HandleHotel(result: BookingResult) {
+      AwaitingHotel(lockId, _) => match result {
+        
+        Success(ref, _) => {
+          Status: Confirmed(FlightLock: lockId, HotelRef: ref)
+          emit TravelEvent.TripBooked(this.Id, lockId, ref)
+        }
+        
+        SoldOut => {
+          Status: Compensating(Step: "ReleasingFlight")
+          request FlightService::ReleaseLock(LockId: lockId)
+          emit TravelEvent.TripFailed(this.Id, "Hotel Sold Out")
+        }
+        
+        ServiceDown => {
+          Status: Failed(Reason: "Hotel Service Down")
+          request FlightService::ReleaseLock(LockId: lockId)
+          emit TravelEvent.TripFailed(this.Id, "Hotel Service Down")
+        }
+      }
+    }
+
+    // TIME: Handle scheduled timeout
+    HandleTimeout() {
+      AwaitingHotel(lockId, _) => {
+        Status: Failed(Reason: "Timed Out")
+        request FlightService::ReleaseLock(LockId: lockId)
+        emit TravelEvent.TripFailed(this.Id, "Timed Out")
+      }
+    }
+
+    // COMPENSATION: Complete compensation flow
+    FinishCompensation(released: Boolean) {
+      Compensating(_) => {
+        if released {
+          Status: Failed(Reason: "Compensated")
+        } else {
+          Status: Failed(Reason: "Compensation Failed")
+        }
+      }
+    }
+  }
+
+  verify "Happy Path: Successful Booking" {
+    let saga = TravelSaga.Initial
+    let flightId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+    let lockId = "cccccccc-cccc-cccc-cccc-cccccccccccc"
+    let hotelRef = "dddddddd-dddd-dddd-dddd-dddddddddddd"
+
+    // 1. Start triggers flight lock request
+    scenario Start(flightId, "Paris") {
+      is { Status: SagaStatus.AwaitingFlightLock }
+      requests [FlightService.LockPrice(FlightId: flightId)]
+    }
+
+    // 2. Flight lock succeeds, triggers hotel booking
+    scenario HandleFlightLock(LockResult.Locked(lockId, "2026-01-15T10:30:00Z")) {
+      is { Status: SagaStatus.AwaitingHotel }
+      requests [HotelService.BookRoom]
+      schedules [HandleTimeout after 10.minutes]
+    }
+
+    // 3. Hotel booking succeeds
+    scenario HandleHotel(BookingResult.Success(hotelRef, "ABC123")) {
+      is { Status: SagaStatus.Confirmed(FlightLock: lockId, HotelRef: hotelRef) }
+      emits [TravelEvent.TripBooked(saga.Id, lockId, hotelRef)]
+    }
+  }
+
+  verify "Failure Path: Hotel Sold Out" {
+    let saga = TravelSaga.Initial
+    let flightId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+    let lockId = "cccccccc-cccc-cccc-cccc-cccccccccccc"
+
+    // 1. Start and get flight lock
+    scenario Start(flightId, "Paris") {
+      is { Status: SagaStatus.AwaitingFlightLock }
+    }
+
+    scenario HandleFlightLock(LockResult.Locked(lockId, "2026-01-15T10:30:00Z")) {
+      is { Status: SagaStatus.AwaitingHotel }
+    }
+
+    // 2. Hotel sold out triggers compensation
+    scenario HandleHotel(BookingResult.SoldOut) {
+      is { Status: SagaStatus.Compensating }
+      requests [FlightService.ReleaseLock(LockId: lockId)]
+      emits [TravelEvent.TripFailed]
+    }
+
+    // 3. Verify compensation completes
+    scenario FinishCompensation(true) {
+      is { Status: SagaStatus.Failed(Reason: "Compensated") }
+    }
+  }
+
+  verify "Timeout Path: Hotel Takes Too Long" {
+    let saga = TravelSaga.Initial
+    let flightId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+    let lockId = "cccccccc-cccc-cccc-cccc-cccccccccccc"
+
+    // 1. Get to waiting state
+    scenario Start(flightId, "Paris") {
+      is { Status: SagaStatus.AwaitingFlightLock }
+    }
+
+    scenario HandleFlightLock(LockResult.Locked(lockId, "2026-01-15T10:30:00Z")) {
+      is { Status: SagaStatus.AwaitingHotel }
+      schedules [HandleTimeout after 10.minutes]
+    }
+
+    // 2. Advance time beyond timeout
+    scenario advance time 11.minutes {
+      invokes HandleTimeout()
+      is { Status: SagaStatus.Failed(Reason: "Timed Out") }
+      requests [FlightService.ReleaseLock(LockId: lockId)]
+      emits [TravelEvent.TripFailed(saga.Id, "Timed Out")]
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Simplified Saga with Declarative Compensation
+// -----------------------------------------------------------------------------
+
+rationale {
+  This example demonstrates the declarative compensation syntax.
+  The compiler automatically generates compensation state and transitions
+  for simple "undo" actions, reducing boilerplate while maintaining
+  explicit state machine semantics.
+}
+
+shape PaymentSaga {
+  Id: Uuid
+  Status: PaymentStatus
+
+  example Initial {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Status: PaymentStatus.Started
+  }
+
+  transitions on Status {
+    using [Moment]
+
+    Authorize(amount: Integer) {
+      Started => AwaitingAuthorization
+        request PaymentService::Authorize(Amount: amount)
+          compensate with PaymentService::Void()
+    }
+
+    Capture() {
+      AwaitingAuthorization => Completed
+        request PaymentService::Capture()
+    }
+
+    Rollback() {
+      [AwaitingAuthorization, Completed] => RolledBack
+        // Compiler automatically invokes registered compensation
+        trigger compensation
+    }
+  }
+}
+
+union PaymentStatus {
+  Started
+  AwaitingAuthorization
+  Completed
+  RolledBack
+}
+
+contract PaymentService {
+  Authorize(Amount: Integer) returns AuthResult
+  Capture() returns Boolean
+  Void() returns Boolean
+}
+
+union AuthResult {
+  Authorized(AuthCode: String)
+  Declined
+}

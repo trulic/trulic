@@ -18,6 +18,7 @@ The repository keeps a small, non-exhaustive set of examples focused on practica
 - `examples/EventsAndProjections.trulic` — write-side event emission and read-side projections
 - `examples/Governance.trulic` — typed tags, governance metadata, and sanitization boundaries
 - `examples/AdvancedPatterns.trulic` — contextual capabilities, generic envelopes, and bytes usage
+- `examples/Orchestration.trulic` — saga state machines, contracts, intents, and scenario verification
 
 ---
 
@@ -2949,6 +2950,291 @@ A specialized record preventing currency mismatches.
 
 Safe date calculation logic.
 
+
+### 11. Process Orchestration (Sagas & Workflows)
+
+Trulic extends from a **state-validation engine** into a **process-orchestration engine** by introducing contracts, intents, and verifiable saga state machines. This solves the "Logic Drift" problem in distributed systems by modeling processes as explicit state machines where side-effects are declarative intents rather than imperative execution.
+
+#### 11.1 Motivation
+
+Distributed business processes (order fulfillment, payment processing, multi-step approvals) suffer from logic fragmentation: business rules are scattered across controllers, message handlers, background jobs, and infrastructure code. When a timeout or compensation path needs to be added, developers must hunt through multiple codebases to ensure consistency.
+
+**The Problem:**
+- Business logic is spread across infrastructure layers
+- Failure paths and compensations are often implicit or missing
+- Integration tests require complex mocking infrastructure
+- Process state is not verifiable at compile-time
+
+**The Solution:**
+Trulic treats processes as **pure state machines that produce intents**. The saga never executes side-effects directly—it produces declarative data (`Request`, `Event`, `Schedule`) that the host runtime interprets. This maintains purity while making orchestration logic explicit and verifiable.
+
+#### 11.2 Contracts (Outbound Ports)
+
+The `contract` construct defines external service dependencies without referencing host implementation details. Contracts enable domain verification against symbolic services.
+
+```trulic
+contract FlightService {
+  LockPrice(FlightId: Uuid) returns LockResult
+  ReleaseLock(LockId: Uuid) returns Boolean
+}
+
+contract HotelService {
+  BookRoom(Destination: String, CheckIn: DateTime) returns BookingResult
+}
+```
+
+**Contract Rules:**
+- All arguments and return types must be valid Trulic types (Shapes, Unions, Aliases, Primitives)
+- This ensures serialization safety for the Outbox Pattern
+- Contracts support versioning for evolving service definitions
+- Contracts are **ports** in Hexagonal Architecture terminology
+
+#### 11.3 Intent Keywords
+
+Trulic separates **Facts** (history) from **Intents** (future actions). Intents are produced as data by pure functions and interpreted by the host runtime.
+
+| Keyword | Intent | Runtime Behavior | Capabilities |
+|---------|--------|------------------|--------------|
+| `emit` | **Fact** (Event) | Publishes to Message Bus (Fan-out) | Auto-propagates `CauseId` if present |
+| `request` | **Command** (Action) | Invokes specific Service (Point-to-Point) | Auto-propagates `CauseId` if present |
+| `schedule` | **Time** (Delay) | Schedules callback via Scheduler | Requires `Moment` capability |
+
+**Key Points:**
+- Intents are **data outputs**, not side-effects
+- Functions remain pure—they describe what should happen, not how to do it
+- The host runtime interprets intents and executes them atomically
+- Distributed tracing is automatic via `CauseId` propagation
+
+**Example:**
+
+```trulic
+contextual ProcessPayment(orderId: Uuid): Order
+  using [Moment]
+{
+  // Intent 1: Request an external service
+  request PaymentService::Charge(OrderId: orderId)
+  
+  // Intent 2: Schedule a timeout
+  schedule transition HandlePaymentTimeout() after 30.seconds
+  
+  // Intent 3: Emit a domain event
+  emit OrderEvent.PaymentInitiated(orderId, Moment)
+  
+  return order with { Status: AwaitingPayment }
+}
+```
+
+#### 11.4 Saga State Machines
+
+Sagas are state machines that coordinate multi-step processes with explicit failure paths and compensations. The `transitions` block is extended to support intents.
+
+```trulic
+shape TravelSaga {
+  Id: Uuid
+  Status: SagaStatus
+
+  transitions on Status {
+    using [Moment, CauseId]
+    emits TravelEvent
+
+    Start(flight: Uuid, dest: String) {
+      Draft => AwaitingFlightLock(Destination: dest)
+        request FlightService::LockPrice(FlightId: flight)
+    }
+
+    HandleFlightLock(result: LockResult) {
+      AwaitingFlightLock(dest) => match result {
+        
+        Locked(lockId) => {
+          Status: AwaitingHotel(LockId: lockId)
+          request HotelService::BookRoom(Destination: dest)
+          schedule transition HandleTimeout() after 10.minutes
+        }
+
+        Failed => {
+          Status: Failed(Reason: "Could not lock flight")
+          emit TravelEvent.TripFailed(this.Id, "Flight Lock Failed")
+        }
+      }
+    }
+
+    HandleTimeout() {
+      AwaitingHotel(lockId) => {
+        Status: Failed(Reason: "Timed Out")
+        request FlightService::ReleaseLock(LockId: lockId)
+        emit TravelEvent.TripFailed(this.Id, "Timed Out")
+      }
+    }
+  }
+}
+```
+
+**Pattern:** Decision → Action → Wait → Reaction
+
+Each transition can:
+1. Update state (`Status: NewState`)
+2. Request external services (`request ServiceName::Method`)
+3. Schedule future callbacks (`schedule transition ...`)
+4. Emit domain events (`emit EventType`)
+
+#### 11.5 Compensation (Hybrid Model)
+
+Trulic provides two approaches for handling failure compensation.
+
+**A. Declarative Compensation (Syntactic Sugar)**
+
+For simple "undo" actions, use the `compensate` keyword. The compiler generates compensation state and transitions automatically.
+
+```trulic
+transitions on Status {
+  Authorize(amount: Integer) {
+    Started => AwaitingAuth
+      request PaymentService::Authorize(Amount: amount)
+        compensate with PaymentService::Void()
+  }
+
+  Rollback() {
+    [AwaitingAuth, Completed] => RolledBack
+      trigger compensation  // Invokes registered compensations
+  }
+}
+```
+
+**B. Explicit Compensation (Manual Control)**
+
+For complex failure logic (retries, conditional behavior), write explicit transitions.
+
+```trulic
+HandleTimeout() {
+  AwaitingHotel(lockId) => {
+    if lockId.IsHighValue {
+      Status: AwaitingManualIntervention
+      emit Alert.HumanNeeded(lockId)
+    } else {
+      Status: Failed(Reason: "Timed Out")
+      request FlightService::ReleaseLock(LockId: lockId)
+    }
+  }
+}
+```
+
+#### 11.6 Scenario-Based Verification
+
+Standard `verify` blocks are extended with scenario constructs to test multi-step processes.
+
+**New Verification Keywords:**
+
+- `scenario`: Defines a test trace through the saga
+- `simulate`: Injects a fake response from a contract (acting as the "Shell")
+- `advance`: Fast-forwards time to trigger scheduled timeouts
+- `requests`: Asserts specific service requests were made
+- `schedules`: Asserts callbacks were scheduled
+- `invokes`: Documents which transition is triggered by time/event
+
+```trulic
+verify "Happy Path: Complete Booking" {
+  let saga = TravelSaga.Initial
+  let flightId = "aaaa-..."
+  let lockId = "bbbb-..."
+
+  scenario Start(flightId, "Paris") {
+    is { Status: AwaitingFlightLock }
+    requests [FlightService.LockPrice(FlightId: flightId)]
+  }
+
+  scenario HandleFlightLock(LockResult.Locked(lockId, "2026-01-15T10:30:00Z")) {
+    is { Status: AwaitingHotel }
+    requests [HotelService.BookRoom]
+    schedules [HandleTimeout after 10.minutes]
+  }
+}
+```
+
+**Timeout Verification:**
+
+```trulic
+verify "Timeout triggers compensation" {
+  // ... get to AwaitingHotel state ...
+
+  scenario advance time 11.minutes {
+    invokes HandleTimeout()
+    is { Status: Failed }
+    requests [FlightService.ReleaseLock(LockId: lockId)]
+  }
+}
+```
+
+**Benefits:**
+- **No Mocks Required**: `simulate` is the mock—compiler enforces valid contract responses
+- **Exhaustiveness Checking**: Compiler warns if not all response types are tested
+- **Visual Testing**: Scenarios can be rendered as sequence diagrams
+- **Compile-Time Integration Tests**: Process correctness is verified before host code exists
+
+#### 11.7 Host Architecture (Atomic Outcome)
+
+The compiler generates artifacts that enforce the "Functional Core, Imperative Shell" pattern.
+
+**Generated Saga Interface:**
+
+```csharp
+public interface ITravelSaga {
+    SagaOutcome<TravelSaga> Start(Guid flight, string dest, SagaContext ctx);
+    SagaOutcome<TravelSaga> HandleFlightLock(LockResult result, SagaContext ctx);
+}
+```
+
+**The Outcome Bundle:**
+
+```csharp
+public record SagaOutcome<T>(
+    T NewState,
+    IEnumerable<IIntent> Intents,       // Requests, Events, Schedules
+    IEnumerable<IIntent> Compensations  // Registered undo actions
+);
+```
+
+**Abstract Saga Runner:**
+
+Tooling generates an abstract base class that handles:
+- **State Rehydration**: Abstract `LoadState(id)` method (EF Core, Redis, MongoDB)
+- **Method Dispatch**: Routes messages to correct transitions based on current state
+- **Intent Execution**: Loops through `Intents` and dispatches via abstract `SendRequest`, `PublishEvent`, `ScheduleTimeout`
+- **Context Propagation**: Automatically reads/writes distributed tracing headers (`CauseId`)
+
+**Host Implementation:**
+
+```csharp
+public class TravelSagaRunner : TrulicSagaRunner<TravelSaga> {
+    protected override Task<TravelSaga> LoadState(Guid id) {
+        return _db.Sagas.FindAsync(id);
+    }
+
+    protected override Task SendRequest(IRequest request) {
+        // Dispatch to service bus or HTTP client
+    }
+
+    protected override Task PublishEvent(IEvent evt) {
+        // Publish to message bus
+    }
+
+    protected override Task ScheduleTimeout(ISchedule schedule) {
+        // Schedule with Quartz/Hangfire
+    }
+}
+```
+
+#### 11.8 Benefits
+
+1. **Correctness**: Process logic is verified before deployment
+2. **Clarity**: Business processes are visible in one place, not scattered across infrastructure
+3. **Completeness**: Compiler enforces that all response types and timeouts are handled
+4. **Traceability**: Distributed tracing is automatic via `CauseId` propagation
+5. **Testability**: Scenarios eliminate complex mocking infrastructure
+6. **Maintainability**: Changes to process logic are localized and verifiable
+
+For a complete example, see `examples/Orchestration.trulic`.
+
+
 ## Part 2: Architecture & Tooling
 
 The Trulic tooling is **proposed** as a **.NET Source Generator**.
@@ -3014,7 +3300,9 @@ This feature request proposes an **adapter** construct that lets Trulic safely i
 
 ### [Trulic Saga & Orchestration Proposal](https://github.com/trulic/trulic/issues/20)
 
-This proposal extends Trulic from a **state‑validation engine** into a full **process‑orchestration engine** by introducing contracts, intents, and verifiable saga state machines. It defines explicit outbound service dependencies, models side‑effects as declarative intents (`emit`, `request`, `schedule`), and adds scenario‑based verification that simulates service responses and time. The result is a fully specified, compile‑time‑verified workflow where business processes, external interactions, and failure paths are all expressed and validated within Trulic itself.  
+Trulic extends from a **state‑validation engine** into a full **process‑orchestration engine** by introducing contracts, intents, and verifiable saga state machines. It defines explicit outbound service dependencies, models side‑effects as declarative intents (`emit`, `request`, `schedule`), and adds scenario‑based verification that simulates service responses and time. The result is a fully specified, compile‑time‑verified workflow where business processes, external interactions, and failure paths are all expressed and validated within Trulic itself.
+
+**See [Section 11: Process Orchestration](#11-process-orchestration-sagas--workflows) for detailed specification and `examples/Orchestration.trulic` for complete examples.**
 
 ### Versioned Shapes & Inline Migrations
 
