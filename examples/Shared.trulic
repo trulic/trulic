@@ -1,0 +1,21 @@
+module Examples.Shared
+
+rationale {
+  Shared aliases used across examples to demonstrate module imports
+  and avoid repeating core primitives in every file.
+}
+
+type Money: Decimal
+  check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
+
+type Quantity: Integer
+  check value > 0 rejects InvalidQuantity("Quantity must be positive")
+
+type Sku: String
+  check value.length > 0 rejects InvalidSku("SKU cannot be empty")
+
+type Email: String
+  check value.contains("@") rejects InvalidEmail("Invalid email format")
+
+type ZipCode: String
+  check value.length == 5 rejects InvalidZipCode("ZipCode must be 5 characters")

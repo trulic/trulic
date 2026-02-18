@@ -1,0 +1,95 @@
+module Examples.AdvancedPatterns
+
+import Examples.Shared as Shared {
+  types: [Sku]
+}
+
+/// Compact examples for contextual capabilities, generic data envelopes,
+/// and bytes-oriented primitives.
+
+rationale {
+  This file keeps common advanced patterns in one place: contextual
+  capabilities, generic envelopes, and small binary payload handling.
+}
+
+// -----------------------------------------------------------------------------
+// Generic Envelopes
+// -----------------------------------------------------------------------------
+
+shape Page<T> {
+  Items: List<T>
+  PageNumber: Integer
+  PageSize: Integer
+  TotalCount: Integer
+}
+
+shape ApiResult<T> {
+  Data: Option<T>
+  Message: String
+}
+
+shape Product {
+  Sku: Sku
+  Name: String
+
+  example Widget {
+    Sku: "WIDGET-001"
+    Name: "Widget"
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Bytes Primitive
+// -----------------------------------------------------------------------------
+
+shape Attachment {
+  Name: String
+  Content: Bytes
+
+  example Tiny {
+    Name: "hello.bin"
+    Content: [0x48, 0x69]
+  }
+}
+
+pure AttachmentSize(a: Attachment): Integer
+  verify "Attachment size" {
+    (Attachment.Tiny) == 2
+  }
+{
+  return a.Content.length
+}
+
+// -----------------------------------------------------------------------------
+// Contextual Functions
+// -----------------------------------------------------------------------------
+
+type UserId: String
+  check value.length > 0 rejects InvalidUserId("User ID cannot be empty")
+
+contextual CreateAuditStamp(userId: UserId): String
+  using [Moment, CauseId]
+  verify "Audit stamp" {
+    ("user-1", moment: "2026-02-01T10:00:00Z", causeId: "10000000-0000-0000-0000-000000000001")
+      == "user-1"
+  }
+{
+  return userId
+}
+
+pure FirstPage(products: List<Product>): Page<Product>
+  verify "First page envelope" {
+    ([Product.Widget]) is {
+      PageNumber: 1,
+      PageSize: 50,
+      TotalCount: 1,
+    }
+  }
+{
+  return Page<Product> {
+    Items: products,
+    PageNumber: 1,
+    PageSize: 50,
+    TotalCount: products.length,
+  }
+}

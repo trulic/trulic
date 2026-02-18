@@ -9,6 +9,16 @@
 - [Part 3: Future Directions](#part-3-future-directions)
 - [Part 4: Missing features and limitations](#part-4-missing-features-and-limitations)
 
+## Curated Examples
+
+The repository keeps a small, non-exhaustive set of examples focused on practical value:
+
+- `examples/Shared.trulic` — shared aliases used by other example modules via imports
+- `examples/Core.trulic` — core modeling patterns (transitions, deep updates, decision table)
+- `examples/EventsAndProjections.trulic` — write-side event emission and read-side projections
+- `examples/Governance.trulic` — typed tags, governance metadata, and sanitization boundaries
+- `examples/AdvancedPatterns.trulic` — contextual capabilities, generic envelopes, and bytes usage
+
 ---
 
 **Trulic** (from *Truth + Logic*) is a **domain‑focused specification language** for expressing business rules and invariants as executable, verifiable logic.
@@ -387,6 +397,10 @@ import Finance.Common as Common {
   types: [Currency]
 }
 ```
+
+Practical import usage in this repository:
+- Shared aliases module: `examples/Shared.trulic`
+- Imported by core rules module: `examples/Core.trulic`
 
 ### 2.1 Function Kinds and Capabilities
 
@@ -934,7 +948,7 @@ While Trulic supports Sum Types (Unions) to model states, developers traditional
 
 **Solution: The `transitions` Block**
 
-The `transitions` block uses a concise arrow syntax (`From => To`) to define valid state transition paths declaratively:
+The `transitions on <StateField>` block uses a concise arrow syntax (`From => To`) to define valid state transition paths declaratively:
 
 ```trulic
 union OrderStatus { Draft, Submitted, Paid, Shipped, Cancelled }
@@ -947,7 +961,7 @@ shape Order {
   PaidAt: Option<DateTime>
 
   // The Lifecycle Definition
-  transitions {
+  transitions on Status {
     // Optional: Declare capabilities for contextual transitions
     using [Moment]
 
@@ -980,7 +994,7 @@ shape Order {
 **Key Semantics:**
 
 1. **Inline Definition**: The block is defined inside the `shape`, creating high cohesion between data and its lifecycle.
-2. **Smart Inference**: Tooling can automatically identify which field drives the state machine by analyzing the Union variants used in the arrows (e.g., inferring `Status` because `Draft` and `Paid` belong to `OrderStatus`).
+2. **Explicit State Field**: `transitions on Status { ... }` explicitly names the state-machine field, removing ambiguity when shapes contain multiple Union fields.
 3. **Arrow Syntax**: `Draft => Submitted` is declarative. It replaces manual checks like `if (status != Draft) return Error`.
 4. **Multiple Source States**: Use array syntax `[Draft, Submitted] => Paid` to allow transitions from multiple states to a single target state.
 5. **Unified Capabilities**: The `using [...]` clause allows transitions to access capabilities (like `Moment` or `CauseId`) without polluting the function signature with infrastructure arguments, keeping the domain API clean.
@@ -992,6 +1006,7 @@ shape Order {
 - **Graph Verification**: Tooling analyzes the transition graph to detect:
   - **Unreachable States**: Variants in the Union that are never entered.
   - **Dead Ends**: Non-terminal states with no outgoing transitions.
+- **Deterministic Binding**: Tooling binds every transition arrow to the explicitly declared field after verifying that the source/target variants belong to that field's Union type.
 - **Documentation**: Tooling emits **Mermaid.js** state diagrams alongside the generated documentation, ensuring the "visual truth" always matches the logic.
 - **Host Mapping (Proposed)**:
   - Host integrations can expose transition helpers (e.g., `Order.Submit(order, user)`).
@@ -1027,7 +1042,7 @@ public Result<Order, Error> ProcessPayment(Order currentOrder, Money amount)
 4. **Reduced Boilerplate**: No need to write repetitive state validation logic in every transition function.
 5. **Graph Analysis**: Tooling can detect unreachable states, dead ends, and other state machine issues.
 
-For a complete example, see `examples/StateTransitions.trulic`.
+For a complete example, see `examples/Core.trulic`.
 
 #### 3.6.2 Syntax Separators: Definitions vs Expressions
 
@@ -1439,7 +1454,7 @@ Benefits:
 - Zero-database testing of read models
 - Governance continuity across data lifecycle
 
-For a complete example, see `examples/Projections.trulic`.
+For a complete example, see `examples/EventsAndProjections.trulic`.
 
 ### 4. Functions & Execution Model
 
@@ -1582,7 +1597,8 @@ pure CalculateShipping(zip: ZipCode, weight: Weight): Money {
 ```
 
 Tables support:
-* **All Primitives**: String, Integer, Decimal, Boolean, DateTime
+* **Finite Domains**: Boolean and finite unions/enums (including aliases constrained to finite sets)
+* **Bounded Open Domains**: Numeric/string/date aliases are allowed when predicates define explicit lower/upper bounds for the table domain
 * **Aliases**: User-defined constrained types (e.g., ZipCode, Email)
 * **Physical Units**: Weight, Distance, etc.
 * **Wildcards**: `_` matches any value
@@ -1593,9 +1609,11 @@ Tables support:
 
 Tooling enforces three critical properties:
 
-1. **Exhaustiveness**: All possible input combinations must be covered by at least one row. A missing case is a compile-time error.
+1. **Exhaustiveness**:
+  - For finite or explicitly bounded table domains, all combinations must be covered by at least one row. A missing case is a compile-time error.
+  - For open domains that are not fully bounded compositionally, a wildcard catch-all row is required.
 
-2. **Reachability (Dead Code Detection)**: Tooling detects shadowed rows—rules that can never be hit because a prior row matches a superset of inputs. This prevents the "First-Match Trap."
+2. **Reachability (Dead Code Detection)**: Tooling detects shadowed rows—rules that can never be hit because a prior row matches a superset of inputs. This prevents the "First-Match Trap." Reachability is exact for finite/bounded domains and conservative for open domains.
 
 3. **Determinism**: Tables evaluate top-down. The first matching row determines the result.
 
@@ -1657,15 +1675,15 @@ While `match` expressions work for single-variable decisions, tables offer advan
 |---------|---------|---------|
 | **Visual Structure** | Linear list | Grid-like rows |
 | **Multi-Variable Input** | Requires guards | Native tuple support |
-| **Exhaustiveness Check** | Per variable | Per combination |
-| **Reachability Analysis** | Limited | Full shadowing detection |
+| **Exhaustiveness Check** | Per variable | Per combination for finite/bounded domains; catch-all required for open domains |
+| **Reachability Analysis** | Limited | Exact for finite/bounded domains; conservative for open domains |
 | **Verification Metric** | TCC-based | TableComplexity-based |
 
 When to use `table`:
 * Multiple input variables determine the outcome
 * Business rules form a natural grid or matrix
 * Different combinations of inputs map to distinct values
-* Domain experts need to verify rule completeness
+* Domain experts need to verify rule completeness over finite/bounded domains (or via explicit catch-all)
 
 When to use `match`:
 * Single variable with multiple cases
@@ -2551,7 +2569,7 @@ The `transitions` block supports an `emits` clause. This binds specific events t
 shape Order {
   Status: OrderStatus
   
-  transitions {
+  transitions on Status {
     using [Moment, User] // Capabilities available for payload construction
 
     Submit(user: User) {
@@ -2581,6 +2599,12 @@ When a function is invoked, the tooling/runtime automatically captures any emitt
 **Compile-Time Rule (Checked Propagation):**
 
 If `ParentFunction` calls `ChildFunction`, and `ChildFunction` has an `emits ChildEvent` contract, then `ParentFunction` MUST also declare `emits` in its signature (either `ChildEvent` or a Union containing it).
+
+This check requires whole-program call-graph analysis with transitive event propagation. Recursive and mutually-recursive functions are validated by fixed-point analysis over strongly connected call components.
+
+The ergonomics are similar to checked exceptions: event unions can widen at each call level unless explicitly curated.
+
+**Prototyping shorthand:** Tooling MAY support `emits *` to mean "propagate all events from callees" during early iteration. This is a temporary convenience for fast modeling and SHOULD be replaced with explicit event unions as the model stabilizes.
 
 - **Error:** Calling an emitter from a function that claims to emit nothing.
 - **Fix:** Add `emits` to the parent signature.
@@ -2705,7 +2729,7 @@ public static (Result<Data, Error>, IReadOnlyList<Event>) DoWork()
 5. **Explicit Propagation**: Checked propagation prevents hidden event emission
 6. **Verification Integration**: Events can be verified alongside business logic
 
-For a complete example, see `examples/DomainEvents.trulic`.
+For a complete example, see `examples/EventsAndProjections.trulic`.
 
 ### 8. Attached Examples
 

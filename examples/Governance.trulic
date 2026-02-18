@@ -1,0 +1,89 @@
+module Examples.Governance
+
+import Examples.Shared as Shared {
+  types: [Email]
+}
+
+rationale {
+  This file groups typed tags, governance metadata, and safe boundary
+  transformations. It keeps a small set of representative patterns.
+}
+
+// -----------------------------------------------------------------------------
+// Tags
+// -----------------------------------------------------------------------------
+
+tag PII propagates
+tag Secret propagates blocks [Logging]
+tag Public
+
+tag DataOwner {
+  Team: String
+  Contact: String
+}
+
+// -----------------------------------------------------------------------------
+// Types and Shapes
+// -----------------------------------------------------------------------------
+
+@DataOwner(Team: "Compliance", Contact: "dpo@example.com")
+shape User {
+  Id: Uuid
+
+  @PII
+  Email: Email
+
+  @PII
+  FullName: String
+
+  @Secret
+  PasswordHash: String
+
+  example Standard {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Email: "alice@example.com"
+    FullName: "Alice Smith"
+    PasswordHash: "hash-123"
+  }
+}
+
+shape PublicProfile {
+  Id: Uuid
+
+  @Public
+  DisplayName: String
+
+  @Public
+  EmailDomain: String
+}
+
+error SecurityError {
+  InvalidOperation(Message: String)
+}
+
+// -----------------------------------------------------------------------------
+// Pure Functions
+// -----------------------------------------------------------------------------
+
+pure ExtractEmailDomain(email: @PII Email): String
+  verify "Extract domain keeps PII tag" {
+    ("alice@example.com") is "example.com" tagged [@PII]
+  }
+{
+  return email.split("@")[1]
+}
+
+pure SanitizeForPublic(user: User): PublicProfile
+  verify "Sanitize profile" {
+    (User.Standard) is {
+      DisplayName: "Alice Smith",
+      EmailDomain: "example.com",
+    }
+  }
+{
+  return PublicProfile {
+    Id: user.Id,
+    DisplayName: user.FullName,
+    EmailDomain: ExtractEmailDomain(user.Email),
+  }
+}

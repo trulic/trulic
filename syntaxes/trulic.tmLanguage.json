@@ -121,9 +121,11 @@
     },
     "transitions": {
       "name": "meta.transitions.trulic",
-      "begin": "\\b(transitions)\\b\\s*\\{",
+      "begin": "\\b(transitions)\\b\\s+(on)\\b\\s+([A-Z][A-Za-z0-9_]*)\\s*\\{",
       "beginCaptures": {
-        "1": { "name": "keyword.declaration.transitions.trulic" }
+        "1": { "name": "keyword.declaration.transitions.trulic" },
+        "2": { "name": "keyword.other.on.trulic" },
+        "3": { "name": "variable.other.member.state-field.trulic" }
       },
       "end": "\\}",
       "endCaptures": {
@@ -141,7 +143,7 @@
         { "include": "#constants" },
         { "include": "#identTypes" }
       ]
-    },
+          "match": "\\b(let|using|from|to|by|as|is|on|propagates|blocks|tagged|not)\\b"
     "transitionFunctions": {
       "name": "meta.transition.function.trulic",
       "begin": "\\b([A-Z][A-Za-z0-9_]*)\\s*(\\()",
