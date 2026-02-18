@@ -1,0 +1,114 @@
+module Examples.EventsAndProjections
+
+import Examples.Shared as Shared {
+  types: [Money, Quantity]
+}
+
+rationale {
+  This file groups event emission and projection patterns in one compact,
+  end-to-end example. It demonstrates write-side events and read-side
+  aggregation without attempting exhaustive coverage.
+}
+
+union OrderStatus {
+  Draft
+  Submitted
+  Paid
+}
+
+shape Order {
+  Id: Uuid
+  CustomerId: Uuid
+  Status: OrderStatus
+  Total: Money
+
+  example Draft {
+    Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+    Status: OrderStatus.Draft
+    Total: 120.00
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Events and Errors
+// -----------------------------------------------------------------------------
+
+union OrderEvent {
+  OrderSubmitted(OrderId: Uuid, CustomerId: Uuid, At: DateTime)
+  PaymentCaptured(OrderId: Uuid, Amount: Money, At: DateTime)
+  InventoryReserved(Sku: String, Quantity: Quantity)
+}
+
+error OrderError {
+  InvalidStateTransition(From: String, To: String)
+}
+
+// -----------------------------------------------------------------------------
+// Write Side: Emitting Function
+// -----------------------------------------------------------------------------
+
+contextual SubmitOrder(order: Order): Order
+  rejects OrderError
+  emits OrderEvent
+  using [Moment]
+  verify "Submit emits OrderSubmitted" {
+    (Order.Draft, moment: "2026-01-20T12:00:00Z")
+      == Order.Draft with { Status: OrderStatus.Submitted }
+      emits [
+        OrderEvent.OrderSubmitted {
+          OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+          At: "2026-01-20T12:00:00Z",
+        }
+      ]
+  }
+{
+  match order.Status {
+    Draft => {
+      emit OrderEvent.OrderSubmitted(order.Id, order.CustomerId, Moment)
+      return order with { Status: OrderStatus.Submitted }
+    }
+
+    _ => reject OrderError.InvalidStateTransition("NonDraft", "Submitted")
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Read Side: Projections
+// -----------------------------------------------------------------------------
+
+shape CustomerDashboard {
+  CustomerId: Uuid
+  OrdersSubmitted: Integer
+  TotalPaid: Money
+  LastActivityAt: Option<DateTime>
+}
+
+projection CustomerDashboard handles OrderEvent {
+  init {
+    CustomerId: Uuid.Empty,
+    OrdersSubmitted: 0,
+    TotalPaid: 0.00,
+    LastActivityAt: None,
+  }
+
+  when OrderSubmitted(evt) {
+    return state with {
+      CustomerId: evt.CustomerId,
+      OrdersSubmitted: state.OrdersSubmitted + 1,
+      LastActivityAt: Some(evt.At),
+    }
+  }
+
+  when PaymentCaptured(evt) {
+    return state with {
+      TotalPaid: state.TotalPaid + evt.Amount,
+      LastActivityAt: Some(evt.At),
+    }
+  }
+
+  when InventoryReserved(evt) {
+    return state
+  }
+}

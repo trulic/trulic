@@ -1,0 +1,169 @@
+module Examples.Core
+
+import Examples.Shared as Shared {
+  types: [Money, Quantity, Sku, Email, ZipCode]
+}
+
+rationale {
+  This file groups core Trulic modeling patterns in one place:
+  constrained types, attached examples, declarative state transitions,
+  decision-table logic, and deep path immutable updates.
+
+  The goal is clarity over coverage: this is intentionally concise,
+  not an exhaustive catalog.
+}
+
+// -----------------------------------------------------------------------------
+// Errors
+// -----------------------------------------------------------------------------
+
+error OrderError {
+  InvalidStateTransition(From: String, To: String)
+  InvalidPayment(Expected: Money, Received: Money)
+  TooManyItems(Current: Integer, Max: Integer)
+}
+
+// -----------------------------------------------------------------------------
+// State Machine
+// -----------------------------------------------------------------------------
+
+union OrderStatus {
+  Draft
+  Confirmed
+  Paid
+  Shipped
+  Cancelled(Reason: String)
+}
+
+shape Flags {
+  Priority: Boolean
+  GiftWrap: Boolean
+
+  example Default {
+    Priority: false
+    GiftWrap: false
+  }
+}
+
+shape Audit {
+  CreatedAt: DateTime
+  UpdatedAt: Option<DateTime>
+
+  example Initial {
+    CreatedAt: "2026-01-01T00:00:00Z"
+    UpdatedAt: None
+  }
+}
+
+shape LineItem {
+  Sku: Sku
+  Quantity: Quantity
+  UnitPrice: Money
+
+  example Standard {
+    Sku: "WIDGET-001"
+    Quantity: 2
+    UnitPrice: 10.00
+  }
+}
+
+shape Order {
+  Id: Uuid
+  CustomerEmail: Email
+  Status: OrderStatus
+  Items: List<LineItem>
+  Total: Money
+  Flags: Flags
+  Audit: Audit
+
+  transitions on Status {
+    using [Moment]
+
+    Confirm() {
+      Draft => Confirmed
+    }
+
+    Pay(amount: Money) {
+      Confirmed => Paid
+        check amount == Total rejects OrderError.InvalidPayment(Total, amount)
+        with { Audit.UpdatedAt: Some(Moment) }
+    }
+
+    Ship() {
+      Paid => Shipped
+        with { Audit.UpdatedAt: Some(Moment) }
+    }
+
+    Cancel(reason: String) {
+      [Draft, Confirmed, Paid] => Cancelled(reason)
+        with { Audit.UpdatedAt: Some(Moment) }
+    }
+  }
+
+  example Draft {
+    Id: "11111111-1111-1111-1111-111111111111"
+    CustomerEmail: "customer@example.com"
+    Status: OrderStatus.Draft
+    Items: [LineItem.Standard]
+    Total: 20.00
+    Flags: Flags.Default
+    Audit: Audit.Initial
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Pure Functions
+// -----------------------------------------------------------------------------
+
+pure AddItem(order: Order, item: LineItem): Order
+  rejects OrderError
+  verify "Add Item" {
+    (Order.Draft, LineItem.Standard) is {
+      Items.length: 2,
+      Total: 40.00,
+    }
+  }
+{
+  if order.Items.length >= 10 {
+    reject OrderError.TooManyItems(order.Items.length + 1, 10)
+  }
+
+  let lineTotal = item.UnitPrice * item.Quantity
+  return order with {
+    Items: order.Items.add(item),
+    Total: order.Total + lineTotal,
+  }
+}
+
+pure MarkPriority(order: Order): Order
+  verify "Mark Priority via Deep Path" {
+    (Order.Draft) is {
+      Flags.Priority: true,
+      Flags.GiftWrap: false,
+    }
+  }
+{
+  return order with {
+    Flags.Priority: true,
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Decision Table Example
+// -----------------------------------------------------------------------------
+
+pure ShippingFee(zip: ZipCode, subtotal: Money): Money
+  verify "Shipping Fee Grid" {
+    ("90210", 20.00) == 15.00
+    ("10001", 120.00) == 0.00
+    ("10001", 30.00) == 8.00
+    ("30301", 30.00) == 10.00
+  }
+{
+  return table (zip, subtotal) {
+    ("90210", _)      => 15.00
+    ("10001", >= 100.00) => 0.00
+    ("10001", _)      => 8.00
+    (_, _)             => 10.00
+  }
+}

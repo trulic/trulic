@@ -9,6 +9,16 @@
 - [Part 3: Future Directions](#part-3-future-directions)
 - [Part 4: Missing features and limitations](#part-4-missing-features-and-limitations)
 
+## Curated Examples
+
+The repository keeps a small, non-exhaustive set of examples focused on practical value:
+
+- `examples/Shared.trulic` — shared aliases used by other example modules via imports
+- `examples/Core.trulic` — core modeling patterns (transitions, deep updates, decision table)
+- `examples/EventsAndProjections.trulic` — write-side event emission and read-side projections
+- `examples/Governance.trulic` — typed tags, governance metadata, and sanitization boundaries
+- `examples/AdvancedPatterns.trulic` — contextual capabilities, generic envelopes, and bytes usage
+
 ---
 
 **Trulic** (from *Truth + Logic*) is a **domain‑focused specification language** for expressing business rules and invariants as executable, verifiable logic.
@@ -387,6 +397,10 @@ import Finance.Common as Common {
   types: [Currency]
 }
 ```
+
+Practical import usage in this repository:
+- Shared aliases module: `examples/Shared.trulic`
+- Imported by core rules module: `examples/Core.trulic`
 
 ### 2.1 Function Kinds and Capabilities
 
@@ -1028,7 +1042,7 @@ public Result<Order, Error> ProcessPayment(Order currentOrder, Money amount)
 4. **Reduced Boilerplate**: No need to write repetitive state validation logic in every transition function.
 5. **Graph Analysis**: Tooling can detect unreachable states, dead ends, and other state machine issues.
 
-For a complete example, see `examples/StateTransitions.trulic`.
+For a complete example, see `examples/Core.trulic`.
 
 #### 3.6.2 Syntax Separators: Definitions vs Expressions
 
@@ -1440,7 +1454,7 @@ Benefits:
 - Zero-database testing of read models
 - Governance continuity across data lifecycle
 
-For a complete example, see `examples/Projections.trulic`.
+For a complete example, see `examples/EventsAndProjections.trulic`.
 
 ### 4. Functions & Execution Model
 
@@ -2567,7 +2581,7 @@ public static (Result<Data, Error>, IReadOnlyList<Event>) DoWork()
 5. **Explicit Propagation**: Checked propagation prevents hidden event emission
 6. **Verification Integration**: Events can be verified alongside business logic
 
-For a complete example, see `examples/DomainEvents.trulic`.
+For a complete example, see `examples/EventsAndProjections.trulic`.
 
 ### 8. Attached Examples
 
