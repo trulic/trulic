@@ -2438,6 +2438,12 @@ When a function is invoked, the tooling/runtime automatically captures any emitt
 
 If `ParentFunction` calls `ChildFunction`, and `ChildFunction` has an `emits ChildEvent` contract, then `ParentFunction` MUST also declare `emits` in its signature (either `ChildEvent` or a Union containing it).
 
+This check requires whole-program call-graph analysis with transitive event propagation. Recursive and mutually-recursive functions are validated by fixed-point analysis over strongly connected call components.
+
+The ergonomics are similar to checked exceptions: event unions can widen at each call level unless explicitly curated.
+
+**Prototyping shorthand:** Tooling MAY support `emits *` to mean "propagate all events from callees" during early iteration. This is a temporary convenience for fast modeling and SHOULD be replaced with explicit event unions as the model stabilizes.
+
 - **Error:** Calling an emitter from a function that claims to emit nothing.
 - **Fix:** Add `emits` to the parent signature.
 
