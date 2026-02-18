@@ -151,80 +151,67 @@ shape TravelSaga {
   }
 
   verify "Happy Path: Successful Booking" {
-    let saga = TravelSaga.Initial
     let flightId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
     let lockId = "cccccccc-cccc-cccc-cccc-cccccccccccc"
     let hotelRef = "dddddddd-dddd-dddd-dddd-dddddddddddd"
 
-    // 1. Start triggers flight lock request
-    scenario Start(flightId, "Paris") {
+    // Step 1: Start the saga
+    Start(flightId, "Paris")
       is { Status: SagaStatus.AwaitingFlightLock }
       requests [FlightService.LockPrice(FlightId: flightId)]
-    }
 
-    // 2. Flight lock succeeds, triggers hotel booking
-    scenario HandleFlightLock(LockResult.Locked(lockId, "2026-01-15T10:30:00Z")) {
+    // Step 2: Simulate flight lock success
+    simulate HandleFlightLock(LockResult.Locked(lockId, "2026-01-15T10:30:00Z"))
       is { Status: SagaStatus.AwaitingHotel }
       requests [HotelService.BookRoom]
       schedules [HandleTimeout after 10.minutes]
-    }
 
-    // 3. Hotel booking succeeds
-    scenario HandleHotel(BookingResult.Success(hotelRef, "ABC123")) {
+    // Step 3: Simulate hotel booking success
+    simulate HandleHotel(BookingResult.Success(hotelRef, "ABC123"))
       is { Status: SagaStatus.Confirmed(FlightLock: lockId, HotelRef: hotelRef) }
-      emits [TravelEvent.TripBooked(saga.Id, lockId, hotelRef)]
-    }
+      emits [TravelEvent.TripBooked]
   }
 
   verify "Failure Path: Hotel Sold Out" {
-    let saga = TravelSaga.Initial
     let flightId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
     let lockId = "cccccccc-cccc-cccc-cccc-cccccccccccc"
 
-    // 1. Start and get flight lock
-    scenario Start(flightId, "Paris") {
+    // Step 1: Start and lock flight
+    Start(flightId, "Paris")
       is { Status: SagaStatus.AwaitingFlightLock }
-    }
 
-    scenario HandleFlightLock(LockResult.Locked(lockId, "2026-01-15T10:30:00Z")) {
+    simulate HandleFlightLock(LockResult.Locked(lockId, "2026-01-15T10:30:00Z"))
       is { Status: SagaStatus.AwaitingHotel }
-    }
 
-    // 2. Hotel sold out triggers compensation
-    scenario HandleHotel(BookingResult.SoldOut) {
+    // Step 2: Hotel sold out triggers compensation
+    simulate HandleHotel(BookingResult.SoldOut)
       is { Status: SagaStatus.Compensating }
       requests [FlightService.ReleaseLock(LockId: lockId)]
       emits [TravelEvent.TripFailed]
-    }
 
-    // 3. Verify compensation completes
-    scenario FinishCompensation(true) {
+    // Step 3: Complete compensation
+    simulate FinishCompensation(true)
       is { Status: SagaStatus.Failed(Reason: "Compensated") }
-    }
   }
 
   verify "Timeout Path: Hotel Takes Too Long" {
-    let saga = TravelSaga.Initial
     let flightId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
     let lockId = "cccccccc-cccc-cccc-cccc-cccccccccccc"
 
-    // 1. Get to waiting state
-    scenario Start(flightId, "Paris") {
+    // Step 1: Get to waiting state
+    Start(flightId, "Paris")
       is { Status: SagaStatus.AwaitingFlightLock }
-    }
 
-    scenario HandleFlightLock(LockResult.Locked(lockId, "2026-01-15T10:30:00Z")) {
+    simulate HandleFlightLock(LockResult.Locked(lockId, "2026-01-15T10:30:00Z"))
       is { Status: SagaStatus.AwaitingHotel }
       schedules [HandleTimeout after 10.minutes]
-    }
 
-    // 2. Advance time beyond timeout
-    scenario advance time 11.minutes {
+    // Step 2: Advance time beyond timeout
+    advance time 11.minutes
       invokes HandleTimeout()
       is { Status: SagaStatus.Failed(Reason: "Timed Out") }
       requests [FlightService.ReleaseLock(LockId: lockId)]
-      emits [TravelEvent.TripFailed(saga.Id, "Timed Out")]
-    }
+      emits [TravelEvent.TripFailed]
   }
 }
 

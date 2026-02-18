@@ -3124,7 +3124,6 @@ Standard `verify` blocks are extended with scenario constructs to test multi-ste
 
 **New Verification Keywords:**
 
-- `scenario`: Defines a test trace through the saga
 - `simulate`: Injects a fake response from a contract (acting as the "Shell")
 - `advance`: Fast-forwards time to trigger scheduled timeouts
 - `requests`: Asserts specific service requests were made
@@ -3133,20 +3132,19 @@ Standard `verify` blocks are extended with scenario constructs to test multi-ste
 
 ```trulic
 verify "Happy Path: Complete Booking" {
-  let saga = TravelSaga.Initial
   let flightId = "aaaa-..."
   let lockId = "bbbb-..."
 
-  scenario Start(flightId, "Paris") {
+  // Initial transition
+  Start(flightId, "Paris")
     is { Status: AwaitingFlightLock }
     requests [FlightService.LockPrice(FlightId: flightId)]
-  }
 
-  scenario HandleFlightLock(LockResult.Locked(lockId, "2026-01-15T10:30:00Z")) {
+  // Simulate external service response
+  simulate HandleFlightLock(LockResult.Locked(lockId, "2026-01-15T10:30:00Z"))
     is { Status: AwaitingHotel }
     requests [HotelService.BookRoom]
     schedules [HandleTimeout after 10.minutes]
-  }
 }
 ```
 
@@ -3156,11 +3154,11 @@ verify "Happy Path: Complete Booking" {
 verify "Timeout triggers compensation" {
   // ... get to AwaitingHotel state ...
 
-  scenario advance time 11.minutes {
+  // Advance time past the scheduled timeout
+  advance time 11.minutes
     invokes HandleTimeout()
     is { Status: Failed }
     requests [FlightService.ReleaseLock(LockId: lockId)]
-  }
 }
 ```
 
