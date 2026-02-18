@@ -1582,7 +1582,8 @@ pure CalculateShipping(zip: ZipCode, weight: Weight): Money {
 ```
 
 Tables support:
-* **All Primitives**: String, Integer, Decimal, Boolean, DateTime
+* **Finite Domains**: Boolean and finite unions/enums (including aliases constrained to finite sets)
+* **Bounded Open Domains**: Numeric/string/date aliases are allowed when predicates define explicit lower/upper bounds for the table domain
 * **Aliases**: User-defined constrained types (e.g., ZipCode, Email)
 * **Physical Units**: Weight, Distance, etc.
 * **Wildcards**: `_` matches any value
@@ -1593,9 +1594,11 @@ Tables support:
 
 Tooling enforces three critical properties:
 
-1. **Exhaustiveness**: All possible input combinations must be covered by at least one row. A missing case is a compile-time error.
+1. **Exhaustiveness**:
+  - For finite or explicitly bounded table domains, all combinations must be covered by at least one row. A missing case is a compile-time error.
+  - For open domains that are not fully bounded compositionally, a wildcard catch-all row is required.
 
-2. **Reachability (Dead Code Detection)**: Tooling detects shadowed rows—rules that can never be hit because a prior row matches a superset of inputs. This prevents the "First-Match Trap."
+2. **Reachability (Dead Code Detection)**: Tooling detects shadowed rows—rules that can never be hit because a prior row matches a superset of inputs. This prevents the "First-Match Trap." Reachability is exact for finite/bounded domains and conservative for open domains.
 
 3. **Determinism**: Tables evaluate top-down. The first matching row determines the result.
 
@@ -1657,15 +1660,15 @@ While `match` expressions work for single-variable decisions, tables offer advan
 |---------|---------|---------|
 | **Visual Structure** | Linear list | Grid-like rows |
 | **Multi-Variable Input** | Requires guards | Native tuple support |
-| **Exhaustiveness Check** | Per variable | Per combination |
-| **Reachability Analysis** | Limited | Full shadowing detection |
+| **Exhaustiveness Check** | Per variable | Per combination for finite/bounded domains; catch-all required for open domains |
+| **Reachability Analysis** | Limited | Exact for finite/bounded domains; conservative for open domains |
 | **Verification Metric** | TCC-based | TableComplexity-based |
 
 When to use `table`:
 * Multiple input variables determine the outcome
 * Business rules form a natural grid or matrix
 * Different combinations of inputs map to distinct values
-* Domain experts need to verify rule completeness
+* Domain experts need to verify rule completeness over finite/bounded domains (or via explicit catch-all)
 
 When to use `match`:
 * Single variable with multiple cases
