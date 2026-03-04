@@ -3,6 +3,7 @@
 **Status**: Draft
 
 ## Table of Contents
+
 - [Overview](#what-is-trulic)
 - [Part 1: Language Specification](#part-1-language-specification)
 - [Part 2: Architecture & Tooling](#part-2-architecture-tooling)
@@ -21,7 +22,7 @@ The repository keeps a small, non-exhaustive set of examples focused on practica
 
 ---
 
-**Trulic** (from *Truth + Logic*) is a **domain‑focused specification language** for expressing business rules and invariants as executable, verifiable logic.
+**Trulic** (from _Truth + Logic_) is a **domain‑focused specification language** for expressing business rules and invariants as executable, verifiable logic.
 
 Trulic is **not** a general‑purpose programming language. It is designed to implement the **domain core / kernel** of an application: the part that defines what is valid, what transitions are allowed, and how business decisions are derived from inputs.
 
@@ -37,28 +38,54 @@ It is intended to be embedded within a larger host application: write critical r
 
 Most business logic is expressed as `pure` functions. When controlled access to system data is required (such as a frozen "now" time, a correlation ID, or deterministic randomness), Trulic provides `contextual` functions with explicitly declared capabilities.
 
+## Branding
+
+<svg style="position: left; margin-right: 10px;" viewBox="0 0 100px 100px" xmlns="http://www.w3.org/2000/svg">
+    <style>
+        :root {
+            --c-primary: #7C3AED;
+            --c-secondary: #10B981;
+        }
+    </style>
+    <polygon points="5,25 95,25 85,38 15,38" fill="var(--c-primary)"></polygon>
+    <rect x="20" y="50" width="60" height="10" fill="var(--c-primary)" rx="1"></rect>
+    <rect x="35" y="38" width="12" height="57" fill="var(--c-secondary)"></rect>
+    <rect x="53" y="38" width="12" height="57" fill="var(--c-secondary)"></rect>
+    <rect x="47" y="50" width="6" height="10" fill="var(--c-primary)"></rect>
+</svg>
+
+### Color Palette
+
+| Color Name      | Hex Code | Usage                                                                                                                                                                  |
+| --------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Luminous Purple | #7C3AED  | The primary structural color. Applied to the emblem's canopy, core syntax keywords (shape, pure, verify), active UI states, and primary hyperlinks.                    |
+| Vibrant Emerald | #10B981  | The semantic color of truth. Applied exclusively to passing verifications, valid state transitions, successful terminal output, and type names in syntax highlighting. |
+| Purple Tint     | #F5F3FF  | Used for foundational surfaces. Applied as a background wash to group related logic blocks, highlight active IDE lines, and separate documentation sections.           |
+| Deep Slate      | #0F172A  | The framing color. Applied to primary narrative typography, dark-mode code backgrounds, IDE window bounds, and structural layout borders.                              |
+| Explicit Rose   | #E11D48  | The semantic color of rejection. Applied exclusively to compiler errors, unmet verification obligations, rejected domain transitions, and invalid inputs.              |
+
 ---
 
 ## Key Classifications
 
-| Category              | Description                                                                                                                                                                                                                                 |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Language**          | Trulic is a small, standalone **domain-specific language** with its own syntax, type system, and semantics, focused exclusively on modeling business rules and invariants.                                                                  |
-| **Tooling (Proposed)**| Trulic is intended to be translated by host-language tooling into explicit, predictable artifacts that live inside a larger application.                                                   |
-| **Domain Guardrails** | Trulic prevents *domain bugs* (invalid states, missing data, illegal transitions) by construction. It does **not** attempt to mask low-level runtime defects, which remain the responsibility of the host language and surrounding tooling. |
+| Category               | Description                                                                                                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Language**           | Trulic is a small, standalone **domain-specific language** with its own syntax, type system, and semantics, focused exclusively on modeling business rules and invariants.                                                                  |
+| **Tooling (Proposed)** | Trulic is intended to be translated by host-language tooling into explicit, predictable artifacts that live inside a larger application.                                                                                                    |
+| **Domain Guardrails**  | Trulic prevents _domain bugs_ (invalid states, missing data, illegal transitions) by construction. It does **not** attempt to mask low-level runtime defects, which remain the responsibility of the host language and surrounding tooling. |
 
 ---
 
 ## Core Philosophy
 
-Trulic operates on a **Correct by Construction** philosophy focused on preventing domain bugs while remaining explicit about what it does *not* guarantee.
+Trulic operates on a **Correct by Construction** philosophy focused on preventing domain bugs while remaining explicit about what it does _not_ guarantee.
 
 ### 1. Total Purity & Explicit Capabilities
 
 Logic in Trulic is deterministic. Trulic separates domain logic into two function kinds:
 
-* **`pure` functions**: the default for business rules. They cannot access time, randomness, IDs, or any external systems.
-* **`contextual` functions**: boundary adapters that may access explicitly declared **capabilities** (e.g., `Moment`, `CauseId`, `Seed`) via a `using [...]` clause.
+- **`pure` functions**: the default for business rules. They cannot access time, randomness, IDs, or any external systems.
+- **`contextual` functions**: boundary adapters that may access explicitly declared **capabilities** (e.g., `Moment`, `CauseId`, `Seed`) via a `using [...]` clause.
 
 Capabilities are never global or ambient. They are explicitly declared per `contextual` function and supplied by the host/runtime.
 
@@ -68,25 +95,25 @@ This keeps the domain core predictable and testable while still allowing control
 
 Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`).
 
-* **Fail-Fast Validation**: Data cannot exist in an invalid *domain* state within Trulic. Core validation happens at construction or at domain boundaries and stops at the first failure.
-* **Accumulating Validation is Host-Only**: Any "validate all" behavior is provided by tooling as a host-facing helper and is not part of the domain core’s execution model.
-* **Explicit Constraints**: Rules are first-class citizens, ensuring that types like `Email` or `ZipCode` always satisfy their domain requirements.
+- **Fail-Fast Validation**: Data cannot exist in an invalid _domain_ state within Trulic. Core validation happens at construction or at domain boundaries and stops at the first failure.
+- **Accumulating Validation is Host-Only**: Any "validate all" behavior is provided by tooling as a host-facing helper and is not part of the domain core’s execution model.
+- **Explicit Constraints**: Rules are first-class citizens, ensuring that types like `Email` or `ZipCode` always satisfy their domain requirements.
 
 ### 3. Verified Builds (Executable Specifications)
 
 In Trulic, **tests are not separate from domain logic**. Verification blocks are written alongside the functions they specify.
 
-* Verification blocks are executed by a verification runner against the domain logic artifacts produced by tooling.
-* If a verification fails during execution, the build fails.
-* Verifications serve as executable documentation of allowed business behavior.
-* Verifications run against the same domain logic that the host uses in production, keeping test behavior aligned with runtime behavior.
+- Verification blocks are executed by a verification runner against the domain logic artifacts produced by tooling.
+- If a verification fails during execution, the build fails.
+- Verifications serve as executable documentation of allowed business behavior.
+- Verifications run against the same domain logic that the host uses in production, keeping test behavior aligned with runtime behavior.
 
 ### 4. Explicit Domain Failures
 
-Trulic focuses on making *domain-level* failures explicit and visible in the type system.
+Trulic focuses on making _domain-level_ failures explicit and visible in the type system.
 
-* **Null-Free Core**: Missing data is modeled using `Option<T>`.
-* **Business Errors as Data**: Expected domain failures are modeled using `Result<T, E>`.
+- **Null-Free Core**: Missing data is modeled using `Option<T>`.
+- **Business Errors as Data**: Expected domain failures are modeled using `Result<T, E>`.
 
 Trulic does not attempt to universally mask low-level runtime defects (such as arithmetic overflow or invalid indexing). These remain programmer responsibilities and are treated as defects, not domain outcomes.
 
@@ -96,19 +123,19 @@ Public domain logic is expected to be fully specified via verification blocks.
 
 Trulic uses **Contract-Based Verification Obligations** to ensure completeness:
 
-* **Contract Verification Obligations**: For every exported/public function:
+- **Contract Verification Obligations**: For every exported/public function:
   - **Happy Path Obligation**: At least one verification must exist where the function returns a success outcome.
   - **Contract Rejection Obligations**: For each declared rejection kind in the function's signature/contract, at least one verification must exist where the function returns that rejection kind.
   - **Closed Rejection Set**: It is a compile/verifier error if a function rejects with a kind not declared in its contract.
-* **Trulic Cyclomatic Complexity (TCC)**: The number of required happy-path verifications increases based on cyclomatic complexity computed from the Trulic AST/IR (not emitted host artifacts), using the formula: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
-* **No Dead Contract Members**: Every declared rejection kind must be reachable and demonstrated by at least one verification.
-* **Build Enforcement**: The build pipeline fails if any function lacks required verifications or declares rejection kinds without proof.
+- **Trulic Cyclomatic Complexity (TCC)**: The number of required happy-path verifications increases based on cyclomatic complexity computed from the Trulic AST/IR (not emitted host artifacts), using the formula: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
+- **No Dead Contract Members**: Every declared rejection kind must be reachable and demonstrated by at least one verification.
+- **Build Enforcement**: The build pipeline fails if any function lacks required verifications or declares rejection kinds without proof.
 
 Verifications are used to demonstrate:
 
-* Valid success outcomes (scaled by complexity)
-* Expected domain error cases (all declared rejection kinds)
-* Legal state transitions
+- Valid success outcomes (scaled by complexity)
+- Expected domain error cases (all declared rejection kinds)
+- Legal state transitions
 
 This prevents under-specified or "happy-path-only" domain logic from evolving unnoticed.
 
@@ -118,8 +145,8 @@ Trulic's fail-fast validation is correct for the domain core but problematic at 
 
 The language model distinguishes two distinct validation artifacts for each type. Tooling may provide both:
 
-* **Core Validator (`Validate`)**: Fail-fast validation used by Trulic constructors, function boundaries, and the domain core. It stops at the first failure to keep the domain model pure and efficient.
-* **Host Helper (`ValidateAll` / `ParseAccumulating`)**: Accumulates all validation errors across object graphs and returns a full error list. This helper is intended for host-layer UX and API needs and never changes the core execution model.
+- **Core Validator (`Validate`)**: Fail-fast validation used by Trulic constructors, function boundaries, and the domain core. It stops at the first failure to keep the domain model pure and efficient.
+- **Host Helper (`ValidateAll` / `ParseAccumulating`)**: Accumulates all validation errors across object graphs and returns a full error list. This helper is intended for host-layer UX and API needs and never changes the core execution model.
 
 **Proposed host artifacts (illustrative):**
 
@@ -141,6 +168,7 @@ public sealed record ParseResult<T>(
 ```
 
 **Proposed host parsers/helpers:**
+
 - `ParseX(dto)` / `ParseAccumulatingX(dto)` for each exported type - accumulates all errors
 - `ParseXDraft(dto)` for draft mode - validates only present fields
 - `ValidateAll()` - host helper for accumulating all rule failures
@@ -157,10 +185,10 @@ This enables better UX (all errors at once), stable API contracts (consistent er
 
 All Trulic functions are deterministic. `pure` functions are the default; `contextual` functions access declared capabilities while remaining deterministic.
 
-* No I/O
-* No global state
-* No ambient context
-* All dependencies are explicit inputs
+- No I/O
+- No global state
+- No ambient context
+- All dependencies are explicit inputs
 
 This makes domain logic predictable, testable, and refactor‑safe.
 
@@ -170,15 +198,15 @@ This makes domain logic predictable, testable, and refactor‑safe.
 
 Domain data is modeled using **constrained aliases**, **shapes**, and **unions**.
 
-* Values are validated at construction
-* If a value exists in Trulic, it is valid by domain rules
-* Illegal combinations of data are not representable
+- Values are validated at construction
+- If a value exists in Trulic, it is valid by domain rules
+- Illegal combinations of data are not representable
 
 Examples of prevented bugs:
 
-* `Email` values without an `@`
-* Orders without line items
-* State transitions that skip required steps
+- `Email` values without an `@`
+- Orders without line items
+- State transitions that skip required steps
 
 ---
 
@@ -186,25 +214,25 @@ Examples of prevented bugs:
 
 Trulic does not allow `null`.
 
-* Optional data is modeled with `Option<T>`
-* Business failures are modeled with `Result<T, E>`
+- Optional data is modeled with `Option<T>`
+- Business failures are modeled with `Result<T, E>`
 
-This makes all *domain‑level* failure paths visible in the type system and forces callers to handle them explicitly.
+This makes all _domain‑level_ failure paths visible in the type system and forces callers to handle them explicitly.
 
 #### The Rejection Concept
 
 Trulic uses a unified **rejection** model across the language to express domain-level failures:
 
-* **Type Constraints**: Types can *reject* invalid values during construction
+- **Type Constraints**: Types can _reject_ invalid values during construction
   - Syntax: `type Email: String check value.contains("@") rejects InvalidEmail`
   - If validation fails, construction is rejected with the specified error
 
-* **Function Returns**: Functions declare what errors they can *reject with*
+- **Function Returns**: Functions declare what errors they can _reject with_
   - Syntax: `pure Calculate(x: Money): Money rejects CalculationError`
   - Functions use `reject ErrorVariant` to return errors
   - The success path uses plain `return value` without wrapping
 
-* **Scenario Assertions**: Scenarios verify that operations *reject* as expected
+- **Scenario Assertions**: Scenarios verify that operations _reject_ as expected
   - Syntax: `rejects ErrorVariant` or `rejects with ErrorVariant { ... }`
   - Tests that the function rejected with the expected error type
 
@@ -216,20 +244,20 @@ This consistent use of "rejection" terminology creates a clear mental model: dom
 
 Trulic makes a clear distinction between:
 
-* **Domain errors**: expected business outcomes (e.g., `InsufficientFunds`, `InvalidStateTransition`)
-* **Runtime defects**: programming mistakes (e.g., division by zero, index out of range)
+- **Domain errors**: expected business outcomes (e.g., `InsufficientFunds`, `InvalidStateTransition`)
+- **Runtime defects**: programming mistakes (e.g., division by zero, index out of range)
 
 Domain errors:
 
-* Are part of the function contract
-* Are modeled using `Result` or `Option`
-* Must be handled explicitly
+- Are part of the function contract
+- Are modeled using `Result` or `Option`
+- Must be handled explicitly
 
 Runtime defects:
 
-* Are not lifted automatically into domain results
-* Indicate bugs in the implementation
-* Should be prevented through modeling, reviews, and testing
+- Are not lifted automatically into domain results
+- Indicate bugs in the implementation
+- Should be prevented through modeling, reviews, and testing
 
 This separation keeps domain logic honest and avoids hiding defects behind generic error handling.
 
@@ -239,9 +267,9 @@ This separation keeps domain logic honest and avoids hiding defects behind gener
 
 Trulic verification blocks describe **observable business behavior**, not implementation details.
 
-* Verifications serve as executable specifications
-* They document what the domain allows and forbids
-* They guard against accidental business‑rule regressions
+- Verifications serve as executable specifications
+- They document what the domain allows and forbids
+- They guard against accidental business‑rule regressions
 
 Verifications focus on **meaningful domain outcomes**, not exhaustive execution paths or low‑level edge cases.
 
@@ -251,11 +279,11 @@ Verifications focus on **meaningful domain outcomes**, not exhaustive execution 
 
 Trulic can generate **product-owner-friendly documentation** directly from the same source that produces host-language artifacts.
 
-* **Always Current**: Documentation is derived from the tooling semantic model (types, rules, functions, and verification blocks), so it stays in lockstep with the logic.
-* **Verification-Driven Specs**: Verifications are emitted as readable specifications, alongside the domain rules they assert.
-* **No Failing Docs**: If a verification fails during execution, the build fails—so published docs are inherently consistent with verified behavior.
-* **Structured for Tooling**: Documentation is emitted as a canonical JSON artifact (intended for downstream tooling to render into Markdown/HTML or other formats).
-* **Co-Located with Output**: The JSON documentation is emitted next to the host-language artifacts.
+- **Always Current**: Documentation is derived from the tooling semantic model (types, rules, functions, and verification blocks), so it stays in lockstep with the logic.
+- **Verification-Driven Specs**: Verifications are emitted as readable specifications, alongside the domain rules they assert.
+- **No Failing Docs**: If a verification fails during execution, the build fails—so published docs are inherently consistent with verified behavior.
+- **Structured for Tooling**: Documentation is emitted as a canonical JSON artifact (intended for downstream tooling to render into Markdown/HTML or other formats).
+- **Co-Located with Output**: The JSON documentation is emitted next to the host-language artifacts.
 
 ---
 
@@ -264,18 +292,16 @@ Trulic can generate **product-owner-friendly documentation** directly from the s
 Trulic enforces a **Functional Core / Imperative Shell** architecture.
 
 1. **Domain Core (Trulic)**
-
-   * Business rules
-   * Domain invariants
-   * State transitions
+   - Business rules
+   - Domain invariants
+   - State transitions
 
 2. **Application Shell (Host Code)**
-
-   * I/O
-   * Persistence
-   * APIs
-   * Validation of raw input
-   * Error recovery and retries
+   - I/O
+   - Persistence
+   - APIs
+   - Validation of raw input
+   - Error recovery and retries
 
 The shell feeds validated data into the Trulic core and reacts to the explicit domain outcomes it produces.
 
@@ -306,7 +332,7 @@ shape Order {
   Id: Uuid
   Email: Email
   Status: OrderStatus
-  
+
   example Standard {
     Id: "11111111-1111-1111-1111-111111111111"
     Email: "test@example.com"
@@ -317,7 +343,7 @@ shape Order {
 shape User {
   Id: Uuid
   Role: String
-  
+
   example Standard {
     Id: "22222222-2222-2222-2222-222222222222"
     Role: "Customer"
@@ -328,7 +354,7 @@ pure Submit(order: Order, by: User): Order rejects OrderError
   verify "Order Submission" {
     // Success case - implicit Ok() unwrapping
     (Order.Standard, User.Standard) == Order.Standard with { Status: Submitted }
-    
+
     // Error case - using rejects operator
     (Order.Standard with { Status: Submitted }, User.Standard) rejects InvalidStateTransition
   }
@@ -351,7 +377,6 @@ It prevents the most costly class of bugs — **invalid business logic** — whi
 This keeps the language small, honest, and suitable for long‑lived domain cores.
 
 ---
-
 
 ## Part 1: Language Specification
 
@@ -399,6 +424,7 @@ import Finance.Common as Common {
 ```
 
 Practical import usage in this repository:
+
 - Shared aliases module: `examples/Shared.trulic`
 - Imported by core rules module: `examples/Core.trulic`
 
@@ -434,7 +460,7 @@ Contextual functions are boundary adapters that may access explicitly declared s
 contextual LogTransaction(
   amount: Money,
   account: AccountId
-): Receipt 
+): Receipt
   rejects LogError
   using [Moment, CauseId] {
   // Can access declared capabilities: Moment, CauseId
@@ -470,18 +496,18 @@ Capabilities are:
 
 Verifications must be deterministic. For `contextual` functions, capabilities are passed as **named arguments** within the input tuple.
 
-* **Implicit Injection:** If omitted, the test runner injects standard deterministic defaults (e.g., Epoch time for Moment)
-* **Explicit Override:** Capabilities can be passed as named arguments to override defaults
+- **Implicit Injection:** If omitted, the test runner injects standard deterministic defaults (e.g., Epoch time for Moment)
+- **Explicit Override:** Capabilities can be passed as named arguments to override defaults
 
 ```trulic
-contextual Process(order: Order): ProcessedOrder 
+contextual Process(order: Order): ProcessedOrder
   rejects ProcessError
   using [Moment]
 
   verify "Time-dependent Processing" {
     // Implicit moment - uses default (Epoch time)
     (Order.Standard) is { ProcessedAt: "1970-01-01T00:00:00Z" }
-    
+
     // Explicit moment override
     (Order.Standard, moment: "2025-01-01T00:00:00Z") is { ProcessedAt: "2025-01-01T00:00:00Z" }
   }
@@ -496,7 +522,7 @@ Example with multiple capabilities:
 contextual ProcessOrder(
   order: Order,
   customer: CustomerId
-): Receipt 
+): Receipt
   rejects OrderError
   using [Moment, CauseId, Seed] {
   // Has access to: Moment, CauseId, Seed
@@ -517,6 +543,7 @@ Trulic promotes documentation to a **first-class language feature** to support "
 **Triple-slash comments** are documentation comments that attach to the nearest AST node and are preserved in generated artifacts. Standard `//` comments remain private implementation details.
 
 **Syntax:**
+
 ```trulic
 /// Calculates the total discount based on customer tier.
 /// Guest users are capped at 5% regardless of order size.
@@ -530,6 +557,7 @@ pure CalculateDiscount(amount: Money, tier: CustomerTier): Money {
 ```
 
 **Attachable Nodes:**
+
 - Functions (both `pure` and `contextual`)
 - Type definitions (`type`, `shape`, `union`, `error`)
 - Shape fields/properties
@@ -560,7 +588,7 @@ Multiple consecutive `///` comments are concatenated:
 
 ```trulic
 /// Validates order transitions according to business rules.
-/// 
+///
 /// Orders must follow the state machine:
 /// Draft → Confirmed → Shipped → Delivered
 pure ValidateTransition(from: OrderStatus, to: OrderStatus): Boolean
@@ -578,10 +606,10 @@ module Pricing.Discounts
 rationale {
   Guest users have restricted discounts to prevent abuse
   of promotional codes without account verification.
-  
+
   This policy was established after the Q3 2023 incident
   where automated bots exploited unlimited guest discounts.
-  
+
   The 5% cap balances conversion optimization (allowing
   first-time buyers a small discount) with fraud prevention.
 }
@@ -696,7 +724,7 @@ If the developer adds their own remarks in the `///` comments, the verification 
 
 ```trulic
 /// Calculates the discount rate based on customer tier.
-/// 
+///
 /// We prioritize long-term retention over one-time acquisition.
 /// This policy drives our tiered discount structure.
 pure CalculateTierDiscount(tier: CustomerTier, amount: Decimal): Decimal
@@ -805,7 +833,7 @@ type Email: String
 shape Order {
   /// This documents the Id field
   Id: Uuid
-  
+
   /// This documents the Email field
   Email: Email
 }
@@ -828,7 +856,7 @@ pure CalculateDiscount(amount: Money): Money
 2. **Use Rationale for Policy**: Capture business decisions and their context
 3. **Document Public APIs**: All public functions should have `///` documentation
 4. **Avoid Redundancy**: Don't restate what the code already says
-5. **Think of Your Audience**: 
+5. **Think of Your Audience**:
    - `///` for developers consuming the API
    - `rationale` for product owners and business analysts
 
@@ -840,21 +868,21 @@ Trulic employs a structural type system that can be mapped to idiomatic, safe ho
 
 Example C# mapping:
 
-| Trulic Type | Example C# Type        | Notes                                 |
-| :---------- | :--------------------- | :------------------------------------ |
-| `Integer`   | `long`                 | 64‑bit signed. Guarded arithmetic.    |
-| `Decimal`   | `decimal`              | 128‑bit financial precision.          |
-| `Byte`      | `byte`                 | 8‑bit unsigned.                       |
-| `Boolean`   | `bool`                 | `true` or `false`.                    |
-| `String`    | `string`               | UTF‑8 text. **Cannot be null.**       |
+| Trulic Type | Example C# Type        | Notes                                              |
+| :---------- | :--------------------- | :------------------------------------------------- |
+| `Integer`   | `long`                 | 64‑bit signed. Guarded arithmetic.                 |
+| `Decimal`   | `decimal`              | 128‑bit financial precision.                       |
+| `Byte`      | `byte`                 | 8‑bit unsigned.                                    |
+| `Boolean`   | `bool`                 | `true` or `false`.                                 |
+| `String`    | `string`               | UTF‑8 text. **Cannot be null.**                    |
 | `Bytes`     | `ReadOnlyMemory<byte>` | Immutable binary data. Hex literals: `0xDEADBEEF`. |
-| `Date`      | `DateOnly`             | No time component.                    |
-| `Time`      | `TimeOnly`             | Time of day only.                     |
-| `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time.             |
-| `ZonedDate` | `DateTimeOffset`       | Date+Time+Zone (for user scheduling). |
-| `Duration`  | `TimeSpan`             | Precise time span.                    |
-| `Uuid`      | `Guid`                 | Canonical RFC 4122.                   |
-| `Seed`      | `TrulicSeed`           | Opaque 64-bit state for PRNG.         |
+| `Date`      | `DateOnly`             | No time component.                                 |
+| `Time`      | `TimeOnly`             | Time of day only.                                  |
+| `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time.                          |
+| `ZonedDate` | `DateTimeOffset`       | Date+Time+Zone (for user scheduling).              |
+| `Duration`  | `TimeSpan`             | Precise time span.                                 |
+| `Uuid`      | `Guid`                 | Canonical RFC 4122.                                |
+| `Seed`      | `TrulicSeed`           | Opaque 64-bit state for PRNG.                      |
 
 ### 3.2 Physical Units
 
@@ -1049,12 +1077,14 @@ For a complete example, see `examples/Core.trulic`.
 Trulic enforces a strict syntactic distinction between **definitions** (structure declarations) and **expressions** (evaluation contexts):
 
 **Definitions use newlines/whitespace as separators:**
+
 - Shape field declarations
-- Union variant declarations  
+- Union variant declarations
 - Example blocks
 - Error variant declarations
 
 **Expressions and patterns use commas as separators:**
+
 - Object constructors in code (e.g., `Order { Id: x, Status: Draft, }`)
 - `with` expressions (e.g., `order with { Status: Paid, Items: [], }`)
 - Pattern matching in `verify` blocks (e.g., `is { Total: 100.0, Status: Draft, }`)
@@ -1092,7 +1122,7 @@ let order = Order {
   Items.length: 1,  // trailing comma OK
 }
 
-// With expressions: Commas required  
+// With expressions: Commas required
 return order with {
   Status: OrderStatus.Paid,
   PaidAt: Some(Moment),  // trailing comma OK
@@ -1155,12 +1185,12 @@ pure ProcessOrders(orders: List<Order>): Result<Receipt, OrderError>
 
 The following generic types are provided as **language intrinsics** and are the only generic types available in Trulic:
 
-| Generic Type      | Purpose                                    | Variants/Methods                          |
-| :---------------- | :----------------------------------------- | :---------------------------------------- |
-| `Option<T>`       | Represents optional values (no `null`)     | `Some(T)`, `None`                         |
-| `Result<T, E>`    | Represents operations that may fail        | `Ok(T)`, `Error(E)`                       |
-| `List<T>`         | Immutable sequence of values               | `.map()`, `.filter()`, `.fold()`, etc.    |
-| `Map<K, V>`       | Immutable key-value dictionary             | `.get()`, `.contains()`, `.keys()`, etc.  |
+| Generic Type   | Purpose                                | Variants/Methods                         |
+| :------------- | :------------------------------------- | :--------------------------------------- |
+| `Option<T>`    | Represents optional values (no `null`) | `Some(T)`, `None`                        |
+| `Result<T, E>` | Represents operations that may fail    | `Ok(T)`, `Error(E)`                      |
+| `List<T>`      | Immutable sequence of values           | `.map()`, `.filter()`, `.fold()`, etc.   |
+| `Map<K, V>`    | Immutable key-value dictionary         | `.get()`, `.contains()`, `.keys()`, etc. |
 
 **Type Parameter Constraints:**
 
@@ -1318,7 +1348,7 @@ Tooling provides intrinsic functions for working with generic types. These are n
 Option.some(value)     // Wraps value in Some
 Option.none()          // Creates None
 
-// Result intrinsics  
+// Result intrinsics
 Result.ok(value)       // Wraps value in Ok
 Result.error(err)      // Wraps error in Error
 
@@ -1450,6 +1480,7 @@ This completes the CQRS loop within Trulic:
 | **Projections (Read)**  | Consume events (Aggregation) |
 
 Benefits:
+
 - Logic reuse across write and read sides
 - Zero-database testing of read models
 - Governance continuity across data lifecycle
@@ -1488,7 +1519,7 @@ contextual RecordTransfer(
   amount: Money,
   from: AccountId,
   to: AccountId
-): AuditLog 
+): AuditLog
   rejects LogError
   using [Moment, CauseId] {
   // Can access: Moment (current time), CauseId (correlation ID)
@@ -1521,7 +1552,7 @@ To maintain ergonomics while ensuring safety, tooling can perform **Operator Lif
 Capabilities are accessed as named parameters within contextual functions:
 
 ```trulic
-contextual ProcessOrder(order: Order): Receipt 
+contextual ProcessOrder(order: Order): Receipt
   rejects OrderError
   using [Moment, CauseId, Seed] {
   // Access capabilities directly by name
@@ -1572,9 +1603,9 @@ Decision tables provide a declarative syntax for combinatorial business rules wh
 
 Implementing combinatorial rules (pricing grids, insurance tiers, shipping rates) using nested conditionals leads to:
 
-* **Readability Issues**: Nested logic scatters return values across the screen, making it difficult to verify correctness
-* **Correctness Gaps**: Detecting unreachable branches (shadowing) or missing cases (gaps) in complex nested logic is mathematically difficult
-* **Verification Inflation**: Standard branching artificially inflates Trulic Cyclomatic Complexity (TCC), requiring excessive verifications for what is conceptually a single "lookup" operation
+- **Readability Issues**: Nested logic scatters return values across the screen, making it difficult to verify correctness
+- **Correctness Gaps**: Detecting unreachable branches (shadowing) or missing cases (gaps) in complex nested logic is mathematically difficult
+- **Verification Inflation**: Standard branching artificially inflates Trulic Cyclomatic Complexity (TCC), requiring excessive verifications for what is conceptually a single "lookup" operation
 
 #### 4.7.2 Syntax
 
@@ -1597,21 +1628,23 @@ pure CalculateShipping(zip: ZipCode, weight: Weight): Money {
 ```
 
 Tables support:
-* **Finite Domains**: Boolean and finite unions/enums (including aliases constrained to finite sets)
-* **Bounded Open Domains**: Numeric/string/date aliases are allowed when predicates define explicit lower/upper bounds for the table domain
-* **Aliases**: User-defined constrained types (e.g., ZipCode, Email)
-* **Physical Units**: Weight, Distance, etc.
-* **Wildcards**: `_` matches any value
-* **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`, `== value`
-* **Literal Matches**: Exact value comparisons
+
+- **Finite Domains**: Boolean and finite unions/enums (including aliases constrained to finite sets)
+- **Bounded Open Domains**: Numeric/string/date aliases are allowed when predicates define explicit lower/upper bounds for the table domain
+- **Aliases**: User-defined constrained types (e.g., ZipCode, Email)
+- **Physical Units**: Weight, Distance, etc.
+- **Wildcards**: `_` matches any value
+- **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`, `== value`
+- **Literal Matches**: Exact value comparisons
 
 #### 4.7.3 Semantics & Tooling Guarantees
 
 Tooling enforces three critical properties:
 
 1. **Exhaustiveness**:
-  - For finite or explicitly bounded table domains, all combinations must be covered by at least one row. A missing case is a compile-time error.
-  - For open domains that are not fully bounded compositionally, a wildcard catch-all row is required.
+
+- For finite or explicitly bounded table domains, all combinations must be covered by at least one row. A missing case is a compile-time error.
+- For open domains that are not fully bounded compositionally, a wildcard catch-all row is required.
 
 2. **Reachability (Dead Code Detection)**: Tooling detects shadowed rows—rules that can never be hit because a prior row matches a superset of inputs. This prevents the "First-Match Trap." Reachability is exact for finite/bounded domains and conservative for open domains.
 
@@ -1663,33 +1696,36 @@ pure CalculateShipping(zip: ZipCode, weight: Weight): Money
 ```
 
 **Key Properties**:
-* **TableComplexity** applies only to `table` expressions, not to standard `match` or `if/else`
-* Duplicate right-hand-side values count as one (e.g., three rows returning `10.00` count as TableComplexity = 1 for that value)
-* Tables do not contribute to standard TCC calculation (they are treated as single expressions for TCC purposes)
+
+- **TableComplexity** applies only to `table` expressions, not to standard `match` or `if/else`
+- Duplicate right-hand-side values count as one (e.g., three rows returning `10.00` count as TableComplexity = 1 for that value)
+- Tables do not contribute to standard TCC calculation (they are treated as single expressions for TCC purposes)
 
 #### 4.7.5 Comparison to Pattern Matching
 
 While `match` expressions work for single-variable decisions, tables offer advantages for multi-variable combinatorial logic:
 
-| Feature | `match` | `table` |
-|---------|---------|---------|
-| **Visual Structure** | Linear list | Grid-like rows |
-| **Multi-Variable Input** | Requires guards | Native tuple support |
-| **Exhaustiveness Check** | Per variable | Per combination for finite/bounded domains; catch-all required for open domains |
-| **Reachability Analysis** | Limited | Exact for finite/bounded domains; conservative for open domains |
-| **Verification Metric** | TCC-based | TableComplexity-based |
+| Feature                   | `match`         | `table`                                                                         |
+| ------------------------- | --------------- | ------------------------------------------------------------------------------- |
+| **Visual Structure**      | Linear list     | Grid-like rows                                                                  |
+| **Multi-Variable Input**  | Requires guards | Native tuple support                                                            |
+| **Exhaustiveness Check**  | Per variable    | Per combination for finite/bounded domains; catch-all required for open domains |
+| **Reachability Analysis** | Limited         | Exact for finite/bounded domains; conservative for open domains                 |
+| **Verification Metric**   | TCC-based       | TableComplexity-based                                                           |
 
 When to use `table`:
-* Multiple input variables determine the outcome
-* Business rules form a natural grid or matrix
-* Different combinations of inputs map to distinct values
-* Domain experts need to verify rule completeness over finite/bounded domains (or via explicit catch-all)
+
+- Multiple input variables determine the outcome
+- Business rules form a natural grid or matrix
+- Different combinations of inputs map to distinct values
+- Domain experts need to verify rule completeness over finite/bounded domains (or via explicit catch-all)
 
 When to use `match`:
-* Single variable with multiple cases
-* State machine transitions
-* Union type discrimination
-* Linear decision flow
+
+- Single variable with multiple cases
+- State machine transitions
+- Union type discrimination
+- Linear decision flow
 
 ### 4.8 Arithmetic Division (Safe & Decorated Strategies)
 
@@ -1721,14 +1757,14 @@ let result = ratio1 * ratio2
 
 The following matrix defines behavior for numeric type combinations:
 
-| Numerator | Denominator | Standard `/` (Exact) | Standard `/` (Ratio) | Decorated `rounded` | Notes |
-|-----------|-------------|---------------------|---------------------|-------------------|-------|
-| **Money** | **Integer** | Returns `Money`<br>Rejects if rem ≠ 0 | N/A | Returns `Money`<br>Rounds to cents | Use for splitting amounts |
-| **Money** | **Decimal** | Returns `Money`<br>Rejects if rem ≠ 0 | N/A | Returns `Money` | Money value divided by decimal |
-| **Money** | **Money** | N/A | Returns `Decimal`<br>High precision | Returns `Decimal`<br>Rounds ratio | Units cancel, returns ratio |
-| **Decimal** | **Integer** | Returns `Decimal`<br>Rejects if rem ≠ 0 | N/A | Returns `Decimal` | Example: `10.5 / 2 = 5.25` |
-| **Decimal** | **Decimal** | Returns `Decimal`<br>Rejects if rem ≠ 0 | N/A | Returns `Decimal` | **GOTCHA**: `1.0 / 3.0` fails Exact Division |
-| **Integer** | **Integer** | Returns `Decimal`<br>Rejects if not exact integer | N/A | Returns `Integer` or `Decimal` | **GOTCHA**: `5 / 2` returns `2.5` but rejects if result expected as Integer |
+| Numerator   | Denominator | Standard `/` (Exact)                              | Standard `/` (Ratio)                | Decorated `rounded`                | Notes                                                                       |
+| ----------- | ----------- | ------------------------------------------------- | ----------------------------------- | ---------------------------------- | --------------------------------------------------------------------------- |
+| **Money**   | **Integer** | Returns `Money`<br>Rejects if rem ≠ 0             | N/A                                 | Returns `Money`<br>Rounds to cents | Use for splitting amounts                                                   |
+| **Money**   | **Decimal** | Returns `Money`<br>Rejects if rem ≠ 0             | N/A                                 | Returns `Money`                    | Money value divided by decimal                                              |
+| **Money**   | **Money**   | N/A                                               | Returns `Decimal`<br>High precision | Returns `Decimal`<br>Rounds ratio  | Units cancel, returns ratio                                                 |
+| **Decimal** | **Integer** | Returns `Decimal`<br>Rejects if rem ≠ 0           | N/A                                 | Returns `Decimal`                  | Example: `10.5 / 2 = 5.25`                                                  |
+| **Decimal** | **Decimal** | Returns `Decimal`<br>Rejects if rem ≠ 0           | N/A                                 | Returns `Decimal`                  | **GOTCHA**: `1.0 / 3.0` fails Exact Division                                |
+| **Integer** | **Integer** | Returns `Decimal`<br>Rejects if not exact integer | N/A                                 | Returns `Integer` or `Decimal`     | **GOTCHA**: `5 / 2` returns `2.5` but rejects if result expected as Integer |
 
 **Note on Integer/Integer:** Standard `/` operator on Integer/Integer returns `Decimal` to preserve fractional results. The operation rejects with `DivisionError` only if an exact integer result is expected but cannot be produced. For integer results, use Decorated Division (e.g., `rounded Floor to 0`).
 
@@ -1737,19 +1773,20 @@ The following matrix defines behavior for numeric type combinations:
 The standard `/` operator defaults to **Exact Division** for compatible operands. Runtime enforces remainder = 0.
 
 **Behavior:**
+
 - If the result is not exact, triggers **Domain Rejection** (`DivisionError`)
 - Functions using this **must declare `rejects DivisionError`**
 - Division by zero is a runtime defect (not a domain error), consistent with Trulic's philosophy
 
 ```trulic
 // Money / Integer (Exact)
-pure SplitBill(total: Money): Money 
+pure SplitBill(total: Money): Money
   rejects DivisionError {
   return total / 2  // Rejects if total is 10.01
 }
 
 // Integer / Integer returns Decimal
-pure Average(a: Integer, b: Integer): Decimal 
+pure Average(a: Integer, b: Integer): Decimal
   rejects DivisionError {
   return (a + b) / 2  // Returns 3.0 for (2+4), 2.5 for (2+3)
 }
@@ -1760,6 +1797,7 @@ pure Average(a: Integer, b: Integer): Decimal
 When dividing same-unit types (e.g., `Money/Money`), the `/` operator produces a **high-precision unitless ratio**.
 
 **Behavior:**
+
 - Units cancel out
 - Returns raw `Decimal` with maximum available precision
 - No rounding is applied
@@ -1776,6 +1814,7 @@ For operations where the result must fit into a specific grid, use **Decorated D
 **Syntax:** `Left / Right rounded <Mode> <Target>`
 
 The **Target** defines the rounding grid:
+
 - **Scale:** `to <Integer>` — Rounds to N decimal places
 - **Increment:** `by <Number>` — Rounds to the nearest multiple
 
@@ -1798,15 +1837,15 @@ let roundedPrice = rawPrice / 1 rounded HalfUp by 0.05
 
 Trulic supports the following rounding modes for Decorated Division:
 
-| Mode | Behavior | Use Case |
-|------|----------|----------|
-| **HalfUp** | Nearest neighbor; ties away from zero | Standard tax calculations |
-| **HalfEven** | Nearest neighbor; ties to even (Banker's) | Financial statistics |
-| **AwayFromZero** | Rounds magnitude up | Symmetric markup |
-| **TowardsZero** | Rounds magnitude down (truncate) | Symmetric truncation |
-| **Ceiling** | Towards positive infinity | Mathematical bounds, page counts |
-| **Floor** | Towards negative infinity | Tax brackets |
-| **Euclidean** | Remainder always non-negative | Mathematical modulo |
+| Mode             | Behavior                                  | Use Case                         |
+| ---------------- | ----------------------------------------- | -------------------------------- |
+| **HalfUp**       | Nearest neighbor; ties away from zero     | Standard tax calculations        |
+| **HalfEven**     | Nearest neighbor; ties to even (Banker's) | Financial statistics             |
+| **AwayFromZero** | Rounds magnitude up                       | Symmetric markup                 |
+| **TowardsZero**  | Rounds magnitude down (truncate)          | Symmetric truncation             |
+| **Ceiling**      | Towards positive infinity                 | Mathematical bounds, page counts |
+| **Floor**        | Towards negative infinity                 | Tax brackets                     |
+| **Euclidean**    | Remainder always non-negative             | Mathematical modulo              |
 
 #### 4.8.7 Edge Cases & Gotchas
 
@@ -1836,6 +1875,7 @@ let result = 5 / 2 rounded Floor to 0  // = 2
 `to 2` refers to decimal places (scale), not significant figures. `0.001 / 1 rounded HalfUp to 2` becomes `0.00`.
 
 **Negative Zero:**
+
 - `(-0.001) / 1 rounded TowardsZero to 2` results in `0.00` (truncates toward zero)
 - `(-0.001) / 1 rounded AwayFromZero to 2` results in `-0.01` (rounds away from zero)
 
@@ -1862,11 +1902,13 @@ pure UpdateStatus(order: Order, newStatus: OrderStatus): Order {
 ```
 
 **Characteristics:**
+
 - Creates a new `Order` instance with the updated `Status` field
 - All other fields (`Id`, `Total`) are copied from the original
 - The original `order` remains unchanged
 
 **Illustrative Host Output (C# Example):**
+
 ```csharp
 public static Order UpdateStatus(Order order, OrderStatus newStatus) {
     return order with { Status = newStatus };
@@ -1885,7 +1927,7 @@ Without deep paths, updating a nested field requires manually copying each level
 // Goal: Update the Quantity of the first line item
 return order with {
     Items: order.Items.set(
-        0, 
+        0,
         order.Items[0] with { Quantity: 5 }
     )
 }
@@ -1925,6 +1967,7 @@ Deep paths in `with` blocks support:
    ```
 
 **Path Resolution:**
+
 - Paths are evaluated **left-to-right**
 - Each segment must be a valid field or valid index
 - Tooling validates paths at compile-time
@@ -1935,16 +1978,18 @@ Deep paths in `with` blocks support:
 Deep path updates are **tooling transformations**, not runtime behavior. Tooling can transform deep paths into idiomatic host-language nested updates.
 
 **Trulic Input:**
+
 ```trulic
-let updated = current with { 
+let updated = current with {
     Config.Settings.IsEnabled: true,
     Config.Settings.MaxRetries: 3
 }
 ```
 
 **Illustrative Host Output (C# Example):**
+
 ```csharp
-var updated = current with { 
+var updated = current with {
     Config = current.Config with {
         Settings = current.Config.Settings with {
             IsEnabled = true,
@@ -1955,6 +2000,7 @@ var updated = current with {
 ```
 
 **Key Points:**
+
 - The transformation is deterministic and predictable
 - No runtime overhead - same performance as manual nested updates
 - Type safety is enforced at compile-time
@@ -1977,7 +2023,7 @@ shape Order {
 
 // Update the quantity of a specific item
 pure UpdateItemQuantity(
-  order: Order, 
+  order: Order,
   itemIndex: Integer,
   newQuantity: Quantity
 ): Order {
@@ -1988,9 +2034,10 @@ pure UpdateItemQuantity(
 ```
 
 **Illustrative Host Output (C# Example):**
+
 ```csharp
 public static Order UpdateItemQuantity(
-    Order order, 
+    Order order,
     int itemIndex,
     Quantity newQuantity)
 {
@@ -2006,6 +2053,7 @@ public static Order UpdateItemQuantity(
 ```
 
 **Index Validation:**
+
 - Indexers are bounds-checked at runtime
 - Out-of-bounds access results in a domain error (not a crash)
 - Use with preconditions or guards to ensure valid indices
@@ -2030,17 +2078,17 @@ shape Order {
   Items: List<LineItem>
 }
 
-contextual ProcessOrder(order: Order): Order 
+contextual ProcessOrder(order: Order): Order
   using [Moment]
 {
   return order with {
       // Update nested header status
       Header.Status: OrderStatus.Processing,
-      
+
       // Update nested audit info
       Header.Audit.UpdatedBy: "System",
       Header.Audit.UpdatedAt: Moment,
-      
+
       // Update first item quantity
       Items[0].Quantity: 1
   }
@@ -2052,6 +2100,7 @@ contextual ProcessOrder(order: Order): Order
 Tooling can **optimize common paths** to avoid redundant copying:
 
 **Before Optimization (Naive):**
+
 ```csharp
 // Would create intermediate copies wastefully
 order with { Header = order.Header with { Status = Processing } }
@@ -2059,6 +2108,7 @@ order with { Header = order.Header with { Status = Processing } }
 ```
 
 **After Optimization:**
+
 ```csharp
 // Tooling merges common path prefixes
 order with {
@@ -2085,6 +2135,7 @@ Eliminates manual reconstruction errors (copying wrong variables, forgetting fie
 When domain models evolve, deep path updates require fewer code changes.
 
 **4. Philosophical Fit:**
+
 - Maintains **total immutability**
 - Preserves **declarative syntax**
 - No imperative "draft" or mutation blocks
@@ -2095,6 +2146,7 @@ Developers can model domain hierarchies naturally without fear of update complex
 ### 5.8 Comparison: Before vs After
 
 **Before (Shallow Updates Only):**
+
 ```trulic
 // Verbose and error-prone
 pure UpdateOrderDetails(order: Order): Order {
@@ -2118,6 +2170,7 @@ pure UpdateOrderDetails(order: Order): Order {
 ```
 
 **After (Deep Path Updates):**
+
 ```trulic
 // Clean and intent-focused
 pure UpdateOrderDetails(order: Order): Order {
@@ -2192,12 +2245,14 @@ match order.Status {
 ### 5.10 When to Use Deep Paths
 
 **Use deep paths when:**
+
 - ✅ Updating nested fields in complex domain models
 - ✅ Expressing intent clearly ("change this specific value")
 - ✅ Reducing boilerplate for deep hierarchies
 - ✅ Multiple related changes in one operation
 
 **Avoid deep paths when:**
+
 - ❌ The logic is complex and requires intermediate validation
 - ❌ Multiple fields need computed values based on other fields
 - ❌ The transformation is better expressed as a dedicated function
@@ -2228,7 +2283,7 @@ pure Transfer(
   verify "Account Transfers" {
     // Success assertion - implicit Ok() unwrapping
     (100.00, "A", "B") == Accounts { Ledger: { "A": 900.00, "B": 600.00 } }
-    
+
     // Error assertion - using rejects operator
     (-50.00, "A", "B") rejects TransferError.NegativeAmount
   }
@@ -2256,7 +2311,7 @@ pure ProcessOrder(order: Order): Receipt rejects OrderError
   verify {
     // Simple equality
     (Order.Standard) == Receipt { Id: "...", Total: 100.0 }
-    
+
     // Pattern matching
     (Order.Standard) is { Total: 100.0, Status: Confirmed }
   }
@@ -2281,6 +2336,7 @@ pure CalculateDiscount(amount: Decimal, tier: Tier): Decimal
   // ...
 }
 ```
+
 ### 6.5 Contextual Capabilities in Verifications
 
 For `contextual` functions, capabilities (like `Moment`, `Seed`, `CauseId`) are passed as **Named Arguments** within the input tuple.
@@ -2289,14 +2345,14 @@ For `contextual` functions, capabilities (like `Moment`, `Seed`, `CauseId`) are 
 - **Explicit**: If specific values are needed for logic (e.g., expiration), they are passed by name
 
 ```trulic
-contextual ProcessOrder(order: Order): Receipt 
+contextual ProcessOrder(order: Order): Receipt
   rejects OrderError
   using [Moment, CauseId]
 
   verify {
     // Implicit - uses default moment and causeId
     (Order.Standard) == Receipt { ProcessedAt: "1970-01-01T00:00:00Z" }
-    
+
     // Explicit - override specific capabilities
     (Order.Standard, moment: "2024-01-01T12:00:00Z") == Receipt { ProcessedAt: "2024-01-01T12:00:00Z" }
   }
@@ -2320,7 +2376,6 @@ Verification is deterministic and contract-driven. It is objective, stable acros
 1. **Happy Path Obligation**
    - At least one verification must exist where the function returns a success outcome.
    - The number of required happy-path verifications scales with the function's Trulic Cyclomatic Complexity (TCC).
-   
 2. **Contract Rejection Obligations**
    - For each declared rejection kind in the function's signature/contract, at least one verification must exist where the function returns that specific rejection kind.
    - All rejection kinds declared in the contract must be provably reachable.
@@ -2346,6 +2401,7 @@ To improve confidence for complex business logic, the number of required happy-p
 **Key Rule: Ignore Binding + Guards**
 
 Complexity is computed from the authored Trulic logic only, explicitly ignoring:
+
 - Host boundary binding / DTO mapping
 - Output guards / invariant enforcement scaffolding
 - Tooling-generated validation code
@@ -2354,6 +2410,7 @@ Complexity is computed from the authored Trulic logic only, explicitly ignoring:
 **Complexity Definition (Trulic CC / TCC)**
 
 Per function:
+
 - Start TCC = 1
 - Add +1 for each:
   - `if` statement
@@ -2373,6 +2430,7 @@ requiredHappy = 1 + floor((TCC - 1) / 4)
 ```
 
 So:
+
 - TCC 1–4 → 1 happy verification
 - TCC 5–8 → 2 happy verifications
 - TCC 9–12 → 3 happy verifications
@@ -2390,6 +2448,7 @@ TableComplexity(per table) = Count(Distinct_Right_Hand_Side_Values)
 ```
 
 **Required Verifications**:
+
 - **Single table, no other control flow**: `requiredHappy = TableComplexity`
 - **Multiple tables in one function**: `requiredHappy = sum(TableComplexity for each table)`
 - **Table(s) with other control flow (if/match/etc.)**: `requiredHappy = max(TCC-based, sum(TableComplexity))`
@@ -2412,6 +2471,7 @@ pure CalculateShipping(zip: ZipCode, weight: Weight): Money {
 ```
 
 **Key Rules**:
+
 - Duplicate right-hand-side values count as one (e.g., multiple rows returning `10.00` contribute 1 to TableComplexity)
 - `table` expressions do not add to TCC; they are treated as single expressions
 - See verification formula above for how tables combine with other control flow
@@ -2447,6 +2507,7 @@ The build fails if any of the following conditions are not met:
    - Example: `TRULIC2006: Table in CalculateShipping is non-exhaustive. Missing coverage for: (zip: "99999", weight: 5.kg).`
 
 **Rationale**: This contract-based approach is:
+
 - **Objective**: Based on function signature and AST structure
 - **Deterministic**: Same code always produces same obligations
 - **Contract-Aligned**: Directly reflects the function's declared behavior
@@ -2465,13 +2526,13 @@ pure ProcessOrder(
   verify "Order Processing" {
     // Happy path verification 1: Draft order with stock
     (Order.DraftWithItems, Inventory.Sufficient) is { Status: Success }
-    
+
     // Happy path verification 2: Confirmed order with stock
     (Order.ConfirmedWithItems, Inventory.Sufficient) is { Status: Success }
-    
+
     // Rejection verification 1: Empty order
     (Order.Empty, Inventory.Sufficient) rejects OrderError.EmptyOrder
-    
+
     // Rejection verification 2: Insufficient stock
     (Order.DraftWithItems, Inventory.Insufficient) rejects OrderError.InsufficientStock
   }
@@ -2482,15 +2543,15 @@ pure ProcessOrder(
   // +1 for if (stock availability check)
   // +2 for match with 3 cases (3-1=2)
   // Total TCC = 5
-  
+
   if order.Items.length == 0 {
     reject OrderError.EmptyOrder
   }
-  
+
   if !hasStock(order, inventory) {
     reject OrderError.InsufficientStock
   }
-  
+
   match order.Status {
     Draft => return processAsDraft(order)
     Confirmed => return processAsConfirmed(order)
@@ -2540,15 +2601,15 @@ union OrderEvent {
 }
 
 // Pure function, but produces events
-pure AddItem(order: Order, item: LineItem): Order 
-  rejects OrderError 
+pure AddItem(order: Order, item: LineItem): Order
+  rejects OrderError
   emits OrderEvent  // <--- Contract
 {
   if order.Items.length > 10 {
     emit OrderEvent.LimitExceeded // <--- Imperative emission
     reject OrderError.TooManyItems
   }
-  
+
   emit OrderEvent.ItemAdded(item.Sku)
   return order with { Items: order.Items.add(item) }
 }
@@ -2568,14 +2629,14 @@ The `transitions` block supports an `emits` clause. This binds specific events t
 ```trulic
 shape Order {
   Status: OrderStatus
-  
+
   transitions on Status {
     using [Moment, User] // Capabilities available for payload construction
 
     Submit(user: User) {
       Draft => Submitted
         // Event is emitted automatically upon successful transition
-        emits OrderEvent.Submitted(Moment, user) 
+        emits OrderEvent.Submitted(Moment, user)
     }
   }
 }
@@ -2656,18 +2717,18 @@ The `verify` block is updated with an `emits` operator to assert on these side-o
 ```trulic
 verify "Order Submission" {
     // 1. Type-only matching - verifies event type, ignores payload
-    (Order.Draft, User.Standard) 
-      == Order.Submitted 
+    (Order.Draft, User.Standard)
+      == Order.Submitted
       emits [
         OrderEvent.Submitted  // Matches any Submitted event
       ]
 
     // 2. Named property matching (recommended)
     // Clean, readable, uses object initialization syntax
-    (Order.Draft, User.Standard) 
-      == Order.Submitted 
+    (Order.Draft, User.Standard)
+      == Order.Submitted
       emits [
-        OrderEvent.Submitted { 
+        OrderEvent.Submitted {
             SubmittedAt: Moment
             SubmittedBy: User.Standard
             Method: "Manual"
@@ -2675,10 +2736,10 @@ verify "Order Submission" {
       ]
 
     // 3. Partial matching - check only specific fields
-    (Order.Draft, User.Standard) 
-      is { Status: Submitted } 
+    (Order.Draft, User.Standard)
+      is { Status: Submitted }
       emits [
-        OrderEvent.Submitted { 
+        OrderEvent.Submitted {
             SubmittedBy: User.Standard
             // Omitting SubmittedAt - only verify the user
         }
@@ -2709,13 +2770,13 @@ pure DoWork(): Data
 **Illustrative Host Output (C# Example):**
 
 ```csharp
-public static (Result<Data, Error>, IReadOnlyList<Event>) DoWork() 
+public static (Result<Data, Error>, IReadOnlyList<Event>) DoWork()
 {
     var _events = new List<Event>();
-    
+
     // ... logic ...
     _events.Add(new Event.Something());
-    
+
     return (Result.Ok(data), _events);
 }
 ```
@@ -2733,20 +2794,20 @@ For a complete example, see `examples/EventsAndProjections.trulic`.
 
 ### 8. Attached Examples
 
-To provide canonical test data without polluting the global namespace, Trulic introduces **Attached Examples**. Examples are defined *inside* the shape or type definition using the `example` keyword and support **optional descriptions**.
+To provide canonical test data without polluting the global namespace, Trulic introduces **Attached Examples**. Examples are defined _inside_ the shape or type definition using the `example` keyword and support **optional descriptions**.
 
 ```trulic
 shape Order {
   Id: Uuid
   Email: Email
   Status: OrderStatus
-  
+
   example Standard {
     Id: "11111111-1111-1111-1111-111111111111"
     Email: "test@example.com"
     Status: OrderStatus.Draft
   }
-  
+
   example Premium("High-value order") {
     Id: "22222222-2222-2222-2222-222222222222"
     Email: "vip@example.com"
@@ -2757,7 +2818,7 @@ shape Order {
 shape User {
   Id: Uuid
   Role: String
-  
+
   example Standard {
     Id: "33333333-3333-3333-3333-333333333333"
     Role: "Customer"
@@ -2905,7 +2966,6 @@ Tooling performs flow analysis and compares inferred tags against assertions. Bu
 
 **Industry Alignment:** Supports GDPR/CCPA (PII isolation), BCBS 239 (data lineage), Data Contracts, and Zero Trust Architecture.
 
-
 ### 10. Standard Library Modules
 
 Trulic provides specific modules to handle complex domain logic safely.
@@ -2923,6 +2983,7 @@ Functions are organized conceptually but accessed directly under Security:
 **Integrity functions**: `Security.Sha256`, `Security.Sha512`, `Security.HmacSha256`, `Security.HmacSha512`
 
 **Password functions**: `Security.Argon2id`, `Security.BCrypt`, `Security.Pbkdf2`, `Security.Verify` (PHC format), `Security.Argon2idBytes`, `Security.BCryptBytes`, `Security.Pbkdf2Bytes`, `Security.VerifyArgon2idBytes`, `Security.VerifyBCryptBytes`, `Security.VerifyPbkdf2Bytes` (raw bytes)
+
 > ⚠️ The test runner automatically clamps work factors to prevent test suite slowdowns.
 
 **Utility functions**: `Security.MurmurHash3`, `Security.Crc32` (non-cryptographic)
@@ -2961,8 +3022,9 @@ The Trulic tooling is **proposed** as a **.NET Source Generator**.
    - **TCC Computation**: Calculates Trulic Cyclomatic Complexity from the AST to determine required verification obligations.
    - **Contract Validation**: Ensures all declared rejection kinds are demonstrated and no undeclared rejections occur.
 3. **Backend (Code Generation)**: Could use **Roslyn SyntaxFactory** to emit two artifacts:
-  - **Domain Code**: Safe, idiomatic host-language implementation of the Trulic logic.
-  - **Test Suite**: Host test files translated from Trulic verification blocks. Each verification becomes a test case that exercises the domain code and validates contract obligations.
+
+- **Domain Code**: Safe, idiomatic host-language implementation of the Trulic logic.
+- **Test Suite**: Host test files translated from Trulic verification blocks. Each verification becomes a test case that exercises the domain code and validates contract obligations.
 
 **Key Architectural Approach**: The tooling would translate verification blocks into standard host tests. This delegates execution to the host runtime, ensuring fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based verification obligations.
 
@@ -2976,7 +3038,8 @@ To satisfy both performance and usability, the Source Generator would emit code 
 
 1. **Static Core (Performance)**: The implementation would reside in a `public static partial class`.
 2. **Interface Facade (Ergonomics)**: The generator would emit an interface and default implementation that serves as the **Implicit Entry Point**.
-  - **Mechanism**: Methods in the Facade accept raw host types (e.g., `string`) or Trulic types. Raw inputs are wrapped and passed to the core. Any Trulic Alias or Shape arguments are validated via deep recursive validation before execution, and invalid inputs are rejected with the standard validation error result.
+
+- **Mechanism**: Methods in the Facade accept raw host types (e.g., `string`) or Trulic types. Raw inputs are wrapped and passed to the core. Any Trulic Alias or Shape arguments are validated via deep recursive validation before execution, and invalid inputs are rejected with the standard validation error result.
 
 ```csharp
 // Illustrative Interface Facade
@@ -2994,6 +3057,7 @@ Trulic treats serialization as a high-risk boundary. Tooling could generate arti
 - **Persistence Hooks**: For document stores (e.g., RavenDB), tooling could generate validation extensions for `OnLoad` lifecycle events. Loaded objects are validated immediately to prevent invalid data from persisting unchecked within application memory.
 
 ## Part 3: Future Directions
+
 Trulic is an evolving language. Proposed future enhancements include (but are not limited to):
 
 ### [Explicit Traits (Polymorphic Contracts)](https://github.com/trulic/trulic/issues/55)
@@ -3006,15 +3070,15 @@ The proposal introduces **user‑defined generic data envelopes** in Trulic, all
 
 ### [Decentralized Source-Based Package Manager](https://github.com/trulic/trulic/issues/66)
 
-This proposal outlines a **fully decentralized, source‑based package manager for Trulic**, where all dependencies are resolved directly from Git repositories and verified through **AST‑based logic hashing**. The system enforces strict integrity, licensing, and vulnerability rules, uses a **single authoritative lockfile**, and performs deep audits to ensure every dependency—direct or transitive—meets Trulic’s “Correct by Construction” guarantees. 
+This proposal outlines a **fully decentralized, source‑based package manager for Trulic**, where all dependencies are resolved directly from Git repositories and verified through **AST‑based logic hashing**. The system enforces strict integrity, licensing, and vulnerability rules, uses a **single authoritative lockfile**, and performs deep audits to ensure every dependency—direct or transitive—meets Trulic’s “Correct by Construction” guarantees.
 
 ### [Safe Import and Validation Layer for Existing C# Classes](https://github.com/trulic/trulic/issues/28)
 
-This feature request proposes an **adapter** construct that lets Trulic safely import existing C# classes by reflecting their structure, selectively mapping or renaming fields, enforcing domain‑specific types, and applying validation rules. The adapter acts as a **clean boundary layer**, generating a validated Trulic shape plus a factory method that handles conversion, nullability, exclusions, and nested object graphs—making it easier to integrate legacy DTOs without leaking unsafe or untyped data into the domain. 
+This feature request proposes an **adapter** construct that lets Trulic safely import existing C# classes by reflecting their structure, selectively mapping or renaming fields, enforcing domain‑specific types, and applying validation rules. The adapter acts as a **clean boundary layer**, generating a validated Trulic shape plus a factory method that handles conversion, nullability, exclusions, and nested object graphs—making it easier to integrate legacy DTOs without leaking unsafe or untyped data into the domain.
 
 ### [Trulic Saga & Orchestration Proposal](https://github.com/trulic/trulic/issues/20)
 
-This proposal extends Trulic from a **state‑validation engine** into a full **process‑orchestration engine** by introducing contracts, intents, and verifiable saga state machines. It defines explicit outbound service dependencies, models side‑effects as declarative intents (`emit`, `request`, `schedule`), and adds scenario‑based verification that simulates service responses and time. The result is a fully specified, compile‑time‑verified workflow where business processes, external interactions, and failure paths are all expressed and validated within Trulic itself.  
+This proposal extends Trulic from a **state‑validation engine** into a full **process‑orchestration engine** by introducing contracts, intents, and verifiable saga state machines. It defines explicit outbound service dependencies, models side‑effects as declarative intents (`emit`, `request`, `schedule`), and adds scenario‑based verification that simulates service responses and time. The result is a fully specified, compile‑time‑verified workflow where business processes, external interactions, and failure paths are all expressed and validated within Trulic itself.
 
 ### Versioned Shapes & Inline Migrations
 
@@ -3025,6 +3089,7 @@ At runtime, a proposed parser would act as a "Tolerant Reader": it would automat
 ## Part 4: Missing features and limitations
 
 ### Missing Set Theoretic Operations
+
 The Standard Library includes List<T> and Map<K, V> as compiler intrinsics, but explicitly lacks a Set<T>.
 
 **The Gap**: Domain logic frequently relies on set operations: "User roles must intersect with required permissions," or "Ensure tags are unique."
@@ -3032,6 +3097,7 @@ The Standard Library includes List<T> and Map<K, V> as compiler intrinsics, but 
 **Why it's needed**: Simulating sets using Lists ($O(n)$ containment) or Maps (boilerplate) is inefficient and obscures intent. First-class support for Set<T> and operators like union, intersection, and difference is critical for access control and categorization domains.
 
 ### Advanced Temporal Logic (Recurrence & Scheduling)
+
 While BusinessCalendar and Duration exist, there is no mention of Recurrence Rules (e.g., "Every third Friday").
 
 **The Gap**: Validating schedules (loan amortization, subscription billing) is core domain logic.
@@ -3039,6 +3105,7 @@ While BusinessCalendar and Duration exist, there is no mention of Recurrence Rul
 **Why it's needed**: Without a native Schedule or Recurrence type (similar to iCal standards), developers will be forced to implement complex, error-prone date math in pure functions, which is notoriously difficult to get right.
 
 ### Fixed-Size Arrays / Matrices
+
 The spec mentions List<T> and Bytes, but implies dynamic sizing.
 
 **The Gap**: Domains like logistics (container packing) or science often require fixed-size grids or matrices where Matrix[3][3] is a type distinct from Matrix[4][4].
