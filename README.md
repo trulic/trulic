@@ -1727,6 +1727,31 @@ When to use `match`:
 - Union type discrimination
 - Linear decision flow
 
+#### 4.7.6 Visual Export (DMN)
+
+Just as tooling emits **Mermaid.js** state diagrams for `transitions` blocks, it emits **DMN-compatible visual tables** for `table` expressions alongside generated documentation.
+
+**Tooling Behavior (Proposed):**
+
+- **DMN Table Emission**: Each `table` expression is rendered as a Decision Model and Notation (DMN)-style grid in the documentation output. Each Trulic row maps to one DMN rule row; input columns correspond to the table's tuple inputs; the output column carries the result type.
+- **Shadowing Annotations**: Rules detected as unreachable (shadowed) are visually flagged in the rendered table, making the "First-Match Trap" visible without reading code.
+- **PO Verification**: Product owners can inspect rendered pricing tiers, shipping matrices, or compliance grids directly in the documentation to confirm no rule was invented or omitted.
+- **Reviewer Benefit**: Overlapping or redundant rules are immediately apparent in the grid view, catching gaps and shadow errors that are hard to spot in code.
+
+**Example Output (Illustrative):**
+
+For the `CalculateShipping` function, tooling emits:
+
+| Rule | `zip`     | `weight`    | → `Money` |
+| ---- | --------- | ----------- | --------- |
+| R1   | `"90210"` | —           | `50.00`   |
+| R2   | `"10001"` | `> 10.kg`   | `25.00`   |
+| R3   | `"10001"` | —           | `15.00`   |
+| R4   | —         | `> 50.kg`   | `100.00`  |
+| R5   | —         | —           | `10.00`   |
+
+`—` denotes a wildcard (`_`) matching any value. Rules are numbered top-down, matching table evaluation order.
+
 ### 4.8 Arithmetic Division (Safe & Decorated Strategies)
 
 Trulic formalizes arithmetic division to eliminate "penny-shaving" bugs and enforce domain correctness. Division uses a **Multi-Mode Division Model** with three strategies:
