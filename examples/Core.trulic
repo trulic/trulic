@@ -20,7 +20,7 @@ rationale {
 
 /// Any entity with a monetary total that can be priced.
 trait Billable {
-    Total: Money
+  Total: Money
 }
 
 // -----------------------------------------------------------------------------
@@ -159,7 +159,7 @@ pure MarkPriority(order: Order): Order
 }
 
 // Trait-polymorphic function: works on any Billable shape
-pure ApplyDiscount(item: Billable, rate: Decimal): Money
+pure ApplyDiscount(item: Billable, rate: Rate): Money
   verify "10% off an Order" {
     (Order.Draft, 0.10) == 18.00
   }

@@ -478,7 +478,7 @@
       "patterns": [
         {
           "name": "storage.type.function.trulic",
-          "match": "\\b(pure|contextual|projection|trait)\\b"
+          "match": "\\b(pure|contextual|projection)\\b"
         },
         {
           "name": "storage.type.tag.trulic",

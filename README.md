@@ -1470,13 +1470,13 @@ Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 - **Variants**: `Some(T)`, `None`.
 - **Host Mapping (Illustrative)**: Mapped to a C# `readonly struct Option<T>` that enforces explicit unwrapping.
 
-**Note**: See section 3.7 for comprehensive details on `Option<T>` as part of the generic type system.
+**Note**: See section 3.8 for comprehensive details on `Option<T>` as part of the generic type system.
 
 ### 3.10 System Failures (Explicit and Checked)
 
 Operations that may fail (e.g., arithmetic overflow, division by zero, out-of-range access) are exposed through explicit, checked APIs. These failures must be modeled using `Result` or `Option`, making all failure paths visible in the type system.
 
-**Note**: See section 3.7 for comprehensive details on `Result<T, E>` as part of the generic type system.
+**Note**: See section 3.8 for comprehensive details on `Result<T, E>` as part of the generic type system.
 
 ### 3.11 Collection Operations (Multi-Paradigm)
 
@@ -1485,7 +1485,7 @@ Trulic supports both **LINQ-style** (Fluent C#) and **Functional-style** naming 
 - **Proposed Backing Types**: `TrulicList<T>` and `TrulicMap<K,V>` (wrappers around `System.Collections.Immutable`).
 - **Equality**: Structural (Value) Equality is enforced.
 
-**Note**: See section 3.7 for comprehensive details on `List<T>` and `Map<K, V>` as part of the generic type system.
+**Note**: See section 3.8 for comprehensive details on `List<T>` and `Map<K, V>` as part of the generic type system.
 
 | Operation      | LINQ Name              | Functional Name                     |
 | :------------- | :--------------------- | :---------------------------------- |
