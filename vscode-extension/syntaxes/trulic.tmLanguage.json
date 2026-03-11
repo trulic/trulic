@@ -16,6 +16,7 @@
     { "include": "#examples" },
     { "include": "#tagDefs" },
     { "include": "#typeDefs" },
+    { "include": "#traitDefs" },
     { "include": "#shapeDefs" },
     { "include": "#unionDefs" },
     { "include": "#errors" },
@@ -289,6 +290,44 @@
         { "name": "punctuation.section.block.begin.trulic", "match": "\\{" }
       ]
     },
+    "traitDefs": {
+      "name": "meta.trait.trulic",
+      "begin": "\\b(trait)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "storage.type.trait.trulic" },
+        "2": { "name": "entity.name.type.trulic" },
+        "3": { "name": "punctuation.section.block.begin.trulic" }
+      },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
+      "patterns": [
+        { "include": "#docComments" },
+        { "include": "#comments" },
+        { "include": "#identTypes" },
+        {
+          "name": "variable.other.field.trulic",
+          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*"
+        }
+      ]
+    },
+    "implementBlock": {
+      "name": "meta.implement.trulic",
+      "begin": "\\b(implement)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.declaration.implement.trulic" },
+        "2": { "name": "entity.name.type.trulic" },
+        "3": { "name": "punctuation.section.block.begin.trulic" }
+      },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
+      "patterns": [
+        { "include": "#docComments" },
+        { "include": "#comments" },
+        { "include": "#identTypes" },
+        { "name": "keyword.operator.assignment.trulic", "match": "=" },
+        { "name": "variable.other.field.trulic", "match": "\\b[A-Za-z_][A-Za-z0-9_.]*\\b" }
+      ]
+    },
     "typeDefs": {
       "name": "meta.type.trulic",
       "begin": "\\b(type)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)",
@@ -301,11 +340,13 @@
     },
     "shapeDefs": {
       "name": "meta.shape.trulic",
-      "begin": "\\b(shape)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
+      "begin": "\\b(shape)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s*(:)\\s*([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*))?\\s*(\\{)",
       "beginCaptures": {
         "1": { "name": "storage.type.shape.trulic" },
         "2": { "name": "entity.name.struct.trulic" },
-        "3": { "name": "punctuation.section.block.begin.trulic" }
+        "3": { "name": "punctuation.separator.inheritance.trulic" },
+        "4": { "name": "entity.name.type.trulic" },
+        "5": { "name": "punctuation.section.block.begin.trulic" }
       },
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
@@ -316,6 +357,7 @@
         { "include": "#block" },
         { "include": "#examples" },
         { "include": "#transitions" },
+        { "include": "#implementBlock" },
         { "include": "#strings" },
         { "include": "#numbers" },
         { "include": "#keywords" },
@@ -448,7 +490,7 @@
         },
         {
           "name": "keyword.declaration.trulic",
-          "match": "\\b(verify|example|rationale|transitions|init|when|handles)\\b"
+          "match": "\\b(verify|example|rationale|transitions|init|when|handles|implement)\\b"
         },
         {
           "name": "keyword.other.trulic",
