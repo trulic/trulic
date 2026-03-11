@@ -1,7 +1,7 @@
 module Examples.Core
 
 import Examples.Shared as Shared {
-  types: [Money, Quantity, Sku, Email, ZipCode]
+  types: [Money, Quantity, Sku, Email, ZipCode, Rate]
 }
 
 rationale {
