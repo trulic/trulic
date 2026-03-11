@@ -93,11 +93,11 @@ This keeps the domain core predictable and testable while still allowing control
 
 ### 2. Contract-First (Valid by Construction)
 
-Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`).
+Behavior is defined via explicit preconditions and data invariants (`check`).
 
 - **Fail-Fast Validation**: Data cannot exist in an invalid _domain_ state within Trulic. Core validation happens at construction or at domain boundaries and stops at the first failure.
 - **Accumulating Validation is Host-Only**: Any "validate all" behavior is provided by tooling as a host-facing helper and is not part of the domain core’s execution model.
-- **Explicit Constraints**: Rules are first-class citizens, ensuring that types like `Email` or `ZipCode` always satisfy their domain requirements.
+- **Explicit Constraints**: Checks are first-class citizens, ensuring that types like `Email` or `ZipCode` always satisfy their domain requirements.
 
 ### 3. Verified Builds (Executable Specifications)
 
@@ -171,7 +171,7 @@ public sealed record ParseResult<T>(
 
 - `ParseX(dto)` / `ParseAccumulatingX(dto)` for each exported type - accumulates all errors
 - `ParseXDraft(dto)` for draft mode - validates only present fields
-- `ValidateAll()` - host helper for accumulating all rule failures
+- `ValidateAll()` - host helper for accumulating all check failures
 
 **Standard error codes:** `MissingRequired`, `InvalidFormat`, `OutOfRange`, `InvalidEmail`, `UnknownUnionTag`, `EmptyList`
 
@@ -385,7 +385,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 ### 1. Core Principles
 
 - **Deterministic Logic**: `pure` is the default; `contextual` can access declared capabilities while remaining deterministic.
-- **Contract‑First**: Behavior is defined via explicit preconditions (`check`) and data invariants (`rules`). Validation is **fail-fast**; only the first failing invariant is reported.
+- **Contract‑First**: Behavior is defined via explicit preconditions and data invariants (`check`). Validation is **fail-fast**; only the first failing invariant is reported.
 - **Verified Builds (Specification Runner)**: Verifications are not unit tests that can be skipped. They are executed by a verification runner against the domain logic artifacts produced by tooling. If a verification fails during execution, the build fails.
 - **Logic Completeness via Contract-Based Scenario Obligations**: Tooling enforces complete specification of public contracts through deterministic, contract-driven obligations.
   - **Contract Verification Obligations**: Every public function requires at least one happy-path verification (scaled by Trulic Cyclomatic Complexity) and one verification per declared rejection kind.
@@ -943,9 +943,9 @@ union PaymentMethod {
 
 ### 3.6 Shapes (Domain Records)
 
-Shapes define `rules` (invariants) that establish domain constraints. Validation is deep, recursive, and fail-fast in the domain core.
+Shapes define invariants via `check` statements that establish domain constraints. Validation is deep, recursive, and fail-fast in the domain core.
 
-- **Fail-Fast Validation**: The `rules` block executes checks in order and stops at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
+- **Fail-Fast Validation**: Checks execute in order and stop at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
 - **Naming**: Shape property names are PascalCase (C#-style properties).
 - **Host Mapping (Proposed)**: Map to host-language record/struct types.
 - **Validation**: Tooling is expected to provide deep recursive validation and optional accumulated validation helpers for host UX.
@@ -956,9 +956,8 @@ Shapes define `rules` (invariants) that establish domain constraints. Validation
 shape Order {
   Id: Uuid
   Items: List<LineItem>
-  rules {
-    check Items.length > 0 rejects EmptyOrder
-  }
+  
+  check Items.length > 0 rejects EmptyOrder
 }
 ```
 
