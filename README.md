@@ -3057,181 +3057,209 @@ Trulic treats serialization as a high-risk boundary. Tooling could generate arti
 
 ## Part 3: Future Directions
 
-Trulic is an evolving language. Proposed future enhancements are grouped by theme below. Many proposals reinforce each other—cross-references highlight where designs overlap or share foundations.
+Trulic is an evolving language. Proposed enhancements are ranked by priority below. Cross-references point from higher-priority issues to lower-priority ones they enable or depend on.
 
 ---
 
-### Language & Type System
+### Critical
+
+Issues Trulic requires to be fully usable as a domain specification language.
 
 #### [Explicit Traits — Polymorphic Contracts](https://github.com/trulic/trulic/issues/55)
 
 Lightweight, read‑only data contracts that shapes must intentionally implement. Enables safe polymorphism, shared logic across related shapes, and predictable host interface generation while avoiding accidental structural matches.
 
-> Connects with [#58 Generics](#user-defined-generic-data-envelopes) — traits can constrain generic type parameters, and [#29 UFCS](#uniform-function-call-syntax) — trait-qualified functions benefit from dot-call ergonomics.
+> **Fit:** core — **Rationale:** Without traits, every shape is an island. Real domains need polymorphic contracts (e.g., `Billable`, `Auditable`) to express shared invariants across shapes.
+
+> Enables [#58 Generics](#user-defined-generic-data-envelopes) — traits constrain generic type parameters, [#29 UFCS](#uniform-function-call-syntax-ufcs) — trait-qualified functions benefit from dot-call ergonomics, and [#75 fulfills](#the-fulfills-keyword-for-verifications) — trait contracts link naturally to specification references.
 
 #### [User-Defined Generic Data Envelopes](https://github.com/trulic/trulic/issues/58)
 
 Reusable generic shapes and unions (e.g., `Page<T>`, `Range<T>`, `AsyncState<T>`) that reduce duplication in common structural patterns while preserving Trulic’s rule that generic functions remain forbidden. Functions must still operate on concrete instantiations.
 
-> Connects with [#55 Traits](#explicit-traits--polymorphic-contracts) — generic envelopes can require trait bounds on their type parameters.
-
-#### [Uniform Function Call Syntax (UFCS)](https://github.com/trulic/trulic/issues/29)
-
-Allows pure functions to be called with dot syntax on their first argument (e.g., `order.Total()` instead of `Total(order)`), improving readability without introducing methods or mutability.
-
-> Connects with [#55 Traits](#explicit-traits--polymorphic-contracts) — UFCS makes trait-dispatched functions feel like native methods.
-
-#### [Safe Inferential I18n — Auto-Structured Error Data](https://github.com/trulic/trulic/issues/69)
-
-The compiler infers structured error payloads from `check` expressions (extracting thresholds, field names, operators) so frontends receive localizable, machine-readable error data instead of flat strings—without any manual annotation.
-
-#### [Granular “Because” Clauses — Micro-Rationales](https://github.com/trulic/trulic/issues/81)
-
-An optional `because` keyword that attaches to `check` statements or state transitions, capturing *why* a particular threshold or rule exists. Strengthens traceability from requirement to implementation.
-
-> Connects with [#69 I18n](#safe-inferential-i18n--auto-structured-error-data) — `because` clauses can feed into generated error descriptions, and [#74 Visualizations](#visualizations--enterprise-integration) — rationale linking enriches generated documentation.
-
-#### [Native Temporal Epochs — Time-Bound Rules](https://github.com/trulic/trulic/issues/83)
-
-An `epoch` construct that cleanly partitions rules by effective date (e.g., “Tax was 5% before 2024, 7% after”), replacing error-prone nested `if/else` logic on `Moment` capabilities.
-
-> Connects with [#85 Lifecycle Journeys](#lifecycle-journeys--multi-step-verifications) — epoch-aware transitions enable verifying business processes across time boundaries.
-
----
-
-### State Machines & Process Orchestration
+> **Fit:** core — **Rationale:** Domain modeling without generics forces copy-paste shapes for every paginated, ranged, or wrapped type—violating Trulic’s DRY principle at the type level.
 
 #### [Saga & Orchestration Proposal](https://github.com/trulic/trulic/issues/20)
 
 Extends Trulic from a state‑validation engine into a process‑orchestration engine by introducing contracts, intents, and verifiable saga state machines. Models side‑effects as declarative intents (`emit`, `request`, `schedule`) with scenario‑based verification that simulates service responses and time.
 
-> Connects with [#87 Unified Domain Outcome](#unified-domain-outcome) — sagas are the primary consumer of the unified result type, and [#21 Data Requests](#data-requests--the-effect-pattern) — the `request` intent is a specialization of the effect pattern.
+> **Fit:** core — **Rationale:** Most non-trivial domains involve multi-step processes with compensations. Without sagas, Trulic can only verify isolated transitions, not real business workflows.
 
-#### [Unified Domain Outcome](https://github.com/trulic/trulic/issues/87)
-
-Merges the `emits` tuple and the saga `SagaOutcome<T>` into a single, graduated `DomainOutcome<T>` type. Creates one canonical “commit this atomically” contract that the host runtime handles uniformly, whether the caller is a simple command handler or a full saga step.
-
-> Connects with [#20 Sagas](#saga--orchestration-proposal) — unifies the two separate result types that currently diverge between sagas and regular emits.
-
-#### [Data Requests — The Effect Pattern](https://github.com/trulic/trulic/issues/21)
-
-Functions can return a `Request<T>` union (e.g., `NeedUser(id)`) to ask for data without performing I/O. The host fulfills it and resumes the function, keeping domain logic pure and testable.
-
-> Connects with [#20 Sagas](#saga--orchestration-proposal) — saga `request` intents are a specialized form of this pattern, and [#87 Unified Domain Outcome](#unified-domain-outcome) — data requests produce intents that flow through the unified result.
-
-#### [Explicitly Banned Transitions — `forbidden` Paths](https://github.com/trulic/trulic/issues/86)
-
-Allows the `transitions` block to include explicit `forbidden` paths that act as hard compiler constraints, preventing invalid state transitions (e.g., “Shipped” back to “Draft”) even if they would otherwise compile.
-
-> Connects with [#84 Mandatory Governance Transitions](#mandatory-governance-transitions--the-data-sunset-rule) — both extend the transition graph with compliance-oriented constraints, and [#85 Lifecycle Journeys](#lifecycle-journeys--multi-step-verifications) — forbidden paths are validated against journey definitions.
-
-#### [Mandatory Governance Transitions — The “Data Sunset” Rule](https://github.com/trulic/trulic/issues/84)
-
-If a shape contains fields tagged with `@PII` or `@Secret`, the compiler mandates the existence of a transition or function that declassifies or scrubs that shape, guaranteeing compliance (e.g., GDPR “Right to be Forgotten”) is built into the domain model.
-
-> Connects with [#86 Forbidden transitions](#explicitly-banned-transitions--forbidden-paths) — governance rules complement forbidden paths to form a complete compliance layer.
-
-#### [Lifecycle Journeys — Multi-Step Verifications](https://github.com/trulic/trulic/issues/85)
-
-A `journey` block that strings together multiple transitions and capabilities across time into end-to-end narrative tests, catching holistic lifecycle issues that individual transition tests miss.
-
-> Connects with [#83 Temporal Epochs](#native-temporal-epochs--time-bound-rules) — journeys can span epoch boundaries, and [#86 Forbidden transitions](#explicitly-banned-transitions--forbidden-paths) — journeys validate against forbidden paths.
-
----
-
-### Verification & Quality Assurance
-
-#### [Execution Trace Fingerprinting — Scenario Uniqueness](https://github.com/trulic/trulic/issues/42)
-
-Changes the TCC satisfaction criteria so that each required scenario must exercise a *distinct* execution trace, preventing redundant tests that game the coverage metric.
-
-> Connects with [#82 Mutation Testing](#native-mutation-testing--anti-tautology-engine) — both prevent weak or tautological verifications, and [#23 Adversarial Fuzzing](#adversarial-fuzzing) — fingerprinting complements fuzz-generated inputs.
-
-#### [Native Mutation Testing — Anti-Tautology Engine](https://github.com/trulic/trulic/issues/82)
-
-During the build, the tooling automatically mutates operators in logic (e.g., swapping `>` for `>=`) and ensures `verify` blocks actually fail—providing mathematical proof that tests defend the code.
-
-> Connects with [#42 Scenario Uniqueness](#execution-trace-fingerprinting--scenario-uniqueness) and [#23 Adversarial Fuzzing](#adversarial-fuzzing) — together they form a three-layer verification quality strategy: uniqueness, mutation survival, and random stress testing.
-
-#### [Adversarial Fuzzing](https://github.com/trulic/trulic/issues/23)
-
-Generates random inputs to stress-test pure functions, catching edge cases that hand-written scenarios miss.
-
-> Connects with [#42 Scenario Uniqueness](#execution-trace-fingerprinting--scenario-uniqueness) and [#82 Mutation Testing](#native-mutation-testing--anti-tautology-engine) — all three strengthen verification integrity.
-
-#### [“Hole” Detection — What-If Generation](https://github.com/trulic/trulic/issues/80)
-
-The compiler analyzes unions and shapes to flag unhandled business combinations in the documentation, prompting stakeholders to clarify missing requirements even when the code technically compiles.
-
-> Connects with [#76 Gherkin Export](#automated-gherkin--bdd-export) — detected holes can appear as “pending” Gherkin scenarios, and [#82 Mutation Testing](#native-mutation-testing--anti-tautology-engine) — holes represent gaps that mutation testing alone cannot find.
-
-#### [The `fulfills` Keyword for Verifications](https://github.com/trulic/trulic/issues/75)
-
-Links `verify` blocks to external specification references (e.g., SpecKit task IDs), creating a traceable chain from requirement to proof.
-
-> Connects with [#74 Visualizations](#visualizations--enterprise-integration) — traceable rationale linking and [#81 Because clauses](#granular-because-clauses--micro-rationales) — both attach external context to domain logic.
-
----
-
-### Tooling, Documentation & Visualization
-
-#### [Visualizations & Enterprise Integration](https://github.com/trulic/trulic/issues/74)
-
-Expands generated documentation with DMN export for decision tables, traceable rationale linking to issue trackers, and live replay documentation where stakeholders interact with compiled logic in real-time.
-
-> Connects with [#77 DMN Export](#visual-decision-model-export--dmn) — a focused subset of this broader proposal, [#79 WASM Simulator](#interactive-domain-simulator--wasm-export) — live replay documentation shares the same interactive foundation, and [#75 fulfills](#the-fulfills-keyword-for-verifications) — rationale linking connects verification to enterprise tracking.
-
-#### [Automated Gherkin / BDD Export](https://github.com/trulic/trulic/issues/76)
-
-Reverse-engineers `verify` blocks into plain-English Gherkin scenarios (`Given`, `When`, `Then`) and includes them in generated documentation, giving POs an always-accurate BDD specification.
-
-> Connects with [#80 Hole Detection](#hole-detection--what-if-generation) — unhandled combinations become “pending” Gherkin scenarios.
-
-#### [Visual Decision Model Export (DMN)](https://github.com/trulic/trulic/issues/77)
-
-Emits Decision Model and Notation (DMN) tables or visual flowcharts for `table` blocks, making complex pricing tiers, shipping rules, or compliance matrices visually verifiable.
-
-> Connects with [#74 Visualizations](#visualizations--enterprise-integration) — DMN export is a key component of the broader visualization strategy.
-
-#### [Semantic Domain Diffing](https://github.com/trulic/trulic/issues/78)
-
-A CLI tool that compares the AST of two versions and outputs a “Business Diff” (e.g., “Added ‘Frozen’ state to Account Status,” “Changed Guest Discount from 5% to 10%”), making Pull Requests meaningful for non-technical reviewers.
-
-#### [Interactive Domain Simulator — WASM Export](https://github.com/trulic/trulic/issues/79)
-
-Compiles `.trulic` files into a standalone WebAssembly payload with an auto-generated UI, letting stakeholders experiment with domain logic interactively without the host application.
-
-> Connects with [#19 WASM/WASI Support](#wasmwasi-support) — shares the WASM compilation target, and [#74 Visualizations](#visualizations--enterprise-integration) — the simulator is the interactive complement to static documentation.
-
----
-
-### Host Integration & Runtime Targets
+> Enables [#87 Unified Domain Outcome](#unified-domain-outcome) — sagas are the primary consumer of the unified result type, [#21 Data Requests](#data-requests--the-effect-pattern) — the `request` intent specializes the effect pattern, and [#85 Lifecycle Journeys](#lifecycle-journeys--multi-step-verifications) — saga steps compose into end-to-end journey verifications.
 
 #### [Adapter — Safe Import and Validation Layer for Existing C# Classes](https://github.com/trulic/trulic/issues/28)
 
 An `adapter` construct that lets Trulic safely import existing C# classes by reflecting their structure, selectively mapping or renaming fields, enforcing domain‑specific types, and applying validation rules. Acts as a clean boundary layer for integrating legacy DTOs.
 
-#### [OpenTelemetry (OTEL) Integration](https://github.com/trulic/trulic/issues/22)
+> **Fit:** extends-core — **Rationale:** No greenfield luxury—every real adoption starts with existing C# code. Without adapters, there is no practical migration path into Trulic.
 
-The Source Generator injects `Activity.Start()` / `Activity.Stop()` into every generated pure function, making observability always-on without manual instrumentation.
+---
 
-#### [NodaTime as an Optional Backend](https://github.com/trulic/trulic/issues/24)
+### Must-Have
 
-Allows users to opt into NodaTime instead of system date types for temporal operations.
+Essential for a complete, production-grade language.
+
+#### [Unified Domain Outcome](https://github.com/trulic/trulic/issues/87)
+
+Merges the `emits` tuple and the saga `SagaOutcome<T>` into a single, graduated `DomainOutcome<T>` type. Creates one canonical “commit this atomically” contract that the host runtime handles uniformly, whether the caller is a simple command handler or a full saga step.
+
+> **Fit:** core — **Rationale:** Two divergent result types for the same conceptual operation (command → outcome) fractures the host integration story and forces runtime authors to handle both.
+
+#### [Data Requests — The Effect Pattern](https://github.com/trulic/trulic/issues/21)
+
+Functions can return a `Request<T>` union (e.g., `NeedUser(id)`) to ask for data without performing I/O. The host fulfills it and resumes the function, keeping domain logic pure and testable.
+
+> **Fit:** core — **Rationale:** Pure functions that cannot ask for additional data hit a wall the moment domain logic requires context beyond the initial input. This keeps purity intact while enabling real-world complexity.
+
+#### [Execution Trace Fingerprinting — Scenario Uniqueness](https://github.com/trulic/trulic/issues/42)
+
+Changes the TCC satisfaction criteria so that each required scenario must exercise a *distinct* execution trace, preventing redundant tests that game the coverage metric.
+
+> **Fit:** core — **Rationale:** TCC is Trulic’s signature verification mechanism. Without trace uniqueness, developers can satisfy it with copy-paste scenarios—undermining the “correct by construction” promise.
+
+> Enables [#82 Mutation Testing](#native-mutation-testing--anti-tautology-engine) and [#23 Adversarial Fuzzing](#adversarial-fuzzing) — together they form a three-layer verification quality strategy: uniqueness, mutation survival, and random stress testing.
+
+#### [Explicitly Banned Transitions — `forbidden` Paths](https://github.com/trulic/trulic/issues/86)
+
+Allows the `transitions` block to include explicit `forbidden` paths that act as hard compiler constraints, preventing invalid state transitions (e.g., “Shipped” back to “Draft”) even if they would otherwise compile.
+
+> **Fit:** core — **Rationale:** Transition graphs define what *can* happen, but domains equally need to state what *must never* happen. Without `forbidden`, invalid paths are only caught by the absence of a handler—silent and fragile.
+
+> Enables [#84 Governance Transitions](#mandatory-governance-transitions--the-data-sunset-rule) — forbidden paths complement governance rules to form a complete compliance layer, and [#85 Lifecycle Journeys](#lifecycle-journeys--multi-step-verifications) — journeys validate against forbidden paths.
+
+#### [Uniform Function Call Syntax (UFCS)](https://github.com/trulic/trulic/issues/29)
+
+Allows pure functions to be called with dot syntax on their first argument (e.g., `order.Total()` instead of `Total(order)`), improving readability without introducing methods or mutability.
+
+> **Fit:** core — **Rationale:** Domain experts read `order.Total()` naturally; `Total(order)` reads like implementation code. UFCS bridges the readability gap while preserving Trulic’s no-methods-on-shapes rule.
+
+#### [Safe Inferential I18n — Auto-Structured Error Data](https://github.com/trulic/trulic/issues/69)
+
+The compiler infers structured error payloads from `check` expressions (extracting thresholds, field names, operators) so frontends receive localizable, machine-readable error data instead of flat strings—without any manual annotation.
+
+> **Fit:** core — **Rationale:** `check` blocks already contain all the information needed for structured errors. Forcing developers to manually duplicate this into error messages defeats the “single source of truth” principle.
+
+> Enables [#81 Because Clauses](#granular-because-clauses--micro-rationales) — `because` clauses feed into the generated error descriptions.
+
+---
+
+### Should-Have
+
+Important enhancements that strengthen the language but do not block adoption.
+
+#### [Native Mutation Testing — Anti-Tautology Engine](https://github.com/trulic/trulic/issues/82)
+
+During the build, the tooling automatically mutates operators in logic (e.g., swapping `>` for `>=`) and ensures `verify` blocks actually fail—providing mathematical proof that tests defend the code.
+
+> **Fit:** core — **Rationale:** Trulic’s pure, side-effect-free functions are ideal mutation targets. This is the natural second layer after trace uniqueness to guarantee verification quality.
+
+#### [“Hole” Detection — What-If Generation](https://github.com/trulic/trulic/issues/80)
+
+The compiler analyzes unions and shapes to flag unhandled business combinations in the documentation, prompting stakeholders to clarify missing requirements even when the code technically compiles.
+
+> **Fit:** core — **Rationale:** Domain models often have implicit gaps. Surfacing them automatically turns the compiler into a requirements analyst, not just a syntax checker.
+
+> Enables [#76 Gherkin Export](#automated-gherkin--bdd-export) — detected holes can appear as “pending” Gherkin scenarios.
+
+#### [Granular “Because” Clauses — Micro-Rationales](https://github.com/trulic/trulic/issues/81)
+
+An optional `because` keyword that attaches to `check` statements or state transitions, capturing *why* a particular threshold or rule exists. Strengthens traceability from requirement to implementation.
+
+> **Fit:** core — **Rationale:** Generated documentation is Trulic’s differentiator, but documenting *what* without *why* still leaves stakeholders guessing. `because` closes that gap.
+
+#### [Native Temporal Epochs — Time-Bound Rules](https://github.com/trulic/trulic/issues/83)
+
+An `epoch` construct that cleanly partitions rules by effective date (e.g., “Tax was 5% before 2024, 7% after”), replacing error-prone nested `if/else` logic on `Moment` capabilities.
+
+> **Fit:** core — **Rationale:** Regulatory domains are inherently temporal. Epochs make time-bound logic a first-class concern instead of a scattered conditional pattern.
+
+#### [Lifecycle Journeys — Multi-Step Verifications](https://github.com/trulic/trulic/issues/85)
+
+A `journey` block that strings together multiple transitions and capabilities across time into end-to-end narrative tests, catching holistic lifecycle issues that individual transition tests miss.
+
+> **Fit:** extends-core — **Rationale:** Individual transition tests pass but the full lifecycle breaks—journeys catch these integration-level gaps in the domain model.
+
+#### [Mandatory Governance Transitions — The “Data Sunset” Rule](https://github.com/trulic/trulic/issues/84)
+
+If a shape contains fields tagged with `@PII` or `@Secret`, the compiler mandates the existence of a transition or function that declassifies or scrubs that shape, guaranteeing compliance (e.g., GDPR “Right to be Forgotten”) is built into the domain model.
+
+> **Fit:** extends-core — **Rationale:** Compliance is a cross-cutting domain concern. Encoding it as a compiler constraint prevents it from being forgotten during feature development.
+
+#### [Adversarial Fuzzing](https://github.com/trulic/trulic/issues/23)
+
+Generates random inputs to stress-test pure functions, catching edge cases that hand-written scenarios miss.
+
+> **Fit:** extends-core — **Rationale:** Pure functions with typed inputs are perfect fuzzing targets. This completes the verification triad alongside trace uniqueness and mutation testing.
+
+#### [The `fulfills` Keyword for Verifications](https://github.com/trulic/trulic/issues/75)
+
+Links `verify` blocks to external specification references (e.g., SpecKit task IDs), creating a traceable chain from requirement to proof.
+
+> **Fit:** extends-core — **Rationale:** Enterprise adoption requires traceability from business requirements to executable proofs. `fulfills` bridges the gap between domain specs and project management.
+
+#### [Decentralized Source-Based Package Manager](https://github.com/trulic/trulic/issues/66)
+
+A fully decentralized, source‑based package manager where all dependencies are resolved directly from Git repositories and verified through AST‑based logic hashing. Enforces strict integrity, licensing, and vulnerability rules with a single authoritative lockfile.
+
+> **Fit:** ecosystem — **Rationale:** Reusable domain modules need a distribution mechanism. Source-based resolution with logic hashing aligns with Trulic’s verification-first philosophy.
+
+#### [Semantic Domain Diffing](https://github.com/trulic/trulic/issues/78)
+
+A CLI tool that compares the AST of two versions and outputs a “Business Diff” (e.g., “Added ‘Frozen’ state to Account Status,” “Changed Guest Discount from 5% to 10%”), making Pull Requests meaningful for non-technical reviewers.
+
+> **Fit:** tooling — **Rationale:** Domain experts review business logic changes, not code diffs. Semantic diffing makes PRs readable for the people who own the rules.
+
+#### [Automated Gherkin / BDD Export](https://github.com/trulic/trulic/issues/76)
+
+Reverse-engineers `verify` blocks into plain-English Gherkin scenarios (`Given`, `When`, `Then`) and includes them in generated documentation, giving POs an always-accurate BDD specification.
+
+> **Fit:** tooling — **Rationale:** Many teams already use Gherkin. Auto-generating it from `verify` blocks eliminates the manual sync between specs and tests.
+
+---
+
+### Nice-to-Have
+
+Valuable additions with lower urgency.
+
+#### [Visual Decision Model Export (DMN)](https://github.com/trulic/trulic/issues/77)
+
+Emits Decision Model and Notation (DMN) tables or visual flowcharts for `table` blocks, making complex pricing tiers, shipping rules, or compliance matrices visually verifiable.
+
+> **Fit:** tooling — **Rationale:** DMN is an industry standard for decision modeling. Exporting to it gives Trulic interoperability with enterprise BPM toolchains.
+
+#### [Visualizations & Enterprise Integration](https://github.com/trulic/trulic/issues/74)
+
+Expands generated documentation with DMN export for decision tables, traceable rationale linking to issue trackers, and live replay documentation where stakeholders interact with compiled logic in real-time.
+
+> **Fit:** tooling — **Rationale:** A broad visualization umbrella that enhances Trulic’s documentation story. Valuable but depends on several other features landing first.
+
+> Enables [#79 WASM Simulator](#interactive-domain-simulator--wasm-export) — live replay documentation shares the same interactive foundation.
+
+#### [Interactive Domain Simulator — WASM Export](https://github.com/trulic/trulic/issues/79)
+
+Compiles `.trulic` files into a standalone WebAssembly payload with an auto-generated UI, letting stakeholders experiment with domain logic interactively without the host application.
+
+> **Fit:** tooling — **Rationale:** A powerful demo and validation tool, but requires both the WASM pipeline and visualization infrastructure to exist first.
+
+> Enables [#19 WASM/WASI Support](#wasmwasi-support) — shares the WASM compilation target.
 
 #### [WASM/WASI Support](https://github.com/trulic/trulic/issues/19)
 
 Compile Trulic modules to WebAssembly for portable, sandboxed execution outside the .NET runtime.
 
-> Connects with [#79 WASM Simulator](#interactive-domain-simulator--wasm-export) — both require the same WASM compilation pipeline.
+> **Fit:** ecosystem — **Rationale:** Broadens Trulic beyond .NET, but the primary C# host must mature first. A future growth vector.
 
----
+#### [OpenTelemetry (OTEL) Integration](https://github.com/trulic/trulic/issues/22)
 
-### Package Management
+The Source Generator injects `Activity.Start()` / `Activity.Stop()` into every generated pure function, making observability always-on without manual instrumentation.
 
-#### [Decentralized Source-Based Package Manager](https://github.com/trulic/trulic/issues/66)
+> **Fit:** ecosystem — **Rationale:** Useful in production, but observability is an operational concern—not a domain modeling one. Can be added at the host layer without language changes.
 
-A fully decentralized, source‑based package manager where all dependencies are resolved directly from Git repositories and verified through AST‑based logic hashing. Enforces strict integrity, licensing, and vulnerability rules with a single authoritative lockfile.
+#### [NodaTime as an Optional Backend](https://github.com/trulic/trulic/issues/24)
+
+Allows users to opt into NodaTime instead of system date types for temporal operations.
+
+> **Fit:** ecosystem — **Rationale:** NodaTime is superior for temporal correctness, but Trulic’s `Moment` and `Duration` abstractions already insulate domain logic from the underlying implementation.
 
 ---
 
