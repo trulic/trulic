@@ -1,0 +1,131 @@
+module Examples.SagaOrchestration
+
+rationale {
+  Demonstrates process orchestration via saga state machines. A travel
+  booking saga coordinates flight locking and hotel reservation with
+  timeout handling, compensation, and scenario-based verification.
+}
+
+// -----------------------------------------------------------------------------
+// Contracts (Outbound Ports)
+// -----------------------------------------------------------------------------
+
+contract FlightService {
+  LockPrice(FlightId: Uuid) returns LockResult
+  ReleaseLock(LockId: Uuid) returns Boolean
+}
+
+contract HotelService {
+  BookRoom(Destination: String) returns BookingResult
+}
+
+// -----------------------------------------------------------------------------
+// Types
+// -----------------------------------------------------------------------------
+
+union LockResult { Locked(Id: Uuid); Failed }
+union BookingResult { Success(Ref: Uuid); SoldOut }
+
+union SagaStatus {
+  AwaitingFlightLock(Destination: String)
+  AwaitingHotel(LockId: Uuid)
+  Confirmed(Flight: Uuid, Hotel: Uuid)
+  Failed(Reason: String)
+}
+
+union TravelEvent {
+  TripBooked(SagaId: Uuid)
+}
+
+// -----------------------------------------------------------------------------
+// Saga State Machine
+// -----------------------------------------------------------------------------
+
+shape TravelSaga {
+  Id: Uuid
+  Status: SagaStatus
+
+  example Pending {
+    Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    Status: SagaStatus.AwaitingFlightLock(Destination: "Paris")
+  }
+
+  transitions on Status {
+    using [Moment, CauseId]
+
+    Start(flight: Uuid, dest: String) {
+      * => AwaitingFlightLock(Destination: dest)
+        request FlightService::LockPrice(FlightId: flight)
+          compensate with FlightService::ReleaseLock(LockId: flight)
+    }
+
+    HandleFlightLock(result: LockResult) {
+      AwaitingFlightLock(dest) => match result {
+        Locked(lockId) => AwaitingHotel(LockId: lockId)
+          request HotelService::BookRoom(Destination: dest)
+          schedule transition HandleTimeout() after 10.minutes
+
+        Failed => Failed(Reason: "Could not lock flight")
+      }
+    }
+
+    HandleHotel(result: BookingResult) {
+      AwaitingHotel(lockId) => match result {
+        Success(ref) => Confirmed(Flight: lockId, Hotel: ref)
+          emit TravelEvent.TripBooked(SagaId: this.Id)
+
+        SoldOut => Failed(Reason: "Hotel sold out")
+          request FlightService::ReleaseLock(LockId: lockId)
+      }
+    }
+
+    HandleTimeout() {
+      AwaitingHotel(lockId) => Failed(Reason: "Timed out")
+        request FlightService::ReleaseLock(LockId: lockId)
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Verification
+// -----------------------------------------------------------------------------
+
+verify "Travel Saga Lifecycle" {
+  let flightId = "11111111-1111-1111-1111-111111111111"
+  let dest = "Paris"
+
+  scenario "Happy path: flight and hotel booked" {
+    Start(flightId, dest)
+      is { Status: AwaitingFlightLock }
+      expect request FlightService::LockPrice(FlightId: flightId)
+
+    simulate FlightService returns Locked(Id: "LOCK-001")
+      is { Status: AwaitingHotel }
+      expect request HotelService::BookRoom(Destination: dest)
+      expect schedule transition HandleTimeout after 10.minutes
+
+    simulate HotelService returns Success(Ref: "HOTEL-001")
+      is { Status: Confirmed }
+      expect emit TravelEvent.TripBooked
+  }
+
+  scenario "Hotel sold out triggers compensation" {
+    Start(flightId, dest)
+    simulate FlightService returns Locked(Id: "LOCK-001")
+      is { Status: AwaitingHotel }
+
+    simulate HotelService returns SoldOut
+      is { Status: Failed(Reason: "Hotel sold out") }
+      expect request FlightService::ReleaseLock(LockId: "LOCK-001")
+  }
+
+  scenario "Timeout while waiting for hotel" {
+    Start(flightId, dest)
+    simulate FlightService returns Locked(Id: "LOCK-001")
+      is { Status: AwaitingHotel }
+
+    advance time 11.minutes
+      is { Status: Failed(Reason: "Timed out") }
+      expect request FlightService::ReleaseLock(LockId: "LOCK-001")
+  }
+}

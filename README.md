@@ -17,6 +17,7 @@ The repository keeps a small, non-exhaustive set of examples focused on practica
 - `examples/Shared.trulic` — shared aliases used by other example modules via imports
 - `examples/Core.trulic` — core modeling patterns (traits, transitions, deep updates, decision table, division/rounding)
 - `examples/EventsAndProjections.trulic` — write-side event emission and read-side projections
+- `examples/SagaOrchestration.trulic` — saga state machines, contracts, intents, and scenario verification
 - `examples/Governance.trulic` — typed tags, governance metadata, and sanitization boundaries
 - `examples/AdvancedPatterns.trulic` — contextual capabilities, generic envelopes, and bytes usage
 
@@ -2916,7 +2917,7 @@ verify "Order Submission" {
 
 ### 7.6 Tooling Strategy (Proposed)
 
-Tooling can perform **Operator Lifting** to transform `emits` functions into host methods returning tuples.
+Tooling performs **Operator Lifting** to transform `emits` functions into host methods returning a `DomainOutcome<T>` — the unified result type described in section 8.6.
 
 **Trulic Source:**
 
@@ -2928,14 +2929,14 @@ pure DoWork(): Data
 **Illustrative Host Output (C# Example):**
 
 ```csharp
-public static (Result<Data, Error>, IReadOnlyList<Event>) DoWork()
+public static DomainOutcome<Data> DoWork()
 {
-    var _events = new List<Event>();
+    var _events = new List<IDomainEvent>();
 
     // ... logic ...
     _events.Add(new Event.Something());
 
-    return (Result.Ok(data), _events);
+    return new DomainOutcome<Data>(data, _events);
 }
 ```
 
@@ -2950,7 +2951,230 @@ public static (Result<Data, Error>, IReadOnlyList<Event>) DoWork()
 
 For a complete example, see `examples/EventsAndProjections.trulic`.
 
-### 8. Attached Examples
+### 8. Process Orchestration & Sagas
+
+Most non-trivial domains involve multi-step processes: booking a trip requires locking a flight, reserving a hotel, and compensating if any step fails. Without sagas, Trulic can only verify isolated transitions — not real business workflows.
+
+This section extends Trulic from a state-validation engine into a **process-orchestration engine** by introducing contracts, intent keywords, and verifiable saga state machines. Side effects are modeled as declarative **intents** — data describing what the host should do — keeping the domain core pure and testable.
+
+#### 8.1 The `contract` Construct (Outbound Ports)
+
+A `contract` defines an external service the domain depends on. It declares method signatures with Trulic types, allowing verification against symbolic services without referencing host implementations.
+
+```trulic
+contract FlightService {
+  LockPrice(FlightId: Uuid) returns LockResult
+  ReleaseLock(LockId: Uuid) returns Boolean
+}
+
+contract HotelService {
+  BookRoom(Destination: String) returns BookingResult
+}
+```
+
+**Constraints:**
+
+- **Strict Serialization**: All arguments and return types must be valid Trulic types (shapes, unions, aliases, primitives) to guarantee Outbox Pattern compatibility.
+- All `contract` methods must have a corresponding `returns` clause.
+
+#### 8.2 Intent Keywords
+
+Trulic separates **facts** (history) from **intents** (future actions) using three keywords:
+
+| Keyword    | Intent               | Host Behavior                                |
+| ---------- | -------------------- | -------------------------------------------- |
+| `emit`     | **Fact** (Event)     | Publishes to message bus (fan-out).          |
+| `request`  | **Command** (Action) | Invokes a specific service (point-to-point). |
+| `schedule` | **Time** (Delay)     | Schedules a callback via the host scheduler. |
+
+`emit` retains its existing semantics from section 7. The `request` and `schedule` keywords are available exclusively within saga `transitions` blocks.
+
+#### 8.3 Saga State Machines
+
+A saga is a `shape` whose `transitions` block uses intent keywords to model a multi-step process. Each transition produces a new state plus zero or more intents for the host to execute.
+
+```trulic
+union SagaStatus {
+  AwaitingFlightLock(Destination: String)
+  AwaitingHotel(LockId: Uuid)
+  Confirmed(Flight: Uuid, Hotel: Uuid)
+  Failed(Reason: String)
+}
+
+union LockResult { Locked(Id: Uuid); Failed }
+union BookingResult { Success(Ref: Uuid); SoldOut }
+
+shape TravelSaga {
+  Id: Uuid
+  Status: SagaStatus
+
+  transitions on Status {
+    using [Moment, CauseId]
+
+    // Initiate the process
+    Start(flight: Uuid, dest: String) {
+      * => AwaitingFlightLock(Destination: dest)
+        request FlightService::LockPrice(FlightId: flight)
+    }
+
+    // Handle response from FlightService
+    HandleFlightLock(result: LockResult) {
+      AwaitingFlightLock(dest) => match result {
+        Locked(lockId) => AwaitingHotel(LockId: lockId)
+          request HotelService::BookRoom(Destination: dest)
+          schedule transition HandleTimeout() after 10.minutes
+
+        Failed => Failed(Reason: "Could not lock flight")
+      }
+    }
+
+    // Handle response from HotelService
+    HandleHotel(result: BookingResult) {
+      AwaitingHotel(lockId) => match result {
+        Success(ref) => Confirmed(Flight: lockId, Hotel: ref)
+          emit Event::TripBooked(Id: this.Id)
+
+        SoldOut => Failed(Reason: "Hotel sold out")
+          request FlightService::ReleaseLock(LockId: lockId)
+      }
+    }
+
+    // Handle the scheduled timeout
+    HandleTimeout() {
+      AwaitingHotel(lockId) => Failed(Reason: "Timed out")
+        request FlightService::ReleaseLock(LockId: lockId)
+    }
+  }
+}
+```
+
+**Key Semantics:**
+
+1. **Pure Intents**: The saga never performs I/O. `request` and `schedule` produce data (intents) that the host interprets.
+2. **Pattern Matching on Responses**: Transitions can match on `contract` return types to handle success and failure paths.
+3. **Scheduled Callbacks**: `schedule transition <Name>() after <Duration>` registers a time-based callback with the host.
+4. **Graph Verification**: All existing transition graph analysis (unreachable states, dead ends) applies to saga state machines.
+
+#### 8.4 Hybrid Compensation Model
+
+Trulic supports two compensation strategies that can be mixed within the same saga.
+
+**Declarative Compensation** — For simple "undo" actions, attach a `compensate with` clause to a `request`. The tooling tracks registered compensations and executes them if a later step fails.
+
+```trulic
+Start(flight: Uuid, dest: String) {
+  * => AwaitingFlightLock(Destination: dest)
+  request FlightService::LockPrice(FlightId: flight)
+    compensate with FlightService::ReleaseLock(LockId: flight)
+}
+```
+
+**Explicit Compensation** — For complex failure logic (retries, conditional paths, human escalation), write explicit failure transitions:
+
+```trulic
+HandleTimeout() {
+  AwaitingHotel(lockId) => match lockId.IsHighValue {
+    true => AwaitingManualIntervention(Reason: "High-value timeout")
+      emit Alert::HumanNeeded
+    false => Failed(Reason: "Timed out")
+      request FlightService::ReleaseLock(LockId: lockId)
+  }
+}
+```
+
+#### 8.5 Saga Verification
+
+Sagas are verified using the `scenario` block inside `verify`. A scenario simulates a conversation between the saga and the host using three keywords:
+
+| Keyword    | Purpose                                          |
+| ---------- | ------------------------------------------------ |
+| `expect`   | Asserts the saga yielded a specific intent.      |
+| `simulate` | Injects a fake response from a contract.         |
+| `advance`  | Fast-forwards time to trigger scheduled timeouts.|
+
+```trulic
+verify "Travel Saga Lifecycle" {
+  let flightId = "00000000-0000-0000-0000-000000000001"
+  let dest = "Paris"
+
+  scenario "Happy path: flight and hotel booked" {
+    Start(flightId, dest)
+      is { Status: AwaitingFlightLock }
+      expect request FlightService::LockPrice(FlightId: flightId)
+
+    simulate FlightService returns Locked(Id: "LOCK-123")
+      is { Status: AwaitingHotel }
+      expect request HotelService::BookRoom(Destination: dest)
+      expect schedule transition HandleTimeout after 10.minutes
+
+    simulate HotelService returns Success(Ref: "HOTEL-999")
+      is { Status: Confirmed }
+      expect emit Event::TripBooked
+  }
+
+  scenario "Timeout while waiting for hotel" {
+    Start(flightId, dest)
+    simulate FlightService returns Locked(Id: "LOCK-123")
+      is { Status: AwaitingHotel }
+
+    advance time 11.minutes
+      is { Status: Failed(Reason: "Timed out") }
+      expect request FlightService::ReleaseLock(LockId: "LOCK-123")
+  }
+}
+```
+
+**Verification Features:**
+
+- **Contract-Aware Mocking**: `simulate` only accepts valid return types from the referenced contract. Invalid responses are compile errors.
+- **Response Coverage**: The tooling warns when a `verify` block does not cover all variants of a contract's return union (e.g., testing `Success` but not `SoldOut`).
+- **Compensation Verification**: Use `expect compensate` to assert that declarative compensations are registered correctly.
+- **Trace Visualization**: Tooling can render `scenario` blocks as sequence diagrams for documentation.
+
+#### 8.6 Unified Domain Outcome (Tooling)
+
+All functions that produce side-outputs (`emit`, `request`, `schedule`) generate a single **`DomainOutcome<T>`** type in the host. This replaces the `emits` tuple with a graduated, unified result.
+
+**Trulic Source:**
+
+```trulic
+// Simple event emitter
+pure DoWork(): Data emits Event
+
+// Saga transition
+shape TravelSaga {
+  transitions on Status { ... }
+}
+```
+
+**Illustrative Host Output (C#):**
+
+```csharp
+// One type for ALL domain operations with side-outputs
+public record DomainOutcome<TState>(
+    TState NewState,
+    IReadOnlyList<IDomainEvent> Events,           // from 'emit'
+    IReadOnlyList<IServiceRequest> Requests,      // from 'request' (saga only)
+    IReadOnlyList<IScheduledCallback> Schedules,  // from 'schedule' (saga only)
+    IReadOnlyList<ICompensation> Compensations    // from 'compensate' (saga only)
+);
+
+// Pure emitters produce DomainOutcome with empty Requests/Schedules/Compensations
+public static DomainOutcome<Data> DoWork() { ... }
+
+// Saga transitions produce the full outcome
+public static DomainOutcome<TravelSaga> Start(Guid flight, string dest) { ... }
+```
+
+**Benefits:**
+
+1. **Atomic Persistence**: The host commits `NewState` + all intents in a single transaction (Outbox Pattern), preventing event loss between steps.
+2. **Single Pipeline**: One `DomainOutcome` handler replaces separate persistence paths for emitters and sagas.
+3. **Smooth Upgrade Path**: A function that starts as a simple emitter and later needs `request` or `schedule` does not change the host's persistence pipeline.
+
+For a complete example, see `examples/SagaOrchestration.trulic`.
+
+### 9. Attached Examples
 
 To provide canonical test data without polluting the global namespace, Trulic introduces **Attached Examples**. Examples are defined _inside_ the shape or type definition using the `example` keyword and support **optional descriptions**.
 
@@ -3006,11 +3230,11 @@ pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt
 - **Type Safety**: Examples are validated at compile time
 - **Refactoring Safety**: Changing a type automatically breaks invalid examples
 
-### 9. Typed Tags & Governance Metadata
+### 10. Typed Tags & Governance Metadata
 
 Trulic supports typed tags to encode governance metadata (PII, ownership, security) in the type system with compile-time enforcement.
 
-#### 9.1 Tag Definitions
+#### 10.1 Tag Definitions
 
 ```trulic
 // Marker tags
@@ -3024,7 +3248,7 @@ tag DataOwner {
 }
 ```
 
-#### 9.2 Applying Tags
+#### 10.2 Applying Tags
 
 ```trulic
 @DataOwner(Team: "Compliance", Contact: "dpo@example.com")
@@ -3037,7 +3261,7 @@ shape User {
 }
 ```
 
-#### 9.3 Enforcement Mechanisms
+#### 10.3 Enforcement Mechanisms
 
 ##### Propagation
 
@@ -3091,7 +3315,7 @@ pure RemovePII(input: @PII @Secret String): @Secret String {
 }
 ```
 
-#### 9.4 Governance Verification
+#### 10.4 Governance Verification
 
 Use `is ... tagged [@Tag]` in verify blocks to test tag propagation:
 
@@ -3118,21 +3342,21 @@ pure Anonymize(input: @PII String): @Public String
 
 Tooling performs flow analysis and compares inferred tags against assertions. Build fails if they don't match.
 
-#### 9.5 Implementation
+#### 10.5 Implementation
 
 **Proposed Host Mapping:** Tags become host-language metadata and are exported to documentation artifacts for governance tools (Collibra, DataHub).
 
 **Industry Alignment:** Supports GDPR/CCPA (PII isolation), BCBS 239 (data lineage), Data Contracts, and Zero Trust Architecture.
 
-### 10. Standard Library Modules
+### 11. Standard Library Modules
 
 Trulic provides specific modules to handle complex domain logic safely.
 
-#### 10.1 Bytes Primitive
+#### 11.1 Bytes Primitive
 
 Immutable binary type with hex literal syntax (`0xDEADBEEF`). Methods: `.Length`, `.Slice(start, length)`, `.Concat(other)`.
 
-#### 10.2 Standard.Security Module
+#### 11.2 Standard.Security Module
 
 Pure cryptographic and hashing functions. All randomness provided by caller.
 
@@ -3156,15 +3380,15 @@ pure ValidateLogin(hash: String, input: String): Boolean {
 }
 ```
 
-#### 10.3 Standard.Encoding Module
+#### 11.3 Standard.Encoding Module
 
 Conversions between `Bytes` and `String`: `Encoding.ToHex`/`Encoding.FromHex`, `Encoding.ToBase64`/`Encoding.FromBase64`, `Encoding.ToUtf8`/`Encoding.FromUtf8`.
 
-#### 10.4 Money
+#### 11.4 Money
 
 A specialized record preventing currency mismatches.
 
-#### 10.5 BusinessCalendar (Proposed Backing: Nager.Date)
+#### 11.5 BusinessCalendar (Proposed Backing: Nager.Date)
 
 Safe date calculation logic.
 
@@ -3214,6 +3438,30 @@ Trulic treats serialization as a high-risk boundary. Tooling could generate arti
 - **JsonConverters**: Custom `System.Text.Json` converters could be generated for all Aliases and Shapes. They enforce validation during deserialization, throwing standard `JsonException` if invariants are violated.
 - **Persistence Hooks**: For document stores (e.g., RavenDB), tooling could generate validation extensions for `OnLoad` lifecycle events. Loaded objects are validated immediately to prevent invalid data from persisting unchecked within application memory.
 
+### 5. Unified Domain Outcome & Saga Runner
+
+When a Trulic function or saga transition produces side-outputs, the tooling generates a single `DomainOutcome<T>` record (see section 8.6). This unified type enables two additional generated artifacts:
+
+**The Outbox-Ready Commit Path:**
+
+The host persists `NewState` and all intents in a single database transaction. A background relay dispatches intents from the outbox table, guaranteeing at-least-once delivery without two-phase commits.
+
+```csharp
+public async Task Commit<T>(DomainOutcome<T> outcome)
+{
+    await using var tx = await db.BeginTransactionAsync();
+    await db.SaveState(outcome.NewState);
+    await db.SaveToOutbox(outcome.Events);
+    await db.SaveToOutbox(outcome.Requests);
+    await db.SaveToOutbox(outcome.Schedules);
+    await tx.CommitAsync();
+}
+```
+
+**The Abstract Saga Runner:**
+
+For saga shapes, the tooling generates an abstract `TrulicSagaRunner<TSaga>` base class that handles state rehydration, message dispatch to the correct transition method, intent execution via abstract `SendRequest`/`PublishEvent`/`ScheduleTimeout` methods, and context propagation (`CauseId` trace headers).
+
 ## Part 3: Future Directions
 
 Trulic is an evolving language. Proposed enhancements are ranked by priority below. Cross-references point from higher-priority issues to lower-priority ones they enable or depend on.
@@ -3223,14 +3471,6 @@ Trulic is an evolving language. Proposed enhancements are ranked by priority bel
 ### Critical
 
 Issues Trulic requires to be fully usable as a domain specification language.
-
-#### [Saga & Orchestration Proposal](https://github.com/trulic/trulic/issues/20)
-
-Extends Trulic from a state‑validation engine into a process‑orchestration engine by introducing contracts, intents, and verifiable saga state machines. Models side‑effects as declarative intents (`emit`, `request`, `schedule`) with scenario‑based verification that simulates service responses and time.
-
-> **Fit:** core — **Rationale:** Most non-trivial domains involve multi-step processes with compensations. Without sagas, Trulic can only verify isolated transitions, not real business workflows.
-
-> Enables [#87 Unified Domain Outcome](#unified-domain-outcome) — sagas are the primary consumer of the unified result type, [#21 Data Requests](#data-requests--the-effect-pattern) — the `request` intent specializes the effect pattern, and [#85 Lifecycle Journeys](#lifecycle-journeys--multi-step-verifications) — saga steps compose into end-to-end journey verifications.
 
 #### [Adapter — Safe Import and Validation Layer for Existing C# Classes](https://github.com/trulic/trulic/issues/28)
 
@@ -3243,12 +3483,6 @@ An `adapter` construct that lets Trulic safely import existing C# classes by ref
 ### Must-Have
 
 Essential for a complete, production-grade language.
-
-#### [Unified Domain Outcome](https://github.com/trulic/trulic/issues/87)
-
-Merges the `emits` tuple and the saga `SagaOutcome<T>` into a single, graduated `DomainOutcome<T>` type. Creates one canonical “commit this atomically” contract that the host runtime handles uniformly, whether the caller is a simple command handler or a full saga step.
-
-> **Fit:** core — **Rationale:** Two divergent result types for the same conceptual operation (command → outcome) fractures the host integration story and forces runtime authors to handle both.
 
 #### [Data Requests — The Effect Pattern](https://github.com/trulic/trulic/issues/21)
 

@@ -20,6 +20,7 @@
     { "include": "#shapeDefs" },
     { "include": "#unionDefs" },
     { "include": "#errors" },
+    { "include": "#contractDefs" },
     { "include": "#projectionDefs" },
     { "include": "#pureFns" },
     { "include": "#contextualFns" },
@@ -413,6 +414,28 @@
         { "name": "punctuation.section.block.begin.trulic", "match": "\\{" }
       ]
     },
+    "contractDefs": {
+      "name": "meta.contract.trulic",
+      "begin": "\\b(contract)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.declaration.contract.trulic" },
+        "2": { "name": "entity.name.type.trulic" },
+        "3": { "name": "punctuation.section.block.begin.trulic" }
+      },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
+      "patterns": [
+        { "include": "#docComments" },
+        { "include": "#comments" },
+        { "include": "#block" },
+        { "include": "#strings" },
+        { "include": "#numbers" },
+        { "include": "#keywords" },
+        { "include": "#constants" },
+        { "include": "#identTypes" },
+        { "name": "punctuation.section.block.begin.trulic", "match": "\\{" }
+      ]
+    },
     "projectionDefs": {
       "name": "meta.projection.trulic",
       "begin": "\\b(projection)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+\\b(handles)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
@@ -488,15 +511,15 @@
         },
         {
           "name": "keyword.control.trulic",
-          "match": "\\b(if|else|match|return|reject|rejects|check|forall|exists|foreach|in|with|emit|emits)\\b"
+          "match": "\\b(if|else|match|return|reject|rejects|check|forall|exists|foreach|in|with|emit|emits|request|schedule|compensate|expect|simulate|advance)\\b"
         },
         {
           "name": "keyword.declaration.trulic",
-          "match": "\\b(verify|example|rationale|transitions|init|when|handles|implement)\\b"
+          "match": "\\b(verify|example|rationale|transitions|init|when|handles|implement|contract|scenario)\\b"
         },
         {
           "name": "keyword.other.trulic",
-          "match": "\\b(let|using|from|to|by|as|is|propagates|blocks|tagged|not)\\b"
+          "match": "\\b(let|using|from|to|by|as|is|propagates|blocks|tagged|not|returns|after|transition|time)\\b"
         }
       ]
     },
