@@ -1362,7 +1362,7 @@ verify "Order Validation" {
 
 Users can define generic `shape` and `union` types to create reusable structural templates for common domain patterns.
 
-**Syntax**: `shape <Name><T> { ... }` or `union <Name><T> { ... }`
+**Syntax**: `shape Name<T> { ... }` or `union Name<T> { ... }`
 
 ```trulic
 // Generic shape: reusable pagination envelope
@@ -1373,13 +1373,10 @@ shape Page<T> {
   TotalCount: Integer
 }
 
-// Generic shape: bounded range with validation
+// Generic shape: bounded range
 shape Range<T> {
   Start: T
   End: T
-  rules {
-    check Start <= End rejects InvalidRange
-  }
 }
 
 // Generic union: async loading state
