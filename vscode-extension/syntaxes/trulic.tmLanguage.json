@@ -340,13 +340,14 @@
     },
     "shapeDefs": {
       "name": "meta.shape.trulic",
-      "begin": "\\b(shape)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s*(:)\\s*([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*))?\\s*(\\{)",
+      "begin": "\\b(shape)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:<([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*)>)?(?:\\s*(:)\\s*([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*))?\\s*(\\{)",
       "beginCaptures": {
         "1": { "name": "storage.type.shape.trulic" },
         "2": { "name": "entity.name.struct.trulic" },
-        "3": { "name": "punctuation.separator.inheritance.trulic" },
-        "4": { "name": "entity.name.type.trulic" },
-        "5": { "name": "punctuation.section.block.begin.trulic" }
+        "3": { "name": "variable.parameter.type.trulic" },
+        "4": { "name": "punctuation.separator.inheritance.trulic" },
+        "5": { "name": "entity.name.type.trulic" },
+        "6": { "name": "punctuation.section.block.begin.trulic" }
       },
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
@@ -371,11 +372,12 @@
     },
     "unionDefs": {
       "name": "meta.union.trulic",
-      "begin": "\\b(union)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
+      "begin": "\\b(union)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:<([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*)>)?\\s*(\\{)",
       "beginCaptures": {
         "1": { "name": "storage.type.union.trulic" },
         "2": { "name": "entity.name.union.trulic" },
-        "3": { "name": "punctuation.section.block.begin.trulic" }
+        "3": { "name": "variable.parameter.type.trulic" },
+        "4": { "name": "punctuation.section.block.begin.trulic" }
       },
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
@@ -522,7 +524,7 @@
       "patterns": [
         {
           "name": "meta.type.generic.trulic",
-          "begin": "\\b(Option|Result|List|Map)\\s*<",
+          "begin": "\\b(Option|Result|List|Map|[A-Z][A-Za-z0-9_]*)\\s*<",
           "beginCaptures": {
             "1": { "name": "support.type.generic.trulic" }
           },

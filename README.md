@@ -1229,28 +1229,29 @@ public sealed record Invoice : ITaxable {
 - **No `check` blocks**: Validity is guaranteed by the implementing shape, not the trait.
 - **Serialization**: The host cannot deserialize directly into a trait type — the concrete type must be resolved by the host before passing data to Trulic.
 
-### 3.8 Generic Type Instantiation (Standard Library Containers)
+### 3.8 Generic Types
 
-Trulic supports **consuming** generic types through instantiation syntax, enabling safe composition of domain types with standard library containers. This provides the benefits of parametric polymorphism while maintaining the "Concrete Domain" philosophy.
+Trulic supports generic types through two mechanisms: **standard library containers** (`List<T>`, `Option<T>`, `Result<T, E>`, `Map<K, V>`) and **user-defined generic envelopes** (generic `shape` and `union` definitions). Both are instantiated with concrete domain types, preserving narrative readability.
 
-#### 3.8.1 Design Philosophy: Infrastructure vs Domain
+#### 3.8.1 Design Philosophy: Data Envelopes, Not Generic Logic
 
-**Users can INSTANTIATE generics but CANNOT DEFINE them.**
+**Generic data structures are allowed. Generic functions are forbidden.**
 
-This architectural constraint enforces a clear separation:
+This constraint enforces a clear separation between structure and logic:
 
-- **Infrastructure Layer** (Trulic Standard Library): Provides generic containers as **language intrinsics** (`List<T>`, `Option<T>`, `Result<T, E>`, `Map<K, V>`)
-- **Domain Layer** (Your Code): Uses concrete, business-focused types. Generic abstractions are forbidden to maintain narrative readability.
+- **Standard Library**: Provides generic containers as **language intrinsics** (`List<T>`, `Option<T>`, `Result<T, E>`, `Map<K, V>`)
+- **User-Defined Envelopes**: Users can define generic `shape` and `union` types for reusable structural patterns (`Page<T>`, `Range<T>`, `AsyncState<T>`)
+- **Functions**: Must always operate on **concrete types**. Generic functions are forbidden.
 
-**Why this constraint?**
+**Why allow generic data but forbid generic logic?**
 
-1. **Prevents "Generic Hell"**: Domain logic stays concrete and readable. A signature like `pure ValidateOrder(order: Order)` is universally understood, while `pure Validate<T>(entity: T)` obscures business intent.
+1. **Prevents "Generic Hell"**: Domain logic stays concrete and readable. A signature like `pure Search(): Page<Product>` is clear, while `pure Process<T>(item: T): T` obscures business intent.
 
-2. **Maintains Verification Determinism**: Verifying generic logic requires complex constraint solving. By forcing logic to be concrete, verification remains deterministic and fast.
+2. **Maintains Verification Determinism**: Functions operate on concrete types, so verification remains deterministic and fast. No abstract constraint solving is required.
 
-3. **Models Business Reality**: Most business concepts are concrete entities (`Order`, `Customer`, `Invoice`), not abstract types. The rare cases that benefit from generics (collections, optionality, errors) are already solved by the standard library.
+3. **Eliminates Structural Duplication**: Without generic envelopes, every paginated, ranged, or wrapped type requires a separate shape definition—violating DRY at the type level.
 
-4. **Enforces Composition Over Abstraction**: Code reuse across types is better achieved through **unions** or **shape composition**, making relationships explicit rather than hidden behind type parameters.
+4. **Envelopes Are Just Containers**: Like `List<T>` or `Option<T>`, user-defined envelopes are structural templates. They carry no side effects and don't modify the execution model.
 
 #### 3.8.2 Generic Instantiation Syntax
 
@@ -1274,16 +1275,16 @@ shape Customer {
 // ✅ Valid: Generic types in function signatures
 pure ProcessOrders(orders: List<Order>): Result<Receipt, OrderError>
 
-// ❌ Invalid: User-defined generic types (forbidden)
-// type Container<T>: ...  // Compile error: User-defined generics not allowed
+// ✅ Valid: Concrete usage of user-defined generic envelopes
+pure GetOrders(userId: Uuid): Page<Order>
 
-// ❌ Invalid: User-defined generic functions (forbidden)
+// ❌ Invalid: Generic functions (forbidden)
 // pure Process<T>(item: T): T  // Compile error: Generic functions not allowed
 ```
 
 #### 3.8.3 Standard Library Generic Types (Language Intrinsics)
 
-The following generic types are provided as **language intrinsics** and are the only generic types available in Trulic:
+The following generic types are provided as **language intrinsics**:
 
 | Generic Type   | Purpose                                | Variants/Methods                         |
 | :------------- | :------------------------------------- | :--------------------------------------- |
@@ -1295,7 +1296,7 @@ The following generic types are provided as **language intrinsics** and are the 
 **Type Parameter Constraints:**
 
 - Generic type arguments must be concrete Trulic types (aliases, shapes, unions, or primitives)
-- Type aliases cannot use generic type variables (e.g., `type MyList<T>: List<T>` is forbidden), though concrete nested generics like `List<Option<Email>>` are valid
+- Type aliases cannot introduce type parameters (e.g., `type MyList<T>: List<T>` is forbidden)—use generic `shape` or `union` instead. Concrete nested generics like `List<Option<Email>>` are valid.
 - Type arguments must satisfy any constraints imposed by the generic type (e.g., `Map` keys must be comparable)
 
 #### 3.8.4 Examples of Generic Usage
@@ -1357,7 +1358,67 @@ verify "Order Validation" {
 }
 ```
 
-#### 3.8.5 Working with Generic Types
+#### 3.8.5 User-Defined Generic Envelopes
+
+Users can define generic `shape` and `union` types to create reusable structural templates for common domain patterns.
+
+**Syntax**: `shape <Name><T> { ... }` or `union <Name><T> { ... }`
+
+```trulic
+// Generic shape: reusable pagination envelope
+shape Page<T> {
+  Items: List<T>
+  PageNumber: Integer
+  PageSize: Integer
+  TotalCount: Integer
+}
+
+// Generic shape: bounded range with validation
+shape Range<T> {
+  Start: T
+  End: T
+  rules {
+    check Start <= End rejects InvalidRange
+  }
+}
+
+// Generic union: async loading state
+union AsyncState<T> {
+  Idle
+  Loading
+  Loaded(Data: T)
+  Failed(Reason: String)
+}
+```
+
+**Concrete Consumption Only:** Functions must instantiate envelopes with concrete types. Generic functions remain forbidden.
+
+```trulic
+// ✅ Valid: Functions use concrete instantiations
+pure SearchProducts(query: String): Page<Product>
+pure GetPriceRange(category: Category): Range<Decimal>
+
+// ✅ Valid: Type alias for a concrete instantiation
+type OrderState: AsyncState<Order>
+
+// ❌ Invalid: Generic function (forbidden)
+// pure GetPage<T>(items: List<T>): Page<T>
+```
+
+**Instantiation Syntax:** Construct envelope values by specifying the concrete type argument.
+
+```trulic
+pure FirstPage(products: List<Product>): Page<Product> {
+  return Page<Product> {
+    Items: products,
+    PageNumber: 1,
+    PageSize: 50,
+    TotalCount: products.length,
+  }
+}
+```
+
+#### 3.8.6 Working with Generic Types
 
 **Option<T> (Null Safety):**
 
@@ -1423,7 +1484,7 @@ let hasGadget = inventory.contains("GADGET-999")  // Returns Boolean
 let allSkus = inventory.keys()  // Returns List<Sku>
 ```
 
-#### 3.8.6 Migration from Non-Generic Code
+#### 3.8.7 Migration from Non-Generic Code
 
 If you have existing code that doesn't use generics explicitly:
 
@@ -1439,7 +1500,7 @@ shape Order {
 }
 ```
 
-#### 3.8.7 Intrinsic Function Support
+#### 3.8.8 Intrinsic Function Support
 
 Tooling provides intrinsic functions for working with generic types. These are not user-definable and are provided by the runtime:
 
@@ -3165,12 +3226,6 @@ Trulic is an evolving language. Proposed enhancements are ranked by priority bel
 ### Critical
 
 Issues Trulic requires to be fully usable as a domain specification language.
-
-#### [User-Defined Generic Data Envelopes](https://github.com/trulic/trulic/issues/58)
-
-Reusable generic shapes and unions (e.g., `Page<T>`, `Range<T>`, `AsyncState<T>`) that reduce duplication in common structural patterns while preserving Trulic’s rule that generic functions remain forbidden. Functions must still operate on concrete instantiations.
-
-> **Fit:** core — **Rationale:** Domain modeling without generics forces copy-paste shapes for every paginated, ranged, or wrapped type—violating Trulic’s DRY principle at the type level.
 
 #### [Saga & Orchestration Proposal](https://github.com/trulic/trulic/issues/20)
 
