@@ -5,8 +5,9 @@ Trulic is a Domain-Specific Language (DSL) for modeling domain complexity. Verif
 Trulic generates always up to date documentation from the source.
 
 - This is a language proposal repository without any implementations
+- The repository includes a VS Code syntax-highlighting extension in `vscode-extension/`; keep it up to date with language and grammar changes
 - Keep descriptions concise, avoid verbosity 
-- Do not create examples for everything, prefer  examples with better descriptions
+- Do not create examples for everything, prefer fewer examples with better descriptions
 - Do not mention older versions or iterations 
 - Do not mention alternatives that were considered 
 - Do not create inconsistencies 

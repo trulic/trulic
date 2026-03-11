@@ -1,0 +1,48 @@
+{
+  "name": "trulic-syntax",
+  "displayName": "Trulic Syntax",
+  "description": "Syntax highlighting and basic language configuration for Trulic .trulic files.",
+  "version": "0.0.1",
+  "publisher": "trulic",
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "trulic",
+    "dsl",
+    "syntax"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/trulic/trulic.git"
+  },
+  "scripts": {
+    "package": "vsce package"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "trulic",
+        "aliases": [
+          "Trulic",
+          "trulic"
+        ],
+        "extensions": [
+          ".trulic"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "trulic",
+        "scopeName": "source.trulic",
+        "path": "./syntaxes/trulic.tmLanguage.json"
+      }
+    ]
+  }
+}
