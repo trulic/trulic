@@ -6,12 +6,21 @@ import Examples.Shared as Shared {
 
 rationale {
   This file groups core Trulic modeling patterns in one place:
-  constrained types, attached examples, declarative state transitions,
-  decision-table logic, deep path immutable updates,
+  traits, constrained types, attached examples, declarative state
+  transitions, decision-table logic, deep path immutable updates,
   and division/rounding strategies.
 
   The goal is clarity over coverage: this is intentionally concise,
   not an exhaustive catalog.
+}
+
+// -----------------------------------------------------------------------------
+// Traits
+// -----------------------------------------------------------------------------
+
+/// Any entity with a monetary total that can be priced.
+trait Billable {
+    Total: Money
 }
 
 // -----------------------------------------------------------------------------
@@ -68,12 +77,12 @@ shape LineItem {
   }
 }
 
-shape Order {
+shape Order : Billable {
   Id: Uuid
   CustomerEmail: Email
   Status: OrderStatus
   Items: List<LineItem>
-  Total: Money
+  Total: Money  // Satisfies Billable.Total
   Flags: Flags
   Audit: Audit
 
@@ -147,6 +156,15 @@ pure MarkPriority(order: Order): Order
   return order with {
     Flags.Priority: true,
   }
+}
+
+// Trait-polymorphic function: works on any Billable shape
+pure ApplyDiscount(item: Billable, rate: Decimal): Money
+  verify "10% off an Order" {
+    (Order.Draft, 0.10) == 18.00
+  }
+{
+  return item.Total * (1.0 - rate)
 }
 
 // -----------------------------------------------------------------------------

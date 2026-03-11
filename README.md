@@ -15,7 +15,7 @@
 The repository keeps a small, non-exhaustive set of examples focused on practical value:
 
 - `examples/Shared.trulic` — shared aliases used by other example modules via imports
-- `examples/Core.trulic` — core modeling patterns (transitions, deep updates, decision table, division/rounding)
+- `examples/Core.trulic` — core modeling patterns (traits, transitions, deep updates, decision table, division/rounding)
 - `examples/EventsAndProjections.trulic` — write-side event emission and read-side projections
 - `examples/Governance.trulic` — typed tags, governance metadata, and sanitization boundaries
 - `examples/AdvancedPatterns.trulic` — contextual capabilities, generic envelopes, and bytes usage
@@ -1128,11 +1128,112 @@ return order with {
 }
 ```
 
-### 3.7 Generic Type Instantiation (Standard Library Containers)
+### 3.7 Traits (Polymorphic Contracts)
+
+A `trait` defines a read-only data contract — a subset of fields that a shape must possess. Traits enable safe polymorphism: write one function that works on any shape implementing the contract, without code duplication or structural guessing.
+
+Shapes must **explicitly** declare conformance using the `:` syntax. This rejects implicit structural typing ("Duck Typing") to ensure refactoring safety, semantic intent, and predictable host code generation.
+
+#### 3.7.1 Defining a Trait
+
+A trait is a pure data contract with no implementation logic.
+
+```trulic
+/// Represents any entity that has a monetary value and a country.
+trait Taxable {
+    Total: Money
+    Country: CountryCode
+}
+```
+
+- Traits follow the same field declaration syntax as shapes (newline-separated, PascalCase names).
+- Traits cannot contain `check` blocks, `transitions`, `example` blocks, or logic of any kind.
+
+#### 3.7.2 Explicit Implementation
+
+Shapes declare conformance in their definition header:
+
+```trulic
+shape Invoice : Taxable {
+    Id: Uuid
+    Total: Money         // Satisfies Taxable.Total
+    Country: CountryCode // Satisfies Taxable.Country
+    DueAt: DateTime
+}
+```
+
+A shape implementing a trait must contain every field the trait requires, with matching names and types. Failure to satisfy the contract is a compile-time error at the shape definition site.
+
+A shape can implement multiple traits:
+
+```trulic
+shape Invoice : Taxable, Auditable {
+    // Must satisfy both Taxable and Auditable contracts
+}
+```
+
+#### 3.7.3 Field Aliasing (`implement` block)
+
+When a shape's domain-specific field names differ from the trait contract, an `implement` block provides explicit mapping:
+
+```trulic
+shape Order : Taxable {
+    Id: Uuid
+    OrderTotal: Money
+    ShipTo: Address
+
+    implement Taxable {
+        Total = OrderTotal
+        Country = ShipTo.Country
+    }
+}
+```
+
+Aliasing supports dot-path expressions for nested access. Without an `implement` block, field matching is by name and type.
+
+#### 3.7.4 Usage in Functions
+
+Traits can be used as parameter types. Because the concrete type is unknown at compile time, trait parameters are **read-only views** — the `with` update operator cannot be used on them.
+
+```trulic
+pure CalculateTax(item: Taxable): Money {
+    match item.Country {
+        "SE" => return item.Total * 0.25
+        _    => return item.Total * 0.10
+    }
+}
+```
+
+#### 3.7.5 Host Mapping (Proposed)
+
+Traits map 1:1 to host-language interfaces. Explicit declaration guarantees the interface is always generated, even if no Trulic function uses it — enabling host code to depend on it.
+
+**Generated C# (Illustrative):**
+
+```csharp
+public interface ITaxable {
+    Money Total { get; }
+    CountryCode Country { get; }
+}
+
+public sealed record Invoice : ITaxable {
+    public Money Total { get; init; }
+    public CountryCode Country { get; init; }
+    // ...
+}
+```
+
+#### 3.7.6 Limitations
+
+- **No `with` updates**: Traits are read-only views. Functions accepting traits are calculators or validators, not mutators.
+- **No `check` blocks**: Validity is guaranteed by the implementing shape, not the trait.
+- **Serialization**: The host cannot deserialize directly into a trait type — the concrete type must be resolved by the host before passing data to Trulic.
+
+### 3.8 Generic Type Instantiation (Standard Library Containers)
 
 Trulic supports **consuming** generic types through instantiation syntax, enabling safe composition of domain types with standard library containers. This provides the benefits of parametric polymorphism while maintaining the "Concrete Domain" philosophy.
 
-#### 3.7.1 Design Philosophy: Infrastructure vs Domain
+#### 3.8.1 Design Philosophy: Infrastructure vs Domain
 
 **Users can INSTANTIATE generics but CANNOT DEFINE them.**
 
@@ -1151,7 +1252,7 @@ This architectural constraint enforces a clear separation:
 
 4. **Enforces Composition Over Abstraction**: Code reuse across types is better achieved through **unions** or **shape composition**, making relationships explicit rather than hidden behind type parameters.
 
-#### 3.7.2 Generic Instantiation Syntax
+#### 3.8.2 Generic Instantiation Syntax
 
 **Syntax**: `<BaseType><TypeArg>` or `<BaseType><TypeArg1, TypeArg2>`
 
@@ -1180,7 +1281,7 @@ pure ProcessOrders(orders: List<Order>): Result<Receipt, OrderError>
 // pure Process<T>(item: T): T  // Compile error: Generic functions not allowed
 ```
 
-#### 3.7.3 Standard Library Generic Types (Language Intrinsics)
+#### 3.8.3 Standard Library Generic Types (Language Intrinsics)
 
 The following generic types are provided as **language intrinsics** and are the only generic types available in Trulic:
 
@@ -1197,7 +1298,7 @@ The following generic types are provided as **language intrinsics** and are the 
 - Type aliases cannot use generic type variables (e.g., `type MyList<T>: List<T>` is forbidden), though concrete nested generics like `List<Option<Email>>` are valid
 - Type arguments must satisfy any constraints imposed by the generic type (e.g., `Map` keys must be comparable)
 
-#### 3.7.4 Examples of Generic Usage
+#### 3.8.4 Examples of Generic Usage
 
 **Type Aliases:**
 
@@ -1256,7 +1357,7 @@ verify "Order Validation" {
 }
 ```
 
-#### 3.7.5 Working with Generic Types
+#### 3.8.5 Working with Generic Types
 
 **Option<T> (Null Safety):**
 
@@ -1322,7 +1423,7 @@ let hasGadget = inventory.contains("GADGET-999")  // Returns Boolean
 let allSkus = inventory.keys()  // Returns List<Sku>
 ```
 
-#### 3.7.6 Migration from Non-Generic Code
+#### 3.8.6 Migration from Non-Generic Code
 
 If you have existing code that doesn't use generics explicitly:
 
@@ -1338,7 +1439,7 @@ shape Order {
 }
 ```
 
-#### 3.7.7 Intrinsic Function Support
+#### 3.8.7 Intrinsic Function Support
 
 Tooling provides intrinsic functions for working with generic types. These are not user-definable and are provided by the runtime:
 
@@ -1361,7 +1462,7 @@ Map.empty()            // Creates empty map
 Map.fromList(pairs)    // Creates map from key-value pairs
 ```
 
-### 3.8 Optionality (The "Air Lock")
+### 3.9 Optionality (The "Air Lock")
 
 Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 
@@ -1371,13 +1472,13 @@ Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 
 **Note**: See section 3.7 for comprehensive details on `Option<T>` as part of the generic type system.
 
-### 3.9 System Failures (Explicit and Checked)
+### 3.10 System Failures (Explicit and Checked)
 
 Operations that may fail (e.g., arithmetic overflow, division by zero, out-of-range access) are exposed through explicit, checked APIs. These failures must be modeled using `Result` or `Option`, making all failure paths visible in the type system.
 
 **Note**: See section 3.7 for comprehensive details on `Result<T, E>` as part of the generic type system.
 
-### 3.10 Collection Operations (Multi-Paradigm)
+### 3.11 Collection Operations (Multi-Paradigm)
 
 Trulic supports both **LINQ-style** (Fluent C#) and **Functional-style** naming for collection operations. These are pure, functional operations that return new collections.
 
@@ -1396,7 +1497,7 @@ Trulic supports both **LINQ-style** (Fluent C#) and **Functional-style** naming 
 | Sorting        | `.OrderBy(x => ...)`   | `.sort(x => ...)`                   |
 | First Item     | `.FirstOrNone()`       | `.head()`                           |
 
-### 3.11 Iteration (Bounded)
+### 3.12 Iteration (Bounded)
 
 Trulic supports bounded iteration over collections using a `foreach` loop to align with C# familiarity. Unbounded `while` loops are intentionally disallowed to preserve predictability and ensure all iteration is tied to a known collection size.
 
@@ -1406,7 +1507,7 @@ foreach item in items {
 }
 ```
 
-### 3.12 Projections (Verified Read Models)
+### 3.13 Projections (Verified Read Models)
 
 Projections are deterministic transformations that reduce event streams into read models. This extends Trulic's correctness guarantees from write-side transitions to read-side aggregation.
 
@@ -3064,14 +3165,6 @@ Trulic is an evolving language. Proposed enhancements are ranked by priority bel
 ### Critical
 
 Issues Trulic requires to be fully usable as a domain specification language.
-
-#### [Explicit Traits — Polymorphic Contracts](https://github.com/trulic/trulic/issues/55)
-
-Lightweight, read‑only data contracts that shapes must intentionally implement. Enables safe polymorphism, shared logic across related shapes, and predictable host interface generation while avoiding accidental structural matches.
-
-> **Fit:** core — **Rationale:** Without traits, every shape is an island. Real domains need polymorphic contracts (e.g., `Billable`, `Auditable`) to express shared invariants across shapes.
-
-> Enables [#58 Generics](#user-defined-generic-data-envelopes) — traits constrain generic type parameters, [#29 UFCS](#uniform-function-call-syntax-ufcs) — trait-qualified functions benefit from dot-call ergonomics, and [#75 fulfills](#the-fulfills-keyword-for-verifications) — trait contracts link naturally to specification references.
 
 #### [User-Defined Generic Data Envelopes](https://github.com/trulic/trulic/issues/58)
 
