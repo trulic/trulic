@@ -1,67 +1,142 @@
 {
   "name": "Trulic",
   "scopeName": "source.trulic",
-  "fileTypes": ["trulic"],
+  "fileTypes": [
+    "trulic"
+  ],
   "patterns": [
-    { "include": "#docComments" },
-    { "include": "#comments" },
-    { "include": "#annotations" },
-    { "include": "#strings" },
-    { "include": "#numbers" },
-    { "include": "#module" },
-    { "include": "#import" },
-    { "include": "#rationale" },
-    { "include": "#verifyAttached" },
-    { "include": "#verify" },
-    { "include": "#examples" },
-    { "include": "#tagDefs" },
-    { "include": "#typeDefs" },
-    { "include": "#traitDefs" },
-    { "include": "#shapeDefs" },
-    { "include": "#unionDefs" },
-    { "include": "#errors" },
-    { "include": "#projectionDefs" },
-    { "include": "#pureFns" },
-    { "include": "#contextualFns" },
-    { "include": "#keywords" },
-    { "include": "#constants" },
-    { "include": "#operators" },
-    { "include": "#identTypes" }
+    {
+      "include": "#docComments"
+    },
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#annotations"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#module"
+    },
+    {
+      "include": "#import"
+    },
+    {
+      "include": "#rationale"
+    },
+    {
+      "include": "#verifyAttached"
+    },
+    {
+      "include": "#verify"
+    },
+    {
+      "include": "#examples"
+    },
+    {
+      "include": "#tagDefs"
+    },
+    {
+      "include": "#typeDefs"
+    },
+    {
+      "include": "#traitDefs"
+    },
+    {
+      "include": "#shapeDefs"
+    },
+    {
+      "include": "#unionDefs"
+    },
+    {
+      "include": "#errors"
+    },
+    {
+      "include": "#projectionDefs"
+    },
+    {
+      "include": "#pureFns"
+    },
+    {
+      "include": "#contextualFns"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#constants"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#identTypes"
+    }
   ],
   "repository": {
     "block": {
       "name": "meta.block.trulic",
       "begin": "\\{",
       "beginCaptures": {
-        "0": { "name": "punctuation.section.block.begin.trulic" }
+        "0": {
+          "name": "punctuation.section.block.begin.trulic"
+        }
       },
       "end": "\\}",
       "endCaptures": {
-        "0": { "name": "punctuation.section.block.end.trulic" }
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
       },
       "patterns": [
-        { "include": "#docComments" },
-        { "include": "#comments" },
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#keywords" },
-        { "include": "#constants" },
-        { "include": "#operators" },
-        { "include": "#identTypes" },
-        { "include": "#block" }
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#identTypes"
+        },
+        {
+          "include": "#block"
+        }
       ]
     },
     "docComments": {
       "patterns": [
-        { 
-          "name": "comment.line.documentation.trulic", 
+        {
+          "name": "comment.line.documentation.trulic",
           "match": "///.*$"
         }
       ]
     },
     "comments": {
       "patterns": [
-        { "name": "comment.line.double-slash.trulic", "match": "//(?!/).*$" },
+        {
+          "name": "comment.line.double-slash.trulic",
+          "match": "//(?!/).*$"
+        },
         {
           "name": "comment.block.trulic",
           "begin": "/\\*",
@@ -72,24 +147,42 @@
     "strings": {
       "name": "string.quoted.double.trulic",
       "begin": "\"",
-      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.trulic" } },
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.trulic"
+        }
+      },
       "end": "\"",
-      "endCaptures": { "0": { "name": "punctuation.definition.string.end.trulic" } },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.trulic"
+        }
+      },
       "patterns": [
-        { "name": "constant.character.escape.trulic", "match": "\\\\.|\\\"|\\n|\\r|\\t" }
+        {
+          "name": "constant.character.escape.trulic",
+          "match": "\\\\.|\\\"|\\n|\\r|\\t"
+        }
       ]
     },
     "numbers": {
       "patterns": [
-        { "name": "constant.numeric.decimal.trulic", "match": "(?<![\\w.])(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?" }
+        {
+          "name": "constant.numeric.decimal.trulic",
+          "match": "(?<![\\w.])(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?"
+        }
       ]
     },
     "module": {
       "name": "meta.module.trulic",
       "begin": "^\\s*(module)\\s+([A-Za-z_][A-Za-z0-9_.]*)",
       "beginCaptures": {
-        "1": { "name": "keyword.declaration.module.trulic" },
-        "2": { "name": "entity.name.namespace.trulic" }
+        "1": {
+          "name": "keyword.declaration.module.trulic"
+        },
+        "2": {
+          "name": "entity.name.namespace.trulic"
+        }
       },
       "end": "(?=$)",
       "patterns": []
@@ -98,25 +191,41 @@
       "name": "meta.import.trulic",
       "match": "^\\s*(import)\\s+([A-Za-z_][A-Za-z0-9_.]*)(?:\\s+as\\s+[A-Za-z_][A-Za-z0-9_]*)?",
       "captures": {
-        "1": { "name": "keyword.control.import.trulic" },
-        "2": { "name": "entity.name.namespace.trulic" }
+        "1": {
+          "name": "keyword.control.import.trulic"
+        },
+        "2": {
+          "name": "entity.name.namespace.trulic"
+        }
       }
     },
     "rationale": {
       "name": "meta.rationale.trulic",
       "begin": "\\b(rationale)\\b\\s*\\{",
       "beginCaptures": {
-        "1": { "name": "keyword.declaration.rationale.trulic" }
+        "1": {
+          "name": "keyword.declaration.rationale.trulic"
+        }
       },
       "end": "\\}",
       "endCaptures": {
-        "0": { "name": "punctuation.section.block.end.trulic" }
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
       },
       "patterns": [
-        { "include": "#docComments" },
-        { "include": "#comments" },
-        { "include": "#block" },
-        { "include": "#strings" }
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#strings"
+        }
       ],
       "contentName": "string.unquoted.rationale.trulic"
     },
@@ -124,186 +233,421 @@
       "name": "meta.transitions.trulic",
       "begin": "\\b(transitions)\\b\\s+(on)\\b\\s+([A-Z][A-Za-z0-9_]*)\\s*\\{",
       "beginCaptures": {
-        "1": { "name": "keyword.declaration.transitions.trulic" },
-        "2": { "name": "keyword.other.on.trulic" },
-        "3": { "name": "variable.other.member.state-field.trulic" }
+        "1": {
+          "name": "keyword.declaration.transitions.trulic"
+        },
+        "2": {
+          "name": "keyword.other.on.trulic"
+        },
+        "3": {
+          "name": "variable.other.member.state-field.trulic"
+        }
       },
       "end": "\\}",
       "endCaptures": {
-        "0": { "name": "punctuation.section.block.end.trulic" }
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
       },
       "patterns": [
-        { "include": "#docComments" },
-        { "include": "#comments" },
-        { "include": "#transitionFunctions" },
-        { "include": "#using" },
-        { "include": "#block" },
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#keywords" },
-        { "include": "#constants" },
-        { "include": "#identTypes" }
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#transitionFunctions"
+        },
+        {
+          "include": "#using"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "include": "#identTypes"
+        }
       ]
     },
     "transitionFunctions": {
       "name": "meta.transition.function.trulic",
       "begin": "\\b([A-Z][A-Za-z0-9_]*)\\s*(\\()",
       "beginCaptures": {
-        "1": { "name": "entity.name.function.transition.trulic" },
-        "2": { "name": "punctuation.section.parameters.begin.trulic" }
+        "1": {
+          "name": "entity.name.function.transition.trulic"
+        },
+        "2": {
+          "name": "punctuation.section.parameters.begin.trulic"
+        }
       },
       "end": "\\)",
-      "endCaptures": { "0": { "name": "punctuation.section.parameters.end.trulic" } },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.parameters.end.trulic"
+        }
+      },
       "patterns": [
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#identTypes" },
-        { "include": "#constants" },
-        { "name": "variable.parameter.trulic", "match": "\\b[a-z_][A-Za-z0-9_]*\\b" },
-        { "name": "punctuation.separator.parameter.trulic", "match": "," },
-        { "name": "keyword.operator.assignment.trulic", "match": "=" }
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#identTypes"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "name": "variable.parameter.trulic",
+          "match": "\\b[a-z_][A-Za-z0-9_]*\\b"
+        },
+        {
+          "name": "punctuation.separator.parameter.trulic",
+          "match": ","
+        },
+        {
+          "name": "keyword.operator.assignment.trulic",
+          "match": "="
+        }
       ]
     },
     "using": {
       "name": "meta.using.trulic",
       "begin": "\\b(using)\\b\\s*(\\[)",
       "beginCaptures": {
-        "1": { "name": "keyword.other.using.trulic" },
-        "2": { "name": "punctuation.section.brackets.begin.trulic" }
+        "1": {
+          "name": "keyword.other.using.trulic"
+        },
+        "2": {
+          "name": "punctuation.section.brackets.begin.trulic"
+        }
       },
       "end": "\\]",
-      "endCaptures": { "0": { "name": "punctuation.section.brackets.end.trulic" } },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.brackets.end.trulic"
+        }
+      },
       "patterns": [
-        { "include": "#identTypes" },
-        { "name": "punctuation.separator.comma.trulic", "match": "," }
+        {
+          "include": "#identTypes"
+        },
+        {
+          "name": "punctuation.separator.comma.trulic",
+          "match": ","
+        }
       ]
     },
     "verifyAttached": {
       "name": "meta.verify.attached.trulic",
-      "begin": "(?m)^\\s+(verify)\\b(?:\\s+(\"[^\"]*\"))?\\s*\\{",
+      "begin": "(?m)^\\s+(verify)\\b(?:\\s+(\"[^\"]*\"))?(?:\\s+(fulfills)\\s*\\(((?:\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*)\\s*)\\))?\\s*\\{",
       "beginCaptures": {
-        "1": { "name": "keyword.declaration.verify.trulic" },
-        "2": { "name": "string.quoted.double.title.trulic" }
+        "1": {
+          "name": "keyword.declaration.verify.trulic"
+        },
+        "2": {
+          "name": "string.quoted.double.title.trulic"
+        },
+        "3": {
+          "name": "keyword.other.trulic"
+        },
+        "4": {
+          "patterns": [
+            {
+              "name": "string.quoted.double.requirement.trulic",
+              "match": "\"[^\"]*\""
+            }
+          ]
+        }
       },
       "end": "\\}",
       "endCaptures": {
-        "0": { "name": "punctuation.section.block.end.trulic" }
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
       },
       "patterns": [
-        { "include": "#docComments" },
-        { "include": "#comments" },
-        { "include": "#block" },
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#keywords" },
-        { "include": "#constants" },
-        { "include": "#identTypes" }
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "include": "#identTypes"
+        }
       ]
     },
     "verify": {
       "name": "meta.verify.trulic",
-      "begin": "(?m)^\\s*(verify)\\b(?:\\s+(\"[^\"]*\"))?\\s*\\{",
+      "begin": "(?m)^\\s*(verify)\\b(?:\\s+(\"[^\"]*\"))?(?:\\s+(fulfills)\\s*\\(((?:\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*)\\s*)\\))?\\s*\\{",
       "beginCaptures": {
-        "1": { "name": "keyword.declaration.verify.trulic" },
-        "2": { "name": "string.quoted.double.title.trulic" }
+        "1": {
+          "name": "keyword.declaration.verify.trulic"
+        },
+        "2": {
+          "name": "string.quoted.double.title.trulic"
+        },
+        "3": {
+          "name": "keyword.other.trulic"
+        },
+        "4": {
+          "patterns": [
+            {
+              "name": "string.quoted.double.requirement.trulic",
+              "match": "\"[^\"]*\""
+            }
+          ]
+        }
       },
       "end": "\\}",
       "endCaptures": {
-        "0": { "name": "punctuation.section.block.end.trulic" }
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
       },
       "patterns": [
-        { "include": "#docComments" },
-        { "include": "#comments" },
-        { "include": "#block" },
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#keywords" },
-        { "include": "#constants" },
-        { "include": "#identTypes" }
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "include": "#identTypes"
+        }
       ]
     },
     "examples": {
       "name": "meta.example.trulic",
       "begin": "\\b(example)\\b(?:\\s+([A-Za-z_][A-Za-z0-9_]*))?(?:\\s+(\"[^\"]*\"))?\\s*\\{",
       "beginCaptures": {
-        "1": { "name": "keyword.declaration.example.trulic" },
-        "2": { "name": "entity.name.struct.trulic" },
-        "3": { "name": "string.quoted.double.description.trulic" }
+        "1": {
+          "name": "keyword.declaration.example.trulic"
+        },
+        "2": {
+          "name": "entity.name.struct.trulic"
+        },
+        "3": {
+          "name": "string.quoted.double.description.trulic"
+        }
       },
       "end": "\\}",
-      "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      },
       "patterns": [
-        { "include": "#docComments" },
-        { "include": "#comments" },
-        { "include": "#block" },
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#keywords" },
-        { "include": "#constants" },
-        { "include": "#identTypes" },
-        { "name": "punctuation.section.block.begin.trulic", "match": "\\{" }
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "include": "#identTypes"
+        },
+        {
+          "name": "punctuation.section.block.begin.trulic",
+          "match": "\\{"
+        }
       ]
     },
     "annotations": {
       "name": "meta.annotation.trulic",
       "begin": "@([A-Za-z_][A-Za-z0-9_]*)\\s*(\\()?",
       "beginCaptures": {
-        "1": { "name": "entity.name.tag.trulic" },
-        "2": { "name": "punctuation.section.parameters.begin.trulic" }
+        "1": {
+          "name": "entity.name.tag.trulic"
+        },
+        "2": {
+          "name": "punctuation.section.parameters.begin.trulic"
+        }
       },
       "end": "\\)?",
-      "endCaptures": { "0": { "name": "punctuation.section.parameters.end.trulic" } },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.parameters.end.trulic"
+        }
+      },
       "patterns": [
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#identTypes" },
-        { "name": "variable.parameter.trulic", "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b" },
-        { "name": "punctuation.separator.comma.trulic", "match": "," },
-        { "name": "keyword.operator.assignment.trulic", "match": ":" }
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#identTypes"
+        },
+        {
+          "name": "variable.parameter.trulic",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+        },
+        {
+          "name": "punctuation.separator.comma.trulic",
+          "match": ","
+        },
+        {
+          "name": "keyword.operator.assignment.trulic",
+          "match": ":"
+        }
       ]
     },
     "tagDefs": {
       "name": "meta.tag.trulic",
       "begin": "\\b(tag)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s+(propagates))?(?:\\s+(blocks)\\s*(\\[))?",
       "beginCaptures": {
-        "1": { "name": "storage.type.tag.trulic" },
-        "2": { "name": "entity.name.tag.trulic" },
-        "3": { "name": "keyword.other.propagates.trulic" },
-        "4": { "name": "keyword.other.blocks.trulic" },
-        "5": { "name": "punctuation.section.brackets.begin.trulic" }
+        "1": {
+          "name": "storage.type.tag.trulic"
+        },
+        "2": {
+          "name": "entity.name.tag.trulic"
+        },
+        "3": {
+          "name": "keyword.other.propagates.trulic"
+        },
+        "4": {
+          "name": "keyword.other.blocks.trulic"
+        },
+        "5": {
+          "name": "punctuation.section.brackets.begin.trulic"
+        }
       },
       "end": "(?:\\}|(?<=\\])|\\n)",
-      "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      },
       "patterns": [
-        { "include": "#docComments" },
-        { "include": "#comments" },
-        { "include": "#block" },
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#identTypes" },
-        { "name": "punctuation.section.brackets.end.trulic", "match": "\\]" },
-        { "name": "punctuation.separator.comma.trulic", "match": "," },
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#identTypes"
+        },
+        {
+          "name": "punctuation.section.brackets.end.trulic",
+          "match": "\\]"
+        },
+        {
+          "name": "punctuation.separator.comma.trulic",
+          "match": ","
+        },
         {
           "name": "variable.other.field.trulic",
           "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*"
         },
-        { "name": "punctuation.section.block.begin.trulic", "match": "\\{" }
+        {
+          "name": "punctuation.section.block.begin.trulic",
+          "match": "\\{"
+        }
       ]
     },
     "traitDefs": {
       "name": "meta.trait.trulic",
       "begin": "\\b(trait)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
       "beginCaptures": {
-        "1": { "name": "storage.type.trait.trulic" },
-        "2": { "name": "entity.name.type.trulic" },
-        "3": { "name": "punctuation.section.block.begin.trulic" }
+        "1": {
+          "name": "storage.type.trait.trulic"
+        },
+        "2": {
+          "name": "entity.name.type.trulic"
+        },
+        "3": {
+          "name": "punctuation.section.block.begin.trulic"
+        }
       },
       "end": "\\}",
-      "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      },
       "patterns": [
-        { "include": "#docComments" },
-        { "include": "#comments" },
-        { "include": "#identTypes" },
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#identTypes"
+        },
         {
           "name": "variable.other.field.trulic",
           "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*"
@@ -314,26 +658,52 @@
       "name": "meta.implement.trulic",
       "begin": "\\b(implement)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
       "beginCaptures": {
-        "1": { "name": "keyword.declaration.implement.trulic" },
-        "2": { "name": "entity.name.type.trulic" },
-        "3": { "name": "punctuation.section.block.begin.trulic" }
+        "1": {
+          "name": "keyword.declaration.implement.trulic"
+        },
+        "2": {
+          "name": "entity.name.type.trulic"
+        },
+        "3": {
+          "name": "punctuation.section.block.begin.trulic"
+        }
       },
       "end": "\\}",
-      "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      },
       "patterns": [
-        { "include": "#docComments" },
-        { "include": "#comments" },
-        { "include": "#identTypes" },
-        { "name": "keyword.operator.assignment.trulic", "match": "=" },
-        { "name": "variable.other.field.trulic", "match": "\\b[A-Za-z_][A-Za-z0-9_.]*\\b" }
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#identTypes"
+        },
+        {
+          "name": "keyword.operator.assignment.trulic",
+          "match": "="
+        },
+        {
+          "name": "variable.other.field.trulic",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_.]*\\b"
+        }
       ]
     },
     "typeDefs": {
       "name": "meta.type.trulic",
       "begin": "\\b(type)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)",
       "beginCaptures": {
-        "1": { "name": "storage.type.definition.trulic" },
-        "2": { "name": "entity.name.type.trulic" }
+        "1": {
+          "name": "storage.type.definition.trulic"
+        },
+        "2": {
+          "name": "entity.name.type.trulic"
+        }
       },
       "end": "\\{?",
       "patterns": []
@@ -342,138 +712,322 @@
       "name": "meta.shape.trulic",
       "begin": "\\b(shape)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:<([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*)>)?(?:\\s*(:)\\s*([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*))?\\s*(\\{)",
       "beginCaptures": {
-        "1": { "name": "storage.type.shape.trulic" },
-        "2": { "name": "entity.name.struct.trulic" },
-        "3": { "name": "variable.parameter.type.trulic" },
-        "4": { "name": "punctuation.separator.inheritance.trulic" },
-        "5": { "name": "entity.name.type.trulic" },
-        "6": { "name": "punctuation.section.block.begin.trulic" }
+        "1": {
+          "name": "storage.type.shape.trulic"
+        },
+        "2": {
+          "name": "entity.name.struct.trulic"
+        },
+        "3": {
+          "name": "variable.parameter.type.trulic"
+        },
+        "4": {
+          "name": "punctuation.separator.inheritance.trulic"
+        },
+        "5": {
+          "name": "entity.name.type.trulic"
+        },
+        "6": {
+          "name": "punctuation.section.block.begin.trulic"
+        }
       },
       "end": "\\}",
-      "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      },
       "patterns": [
-        { "include": "#docComments" },
-        { "include": "#comments" },
-        { "include": "#annotations" },
-        { "include": "#block" },
-        { "include": "#examples" },
-        { "include": "#transitions" },
-        { "include": "#implementBlock" },
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#keywords" },
-        { "include": "#constants" },
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#annotations"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#examples"
+        },
+        {
+          "include": "#transitions"
+        },
+        {
+          "include": "#implementBlock"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#constants"
+        },
         {
           "name": "variable.other.field.trulic",
           "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*"
         },
-        { "name": "punctuation.section.block.begin.trulic", "match": "\\{" }
+        {
+          "name": "punctuation.section.block.begin.trulic",
+          "match": "\\{"
+        }
       ]
     },
     "unionDefs": {
       "name": "meta.union.trulic",
       "begin": "\\b(union)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:<([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*)>)?\\s*(\\{)",
       "beginCaptures": {
-        "1": { "name": "storage.type.union.trulic" },
-        "2": { "name": "entity.name.union.trulic" },
-        "3": { "name": "variable.parameter.type.trulic" },
-        "4": { "name": "punctuation.section.block.begin.trulic" }
+        "1": {
+          "name": "storage.type.union.trulic"
+        },
+        "2": {
+          "name": "entity.name.union.trulic"
+        },
+        "3": {
+          "name": "variable.parameter.type.trulic"
+        },
+        "4": {
+          "name": "punctuation.section.block.begin.trulic"
+        }
       },
       "end": "\\}",
-      "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      },
       "patterns": [
-        { "include": "#docComments" },
-        { "include": "#comments" },
-        { "include": "#block" },
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#constants" },
-        { "name": "variable.other.variant.trulic", "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b" },
-        { "name": "punctuation.section.block.begin.trulic", "match": "\\{" }
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "name": "variable.other.variant.trulic",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+        },
+        {
+          "name": "punctuation.section.block.begin.trulic",
+          "match": "\\{"
+        }
       ]
     },
     "errors": {
       "name": "meta.error.trulic",
       "begin": "\\b(error)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
       "beginCaptures": {
-        "1": { "name": "storage.type.error.trulic" },
-        "2": { "name": "entity.name.enum.trulic" },
-        "3": { "name": "punctuation.section.block.begin.trulic" }
+        "1": {
+          "name": "storage.type.error.trulic"
+        },
+        "2": {
+          "name": "entity.name.enum.trulic"
+        },
+        "3": {
+          "name": "punctuation.section.block.begin.trulic"
+        }
       },
       "end": "\\}",
-      "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      },
       "patterns": [
-        { "include": "#docComments" },
-        { "include": "#comments" },
-        { "include": "#block" },
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#constants" },
-        { "name": "variable.other.variant.trulic", "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b" },
-        { "name": "punctuation.section.block.begin.trulic", "match": "\\{" }
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "name": "variable.other.variant.trulic",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+        },
+        {
+          "name": "punctuation.section.block.begin.trulic",
+          "match": "\\{"
+        }
       ]
     },
     "projectionDefs": {
       "name": "meta.projection.trulic",
       "begin": "\\b(projection)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+\\b(handles)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
       "beginCaptures": {
-        "1": { "name": "storage.type.projection.trulic" },
-        "2": { "name": "entity.name.type.trulic" },
-        "3": { "name": "keyword.control.trulic" },
-        "4": { "name": "entity.name.union.trulic" },
-        "5": { "name": "punctuation.section.block.begin.trulic" }
+        "1": {
+          "name": "storage.type.projection.trulic"
+        },
+        "2": {
+          "name": "entity.name.type.trulic"
+        },
+        "3": {
+          "name": "keyword.control.trulic"
+        },
+        "4": {
+          "name": "entity.name.union.trulic"
+        },
+        "5": {
+          "name": "punctuation.section.block.begin.trulic"
+        }
       },
       "end": "\\}",
-      "endCaptures": { "0": { "name": "punctuation.section.block.end.trulic" } },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      },
       "patterns": [
-        { "include": "#docComments" },
-        { "include": "#comments" },
-        { "include": "#block" },
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#keywords" },
-        { "include": "#constants" },
-        { "name": "punctuation.section.block.begin.trulic", "match": "\\{" }
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "name": "punctuation.section.block.begin.trulic",
+          "match": "\\{"
+        }
       ]
     },
     "pureFns": {
       "name": "meta.function.trulic",
       "begin": "\\b(pure)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\()",
       "beginCaptures": {
-        "1": { "name": "storage.type.function.trulic" },
-        "2": { "name": "entity.name.function.trulic" },
-        "3": { "name": "punctuation.section.parameters.begin.trulic" }
+        "1": {
+          "name": "storage.type.function.trulic"
+        },
+        "2": {
+          "name": "entity.name.function.trulic"
+        },
+        "3": {
+          "name": "punctuation.section.parameters.begin.trulic"
+        }
       },
       "end": "\\)",
-      "endCaptures": { "0": { "name": "punctuation.section.parameters.end.trulic" } },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.parameters.end.trulic"
+        }
+      },
       "patterns": [
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#identTypes" },
-        { "include": "#constants" },
-        { "name": "variable.parameter.trulic", "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b" },
-        { "name": "punctuation.separator.parameter.trulic", "match": "," },
-        { "name": "keyword.operator.assignment.trulic", "match": "=" }
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#identTypes"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "name": "variable.parameter.trulic",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+        },
+        {
+          "name": "punctuation.separator.parameter.trulic",
+          "match": ","
+        },
+        {
+          "name": "keyword.operator.assignment.trulic",
+          "match": "="
+        }
       ]
     },
     "contextualFns": {
       "name": "meta.function.contextual.trulic",
       "begin": "\\b(contextual)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\()",
       "beginCaptures": {
-        "1": { "name": "storage.type.function.trulic" },
-        "2": { "name": "entity.name.function.trulic" },
-        "3": { "name": "punctuation.section.parameters.begin.trulic" }
+        "1": {
+          "name": "storage.type.function.trulic"
+        },
+        "2": {
+          "name": "entity.name.function.trulic"
+        },
+        "3": {
+          "name": "punctuation.section.parameters.begin.trulic"
+        }
       },
       "end": "\\)",
-      "endCaptures": { "0": { "name": "punctuation.section.parameters.end.trulic" } },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.parameters.end.trulic"
+        }
+      },
       "patterns": [
-        { "include": "#strings" },
-        { "include": "#numbers" },
-        { "include": "#identTypes" },
-        { "include": "#constants" },
-        { "name": "variable.parameter.trulic", "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b" },
-        { "name": "punctuation.separator.parameter.trulic", "match": "," },
-        { "name": "keyword.operator.assignment.trulic", "match": "=" }
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#identTypes"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "name": "variable.parameter.trulic",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+        },
+        {
+          "name": "punctuation.separator.parameter.trulic",
+          "match": ","
+        },
+        {
+          "name": "keyword.operator.assignment.trulic",
+          "match": "="
+        }
       ]
     },
     "keywords": {
@@ -502,22 +1056,81 @@
     },
     "constants": {
       "patterns": [
-        { "name": "constant.language.boolean.trulic", "match": "\\b(true|false)\\b" },
-        { "name": "constant.language.option.trulic", "match": "\\b(Some|None)\\b" },
-        { "name": "variable.language.context.trulic", "match": "\\bcontext\\b" },
-        { "name": "variable.language.capability.trulic", "match": "\\b(Moment|CauseId|Seed|Logging)\\b" },
-        { "name": "keyword.other.trace.trulic", "match": "\\btraceId\\b" },
-        { "name": "keyword.other.time.trulic", "match": "\\bmoment\\b" }
+        {
+          "name": "constant.language.boolean.trulic",
+          "match": "\\b(true|false)\\b"
+        },
+        {
+          "name": "constant.language.option.trulic",
+          "match": "\\b(Some|None)\\b"
+        },
+        {
+          "name": "variable.language.context.trulic",
+          "match": "\\bcontext\\b"
+        },
+        {
+          "name": "variable.language.capability.trulic",
+          "match": "\\b(Moment|CauseId|Seed|Logging)\\b"
+        },
+        {
+          "name": "keyword.other.trace.trulic",
+          "match": "\\btraceId\\b"
+        },
+        {
+          "name": "keyword.other.time.trulic",
+          "match": "\\bmoment\\b"
+        },
+        {
+          "include": "#fulfillsCall"
+        }
+      ]
+    },
+    "fulfillsCall": {
+      "name": "meta.fulfills.trulic",
+      "begin": "\\b(fulfills)\\s*\\(",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.trulic"
+        }
+      },
+      "end": "\\)",
+      "patterns": [
+        {
+          "name": "string.quoted.double.requirement.trulic",
+          "match": "\"[^\"]*\""
+        },
+        {
+          "name": "punctuation.separator.comma.trulic",
+          "match": ","
+        }
       ]
     },
     "operators": {
       "patterns": [
-        { "name": "keyword.operator.annotation.trulic", "match": "@" },
-        { "name": "keyword.operator.arrow.trulic", "match": "=>" },
-        { "name": "keyword.operator.logical.trulic", "match": "\\&\\&|\\|\\|" },
-        { "name": "keyword.operator.comparison.trulic", "match": "==|!=|<=|>=|<|>" },
-        { "name": "keyword.operator.arithmetic.trulic", "match": "\\+|-|\\*|/" },
-        { "name": "punctuation.separator.keyvalue.trulic", "match": ":" }
+        {
+          "name": "keyword.operator.annotation.trulic",
+          "match": "@"
+        },
+        {
+          "name": "keyword.operator.arrow.trulic",
+          "match": "=>"
+        },
+        {
+          "name": "keyword.operator.logical.trulic",
+          "match": "\\&\\&|\\|\\|"
+        },
+        {
+          "name": "keyword.operator.comparison.trulic",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.arithmetic.trulic",
+          "match": "\\+|-|\\*|/"
+        },
+        {
+          "name": "punctuation.separator.keyvalue.trulic",
+          "match": ":"
+        }
       ]
     },
     "identTypes": {
@@ -526,12 +1139,19 @@
           "name": "meta.type.generic.trulic",
           "begin": "\\b(Option|Result|List|Map|[A-Z][A-Za-z0-9_]*)\\s*<",
           "beginCaptures": {
-            "1": { "name": "support.type.generic.trulic" }
+            "1": {
+              "name": "support.type.generic.trulic"
+            }
           },
           "end": ">",
           "patterns": [
-            { "include": "#identTypes" },
-            { "name": "punctuation.separator.comma.trulic", "match": "," }
+            {
+              "include": "#identTypes"
+            },
+            {
+              "name": "punctuation.separator.comma.trulic",
+              "match": ","
+            }
           ]
         },
         {
