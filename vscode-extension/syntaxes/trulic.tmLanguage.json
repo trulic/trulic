@@ -355,7 +355,7 @@
     },
     "verifyAttached": {
       "name": "meta.verify.attached.trulic",
-      "begin": "(?m)^\\s+(verify)\\b(?:\\s+(\"[^\"]*\"))?(?:\\s+(fulfills)\\s*\\((?:\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*)\\s*\\))?\\s*\\{",
+      "begin": "(?m)^\\s+(verify)\\b(?:\\s+(\"[^\"]*\"))?(?:\\s+(fulfills)\\s*\\(((?:\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*)\\s*)\\))?\\s*\\{",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.verify.trulic"
@@ -365,6 +365,14 @@
         },
         "3": {
           "name": "keyword.other.trulic"
+        },
+        "4": {
+          "patterns": [
+            {
+              "name": "string.quoted.double.requirement.trulic",
+              "match": "\"[^\"]*\""
+            }
+          ]
         }
       },
       "end": "\\}",
@@ -402,7 +410,7 @@
     },
     "verify": {
       "name": "meta.verify.trulic",
-      "begin": "(?m)^\\s*(verify)\\b(?:\\s+(\"[^\"]*\"))?(?:\\s+(fulfills)\\s*\\((?:\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*)\\s*\\))?\\s*\\{",
+      "begin": "(?m)^\\s*(verify)\\b(?:\\s+(\"[^\"]*\"))?(?:\\s+(fulfills)\\s*\\(((?:\\s*\"[^\"]*\"(?:\\s*,\\s*\"[^\"]*\")*)\\s*)\\))?\\s*\\{",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.verify.trulic"
@@ -412,6 +420,14 @@
         },
         "3": {
           "name": "keyword.other.trulic"
+        },
+        "4": {
+          "patterns": [
+            {
+              "name": "string.quoted.double.requirement.trulic",
+              "match": "\"[^\"]*\""
+            }
+          ]
         }
       },
       "end": "\\}",
