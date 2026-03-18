@@ -2736,6 +2736,55 @@ To facilitate "Zero-Repro" debugging in production environments, the runtime sup
 - **Usage**: Developers can paste this token into a test runner or IDE tool. If the Hash matches, a test instantiates with the captured inputs. If it mismatches, the tool warns that behavior may differ from production.
 - **Integration**: Replay tokens can be used to generate new test cases or reproduce failures locally using the standard test suite and debugging tools.
 
+### 6.8 The `fulfills` Keyword (Requirement Traceability)
+
+The `fulfills` keyword links a `verify` block, `pure` function, or `transitions` declaration to one or more external specification references — such as issue tracker IDs, ticket numbers, or URLs. This creates a machine-readable chain from business requirement to executable proof.
+
+#### Syntax
+
+`fulfills` accepts one or more string literals as reference IDs. It attaches directly to the `verify` block header, a function signature, or a transition declaration:
+
+```trulic
+// Attached to a verify block
+pure CalculateShipping(zip: ZipCode, weight: Weight): Money
+  verify "Heavy Surcharge" fulfills("SPEC-104-B", "GH-123") {
+    ("10001", 60.kg) == 100.00
+  }
+{
+  // implementation
+}
+
+// Attached to a function signature
+pure ApplyDiscount(amount: Money, tier: CustomerTier): Money
+  fulfills("SPEC-201")
+  verify "Discount tiers" {
+    (100.00, CustomerTier.VIP) == 80.00
+  }
+{
+  // implementation
+}
+
+// Attached to a transition
+shape Order {
+  transitions on Status {
+    Draft => Confirmed fulfills("JIRA-42") { ... }
+  }
+}
+```
+
+#### Semantics
+
+- **Multiple references**: `fulfills` accepts any number of string arguments. Each is treated as an opaque reference ID — an issue key, a URL, or any identifier meaningful to the project.
+- **Scope**: When attached to a `verify` block, only that specific proof is linked. When attached to a function or transition, the entire function/transition is linked.
+- **Documentation output**: Tooling extracts all `fulfills` annotations and includes them in generated documentation as clickable references, giving stakeholders a direct path from requirement to proof.
+- **Verification coupling**: If a linked `verify` block fails, tooling can report the failure alongside all associated requirement IDs, making it clear which requirements are unmet.
+
+#### Tooling Guarantees
+
+- The compiler extracts all `fulfills` references and includes them in the JSON documentation artifact.
+- CI tooling can cross-reference `fulfills` IDs against a project plan (e.g., SpecKit) and automatically reopen tasks whose linked verifications fail.
+- If a `fulfills` ID appears on a `pure` function or `transitions` declaration but no `verify` block is present for that function, the compiler emits a warning that the requirement link is unverified.
+
 ### 7. Domain Events (First-Class Event Emission)
 
 Trulic provides first-class support for **Domain Events** via the `emits` contract. This feature allows functions and state transitions to produce side-outputs (events) without compromising purity, requiring explicit "Emitter" capabilities, or forcing manual tuple return management.
@@ -3335,12 +3384,6 @@ If a shape contains fields tagged with `@PII` or `@Secret`, the compiler mandate
 Generates random inputs to stress-test pure functions, catching edge cases that hand-written scenarios miss.
 
 > **Fit:** extends-core — **Rationale:** Pure functions with typed inputs are perfect fuzzing targets. This completes the verification triad alongside trace uniqueness and mutation testing.
-
-#### [The `fulfills` Keyword for Verifications](https://github.com/trulic/trulic/issues/75)
-
-Links `verify` blocks to external specification references (e.g., SpecKit task IDs), creating a traceable chain from requirement to proof.
-
-> **Fit:** extends-core — **Rationale:** Enterprise adoption requires traceability from business requirements to executable proofs. `fulfills` bridges the gap between domain specs and project management.
 
 #### [Decentralized Source-Based Package Manager](https://github.com/trulic/trulic/issues/66)
 
