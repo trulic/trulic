@@ -96,6 +96,7 @@ shape Order : Billable {
     Pay(amount: Money) {
       Confirmed => Paid
         check amount == Total rejects OrderError.InvalidPayment(Total, amount)
+          because "Payment must exactly match the order total to prevent partial settlements"
         with { Audit.UpdatedAt: Some(Moment) }
     }
 
