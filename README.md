@@ -1128,6 +1128,62 @@ return order with {
 }
 ```
 
+#### 3.6.3 Inline Rationale (`because` Clauses)
+
+The optional `because` keyword attaches a human-readable micro-rationale directly to a `check` statement or a transition, explaining *why* the constraint exists. This closes the gap between *what* the rule enforces and the business policy that motivated it—making generated documentation self-explanatory and making AI-generated thresholds traceable to an explicit requirement.
+
+**Syntax:**
+
+```
+check <condition> rejects <error> because "<rationale string>"
+```
+
+```
+<TransitionName>(<params>) because "<rationale string>" { ... }
+```
+
+**Attaching to `check` statements:**
+
+```trulic
+shape Order {
+  BuyerAge: Integer
+
+  check BuyerAge >= 21 rejects OrderError.Underage
+    because "US regulatory compliance for restricted goods (Policy #402)"
+}
+```
+
+```trulic
+type ZipCode: String
+  check value.length == 5 rejects InvalidFormat("Zip must be 5 chars")
+    because "USPS standard ZIP format requirement"
+```
+
+**Attaching to transitions:**
+
+```trulic
+transitions on Status {
+  Submit(user: User) because "Orders must be explicitly activated by a verified user (Policy #5)" {
+    Draft => Submitted
+      check user.IsActive rejects OrderError.Unauthorized
+        because "Inactive accounts may have unpaid balances or pending review"
+  }
+}
+```
+
+**Rules:**
+
+- `because` takes a single **string literal**.
+- It is **optional**. Omitting it is valid; adding it strengthens documentation.
+- Multiple `check` statements in the same block can each carry their own independent `because` clause.
+- `because` clauses on transitions document the *purpose* of the transition; `because` clauses on `check` statements document the *reason for a specific guard*.
+
+**Documentation output:**
+
+The `because` string is surfaced in generated documentation alongside each constraint, providing a direct link from code to business policy without requiring the reader to trace external documents.
+
+---
+
 ### 3.7 Traits (Polymorphic Contracts)
 
 A `trait` defines a read-only data contract — a subset of fields that a shape must possess. Traits enable safe polymorphism: write one function that works on any shape implementing the contract, without code duplication or structural guessing.
@@ -3333,7 +3389,7 @@ The compiler infers structured error payloads from `check` expressions (extracti
 
 > **Fit:** core — **Rationale:** `check` blocks already contain all the information needed for structured errors. Forcing developers to manually duplicate this into error messages defeats the “single source of truth” principle.
 
-> Enables [#81 Because Clauses](#granular-because-clauses--micro-rationales) — `because` clauses feed into the generated error descriptions.
+> Enables [§3.6.3 Because Clauses](#363-inline-rationale-because-clauses) — `because` clauses feed into the generated error descriptions.
 
 ---
 
@@ -3354,12 +3410,6 @@ The compiler analyzes unions and shapes to flag unhandled business combinations 
 > **Fit:** core — **Rationale:** Domain models often have implicit gaps. Surfacing them automatically turns the compiler into a requirements analyst, not just a syntax checker.
 
 > Enables [#76 Gherkin Export](#automated-gherkin--bdd-export) — detected holes can appear as “pending” Gherkin scenarios.
-
-#### [Granular “Because” Clauses — Micro-Rationales](https://github.com/trulic/trulic/issues/81)
-
-An optional `because` keyword that attaches to `check` statements or state transitions, capturing *why* a particular threshold or rule exists. Strengthens traceability from requirement to implementation.
-
-> **Fit:** core — **Rationale:** Generated documentation is Trulic’s differentiator, but documenting *what* without *why* still leaves stakeholders guessing. `because` closes that gap.
 
 #### [Native Temporal Epochs — Time-Bound Rules](https://github.com/trulic/trulic/issues/83)
 
