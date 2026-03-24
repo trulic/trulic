@@ -10,16 +10,16 @@ namespace Trulic.Compiler.Tests.E2E;
 /// End-to-end tests exercising the full compiler pipeline:
 /// source -> Lexer.Tokenize -> TrulicParser.Parse -> SemanticAnalyzer.Analyze -> CSharpEmitter.Emit
 ///
-/// These tests use real .trulic files from the examples/ and stdlib/ directories.
-/// Each test exercises the ENTIRE pipeline — no mocking, no shortcuts.
+/// These tests use real .trulic files from the examples/ and stdlib/ directories,
+/// copied to the output directory via Content items in the .csproj.
 /// </summary>
 public class EndToEndTests
 {
-    private static readonly string ExamplesDir = Path.GetFullPath(
-        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "examples"));
+    private static readonly string ExamplesDir =
+        Path.Combine(AppContext.BaseDirectory, "examples");
 
-    private static readonly string StdlibDir = Path.GetFullPath(
-        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "stdlib"));
+    private static readonly string StdlibDir =
+        Path.Combine(AppContext.BaseDirectory, "stdlib");
 
     private static string LoadExample(string name) =>
         File.ReadAllText(Path.Combine(ExamplesDir, name));
