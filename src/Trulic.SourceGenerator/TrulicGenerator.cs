@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.TestGen;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
@@ -85,7 +86,16 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             if (hasErrors)
                 return;
 
-            // Emit C# code and tests
+            // Emit domain C# code
+            foreach (var module in parsedModules)
+            {
+                foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module))
+                {
+                    spc.AddSource(hintName, sourceText);
+                }
+            }
+
+            // Emit xUnit tests
             foreach (var module in parsedModules)
             {
                 foreach (var (hintName, sourceText) in XUnitTestEmitter.Emit(module))
