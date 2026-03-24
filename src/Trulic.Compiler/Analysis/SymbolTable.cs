@@ -75,6 +75,8 @@ public sealed class SymbolTable
     /// <summary>Add types imported from another module's symbol table.</summary>
     public void AddImportedTypes(string alias, IReadOnlyList<string> typeNames, SymbolTable sourceModule)
     {
+        // TODO: use alias for qualified access (e.g., alias.TypeName) in a future version
+        _ = alias;
         foreach (var name in typeNames)
         {
             var resolved = sourceModule.ResolveType(name);
