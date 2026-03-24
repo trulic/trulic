@@ -1,0 +1,234 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+public class TypeCheckerTests
+{
+    private static SourceLocation Loc => new(0, 0);
+
+    private static ModuleDecl MakeModule(params AstNode[] decls) =>
+        new("Test.Module", Array.Empty<ImportDecl>(), decls, null, Loc);
+
+    private static ShapeDecl MakeShape(string name, params FieldDecl[] fields) =>
+        new(name, [], [], fields, [], null, [], [], null, Loc);
+
+    private static ShapeDecl MakeShapeWithTraits(string name, IReadOnlyList<TypeRef> traits, params FieldDecl[] fields) =>
+        new(name, [], traits, fields, [], null, [], [], null, Loc);
+
+    private static FieldDecl MakeField(string name, string typeName) =>
+        new(name, TypeRef.Simple(typeName), [], null, null, Loc);
+
+    private static FunctionDecl MakeFunction(
+        string name,
+        TypeRef returnType,
+        IReadOnlyList<ParamDecl>? parameters = null,
+        TypeRef? rejects = null,
+        TypeRef? emits = null,
+        IReadOnlyList<string>? capabilities = null,
+        FunctionKind kind = FunctionKind.Pure) =>
+        new(kind, name, parameters ?? [], returnType, rejects, emits,
+            capabilities ?? [], [], EmptyBlock(), null, Loc);
+
+    private static Block EmptyBlock() =>
+        new([], null, Loc);
+
+    private static TraitDecl MakeTrait(string name, params FieldDecl[] fields) =>
+        new(name, fields, null, Loc);
+
+    private static ErrorDecl MakeError(string name, params UnionVariant[] variants) =>
+        new(name, variants, null, Loc);
+
+    private static UnionDecl MakeUnion(string name, params UnionVariant[] variants) =>
+        new(name, [], variants, null, Loc);
+
+    private static ParamDecl MakeParam(string name, string typeName) =>
+        new(name, TypeRef.Simple(typeName), [], Loc);
+
+    private IReadOnlyList<Diagnostic> CheckModule(params AstNode[] decls)
+    {
+        var module = MakeModule(decls);
+        var symbols = new SymbolTable("Test.Module");
+        symbols.Register(module);
+        var checker = new TypeChecker(symbols);
+        return checker.Check(module);
+    }
+
+    // =========================================================================
+    // Type reference validation
+    // =========================================================================
+
+    [Fact]
+    public void Shape_WithDefinedFieldType_NoErrors()
+    {
+        var diagnostics = CheckModule(
+            MakeShape("Address", MakeField("City", "String")));
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void Shape_WithUndefinedFieldType_ProducesTRULIC2001()
+    {
+        var diagnostics = CheckModule(
+            MakeShape("Order", MakeField("Data", "UnknownType")));
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+    }
+
+    [Fact]
+    public void Function_WithUndefinedReturnType_ProducesTRULIC2001()
+    {
+        var diagnostics = CheckModule(
+            MakeFunction("Compute", TypeRef.Simple("NonExistent")));
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+    }
+
+    [Fact]
+    public void Function_WithUndefinedParamType_ProducesTRULIC2001()
+    {
+        var diagnostics = CheckModule(
+            MakeFunction("Process", TypeRef.Simple("String"),
+                parameters: [MakeParam("input", "MissingType")]));
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+    }
+
+    [Fact]
+    public void Shape_ReferencingAnotherDeclaredShape_NoErrors()
+    {
+        var diagnostics = CheckModule(
+            MakeShape("Address", MakeField("Street", "String")),
+            MakeShape("Customer", MakeField("Home", "Address")));
+
+        Assert.Empty(diagnostics);
+    }
+
+    // =========================================================================
+    // Trait conformance
+    // =========================================================================
+
+    [Fact]
+    public void Shape_ImplementsTrait_HasAllFields_NoErrors()
+    {
+        var trait = MakeTrait("Identifiable", MakeField("Id", "Uuid"));
+        var shape = MakeShapeWithTraits("Order",
+            [TypeRef.Simple("Identifiable")],
+            MakeField("Id", "Uuid"),
+            MakeField("Total", "Decimal"));
+
+        var diagnostics = CheckModule(trait, shape);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+    }
+
+    [Fact]
+    public void Shape_ImplementsTrait_MissingField_ProducesTRULIC2005()
+    {
+        var trait = MakeTrait("Identifiable", MakeField("Id", "Uuid"));
+        var shape = MakeShapeWithTraits("Order",
+            [TypeRef.Simple("Identifiable")],
+            MakeField("Total", "Decimal"));
+
+        var diagnostics = CheckModule(trait, shape);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+    }
+
+    [Fact]
+    public void Shape_ImplementsTrait_FieldTypeMismatch_ProducesTRULIC2005()
+    {
+        var trait = MakeTrait("Identifiable", MakeField("Id", "Uuid"));
+        var shape = MakeShapeWithTraits("Order",
+            [TypeRef.Simple("Identifiable")],
+            MakeField("Id", "String"));
+
+        var diagnostics = CheckModule(trait, shape);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+    }
+
+    // =========================================================================
+    // Capability validation
+    // =========================================================================
+
+    [Fact]
+    public void ContextualFunction_WithValidCapabilities_NoErrors()
+    {
+        var func = MakeFunction("DoWork", TypeRef.Simple("String"),
+            capabilities: ["Moment", "CauseId"],
+            kind: FunctionKind.Contextual);
+
+        var diagnostics = CheckModule(func);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.InvalidCapability);
+    }
+
+    [Fact]
+    public void ContextualFunction_WithInvalidCapability_ProducesTRULIC2008()
+    {
+        var func = MakeFunction("DoWork", TypeRef.Simple("String"),
+            capabilities: ["BadCap"],
+            kind: FunctionKind.Contextual);
+
+        var diagnostics = CheckModule(func);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.InvalidCapability);
+    }
+
+    // =========================================================================
+    // Function signature validation
+    // =========================================================================
+
+    [Fact]
+    public void Function_RejectsNonErrorDecl_ProducesTRULIC2004()
+    {
+        var shape = MakeShape("NotAnError", MakeField("X", "String"));
+        var func = MakeFunction("Process", TypeRef.Simple("String"),
+            rejects: TypeRef.Simple("NotAnError"));
+
+        var diagnostics = CheckModule(shape, func);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
+    }
+
+    [Fact]
+    public void Function_RejectsErrorDecl_NoTypeMismatch()
+    {
+        var error = MakeError("ProcessError",
+            new UnionVariant("Invalid", [MakeField("Reason", "String")], Loc));
+        var func = MakeFunction("Process", TypeRef.Simple("String"),
+            rejects: TypeRef.Simple("ProcessError"));
+
+        var diagnostics = CheckModule(error, func);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
+    }
+
+    [Fact]
+    public void Function_EmitsNonUnionDecl_ProducesTRULIC2004()
+    {
+        var shape = MakeShape("NotAUnion", MakeField("X", "String"));
+        var func = MakeFunction("Process", TypeRef.Simple("String"),
+            emits: TypeRef.Simple("NotAUnion"));
+
+        var diagnostics = CheckModule(shape, func);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
+    }
+
+    [Fact]
+    public void Function_EmitsUnionDecl_NoTypeMismatch()
+    {
+        var union = MakeUnion("OrderEvents",
+            new UnionVariant("Created", [MakeField("Id", "Uuid")], Loc));
+        var func = MakeFunction("Process", TypeRef.Simple("String"),
+            emits: TypeRef.Simple("OrderEvents"));
+
+        var diagnostics = CheckModule(union, func);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
+    }
+}

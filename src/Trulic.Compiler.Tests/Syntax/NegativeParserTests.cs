@@ -1,0 +1,192 @@
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Syntax;
+
+public class NegativeParserTests
+{
+    private static void AssertParseFailure(string source)
+    {
+        var (module, diagnostics) = TrulicParser.TryParse(source);
+
+        // Either TryParse returned null module with diagnostics,
+        // or if it somehow returned a module, we still want to know.
+        Assert.True(
+            module is null || diagnostics.Count > 0,
+            $"Expected parse failure but got success for input: {source}");
+    }
+
+    // =========================================================================
+    // Missing or malformed module declaration
+    // =========================================================================
+
+    [Fact]
+    public void MissingModuleDeclaration_Fails()
+    {
+        AssertParseFailure("shape Order { Id: String }");
+    }
+
+    [Fact]
+    public void ModuleWithoutName_Fails()
+    {
+        AssertParseFailure("module");
+    }
+
+    [Fact]
+    public void CompletelyEmptyInput_Fails()
+    {
+        AssertParseFailure("");
+    }
+
+    [Fact]
+    public void RandomGarbageText_Fails()
+    {
+        AssertParseFailure("@#$%^&*() not valid trulic code at all!!!");
+    }
+
+    // =========================================================================
+    // Shape errors
+    // =========================================================================
+
+    [Fact]
+    public void Shape_MissingClosingBrace_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            shape Order {
+              Id: String
+            """);
+    }
+
+    [Fact]
+    public void Shape_MissingColonInField_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            shape Order {
+              Id String
+            }
+            """);
+    }
+
+    // =========================================================================
+    // Function errors
+    // =========================================================================
+
+    [Fact]
+    public void Function_MissingReturnType_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            pure Process(input: String)
+            {
+              return input
+            }
+            """);
+    }
+
+    [Fact]
+    public void Function_MissingBody_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            pure Process(input: String): String
+            """);
+    }
+
+    // =========================================================================
+    // Union errors
+    // =========================================================================
+
+    [Fact]
+    public void Union_NoVariants_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            union Status {
+            }
+            """);
+    }
+
+    // =========================================================================
+    // Type alias errors
+    // =========================================================================
+
+    [Fact]
+    public void TypeAlias_MissingBaseType_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            type Money:
+            """);
+    }
+
+    // =========================================================================
+    // Expression / syntax errors
+    // =========================================================================
+
+    [Fact]
+    public void IncompleteExpression_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            pure Add(a: Integer, b: Integer): Integer
+            {
+              return a +
+            }
+            """);
+    }
+
+    [Fact]
+    public void DuplicateCommaInParameterList_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            pure Process(a: String,, b: Integer): String
+            {
+              return a
+            }
+            """);
+    }
+
+    // =========================================================================
+    // Lexer-level errors
+    // =========================================================================
+
+    [Fact]
+    public void UnterminatedString_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            pure Greet(name: String): String
+            {
+              return "hello
+            }
+            """);
+    }
+
+    // =========================================================================
+    // Theory: various malformed inputs
+    // =========================================================================
+
+    [Theory]
+    [InlineData("module")]
+    [InlineData("")]
+    [InlineData("pure")]
+    [InlineData("shape")]
+    [InlineData("union")]
+    [InlineData("{{{")]
+    [InlineData("module Test\nshape { }")]
+    public void MalformedInput_Fails(string source)
+    {
+        AssertParseFailure(source);
+    }
+}

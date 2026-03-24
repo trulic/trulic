@@ -1,0 +1,152 @@
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.CodeGen;
+
+public class FunctionEmitterTests
+{
+    private static string EmitFunction(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        return FunctionEmitter.Emit(decl);
+    }
+
+    [Fact]
+    public void PureFunction_GeneratesPublicStaticMethod()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            pure Add(a: Integer, b: Integer): Integer {
+              return a + b
+            }
+            """);
+
+        Assert.Contains("public static int Add(int a, int b)", code);
+    }
+
+    [Fact]
+    public void FunctionWithRejects_WrapsReturnInResult()
+    {
+        var code = EmitFunction("""
+            module Test.F
+
+            pure Divide(a: Integer, b: Integer): Integer
+              rejects DivisionError
+            {
+              return a / b
+            }
+            """);
+
+        Assert.Contains("Result<int, DivisionError>", code);
+    }
+
+    [Fact]
+    public void ContextualFunction_WithMoment_GeneratesDateTimeOffsetParam()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            contextual DoWork(input: String): String
+              using [Moment]
+            {
+              return input
+            }
+            """);
+
+        Assert.Contains("DateTimeOffset? moment = null", code);
+    }
+
+    [Fact]
+    public void ContextualFunction_WithRandom_GeneratesRandomParam()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            contextual Roll(sides: Integer): Integer
+              using [Random]
+            {
+              return sides
+            }
+            """);
+
+        Assert.Contains("Random? random = null", code);
+    }
+
+    [Fact]
+    public void FunctionWithEmits_DeclaresEventsList()
+    {
+        var code = EmitFunction("""
+            module Test.F
+
+            union MyEvent {
+              Something
+            }
+
+            contextual Process(input: String): String
+              emits MyEvent
+              using [Moment]
+            {
+              return input
+            }
+            """);
+
+        Assert.Contains("var events = new List<MyEvent>()", code);
+    }
+
+    [Fact]
+    public void FunctionWithRejectsAndEmits_WrapsReturnAndDeclaresEvents()
+    {
+        var code = EmitFunction("""
+            module Test.F
+
+            union MyEvent {
+              Created
+            }
+
+            error MyError {
+              Bad
+            }
+
+            contextual Process(input: String): String
+              rejects MyError
+              emits MyEvent
+              using [Moment]
+            {
+              return input
+            }
+            """);
+
+        Assert.Contains("Result<string, MyError>", code);
+        Assert.Contains("var events = new List<MyEvent>()", code);
+    }
+
+    [Fact]
+    public void PureFunction_ParameterTypeMapping()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            pure Transform(id: Uuid, name: String, active: Boolean, ts: DateTime): String {
+              return name
+            }
+            """);
+
+        Assert.Contains("Guid id", code);
+        Assert.Contains("string name", code);
+        Assert.Contains("bool active", code);
+        Assert.Contains("DateTimeOffset ts", code);
+    }
+
+    [Fact]
+    public void PureFunction_ParameterNamesAreCamelCase()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            pure Process(OrderId: Uuid, ItemCount: Integer): Integer {
+              return ItemCount
+            }
+            """);
+
+        Assert.Contains("Guid orderId", code);
+        Assert.Contains("int itemCount", code);
+    }
+}
