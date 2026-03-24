@@ -1,0 +1,113 @@
+using System.Text;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.CodeGen;
+
+/// <summary>
+/// Emits pure and contextual function declarations as static methods.
+/// </summary>
+public static class FunctionEmitter
+{
+    public static string Emit(FunctionDecl decl)
+    {
+        var sb = new StringBuilder();
+        var returnType = CommonEmitter.ResolveType(decl.ReturnType);
+
+        // Wrap return type in Result if function rejects
+        if (decl.Rejects is not null)
+        {
+            var rejectsType = CommonEmitter.ResolveType(decl.Rejects);
+            returnType = $"Result<{returnType}, {rejectsType}>";
+        }
+
+        // Build parameter list
+        var parameters = new List<string>();
+        foreach (var p in decl.Params)
+        {
+            var paramType = CommonEmitter.ResolveType(p.Type);
+            parameters.Add($"{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
+        }
+
+        // Contextual functions get capability parameters as nullable optionals
+        if (decl.Kind == FunctionKind.Contextual)
+        {
+            foreach (var cap in decl.Capabilities)
+            {
+                var capType = MapCapabilityType(cap);
+                parameters.Add($"{capType}? {CommonEmitter.ToCamelCase(cap)} = null");
+            }
+        }
+
+        var paramStr = string.Join(", ", parameters);
+
+        sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
+        sb.AppendLine($"    public static {returnType} {decl.Name}({paramStr})");
+        sb.AppendLine("    {");
+
+        // Emit body
+        EmitFunctionBody(sb, decl);
+
+        sb.AppendLine("    }");
+        return sb.ToString();
+    }
+
+    /// <summary>Emits a function in the context of a static class wrapper.</summary>
+    public static string EmitStandalone(FunctionDecl decl)
+    {
+        var sb = new StringBuilder();
+        var returnType = CommonEmitter.ResolveType(decl.ReturnType);
+
+        if (decl.Rejects is not null)
+        {
+            var rejectsType = CommonEmitter.ResolveType(decl.Rejects);
+            returnType = $"Result<{returnType}, {rejectsType}>";
+        }
+
+        var parameters = new List<string>();
+        foreach (var p in decl.Params)
+        {
+            var paramType = CommonEmitter.ResolveType(p.Type);
+            parameters.Add($"{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
+        }
+
+        if (decl.Kind == FunctionKind.Contextual)
+        {
+            foreach (var cap in decl.Capabilities)
+            {
+                var capType = MapCapabilityType(cap);
+                parameters.Add($"{capType}? {CommonEmitter.ToCamelCase(cap)} = null");
+            }
+        }
+
+        var paramStr = string.Join(", ", parameters);
+
+        sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
+        sb.AppendLine($"public static {returnType} {decl.Name}({paramStr})");
+        sb.AppendLine("{");
+
+        EmitFunctionBody(sb, decl, "    ");
+
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
+    private static void EmitFunctionBody(StringBuilder sb, FunctionDecl decl, string indent = "        ")
+    {
+        // If function emits events, declare the events list
+        if (decl.Emits is not null)
+        {
+            var emitsType = CommonEmitter.ResolveType(decl.Emits);
+            sb.AppendLine($"{indent}var events = new List<{emitsType}>();");
+        }
+
+        sb.Append(ExpressionEmitter.EmitBlock(decl.Body, indent));
+    }
+
+    private static string MapCapabilityType(string capability) => capability switch
+    {
+        "Moment" or "Clock" => "DateTimeOffset",
+        "Random" => "Random",
+        "Logger" => "Action<string>",
+        _ => "object"
+    };
+}
