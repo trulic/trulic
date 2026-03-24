@@ -77,8 +77,6 @@ public static class TransitionEmitter
 
             foreach (var sourceVariant in arrow.SourceVariants)
             {
-                var patternType = $"OrderStatus.{sourceVariant}_";
-
                 if (arrow.Checks.Count > 0)
                 {
                     var check = arrow.Checks[0];
