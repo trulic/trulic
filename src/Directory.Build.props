@@ -9,4 +9,9 @@
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
+
+  <!-- Code coverage for test projects (built-in .NET Code Coverage) -->
+  <PropertyGroup Condition="'$(IsTestProject)' == 'true'">
+    <EnableCodeCoverage>true</EnableCodeCoverage>
+  </PropertyGroup>
 </Project>
