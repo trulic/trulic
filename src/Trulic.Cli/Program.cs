@@ -1,150 +1,32 @@
-using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
-using Trulic.Compiler.Diagnostics;
-using Trulic.Compiler.Syntax;
-using Trulic.Compiler.TestGen;
+using Spectre.Console.Cli;
+using Trulic.Cli.Commands;
 
-namespace Trulic.Cli;
+var app = new CommandApp();
 
-public static class Program
+app.Configure(config =>
 {
-    public static int Main(string[] args)
+    config.SetApplicationName("trulic");
+    config.SetApplicationVersion("0.1.0");
+
+    config.AddBranch("compile", compile =>
     {
-        if (args.Length == 0 || args[0] != "compile")
-        {
-            PrintUsage();
-            return 1;
-        }
+        compile.SetDescription("Compile .trulic source files");
 
-        string? inputDir = null;
-        string? outputDir = null;
-        string? testsDir = null;
+        compile.AddCommand<CompileRunCommand>("run")
+            .WithDescription("Compile and emit C# source and test files")
+            .WithExample("compile", "run", "--input", "./domain", "--output", "./Generated");
 
-        for (int i = 1; i < args.Length; i++)
-        {
-            switch (args[i])
-            {
-                case "--input" when i + 1 < args.Length:
-                    inputDir = args[++i];
-                    break;
-                case "--output" when i + 1 < args.Length:
-                    outputDir = args[++i];
-                    break;
-                case "--tests" when i + 1 < args.Length:
-                    testsDir = args[++i];
-                    break;
-                default:
-                    Console.Error.WriteLine($"Unknown argument: {args[i]}");
-                    PrintUsage();
-                    return 1;
-            }
-        }
+        compile.AddCommand<CompileCheckCommand>("check")
+            .WithDescription("Parse and analyze without emitting code")
+            .WithExample("compile", "check", "--input", "./domain");
+    });
 
-        if (inputDir is null || outputDir is null || testsDir is null)
-        {
-            Console.Error.WriteLine("Missing required arguments.");
-            PrintUsage();
-            return 1;
-        }
+    config.AddCommand<InitCommand>("init")
+        .WithDescription("Initialize a new Trulic project in the current directory")
+        .WithExample("init", "--name", "MyDomain");
 
-        if (!Directory.Exists(inputDir))
-        {
-            Console.Error.WriteLine($"Input directory not found: {inputDir}");
-            return 1;
-        }
+    config.AddCommand<LspCommand>("lsp")
+        .WithDescription("Start the language server (reserved for future use)");
+});
 
-        Directory.CreateDirectory(outputDir);
-        Directory.CreateDirectory(testsDir);
-
-        var files = Directory.GetFiles(inputDir, "*.trulic", SearchOption.AllDirectories);
-        if (files.Length == 0)
-        {
-            Console.WriteLine("No .trulic files found.");
-            return 0;
-        }
-
-        Console.WriteLine($"Found {files.Length} .trulic file(s).");
-
-        // Phase 1: Parse all files
-        var parsedModules = new List<ModuleDecl>();
-        var parseDiagnostics = new List<Diagnostic>();
-        var hasParseErrors = false;
-
-        foreach (var filePath in files)
-        {
-            Console.WriteLine($"  Parsing {Path.GetFileName(filePath)}...");
-            var source = File.ReadAllText(filePath);
-            var (module, diagnostics) = TrulicParser.TryParse(source);
-
-            parseDiagnostics.AddRange(diagnostics);
-
-            if (module is not null)
-            {
-                parsedModules.Add(module);
-            }
-            else
-            {
-                hasParseErrors = true;
-                foreach (var diag in diagnostics)
-                    Console.Error.WriteLine($"  [ERROR] {Path.GetFileName(filePath)}: {diag.Message}");
-            }
-        }
-
-        if (hasParseErrors)
-        {
-            Console.Error.WriteLine("Compilation aborted due to parse errors.");
-            return 1;
-        }
-
-        // Phase 2: Semantic analysis
-        var analyzer = new SemanticAnalyzer();
-        var result = analyzer.Analyze(parsedModules);
-
-        var hasErrors = false;
-        foreach (var diag in result.Diagnostics)
-        {
-            var prefix = diag.Severity switch
-            {
-                DiagnosticSeverity.Error => "ERROR",
-                DiagnosticSeverity.Warning => "WARN",
-                _ => "INFO"
-            };
-            Console.WriteLine($"  [{prefix}] {diag}");
-
-            if (diag.Severity == DiagnosticSeverity.Error)
-                hasErrors = true;
-        }
-
-        if (hasErrors)
-        {
-            Console.Error.WriteLine("Compilation aborted due to semantic errors.");
-            return 1;
-        }
-
-        // Phase 3: Emit test files
-        var testCount = 0;
-        foreach (var module in parsedModules)
-        {
-            foreach (var (hintName, sourceText) in XUnitTestEmitter.Emit(module))
-            {
-                var testPath = Path.Combine(testsDir, hintName);
-                File.WriteAllText(testPath, sourceText);
-                Console.WriteLine($"  Generated test: {hintName}");
-                testCount++;
-            }
-        }
-
-        Console.WriteLine($"Compilation complete. Generated {testCount} test file(s).");
-        return 0;
-    }
-
-    private static void PrintUsage()
-    {
-        Console.WriteLine("Usage: trulic compile --input <dir> --output <dir> --tests <dir>");
-        Console.WriteLine();
-        Console.WriteLine("Options:");
-        Console.WriteLine("  --input   Directory containing .trulic source files");
-        Console.WriteLine("  --output  Directory for generated C# source files");
-        Console.WriteLine("  --tests   Directory for generated xUnit test files");
-    }
-}
+return app.Run(args);
