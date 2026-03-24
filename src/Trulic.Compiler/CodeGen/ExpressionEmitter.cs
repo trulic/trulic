@@ -1,0 +1,270 @@
+using System.Text;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.CodeGen;
+
+/// <summary>
+/// Translates Trulic AST expression/statement nodes to C# source text.
+/// </summary>
+public static class ExpressionEmitter
+{
+    /// <summary>Emits a C# expression from an AST node.</summary>
+    public static string Emit(AstNode node) => node switch
+    {
+        LiteralExpr lit => EmitLiteral(lit),
+        IdentifierExpr id => EmitIdentifier(id),
+        QualifiedIdentifierExpr qid => string.Join(".", qid.Parts),
+        BinaryExpr bin => EmitBinary(bin),
+        UnaryExpr un => $"{CommonEmitter.MapOperator(un.Operator)}({Emit(un.Operand)})",
+        CallExpr call => EmitCall(call),
+        MemberAccessExpr ma => $"{Emit(ma.Object)}.{ma.MemberName}",
+        IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
+        WithExpr with => EmitWith(with),
+        MatchExpr match => EmitMatch(match),
+        TableExpr table => EmitTable(table),
+        ConstructExpr ctor => EmitConstruct(ctor),
+        SomeExpr some => $"Option.Some({Emit(some.Value)})",
+        NoneExpr => "Option.None</* TODO */>() /* infer type */",
+        IfExpr ife => $"({Emit(ife.Condition)} ? {Emit(ife.ThenBranch)} : {Emit(ife.ElseBranch)})",
+        ListExpr list => EmitList(list),
+        RoundedDivisionExpr rd => EmitRoundedDivision(rd),
+        FieldAssignment fa => EmitFieldAssignment(fa),
+        _ => $"/* unsupported expr: {node.GetType().Name} */"
+    };
+
+    /// <summary>Emits a block of statements as C# code lines.</summary>
+    public static string EmitBlock(Block block, string indent = "        ")
+    {
+        var sb = new StringBuilder();
+        foreach (var stmt in block.Statements)
+        {
+            sb.Append(EmitStatement(stmt, indent));
+        }
+        if (block.TrailingExpr is not null)
+        {
+            sb.AppendLine($"{indent}return {Emit(block.TrailingExpr)};");
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Emits a single statement.</summary>
+    public static string EmitStatement(AstNode node, string indent = "        ")
+    {
+        var sb = new StringBuilder();
+        switch (node)
+        {
+            case LetStatement let:
+                var letType = let.TypeAnnotation is not null
+                    ? CommonEmitter.ResolveType(let.TypeAnnotation)
+                    : "var";
+                sb.AppendLine($"{indent}{letType} {let.Name} = {Emit(let.Value)};");
+                break;
+
+            case ReturnStatement ret:
+                sb.AppendLine($"{indent}return {Emit(ret.Value)};");
+                break;
+
+            case RejectStatement rej:
+                sb.AppendLine($"{indent}return Result.Error({Emit(rej.Error)});");
+                break;
+
+            case EmitStatement emit:
+                sb.AppendLine($"{indent}events.Add({Emit(emit.Event)});");
+                break;
+
+            case IfStatement ifs:
+                sb.AppendLine($"{indent}if ({Emit(ifs.Condition)})");
+                sb.AppendLine($"{indent}{{");
+                sb.Append(EmitBlock(ifs.ThenBlock, indent + "    "));
+                sb.AppendLine($"{indent}}}");
+                if (ifs.ElseBlock is not null)
+                {
+                    sb.AppendLine($"{indent}else");
+                    sb.AppendLine($"{indent}{{");
+                    sb.Append(EmitBlock(ifs.ElseBlock, indent + "    "));
+                    sb.AppendLine($"{indent}}}");
+                }
+                break;
+
+            case ExprStatement expr:
+                sb.AppendLine($"{indent}{Emit(expr.Expression)};");
+                break;
+
+            default:
+                // If it looks like an expression used as a statement in a block
+                sb.AppendLine($"{indent}{Emit(node)};");
+                break;
+        }
+        return sb.ToString();
+    }
+
+    private static string EmitLiteral(LiteralExpr lit) => lit.Kind switch
+    {
+        LiteralKind.String => $"\"{lit.RawValue}\"",
+        LiteralKind.Integer => lit.RawValue,
+        LiteralKind.Decimal => lit.RawValue + "m",
+        LiteralKind.Boolean => lit.RawValue.ToLowerInvariant(),
+        LiteralKind.None => "default",
+        LiteralKind.HexByte => $"0x{lit.RawValue}",
+        _ => lit.RawValue
+    };
+
+    private static string EmitIdentifier(IdentifierExpr id) => id.Name switch
+    {
+        "None" => "default",
+        "true" => "true",
+        "false" => "false",
+        _ => id.Name
+    };
+
+    private static string EmitBinary(BinaryExpr bin)
+    {
+        var left = Emit(bin.Left);
+        var right = Emit(bin.Right);
+        var op = CommonEmitter.MapOperator(bin.Operator);
+        return $"({left} {op} {right})";
+    }
+
+    private static string EmitCall(CallExpr call)
+    {
+        var target = Emit(call.Target);
+        var args = string.Join(", ", call.Arguments.Select(Emit));
+
+        // Rewrite known method patterns
+        if (target.EndsWith(".add"))
+            return $"{target.Replace(".add", "")}.Add({args})";
+        if (target.EndsWith(".contains"))
+            return $"{target.Replace(".contains", "")}.Contains({args})";
+        if (target.EndsWith(".length"))
+            return $"{target.Replace(".length", "")}.Length";
+
+        return $"{target}({args})";
+    }
+
+    private static string EmitWith(WithExpr with)
+    {
+        var baseExpr = Emit(with.Base);
+        var assignments = new List<string>();
+
+        foreach (var a in with.Assignments)
+        {
+            if (a.Path.Count == 1)
+            {
+                assignments.Add($"{a.Path[0]} = {Emit(a.Value)}");
+            }
+            else
+            {
+                // Deep path: Flags.Priority -> Flags = base.Flags with { Priority = value }
+                var deepPath = BuildDeepWith(baseExpr, a.Path, Emit(a.Value));
+                assignments.Add(deepPath);
+            }
+        }
+
+        return $"{baseExpr} with {{ {string.Join(", ", assignments)} }}";
+    }
+
+    private static string BuildDeepWith(string root, IReadOnlyList<string> path, string value)
+    {
+        if (path.Count == 2)
+            return $"{path[0]} = {root}.{path[0]} with {{ {path[1]} = {value} }}";
+
+        // For deeper paths, recurse
+        var inner = BuildDeepWith($"{root}.{path[0]}", path.Skip(1).ToList(), value);
+        return $"{path[0]} = {root}.{path[0]} with {{ {inner} }}";
+    }
+
+    private static string EmitMatch(MatchExpr match)
+    {
+        var subject = Emit(match.Subject);
+        var sb = new StringBuilder();
+        sb.Append($"{subject} switch\n");
+        sb.AppendLine("        {");
+        foreach (var arm in match.Arms)
+        {
+            var pattern = EmitPattern(arm.Pattern);
+            var guard = arm.Guard is not null ? $" when {Emit(arm.Guard)}" : "";
+            var body = Emit(arm.Body);
+            sb.AppendLine($"            {pattern}{guard} => {body},");
+        }
+        sb.Append("            _ => throw new InvalidOperationException(\"Non-exhaustive match\")\n");
+        sb.Append("        }");
+        return sb.ToString();
+    }
+
+    private static string EmitPattern(AstNode pattern) => pattern switch
+    {
+        IdentifierExpr { Name: "_" } => "_",
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr qid => string.Join(".", qid.Parts),
+        LiteralExpr lit => EmitLiteral(lit),
+        BinaryExpr { Operator: ">=" } bin => $">= {Emit(bin.Right)}",
+        BinaryExpr { Operator: "<=" } bin => $"<= {Emit(bin.Right)}",
+        BinaryExpr { Operator: ">" } bin => $"> {Emit(bin.Right)}",
+        BinaryExpr { Operator: "<" } bin => $"< {Emit(bin.Right)}",
+        CallExpr call => $"{Emit(call.Target)}({string.Join(", ", call.Arguments.Select(Emit))})",
+        _ => Emit(pattern)
+    };
+
+    private static string EmitTable(TableExpr table)
+    {
+        var inputs = table.InputVars.Select(v => v.Name).ToList();
+        var sb = new StringBuilder();
+        var tupleExpr = inputs.Count == 1 ? inputs[0] : $"({string.Join(", ", inputs)})";
+        sb.Append($"{tupleExpr} switch\n");
+        sb.AppendLine("        {");
+        foreach (var row in table.Rows)
+        {
+            var patterns = row.Patterns.Select(EmitPattern).ToList();
+            var patternStr = patterns.Count == 1
+                ? patterns[0]
+                : $"({string.Join(", ", patterns)})";
+            sb.AppendLine($"            {patternStr} => {Emit(row.Result)},");
+        }
+        sb.Append("        }");
+        return sb.ToString();
+    }
+
+    private static string EmitConstruct(ConstructExpr ctor)
+    {
+        var typeName = CommonEmitter.ResolveType(ctor.Type);
+        var assignments = ctor.Assignments.Select(a =>
+        {
+            var path = string.Join(".", a.Path);
+            return $"{path}: {Emit(a.Value)}";
+        });
+        return $"new {typeName}({string.Join(", ", assignments)})";
+    }
+
+    private static string EmitList(ListExpr list)
+    {
+        var elements = string.Join(", ", list.Elements.Select(Emit));
+        return $"TrulicList.Of({elements})";
+    }
+
+    private static string EmitRoundedDivision(RoundedDivisionExpr rd)
+    {
+        var left = Emit(rd.Left);
+        var right = Emit(rd.Right);
+        var mode = rd.RoundingMode switch
+        {
+            "HalfUp" => "MidpointRounding.AwayFromZero",
+            "HalfEven" => "MidpointRounding.ToEven",
+            "Ceiling" => "/* Ceiling */",
+            "Floor" => "/* Floor */",
+            _ => $"/* {rd.RoundingMode} */"
+        };
+
+        if (rd.RoundingMode == "Ceiling")
+            return $"(int)Math.Ceiling((decimal){left} / {right})";
+        if (rd.RoundingMode == "Floor")
+            return $"(int)Math.Floor((decimal){left} / {right})";
+
+        return $"Math.Round((decimal){left} / {right}, {rd.DecimalPlaces}, {mode})";
+    }
+
+    private static string EmitFieldAssignment(FieldAssignment fa)
+    {
+        var path = string.Join(".", fa.Path);
+        return $"{path} = {Emit(fa.Value)}";
+    }
+}

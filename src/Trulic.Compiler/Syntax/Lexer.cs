@@ -1,0 +1,324 @@
+using System.Text;
+
+namespace Trulic.Compiler.Syntax;
+
+public static class Lexer
+{
+    public static IReadOnlyList<Token> Tokenize(string source)
+    {
+        var tokens = new List<Token>();
+        int pos = 0;
+        int line = 1;
+        int col = 1;
+
+        while (pos < source.Length)
+        {
+            char c = source[pos];
+
+            // Skip spaces and tabs (not newlines)
+            if (c == ' ' || c == '\t')
+            {
+                pos++;
+                col++;
+                continue;
+            }
+
+            // Carriage return (handle \r\n and standalone \r)
+            if (c == '\r')
+            {
+                if (pos + 1 < source.Length && source[pos + 1] == '\n')
+                    pos++;
+                pos++;
+                AddNewline(tokens, line, col);
+                line++;
+                col = 1;
+                continue;
+            }
+
+            // Newline
+            if (c == '\n')
+            {
+                AddNewline(tokens, line, col);
+                pos++;
+                line++;
+                col = 1;
+                continue;
+            }
+
+            // Comments and slash
+            if (c == '/')
+            {
+                // Doc comment ///
+                if (pos + 2 < source.Length && source[pos + 1] == '/' && source[pos + 2] == '/')
+                {
+                    int startCol = col;
+                    pos += 3;
+                    col += 3;
+
+                    // Skip a single leading space after ///
+                    if (pos < source.Length && source[pos] == ' ')
+                    {
+                        pos++;
+                        col++;
+                    }
+
+                    var sb = new StringBuilder();
+                    while (pos < source.Length && source[pos] != '\n' && source[pos] != '\r')
+                    {
+                        sb.Append(source[pos]);
+                        pos++;
+                        col++;
+                    }
+
+                    tokens.Add(new Token(TokenKind.DocComment, sb.ToString(), line, startCol));
+                    continue;
+                }
+
+                // Line comment //
+                if (pos + 1 < source.Length && source[pos + 1] == '/')
+                {
+                    pos += 2;
+                    while (pos < source.Length && source[pos] != '\n' && source[pos] != '\r')
+                        pos++;
+                    col = 1; // will be reset on newline
+                    continue;
+                }
+
+                // Block comment /* */
+                if (pos + 1 < source.Length && source[pos + 1] == '*')
+                {
+                    pos += 2;
+                    col += 2;
+                    while (pos + 1 < source.Length)
+                    {
+                        if (source[pos] == '*' && source[pos + 1] == '/')
+                        {
+                            pos += 2;
+                            col += 2;
+                            break;
+                        }
+                        if (source[pos] == '\n')
+                        {
+                            line++;
+                            col = 1;
+                        }
+                        else if (source[pos] == '\r')
+                        {
+                            if (pos + 1 < source.Length && source[pos + 1] == '\n')
+                                pos++;
+                            line++;
+                            col = 1;
+                        }
+                        else
+                        {
+                            col++;
+                        }
+                        pos++;
+                    }
+                    continue;
+                }
+
+                // Plain slash operator
+                tokens.Add(new Token(TokenKind.Slash, "/", line, col));
+                pos++;
+                col++;
+                continue;
+            }
+
+            // String literals
+            if (c == '"')
+            {
+                int startCol = col;
+                pos++;
+                col++;
+                var sb = new StringBuilder();
+                while (pos < source.Length && source[pos] != '"')
+                {
+                    if (source[pos] == '\\' && pos + 1 < source.Length)
+                    {
+                        char esc = source[pos + 1];
+                        switch (esc)
+                        {
+                            case 'n': sb.Append('\n'); break;
+                            case 't': sb.Append('\t'); break;
+                            case '\\': sb.Append('\\'); break;
+                            case '"': sb.Append('"'); break;
+                            default: sb.Append('\\'); sb.Append(esc); break;
+                        }
+                        pos += 2;
+                        col += 2;
+                    }
+                    else
+                    {
+                        sb.Append(source[pos]);
+                        pos++;
+                        col++;
+                    }
+                }
+                if (pos < source.Length) // skip closing quote
+                {
+                    pos++;
+                    col++;
+                }
+                tokens.Add(new Token(TokenKind.StringLiteral, sb.ToString(), line, startCol));
+                continue;
+            }
+
+            // Numbers (integer, decimal, hex)
+            if (char.IsDigit(c))
+            {
+                int startCol = col;
+                int startPos = pos;
+
+                // Hex literal
+                if (c == '0' && pos + 1 < source.Length && (source[pos + 1] == 'x' || source[pos + 1] == 'X'))
+                {
+                    pos += 2;
+                    col += 2;
+                    while (pos < source.Length && IsHexDigit(source[pos]))
+                    {
+                        pos++;
+                        col++;
+                    }
+                    tokens.Add(new Token(TokenKind.HexLiteral, source.Substring(startPos, pos - startPos), line, startCol));
+                    continue;
+                }
+
+                // Integer or decimal
+                while (pos < source.Length && char.IsDigit(source[pos]))
+                {
+                    pos++;
+                    col++;
+                }
+
+                if (pos < source.Length && source[pos] == '.' && pos + 1 < source.Length && char.IsDigit(source[pos + 1]))
+                {
+                    pos++;
+                    col++;
+                    while (pos < source.Length && char.IsDigit(source[pos]))
+                    {
+                        pos++;
+                        col++;
+                    }
+                    tokens.Add(new Token(TokenKind.DecimalLiteral, source.Substring(startPos, pos - startPos), line, startCol));
+                }
+                else
+                {
+                    tokens.Add(new Token(TokenKind.IntegerLiteral, source.Substring(startPos, pos - startPos), line, startCol));
+                }
+                continue;
+            }
+
+            // Identifiers and keywords
+            if (char.IsLetter(c) || c == '_' && pos + 1 < source.Length && char.IsLetterOrDigit(source[pos + 1]))
+            {
+                int startCol = col;
+                int startPos = pos;
+                while (pos < source.Length && (char.IsLetterOrDigit(source[pos]) || source[pos] == '_'))
+                {
+                    pos++;
+                    col++;
+                }
+                string word = source.Substring(startPos, pos - startPos);
+
+                if (Token.Keywords.TryGetValue(word, out var keyword))
+                {
+                    tokens.Add(new Token(keyword, word, line, startCol));
+                }
+                else if (char.IsUpper(word[0]))
+                {
+                    tokens.Add(new Token(TokenKind.TypeIdentifier, word, line, startCol));
+                }
+                else
+                {
+                    tokens.Add(new Token(TokenKind.Identifier, word, line, startCol));
+                }
+                continue;
+            }
+
+            // Underscore alone
+            if (c == '_')
+            {
+                tokens.Add(new Token(TokenKind.Underscore, "_", line, col));
+                pos++;
+                col++;
+                continue;
+            }
+
+            // Two-character operators
+            if (pos + 1 < source.Length)
+            {
+                string two = source.Substring(pos, 2);
+                TokenKind? twoKind = two switch
+                {
+                    "=>" => TokenKind.Arrow,
+                    "==" => TokenKind.EqualEqual,
+                    "!=" => TokenKind.NotEqual,
+                    "<=" => TokenKind.LessEqual,
+                    ">=" => TokenKind.GreaterEqual,
+                    "&&" => TokenKind.AndAnd,
+                    "||" => TokenKind.OrOr,
+                    _ => null,
+                };
+                if (twoKind.HasValue)
+                {
+                    tokens.Add(new Token(twoKind.Value, two, line, col));
+                    pos += 2;
+                    col += 2;
+                    continue;
+                }
+            }
+
+            // Single-character tokens
+            TokenKind? singleKind = c switch
+            {
+                '{' => TokenKind.LBrace,
+                '}' => TokenKind.RBrace,
+                '(' => TokenKind.LParen,
+                ')' => TokenKind.RParen,
+                '[' => TokenKind.LBracket,
+                ']' => TokenKind.RBracket,
+                ',' => TokenKind.Comma,
+                ':' => TokenKind.Colon,
+                '.' => TokenKind.Dot,
+                '@' => TokenKind.At,
+                ';' => TokenKind.Semicolon,
+                '+' => TokenKind.Plus,
+                '-' => TokenKind.Minus,
+                '*' => TokenKind.Star,
+                '<' => TokenKind.LessThan,
+                '>' => TokenKind.GreaterThan,
+                '!' => TokenKind.Bang,
+                '=' => TokenKind.Equals,
+                _ => null,
+            };
+
+            if (singleKind.HasValue)
+            {
+                tokens.Add(new Token(singleKind.Value, c.ToString(), line, col));
+                pos++;
+                col++;
+                continue;
+            }
+
+            // Unknown character - skip
+            pos++;
+            col++;
+        }
+
+        tokens.Add(new Token(TokenKind.Eof, "", line, col));
+        return tokens;
+    }
+
+    private static void AddNewline(List<Token> tokens, int line, int col)
+    {
+        // Collapse multiple consecutive newlines into one
+        if (tokens.Count > 0 && tokens[tokens.Count - 1].Kind == TokenKind.Newline)
+            return;
+
+        tokens.Add(new Token(TokenKind.Newline, "\n", line, col));
+    }
+
+    private static bool IsHexDigit(char c) =>
+        char.IsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}

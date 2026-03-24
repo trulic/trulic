@@ -1,0 +1,64 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace Trulic.Runtime;
+
+public readonly struct Option<T> : IEquatable<Option<T>>
+{
+    private readonly T _value;
+    private readonly bool _isSome;
+
+    private Option(T value)
+    {
+        _value = value;
+        _isSome = true;
+    }
+
+    [MemberNotNullWhen(true, nameof(_value))]
+    public bool IsSome => _isSome;
+
+    public bool IsNone => !_isSome;
+
+    public T Value => _isSome
+        ? _value
+        : throw new InvalidOperationException("Cannot access Value of None.");
+
+    public TResult Match<TResult>(Func<T, TResult> some, Func<TResult> none) =>
+        _isSome ? some(_value) : none();
+
+    public Option<TResult> Map<TResult>(Func<T, TResult> map) =>
+        _isSome ? Option.Some(map(_value)) : Option.None<TResult>();
+
+    public Option<TResult> Bind<TResult>(Func<T, Option<TResult>> bind) =>
+        _isSome ? bind(_value) : Option.None<TResult>();
+
+    public T GetValueOrDefault(T defaultValue) =>
+        _isSome ? _value : defaultValue;
+
+    public bool Equals(Option<T> other)
+    {
+        if (_isSome != other._isSome) return false;
+        if (!_isSome) return true;
+        return Equals(_value, other._value);
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is Option<T> other && Equals(other);
+
+    public override int GetHashCode() =>
+        _isSome ? (_value?.GetHashCode() ?? 0) : 0;
+
+    public static bool operator ==(Option<T> left, Option<T> right) => left.Equals(right);
+    public static bool operator !=(Option<T> left, Option<T> right) => !left.Equals(right);
+
+    public override string ToString() =>
+        _isSome ? $"Some({_value})" : "None";
+
+    internal static Option<T> CreateSome(T value) => new(value);
+    internal static Option<T> CreateNone() => default;
+}
+
+public static class Option
+{
+    public static Option<T> Some<T>(T value) => Option<T>.CreateSome(value);
+    public static Option<T> None<T>() => Option<T>.CreateNone();
+}

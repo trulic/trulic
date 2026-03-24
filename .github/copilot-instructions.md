@@ -4,7 +4,7 @@ Trulic is not a general‑purpose programming language. It is designed to implem
 Trulic is a Domain-Specific Language (DSL) for modeling domain complexity. Verification blocks are executable assertions that prevent business‑logic drift.
 Trulic generates always up to date documentation from the source.
 
-- This is a language proposal repository without any implementations
+- The compiler implementation lives in `src/` as a .NET 10 solution targeting C# 14
 - The repository includes a VS Code syntax-highlighting extension in `vscode-extension/`; keep it up to date with language and grammar changes
 - Keep descriptions concise, avoid verbosity 
 - Do not create examples for everything, prefer fewer examples with better descriptions
