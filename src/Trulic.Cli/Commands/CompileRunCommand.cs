@@ -99,8 +99,7 @@ public sealed class CompileRunCommand : Command<CompileRunCommand.Settings>
             .Spinner(Spinner.Known.Dots)
             .Start("Analyzing...", _ =>
             {
-                var analyzer = new SemanticAnalyzer();
-                var result = analyzer.Analyze(parsedModules);
+                var result = SemanticAnalyzer.Analyze(parsedModules);
 
                 foreach (var diag in result.Diagnostics)
                 {

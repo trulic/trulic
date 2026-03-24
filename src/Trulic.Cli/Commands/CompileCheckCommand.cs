@@ -74,8 +74,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
         }
 
         // Analyze
-        var analyzer = new SemanticAnalyzer();
-        var result = analyzer.Analyze(parsedModules);
+        var result = SemanticAnalyzer.Analyze(parsedModules);
 
         foreach (var diag in result.Diagnostics)
         {

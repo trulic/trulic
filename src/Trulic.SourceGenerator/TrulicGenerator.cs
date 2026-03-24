@@ -62,8 +62,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             // Run semantic analysis
             if (parsedModules.Count > 0)
             {
-                var analyzer = new SemanticAnalyzer();
-                var result = analyzer.Analyze(parsedModules);
+                var result = SemanticAnalyzer.Analyze(parsedModules);
                 allDiagnostics.AddRange(result.Diagnostics);
             }
 
