@@ -15,7 +15,7 @@ namespace Trulic.Benchmarks;
 [ShortRunJob]
 public class FullPipelineBenchmarks
 {
-    private string _coreSource = null!;
+    private string _sharedSource = null!;
     private string[] _syntheticModules1 = null!;
     private string[] _syntheticModules5 = null!;
     private string[] _syntheticModules10 = null!;
@@ -24,7 +24,7 @@ public class FullPipelineBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        _coreSource = File.ReadAllText(Path.Combine("examples", "Core.trulic"));
+        _sharedSource = File.ReadAllText(Path.Combine("examples", "Shared.trulic"));
         _syntheticModules1 = GenerateSyntheticModules(1);
         _syntheticModules5 = GenerateSyntheticModules(5);
         _syntheticModules10 = GenerateSyntheticModules(10);
@@ -32,30 +32,11 @@ public class FullPipelineBenchmarks
     }
 
     [Benchmark(Baseline = true)]
-    public object EndToEnd_SingleFile()
+    public object EndToEnd_Shared()
     {
-        var module = TrulicParser.Parse(_coreSource);
-        var analyzer = new SemanticAnalyzer();
-        analyzer.Analyze([module]);
+        var module = TrulicParser.Parse(_sharedSource);
+        SemanticAnalyzer.Analyze([module]);
         return CSharpEmitter.Emit(module).ToList();
-    }
-
-    [Benchmark]
-    public object EndToEnd_AllExamples()
-    {
-        var sources = new[]
-        {
-            File.ReadAllText(Path.Combine("examples", "Shared.trulic")),
-            File.ReadAllText(Path.Combine("examples", "Core.trulic")),
-            File.ReadAllText(Path.Combine("examples", "EventsAndProjections.trulic")),
-            File.ReadAllText(Path.Combine("examples", "AdvancedPatterns.trulic")),
-            File.ReadAllText(Path.Combine("examples", "Governance.trulic")),
-        };
-
-        var modules = sources.Select(TrulicParser.Parse).ToList();
-        var analyzer = new SemanticAnalyzer();
-        analyzer.Analyze(modules);
-        return modules.SelectMany(CSharpEmitter.Emit).ToList();
     }
 
     [Benchmark]
@@ -73,8 +54,7 @@ public class FullPipelineBenchmarks
     private static object RunSyntheticPipeline(string[] sources)
     {
         var modules = sources.Select(TrulicParser.Parse).ToList();
-        var analyzer = new SemanticAnalyzer();
-        analyzer.Analyze(modules);
+        SemanticAnalyzer.Analyze(modules);
         return modules.SelectMany(CSharpEmitter.Emit).ToList();
     }
 
