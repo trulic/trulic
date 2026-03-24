@@ -73,7 +73,7 @@ public static class TypeEmitter
             {
                 var condition = ExpressionEmitter.Emit(check.Condition);
                 sb.AppendLine($"        if (!({condition}))");
-                sb.AppendLine($"            throw new ArgumentException(\"{check.Because ?? $"Validation failed for {name}"}\");");
+                sb.AppendLine($"            throw new ArgumentException(\"{CommonEmitter.EscapeStringLiteral(check.Because ?? $"Validation failed for {name}")}\");");
             }
             sb.AppendLine($"        return new {name}(value);");
             sb.AppendLine("    }");

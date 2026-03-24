@@ -59,7 +59,7 @@ public static class ShapeEmitter
         foreach (var check in decl.Checks)
         {
             var condition = ExpressionEmitter.Emit(check.Condition);
-            var message = check.Because ?? "Validation failed";
+            var message = CommonEmitter.EscapeStringLiteral(check.Because ?? "Validation failed");
             sb.AppendLine($"        if (!({condition})) errors.Add(\"{message}\");");
         }
         sb.AppendLine("        return errors;");

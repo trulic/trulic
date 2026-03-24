@@ -7,6 +7,10 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class CommonEmitter
 {
+    /// <summary>Escapes a string for safe embedding in a C# string literal.</summary>
+    public static string EscapeStringLiteral(string value) =>
+        value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "\\r").Replace("\t", "\\t");
+
     /// <summary>Maps a Trulic type name to its C# equivalent.</summary>
     public static string MapType(string trulicType) => trulicType switch
     {
