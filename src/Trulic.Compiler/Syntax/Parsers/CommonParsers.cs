@@ -13,6 +13,18 @@ namespace Trulic.Compiler.Syntax.Parsers;
 public static class CommonParsers
 {
     // -------------------------------------------------------------------------
+    // Source location helper (must be first — other fields depend on it)
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Returns the source location of the current token without consuming it.
+    /// </summary>
+    public static readonly Parser<Token, SourceLocation> CurrentPos =
+        Lookahead(Parser<Token>.Any)
+            .Select(t => new SourceLocation(t.Line, t.Column))
+            .Or(Parser<Token>.Return(new SourceLocation(0, 0)));
+
+    // -------------------------------------------------------------------------
     // Token matchers
     // -------------------------------------------------------------------------
 
@@ -209,6 +221,9 @@ public static class CommonParsers
     /// Parses a function parameter: name: Type.
     /// </summary>
     public static readonly Parser<Token, ParamDecl> ParamDecl =
+        Rec(() => ParamDeclImpl);
+
+    private static Parser<Token, ParamDecl> ParamDeclImpl =>
         from loc in CurrentPos
         from name in Identifier
         from _colon in Tok(TokenKind.Colon)
@@ -244,15 +259,4 @@ public static class CommonParsers
             .Then(CommaSep(TypeIdentifier))
             .Before(Tok(TokenKind.RBracket));
 
-    // -------------------------------------------------------------------------
-    // Source location helper
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Returns the source location of the current token without consuming it.
-    /// </summary>
-    public static readonly Parser<Token, SourceLocation> CurrentPos =
-        Lookahead(Parser<Token>.Any)
-            .Select(t => new SourceLocation(t.Line, t.Column))
-            .Or(Parser<Token>.Return(new SourceLocation(0, 0)));
 }

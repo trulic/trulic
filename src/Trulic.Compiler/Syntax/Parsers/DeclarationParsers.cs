@@ -83,7 +83,8 @@ public static class DeclarationParsers
     // Type alias: type Name: Base check condition rejects Error
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> TypeAliasDecl =
+    public static readonly Parser<Token, AstNode> TypeAliasDecl = Rec(() => TypeAliasDeclImpl);
+    private static Parser<Token, AstNode> TypeAliasDeclImpl =>
         from doc in DocComments
         from loc in CurrentPos
         from _type in Tok(TokenKind.Type)
@@ -142,7 +143,8 @@ public static class DeclarationParsers
     // Union declaration
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> UnionDecl =
+    public static readonly Parser<Token, AstNode> UnionDecl = Rec(() => UnionDeclImpl);
+    private static Parser<Token, AstNode> UnionDeclImpl =>
         from doc in DocComments
         from loc in CurrentPos
         from _union in Tok(TokenKind.Union)
@@ -212,7 +214,8 @@ public static class DeclarationParsers
     // Shape declaration
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> ShapeDecl =
+    public static readonly Parser<Token, AstNode> ShapeDecl = Rec(() => ShapeDeclImpl);
+    private static Parser<Token, AstNode> ShapeDeclImpl =>
         from doc in DocComments
         from tags in CommonParsers.TagApplication.Before(SkipNewlines).Many()
         from loc in CurrentPos
@@ -246,19 +249,20 @@ public static class DeclarationParsers
     /// <summary>
     /// A shape member is either a field, check, transitions block, or example block.
     /// </summary>
-    private static readonly Parser<Token, AstNode> ShapeMember =
+    private static readonly Parser<Token, AstNode> ShapeMember = Rec(() =>
         OneOf(
             Try(TransitionsBlock.Select(t => (AstNode)t)),
             Try(ExampleBlock.Select(e => (AstNode)e)),
             Try(CheckClause.Select(c => (AstNode)c)),
             CommonParsers.FieldDecl.Select(f => (AstNode)f)
-        );
+        ));
 
     // -------------------------------------------------------------------------
     // Transitions block
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, TransitionsBlock> TransitionsBlock =
+    public static readonly Parser<Token, TransitionsBlock> TransitionsBlock = Rec(() => TransitionsBlockImpl);
+    private static Parser<Token, TransitionsBlock> TransitionsBlockImpl =>
         from loc in CurrentPos
         from _trans in Tok(TokenKind.Transitions)
         from _on in Tok(TokenKind.On)
@@ -275,7 +279,8 @@ public static class DeclarationParsers
             entries.ToList(),
             loc);
 
-    private static readonly Parser<Token, TransitionEntry> TransitionEntry =
+    private static readonly Parser<Token, TransitionEntry> TransitionEntry = Rec(() => TransitionEntryImpl);
+    private static Parser<Token, TransitionEntry> TransitionEntryImpl =>
         from loc in CurrentPos
         from name in CommonParsers.TypeIdentifier
         from parms in ParamListOrEmpty
@@ -286,7 +291,8 @@ public static class DeclarationParsers
         from _rb in Tok(TokenKind.RBrace)
         select new TransitionEntry(name, parms, arrows.ToList(), loc);
 
-    private static readonly Parser<Token, TransitionArrow> TransitionArrow =
+    private static readonly Parser<Token, TransitionArrow> TransitionArrow = Rec(() => TransitionArrowImpl);
+    private static Parser<Token, TransitionArrow> TransitionArrowImpl =>
         from loc in CurrentPos
         from sources in TransitionSources
         from _arrow in Tok(TokenKind.Arrow)
@@ -345,7 +351,8 @@ public static class DeclarationParsers
     // Verify block
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, VerifyBlock> VerifyBlock =
+    public static readonly Parser<Token, VerifyBlock> VerifyBlock = Rec(() => VerifyBlockImpl);
+    private static Parser<Token, VerifyBlock> VerifyBlockImpl =>
         from loc in CurrentPos
         from _verify in Tok(TokenKind.Verify)
         from name in TokValue(TokenKind.StringLiteral)
@@ -356,7 +363,8 @@ public static class DeclarationParsers
         from _rb in Tok(TokenKind.RBrace)
         select new VerifyBlock(name, assertions.ToList(), Array.Empty<string>(), loc);
 
-    private static readonly Parser<Token, VerifyAssertion> VerifyAssertion =
+    private static readonly Parser<Token, VerifyAssertion> VerifyAssertion = Rec(() => VerifyAssertionImpl);
+    private static Parser<Token, VerifyAssertion> VerifyAssertionImpl =>
         from loc in CurrentPos
         from _lp in Tok(TokenKind.LParen)
         from inputs in CommaSep(VerifyInput)
@@ -436,7 +444,8 @@ public static class DeclarationParsers
     // Function declaration
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> FunctionDecl =
+    public static readonly Parser<Token, AstNode> FunctionDecl = Rec(() => FunctionDeclImpl);
+    private static Parser<Token, AstNode> FunctionDeclImpl =>
         from doc in DocComments
         from loc in CurrentPos
         from kind in FunctionKind
@@ -470,13 +479,13 @@ public static class DeclarationParsers
     private sealed record EmitsHolder(TypeRef Type);
     private sealed record CapsHolder(IReadOnlyList<string> Caps);
 
-    private static readonly Parser<Token, object> FunctionClause =
+    private static readonly Parser<Token, object> FunctionClause = Rec(() =>
         OneOf(
             Try(RejectsClause),
             Try(EmitsClause),
             Try(UsingClause),
             Try(VerifyBlock.Select(v => (object)v))
-        );
+        ));
 
     private static readonly Parser<Token, object> RejectsClause =
         from _rejects in Tok(TokenKind.Rejects)
@@ -534,7 +543,8 @@ public static class DeclarationParsers
     // Projection declaration
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> ProjectionDecl =
+    public static readonly Parser<Token, AstNode> ProjectionDecl = Rec(() => ProjectionDeclImpl);
+    private static Parser<Token, AstNode> ProjectionDeclImpl =>
         from loc in CurrentPos
         from _proj in Tok(TokenKind.Projection)
         from name in CommonParsers.TypeIdentifier
@@ -570,7 +580,8 @@ public static class DeclarationParsers
                 loc),
             loc);
 
-    private static readonly Parser<Token, WhenHandler> WhenHandler =
+    private static readonly Parser<Token, WhenHandler> WhenHandler = Rec(() => WhenHandlerImpl);
+    private static Parser<Token, WhenHandler> WhenHandlerImpl =>
         from loc in CurrentPos
         from _when in Tok(TokenKind.When)
         from variant in CommonParsers.TypeIdentifier
