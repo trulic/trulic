@@ -123,8 +123,7 @@ public class ParserBenchmarks
 
         for (int i = 0; i < types; i++)
         {
-            sb.AppendLine($"type Type{i}: String");
-            sb.AppendLine($"  check value.length > 0 rejects InvalidType{i}(\"Cannot be empty\")");
+            sb.AppendLine($"type Alias{i}: String");
             sb.AppendLine();
         }
 
@@ -151,8 +150,7 @@ public class ParserBenchmarks
         for (int i = 0; i < functions; i++)
         {
             sb.AppendLine($"pure Func{i}(a: Integer, b: Integer): Integer {{");
-            sb.AppendLine("  let result = a + b");
-            sb.AppendLine("  return result");
+            sb.AppendLine("  return a + b");
             sb.AppendLine("}");
             sb.AppendLine();
         }
@@ -167,8 +165,7 @@ public class ParserBenchmarks
         sb.AppendLine();
         for (int i = 0; i < count; i++)
         {
-            sb.AppendLine($"type Type{i}: String");
-            sb.AppendLine($"  check value.length > 0 rejects InvalidType{i}(\"Cannot be empty\")");
+            sb.AppendLine($"type Alias{i}: String");
             sb.AppendLine();
         }
         return sb.ToString();

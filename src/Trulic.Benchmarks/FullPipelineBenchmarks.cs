@@ -76,17 +76,15 @@ public class FullPipelineBenchmarks
 
         for (int i = 0; i < typesPerModule; i++)
         {
-            sb.AppendLine($"type Type{i}: String");
-            sb.AppendLine($"  check value.length > 0 rejects InvalidType{i}(\"Cannot be empty\")");
+            sb.AppendLine($"type Alias{i}: String");
             sb.AppendLine();
         }
 
         for (int i = 0; i < shapesPerModule; i++)
         {
             sb.AppendLine($"shape Shape{i} {{");
-            sb.AppendLine("  Id: String");
+            sb.AppendLine("  Id: Uuid");
             sb.AppendLine("  Name: String");
-            sb.AppendLine("  Value: Integer");
             sb.AppendLine("}");
             sb.AppendLine();
         }
