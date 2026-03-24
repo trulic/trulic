@@ -252,5 +252,5 @@ public static class CommonParsers
     public static readonly Parser<Token, SourceLocation> CurrentPos =
         Lookahead(Any)
             .Select(t => new SourceLocation(t.Line, t.Column))
-            .Or(Return<Token, SourceLocation>(new SourceLocation(0, 0)));
+            .Or(Return(new SourceLocation(0, 0)));
 }

@@ -84,21 +84,13 @@ public static class ExpressionParser
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// Parses a simple identifier (lowercase) as IdentifierExpr,
-    /// optionally followed by call syntax: ident(args).
+    /// Parses a simple identifier (lowercase) as IdentifierExpr.
+    /// Call syntax is handled by the postfix chain.
     /// </summary>
     private static readonly Parser<Token, AstNode> SimpleIdentifier =
         from loc in CurrentPos
         from name in CommonParsers.Identifier
-        from callArgs in Try(
-            from _lp in Tok(TokenKind.LParen)
-            from args in CommaSep(Expr)
-            from _rp in Tok(TokenKind.RParen)
-            select args
-        ).Optional()
-        select callArgs.HasValue
-            ? (AstNode)new CallExpr(new IdentifierExpr(name, loc), callArgs.Value, loc)
-            : (AstNode)new IdentifierExpr(name, loc);
+        select (AstNode)new IdentifierExpr(name, loc);
 
     /// <summary>
     /// Parses a type identifier, possibly qualified with dots (e.g., OrderStatus.Draft).
@@ -115,7 +107,10 @@ public static class ExpressionParser
     private static Parser<Token, AstNode> ConstructorSuffix(
         SourceLocation loc, string firstName, List<string> rest)
     {
-        // Try constructor: TypeName { ... }
+        var allParts = new[] { firstName }.Concat(rest).ToList();
+        var qualifiedName = string.Join(".", allParts);
+
+        // Try constructor: TypeName { ... } or Qualified.TypeName { ... }
         var constructorParser =
             from _nl in SkipNewlines
             from _lb in Tok(TokenKind.LBrace)
@@ -124,7 +119,7 @@ public static class ExpressionParser
             from _nl3 in SkipNewlines
             from _rb in Tok(TokenKind.RBrace)
             select (AstNode)new ConstructExpr(
-                new TypeRef(firstName, Array.Empty<TypeRef>(), loc),
+                new TypeRef(qualifiedName, Array.Empty<TypeRef>(), loc),
                 fields,
                 loc);
 
@@ -133,19 +128,14 @@ public static class ExpressionParser
             from _lp in Tok(TokenKind.LParen)
             from args in CommaSep(Expr)
             from _rp in Tok(TokenKind.RParen)
-            let allParts = new[] { firstName }.Concat(rest).ToList()
             let target = MakeQualifiedOrIdent(allParts, loc)
             select (AstNode)new CallExpr(target, args, loc);
 
         // No suffix - just a qualified identifier or simple type ident
         var plainParser =
-            Return<Token, AstNode>(MakeQualifiedOrIdent(
-                new[] { firstName }.Concat(rest).ToList(), loc));
+            Return<Token, AstNode>(MakeQualifiedOrIdent(allParts, loc));
 
-        if (rest.Count == 0)
-            return Try(constructorParser).Or(Try(callParser)).Or(plainParser);
-
-        return Try(callParser).Or(plainParser);
+        return Try(constructorParser).Or(Try(callParser)).Or(plainParser);
     }
 
     private static AstNode MakeQualifiedOrIdent(List<string> parts, SourceLocation loc)
@@ -206,7 +196,9 @@ public static class ExpressionParser
         from _nl in SkipNewlines
         from pattern in Expr
         from _arrow in Tok(TokenKind.Arrow)
-        from body in Try(StatementParser.Block.Select(b => (AstNode)b)).Or(Expr)
+        from body in Try(StatementParser.Block.Select(b => (AstNode)b))
+                        .Or(Try(StatementParser.Statement))
+                        .Or(Expr)
         select new MatchArm(pattern, null, body, loc);
 
     private static readonly Parser<Token, AstNode> MatchExpr =

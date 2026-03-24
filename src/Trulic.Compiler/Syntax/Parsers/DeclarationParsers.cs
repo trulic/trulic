@@ -447,8 +447,7 @@ public static class DeclarationParsers
         from body in StatementParser.Block
         let clauseList = clauses.ToList()
         select (AstNode)new Ast.FunctionDecl(
-            clauseList.OfType<FuncKindHolder>().FirstOrDefault()?.Kind
-                ?? (kind == "pure" ? Ast.FunctionKind.Pure : Ast.FunctionKind.Contextual),
+            kind == "pure" ? Ast.FunctionKind.Pure : Ast.FunctionKind.Contextual,
             name,
             parms,
             returnType,
@@ -465,7 +464,6 @@ public static class DeclarationParsers
         TokValue(TokenKind.Pure).Or(TokValue(TokenKind.Contextual));
 
     // Helper types to collect function clauses before the body
-    private record FuncKindHolder(Ast.FunctionKind Kind);
     private record RejectsHolder(TypeRef Type);
     private record EmitsHolder(TypeRef Type);
     private record CapsHolder(IReadOnlyList<string> Caps);
