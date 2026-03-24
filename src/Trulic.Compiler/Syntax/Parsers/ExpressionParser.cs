@@ -1,8 +1,10 @@
 using Pidgin;
 using static Pidgin.Parser;
-using static Pidgin.Parser<Trulic.Compiler.Syntax.Token>;
 using Trulic.Compiler.Ast;
 using static Trulic.Compiler.Syntax.Parsers.CommonParsers;
+
+// Pidgin LINQ query comprehensions produce false-positive nullable warnings
+#pragma warning disable CS8602, CS8603, CS8604
 
 namespace Trulic.Compiler.Syntax.Parsers;
 
@@ -115,12 +117,12 @@ public static class ExpressionParser
             from _nl in SkipNewlines
             from _lb in Tok(TokenKind.LBrace)
             from _nl2 in SkipNewlines
-            from fields in CommaSepTrailing(FieldAssignment)
+            from fields in CommaSepTrailing(CommonParsers.FieldAssignment)
             from _nl3 in SkipNewlines
             from _rb in Tok(TokenKind.RBrace)
             select (AstNode)new ConstructExpr(
                 new TypeRef(qualifiedName, Array.Empty<TypeRef>(), loc),
-                fields,
+                (IReadOnlyList<Ast.FieldAssignment>)fields,
                 loc);
 
         // Try call: Qualified.Name(args)
@@ -133,7 +135,7 @@ public static class ExpressionParser
 
         // No suffix - just a qualified identifier or simple type ident
         var plainParser =
-            Return(MakeQualifiedOrIdent(allParts, loc));
+            Parser<Token>.Return(MakeQualifiedOrIdent(allParts, loc));
 
         return Try(constructorParser).Or(Try(callParser)).Or(plainParser);
     }
@@ -309,7 +311,7 @@ public static class ExpressionParser
         select ops.Aggregate(atom, (expr, op) => op(expr));
 
     private static readonly Parser<Token, Func<AstNode, AstNode>> PostfixOp =
-        MemberAccessOp.Or(Try(CallOp));
+        MemberAccessOp!.Or(Try(CallOp!));
 
     private static readonly Parser<Token, Func<AstNode, AstNode>> MemberAccessOp =
         from _dot in Tok(TokenKind.Dot)
@@ -367,7 +369,7 @@ public static class ExpressionParser
     private static Parser<Token, AstNode> MulDivOrRoundedImpl =>
         from left in MulDivImpl
         from rounded in RoundedSuffix.Optional()
-        select rounded.HasValue ? rounded.Value(left) : left;
+        select rounded.HasValue ? rounded.Value!(left) : left;
 
     private static readonly Parser<Token, Func<AstNode, AstNode>> RoundedSuffix =
         from _rounded in Tok(TokenKind.Rounded)
@@ -429,11 +431,11 @@ public static class ExpressionParser
             ? (AstNode)new WithExpr(baseExpr, withPart.Value, baseExpr.Location)
             : baseExpr;
 
-    private static readonly Parser<Token, IReadOnlyList<FieldAssignment>> WithBlock =
+    private static readonly Parser<Token, IReadOnlyList<Ast.FieldAssignment>> WithBlock =
         from _with in Tok(TokenKind.With)
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from fields in CommaSepTrailing(FieldAssignment)
+        from fields in CommaSepTrailing(CommonParsers.FieldAssignment)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select fields;

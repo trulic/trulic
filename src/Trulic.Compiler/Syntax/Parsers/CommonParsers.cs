@@ -1,7 +1,9 @@
 using Pidgin;
 using static Pidgin.Parser;
-using static Pidgin.Parser<Trulic.Compiler.Syntax.Token>;
 using Trulic.Compiler.Ast;
+
+// Pidgin LINQ query comprehensions produce false-positive nullable warnings
+#pragma warning disable CS8602, CS8603, CS8604
 
 namespace Trulic.Compiler.Syntax.Parsers;
 
@@ -16,7 +18,7 @@ public static class CommonParsers
 
     /// <summary>Matches a token of the given kind and returns it.</summary>
     public static Parser<Token, Token> Tok(TokenKind kind) =>
-        Token(t => t.Kind == kind);
+        Parser<Token>.Token(t => t.Kind == kind);
 
     /// <summary>Matches a token of the given kind and returns its string value.</summary>
     public static Parser<Token, string> TokValue(TokenKind kind) =>
@@ -250,7 +252,7 @@ public static class CommonParsers
     /// Returns the source location of the current token without consuming it.
     /// </summary>
     public static readonly Parser<Token, SourceLocation> CurrentPos =
-        Lookahead(Any)
+        Lookahead(Parser<Token>.Any)
             .Select(t => new SourceLocation(t.Line, t.Column))
-            .Or(Return(new SourceLocation(0, 0)));
+            .Or(Parser<Token>.Return(new SourceLocation(0, 0)));
 }

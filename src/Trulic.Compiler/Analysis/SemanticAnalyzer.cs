@@ -17,7 +17,7 @@ public sealed class SemanticAnalyzer
     /// Run semantic analysis over one or more modules.
     /// Returns the combined symbol table and diagnostics.
     /// </summary>
-    public AnalysisResult Analyze(IReadOnlyList<ModuleDecl> modules)
+    public static AnalysisResult Analyze(IReadOnlyList<ModuleDecl> modules)
     {
         var diagnostics = new List<Diagnostic>();
 

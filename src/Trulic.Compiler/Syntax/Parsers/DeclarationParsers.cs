@@ -1,8 +1,10 @@
 using Pidgin;
 using static Pidgin.Parser;
-using static Pidgin.Parser<Trulic.Compiler.Syntax.Token>;
 using Trulic.Compiler.Ast;
 using static Trulic.Compiler.Syntax.Parsers.CommonParsers;
+
+// Pidgin LINQ query comprehensions produce false-positive nullable warnings
+#pragma warning disable CS8602, CS8603, CS8604
 
 namespace Trulic.Compiler.Syntax.Parsers;
 
@@ -71,7 +73,7 @@ public static class DeclarationParsers
     /// Stops when RBrace is found (via lookahead).
     /// </summary>
     private static readonly Parser<Token, string> RationaleContent =
-        Token(t => t.Kind != TokenKind.RBrace).Many()
+        Parser<Token>.Token(t => t.Kind != TokenKind.RBrace).Many()
             .Select(tokens =>
                 string.Join(" ", tokens
                     .Where(t => t.Kind != TokenKind.Newline)
@@ -131,7 +133,7 @@ public static class DeclarationParsers
         from name in CommonParsers.TypeIdentifier
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from fields in FieldDecl.SeparatedAndOptionallyTerminated(Newline)
+        from fields in CommonParsers.FieldDecl.SeparatedAndOptionallyTerminated(Newline)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select (AstNode)new Ast.TraitDecl(name, fields.ToList(), doc, loc);
@@ -249,7 +251,7 @@ public static class DeclarationParsers
             Try(TransitionsBlock.Select(t => (AstNode)t)),
             Try(ExampleBlock.Select(e => (AstNode)e)),
             Try(CheckClause.Select(c => (AstNode)c)),
-            FieldDecl.Select(f => (AstNode)f)
+            CommonParsers.FieldDecl.Select(f => (AstNode)f)
         );
 
     // -------------------------------------------------------------------------
@@ -296,7 +298,7 @@ public static class DeclarationParsers
             sources,
             target,
             checks.ToList(),
-            withUpdates.HasValue ? withUpdates.Value : Array.Empty<FieldAssignment>(),
+            withUpdates.HasValue ? withUpdates.Value : Array.Empty<Ast.FieldAssignment>(),
             loc);
 
     /// <summary>
@@ -315,11 +317,11 @@ public static class DeclarationParsers
         from _rb in Tok(TokenKind.RBracket)
         select names;
 
-    private static readonly Parser<Token, IReadOnlyList<FieldAssignment>> WithUpdatesClause =
+    private static readonly Parser<Token, IReadOnlyList<Ast.FieldAssignment>> WithUpdatesClause =
         from _with in Tok(TokenKind.With)
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from fields in CommaSepTrailing(FieldAssignment)
+        from fields in CommaSepTrailing(CommonParsers.FieldAssignment)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select fields;
@@ -334,7 +336,7 @@ public static class DeclarationParsers
         from name in CommonParsers.TypeIdentifier
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from fields in CommaSepTrailing(FieldAssignment)
+        from fields in CommaSepTrailing(CommonParsers.FieldAssignment)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select new ExampleBlock(name, fields, null, loc);
@@ -397,7 +399,7 @@ public static class DeclarationParsers
         from _is in Tok(TokenKind.Is)
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from fields in CommaSepTrailing(FieldAssignment)
+        from fields in CommaSepTrailing(CommonParsers.FieldAssignment)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select new VerifyExpectation(null, fields, null, null, null, loc);
@@ -464,9 +466,9 @@ public static class DeclarationParsers
         TokValue(TokenKind.Pure).Or(TokValue(TokenKind.Contextual));
 
     // Helper types to collect function clauses before the body
-    private record RejectsHolder(TypeRef Type);
-    private record EmitsHolder(TypeRef Type);
-    private record CapsHolder(IReadOnlyList<string> Caps);
+    private sealed record RejectsHolder(TypeRef Type);
+    private sealed record EmitsHolder(TypeRef Type);
+    private sealed record CapsHolder(IReadOnlyList<string> Caps);
 
     private static readonly Parser<Token, object> FunctionClause =
         OneOf(
@@ -515,15 +517,15 @@ public static class DeclarationParsers
         var fieldsForm =
             from _lb in Tok(TokenKind.LBrace)
             from _nl in SkipNewlines
-            from fields in FieldDecl.SeparatedAndOptionallyTerminated(Newline)
+            from fields in CommonParsers.FieldDecl.SeparatedAndOptionallyTerminated(Newline)
             from _nl2 in SkipNewlines
             from _rb in Tok(TokenKind.RBrace)
             select (AstNode)new Ast.TagDecl(name, false, Array.Empty<string>(), fields.ToList(), loc);
 
         // tag Name (simple, no body)
         var simpleForm =
-            Return((AstNode)new Ast.TagDecl(
-                name, false, Array.Empty<string>(), Array.Empty<FieldDecl>(), loc));
+            Parser<Token>.Return((AstNode)new Ast.TagDecl(
+                name, false, Array.Empty<string>(), Array.Empty<Ast.FieldDecl>(), loc));
 
         return Try(propagatesForm).Or(Try(fieldsForm)).Or(simpleForm);
     }
@@ -557,13 +559,13 @@ public static class DeclarationParsers
         from _init in Tok(TokenKind.Init)
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from fields in CommaSepTrailing(FieldAssignment)
+        from fields in CommaSepTrailing(CommonParsers.FieldAssignment)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select new Block(
             Array.Empty<AstNode>(),
             new ConstructExpr(
-                TypeRef.Simple("_Init"),
+                Ast.TypeRef.Simple("_Init"),
                 fields,
                 loc),
             loc);

@@ -15,7 +15,7 @@ public static class TrulicParser
     public static ModuleDecl Parse(string source)
     {
         var tokens = Lexer.Tokenize(source);
-        return TokenStream.Parse(Parsers.ModuleParser.Module, tokens);
+        return TokenParser.Parse(Parsers.ModuleParser.Module, tokens);
     }
 
     /// <summary>

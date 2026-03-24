@@ -13,7 +13,7 @@ public class CommonParsersTests
     private static TypeRef ParseTypeRef(string source)
     {
         var tokens = Lexer.Tokenize(source);
-        return TokenStream.Parse(CommonParsers.TypeRef, tokens);
+        return TokenParser.Parse(CommonParsers.TypeRef, tokens);
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public class CommonParsersTests
     private static IReadOnlyList<string> ParseQualifiedName(string source)
     {
         var tokens = Lexer.Tokenize(source);
-        return TokenStream.Parse(CommonParsers.QualifiedName, tokens);
+        return TokenParser.Parse(CommonParsers.QualifiedName, tokens);
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class CommonParsersTests
     private static FieldDecl ParseFieldDecl(string source)
     {
         var tokens = Lexer.Tokenize(source);
-        return TokenStream.Parse(CommonParsers.FieldDecl, tokens);
+        return TokenParser.Parse(CommonParsers.FieldDecl, tokens);
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public class CommonParsersTests
     private static ParamDecl ParseParamDecl(string source)
     {
         var tokens = Lexer.Tokenize(source);
-        return TokenStream.Parse(CommonParsers.ParamDecl, tokens);
+        return TokenParser.Parse(CommonParsers.ParamDecl, tokens);
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public class CommonParsersTests
     private static IReadOnlyList<ParamDecl> ParseParamList(string source)
     {
         var tokens = Lexer.Tokenize(source);
-        return TokenStream.Parse(CommonParsers.ParamList, tokens);
+        return TokenParser.Parse(CommonParsers.ParamList, tokens);
     }
 
     [Fact]
@@ -207,7 +207,7 @@ public class CommonParsersTests
     public void ParamListOrEmpty_Empty()
     {
         var tokens = Lexer.Tokenize("()");
-        var pars = TokenStream.Parse(CommonParsers.ParamListOrEmpty, tokens);
+        var pars = TokenParser.Parse(CommonParsers.ParamListOrEmpty, tokens);
         Assert.Empty(pars);
     }
 
@@ -218,7 +218,7 @@ public class CommonParsersTests
     private static FieldAssignment ParseFieldAssignment(string source)
     {
         var tokens = Lexer.Tokenize(source);
-        return TokenStream.Parse(CommonParsers.FieldAssignment, tokens);
+        return TokenParser.Parse(CommonParsers.FieldAssignment, tokens);
     }
 
     [Fact]

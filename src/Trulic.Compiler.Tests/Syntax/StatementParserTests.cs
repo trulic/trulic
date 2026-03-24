@@ -9,13 +9,13 @@ public class StatementParserTests
     private static AstNode ParseStatement(string source)
     {
         var tokens = Lexer.Tokenize(source);
-        return TokenStream.Parse(StatementParser.Statement, tokens);
+        return TokenParser.Parse(StatementParser.Statement, tokens);
     }
 
     private static Block ParseBlock(string source)
     {
         var tokens = Lexer.Tokenize("{ " + source + " }");
-        return TokenStream.Parse(StatementParser.Block, tokens);
+        return TokenParser.Parse(StatementParser.Block, tokens);
     }
 
     // -----------------------------------------------------------------------

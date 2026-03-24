@@ -1,8 +1,10 @@
 using Pidgin;
 using static Pidgin.Parser;
-using static Pidgin.Parser<Trulic.Compiler.Syntax.Token>;
 using Trulic.Compiler.Ast;
 using static Trulic.Compiler.Syntax.Parsers.CommonParsers;
+
+// Pidgin LINQ query comprehensions produce false-positive nullable warnings
+#pragma warning disable CS8602, CS8603, CS8604
 
 namespace Trulic.Compiler.Syntax.Parsers;
 

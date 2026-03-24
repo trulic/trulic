@@ -2,7 +2,7 @@
   <PropertyGroup>
     <RootNamespace>Trulic.Compiler</RootNamespace>
     <!-- Code gen emits C# source text, not locale-sensitive user-facing strings -->
-    <NoWarn>CA1305;CA1310</NoWarn>
+    <NoWarn>CA1305;CA1310;CA1720</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Pidgin" Version="3.3.0" />
