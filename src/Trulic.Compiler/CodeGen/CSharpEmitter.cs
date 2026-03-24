@@ -1,0 +1,108 @@
+using System.Text;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.CodeGen;
+
+/// <summary>
+/// Main orchestrator for C# code generation from a Trulic module AST.
+/// Dispatches to sub-emitters for each declaration type and produces
+/// named source files wrapped in the module namespace.
+/// </summary>
+public static class CSharpEmitter
+{
+    /// <summary>
+    /// Generates C# source files from a parsed Trulic module.
+    /// Returns (HintName, SourceText) pairs suitable for source generation or file output.
+    /// </summary>
+    public static IEnumerable<(string HintName, string SourceText)> Emit(ModuleDecl module)
+    {
+        var ns = module.Name.Replace(".", ".");
+
+        // Collect all declarations by type
+        var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
+        var traits = module.Declarations.OfType<TraitDecl>().ToList();
+        var unions = module.Declarations.OfType<UnionDecl>().ToList();
+        var errors = module.Declarations.OfType<ErrorDecl>().ToList();
+        var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
+        var functions = module.Declarations.OfType<FunctionDecl>().ToList();
+        var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
+        var tags = module.Declarations.OfType<TagDecl>().ToList();
+
+        // Emit type aliases
+        foreach (var decl in types)
+        {
+            var body = TypeEmitter.Emit(decl);
+            yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, body));
+        }
+
+        // Emit traits as interfaces
+        foreach (var decl in traits)
+        {
+            var body = TraitEmitter.Emit(decl);
+            yield return ($"I{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, body));
+        }
+
+        // Emit unions
+        foreach (var decl in unions)
+        {
+            var body = UnionEmitter.EmitUnion(decl);
+            yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, body));
+        }
+
+        // Emit errors (same structure as unions)
+        foreach (var decl in errors)
+        {
+            var body = UnionEmitter.EmitError(decl);
+            yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, body));
+        }
+
+        // Emit shapes
+        foreach (var decl in shapes)
+        {
+            var sb = new StringBuilder();
+            sb.Append(ShapeEmitter.Emit(decl));
+
+            // Append transition methods if present
+            if (decl.Transitions is not null)
+            {
+                sb.AppendLine();
+                sb.AppendLine($"public static class {decl.Name}Transitions");
+                sb.AppendLine("{");
+                sb.Append(TransitionEmitter.Emit(decl));
+                sb.AppendLine("}");
+            }
+
+            yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, sb.ToString()));
+        }
+
+        // Emit functions as a static class per module
+        if (functions.Count > 0)
+        {
+            var sb = new StringBuilder();
+            var className = module.Name.Split('.').Last() + "Functions";
+            sb.AppendLine($"public static class {className}");
+            sb.AppendLine("{");
+            foreach (var decl in functions)
+            {
+                sb.Append(FunctionEmitter.Emit(decl));
+                sb.AppendLine();
+            }
+            sb.AppendLine("}");
+            yield return ($"{className}.g.cs", CommonEmitter.WrapInNamespace(ns, sb.ToString()));
+        }
+
+        // Emit projections
+        foreach (var decl in projections)
+        {
+            var body = ProjectionEmitter.Emit(decl);
+            yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, body));
+        }
+
+        // Emit tags as attribute classes
+        foreach (var decl in tags)
+        {
+            var body = TagEmitter.Emit(decl);
+            yield return ($"{decl.Name}Attribute.g.cs", CommonEmitter.WrapInNamespace(ns, body));
+        }
+    }
+}

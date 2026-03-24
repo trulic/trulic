@@ -66,78 +66,42 @@ public static class Program
         Console.WriteLine($"Found {files.Length} .trulic file(s).");
 
         // Phase 1: Parse all files
-        var parsedModules = new List<(string FilePath, ModuleDecl Module)>();
-        var allDiagnostics = new List<Diagnostic>();
-        var hasErrors = false;
+        var parsedModules = new List<ModuleDecl>();
+        var parseDiagnostics = new List<Diagnostic>();
+        var hasParseErrors = false;
 
         foreach (var filePath in files)
         {
             Console.WriteLine($"  Parsing {Path.GetFileName(filePath)}...");
             var source = File.ReadAllText(filePath);
-            var tokens = Lexer.Tokenize(source);
+            var (module, diagnostics) = TrulicParser.TryParse(source);
 
-            try
+            parseDiagnostics.AddRange(diagnostics);
+
+            if (module is not null)
             {
-                var module = TokenStream.Parse(
-                    Compiler.Syntax.Parsers.ModuleParser.Module, tokens);
-                parsedModules.Add((filePath, module));
+                parsedModules.Add(module);
             }
-            catch (ParseException ex)
+            else
             {
-                Console.Error.WriteLine($"  Parse error in {Path.GetFileName(filePath)}: {ex.Message}");
-                hasErrors = true;
+                hasParseErrors = true;
+                foreach (var diag in diagnostics)
+                    Console.Error.WriteLine($"  [ERROR] {Path.GetFileName(filePath)}: {diag.Message}");
             }
         }
 
-        if (hasErrors)
+        if (hasParseErrors)
         {
             Console.Error.WriteLine("Compilation aborted due to parse errors.");
             return 1;
         }
 
-        // Phase 2: Build symbol tables
-        var symbolTables = new Dictionary<string, SymbolTable>();
-        foreach (var (_, module) in parsedModules)
-        {
-            var symbols = new SymbolTable(module.Name);
-            symbols.Register(module);
-            allDiagnostics.AddRange(symbols.Diagnostics);
-            symbolTables[module.Name] = symbols;
-        }
+        // Phase 2: Semantic analysis
+        var analyzer = new SemanticAnalyzer();
+        var result = analyzer.Analyze(parsedModules);
 
-        // Phase 3: Resolve imports
-        foreach (var (_, module) in parsedModules)
-        {
-            var symbols = symbolTables[module.Name];
-            foreach (var import in module.Imports)
-            {
-                if (symbolTables.TryGetValue(import.ModulePath, out var sourceSymbols))
-                {
-                    symbols.AddImportedTypes(
-                        import.Alias ?? import.ModulePath,
-                        import.TypeList,
-                        sourceSymbols);
-                }
-                else
-                {
-                    allDiagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.UnresolvedImport,
-                        $"Imported module '{import.ModulePath}' not found",
-                        DiagnosticSeverity.Warning,
-                        import.Location));
-                }
-            }
-        }
-
-        // Phase 4: Type check
-        foreach (var (_, module) in parsedModules)
-        {
-            var checker = new TypeChecker(symbolTables[module.Name]);
-            allDiagnostics.AddRange(checker.Check(module));
-        }
-
-        // Report diagnostics
-        foreach (var diag in allDiagnostics)
+        var hasErrors = false;
+        foreach (var diag in result.Diagnostics)
         {
             var prefix = diag.Severity switch
             {
@@ -157,9 +121,9 @@ public static class Program
             return 1;
         }
 
-        // Phase 5: Emit test files
+        // Phase 3: Emit test files
         var testCount = 0;
-        foreach (var (_, module) in parsedModules)
+        foreach (var module in parsedModules)
         {
             foreach (var (hintName, sourceText) in XUnitTestEmitter.Emit(module))
             {

@@ -1,0 +1,598 @@
+using Pidgin;
+using static Pidgin.Parser;
+using static Pidgin.Parser<Trulic.Compiler.Syntax.Token>;
+using Trulic.Compiler.Ast;
+using static Trulic.Compiler.Syntax.Parsers.CommonParsers;
+
+namespace Trulic.Compiler.Syntax.Parsers;
+
+/// <summary>
+/// Parses all Trulic top-level and nested declarations: module, import, type alias,
+/// shape, union, trait, error, functions, tags, projections, verify blocks, etc.
+/// </summary>
+public static class DeclarationParsers
+{
+    // -------------------------------------------------------------------------
+    // Module declaration: module Dotted.Name
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, string> ModuleDecl =
+        from _mod in Tok(TokenKind.Module)
+        from name in QualifiedNameString
+        select name;
+
+    // -------------------------------------------------------------------------
+    // Import declaration
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, ImportDecl> ImportDecl =
+        from loc in CurrentPos
+        from _import in Tok(TokenKind.Import)
+        from path in QualifiedNameString
+        from alias in AliasClause.Optional()
+        from types in ImportTypeList.Optional()
+        select new ImportDecl(
+            path,
+            alias.HasValue ? alias.Value : null,
+            types.HasValue ? types.Value : Array.Empty<string>(),
+            loc);
+
+    private static readonly Parser<Token, string> AliasClause =
+        from _as in Tok(TokenKind.As)
+        from alias in CommonParsers.TypeIdentifier
+        select alias;
+
+    private static readonly Parser<Token, IReadOnlyList<string>> ImportTypeList =
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from _types in CommonParsers.Identifier // "types"
+        from _colon in Tok(TokenKind.Colon)
+        from _lbr in Tok(TokenKind.LBracket)
+        from names in CommaSep(CommonParsers.TypeIdentifier)
+        from _rbr in Tok(TokenKind.RBracket)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select names;
+
+    // -------------------------------------------------------------------------
+    // Rationale block
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, RationaleBlock> RationaleBlock =
+        from loc in CurrentPos
+        from _rat in Tok(TokenKind.Rationale)
+        from _lb in Tok(TokenKind.LBrace)
+        from content in RationaleContent
+        from _rb in Tok(TokenKind.RBrace)
+        select new RationaleBlock(content.Trim(), loc);
+
+    /// <summary>
+    /// Collects all tokens between { } as rationale text.
+    /// Stops when RBrace is found (via lookahead).
+    /// </summary>
+    private static readonly Parser<Token, string> RationaleContent =
+        Token(t => t.Kind != TokenKind.RBrace).Many()
+            .Select(tokens =>
+                string.Join(" ", tokens
+                    .Where(t => t.Kind != TokenKind.Newline)
+                    .Select(t => t.Value)));
+
+    // -------------------------------------------------------------------------
+    // Type alias: type Name: Base check condition rejects Error
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, AstNode> TypeAliasDecl =
+        from doc in DocComments
+        from loc in CurrentPos
+        from _type in Tok(TokenKind.Type)
+        from name in CommonParsers.TypeIdentifier
+        from _colon in Tok(TokenKind.Colon)
+        from baseType in CommonParsers.TypeRef
+        from _nl in SkipNewlines
+        from checks in CheckClause.Before(SkipNewlines).Many()
+        select (AstNode)new Ast.TypeAliasDecl(
+            name,
+            baseType,
+            checks.ToList(),
+            checks.Count > 0 ? null : null,
+            doc,
+            loc);
+
+    // -------------------------------------------------------------------------
+    // Check clause: check condition rejects Error because "reason"
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, CheckClause> CheckClause =
+        from loc in CurrentPos
+        from _check in Tok(TokenKind.Check)
+        from condition in ExpressionParser.Expr
+        from _rejects in Tok(TokenKind.Rejects)
+        from error in ExpressionParser.Expr
+        from because in BecauseClause.Optional()
+        select new CheckClause(
+            condition,
+            error,
+            because.HasValue ? because.Value : null,
+            loc);
+
+    private static readonly Parser<Token, string> BecauseClause =
+        from _because in Tok(TokenKind.Because)
+        from reason in TokValue(TokenKind.StringLiteral)
+        select reason;
+
+    // -------------------------------------------------------------------------
+    // Trait declaration
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, AstNode> TraitDecl =
+        from doc in DocComments
+        from loc in CurrentPos
+        from _trait in Tok(TokenKind.Trait)
+        from name in CommonParsers.TypeIdentifier
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from fields in FieldDecl.SeparatedAndOptionallyTerminated(Newline)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select (AstNode)new Ast.TraitDecl(name, fields.ToList(), doc, loc);
+
+    // -------------------------------------------------------------------------
+    // Union declaration
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, AstNode> UnionDecl =
+        from doc in DocComments
+        from loc in CurrentPos
+        from _union in Tok(TokenKind.Union)
+        from name in CommonParsers.TypeIdentifier
+        from typeParams in TypeParamList.Optional()
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from variants in UnionVariant.SeparatedAndOptionallyTerminated(Newline)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select (AstNode)new Ast.UnionDecl(
+            name,
+            typeParams.HasValue ? typeParams.Value : Array.Empty<string>(),
+            variants.ToList(),
+            doc,
+            loc);
+
+    private static readonly Parser<Token, UnionVariant> UnionVariant =
+        from loc in CurrentPos
+        from name in CommonParsers.TypeIdentifier
+        from fields in VariantFields.Optional()
+        select new UnionVariant(
+            name,
+            fields.HasValue ? fields.Value : Array.Empty<FieldDecl>(),
+            loc);
+
+    private static readonly Parser<Token, IReadOnlyList<FieldDecl>> VariantFields =
+        from _lp in Tok(TokenKind.LParen)
+        from fields in CommaSep(VariantField)
+        from _rp in Tok(TokenKind.RParen)
+        select fields;
+
+    private static readonly Parser<Token, FieldDecl> VariantField =
+        from loc in CurrentPos
+        from name in CommonParsers.TypeIdentifier
+        from _colon in Tok(TokenKind.Colon)
+        from type in CommonParsers.TypeRef
+        select new FieldDecl(name, type, Array.Empty<TagApplication>(), null, null, loc);
+
+    // -------------------------------------------------------------------------
+    // Error declaration (same structure as union)
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, AstNode> ErrorDecl =
+        from doc in DocComments
+        from loc in CurrentPos
+        from _error in Tok(TokenKind.Error)
+        from name in CommonParsers.TypeIdentifier
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from variants in UnionVariant.SeparatedAndOptionallyTerminated(Newline)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select (AstNode)new Ast.ErrorDecl(name, variants.ToList(), doc, loc);
+
+    // -------------------------------------------------------------------------
+    // Type parameters: <T, E>
+    // -------------------------------------------------------------------------
+
+    private static readonly Parser<Token, IReadOnlyList<string>> TypeParamList =
+        from _lt in Tok(TokenKind.LessThan)
+        from names in CommaSep(CommonParsers.TypeIdentifier)
+        from _gt in Tok(TokenKind.GreaterThan)
+        select names;
+
+    // -------------------------------------------------------------------------
+    // Shape declaration
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, AstNode> ShapeDecl =
+        from doc in DocComments
+        from tags in CommonParsers.TagApplication.Before(SkipNewlines).Many()
+        from loc in CurrentPos
+        from _shape in Tok(TokenKind.Shape)
+        from name in CommonParsers.TypeIdentifier
+        from typeParams in TypeParamList.Optional()
+        from traits in TraitImplList.Optional()
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from members in ShapeMember.SeparatedAndOptionallyTerminated(Newline)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        let memberList = members.ToList()
+        select (AstNode)new Ast.ShapeDecl(
+            name,
+            typeParams.HasValue ? typeParams.Value : Array.Empty<string>(),
+            traits.HasValue ? traits.Value : Array.Empty<TypeRef>(),
+            memberList.OfType<FieldDecl>().ToList(),
+            memberList.OfType<CheckClause>().ToList(),
+            memberList.OfType<TransitionsBlock>().FirstOrDefault(),
+            memberList.OfType<ExampleBlock>().ToList(),
+            tags.ToList(),
+            doc,
+            loc);
+
+    private static readonly Parser<Token, IReadOnlyList<TypeRef>> TraitImplList =
+        from _colon in Tok(TokenKind.Colon)
+        from types in CommonParsers.TypeRef.SeparatedAtLeastOnce(Tok(TokenKind.Comma))
+        select (IReadOnlyList<TypeRef>)types.ToList();
+
+    /// <summary>
+    /// A shape member is either a field, check, transitions block, or example block.
+    /// </summary>
+    private static readonly Parser<Token, AstNode> ShapeMember =
+        OneOf(
+            Try(TransitionsBlock.Select(t => (AstNode)t)),
+            Try(ExampleBlock.Select(e => (AstNode)e)),
+            Try(CheckClause.Select(c => (AstNode)c)),
+            FieldDecl.Select(f => (AstNode)f)
+        );
+
+    // -------------------------------------------------------------------------
+    // Transitions block
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, TransitionsBlock> TransitionsBlock =
+        from loc in CurrentPos
+        from _trans in Tok(TokenKind.Transitions)
+        from _on in Tok(TokenKind.On)
+        from field in CommonParsers.TypeIdentifier
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from caps in Try(UsingCapabilities.Before(SkipNewlines)).Optional()
+        from entries in TransitionEntry.SeparatedAndOptionallyTerminated(Newline)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select new TransitionsBlock(
+            field,
+            caps.HasValue ? caps.Value : Array.Empty<string>(),
+            entries.ToList(),
+            loc);
+
+    private static readonly Parser<Token, TransitionEntry> TransitionEntry =
+        from loc in CurrentPos
+        from name in CommonParsers.TypeIdentifier
+        from parms in ParamListOrEmpty
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from arrows in TransitionArrow.SeparatedAndOptionallyTerminated(Newline)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select new TransitionEntry(name, parms, arrows.ToList(), loc);
+
+    private static readonly Parser<Token, TransitionArrow> TransitionArrow =
+        from loc in CurrentPos
+        from sources in TransitionSources
+        from _arrow in Tok(TokenKind.Arrow)
+        from target in ExpressionParser.Expr
+        from _nl in SkipNewlines
+        from checks in Try(CheckClause.Before(SkipNewlines)).Many()
+        from withUpdates in Try(WithUpdatesClause).Optional()
+        select new TransitionArrow(
+            sources,
+            target,
+            checks.ToList(),
+            withUpdates.HasValue ? withUpdates.Value : Array.Empty<FieldAssignment>(),
+            loc);
+
+    /// <summary>
+    /// Source variants: either a single TypeIdentifier or [V1, V2, V3].
+    /// </summary>
+    private static readonly Parser<Token, IReadOnlyList<string>> TransitionSources =
+        Try(BracketedSources).Or(SingleSource);
+
+    private static readonly Parser<Token, IReadOnlyList<string>> SingleSource =
+        CommonParsers.TypeIdentifier
+            .Select(name => (IReadOnlyList<string>)new[] { name });
+
+    private static readonly Parser<Token, IReadOnlyList<string>> BracketedSources =
+        from _lb in Tok(TokenKind.LBracket)
+        from names in CommaSep(CommonParsers.TypeIdentifier)
+        from _rb in Tok(TokenKind.RBracket)
+        select names;
+
+    private static readonly Parser<Token, IReadOnlyList<FieldAssignment>> WithUpdatesClause =
+        from _with in Tok(TokenKind.With)
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from fields in CommaSepTrailing(FieldAssignment)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select fields;
+
+    // -------------------------------------------------------------------------
+    // Example block
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, ExampleBlock> ExampleBlock =
+        from loc in CurrentPos
+        from _example in Tok(TokenKind.Example)
+        from name in CommonParsers.TypeIdentifier
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from fields in CommaSepTrailing(FieldAssignment)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select new ExampleBlock(name, fields, null, loc);
+
+    // -------------------------------------------------------------------------
+    // Verify block
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, VerifyBlock> VerifyBlock =
+        from loc in CurrentPos
+        from _verify in Tok(TokenKind.Verify)
+        from name in TokValue(TokenKind.StringLiteral)
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from assertions in VerifyAssertion.SeparatedAndOptionallyTerminated(Newline)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select new VerifyBlock(name, assertions.ToList(), Array.Empty<string>(), loc);
+
+    private static readonly Parser<Token, VerifyAssertion> VerifyAssertion =
+        from loc in CurrentPos
+        from _lp in Tok(TokenKind.LParen)
+        from inputs in CommaSep(VerifyInput)
+        from _rp in Tok(TokenKind.RParen)
+        from _nl in SkipNewlines
+        from expectation in VerifyExpectation
+        select new VerifyAssertion(inputs, expectation, loc);
+
+    /// <summary>
+    /// A verify input can be an expression, or a named input like moment: "value".
+    /// </summary>
+    private static readonly Parser<Token, AstNode> VerifyInput =
+        Try(NamedVerifyInput).Or(ExpressionParser.Expr);
+
+    private static readonly Parser<Token, AstNode> NamedVerifyInput =
+        from loc in CurrentPos
+        from name in CommonParsers.Identifier
+        from _colon in Tok(TokenKind.Colon)
+        from value in ExpressionParser.Expr
+        select (AstNode)new Ast.FieldAssignment(
+            new[] { name },
+            value,
+            loc);
+
+    // -------------------------------------------------------------------------
+    // Verify expectations
+    // -------------------------------------------------------------------------
+
+    private static readonly Parser<Token, VerifyExpectation> VerifyExpectation =
+        OneOf(
+            Try(IsPatternExpectation),
+            Try(EqualityWithEmitsExpectation),
+            Try(EqualityExpectation),
+            Try(RejectsExpectation)
+        );
+
+    /// <summary>is { field: value, ... }</summary>
+    private static readonly Parser<Token, VerifyExpectation> IsPatternExpectation =
+        from loc in CurrentPos
+        from _is in Tok(TokenKind.Is)
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from fields in CommaSepTrailing(FieldAssignment)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select new VerifyExpectation(null, fields, null, null, null, loc);
+
+    /// <summary>== value</summary>
+    private static readonly Parser<Token, VerifyExpectation> EqualityExpectation =
+        from loc in CurrentPos
+        from _eq in Tok(TokenKind.EqualEqual)
+        from value in ExpressionParser.Expr
+        select new VerifyExpectation(value, null, null, null, null, loc);
+
+    /// <summary>== value emits [...]</summary>
+    private static readonly Parser<Token, VerifyExpectation> EqualityWithEmitsExpectation =
+        from loc in CurrentPos
+        from _eq in Tok(TokenKind.EqualEqual)
+        from value in ExpressionParser.Expr
+        from _nl in SkipNewlines
+        from _emits in Tok(TokenKind.Emits)
+        from _lb in Tok(TokenKind.LBracket)
+        from _nl2 in SkipNewlines
+        from events in CommaSepTrailing(ExpressionParser.Expr)
+        from _nl3 in SkipNewlines
+        from _rb in Tok(TokenKind.RBracket)
+        select new VerifyExpectation(value, null, null, events, null, loc);
+
+    /// <summary>rejects ErrorType.Variant(...)</summary>
+    private static readonly Parser<Token, VerifyExpectation> RejectsExpectation =
+        from loc in CurrentPos
+        from _rejects in Tok(TokenKind.Rejects)
+        from error in ExpressionParser.Expr
+        select new VerifyExpectation(null, null, error, null, null, loc);
+
+    // -------------------------------------------------------------------------
+    // Function declaration
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, AstNode> FunctionDecl =
+        from doc in DocComments
+        from loc in CurrentPos
+        from kind in FunctionKind
+        from name in CommonParsers.TypeIdentifier
+        from parms in ParamListOrEmpty
+        from _colon in Tok(TokenKind.Colon)
+        from returnType in CommonParsers.TypeRef
+        from _nl in SkipNewlines
+        from clauses in FunctionClause.Before(SkipNewlines).Many()
+        from body in StatementParser.Block
+        let clauseList = clauses.ToList()
+        select (AstNode)new Ast.FunctionDecl(
+            clauseList.OfType<FuncKindHolder>().FirstOrDefault()?.Kind
+                ?? (kind == "pure" ? Ast.FunctionKind.Pure : Ast.FunctionKind.Contextual),
+            name,
+            parms,
+            returnType,
+            clauseList.OfType<RejectsHolder>().FirstOrDefault()?.Type,
+            clauseList.OfType<EmitsHolder>().FirstOrDefault()?.Type,
+            clauseList.OfType<CapsHolder>().FirstOrDefault()?.Caps
+                ?? Array.Empty<string>(),
+            clauseList.OfType<VerifyBlock>().ToList(),
+            body,
+            doc,
+            loc);
+
+    private static readonly Parser<Token, string> FunctionKind =
+        TokValue(TokenKind.Pure).Or(TokValue(TokenKind.Contextual));
+
+    // Helper types to collect function clauses before the body
+    private record FuncKindHolder(Ast.FunctionKind Kind);
+    private record RejectsHolder(TypeRef Type);
+    private record EmitsHolder(TypeRef Type);
+    private record CapsHolder(IReadOnlyList<string> Caps);
+
+    private static readonly Parser<Token, object> FunctionClause =
+        OneOf(
+            Try(RejectsClause),
+            Try(EmitsClause),
+            Try(UsingClause),
+            Try(VerifyBlock.Select(v => (object)v))
+        );
+
+    private static readonly Parser<Token, object> RejectsClause =
+        from _rejects in Tok(TokenKind.Rejects)
+        from type in CommonParsers.TypeRef
+        select (object)new RejectsHolder(type);
+
+    private static readonly Parser<Token, object> EmitsClause =
+        from _emits in Tok(TokenKind.Emits)
+        from type in CommonParsers.TypeRef
+        select (object)new EmitsHolder(type);
+
+    private static readonly Parser<Token, object> UsingClause =
+        UsingCapabilities.Select(caps => (object)new CapsHolder(caps));
+
+    // -------------------------------------------------------------------------
+    // Tag declaration
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, AstNode> TagDecl =
+        from loc in CurrentPos
+        from _tag in Tok(TokenKind.Tag)
+        from name in CommonParsers.TypeIdentifier
+        from tagDef in TagDefBody(loc, name)
+        select tagDef;
+
+    private static Parser<Token, AstNode> TagDefBody(SourceLocation loc, string name)
+    {
+        // tag Name propagates blocks [Cap1, Cap2]
+        var propagatesForm =
+            from _prop in Tok(TokenKind.Propagates)
+            from _blocks in Tok(TokenKind.Blocks)
+            from _lb in Tok(TokenKind.LBracket)
+            from caps in CommaSep(CommonParsers.TypeIdentifier)
+            from _rb in Tok(TokenKind.RBracket)
+            select (AstNode)new Ast.TagDecl(name, true, caps, Array.Empty<FieldDecl>(), loc);
+
+        // tag Name { Field: Type }
+        var fieldsForm =
+            from _lb in Tok(TokenKind.LBrace)
+            from _nl in SkipNewlines
+            from fields in FieldDecl.SeparatedAndOptionallyTerminated(Newline)
+            from _nl2 in SkipNewlines
+            from _rb in Tok(TokenKind.RBrace)
+            select (AstNode)new Ast.TagDecl(name, false, Array.Empty<string>(), fields.ToList(), loc);
+
+        // tag Name (simple, no body)
+        var simpleForm =
+            Return<Token, AstNode>(new Ast.TagDecl(
+                name, false, Array.Empty<string>(), Array.Empty<FieldDecl>(), loc));
+
+        return Try(propagatesForm).Or(Try(fieldsForm)).Or(simpleForm);
+    }
+
+    // -------------------------------------------------------------------------
+    // Projection declaration
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, AstNode> ProjectionDecl =
+        from loc in CurrentPos
+        from _proj in Tok(TokenKind.Projection)
+        from name in CommonParsers.TypeIdentifier
+        from _handles in Tok(TokenKind.Handles)
+        from eventType in CommonParsers.TypeRef
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from initBlock in InitBlock
+        from _nl2 in SkipNewlines
+        from handlers in WhenHandler.SeparatedAndOptionallyTerminated(Newline)
+        from _nl3 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select (AstNode)new Ast.ProjectionDecl(
+            name,
+            eventType,
+            initBlock,
+            handlers.ToList(),
+            loc);
+
+    private static readonly Parser<Token, Block> InitBlock =
+        from loc in CurrentPos
+        from _init in Tok(TokenKind.Init)
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from fields in CommaSepTrailing(FieldAssignment)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select new Block(
+            Array.Empty<AstNode>(),
+            new ConstructExpr(
+                TypeRef.Simple("_Init"),
+                fields,
+                loc),
+            loc);
+
+    private static readonly Parser<Token, WhenHandler> WhenHandler =
+        from loc in CurrentPos
+        from _when in Tok(TokenKind.When)
+        from variant in CommonParsers.TypeIdentifier
+        from _lp in Tok(TokenKind.LParen)
+        from binding in CommonParsers.Identifier
+        from _rp in Tok(TokenKind.RParen)
+        from body in StatementParser.Block
+        select new WhenHandler(variant, binding, body, loc);
+
+    // -------------------------------------------------------------------------
+    // Top-level declaration (any)
+    // -------------------------------------------------------------------------
+
+    public static readonly Parser<Token, AstNode> Declaration = Rec(() =>
+        OneOf(
+            Try(TypeAliasDecl),
+            Try(TraitDecl),
+            Try(UnionDecl),
+            Try(ErrorDecl),
+            Try(ShapeDecl),
+            Try(FunctionDecl),
+            Try(TagDecl),
+            Try(ProjectionDecl)
+        ));
+}

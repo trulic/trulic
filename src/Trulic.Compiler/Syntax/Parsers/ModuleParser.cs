@@ -1,0 +1,62 @@
+using Pidgin;
+using static Pidgin.Parser;
+using static Pidgin.Parser<Trulic.Compiler.Syntax.Token>;
+using Trulic.Compiler.Ast;
+using static Trulic.Compiler.Syntax.Parsers.CommonParsers;
+
+namespace Trulic.Compiler.Syntax.Parsers;
+
+/// <summary>
+/// Composes all sub-parsers into the top-level module parser.
+/// </summary>
+public static class ModuleParser
+{
+    /// <summary>
+    /// Parses a complete Trulic module from a token stream.
+    /// </summary>
+    public static readonly Parser<Token, ModuleDecl> Module =
+        from _nl1 in SkipNewlines
+        from loc in CurrentPos
+        from moduleName in DeclarationParsers.ModuleDecl
+        from _nl2 in SkipNewlines
+        from imports in ImportSection
+        from rationale in RationaleSection
+        from declarations in DeclarationsSection
+        from _nl3 in SkipNewlines
+        from _eof in Tok(TokenKind.Eof)
+        select new ModuleDecl(
+            moduleName,
+            imports,
+            declarations,
+            rationale,
+            loc);
+
+    // -------------------------------------------------------------------------
+    // Import section
+    // -------------------------------------------------------------------------
+
+    private static readonly Parser<Token, IReadOnlyList<ImportDecl>> ImportSection =
+        DeclarationParsers.ImportDecl
+            .Before(SkipNewlines)
+            .Many()
+            .Select(imports => (IReadOnlyList<ImportDecl>)imports.ToList());
+
+    // -------------------------------------------------------------------------
+    // Rationale section (optional)
+    // -------------------------------------------------------------------------
+
+    private static readonly Parser<Token, RationaleBlock?> RationaleSection =
+        Try(DeclarationParsers.RationaleBlock.Before(SkipNewlines))
+            .Optional()
+            .Select(opt => opt.HasValue ? opt.Value : null);
+
+    // -------------------------------------------------------------------------
+    // Declarations section
+    // -------------------------------------------------------------------------
+
+    private static readonly Parser<Token, IReadOnlyList<AstNode>> DeclarationsSection =
+        DeclarationParsers.Declaration
+            .Before(SkipNewlines)
+            .Many()
+            .Select(decls => (IReadOnlyList<AstNode>)decls.ToList());
+}
