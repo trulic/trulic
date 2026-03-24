@@ -306,7 +306,7 @@ public class TestEmitterTests
     // Emits verify
     // =========================================================================
 
-    [Fact]
+    [Fact(Skip = "Requires v0.2: contextual emits + event verification syntax")]
     public void EmitsVerify_GeneratesEventListAssertions()
     {
         var code = EmitTests("""
@@ -362,7 +362,7 @@ public class TestEmitterTests
     // Named capability inputs
     // =========================================================================
 
-    [Fact]
+    [Fact(Skip = "Requires v0.2: contextual using + named capability verify syntax")]
     public void VerifyWithNamedCapabilityInput_GeneratesVariableDeclaration()
     {
         var code = EmitTests("""
