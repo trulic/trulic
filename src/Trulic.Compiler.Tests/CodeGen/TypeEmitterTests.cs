@@ -27,7 +27,7 @@ public class TypeEmitterTests
     }
 
     [Fact]
-    public void AliasWithCheck_GeneratesCreateMethodWithResult()
+    public void AliasWithCheck_GeneratesCreateMethodWithValidation()
     {
         var code = EmitType("""
             module Test.T
@@ -36,21 +36,42 @@ public class TypeEmitterTests
             """);
 
         Assert.Contains("Create", code);
-        Assert.Contains("Result<", code);
-        Assert.Contains("InvalidMoney", code);
+        Assert.Contains("if (!", code);
+        Assert.Contains("ArgumentException", code);
     }
 
     [Fact]
-    public void AliasWithRejects_ContainsErrorTypeName()
+    public void AliasWithRejectsType_GeneratesResultWrappedCreate()
     {
-        var code = EmitType("""
-            module Test.T
-            type Quantity: Integer
-              check value > 0 rejects InvalidQuantity("Negative")
-            """);
+        // RejectsType is set at the type level (not parsed from source currently,
+        // but tested via direct AST construction)
+        var decl = new TypeAliasDecl(
+            "Quantity",
+            TypeRef.Simple("Integer"),
+            new List<CheckClause>
+            {
+                new(
+                    new BinaryExpr(
+                        new IdentifierExpr("value", new SourceLocation(0, 0)),
+                        ">=",
+                        new LiteralExpr(LiteralKind.Integer, "0", new SourceLocation(0, 0)),
+                        new SourceLocation(0, 0)),
+                    new CallExpr(
+                        new IdentifierExpr("InvalidQuantity", new SourceLocation(0, 0)),
+                        new List<AstNode> { new LiteralExpr(LiteralKind.String, "Negative", new SourceLocation(0, 0)) },
+                        new SourceLocation(0, 0)),
+                    null,
+                    new SourceLocation(0, 0))
+            },
+            TypeRef.Simple("QuantityError"),
+            null,
+            new SourceLocation(0, 0));
 
-        Assert.Contains("InvalidQuantity", code);
-        Assert.Contains("Result<Quantity, InvalidQuantity>", code);
+        var code = TypeEmitter.Emit(decl);
+
+        Assert.Contains("Result<Quantity, QuantityError>", code);
+        Assert.Contains("Result.Error<Quantity, QuantityError>", code);
+        Assert.Contains("Result.Ok<Quantity, QuantityError>", code);
     }
 
     [Fact]
