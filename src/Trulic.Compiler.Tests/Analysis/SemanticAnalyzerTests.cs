@@ -1,0 +1,233 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+public class SemanticAnalyzerTests
+{
+    private static ModuleDecl ParseModule(string source) =>
+        TrulicParser.Parse(source);
+
+    // =========================================================================
+    // Single valid module
+    // =========================================================================
+
+    [Fact]
+    public void SingleValidModule_NoErrors()
+    {
+        var module = ParseModule("""
+            module Order.Domain
+
+            shape Order {
+              Id: Uuid
+              Total: Decimal
+            }
+
+            pure GetTotal(order: Order): Decimal {
+              return order.Total
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.Empty(result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
+    // =========================================================================
+    // Two modules with import
+    // =========================================================================
+
+    [Fact]
+    public void TwoModulesWithImport_ImportsResolved_NoErrors()
+    {
+        var shared = ParseModule("""
+            module Shared.Types
+
+            shape Money {
+              Amount: Decimal
+              Currency: String
+            }
+            """);
+
+        var order = ParseModule("""
+            module Order.Domain
+
+            import Shared.Types { Money }
+
+            shape Order {
+              Id: Uuid
+              Total: Money
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([shared, order]);
+
+        var errors = result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.Empty(errors);
+    }
+
+    // =========================================================================
+    // Import references non-existent module → TRULIC2009
+    // =========================================================================
+
+    [Fact]
+    public void ImportReferencesNonExistentModule_ProducesTRULIC2009()
+    {
+        var module = ParseModule("""
+            module Order.Domain
+
+            import Ghost.Module { Widget }
+
+            shape Order {
+              Id: Uuid
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.UnresolvedImport);
+    }
+
+    // =========================================================================
+    // Undefined type in shape field → TRULIC2001
+    // =========================================================================
+
+    [Fact]
+    public void UndefinedTypeInShapeField_ProducesTRULIC2001()
+    {
+        var module = ParseModule("""
+            module Test.Domain
+
+            shape Order {
+              Data: UnknownWidget
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+    }
+
+    // =========================================================================
+    // Trait not satisfied → TRULIC2005
+    // =========================================================================
+
+    [Fact]
+    public void TraitNotSatisfied_ProducesTRULIC2005()
+    {
+        var module = ParseModule("""
+            module Test.Domain
+
+            trait Identifiable {
+              Id: Uuid
+            }
+
+            shape Order: Identifiable {
+              Total: Decimal
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+    }
+
+    // =========================================================================
+    // Function missing happy-path verify → TRULIC3001
+    // =========================================================================
+
+    [Fact]
+    public void FunctionMissingHappyPathVerify_ProducesTRULIC3001()
+    {
+        var module = ParseModule("""
+            module Test.Domain
+
+            error ProcessError {
+              Invalid
+            }
+
+            pure Process(n: Integer): Integer
+              rejects ProcessError
+              verify "Only rejects" {
+                (0) rejects ProcessError.Invalid
+              }
+            {
+              return n
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.Contains(result.Diagnostics,
+            d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
+    }
+
+    // =========================================================================
+    // Multiple modules with no cross-references
+    // =========================================================================
+
+    [Fact]
+    public void MultipleModulesNoCrossReferences_AllAnalyzedIndependently()
+    {
+        var moduleA = ParseModule("""
+            module A.Domain
+
+            shape Foo {
+              Name: String
+            }
+            """);
+
+        var moduleB = ParseModule("""
+            module B.Domain
+
+            shape Bar {
+              Value: Integer
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([moduleA, moduleB]);
+
+        var errors = result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.Empty(errors);
+    }
+
+    // =========================================================================
+    // AnalysisResult contains the SymbolTable
+    // =========================================================================
+
+    [Fact]
+    public void AnalysisResult_ContainsSymbolTable()
+    {
+        var module = ParseModule("""
+            module Test.Domain
+
+            shape Widget {
+              Name: String
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.NotNull(result.SymbolTable);
+        Assert.NotNull(result.SymbolTable.ResolveType("Widget"));
+    }
+
+    // =========================================================================
+    // Empty module list
+    // =========================================================================
+
+    [Fact]
+    public void EmptyModuleList_NoErrors()
+    {
+        var module = ParseModule("""
+            module Empty.Module
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        var errors = result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.Empty(errors);
+    }
+}

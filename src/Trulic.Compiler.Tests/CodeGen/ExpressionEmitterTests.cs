@@ -7,12 +7,12 @@ public class ExpressionEmitterTests
 {
     private static string EmitFunction(string body)
     {
-        var source = $"""
+        var source = $$"""
             module Test.Expr
             pure Fn(x: Integer): Integer
-            {{
-              {body}
-            }}
+            {
+              {{body}}
+            }
             """;
         var module = TrulicParser.Parse(source);
         return string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
