@@ -32,7 +32,7 @@ public class SemanticAnalyzerTests
 
         var result = SemanticAnalyzer.Analyze([module]);
 
-        Assert.Empty(result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
     // =========================================================================

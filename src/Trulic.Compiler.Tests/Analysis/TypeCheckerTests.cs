@@ -231,4 +231,129 @@ public class TypeCheckerTests
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
     }
+
+    // =========================================================================
+    // Shape example field validation
+    // =========================================================================
+
+    [Fact]
+    public void ShapeExample_WithValidFieldNames_NoErrors()
+    {
+        var shape = new ShapeDecl(
+            "Order", [], [], [MakeField("Id", "Uuid"), MakeField("Total", "Decimal")],
+            [], null,
+            [new ExampleBlock("sample", [
+                new FieldAssignment(["Id"], new LiteralExpr(LiteralKind.String, "abc", Loc), Loc),
+                new FieldAssignment(["Total"], new LiteralExpr(LiteralKind.Decimal, "10.0", Loc), Loc)
+            ], null, Loc)],
+            [], null, Loc);
+
+        var diagnostics = CheckModule(shape);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
+    }
+
+    [Fact]
+    public void ShapeExample_WithInvalidFieldName_ProducesError()
+    {
+        var shape = new ShapeDecl(
+            "Order", [], [], [MakeField("Id", "Uuid")],
+            [], null,
+            [new ExampleBlock("sample", [
+                new FieldAssignment(["NonExistent"], new LiteralExpr(LiteralKind.String, "x", Loc), Loc)
+            ], null, Loc)],
+            [], null, Loc);
+
+        var diagnostics = CheckModule(shape);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
+    }
+
+    // =========================================================================
+    // With-expression field validation
+    // =========================================================================
+
+    [Fact]
+    public void WithExpression_OnShapeWithValidField_NoErrors()
+    {
+        var shape = MakeShape("Point", MakeField("X", "Integer"), MakeField("Y", "Integer"));
+        var constructBase = new ConstructExpr(
+            TypeRef.Simple("Point"),
+            [new FieldAssignment(["X"], new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc)],
+            Loc);
+        var withExpr = new WithExpr(
+            constructBase,
+            [new FieldAssignment(["Y"], new LiteralExpr(LiteralKind.Integer, "2", Loc), Loc)],
+            Loc);
+        var body = new Block(
+            [new ReturnStatement(withExpr, Loc)],
+            null, Loc);
+        var func = new FunctionDecl(
+            FunctionKind.Pure, "UpdatePoint",
+            [MakeParam("p", "Point")],
+            TypeRef.Simple("Point"), null, null, [], [], body, null, Loc);
+
+        var diagnostics = CheckModule(shape, func);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
+    }
+
+    [Fact]
+    public void WithExpression_OnShapeWithInvalidField_ProducesTRULIC2010()
+    {
+        var shape = MakeShape("Point", MakeField("X", "Integer"), MakeField("Y", "Integer"));
+        var constructBase = new ConstructExpr(
+            TypeRef.Simple("Point"),
+            [new FieldAssignment(["X"], new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc)],
+            Loc);
+        var withExpr = new WithExpr(
+            constructBase,
+            [new FieldAssignment(["Z"], new LiteralExpr(LiteralKind.Integer, "3", Loc), Loc)],
+            Loc);
+        var body = new Block(
+            [new ReturnStatement(withExpr, Loc)],
+            null, Loc);
+        var func = new FunctionDecl(
+            FunctionKind.Pure, "UpdatePoint",
+            [MakeParam("p", "Point")],
+            TypeRef.Simple("Point"), null, null, [], [], body, null, Loc);
+
+        var diagnostics = CheckModule(shape, func);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
+    }
+
+    // =========================================================================
+    // Projection type reference validation
+    // =========================================================================
+
+    [Fact]
+    public void Projection_ReferencingValidUnion_NoErrors()
+    {
+        var union = MakeUnion("OrderEvent",
+            new UnionVariant("Created", [MakeField("Id", "Uuid")], Loc));
+        var projection = new ProjectionDecl(
+            "OrderView", TypeRef.Simple("OrderEvent"),
+            EmptyBlock(),
+            [new WhenHandler("Created", "e", EmptyBlock(), Loc)],
+            Loc);
+
+        var diagnostics = CheckModule(union, projection);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+    }
+
+    [Fact]
+    public void Projection_ReferencingUndefinedType_ProducesTRULIC2001()
+    {
+        var projection = new ProjectionDecl(
+            "OrderView", TypeRef.Simple("GhostEvent"),
+            EmptyBlock(),
+            [new WhenHandler("Created", "e", EmptyBlock(), Loc)],
+            Loc);
+
+        var diagnostics = CheckModule(projection);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+    }
 }
