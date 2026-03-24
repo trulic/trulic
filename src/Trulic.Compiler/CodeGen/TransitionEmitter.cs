@@ -21,9 +21,13 @@ public static class TransitionEmitter
         var trans = shape.Transitions;
         var statusField = trans.TargetField;
 
+        // Derive the union type from the status field's declared type
+        var statusFieldType = shape.Fields
+            .FirstOrDefault(f => f.Name == statusField)?.Type.Name ?? statusField;
+
         foreach (var entry in trans.Entries)
         {
-            EmitTransitionMethod(sb, shape.Name, statusField, entry, trans.Capabilities);
+            EmitTransitionMethod(sb, shape.Name, statusField, statusFieldType, entry, trans.Capabilities);
         }
 
         return sb.ToString();
@@ -33,6 +37,7 @@ public static class TransitionEmitter
         StringBuilder sb,
         string shapeName,
         string statusField,
+        string statusUnionType,
         TransitionEntry entry,
         IReadOnlyList<string> capabilities)
     {
@@ -86,13 +91,13 @@ public static class TransitionEmitter
                     if (check.Because is not null)
                         sb.AppendLine($"            // {check.Because}");
 
-                    sb.AppendLine($"            {sourceVariant}_ => !({condition})");
+                    sb.AppendLine($"            {statusUnionType}.{sourceVariant}_ => !({condition})");
                     sb.AppendLine($"                ? Result.Error<{shapeName}, object>((object){rejection})");
                     sb.AppendLine($"                : Result.Ok<{shapeName}, object>(self with {{ {updatesStr} }}),");
                 }
                 else
                 {
-                    sb.AppendLine($"            {sourceVariant}_ => Result.Ok<{shapeName}, object>(self with {{ {updatesStr} }}),");
+                    sb.AppendLine($"            {statusUnionType}.{sourceVariant}_ => Result.Ok<{shapeName}, object>(self with {{ {updatesStr} }}),");
                 }
             }
         }
