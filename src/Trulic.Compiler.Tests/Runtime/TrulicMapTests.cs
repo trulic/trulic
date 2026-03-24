@@ -1,0 +1,140 @@
+using Trulic.Runtime;
+
+namespace Trulic.Compiler.Tests.Runtime;
+
+public class TrulicMapTests
+{
+    [Fact]
+    public void Empty_HasZeroLength() =>
+        Assert.Equal(0, TrulicMap.Empty<string, int>().Length);
+
+    [Fact]
+    public void Of_CreatesMapWithEntries()
+    {
+        var map = TrulicMap.Of(("a", 1), ("b", 2));
+        Assert.Equal(2, map.Length);
+    }
+
+    [Fact]
+    public void Get_ExistingKey_ReturnsSome()
+    {
+        var map = TrulicMap.Of(("key", 42));
+        var result = map.Get("key");
+        Assert.True(result.IsSome);
+        Assert.Equal(42, result.Value);
+    }
+
+    [Fact]
+    public void Get_MissingKey_ReturnsNone()
+    {
+        var map = TrulicMap.Of(("key", 42));
+        Assert.True(map.Get("missing").IsNone);
+    }
+
+    [Fact]
+    public void ContainsKey_ExistingKey_True() =>
+        Assert.True(TrulicMap.Of(("a", 1)).ContainsKey("a"));
+
+    [Fact]
+    public void ContainsKey_MissingKey_False() =>
+        Assert.False(TrulicMap.Of(("a", 1)).ContainsKey("b"));
+
+    [Fact]
+    public void Set_AddsNewEntry()
+    {
+        var map = TrulicMap.Empty<string, int>().Set("x", 10);
+        Assert.Equal(1, map.Length);
+        Assert.Equal(10, map.Get("x").Value);
+    }
+
+    [Fact]
+    public void Set_OverwritesExisting()
+    {
+        var map = TrulicMap.Of(("x", 1)).Set("x", 99);
+        Assert.Equal(1, map.Length);
+        Assert.Equal(99, map.Get("x").Value);
+    }
+
+    [Fact]
+    public void Remove_ExistingKey_RemovesIt()
+    {
+        var map = TrulicMap.Of(("a", 1), ("b", 2)).Remove("a");
+        Assert.Equal(1, map.Length);
+        Assert.False(map.ContainsKey("a"));
+        Assert.True(map.ContainsKey("b"));
+    }
+
+    [Fact]
+    public void Remove_MissingKey_NoChange()
+    {
+        var map = TrulicMap.Of(("a", 1));
+        var result = map.Remove("z");
+        Assert.Equal(1, result.Length);
+    }
+
+    [Fact]
+    public void Set_IsImmutable()
+    {
+        var original = TrulicMap.Of(("a", 1));
+        var modified = original.Set("b", 2);
+        Assert.Equal(1, original.Length);
+        Assert.Equal(2, modified.Length);
+    }
+
+    // --- Equality ---
+
+    [Fact]
+    public void Equal_SameEntries_True() =>
+        Assert.Equal(TrulicMap.Of(("a", 1), ("b", 2)), TrulicMap.Of(("a", 1), ("b", 2)));
+
+    [Fact]
+    public void Equal_DifferentValues_False() =>
+        Assert.NotEqual(TrulicMap.Of(("a", 1)), TrulicMap.Of(("a", 2)));
+
+    [Fact]
+    public void Equal_DifferentKeys_False() =>
+        Assert.NotEqual(TrulicMap.Of(("a", 1)), TrulicMap.Of(("b", 1)));
+
+    [Fact]
+    public void Equal_DifferentSizes_False() =>
+        Assert.NotEqual(TrulicMap.Of(("a", 1)), TrulicMap.Of(("a", 1), ("b", 2)));
+
+    [Fact]
+    public void Empty_Equals_Empty() =>
+        Assert.Equal(TrulicMap.Empty<string, int>(), TrulicMap.Empty<string, int>());
+
+    [Fact]
+    public void EqualityOperator_Works()
+    {
+        Assert.True(TrulicMap.Of(("a", 1)) == TrulicMap.Of(("a", 1)));
+        Assert.True(TrulicMap.Of(("a", 1)) != TrulicMap.Of(("a", 2)));
+    }
+
+    // --- Enumeration ---
+
+    [Fact]
+    public void Enumerable_IteratesAllEntries()
+    {
+        var map = TrulicMap.Of(("x", 10), ("y", 20));
+        var keys = map.Select(kvp => kvp.Key).OrderBy(k => k).ToList();
+        Assert.Equal(["x", "y"], keys);
+    }
+
+    // --- GetHashCode ---
+
+    [Fact]
+    public void SameEntries_SameHashCode() =>
+        Assert.Equal(
+            TrulicMap.Of(("a", 1), ("b", 2)).GetHashCode(),
+            TrulicMap.Of(("a", 1), ("b", 2)).GetHashCode());
+
+    // --- Integer keys ---
+
+    [Fact]
+    public void IntegerKeys_WorkCorrectly()
+    {
+        var map = TrulicMap.Of((1, "one"), (2, "two"));
+        Assert.Equal("one", map.Get(1).Value);
+        Assert.Equal("two", map.Get(2).Value);
+    }
+}

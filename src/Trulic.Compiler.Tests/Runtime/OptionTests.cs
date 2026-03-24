@@ -1,0 +1,151 @@
+using Trulic.Runtime;
+
+namespace Trulic.Compiler.Tests.Runtime;
+
+public class OptionTests
+{
+    // --- Some ---
+
+    [Fact]
+    public void Some_IsSome_ReturnsTrue() =>
+        Assert.True(Option.Some(42).IsSome);
+
+    [Fact]
+    public void Some_IsNone_ReturnsFalse() =>
+        Assert.False(Option.Some(42).IsNone);
+
+    [Fact]
+    public void Some_Value_ReturnsValue() =>
+        Assert.Equal(42, Option.Some(42).Value);
+
+    [Fact]
+    public void Some_StringValue_ReturnsValue() =>
+        Assert.Equal("hello", Option.Some("hello").Value);
+
+    // --- None ---
+
+    [Fact]
+    public void None_IsSome_ReturnsFalse() =>
+        Assert.False(Option.None<int>().IsSome);
+
+    [Fact]
+    public void None_IsNone_ReturnsTrue() =>
+        Assert.True(Option.None<int>().IsNone);
+
+    [Fact]
+    public void None_Value_Throws() =>
+        Assert.Throws<InvalidOperationException>(() => Option.None<int>().Value);
+
+    // --- Match ---
+
+    [Fact]
+    public void Some_Match_CallsSomeBranch()
+    {
+        var result = Option.Some(10).Match(v => v * 2, () => -1);
+        Assert.Equal(20, result);
+    }
+
+    [Fact]
+    public void None_Match_CallsNoneBranch()
+    {
+        var result = Option.None<int>().Match(v => v * 2, () => -1);
+        Assert.Equal(-1, result);
+    }
+
+    // --- Map ---
+
+    [Fact]
+    public void Some_Map_TransformsValue()
+    {
+        var mapped = Option.Some(5).Map(v => v.ToString());
+        Assert.True(mapped.IsSome);
+        Assert.Equal("5", mapped.Value);
+    }
+
+    [Fact]
+    public void None_Map_RemainsNone()
+    {
+        var mapped = Option.None<int>().Map(v => v.ToString());
+        Assert.True(mapped.IsNone);
+    }
+
+    // --- Bind ---
+
+    [Fact]
+    public void Some_Bind_WithSomeResult_ReturnsSome()
+    {
+        var bound = Option.Some(5).Bind(v => Option.Some(v * 10));
+        Assert.Equal(50, bound.Value);
+    }
+
+    [Fact]
+    public void Some_Bind_WithNoneResult_ReturnsNone()
+    {
+        var bound = Option.Some(5).Bind(_ => Option.None<int>());
+        Assert.True(bound.IsNone);
+    }
+
+    [Fact]
+    public void None_Bind_ReturnsNone()
+    {
+        var bound = Option.None<int>().Bind(v => Option.Some(v * 10));
+        Assert.True(bound.IsNone);
+    }
+
+    // --- GetValueOrDefault ---
+
+    [Fact]
+    public void Some_GetValueOrDefault_ReturnsValue() =>
+        Assert.Equal(42, Option.Some(42).GetValueOrDefault(0));
+
+    [Fact]
+    public void None_GetValueOrDefault_ReturnsDefault() =>
+        Assert.Equal(0, Option.None<int>().GetValueOrDefault(0));
+
+    // --- Equality ---
+
+    [Fact]
+    public void Some_Equals_SameValue_True() =>
+        Assert.Equal(Option.Some(42), Option.Some(42));
+
+    [Fact]
+    public void Some_Equals_DifferentValue_False() =>
+        Assert.NotEqual(Option.Some(42), Option.Some(99));
+
+    [Fact]
+    public void None_Equals_None_True() =>
+        Assert.Equal(Option.None<int>(), Option.None<int>());
+
+    [Fact]
+    public void Some_NotEquals_None() =>
+        Assert.NotEqual(Option.Some(42), Option.None<int>());
+
+    [Fact]
+    public void EqualityOperator_Works()
+    {
+        Assert.True(Option.Some(1) == Option.Some(1));
+        Assert.True(Option.None<int>() == Option.None<int>());
+        Assert.False(Option.Some(1) == Option.None<int>());
+        Assert.True(Option.Some(1) != Option.Some(2));
+    }
+
+    // --- ToString ---
+
+    [Fact]
+    public void Some_ToString_ShowsValue() =>
+        Assert.Equal("Some(42)", Option.Some(42).ToString());
+
+    [Fact]
+    public void None_ToString_ShowsNone() =>
+        Assert.Equal("None", Option.None<int>().ToString());
+
+    // --- GetHashCode ---
+
+    [Fact]
+    public void Some_SameValue_SameHashCode() =>
+        Assert.Equal(Option.Some(42).GetHashCode(), Option.Some(42).GetHashCode());
+
+    [Fact]
+    public void None_SameHashCode() =>
+        Assert.Equal(Option.None<string>().GetHashCode(), Option.None<string>().GetHashCode());
+}

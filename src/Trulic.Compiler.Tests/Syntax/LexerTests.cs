@@ -1,0 +1,544 @@
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Syntax;
+
+public class LexerTests
+{
+    private static IReadOnlyList<Token> Lex(string source) => Lexer.Tokenize(source);
+
+    private static Token FirstNonNewline(string source) =>
+        Lex(source).First(t => t.Kind != TokenKind.Newline);
+
+    // -----------------------------------------------------------------------
+    // Keywords
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("module", TokenKind.Module)]
+    [InlineData("import", TokenKind.Import)]
+    [InlineData("as", TokenKind.As)]
+    [InlineData("type", TokenKind.Type)]
+    [InlineData("shape", TokenKind.Shape)]
+    [InlineData("union", TokenKind.Union)]
+    [InlineData("trait", TokenKind.Trait)]
+    [InlineData("error", TokenKind.Error)]
+    [InlineData("pure", TokenKind.Pure)]
+    [InlineData("contextual", TokenKind.Contextual)]
+    [InlineData("verify", TokenKind.Verify)]
+    [InlineData("example", TokenKind.Example)]
+    [InlineData("tag", TokenKind.Tag)]
+    [InlineData("projection", TokenKind.Projection)]
+    [InlineData("transitions", TokenKind.Transitions)]
+    [InlineData("check", TokenKind.Check)]
+    [InlineData("rejects", TokenKind.Rejects)]
+    [InlineData("return", TokenKind.Return)]
+    [InlineData("reject", TokenKind.Reject)]
+    [InlineData("emit", TokenKind.Emit)]
+    [InlineData("emits", TokenKind.Emits)]
+    [InlineData("match", TokenKind.Match)]
+    [InlineData("if", TokenKind.If)]
+    [InlineData("else", TokenKind.Else)]
+    [InlineData("let", TokenKind.Let)]
+    [InlineData("table", TokenKind.Table)]
+    [InlineData("with", TokenKind.With)]
+    [InlineData("using", TokenKind.Using)]
+    [InlineData("because", TokenKind.Because)]
+    [InlineData("rationale", TokenKind.Rationale)]
+    [InlineData("foreach", TokenKind.Foreach)]
+    [InlineData("in", TokenKind.In)]
+    [InlineData("when", TokenKind.When)]
+    [InlineData("init", TokenKind.Init)]
+    [InlineData("private", TokenKind.Private)]
+    [InlineData("handles", TokenKind.Handles)]
+    [InlineData("on", TokenKind.On)]
+    [InlineData("propagates", TokenKind.Propagates)]
+    [InlineData("blocks", TokenKind.Blocks)]
+    [InlineData("is", TokenKind.Is)]
+    [InlineData("not", TokenKind.Not)]
+    [InlineData("tagged", TokenKind.Tagged)]
+    [InlineData("fulfills", TokenKind.Fulfills)]
+    [InlineData("rounded", TokenKind.Rounded)]
+    [InlineData("to", TokenKind.To)]
+    [InlineData("and", TokenKind.And)]
+    [InlineData("or", TokenKind.Or)]
+    [InlineData("forall", TokenKind.Forall)]
+    [InlineData("exists", TokenKind.Exists)]
+    public void Keyword_TokenizesCorrectly(string keyword, TokenKind expected)
+    {
+        var token = FirstNonNewline(keyword);
+        Assert.Equal(expected, token.Kind);
+        Assert.Equal(keyword, token.Value);
+    }
+
+    // --- PascalCase keywords ---
+
+    [Theory]
+    [InlineData("Some", TokenKind.Some)]
+    [InlineData("None", TokenKind.None)]
+    [InlineData("True", TokenKind.True)]
+    [InlineData("False", TokenKind.False)]
+    [InlineData("Option", TokenKind.Option)]
+    [InlineData("Result", TokenKind.Result)]
+    [InlineData("List", TokenKind.List)]
+    [InlineData("Map", TokenKind.Map)]
+    public void PascalCaseKeyword_TokenizesCorrectly(string keyword, TokenKind expected)
+    {
+        var token = FirstNonNewline(keyword);
+        Assert.Equal(expected, token.Kind);
+    }
+
+    // --- Rounding modes ---
+
+    [Theory]
+    [InlineData("Ceiling", TokenKind.Ceiling)]
+    [InlineData("Floor", TokenKind.Floor)]
+    [InlineData("HalfUp", TokenKind.HalfUp)]
+    [InlineData("HalfDown", TokenKind.HalfDown)]
+    [InlineData("HalfEven", TokenKind.HalfEven)]
+    [InlineData("Truncate", TokenKind.Truncate)]
+    [InlineData("Away", TokenKind.Away)]
+    public void RoundingMode_TokenizesCorrectly(string mode, TokenKind expected)
+    {
+        var token = FirstNonNewline(mode);
+        Assert.Equal(expected, token.Kind);
+    }
+
+    // -----------------------------------------------------------------------
+    // Identifiers
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("myVar")]
+    [InlineData("order")]
+    [InlineData("camelCase")]
+    [InlineData("x")]
+    public void LowercaseStart_IsIdentifier(string name)
+    {
+        var token = FirstNonNewline(name);
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal(name, token.Value);
+    }
+
+    [Theory]
+    [InlineData("Order")]
+    [InlineData("MyType")]
+    [InlineData("PascalCase")]
+    public void UppercaseStart_IsTypeIdentifier(string name)
+    {
+        var token = FirstNonNewline(name);
+        Assert.Equal(TokenKind.TypeIdentifier, token.Kind);
+        Assert.Equal(name, token.Value);
+    }
+
+    [Fact]
+    public void IdentifierWithDigits_Works()
+    {
+        var token = FirstNonNewline("item2");
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal("item2", token.Value);
+    }
+
+    [Fact]
+    public void IdentifierWithUnderscore_Works()
+    {
+        var token = FirstNonNewline("my_var");
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal("my_var", token.Value);
+    }
+
+    // -----------------------------------------------------------------------
+    // String literals
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void SimpleString_Tokenizes()
+    {
+        var token = FirstNonNewline("\"hello\"");
+        Assert.Equal(TokenKind.StringLiteral, token.Kind);
+        Assert.Equal("hello", token.Value);
+    }
+
+    [Fact]
+    public void EmptyString_Tokenizes()
+    {
+        var token = FirstNonNewline("\"\"");
+        Assert.Equal(TokenKind.StringLiteral, token.Kind);
+        Assert.Equal("", token.Value);
+    }
+
+    [Fact]
+    public void StringWithEscapes_NewlineAndTab()
+    {
+        var token = FirstNonNewline("\"a\\nb\\tc\"");
+        Assert.Equal("a\nb\tc", token.Value);
+    }
+
+    [Fact]
+    public void StringWithEscapedQuote()
+    {
+        var token = FirstNonNewline("\"say \\\"hi\\\"\"");
+        Assert.Equal("say \"hi\"", token.Value);
+    }
+
+    [Fact]
+    public void StringWithEscapedBackslash()
+    {
+        var token = FirstNonNewline("\"path\\\\file\"");
+        Assert.Equal("path\\file", token.Value);
+    }
+
+    // -----------------------------------------------------------------------
+    // Numeric literals
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("0", "0")]
+    [InlineData("1", "1")]
+    [InlineData("42", "42")]
+    [InlineData("999999", "999999")]
+    public void IntegerLiteral_Tokenizes(string input, string expected)
+    {
+        var token = FirstNonNewline(input);
+        Assert.Equal(TokenKind.IntegerLiteral, token.Kind);
+        Assert.Equal(expected, token.Value);
+    }
+
+    [Theory]
+    [InlineData("0.00", "0.00")]
+    [InlineData("3.14", "3.14")]
+    [InlineData("100.50", "100.50")]
+    [InlineData("0.001", "0.001")]
+    public void DecimalLiteral_Tokenizes(string input, string expected)
+    {
+        var token = FirstNonNewline(input);
+        Assert.Equal(TokenKind.DecimalLiteral, token.Kind);
+        Assert.Equal(expected, token.Value);
+    }
+
+    [Theory]
+    [InlineData("0xDEADBEEF")]
+    [InlineData("0xFF")]
+    [InlineData("0x00")]
+    [InlineData("0xAbCd")]
+    public void HexLiteral_Tokenizes(string input)
+    {
+        var token = FirstNonNewline(input);
+        Assert.Equal(TokenKind.HexLiteral, token.Kind);
+        Assert.Equal(input, token.Value);
+    }
+
+    // -----------------------------------------------------------------------
+    // Operators
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("+", TokenKind.Plus)]
+    [InlineData("-", TokenKind.Minus)]
+    [InlineData("*", TokenKind.Star)]
+    [InlineData("/", TokenKind.Slash)]
+    [InlineData("!", TokenKind.Bang)]
+    [InlineData("=", TokenKind.Equals)]
+    [InlineData("<", TokenKind.LessThan)]
+    [InlineData(">", TokenKind.GreaterThan)]
+    public void SingleCharOperator_Tokenizes(string op, TokenKind expected)
+    {
+        var token = FirstNonNewline(op);
+        Assert.Equal(expected, token.Kind);
+    }
+
+    [Theory]
+    [InlineData("==", TokenKind.EqualEqual)]
+    [InlineData("!=", TokenKind.NotEqual)]
+    [InlineData("<=", TokenKind.LessEqual)]
+    [InlineData(">=", TokenKind.GreaterEqual)]
+    [InlineData("&&", TokenKind.AndAnd)]
+    [InlineData("||", TokenKind.OrOr)]
+    [InlineData("=>", TokenKind.Arrow)]
+    public void TwoCharOperator_Tokenizes(string op, TokenKind expected)
+    {
+        var token = FirstNonNewline(op);
+        Assert.Equal(expected, token.Kind);
+        Assert.Equal(op, token.Value);
+    }
+
+    // -----------------------------------------------------------------------
+    // Punctuation
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("{", TokenKind.LBrace)]
+    [InlineData("}", TokenKind.RBrace)]
+    [InlineData("(", TokenKind.LParen)]
+    [InlineData(")", TokenKind.RParen)]
+    [InlineData("[", TokenKind.LBracket)]
+    [InlineData("]", TokenKind.RBracket)]
+    [InlineData(",", TokenKind.Comma)]
+    [InlineData(":", TokenKind.Colon)]
+    [InlineData(".", TokenKind.Dot)]
+    [InlineData("@", TokenKind.At)]
+    [InlineData(";", TokenKind.Semicolon)]
+    public void Punctuation_Tokenizes(string punct, TokenKind expected)
+    {
+        var token = FirstNonNewline(punct);
+        Assert.Equal(expected, token.Kind);
+    }
+
+    [Fact]
+    public void Underscore_Tokenizes()
+    {
+        var token = FirstNonNewline("_");
+        Assert.Equal(TokenKind.Underscore, token.Kind);
+    }
+
+    // -----------------------------------------------------------------------
+    // Comments
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void DocComment_PreservedWithText()
+    {
+        var tokens = Lex("/// This is a doc comment");
+        var doc = tokens.First(t => t.Kind == TokenKind.DocComment);
+        Assert.Equal("This is a doc comment", doc.Value);
+    }
+
+    [Fact]
+    public void LineComment_Skipped()
+    {
+        var tokens = Lex("// this is a comment\n42");
+        var nonTrivial = tokens.Where(t => t.Kind != TokenKind.Newline && t.Kind != TokenKind.Eof).ToList();
+        Assert.Single(nonTrivial);
+        Assert.Equal(TokenKind.IntegerLiteral, nonTrivial[0].Kind);
+    }
+
+    [Fact]
+    public void BlockComment_Skipped()
+    {
+        var tokens = Lex("/* skip this */ 42");
+        var nonTrivial = tokens.Where(t => t.Kind != TokenKind.Newline && t.Kind != TokenKind.Eof).ToList();
+        Assert.Single(nonTrivial);
+        Assert.Equal("42", nonTrivial[0].Value);
+    }
+
+    [Fact]
+    public void MultilineBlockComment_Skipped()
+    {
+        var tokens = Lex("/* line1\nline2\nline3 */ 42");
+        var nonTrivial = tokens.Where(t => t.Kind != TokenKind.Newline && t.Kind != TokenKind.Eof).ToList();
+        Assert.Single(nonTrivial);
+        Assert.Equal("42", nonTrivial[0].Value);
+    }
+
+    // -----------------------------------------------------------------------
+    // Newlines
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Newline_IsSignificant()
+    {
+        var tokens = Lex("a\nb");
+        Assert.Contains(tokens, t => t.Kind == TokenKind.Newline);
+    }
+
+    [Fact]
+    public void ConsecutiveNewlines_Collapsed()
+    {
+        var tokens = Lex("a\n\n\nb");
+        var newlines = tokens.Where(t => t.Kind == TokenKind.Newline).ToList();
+        Assert.Single(newlines);
+    }
+
+    [Fact]
+    public void CarriageReturnLineFeed_TreatedAsNewline()
+    {
+        var tokens = Lex("a\r\nb");
+        Assert.Contains(tokens, t => t.Kind == TokenKind.Newline);
+    }
+
+    // -----------------------------------------------------------------------
+    // Line and column tracking
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void FirstToken_Line1_Col1()
+    {
+        var token = FirstNonNewline("hello");
+        Assert.Equal(1, token.Line);
+        Assert.Equal(1, token.Column);
+    }
+
+    [Fact]
+    public void SecondLine_TracksLineNumber()
+    {
+        var tokens = Lex("a\nb");
+        var b = tokens.First(t => t.Value == "b");
+        Assert.Equal(2, b.Line);
+        Assert.Equal(1, b.Column);
+    }
+
+    [Fact]
+    public void Column_TracksWithinLine()
+    {
+        var tokens = Lex("ab cd");
+        var cd = tokens.First(t => t.Value == "cd");
+        Assert.Equal(1, cd.Line);
+        Assert.Equal(4, cd.Column);
+    }
+
+    // -----------------------------------------------------------------------
+    // EOF
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void AlwaysEndsWithEof()
+    {
+        var tokens = Lex("");
+        Assert.Equal(TokenKind.Eof, tokens[^1].Kind);
+    }
+
+    [Fact]
+    public void EmptyInput_OnlyEof()
+    {
+        var tokens = Lex("");
+        Assert.Single(tokens);
+        Assert.Equal(TokenKind.Eof, tokens[0].Kind);
+    }
+
+    // -----------------------------------------------------------------------
+    // Mixed / real-world
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void TypeAlias_Tokenizes()
+    {
+        var tokens = Lex("type Money: Decimal").Where(t => t.Kind != TokenKind.Eof).ToList();
+        Assert.Equal(TokenKind.Type, tokens[0].Kind);
+        Assert.Equal(TokenKind.TypeIdentifier, tokens[1].Kind);
+        Assert.Equal("Money", tokens[1].Value);
+        Assert.Equal(TokenKind.Colon, tokens[2].Kind);
+        Assert.Equal(TokenKind.TypeIdentifier, tokens[3].Kind);
+        Assert.Equal("Decimal", tokens[3].Value);
+    }
+
+    [Fact]
+    public void ShapeDeclaration_Tokenizes()
+    {
+        var tokens = Lex("shape Order : Billable {")
+            .Where(t => t.Kind != TokenKind.Eof && t.Kind != TokenKind.Newline).ToList();
+        Assert.Equal(TokenKind.Shape, tokens[0].Kind);
+        Assert.Equal(TokenKind.TypeIdentifier, tokens[1].Kind);
+        Assert.Equal("Order", tokens[1].Value);
+        Assert.Equal(TokenKind.Colon, tokens[2].Kind);
+        Assert.Equal(TokenKind.TypeIdentifier, tokens[3].Kind);
+        Assert.Equal("Billable", tokens[3].Value);
+        Assert.Equal(TokenKind.LBrace, tokens[4].Kind);
+    }
+
+    [Fact]
+    public void FunctionSignature_Tokenizes()
+    {
+        var tokens = Lex("pure AddItem(order: Order, item: LineItem): Order")
+            .Where(t => t.Kind != TokenKind.Eof && t.Kind != TokenKind.Newline).ToList();
+        Assert.Equal(TokenKind.Pure, tokens[0].Kind);
+        Assert.Equal(TokenKind.TypeIdentifier, tokens[1].Kind);
+        Assert.Equal("AddItem", tokens[1].Value);
+        Assert.Equal(TokenKind.LParen, tokens[2].Kind);
+        Assert.Equal(TokenKind.Identifier, tokens[3].Kind);
+        Assert.Equal("order", tokens[3].Value);
+    }
+
+    [Fact]
+    public void ArrowInTransition_Tokenizes()
+    {
+        var tokens = Lex("Draft => Confirmed")
+            .Where(t => t.Kind != TokenKind.Eof && t.Kind != TokenKind.Newline).ToList();
+        Assert.Equal(TokenKind.TypeIdentifier, tokens[0].Kind);
+        Assert.Equal("Draft", tokens[0].Value);
+        Assert.Equal(TokenKind.Arrow, tokens[1].Kind);
+        Assert.Equal(TokenKind.TypeIdentifier, tokens[2].Kind);
+        Assert.Equal("Confirmed", tokens[2].Value);
+    }
+
+    [Fact]
+    public void TagAnnotation_Tokenizes()
+    {
+        var tokens = Lex("@PII Email: Email")
+            .Where(t => t.Kind != TokenKind.Eof && t.Kind != TokenKind.Newline).ToList();
+        Assert.Equal(TokenKind.At, tokens[0].Kind);
+        Assert.Equal(TokenKind.TypeIdentifier, tokens[1].Kind);
+        Assert.Equal("PII", tokens[1].Value);
+        Assert.Equal(TokenKind.TypeIdentifier, tokens[2].Kind);
+        Assert.Equal("Email", tokens[2].Value);
+    }
+
+    [Fact]
+    public void DecisionTableRow_Tokenizes()
+    {
+        var tokens = Lex("(\"90210\", _) => 15.00")
+            .Where(t => t.Kind != TokenKind.Eof && t.Kind != TokenKind.Newline).ToList();
+        Assert.Equal(TokenKind.LParen, tokens[0].Kind);
+        Assert.Equal(TokenKind.StringLiteral, tokens[1].Kind);
+        Assert.Equal("90210", tokens[1].Value);
+        Assert.Equal(TokenKind.Comma, tokens[2].Kind);
+        Assert.Equal(TokenKind.Underscore, tokens[3].Kind);
+        Assert.Equal(TokenKind.RParen, tokens[4].Kind);
+        Assert.Equal(TokenKind.Arrow, tokens[5].Kind);
+        Assert.Equal(TokenKind.DecimalLiteral, tokens[6].Kind);
+        Assert.Equal("15.00", tokens[6].Value);
+    }
+
+    [Fact]
+    public void WhitespaceOnly_JustEof()
+    {
+        var tokens = Lex("   \t  ");
+        Assert.Single(tokens);
+        Assert.Equal(TokenKind.Eof, tokens[0].Kind);
+    }
+
+    [Fact]
+    public void CommentsOnly_JustEof()
+    {
+        var tokens = Lex("// comment\n// another");
+        var nonNewline = tokens.Where(t => t.Kind != TokenKind.Newline && t.Kind != TokenKind.Eof).ToList();
+        Assert.Empty(nonNewline);
+    }
+
+    // -----------------------------------------------------------------------
+    // Example file tokenization (smoke tests)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void SharedTrulic_TokenizesWithoutError()
+    {
+        var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "examples", "Shared.trulic"));
+        var tokens = Lex(source);
+        Assert.True(tokens.Count > 10);
+        Assert.Equal(TokenKind.Eof, tokens[^1].Kind);
+    }
+
+    [Fact]
+    public void CoreTrulic_TokenizesWithoutError()
+    {
+        var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "examples", "Core.trulic"));
+        var tokens = Lex(source);
+        Assert.True(tokens.Count > 100);
+        Assert.Equal(TokenKind.Eof, tokens[^1].Kind);
+    }
+
+    [Fact]
+    public void GovernanceTrulic_TokenizesWithoutError()
+    {
+        var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "examples", "Governance.trulic"));
+        var tokens = Lex(source);
+        Assert.True(tokens.Count > 10);
+        Assert.Equal(TokenKind.Eof, tokens[^1].Kind);
+    }
+
+    private static string FindRepoRoot()
+    {
+        var dir = Directory.GetCurrentDirectory();
+        while (dir != null && !Directory.Exists(Path.Combine(dir, "examples")))
+            dir = Directory.GetParent(dir)?.FullName;
+        return dir ?? throw new InvalidOperationException("Cannot find repo root");
+    }
+}
