@@ -75,8 +75,8 @@ public sealed class SemanticAnalyzer
             diagnostics.AddRange(validator.Validate(module));
         }
 
-        // For single-module case return that table; for multi-module merge into first
-        var primaryTable = tables.Values.First();
+        // Return the symbol table for the first module in input order
+        var primaryTable = tables[modules[0].Name];
         return new AnalysisResult(primaryTable, diagnostics);
     }
 }
