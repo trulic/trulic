@@ -149,4 +149,154 @@ public class FunctionEmitterTests
         Assert.Contains("Guid orderId", code);
         Assert.Contains("int itemCount", code);
     }
+
+    [Fact]
+    public void FunctionBody_WithLetBinding_EmitsVarDeclaration()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            pure Calc(x: Integer): Integer {
+              let y = x + 1
+              return y
+            }
+            """);
+
+        Assert.Contains("var y = ", code);
+    }
+
+    [Fact]
+    public void FunctionBody_WithReturn_EmitsReturnStatement()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            pure Identity(x: Integer): Integer {
+              return x
+            }
+            """);
+
+        Assert.Contains("return x;", code);
+    }
+
+    [Fact]
+    public void FunctionBody_WithReject_EmitsResultError()
+    {
+        var code = EmitFunction("""
+            module Test.F
+
+            error CalcError {
+              Overflow
+            }
+
+            pure SafeCalc(x: Integer): Integer
+              rejects CalcError
+            {
+              reject CalcError.Overflow
+            }
+            """);
+
+        Assert.Contains("return Result.Error(", code);
+    }
+
+    [Fact]
+    public void FunctionBody_WithIfElse_EmitsIfStatement()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            pure Max(a: Integer, b: Integer): Integer {
+              if a > b {
+                return a
+              } else {
+                return b
+              }
+            }
+            """);
+
+        Assert.Contains("if (", code);
+        Assert.Contains("else", code);
+    }
+
+    [Fact]
+    public void Function_WithMultipleParameters_AllParamsInSignature()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            pure Multi(a: Integer, b: String, c: Boolean, d: Decimal): String {
+              return b
+            }
+            """);
+
+        Assert.Contains("int a", code);
+        Assert.Contains("string b", code);
+        Assert.Contains("bool c", code);
+        Assert.Contains("decimal d", code);
+    }
+
+    [Fact]
+    public void FunctionBody_WithMemberAccess_EmitsDotNotation()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            pure GetTotal(order: Order): Integer {
+              return order.Total
+            }
+            """);
+
+        Assert.Contains(".Total", code);
+    }
+
+    [Fact]
+    public void FunctionBody_WithBinaryExpression_EmitsOperator()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            pure Sum(a: Integer, b: Integer): Integer {
+              return a + b
+            }
+            """);
+
+        Assert.Contains("+", code);
+    }
+
+    [Fact]
+    public void FunctionBody_WithWithExpression_EmitsWithBlock()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            pure Update(order: Order): Order {
+              return order with { Total: 100 }
+            }
+            """);
+
+        Assert.Contains("with {", code);
+    }
+
+    [Fact]
+    public void ContextualFunction_WithSeedCapability_EmitsNullableObjectParam()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            contextual Generate(n: Integer): Integer
+              using [Seed]
+            {
+              return n
+            }
+            """);
+
+        Assert.Contains("object? seed = null", code);
+    }
+
+    [Fact]
+    public void ContextualFunction_WithLoggingCapability_EmitsNullableObjectParam()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            contextual Log(msg: String): String
+              using [Logging]
+            {
+              return msg
+            }
+            """);
+
+        Assert.Contains("object? logging = null", code);
+    }
 }

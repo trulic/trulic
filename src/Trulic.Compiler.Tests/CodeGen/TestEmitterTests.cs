@@ -233,4 +233,220 @@ public class TestEmitterTests
         Assert.Single(outputs);
         Assert.Contains("DoubleTests", outputs[0].HintName);
     }
+
+    // =========================================================================
+    // Pattern verify (is { Field: value })
+    // =========================================================================
+
+    [Fact]
+    public void PatternVerify_WithoutRejects_NoIsOkCheck()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            shape Coord {
+              X: Integer
+              Y: Integer
+              Z: Integer
+            }
+
+            pure MakeCoord(x: Integer, y: Integer, z: Integer): Coord
+              verify "Creates coord" {
+                (1, 2, 3) is {
+                  X: 1,
+                  Y: 2,
+                  Z: 3,
+                }
+              }
+            {
+              return Coord { X: x, Y: y, Z: z }
+            }
+            """);
+
+        Assert.Contains("Assert.Equal(1, value.X)", code);
+        Assert.Contains("Assert.Equal(2, value.Y)", code);
+        Assert.Contains("Assert.Equal(3, value.Z)", code);
+        Assert.DoesNotContain("IsOk", code);
+    }
+
+    [Fact]
+    public void PatternVerify_WithRejects_ChecksIsOkThenFields()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            error MakeErr {
+              Invalid
+            }
+
+            shape Pair {
+              A: Integer
+              B: Integer
+            }
+
+            pure MakePair(a: Integer, b: Integer): Pair
+              rejects MakeErr
+              verify "Valid pair" {
+                (1, 2) is {
+                  A: 1,
+                  B: 2,
+                }
+              }
+            {
+              return Pair { A: a, B: b }
+            }
+            """);
+
+        Assert.Contains("Assert.True(result.IsOk)", code);
+        Assert.Contains("Assert.Equal(1, value.A)", code);
+        Assert.Contains("Assert.Equal(2, value.B)", code);
+    }
+
+    // =========================================================================
+    // Emits verify
+    // =========================================================================
+
+    [Fact]
+    public void EmitsVerify_GeneratesEventListAssertions()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            union OrderEvent {
+              Created { Id: Uuid }
+            }
+
+            contextual PlaceOrder(id: Uuid): String
+              emits OrderEvent
+              verify "Emits created event" {
+                (Uuid.Empty) == "ok" emits [OrderEvent.Created]
+              }
+            {
+              return "ok"
+            }
+            """);
+
+        Assert.Contains("var (result, events)", code);
+        Assert.Contains("Assert.Equal(", code);
+        Assert.Contains("events", code);
+    }
+
+    // =========================================================================
+    // Multiple verify blocks on one function
+    // =========================================================================
+
+    [Fact]
+    public void MultipleVerifyBlocks_GeneratesMultipleTestMethods()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            pure Abs(n: Integer): Integer
+              verify "Positive stays positive" {
+                (5) == 5
+              }
+              verify "Negative becomes positive" {
+                (-3) == 3
+              }
+            {
+              return n
+            }
+            """);
+
+        Assert.Contains("Positive_stays_positive", code);
+        Assert.Contains("Negative_becomes_positive", code);
+        Assert.Contains("[Fact]", code);
+    }
+
+    // =========================================================================
+    // Named capability inputs
+    // =========================================================================
+
+    [Fact]
+    public void VerifyWithNamedCapabilityInput_GeneratesVariableDeclaration()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            contextual GetTime(label: String): String
+              using Moment
+              verify "Returns time label" {
+                ("test", Moment: "2026-01-20T12:00:00Z") == "test"
+              }
+            {
+              return label
+            }
+            """);
+
+        Assert.Contains("var moment", code);
+        Assert.Contains("\"2026-01-20T12:00:00Z\"", code);
+    }
+
+    // =========================================================================
+    // None assertion
+    // =========================================================================
+
+    [Fact]
+    public void VerifyAssertionWithNone_GeneratesNoneCheck()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            pure FindNothing(n: Integer): Option<Integer>
+              verify "Returns none" {
+                (0) == None
+              }
+            {
+              return None
+            }
+            """);
+
+        Assert.Contains("Option.None", code);
+    }
+
+    // =========================================================================
+    // Some(value) assertion
+    // =========================================================================
+
+    [Fact]
+    public void VerifyAssertionWithSome_GeneratesSomeCheck()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            pure FindSomething(n: Integer): Option<Integer>
+              verify "Returns some" {
+                (5) == Some(5)
+              }
+            {
+              return Some(n)
+            }
+            """);
+
+        Assert.Contains("Option.Some(5)", code);
+    }
+
+    // =========================================================================
+    // Function without rejects and with verify
+    // =========================================================================
+
+    [Fact]
+    public void PureFunctionWithVerify_NoRejects_NoErrorAssertion()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            pure Square(n: Integer): Integer
+              verify "Squares the value" {
+                (3) == 9
+              }
+            {
+              return n * n
+            }
+            """);
+
+        Assert.Contains("Assert.Equal(9, result)", code);
+        Assert.DoesNotContain("IsOk", code);
+        Assert.DoesNotContain("IsError", code);
+    }
 }
