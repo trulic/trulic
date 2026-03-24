@@ -1,9 +1,10 @@
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.TestGen;
+using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
+using CompilerSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 
 namespace Trulic.SourceGenerator;
 
@@ -38,18 +39,18 @@ public sealed class TrulicGenerator : IIncrementalGenerator
         {
             var sourceText = file.GetText(ct);
             if (sourceText == null)
-                return (Module: (ModuleDecl?)null, Diagnostics: (System.Collections.Generic.IReadOnlyList<Diagnostic>)System.Array.Empty<Diagnostic>(), Path: file.Path);
+                return (Module: (ModuleDecl?)null, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)System.Array.Empty<CompilerDiagnostic>(), Path: file.Path);
 
             var source = sourceText.ToString();
             var (module, diagnostics) = TrulicParser.TryParse(source);
-            return (Module: module, Diagnostics: (System.Collections.Generic.IReadOnlyList<Diagnostic>)diagnostics, Path: file.Path);
+            return (Module: module, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)diagnostics, Path: file.Path);
         });
 
         var collected = parsed.Collect();
 
         context.RegisterSourceOutput(collected, static (spc, modules) =>
         {
-            var allDiagnostics = new System.Collections.Generic.List<Diagnostic>();
+            var allDiagnostics = new System.Collections.Generic.List<CompilerDiagnostic>();
             var parsedModules = new System.Collections.Generic.List<ModuleDecl>();
 
             foreach (var entry in modules)
@@ -70,14 +71,14 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             var hasErrors = false;
             foreach (var diag in allDiagnostics)
             {
-                var descriptor = diag.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error
+                var descriptor = diag.Severity == CompilerSeverity.Error
                     ? SemanticError
                     : SemanticWarning;
 
                 spc.ReportDiagnostic(Microsoft.CodeAnalysis.Diagnostic.Create(
                     descriptor, Location.None, diag.Message));
 
-                if (diag.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+                if (diag.Severity == CompilerSeverity.Error)
                     hasErrors = true;
             }
 
