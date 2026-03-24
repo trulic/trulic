@@ -53,7 +53,11 @@ public readonly struct Option<T> : IEquatable<Option<T>>
     public override string ToString() =>
         _isSome ? $"Some({_value})" : "None";
 
-    internal static Option<T> CreateSome(T value) => new(value);
+    internal static Option<T> CreateSome(T value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return new(value);
+    }
     internal static Option<T> CreateNone() => default;
 }
 
