@@ -225,10 +225,11 @@ public static class CommonParsers
 
     private static Parser<Token, ParamDecl> ParamDeclImpl =>
         from loc in CurrentPos
-        from name in Identifier
+        from name in AnyName
         from _colon in Tok(TokenKind.Colon)
+        from tags in TagApplication.Many()
         from type in TypeRef
-        select new ParamDecl(name, type, Array.Empty<TagApplication>(), loc);
+        select new ParamDecl(name, type, tags.ToList(), loc);
 
     /// <summary>
     /// Parses a parenthesized parameter list: (param1: Type1, param2: Type2).

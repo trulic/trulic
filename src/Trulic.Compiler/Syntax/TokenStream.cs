@@ -33,7 +33,13 @@ public static class TokenParser
         var error = result.Error;
         if (error is not null)
         {
-            return $"Parse error: {error.Message}";
+            var errorPos = error.ErrorPos;
+            var tokenIndex = errorPos.Col - 1; // Pidgin SourcePos is 1-based
+            var contextToken = tokenIndex >= 0 && tokenIndex < tokens.Count ? tokens[tokenIndex] : null;
+            var contextStr = contextToken is not null
+                ? $" near '{contextToken.Value}' ({contextToken.Kind}) at line {contextToken.Line}:{contextToken.Column}"
+                : "";
+            return $"Parse error:{contextStr}";
         }
         return "Parse error at unknown location";
     }

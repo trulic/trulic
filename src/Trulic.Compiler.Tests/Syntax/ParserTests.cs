@@ -430,8 +430,8 @@ module Test.Expr
 
 pure Compute(x: Integer): Integer
 {
-  let result = x * 2
-  return result
+  let value = x * 2
+  return value
 }
 ");
         var func = module.Declarations.OfType<FunctionDecl>().Single();

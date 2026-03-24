@@ -17,7 +17,8 @@ public static class StatementParser
     // Let statement: let name = expr  or  let name: Type = expr
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> LetStmt =
+    public static readonly Parser<Token, AstNode> LetStmt = Rec(() => LetStmtImpl);
+    private static Parser<Token, AstNode> LetStmtImpl =>
         from loc in CurrentPos
         from _let in Tok(TokenKind.Let)
         from name in CommonParsers.Identifier
@@ -30,7 +31,8 @@ public static class StatementParser
             value,
             loc);
 
-    private static readonly Parser<Token, TypeRef> TypeAnnotation =
+    private static readonly Parser<Token, TypeRef> TypeAnnotation = Rec(() => TypeAnnotationImpl);
+    private static Parser<Token, TypeRef> TypeAnnotationImpl =>
         from _colon in Tok(TokenKind.Colon)
         from type in CommonParsers.TypeRef
         select type;
@@ -39,7 +41,8 @@ public static class StatementParser
     // Return statement: return expr
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> ReturnStmt =
+    public static readonly Parser<Token, AstNode> ReturnStmt = Rec(() => ReturnStmtImpl);
+    private static Parser<Token, AstNode> ReturnStmtImpl =>
         from loc in CurrentPos
         from _ret in Tok(TokenKind.Return)
         from value in ExpressionParser.Expr
@@ -49,7 +52,8 @@ public static class StatementParser
     // Reject statement: reject ErrorType.Variant(...)
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> RejectStmt =
+    public static readonly Parser<Token, AstNode> RejectStmt = Rec(() => RejectStmtImpl);
+    private static Parser<Token, AstNode> RejectStmtImpl =>
         from loc in CurrentPos
         from _reject in Tok(TokenKind.Reject)
         from error in ExpressionParser.Expr
@@ -59,7 +63,8 @@ public static class StatementParser
     // Emit statement: emit EventType.Variant(...)
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> EmitStmt =
+    public static readonly Parser<Token, AstNode> EmitStmt = Rec(() => EmitStmtImpl);
+    private static Parser<Token, AstNode> EmitStmtImpl =>
         from loc in CurrentPos
         from _emit in Tok(TokenKind.Emit)
         from evt in ExpressionParser.Expr
@@ -69,7 +74,8 @@ public static class StatementParser
     // If statement: if condition { stmts } else { stmts }
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> IfStmt =
+    public static readonly Parser<Token, AstNode> IfStmt = Rec(() => IfStmtImpl);
+    private static Parser<Token, AstNode> IfStmtImpl =>
         from loc in CurrentPos
         from _if in Tok(TokenKind.If)
         from condition in ExpressionParser.Expr
@@ -81,7 +87,8 @@ public static class StatementParser
             elseBlock.HasValue ? elseBlock.Value : null,
             loc);
 
-    private static readonly Parser<Token, Block> ElseBlock =
+    private static readonly Parser<Token, Block> ElseBlock = Rec(() => ElseBlockImpl);
+    private static Parser<Token, Block> ElseBlockImpl =>
         from _nl in SkipNewlines
         from _else in Tok(TokenKind.Else)
         from block in Block
@@ -127,7 +134,8 @@ public static class StatementParser
             ExpressionStatement
         ));
 
-    private static readonly Parser<Token, AstNode> ExpressionStatement =
+    private static readonly Parser<Token, AstNode> ExpressionStatement = Rec(() => ExpressionStatementImpl);
+    private static Parser<Token, AstNode> ExpressionStatementImpl =>
         from loc in CurrentPos
         from expr in ExpressionParser.Expr
         select (AstNode)new ExprStatement(expr, loc);
