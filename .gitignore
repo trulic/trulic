@@ -55,4 +55,7 @@ TestResult.xml
 nunit-*.xml
 
 # Visual Studio
-.vs/BenchmarkDotNet.Artifacts/
+.vs/
+
+# Benchmark artifacts
+BenchmarkDotNet.Artifacts/
