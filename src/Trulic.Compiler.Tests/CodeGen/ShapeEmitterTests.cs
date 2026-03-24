@@ -126,7 +126,7 @@ public class ShapeEmitterTests
             shape Order {
               Total: Decimal
 
-              check Total >= 0.0
+              check Total >= 0.0 rejects InvalidOrder("Total must be non-negative")
                 because "Total must be non-negative"
             }
             """);
