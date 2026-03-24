@@ -3394,21 +3394,21 @@ Safe date calculation logic.
 
 ## Part 2: Architecture & Tooling
 
-The Trulic tooling is **proposed** as a **.NET Source Generator**.
+The Trulic tooling **is** a **.NET Source Generator** (v0.1 implementation in `src/`).
 
-### 1. Tooling Stack (Proposed Architecture)
+### 1. Tooling Stack
 
-1. **Frontend (Parsing)**: Could use **Pidgin** to parse `.trulic` files into a custom AST.
+1. **Frontend (Parsing)**: Uses **Pidgin** to parse `.trulic` files into a custom AST.
 2. **Middleend (Analysis & Verification)**:
    - **Structural Verification**: Validates type safety, contract completeness, and semantic correctness via AST analysis.
    - **TCC Computation**: Calculates Trulic Cyclomatic Complexity from the AST to determine required verification obligations.
    - **Contract Validation**: Ensures all declared rejection kinds are demonstrated and no undeclared rejections occur.
-3. **Backend (Code Generation)**: Could use **Roslyn SyntaxFactory** to emit two artifacts:
+3. **Backend (Code Generation)**: Uses string-based C# generation to emit two artifacts:
 
 - **Domain Code**: Safe, idiomatic host-language implementation of the Trulic logic.
 - **Test Suite**: Host test files translated from Trulic verification blocks. Each verification becomes a test case that exercises the domain code and validates contract obligations.
 
-**Key Architectural Approach**: The tooling would translate verification blocks into standard host tests. This delegates execution to the host runtime, ensuring fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based verification obligations.
+**Key Architectural Approach**: The tooling translates verification blocks into standard host tests. This delegates execution to the host runtime, ensuring fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based verification obligations.
 
 ### 2. Interoperability
 
