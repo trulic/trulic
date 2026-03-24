@@ -1,5 +1,4 @@
 using Pidgin;
-using Pidgin.Expression;
 using static Pidgin.Parser;
 using static Pidgin.Parser<Trulic.Compiler.Syntax.Token>;
 using Trulic.Compiler.Ast;
@@ -85,12 +84,21 @@ public static class ExpressionParser
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// Parses a simple identifier (lowercase) as IdentifierExpr.
+    /// Parses a simple identifier (lowercase) as IdentifierExpr,
+    /// optionally followed by call syntax: ident(args).
     /// </summary>
     private static readonly Parser<Token, AstNode> SimpleIdentifier =
         from loc in CurrentPos
         from name in CommonParsers.Identifier
-        select (AstNode)new IdentifierExpr(name, loc);
+        from callArgs in Try(
+            from _lp in Tok(TokenKind.LParen)
+            from args in CommaSep(Expr)
+            from _rp in Tok(TokenKind.RParen)
+            select args
+        ).Optional()
+        select callArgs.HasValue
+            ? (AstNode)new CallExpr(new IdentifierExpr(name, loc), callArgs.Value, loc)
+            : (AstNode)new IdentifierExpr(name, loc);
 
     /// <summary>
     /// Parses a type identifier, possibly qualified with dots (e.g., OrderStatus.Draft).
@@ -198,7 +206,7 @@ public static class ExpressionParser
         from _nl in SkipNewlines
         from pattern in Expr
         from _arrow in Tok(TokenKind.Arrow)
-        from body in Expr.Or(StatementParser.Block.Select(b => (AstNode)b))
+        from body in Try(StatementParser.Block.Select(b => (AstNode)b)).Or(Expr)
         select new MatchArm(pattern, null, body, loc);
 
     private static readonly Parser<Token, AstNode> MatchExpr =
@@ -249,11 +257,30 @@ public static class ExpressionParser
 
     private static readonly Parser<Token, AstNode> ComparisonPattern =
         from loc in CurrentPos
-        from op in Tok(TokenKind.GreaterEqual).Or(Tok(TokenKind.LessEqual))
-                    .Or(Tok(TokenKind.GreaterThan)).Or(Tok(TokenKind.LessThan))
-        from value in Atom
+        from op in Try(Tok(TokenKind.GreaterEqual))
+                    .Or(Try(Tok(TokenKind.LessEqual)))
+                    .Or(Tok(TokenKind.GreaterThan))
+                    .Or(Tok(TokenKind.LessThan))
+        from value in PrimaryAtom
         select (AstNode)new BinaryExpr(
             new IdentifierExpr("_", loc), op.Value, value, loc);
+
+    // -------------------------------------------------------------------------
+    // Primary atom (no compound expressions like match/table/if)
+    // -------------------------------------------------------------------------
+
+    private static readonly Parser<Token, AstNode> PrimaryAtom = Rec(() =>
+        OneOf(
+            StringLiteral,
+            DecimalLiteral,
+            IntegerLiteral,
+            HexLiteral,
+            TrueLiteral,
+            FalseLiteral,
+            ParenExpr,
+            Try(TypeIdentExpr),
+            SimpleIdentifier
+        ));
 
     // -------------------------------------------------------------------------
     // Atom (primary expression before postfix operators)
@@ -284,22 +311,6 @@ public static class ExpressionParser
     // Postfix: member access and calls
     // -------------------------------------------------------------------------
 
-    private static readonly Parser<Token, AstNode> PostfixExpr = Rec(() =>
-        Atom.Then(postfixOps =>
-            PostfixOp.Many().Select(ops =>
-            {
-                var result = postfixOps;
-                return result;
-            })).Bind(atom =>
-            PostfixOp.Many().Select(ops =>
-            {
-                var result = atom;
-                foreach (var op in ops)
-                    result = op(result);
-                return result;
-            })));
-
-    // More readable postfix chain
     private static Parser<Token, AstNode> PostfixExprImpl =>
         from atom in Atom
         from ops in PostfixOp.Many()
@@ -345,30 +356,26 @@ public static class ExpressionParser
         Parser<Token, AstNode> operand,
         Parser<Token, Token> op)
     {
-        return operand.Then(first =>
-            (from o in op
-             from right in operand
-             select (o, right)).Many()
-            .Select(pairs =>
-            {
-                var result = first;
-                foreach (var (o, right) in pairs)
-                    result = new BinaryExpr(result, o.Value, right, result.Location);
-                return result;
-            }));
+        return
+            from first in operand
+            from pairs in (
+                from o in op
+                from right in operand
+                select (o, right)
+            ).Many()
+            select pairs.Aggregate(first, (left, pair) =>
+                (AstNode)new BinaryExpr(left, pair.o.Value, pair.right, left.Location));
     }
 
     // Multiplication / Division level
-    private static readonly Parser<Token, AstNode> MulDiv = Rec(() => MulDivImpl);
-
     private static Parser<Token, AstNode> MulDivImpl =>
         BinaryLeft(UnaryOrPostfix, Tok(TokenKind.Star).Or(Tok(TokenKind.Slash)));
 
     // After division, check for rounded ... to ... suffix
-    private static readonly Parser<Token, AstNode> MulDivOrRounded = Rec(() =>
+    private static Parser<Token, AstNode> MulDivOrRoundedImpl =>
         from left in MulDivImpl
         from rounded in RoundedSuffix.Optional()
-        select rounded.HasValue ? rounded.Value(left) : left);
+        select rounded.HasValue ? rounded.Value(left) : left;
 
     private static readonly Parser<Token, Func<AstNode, AstNode>> RoundedSuffix =
         from _rounded in Tok(TokenKind.Rounded)
@@ -377,11 +384,9 @@ public static class ExpressionParser
         from places in Tok(TokenKind.IntegerLiteral)
         select new Func<AstNode, AstNode>(expr =>
         {
-            // The expr should be a BinaryExpr with "/" operator
             if (expr is BinaryExpr { Operator: "/" } bin)
                 return new RoundedDivisionExpr(
                     bin.Left, bin.Right, mode, int.Parse(places.Value), expr.Location);
-            // Fallback: treat whole expr as left, this shouldn't normally happen
             return expr;
         });
 
@@ -397,36 +402,36 @@ public static class ExpressionParser
         );
 
     // Addition / Subtraction level
-    private static readonly Parser<Token, AstNode> AddSub = Rec(() =>
-        BinaryLeft(MulDivOrRounded, Tok(TokenKind.Plus).Or(Tok(TokenKind.Minus))));
+    private static Parser<Token, AstNode> AddSubImpl =>
+        BinaryLeft(MulDivOrRoundedImpl, Tok(TokenKind.Plus).Or(Tok(TokenKind.Minus)));
 
     // Comparison level: <, >, <=, >=
-    private static readonly Parser<Token, AstNode> Comparison = Rec(() =>
-        BinaryLeft(AddSub,
+    private static Parser<Token, AstNode> ComparisonImpl =>
+        BinaryLeft(AddSubImpl,
             Try(Tok(TokenKind.LessEqual))
                 .Or(Try(Tok(TokenKind.GreaterEqual)))
                 .Or(Tok(TokenKind.LessThan))
-                .Or(Tok(TokenKind.GreaterThan))));
+                .Or(Tok(TokenKind.GreaterThan)));
 
     // Equality level: ==, !=
-    private static readonly Parser<Token, AstNode> Equality = Rec(() =>
-        BinaryLeft(Comparison,
-            Tok(TokenKind.EqualEqual).Or(Tok(TokenKind.NotEqual))));
+    private static Parser<Token, AstNode> EqualityImpl =>
+        BinaryLeft(ComparisonImpl,
+            Tok(TokenKind.EqualEqual).Or(Tok(TokenKind.NotEqual)));
 
     // Logical AND
-    private static readonly Parser<Token, AstNode> LogicalAnd = Rec(() =>
-        BinaryLeft(Equality, Tok(TokenKind.AndAnd)));
+    private static Parser<Token, AstNode> LogicalAndImpl =>
+        BinaryLeft(EqualityImpl, Tok(TokenKind.AndAnd));
 
     // Logical OR
-    private static readonly Parser<Token, AstNode> LogicalOr = Rec(() =>
-        BinaryLeft(LogicalAnd, Tok(TokenKind.OrOr)));
+    private static Parser<Token, AstNode> LogicalOrImpl =>
+        BinaryLeft(LogicalAndImpl, Tok(TokenKind.OrOr));
 
     // -------------------------------------------------------------------------
     // With expression: expr with { Field: value, ... }
     // -------------------------------------------------------------------------
 
-    private static readonly Parser<Token, AstNode> WithSuffix =
-        from baseExpr in LogicalOr
+    private static Parser<Token, AstNode> WithSuffixImpl =>
+        from baseExpr in LogicalOrImpl
         from withPart in WithBlock.Optional()
         select withPart.HasValue
             ? (AstNode)new WithExpr(baseExpr, withPart.Value, baseExpr.Location)
@@ -445,5 +450,5 @@ public static class ExpressionParser
     // Full expression (entry point implementation)
     // -------------------------------------------------------------------------
 
-    private static Parser<Token, AstNode> ExprImpl => WithSuffix;
+    private static Parser<Token, AstNode> ExprImpl => WithSuffixImpl;
 }

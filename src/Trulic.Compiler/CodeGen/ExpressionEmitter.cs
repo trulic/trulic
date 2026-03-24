@@ -24,7 +24,7 @@ public static class ExpressionEmitter
         TableExpr table => EmitTable(table),
         ConstructExpr ctor => EmitConstruct(ctor),
         SomeExpr some => $"Option.Some({Emit(some.Value)})",
-        NoneExpr => "Option.None</* TODO */>() /* infer type */",
+        NoneExpr => "default",
         IfExpr ife => $"({Emit(ife.Condition)} ? {Emit(ife.ThenBranch)} : {Emit(ife.ElseBranch)})",
         ListExpr list => EmitList(list),
         RoundedDivisionExpr rd => EmitRoundedDivision(rd),
