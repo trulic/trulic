@@ -45,13 +45,13 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
 
     public override int GetHashCode()
     {
-        var hash = new HashCode();
-        foreach (var kvp in Items.OrderBy(x => x.Key))
+        var hash = 0;
+        foreach (var kvp in Items)
         {
-            hash.Add(kvp.Key);
-            hash.Add(kvp.Value);
+            // XOR is commutative, so iteration order doesn't matter
+            hash ^= HashCode.Combine(kvp.Key, kvp.Value);
         }
-        return hash.ToHashCode();
+        return hash;
     }
 
     public static bool operator ==(TrulicMap<TKey, TValue> left, TrulicMap<TKey, TValue> right) => left.Equals(right);
