@@ -110,8 +110,9 @@ public static class TransitionEmitter
 
     private static string MapCapabilityType(string capability) => capability switch
     {
-        "Moment" or "Clock" => "DateTimeOffset",
-        "Random" => "Random",
+        "Moment" => "DateTimeOffset",
+        "CauseId" => "Guid",
+        "Seed" => "long",
         _ => "object"
     };
 }

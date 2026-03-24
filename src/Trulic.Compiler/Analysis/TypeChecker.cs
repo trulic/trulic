@@ -11,7 +11,7 @@ public sealed class TypeChecker
 {
     private static readonly HashSet<string> ValidCapabilities = new()
     {
-        "Moment", "Clock", "Random", "Logger", "CauseId", "Seed", "Logging"
+        "Moment", "CauseId", "Seed"
     };
 
     private readonly SymbolTable _symbols;

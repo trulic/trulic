@@ -58,18 +58,18 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void ContextualFunction_WithRandom_GeneratesRandomParam()
+    public void ContextualFunction_WithCauseId_GeneratesGuidParam()
     {
         var code = EmitFunction("""
             module Test.F
-            contextual Roll(sides: Integer): Integer
-              using [Random]
+            contextual Track(input: String): String
+              using [CauseId]
             {
-              return sides
+              return input
             }
             """);
 
-        Assert.Contains("Random? random = null", code);
+        Assert.Contains("Guid? causeId = null", code);
     }
 
     [Fact]
@@ -271,7 +271,7 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void ContextualFunction_WithSeedCapability_EmitsNullableObjectParam()
+    public void ContextualFunction_WithSeedCapability_EmitsNullableLongParam()
     {
         var code = EmitFunction("""
             module Test.F
@@ -282,21 +282,6 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("object? seed = null", code);
-    }
-
-    [Fact]
-    public void ContextualFunction_WithLoggingCapability_EmitsNullableObjectParam()
-    {
-        var code = EmitFunction("""
-            module Test.F
-            contextual Log(msg: String): String
-              using [Logging]
-            {
-              return msg
-            }
-            """);
-
-        Assert.Contains("object? logging = null", code);
+        Assert.Contains("long? seed = null", code);
     }
 }

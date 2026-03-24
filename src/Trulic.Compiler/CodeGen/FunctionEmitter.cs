@@ -105,9 +105,9 @@ public static class FunctionEmitter
 
     private static string MapCapabilityType(string capability) => capability switch
     {
-        "Moment" or "Clock" => "DateTimeOffset",
-        "Random" => "Random",
-        "Logger" => "Action<string>",
+        "Moment" => "DateTimeOffset",
+        "CauseId" => "Guid",
+        "Seed" => "long",
         _ => "object"
     };
 }
