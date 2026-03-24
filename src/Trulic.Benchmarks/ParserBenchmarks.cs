@@ -1,49 +1,36 @@
-using System.Text;
 using BenchmarkDotNet.Attributes;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Benchmarks;
 
-/// <summary>
-/// Benchmarks for TrulicParser.Parse with synthetic modules using MVP-supported syntax.
-/// </summary>
 [MemoryDiagnoser]
 [ShortRunJob]
 public class ParserBenchmarks
 {
     private string _sharedSource = null!;
-    private string _typeAliasOnly = null!;
     private string _shapeOnly = null!;
     private string _unionOnly = null!;
     private string _functionOnly = null!;
     private string _mixedSmall = null!;
     private string _mixedMedium = null!;
     private string _mixedLarge = null!;
-    private string _manyTypeAliases = null!;
     private string _manyShapes = null!;
+    private string _invalidSource = null!;
 
     [GlobalSetup]
     public void Setup()
     {
         _sharedSource = File.ReadAllText(Path.Combine("examples", "Shared.trulic"));
 
-        _typeAliasOnly = """
-            module Bench.TypeAlias
-            type Money: Decimal
-              check value >= 0.0 rejects InvalidMoney("Cannot be negative")
-            type Age: Integer
-              check value >= 0 rejects InvalidAge("Cannot be negative")
-            type Email: String
-              check value.contains("@") rejects InvalidEmail("Bad format")
-            """;
-
         _shapeOnly = """
             module Bench.Shape
             shape Product {
-              Id: String
+              Id: Uuid
               Name: String
               Price: Decimal
               Quantity: Integer
+              Active: Boolean
+              Label: String
             }
             """;
 
@@ -54,7 +41,7 @@ public class ParserBenchmarks
               Confirmed
               Paid
               Shipped
-              Cancelled(Reason: String)
+              Cancelled
             }
             """;
 
@@ -63,25 +50,28 @@ public class ParserBenchmarks
             pure Add(a: Integer, b: Integer): Integer {
               return a + b
             }
-            pure Multiply(a: Integer, b: Integer): Integer {
-              return a * b
+            pure Max(a: Integer, b: Integer): Integer {
+              if a > b {
+                return a
+              } else {
+                return b
+              }
             }
             """;
 
-        _mixedSmall = GenerateMixedModule("Bench.MixedSmall", types: 3, shapes: 2, unions: 1, functions: 2);
-        _mixedMedium = GenerateMixedModule("Bench.MixedMedium", types: 10, shapes: 5, unions: 3, functions: 5);
-        _mixedLarge = GenerateMixedModule("Bench.MixedLarge", types: 30, shapes: 15, unions: 10, functions: 15);
-        _manyTypeAliases = GenerateTypeAliasModule("Bench.ManyTypes", count: 50);
-        _manyShapes = GenerateShapeModule("Bench.ManyShapes", count: 20);
+        _mixedSmall = BenchmarkHelpers.GenerateModule("Bench.Small",
+            types: 3, shapes: 2, unions: 1, functions: 2, traits: 1, tags: 1);
+        _mixedMedium = BenchmarkHelpers.GenerateModule("Bench.Medium",
+            types: 10, shapes: 5, unions: 3, functions: 5, traits: 2, tags: 2, errors: 1);
+        _mixedLarge = BenchmarkHelpers.GenerateModule("Bench.Large",
+            types: 30, shapes: 15, unions: 10, functions: 15, traits: 3, tags: 3, errors: 3);
+        _manyShapes = BenchmarkHelpers.GenerateModule("Bench.ManyShapes",
+            shapes: 30);
+        _invalidSource = "module Bench.Bad\nshape { missing name }";
     }
 
-    // Real example file (Shared.trulic is the only one the parser handles)
-    [Benchmark]
+    [Benchmark(Baseline = true)]
     public object Parse_Shared() => TrulicParser.Parse(_sharedSource);
-
-    // Individual construct benchmarks
-    [Benchmark]
-    public object Parse_TypeAliasOnly() => TrulicParser.Parse(_typeAliasOnly);
 
     [Benchmark]
     public object Parse_ShapeOnly() => TrulicParser.Parse(_shapeOnly);
@@ -92,7 +82,6 @@ public class ParserBenchmarks
     [Benchmark]
     public object Parse_FunctionOnly() => TrulicParser.Parse(_functionOnly);
 
-    // Scaling benchmarks
     [Benchmark]
     public object Parse_MixedSmall() => TrulicParser.Parse(_mixedSmall);
 
@@ -103,88 +92,17 @@ public class ParserBenchmarks
     public object Parse_MixedLarge() => TrulicParser.Parse(_mixedLarge);
 
     [Benchmark]
-    public object Parse_ManyTypeAliases() => TrulicParser.Parse(_manyTypeAliases);
-
-    [Benchmark]
     public object Parse_ManyShapes() => TrulicParser.Parse(_manyShapes);
 
-    // Lex-only vs full parse comparison
+    // Error path benchmark
+    [Benchmark]
+    public object TryParse_InvalidInput()
+    {
+        var (module, diagnostics) = TrulicParser.TryParse(_invalidSource);
+        return (module, diagnostics);
+    }
+
+    // Lex vs parse comparison
     [Benchmark]
     public object LexOnly_Shared() => Lexer.Tokenize(_sharedSource);
-
-    [Benchmark]
-    public object LexAndParse_Shared() => TrulicParser.Parse(_sharedSource);
-
-    private static string GenerateMixedModule(string name, int types, int shapes, int unions, int functions)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine($"module {name}");
-        sb.AppendLine();
-
-        for (int i = 0; i < types; i++)
-        {
-            sb.AppendLine($"type Alias{i}: String");
-            sb.AppendLine();
-        }
-
-        for (int i = 0; i < shapes; i++)
-        {
-            sb.AppendLine($"shape Shape{i} {{");
-            sb.AppendLine("  Id: String");
-            sb.AppendLine("  Name: String");
-            sb.AppendLine("  Value: Integer");
-            sb.AppendLine("}");
-            sb.AppendLine();
-        }
-
-        for (int i = 0; i < unions; i++)
-        {
-            sb.AppendLine($"union Status{i} {{");
-            sb.AppendLine("  Active");
-            sb.AppendLine("  Inactive");
-            sb.AppendLine($"  Pending(Reason: String)");
-            sb.AppendLine("}");
-            sb.AppendLine();
-        }
-
-        for (int i = 0; i < functions; i++)
-        {
-            sb.AppendLine($"pure Func{i}(a: Integer, b: Integer): Integer {{");
-            sb.AppendLine("  return a + b");
-            sb.AppendLine("}");
-            sb.AppendLine();
-        }
-
-        return sb.ToString();
-    }
-
-    private static string GenerateTypeAliasModule(string name, int count)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine($"module {name}");
-        sb.AppendLine();
-        for (int i = 0; i < count; i++)
-        {
-            sb.AppendLine($"type Alias{i}: String");
-            sb.AppendLine();
-        }
-        return sb.ToString();
-    }
-
-    private static string GenerateShapeModule(string name, int count)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine($"module {name}");
-        sb.AppendLine();
-        for (int i = 0; i < count; i++)
-        {
-            sb.AppendLine($"shape Shape{i} {{");
-            sb.AppendLine("  Id: String");
-            sb.AppendLine("  Name: String");
-            sb.AppendLine($"  Code: Integer");
-            sb.AppendLine("}");
-            sb.AppendLine();
-        }
-        return sb.ToString();
-    }
 }

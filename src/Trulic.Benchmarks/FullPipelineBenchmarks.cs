@@ -1,34 +1,28 @@
-using System.Text;
 using BenchmarkDotNet.Attributes;
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Benchmarks;
 
-/// <summary>
-/// End-to-end pipeline benchmarks: .trulic source -> C# output,
-/// including scaling tests with synthetic module counts.
-/// </summary>
 [MemoryDiagnoser]
 [ShortRunJob]
 public class FullPipelineBenchmarks
 {
     private string _sharedSource = null!;
-    private string[] _syntheticModules1 = null!;
-    private string[] _syntheticModules5 = null!;
-    private string[] _syntheticModules10 = null!;
-    private string[] _syntheticModules50 = null!;
+    private string[] _modules1 = null!;
+    private string[] _modules5 = null!;
+    private string[] _modules10 = null!;
+    private string[] _modules50 = null!;
 
     [GlobalSetup]
     public void Setup()
     {
         _sharedSource = File.ReadAllText(Path.Combine("examples", "Shared.trulic"));
-        _syntheticModules1 = GenerateSyntheticModules(1);
-        _syntheticModules5 = GenerateSyntheticModules(5);
-        _syntheticModules10 = GenerateSyntheticModules(10);
-        _syntheticModules50 = GenerateSyntheticModules(50);
+        _modules1 = BenchmarkHelpers.GenerateModules(1, declsPerModule: 12);
+        _modules5 = BenchmarkHelpers.GenerateModules(5, declsPerModule: 12);
+        _modules10 = BenchmarkHelpers.GenerateModules(10, declsPerModule: 12);
+        _modules50 = BenchmarkHelpers.GenerateModules(50, declsPerModule: 12);
     }
 
     [Benchmark(Baseline = true)]
@@ -40,59 +34,21 @@ public class FullPipelineBenchmarks
     }
 
     [Benchmark]
-    public object EndToEnd_Synthetic_1Module() => RunSyntheticPipeline(_syntheticModules1);
+    public object EndToEnd_1Module() => RunPipeline(_modules1);
 
     [Benchmark]
-    public object EndToEnd_Synthetic_5Modules() => RunSyntheticPipeline(_syntheticModules5);
+    public object EndToEnd_5Modules() => RunPipeline(_modules5);
 
     [Benchmark]
-    public object EndToEnd_Synthetic_10Modules() => RunSyntheticPipeline(_syntheticModules10);
+    public object EndToEnd_10Modules() => RunPipeline(_modules10);
 
     [Benchmark]
-    public object EndToEnd_Synthetic_50Modules() => RunSyntheticPipeline(_syntheticModules50);
+    public object EndToEnd_50Modules() => RunPipeline(_modules50);
 
-    private static object RunSyntheticPipeline(string[] sources)
+    private static object RunPipeline(string[] sources)
     {
         var modules = sources.Select(TrulicParser.Parse).ToList();
         SemanticAnalyzer.Analyze(modules);
         return modules.SelectMany(CSharpEmitter.Emit).ToList();
-    }
-
-    private static string[] GenerateSyntheticModules(int count)
-    {
-        var modules = new string[count];
-        for (int i = 0; i < count; i++)
-        {
-            modules[i] = GenerateModule($"Bench.Module{i}", typesPerModule: 10, shapesPerModule: 3);
-        }
-        return modules;
-    }
-
-    private static string GenerateModule(string name, int typesPerModule, int shapesPerModule)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine($"module {name}");
-        sb.AppendLine();
-
-        for (int i = 0; i < typesPerModule; i++)
-        {
-            sb.AppendLine($"type Alias{i}: String");
-            sb.AppendLine();
-        }
-
-        for (int i = 0; i < shapesPerModule; i++)
-        {
-            sb.AppendLine($"shape Shape{i} {{");
-            sb.AppendLine("  Id: Uuid");
-            sb.AppendLine("  Name: String");
-            sb.AppendLine("}");
-            sb.AppendLine();
-        }
-
-        sb.AppendLine("pure Transform(input: String): String {");
-        sb.AppendLine("  return input");
-        sb.AppendLine("}");
-
-        return sb.ToString();
     }
 }
