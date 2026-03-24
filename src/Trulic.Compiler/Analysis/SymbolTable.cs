@@ -22,7 +22,7 @@ public sealed class SymbolTable
     // Generic container types recognised without explicit declaration.
     private static readonly HashSet<string> BuiltInGenericNames = new()
     {
-        "List", "Option", "Result"
+        "List", "Map", "Option", "Result"
     };
 
     private readonly Dictionary<string, SymbolEntry> _types = new();
