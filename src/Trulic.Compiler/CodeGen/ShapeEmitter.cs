@@ -1,0 +1,97 @@
+using System.Text;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.CodeGen;
+
+/// <summary>
+/// Emits shape declarations as sealed record types with trait implementations and examples.
+/// </summary>
+public static class ShapeEmitter
+{
+    public static string Emit(ShapeDecl decl)
+    {
+        var sb = new StringBuilder();
+        var name = decl.Name;
+        var typeParamStr = decl.TypeParams.Count > 0
+            ? $"<{string.Join(", ", decl.TypeParams)}>"
+            : "";
+
+        // Record parameters
+        var paramList = string.Join(",\n    ",
+            decl.Fields.Select(f =>
+            {
+                var tagAttrs = EmitTagAttributes(f.Tags);
+                return $"{tagAttrs}{CommonEmitter.ResolveType(f.Type)} {f.Name}";
+            }));
+
+        // Base types (traits)
+        var baseTypes = decl.TraitImpls.Select(t => $"I{t.Name}").ToList();
+        var baseClause = baseTypes.Count > 0
+            ? $" : {string.Join(", ", baseTypes)}"
+            : "";
+
+        sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
+        sb.AppendLine($"public sealed record {name}{typeParamStr}(");
+        sb.AppendLine($"    {paramList}){baseClause}");
+        sb.AppendLine("{");
+
+        // Validate method
+        if (decl.Checks.Count > 0)
+        {
+            EmitValidateMethod(sb, decl);
+        }
+
+        // Example static properties
+        foreach (var example in decl.Examples)
+        {
+            EmitExample(sb, name, example);
+        }
+
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
+    private static void EmitValidateMethod(StringBuilder sb, ShapeDecl decl)
+    {
+        sb.AppendLine($"    public IReadOnlyList<string> Validate()");
+        sb.AppendLine("    {");
+        sb.AppendLine("        var errors = new List<string>();");
+        foreach (var check in decl.Checks)
+        {
+            var condition = ExpressionEmitter.Emit(check.Condition);
+            var message = check.Because ?? "Validation failed";
+            sb.AppendLine($"        if (!({condition})) errors.Add(\"{message}\");");
+        }
+        sb.AppendLine("        return errors;");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+    }
+
+    private static void EmitExample(StringBuilder sb, string shapeName, ExampleBlock example)
+    {
+        sb.AppendLine($"    /// <summary>Example: {example.Name}{(example.Description is not null ? $" - {example.Description}" : "")}</summary>");
+        sb.AppendLine($"    public static readonly {shapeName} {example.Name} = new(");
+
+        var assignments = example.Assignments.Select(a =>
+        {
+            var path = string.Join(".", a.Path);
+            return $"        {path}: {ExpressionEmitter.Emit(a.Value)}";
+        });
+        sb.AppendLine(string.Join(",\n", assignments));
+        sb.AppendLine("    );");
+        sb.AppendLine();
+    }
+
+    private static string EmitTagAttributes(IReadOnlyList<TagApplication> tags)
+    {
+        if (tags.Count == 0) return "";
+        var attrs = tags.Select(t =>
+        {
+            if (t.Args.Count == 0) return $"[{t.Name}]";
+            var args = string.Join(", ", t.Args.Select(a =>
+                $"{string.Join(".", a.Path)} = {ExpressionEmitter.Emit(a.Value)}"));
+            return $"[{t.Name}({args})]";
+        });
+        return string.Join(" ", attrs) + " ";
+    }
+}
