@@ -35,6 +35,8 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
         {
             var table = tables[module.Name];
+            var diagsBefore = table.Diagnostics.Count;
+
             foreach (var import in module.Imports)
             {
                 if (tables.TryGetValue(import.ModulePath, out var sourceTable))
@@ -54,7 +56,9 @@ public sealed class SemanticAnalyzer
                 }
             }
 
-            diagnostics.AddRange(table.Diagnostics);
+            // Only collect diagnostics added during import resolution
+            for (var i = diagsBefore; i < table.Diagnostics.Count; i++)
+                diagnostics.Add(table.Diagnostics[i]);
         }
 
         // Phase 3: type checking

@@ -1,0 +1,30 @@
+using System.Text;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.CodeGen;
+
+/// <summary>
+/// Emits trait declarations as C# interfaces.
+/// </summary>
+public static class TraitEmitter
+{
+    public static string Emit(TraitDecl decl)
+    {
+        var sb = new StringBuilder();
+        var ifaceName = $"I{decl.Name}";
+
+        sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
+        sb.AppendLine($"public interface {ifaceName}");
+        sb.AppendLine("{");
+
+        foreach (var field in decl.Fields)
+        {
+            var fieldType = CommonEmitter.ResolveType(field.Type);
+            sb.Append(CommonEmitter.EmitDocComment(field.Doc, "    "));
+            sb.AppendLine($"    {fieldType} {field.Name} {{ get; }}");
+        }
+
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+}
