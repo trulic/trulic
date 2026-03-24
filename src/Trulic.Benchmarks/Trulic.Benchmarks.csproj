@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Trulic.Benchmarks</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.14.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
+    <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\stdlib\**\*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

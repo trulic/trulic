@@ -4,8 +4,7 @@ namespace Trulic.Compiler.Syntax;
 
 /// <summary>
 /// Adapter that makes IReadOnlyList&lt;Token&gt; compatible with Pidgin's parsing infrastructure.
-/// Pidgin can parse any IEnumerable&lt;TToken&gt;, so this simply provides convenience methods
-/// for running parsers over token lists produced by the Lexer.
+/// Provides convenience methods for running parsers over token lists produced by the Lexer.
 /// </summary>
 public static class TokenStream
 {
@@ -14,7 +13,7 @@ public static class TokenStream
     /// </summary>
     public static T Parse<T>(Parser<Token, T> parser, IReadOnlyList<Token> tokens)
     {
-        var result = parser.Parse(tokens);
+        var result = parser.ParseReadOnlyList(tokens);
         if (result.Success)
             return result.Value;
 
@@ -26,15 +25,17 @@ public static class TokenStream
     /// </summary>
     public static Result<Token, T> TryParse<T>(Parser<Token, T> parser, IReadOnlyList<Token> tokens)
     {
-        return parser.Parse(tokens);
+        return parser.ParseReadOnlyList(tokens);
     }
 
     private static string FormatError<T>(Result<Token, T> result, IReadOnlyList<Token> tokens)
     {
         var error = result.Error;
-        return error != null
-            ? $"Parse error: {error.Message}"
-            : "Parse error at unknown location";
+        if (error != null)
+        {
+            return $"Parse error: {error.Message}";
+        }
+        return "Parse error at unknown location";
     }
 }
 

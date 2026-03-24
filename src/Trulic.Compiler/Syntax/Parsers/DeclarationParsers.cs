@@ -94,7 +94,7 @@ public static class DeclarationParsers
             name,
             baseType,
             checks.ToList(),
-            checks.Count > 0 ? null : null,
+            null,
             doc,
             loc);
 
@@ -522,7 +522,7 @@ public static class DeclarationParsers
 
         // tag Name (simple, no body)
         var simpleForm =
-            Return<Token, AstNode>(new Ast.TagDecl(
+            Return((AstNode)new Ast.TagDecl(
                 name, false, Array.Empty<string>(), Array.Empty<FieldDecl>(), loc));
 
         return Try(propagatesForm).Or(Try(fieldsForm)).Or(simpleForm);

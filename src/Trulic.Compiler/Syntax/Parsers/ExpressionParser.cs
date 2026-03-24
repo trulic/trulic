@@ -133,7 +133,7 @@ public static class ExpressionParser
 
         // No suffix - just a qualified identifier or simple type ident
         var plainParser =
-            Return<Token, AstNode>(MakeQualifiedOrIdent(allParts, loc));
+            Return(MakeQualifiedOrIdent(allParts, loc));
 
         return Try(constructorParser).Or(Try(callParser)).Or(plainParser);
     }
