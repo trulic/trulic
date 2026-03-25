@@ -80,7 +80,7 @@ public static class StatementParser
         from condition in ExpressionParser.Expr
         from _rp in Tok(TokenKind.RParen)
         from thenBlock in Block
-        from elseBlock in ElseBlock.Optional()
+        from elseBlock in ElseBlock.Try().Optional()
         select (AstNode)new IfStatement(
             condition,
             thenBlock,

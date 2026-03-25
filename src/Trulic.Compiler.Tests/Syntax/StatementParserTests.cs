@@ -198,4 +198,35 @@ public class StatementParserTests
         Assert.NotNull(block.TrailingExpr);
         Assert.IsType<BinaryExpr>(block.TrailingExpr);
     }
+
+    // -----------------------------------------------------------------------
+    // Semicolons: newlines insignificant inside blocks
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Block_SemicolonsWithoutNewlines()
+    {
+        var block = ParseBlock("let x = 1; let y = 2; return x + y;");
+        Assert.True(block.Statements.Count >= 2);
+    }
+
+    [Fact]
+    public void Block_ExtraNewlinesBetweenStatements()
+    {
+        var block = ParseBlock("let x = 1;\n\n\nreturn x;");
+        Assert.Equal(2, block.Statements.Count);
+    }
+
+    // -----------------------------------------------------------------------
+    // If statement does not require trailing semicolon
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Block_IfFollowedByReturn_NoSemicolonAfterIf()
+    {
+        var block = ParseBlock("if (x > 0) { return x; }\nreturn y;");
+        Assert.Equal(2, block.Statements.Count);
+        Assert.IsType<IfStatement>(block.Statements[0]);
+        Assert.IsType<ReturnStatement>(block.Statements[1]);
+    }
 }
