@@ -81,6 +81,20 @@ It is intended to be embedded within a larger host application: write critical r
 
 Most business logic is expressed as `pure` functions. When controlled access to system data is required (such as a frozen "now" time, a correlation ID, or deterministic randomness), Trulic provides `contextual` functions with explicitly declared capabilities.
 
+### Syntax Philosophy
+
+Trulic's surface syntax follows C# conventions wherever possible — semicolons terminate statements, `if` conditions require parentheses, curly braces delimit blocks, and newlines are insignificant inside function bodies. A C# developer should be able to read Trulic code without a learning curve for basic structure.
+
+Where Trulic diverges from C#, it does so because the domain demands it:
+
+- **`pure` / `contextual`** function modifiers replace access modifiers — purity and capability tracking are the relevant distinctions in a specification language
+- **`check ... rejects`** constraints on types — data validity is a first-class language concept, not a runtime concern
+- **`match` expressions with `=>`** — exhaustive pattern matching is essential for domain completeness
+- **`verify` blocks** alongside functions — specifications and their proofs live together
+- **`with { field: value }`** immutable updates — domain state is always immutable
+- **`table` expressions** — decision tables are a natural domain modeling tool
+- **`:` for type annotations and field bindings** — consistent declarative syntax throughout (`field: Type`, `field: value`)
+
 ## Branding
 
 <svg style="position: left; margin-right: 10px;" viewBox="0 0 100px 100px" xmlns="http://www.w3.org/2000/svg">
@@ -1148,6 +1162,12 @@ Trulic enforces a strict syntactic distinction between **definitions** (structur
 - Union variant declarations
 - Example blocks
 - Error variant declarations
+
+**Statements in function bodies use semicolons (like C#):**
+
+- `let`, `return`, `reject`, `emit`, and expression statements require a trailing `;`
+- `if` statements are block-terminated and do not require a trailing `;`
+- Newlines are insignificant whitespace inside function body blocks
 
 **Expressions and patterns use commas as separators:**
 
