@@ -57,6 +57,12 @@ These features parse full syntax but defer complex analysis to later versions:
 
 > Spec sections are annotated with version tags (e.g., `Since v0.1`) indicating when each feature lands. Features with MVP simplifications note both the initial and full version.
 
+### Known Blockers (must fix before v0.2)
+
+| Issue | Description |
+|-------|-------------|
+| Source Generator TFM mismatch | `Trulic.SourceGenerator` targets `netstandard2.0` (required by Roslyn) but references `Trulic.Compiler` which targets `net10.0`. This causes `NU1201` at restore time. Must either multi-target the compiler or split a netstandard2.0-compatible frontend before the source generator can be used. |
+
 ---
 
 **Trulic** (from _Truth + Logic_) is a **domain‑focused specification language** for expressing business rules and invariants as executable, verifiable logic.
