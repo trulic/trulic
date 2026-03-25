@@ -1,9 +1,7 @@
-using Pidgin;
-using static Pidgin.Parser;
+using Superpower;
 using Trulic.Compiler.Ast;
 using static Trulic.Compiler.Syntax.Parsers.CommonParsers;
 
-// Pidgin LINQ query comprehensions produce false-positive nullable warnings
 #pragma warning disable CS8602, CS8603, CS8604
 
 namespace Trulic.Compiler.Syntax.Parsers;
@@ -16,8 +14,8 @@ public static class ModuleParser
     /// <summary>
     /// Parses a complete Trulic module from a token stream.
     /// </summary>
-    public static readonly Parser<Token, ModuleDecl> Module = Rec(() => ModuleImpl);
-    private static Parser<Token, ModuleDecl> ModuleImpl =>
+    public static readonly TokenListParser<TokenKind, ModuleDecl> Module = Parse.Ref(() => ModuleImpl);
+    private static TokenListParser<TokenKind, ModuleDecl> ModuleImpl =>
         from _nl1 in SkipNewlines
         from loc in CurrentPos
         from moduleName in DeclarationParsers.ModuleDecl
@@ -37,14 +35,14 @@ public static class ModuleParser
     /// <summary>
     /// Skips newlines and stray doc comments that appear between sections.
     /// </summary>
-    private static readonly Parser<Token, Unit> SkipNonCode =
-        Tok(TokenKind.Newline).Or(Tok(TokenKind.DocComment)).SkipMany();
+    private static readonly TokenListParser<TokenKind, Unit> SkipNonCode =
+        Tok(TokenKind.Newline).Or(Tok(TokenKind.DocComment)).IgnoreMany();
 
     // -------------------------------------------------------------------------
     // Import section
     // -------------------------------------------------------------------------
 
-    private static readonly Parser<Token, IReadOnlyList<ImportDecl>> ImportSection = Rec(() =>
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<ImportDecl>> ImportSection = Parse.Ref(() =>
         DeclarationParsers.ImportDecl
             .Before(SkipNewlines)
             .Many()
@@ -54,8 +52,8 @@ public static class ModuleParser
     // Rationale section (optional)
     // -------------------------------------------------------------------------
 
-    private static readonly Parser<Token, RationaleBlock?> RationaleSection = Rec(() =>
-        Try(SkipNonCode.Then(DeclarationParsers.RationaleBlock).Before(SkipNewlines))
+    private static readonly TokenListParser<TokenKind, RationaleBlock?> RationaleSection = Parse.Ref(() =>
+        SkipNonCode.IgnoreThen(DeclarationParsers.RationaleBlock).Before(SkipNewlines).Try()
             .Optional()
             .Select(opt => opt.HasValue ? opt.Value : null));
 
@@ -63,7 +61,7 @@ public static class ModuleParser
     // Declarations section
     // -------------------------------------------------------------------------
 
-    private static readonly Parser<Token, IReadOnlyList<AstNode>> DeclarationsSection = Rec(() =>
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<AstNode>> DeclarationsSection = Parse.Ref(() =>
         DeclarationParsers.Declaration
             .Before(SkipNewlines)
             .Many()

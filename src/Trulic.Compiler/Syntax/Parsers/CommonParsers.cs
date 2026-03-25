@@ -1,8 +1,7 @@
-using Pidgin;
-using static Pidgin.Parser;
+using Superpower;
+using Superpower.Model;
 using Trulic.Compiler.Ast;
 
-// Pidgin LINQ query comprehensions produce false-positive nullable warnings
 #pragma warning disable CS8602, CS8603, CS8604
 
 namespace Trulic.Compiler.Syntax.Parsers;
@@ -13,31 +12,70 @@ namespace Trulic.Compiler.Syntax.Parsers;
 public static class CommonParsers
 {
     // -------------------------------------------------------------------------
+    // Cached expectations arrays — avoids allocating on every Tok() failure
+    // -------------------------------------------------------------------------
+
+    private static readonly Dictionary<TokenKind, string[]> ExpectationsCache = BuildExpectationsCache();
+
+    private static Dictionary<TokenKind, string[]> BuildExpectationsCache()
+    {
+        var values = (TokenKind[])Enum.GetValues(typeof(TokenKind));
+        var cache = new Dictionary<TokenKind, string[]>(values.Length);
+        foreach (var kind in values)
+            cache[kind] = new[] { kind.ToString() };
+        return cache;
+    }
+
+    // -------------------------------------------------------------------------
     // Source location helper (must be first — other fields depend on it)
     // -------------------------------------------------------------------------
 
     /// <summary>
     /// Returns the source location of the current token without consuming it.
     /// </summary>
-    public static readonly Parser<Token, SourceLocation> CurrentPos =
-        Lookahead(Parser<Token>.Any)
-            .Select(t => new SourceLocation(t.Line, t.Column))
-            .Or(Parser<Token>.Return(new SourceLocation(0, 0)));
+    public static readonly TokenListParser<TokenKind, SourceLocation> CurrentPos =
+        input =>
+        {
+            if (input.IsAtEnd)
+                return TokenListParserResult.Value(new SourceLocation(0, 0), input, input);
+            var peek = input.ConsumeToken();
+            var original = ParseContext.GetOriginalBySpan(peek.Value);
+            return TokenListParserResult.Value(
+                new SourceLocation(original.Line, original.Column), input, input);
+        };
 
     // -------------------------------------------------------------------------
     // Token matchers
     // -------------------------------------------------------------------------
 
-    /// <summary>Matches a token of the given kind and returns it.</summary>
-    public static Parser<Token, Token> Tok(TokenKind kind) =>
-        Parser<Token>.Token(t => t.Kind == kind);
+    /// <summary>Matches a token of the given kind and returns the original Trulic Token.</summary>
+    public static TokenListParser<TokenKind, Token> Tok(TokenKind kind) =>
+        input =>
+        {
+            var next = input.ConsumeToken();
+            if (!next.HasValue || !next.Value.Kind.Equals(kind))
+                return TokenListParserResult.Empty<TokenKind, Token>(input, ExpectationsCache[kind]);
+            var original = ParseContext.GetOriginalBySpan(next.Value);
+            return TokenListParserResult.Value(original, next.Location, next.Remainder);
+        };
 
     /// <summary>Matches a token of the given kind and returns its string value.</summary>
-    public static Parser<Token, string> TokValue(TokenKind kind) =>
+    public static TokenListParser<TokenKind, string> TokValue(TokenKind kind) =>
         Tok(kind).Select(t => t.Value);
 
+    /// <summary>Matches a token where the kind satisfies a predicate.</summary>
+    public static TokenListParser<TokenKind, Token> TokMatching(Func<TokenKind, bool> predicate) =>
+        input =>
+        {
+            var next = input.ConsumeToken();
+            if (!next.HasValue || !predicate(next.Value.Kind))
+                return TokenListParserResult.Empty<TokenKind, Token>(input);
+            var original = ParseContext.GetOriginalBySpan(next.Value);
+            return TokenListParserResult.Value(original, next.Location, next.Remainder);
+        };
+
     /// <summary>Matches a keyword token with a specific value.</summary>
-    public static Parser<Token, Token> Keyword(TokenKind kind) =>
+    public static TokenListParser<TokenKind, Token> Keyword(TokenKind kind) =>
         Tok(kind);
 
     // -------------------------------------------------------------------------
@@ -45,34 +83,34 @@ public static class CommonParsers
     // -------------------------------------------------------------------------
 
     /// <summary>Skips zero or more Newline tokens.</summary>
-    public static readonly Parser<Token, Unit> SkipNewlines =
-        Tok(TokenKind.Newline).SkipMany();
+    public static readonly TokenListParser<TokenKind, Unit> SkipNewlines =
+        Tok(TokenKind.Newline).IgnoreMany();
 
     /// <summary>Skips at least one Newline token.</summary>
-    public static readonly Parser<Token, Unit> Newline =
-        Tok(TokenKind.Newline).SkipAtLeastOnce();
+    public static readonly TokenListParser<TokenKind, Unit> Newline =
+        Tok(TokenKind.Newline).IgnoreAtLeastOnce();
 
     // -------------------------------------------------------------------------
     // Identifiers
     // -------------------------------------------------------------------------
 
     /// <summary>Parses an Identifier token and returns the name string.</summary>
-    public static readonly Parser<Token, string> Identifier =
+    public static readonly TokenListParser<TokenKind, string> Identifier =
         TokValue(TokenKind.Identifier);
 
     /// <summary>Parses a TypeIdentifier token and returns the name string.</summary>
-    public static readonly Parser<Token, string> TypeIdentifier =
+    public static readonly TokenListParser<TokenKind, string> TypeIdentifier =
         TokValue(TokenKind.TypeIdentifier);
 
     /// <summary>Parses either an Identifier or TypeIdentifier.</summary>
-    public static readonly Parser<Token, string> AnyName =
+    public static readonly TokenListParser<TokenKind, string> AnyName =
         Identifier.Or(TypeIdentifier);
 
     /// <summary>
     /// Parses a type name which can be a TypeIdentifier or one of the
     /// built-in type keywords (Option, Result, List, Map).
     /// </summary>
-    public static readonly Parser<Token, string> TypeName =
+    public static readonly TokenListParser<TokenKind, string> TypeName =
         TypeIdentifier
             .Or(TokValue(TokenKind.Option))
             .Or(TokValue(TokenKind.Result))
@@ -83,14 +121,14 @@ public static class CommonParsers
     /// Parses a dotted qualified name like Examples.Shared.
     /// Returns the list of segments.
     /// </summary>
-    public static readonly Parser<Token, IReadOnlyList<string>> QualifiedName =
-        AnyName.SeparatedAtLeastOnce(Tok(TokenKind.Dot))
+    public static readonly TokenListParser<TokenKind, IReadOnlyList<string>> QualifiedName =
+        AnyName.AtLeastOnceDelimitedBy(Tok(TokenKind.Dot))
             .Select(parts => (IReadOnlyList<string>)parts.ToList());
 
     /// <summary>
     /// Parses a dotted qualified name as a single joined string.
     /// </summary>
-    public static readonly Parser<Token, string> QualifiedNameString =
+    public static readonly TokenListParser<TokenKind, string> QualifiedNameString =
         QualifiedName.Select(parts => string.Join(".", parts));
 
     // -------------------------------------------------------------------------
@@ -101,9 +139,9 @@ public static class CommonParsers
     /// Parses a type reference including generic arguments.
     /// Examples: Integer, List&lt;Order&gt;, Result&lt;T, E&gt;, Option&lt;DateTime&gt;.
     /// </summary>
-    public static readonly Parser<Token, TypeRef> TypeRef = Rec(() => TypeRefImpl);
+    public static readonly TokenListParser<TokenKind, TypeRef> TypeRef = Parse.Ref(() => TypeRefImpl);
 
-    private static Parser<Token, TypeRef> TypeRefImpl =>
+    private static TokenListParser<TokenKind, TypeRef> TypeRefImpl =>
         from loc in CurrentPos
         from name in TypeName
         from args in GenericArgs.Optional()
@@ -112,9 +150,9 @@ public static class CommonParsers
             args.HasValue ? args.Value : Array.Empty<TypeRef>(),
             loc);
 
-    private static Parser<Token, IReadOnlyList<TypeRef>> GenericArgs =>
+    private static TokenListParser<TokenKind, IReadOnlyList<TypeRef>> GenericArgs =>
         Tok(TokenKind.LessThan)
-            .Then(CommaSep(TypeRef))
+            .IgnoreThen(CommaSep(TypeRef))
             .Before(Tok(TokenKind.GreaterThan));
 
     // -------------------------------------------------------------------------
@@ -122,12 +160,12 @@ public static class CommonParsers
     // -------------------------------------------------------------------------
 
     /// <summary>Parses a comma-separated list of items (zero or more).</summary>
-    public static Parser<Token, IReadOnlyList<T>> CommaSep<T>(Parser<Token, T> item) =>
-        item.Separated(Tok(TokenKind.Comma).Between(SkipNewlines, SkipNewlines))
+    public static TokenListParser<TokenKind, IReadOnlyList<T>> CommaSep<T>(TokenListParser<TokenKind, T> item) =>
+        item.ManyDelimitedBy(Tok(TokenKind.Comma).Between(SkipNewlines, SkipNewlines))
             .Select(items => (IReadOnlyList<T>)items.ToList());
 
     /// <summary>Parses a comma-separated list allowing a trailing comma.</summary>
-    public static Parser<Token, IReadOnlyList<T>> CommaSepTrailing<T>(Parser<Token, T> item) =>
+    public static TokenListParser<TokenKind, IReadOnlyList<T>> CommaSepTrailing<T>(TokenListParser<TokenKind, T> item) =>
         item.SeparatedAndOptionallyTerminated(Tok(TokenKind.Comma).Between(SkipNewlines, SkipNewlines))
             .Select(items => (IReadOnlyList<T>)items.ToList());
 
@@ -139,7 +177,7 @@ public static class CommonParsers
     /// Collects zero or more consecutive DocComment tokens into a single DocComment node.
     /// Returns null if no doc comments are present.
     /// </summary>
-    public static readonly Parser<Token, DocComment?> DocComments =
+    public static readonly TokenListParser<TokenKind, DocComment?> DocComments =
         Tok(TokenKind.DocComment).AtLeastOnce()
             .Select(tokens =>
             {
@@ -158,10 +196,10 @@ public static class CommonParsers
     /// <summary>
     /// Parses a tag application: @TagName or @TagName(Field: value).
     /// </summary>
-    public static readonly Parser<Token, TagApplication> TagApplication =
-        Rec(() => TagApplicationImpl);
+    public static readonly TokenListParser<TokenKind, TagApplication> TagApplication =
+        Parse.Ref(() => TagApplicationImpl);
 
-    private static Parser<Token, TagApplication> TagApplicationImpl =>
+    private static TokenListParser<TokenKind, TagApplication> TagApplicationImpl =>
         from loc in CurrentPos
         from _at in Tok(TokenKind.At)
         from name in TypeIdentifier
@@ -171,9 +209,9 @@ public static class CommonParsers
             args.HasValue ? args.Value : Array.Empty<FieldAssignment>(),
             loc);
 
-    private static Parser<Token, IReadOnlyList<FieldAssignment>> TagArgs =>
+    private static TokenListParser<TokenKind, IReadOnlyList<FieldAssignment>> TagArgs =>
         Tok(TokenKind.LParen)
-            .Then(CommaSep(FieldAssignment))
+            .IgnoreThen(CommaSep(FieldAssignment))
             .Before(Tok(TokenKind.RParen));
 
     // -------------------------------------------------------------------------
@@ -183,12 +221,12 @@ public static class CommonParsers
     /// <summary>
     /// Parses a field assignment: Name: expr or Name.Subfield: expr.
     /// </summary>
-    public static readonly Parser<Token, FieldAssignment> FieldAssignment =
-        Rec(() => FieldAssignmentImpl);
+    public static readonly TokenListParser<TokenKind, FieldAssignment> FieldAssignment =
+        Parse.Ref(() => FieldAssignmentImpl);
 
-    private static Parser<Token, FieldAssignment> FieldAssignmentImpl =>
+    private static TokenListParser<TokenKind, FieldAssignment> FieldAssignmentImpl =>
         from loc in CurrentPos
-        from path in AnyName.SeparatedAtLeastOnce(Tok(TokenKind.Dot))
+        from path in AnyName.AtLeastOnceDelimitedBy(Tok(TokenKind.Dot))
         from _colon in Tok(TokenKind.Colon)
         from value in ExpressionParser.Expr
         select new FieldAssignment(
@@ -199,10 +237,10 @@ public static class CommonParsers
     /// <summary>
     /// Parses a field declaration: tags doc Name: Type.
     /// </summary>
-    public static readonly Parser<Token, FieldDecl> FieldDecl =
-        Rec(() => FieldDeclImpl);
+    public static readonly TokenListParser<TokenKind, FieldDecl> FieldDecl =
+        Parse.Ref(() => FieldDeclImpl);
 
-    private static Parser<Token, FieldDecl> FieldDeclImpl =>
+    private static TokenListParser<TokenKind, FieldDecl> FieldDeclImpl =>
         from doc in DocComments
         from tags in TagApplication.Before(SkipNewlines).Many()
         from loc in CurrentPos
@@ -220,10 +258,10 @@ public static class CommonParsers
     /// <summary>
     /// Parses a function parameter: name: Type.
     /// </summary>
-    public static readonly Parser<Token, ParamDecl> ParamDecl =
-        Rec(() => ParamDeclImpl);
+    public static readonly TokenListParser<TokenKind, ParamDecl> ParamDecl =
+        Parse.Ref(() => ParamDeclImpl);
 
-    private static Parser<Token, ParamDecl> ParamDeclImpl =>
+    private static TokenListParser<TokenKind, ParamDecl> ParamDeclImpl =>
         from loc in CurrentPos
         from name in AnyName
         from _colon in Tok(TokenKind.Colon)
@@ -234,30 +272,30 @@ public static class CommonParsers
     /// <summary>
     /// Parses a parenthesized parameter list: (param1: Type1, param2: Type2).
     /// </summary>
-    public static readonly Parser<Token, IReadOnlyList<ParamDecl>> ParamList =
+    public static readonly TokenListParser<TokenKind, IReadOnlyList<ParamDecl>> ParamList =
         Tok(TokenKind.LParen)
-            .Then(CommaSep(ParamDecl))
+            .IgnoreThen(CommaSep(ParamDecl))
             .Before(Tok(TokenKind.RParen));
 
     /// <summary>Empty parameter list: ().</summary>
-    public static readonly Parser<Token, IReadOnlyList<ParamDecl>> EmptyParamList =
+    public static readonly TokenListParser<TokenKind, IReadOnlyList<ParamDecl>> EmptyParamList =
         Tok(TokenKind.LParen)
-            .Then(Tok(TokenKind.RParen))
+            .IgnoreThen(Tok(TokenKind.RParen))
             .Select(_ => (IReadOnlyList<ParamDecl>)Array.Empty<ParamDecl>());
 
     /// <summary>Parses either a populated or empty parameter list.</summary>
-    public static readonly Parser<Token, IReadOnlyList<ParamDecl>> ParamListOrEmpty =
-        Try(ParamList).Or(EmptyParamList);
+    public static readonly TokenListParser<TokenKind, IReadOnlyList<ParamDecl>> ParamListOrEmpty =
+        ParamList.Try().Or(EmptyParamList);
 
     // -------------------------------------------------------------------------
     // Capabilities list
     // -------------------------------------------------------------------------
 
     /// <summary>Parses using [Cap1, Cap2].</summary>
-    public static readonly Parser<Token, IReadOnlyList<string>> UsingCapabilities =
+    public static readonly TokenListParser<TokenKind, IReadOnlyList<string>> UsingCapabilities =
         Tok(TokenKind.Using)
-            .Then(Tok(TokenKind.LBracket))
-            .Then(CommaSep(TypeIdentifier))
+            .IgnoreThen(Tok(TokenKind.LBracket))
+            .IgnoreThen(CommaSep(TypeIdentifier))
             .Before(Tok(TokenKind.RBracket));
 
 }

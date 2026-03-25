@@ -32,12 +32,12 @@ public sealed class InitCommand : Command<InitCommand.Settings>
             return 1;
         }
 
-        File.WriteAllText(mainFile, $"""
-            module {settings.Name}
+        File.WriteAllText(mainFile, $$"""
+            module {{settings.Name}}
 
-            rationale {{
+            rationale {
               Define your domain rules here.
-            }}
+            }
 
             type Name: String
             """);

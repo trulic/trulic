@@ -1,9 +1,7 @@
-using Pidgin;
-using static Pidgin.Parser;
+using Superpower;
 using Trulic.Compiler.Ast;
 using static Trulic.Compiler.Syntax.Parsers.CommonParsers;
 
-// Pidgin LINQ query comprehensions produce false-positive nullable warnings
 #pragma warning disable CS8602, CS8603, CS8604
 
 namespace Trulic.Compiler.Syntax.Parsers;
@@ -17,8 +15,8 @@ public static class StatementParser
     // Let statement: let name = expr  or  let name: Type = expr
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> LetStmt = Rec(() => LetStmtImpl);
-    private static Parser<Token, AstNode> LetStmtImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> LetStmt = Parse.Ref(() => LetStmtImpl);
+    private static TokenListParser<TokenKind, AstNode> LetStmtImpl =>
         from loc in CurrentPos
         from _let in Tok(TokenKind.Let)
         from name in CommonParsers.Identifier
@@ -31,8 +29,8 @@ public static class StatementParser
             value,
             loc);
 
-    private static readonly Parser<Token, TypeRef> TypeAnnotation = Rec(() => TypeAnnotationImpl);
-    private static Parser<Token, TypeRef> TypeAnnotationImpl =>
+    private static readonly TokenListParser<TokenKind, TypeRef> TypeAnnotation = Parse.Ref(() => TypeAnnotationImpl);
+    private static TokenListParser<TokenKind, TypeRef> TypeAnnotationImpl =>
         from _colon in Tok(TokenKind.Colon)
         from type in CommonParsers.TypeRef
         select type;
@@ -41,8 +39,8 @@ public static class StatementParser
     // Return statement: return expr
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> ReturnStmt = Rec(() => ReturnStmtImpl);
-    private static Parser<Token, AstNode> ReturnStmtImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> ReturnStmt = Parse.Ref(() => ReturnStmtImpl);
+    private static TokenListParser<TokenKind, AstNode> ReturnStmtImpl =>
         from loc in CurrentPos
         from _ret in Tok(TokenKind.Return)
         from value in ExpressionParser.Expr
@@ -52,8 +50,8 @@ public static class StatementParser
     // Reject statement: reject ErrorType.Variant(...)
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> RejectStmt = Rec(() => RejectStmtImpl);
-    private static Parser<Token, AstNode> RejectStmtImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> RejectStmt = Parse.Ref(() => RejectStmtImpl);
+    private static TokenListParser<TokenKind, AstNode> RejectStmtImpl =>
         from loc in CurrentPos
         from _reject in Tok(TokenKind.Reject)
         from error in ExpressionParser.Expr
@@ -63,8 +61,8 @@ public static class StatementParser
     // Emit statement: emit EventType.Variant(...)
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> EmitStmt = Rec(() => EmitStmtImpl);
-    private static Parser<Token, AstNode> EmitStmtImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> EmitStmt = Parse.Ref(() => EmitStmtImpl);
+    private static TokenListParser<TokenKind, AstNode> EmitStmtImpl =>
         from loc in CurrentPos
         from _emit in Tok(TokenKind.Emit)
         from evt in ExpressionParser.Expr
@@ -74,8 +72,8 @@ public static class StatementParser
     // If statement: if condition { stmts } else { stmts }
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> IfStmt = Rec(() => IfStmtImpl);
-    private static Parser<Token, AstNode> IfStmtImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> IfStmt = Parse.Ref(() => IfStmtImpl);
+    private static TokenListParser<TokenKind, AstNode> IfStmtImpl =>
         from loc in CurrentPos
         from _if in Tok(TokenKind.If)
         from condition in ExpressionParser.Expr
@@ -87,8 +85,8 @@ public static class StatementParser
             elseBlock.HasValue ? elseBlock.Value : null,
             loc);
 
-    private static readonly Parser<Token, Block> ElseBlock = Rec(() => ElseBlockImpl);
-    private static Parser<Token, Block> ElseBlockImpl =>
+    private static readonly TokenListParser<TokenKind, Block> ElseBlock = Parse.Ref(() => ElseBlockImpl);
+    private static TokenListParser<TokenKind, Block> ElseBlockImpl =>
         from _nl in SkipNewlines
         from _else in Tok(TokenKind.Else)
         from block in Block
@@ -98,9 +96,9 @@ public static class StatementParser
     // Block: { stmt1 stmt2 ... }
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, Block> Block = Rec(() => BlockImpl);
+    public static readonly TokenListParser<TokenKind, Block> Block = Parse.Ref(() => BlockImpl);
 
-    private static Parser<Token, Block> BlockImpl =>
+    private static TokenListParser<TokenKind, Block> BlockImpl =>
         from loc in CurrentPos
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
@@ -124,18 +122,16 @@ public static class StatementParser
     // Statement (any)
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> Statement = Rec(() =>
-        OneOf(
-            Try(LetStmt),
-            Try(ReturnStmt),
-            Try(RejectStmt),
-            Try(EmitStmt),
-            Try(IfStmt),
-            ExpressionStatement
-        ));
+    public static readonly TokenListParser<TokenKind, AstNode> Statement = Parse.Ref(() =>
+        LetStmt.Try()
+            .Or(ReturnStmt.Try())
+            .Or(RejectStmt.Try())
+            .Or(EmitStmt.Try())
+            .Or(IfStmt.Try())
+            .Or(ExpressionStatement));
 
-    private static readonly Parser<Token, AstNode> ExpressionStatement = Rec(() => ExpressionStatementImpl);
-    private static Parser<Token, AstNode> ExpressionStatementImpl =>
+    private static readonly TokenListParser<TokenKind, AstNode> ExpressionStatement = Parse.Ref(() => ExpressionStatementImpl);
+    private static TokenListParser<TokenKind, AstNode> ExpressionStatementImpl =>
         from loc in CurrentPos
         from expr in ExpressionParser.Expr
         select (AstNode)new ExprStatement(expr, loc);

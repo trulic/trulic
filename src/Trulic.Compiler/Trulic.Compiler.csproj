@@ -1,12 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>Trulic.Compiler</RootNamespace>
     <!-- Code gen emits C# source text, not locale-sensitive user-facing strings -->
     <NoWarn>CA1305;CA1310;CA1720</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Pidgin" Version="3.3.0" />
+    <PackageReference Include="Superpower" Version="3.1.0" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.13.0" />
+    <PackageReference Include="PolySharp" Version="1.14.1" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />

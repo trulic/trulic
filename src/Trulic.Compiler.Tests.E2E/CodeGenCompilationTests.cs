@@ -228,4 +228,84 @@ public class CodeGenCompilationTests
             Path.Combine(AppContext.BaseDirectory, "examples", "Shared.trulic"));
         AssertEmittedCodeCompiles(source);
     }
+
+    // -----------------------------------------------------------------
+    // Full pipeline (parse → analyze → emit → Roslyn compile)
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void FullPipeline_AnalyzeAndEmit_MixedModule_Compiles()
+    {
+        var source = """
+            module Test.Pipeline
+
+            type Money: Decimal
+
+            trait Billable {
+              Total: Money
+            }
+
+            shape Invoice {
+              Amount: Money
+              Paid: Boolean
+              check Amount >= 0.0 rejects InvalidInvoice("Amount must be non-negative")
+            }
+
+            error InvoiceError {
+              NotFound
+              AlreadyPaid
+            }
+
+            union InvoiceStatus {
+              Draft
+              Sent
+              Paid(PaidAt: DateTime)
+            }
+
+            pure CalculateTotal(qty: Integer, price: Decimal): Decimal {
+              return qty * price
+            }
+
+            tag Auditable
+            """;
+
+        var module = TrulicParser.Parse(source);
+        var result = Analysis.SemanticAnalyzer.Analyze([module]);
+        var errors = result.Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.Empty(errors);
+        AssertEmittedCodeCompiles(source);
+    }
+
+    [Fact]
+    public void TestGen_NoVerifyBlocks_ProducesNoTests()
+    {
+        var source = """
+            module Test.TG
+
+            pure Add(a: Integer, b: Integer): Integer {
+              return a + b
+            }
+            """;
+
+        var module = TrulicParser.Parse(source);
+        var tests = TestGen.XUnitTestEmitter.Emit(module).ToList();
+        Assert.Empty(tests);
+    }
+
+    [Fact]
+    public void ParseError_ThrowsParseException()
+    {
+        Assert.Throws<Syntax.ParseException>(() =>
+            TrulicParser.Parse("not valid trulic source"));
+    }
+
+    [Fact]
+    public void EmptyModule_ProducesNoEmittedFiles()
+    {
+        var module = TrulicParser.Parse("module Test.Empty");
+        var outputs = CSharpEmitter.Emit(module).ToList();
+        Assert.Empty(outputs);
+    }
 }
