@@ -45,11 +45,14 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
 
     public override int GetHashCode()
     {
+        var keyComparer = EqualityComparer<TKey>.Default;
+        var valueComparer = EqualityComparer<TValue>.Default;
         var hash = 0;
         foreach (var kvp in Items)
         {
             // XOR is commutative, so iteration order doesn't matter
-            hash ^= (kvp.Key?.GetHashCode() ?? 0) * 397 ^ (kvp.Value?.GetHashCode() ?? 0);
+            hash ^= keyComparer.GetHashCode(kvp.Key) * 397
+                   ^ (kvp.Value != null ? valueComparer.GetHashCode(kvp.Value) : 0);
         }
         return hash;
     }

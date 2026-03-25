@@ -40,9 +40,10 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
 
     public override int GetHashCode()
     {
+        var comparer = EqualityComparer<T>.Default;
         var hash = 17;
         foreach (var item in Items)
-            hash = hash * 31 + (item?.GetHashCode() ?? 0);
+            hash = hash * 31 + (item != null ? comparer.GetHashCode(item) : 0);
         return hash;
     }
 
