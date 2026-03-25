@@ -33,12 +33,15 @@ public static class ExpressionEmitter
     };
 
     /// <summary>Emits a block of statements as C# code lines.</summary>
-    public static string EmitBlock(Block block, string indent = "        ")
+    /// <param name="resultReturnType">The T in Result&lt;T,E&gt; when inside a function that rejects.</param>
+    /// <param name="resultErrorType">The E in Result&lt;T,E&gt; when inside a function that rejects.</param>
+    public static string EmitBlock(Block block, string indent = "        ",
+        string? resultReturnType = null, string? resultErrorType = null)
     {
         var sb = new StringBuilder();
         foreach (var stmt in block.Statements)
         {
-            sb.Append(EmitStatement(stmt, indent));
+            sb.Append(EmitStatement(stmt, indent, resultReturnType, resultErrorType));
         }
         if (block.TrailingExpr is not null)
         {
@@ -48,7 +51,8 @@ public static class ExpressionEmitter
     }
 
     /// <summary>Emits a single statement.</summary>
-    public static string EmitStatement(AstNode node, string indent = "        ")
+    public static string EmitStatement(AstNode node, string indent = "        ",
+        string? resultReturnType = null, string? resultErrorType = null)
     {
         var sb = new StringBuilder();
         switch (node)
@@ -65,7 +69,10 @@ public static class ExpressionEmitter
                 break;
 
             case RejectStatement rej:
-                sb.AppendLine($"{indent}return Result.Error({Emit(rej.Error)});");
+                if (resultReturnType is not null && resultErrorType is not null)
+                    sb.AppendLine($"{indent}return Result.Error<{resultReturnType}, {resultErrorType}>({Emit(rej.Error)});");
+                else
+                    sb.AppendLine($"{indent}return Result.Error({Emit(rej.Error)});");
                 break;
 
             case EmitStatement emit:
@@ -75,13 +82,13 @@ public static class ExpressionEmitter
             case IfStatement ifs:
                 sb.AppendLine($"{indent}if ({Emit(ifs.Condition)})");
                 sb.AppendLine($"{indent}{{");
-                sb.Append(EmitBlock(ifs.ThenBlock, indent + "    "));
+                sb.Append(EmitBlock(ifs.ThenBlock, indent + "    ", resultReturnType, resultErrorType));
                 sb.AppendLine($"{indent}}}");
                 if (ifs.ElseBlock is not null)
                 {
                     sb.AppendLine($"{indent}else");
                     sb.AppendLine($"{indent}{{");
-                    sb.Append(EmitBlock(ifs.ElseBlock, indent + "    "));
+                    sb.Append(EmitBlock(ifs.ElseBlock, indent + "    ", resultReturnType, resultErrorType));
                     sb.AppendLine($"{indent}}}");
                 }
                 break;

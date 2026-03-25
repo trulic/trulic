@@ -248,6 +248,6 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("Result.Error(", code);
+        Assert.Contains("Result.Error<int, TestError>(", code);
     }
 }

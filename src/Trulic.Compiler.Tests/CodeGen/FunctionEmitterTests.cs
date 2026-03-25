@@ -194,7 +194,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("return Result.Error(", code);
+        Assert.Contains("return Result.Error<int, CalcError>(", code);
     }
 
     [Fact]

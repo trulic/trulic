@@ -100,7 +100,15 @@ public static class FunctionEmitter
             sb.AppendLine($"{indent}var events = new List<{emitsType}>();");
         }
 
-        sb.Append(ExpressionEmitter.EmitBlock(decl.Body, indent));
+        string? resultReturnType = null;
+        string? resultErrorType = null;
+        if (decl.Rejects is not null)
+        {
+            resultReturnType = CommonEmitter.ResolveType(decl.ReturnType);
+            resultErrorType = CommonEmitter.ResolveType(decl.Rejects);
+        }
+
+        sb.Append(ExpressionEmitter.EmitBlock(decl.Body, indent, resultReturnType, resultErrorType));
     }
 
     private static string MapCapabilityType(string capability) => capability switch
