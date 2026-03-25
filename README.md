@@ -62,7 +62,6 @@ These features parse full syntax but defer complex analysis to later versions:
 | Issue | Description |
 |-------|-------------|
 | Unterminated string diagnostics | The lexer silently consumes unterminated string literals (missing closing `"`) into a single `StringLiteral` token, producing misleading downstream parse errors. `DiagnosticCodes.UnterminatedString` exists but is unused. Must emit a dedicated diagnostic with start location when EOF is reached before the closing quote. |
-| `if` syntax requires parentheses | The parser currently accepts `if expr {` without parentheses. Trulic should use C#/TypeScript-style `if (condition) {` syntax. The parser and all examples/tests must be updated. |
 
 ---
 
@@ -1459,7 +1458,7 @@ shape ShoppingCart {
 pure ValidateOrders(
   orders: List<Order>
 ): List<Result<Order, OrderError>> {
-  return orders.map(order => ValidateOrder(order))
+  return orders.map(order => ValidateOrder(order));
 }
 
 /// Finds a product by SKU in the catalog.
@@ -1468,8 +1467,9 @@ pure FindProduct(
   catalog: Map<Sku, Product>,
   sku: Sku
 ): Option<Product> {
-  return catalog.get(sku)
+  return catalog.get(sku);
 }
+
 ```
 
 **Nested Generics (Concrete):**
@@ -1543,7 +1543,7 @@ pure FirstPage(products: List<Product>): Page<Product> {
     PageNumber: 1,
     PageSize: 50,
     TotalCount: products.length,
-  }
+  };
 }
 ```
 
@@ -1572,10 +1572,10 @@ pure ProcessOrder(order: Order): Receipt
   rejects OrderError
 {
   // Function returns receipt or rejects OrderError
-  if order.Items.length == 0 {
-    reject OrderError.EmptyOrder
+  if (order.Items.length == 0) {
+    reject OrderError.EmptyOrder;
   }
-  return generateReceipt(order)
+  return generateReceipt(order);
 }
 
 // Implicit unwrapping in verifications
@@ -1854,9 +1854,9 @@ contextual ProcessOrder(order: Order): Receipt
   rejects OrderError
   using [Moment, CauseId, Seed] {
   // Access capabilities directly by name
-  let timestamp = Moment
-  let correlationId = CauseId
-  let (nextSeed, randomValue) = Seed.nextInteger()
+  let timestamp = Moment;
+  let correlationId = CauseId;
+  let (nextSeed, randomValue) = Seed.nextInteger();
 
   // Use in logic...
 }
@@ -1927,7 +1927,7 @@ pure CalculateShipping(zip: ZipCode, weight: Weight): Money {
     ("10001",              _)               => 15.00   // NYC Light
     (_,                    > 50.kg)         => 100.00  // Heavy anywhere else
     (_,                    _)               => 10.00   // Standard flat rate
-  }
+  };
 }
 ```
 
@@ -1995,7 +1995,7 @@ pure CalculateShipping(zip: ZipCode, weight: Weight): Money
     ("10001", _)        => 15.00
     (_,       > 50.kg)  => 100.00
     (_,       _)        => 10.00
-  }
+  };
 }
 ```
 
@@ -2088,13 +2088,13 @@ The standard `/` operator defaults to **Exact Division** for compatible operands
 // Money / Integer (Exact)
 pure SplitBill(total: Money): Money
   rejects DivisionError {
-  return total / 2  // Rejects if total is 10.01
+  return total / 2;  // Rejects if total is 10.01
 }
 
 // Integer / Integer returns Decimal
 pure Average(a: Integer, b: Integer): Decimal
   rejects DivisionError {
-  return (a + b) / 2  // Returns 3.0 for (2+4), 2.5 for (2+3)
+  return (a + b) / 2;  // Returns 3.0 for (2+4), 2.5 for (2+3)
 }
 ```
 
@@ -2205,7 +2205,7 @@ shape Order {
 }
 
 pure UpdateStatus(order: Order, newStatus: OrderStatus): Order {
-  return order with { Status: newStatus }
+  return order with { Status: newStatus };
 }
 ```
 
@@ -2341,7 +2341,7 @@ pure UpdateItemQuantity(
 ): Order {
   return order with {
       Items[itemIndex].Quantity: newQuantity
-  }
+  };
 }
 ```
 
@@ -2403,7 +2403,7 @@ contextual ProcessOrder(order: Order): Order
 
       // Update first item quantity
       Items[0].Quantity: 1
-  }
+  };
 }
 ```
 
@@ -2477,7 +2477,7 @@ pure UpdateOrderDetails(order: Order): Order {
               UpdatedBy: "Admin"
           }
       }
-  }
+  };
 }
 ```
 
@@ -2490,7 +2490,7 @@ pure UpdateOrderDetails(order: Order): Order {
       Items[0].Quantity: order.Items[0].Quantity + 1,
       Items[0].Product.Price: 15.99,
       Header.Audit.UpdatedBy: "Admin"
-  }
+  };
 }
 ```
 
@@ -2783,7 +2783,7 @@ pure CalculateShipping(zip: ZipCode, weight: Weight): Money {
     ("10001", _)        => 15.00   // Distinct value 3
     (_,       > 50.kg)  => 100.00  // Distinct value 4
     (_,       _)        => 10.00   // Distinct value 5
-  }
+  };
 }
 // TableComplexity = 5 → requires 5 happy verifications
 ```
@@ -2862,12 +2862,12 @@ pure ProcessOrder(
   // +2 for match with 3 cases (3-1=2)
   // Total TCC = 5
 
-  if order.Items.length == 0 {
-    reject OrderError.EmptyOrder
+  if (order.Items.length == 0) {
+    reject OrderError.EmptyOrder;
   }
 
-  if !hasStock(order, inventory) {
-    reject OrderError.InsufficientStock
+  if (!hasStock(order, inventory)) {
+    reject OrderError.InsufficientStock;
   }
 
   match order.Status {
@@ -2978,13 +2978,13 @@ pure AddItem(order: Order, item: LineItem): Order
   rejects OrderError
   emits OrderEvent  // <--- Contract
 {
-  if order.Items.length > 10 {
-    emit OrderEvent.LimitExceeded // <--- Imperative emission
-    reject OrderError.TooManyItems
+  if (order.Items.length > 10) {
+    emit OrderEvent.LimitExceeded; // <--- Imperative emission
+    reject OrderError.TooManyItems;
   }
 
-  emit OrderEvent.ItemAdded(item.Sku)
-  return order with { Items: order.Items.add(item) }
+  emit OrderEvent.ItemAdded(item.Sku);
+  return order with { Items: order.Items.add(item) };
 }
 ```
 
@@ -3053,12 +3053,12 @@ pure Parent(order: Order): Order
   emits OrderEvent
 {
   // Tooling automatically merges Child's events into Parent's stream
-  return Child(order)
+  return Child(order);
 }
 
 // ❌ Compile Error: Child emits events, but Parent signature hides them
 pure SilentParent(order: Order): Order {
-  return Child(order) // Error: Unhandled event emission from Child
+  return Child(order); // Error: Unhandled event emission from Child
 }
 ```
 
@@ -3075,7 +3075,7 @@ pure AddMultipleItems(
 {
   // Fold over items, accumulating the updated order
   // The tooling automatically merges events from each AddItem call
-  return items.fold(order, (acc, item) => AddItem(acc, item))
+  return items.fold(order, (acc, item) => AddItem(acc, item));
 }
 ```
 
@@ -3270,11 +3270,11 @@ Tags marked `propagates` flow through transformations:
 
 ```trulic
 pure ExtractDomain(email: @PII Email): String {
-    return email.split("@")[1]  // Return is @PII String
+    return email.split("@")[1];  // Return is @PII String
 }
 
 pure Combine(a: @PII String, b: @Secret String): String {
-    return a + b  // Return is @PII @Secret String (union rule)
+    return a + b;  // Return is @PII @Secret String (union rule)
 }
 ```
 
@@ -3290,7 +3290,7 @@ contextual LogData(msg: String): Boolean using [Logging]
 
 pure ProcessPassword(pwd: @Secret String): String {
     LogData(pwd)  // ❌ COMPILE ERROR
-    return "processed"
+    return "processed";
 }
 
 // Block tag (data residency)
@@ -3298,7 +3298,7 @@ tag EU_Data blocks [US_Context]
 
 pure HandleEUData(data: @EU_Data String): String {
     ProcessInUS(data)  // ❌ COMPILE ERROR
-    return "handled"
+    return "handled";
 }
 ```
 
@@ -3308,11 +3308,11 @@ Explicitly declare output type to remove tags:
 
 ```trulic
 pure Anonymize(input: @PII String): @Public String {
-    return "REDACTED"
+    return "REDACTED";
 }
 
 pure RemovePII(input: @PII @Secret String): @Secret String {
-    return ExtractCredential(input)  // Removes @PII, keeps @Secret
+    return ExtractCredential(input);  // Removes @PII, keeps @Secret
 }
 ```
 
@@ -3331,7 +3331,7 @@ pure ExtractDomain(email: @PII Email): String
     ("alice@example.com") is "example.com" tagged [@PII]
   }
 {
-    return email.split("@")[1]
+    return email.split("@")[1];
 }
 
 pure Anonymize(input: @PII String): @Public String
@@ -3339,7 +3339,7 @@ pure Anonymize(input: @PII String): @Public String
     ("sensitive@example.com") is "REDACTED" not tagged [@PII]
   }
 {
-    return "REDACTED"
+    return "REDACTED";
 }
 ```
 
@@ -3381,7 +3381,7 @@ Functions are organized conceptually but accessed directly under Security:
 
 ```trulic
 pure ValidateLogin(hash: String, input: String): Boolean {
-    return Security.Verify(hash, input)
+    return Security.Verify(hash, input);
 }
 ```
 

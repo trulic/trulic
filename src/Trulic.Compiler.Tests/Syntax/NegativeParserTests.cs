@@ -82,7 +82,7 @@ public class NegativeParserTests
 
             pure Process(input: String)
             {
-              return input
+              return input;
             }
             """);
     }
@@ -138,7 +138,7 @@ public class NegativeParserTests
 
             pure Add(a: Integer, b: Integer): Integer
             {
-              return a +
+              return a +;
             }
             """);
     }
@@ -151,7 +151,7 @@ public class NegativeParserTests
 
             pure Process(a: String,, b: Integer): String
             {
-              return a
+              return a;
             }
             """);
     }
@@ -168,7 +168,7 @@ public class NegativeParserTests
 
             pure Greet(name: String): String
             {
-              return "hello
+              return "hello;
             }
             """);
     }

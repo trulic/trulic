@@ -143,7 +143,7 @@ public class StatementParserTests
     [Fact]
     public void IfStatement_WithoutElse()
     {
-        var node = ParseStatement("if x > 0 { return x }");
+        var node = ParseStatement("if (x > 0) { return x; }");
         var ifStmt = Assert.IsType<IfStatement>(node);
         var cond = Assert.IsType<BinaryExpr>(ifStmt.Condition);
         Assert.Equal(">", cond.Operator);
@@ -154,7 +154,7 @@ public class StatementParserTests
     [Fact]
     public void IfStatement_WithElse()
     {
-        var node = ParseStatement("if x > 0 { return x } else { return y }");
+        var node = ParseStatement("if (x > 0) { return x; } else { return y; }");
         var ifStmt = Assert.IsType<IfStatement>(node);
         Assert.NotNull(ifStmt.ThenBlock);
         Assert.NotNull(ifStmt.ElseBlock);
@@ -163,7 +163,7 @@ public class StatementParserTests
     [Fact]
     public void IfStatement_EqualityCondition()
     {
-        var node = ParseStatement("if status == Active { return true }");
+        var node = ParseStatement("if (status == Active) { return true; }");
         var ifStmt = Assert.IsType<IfStatement>(node);
         var cond = Assert.IsType<BinaryExpr>(ifStmt.Condition);
         Assert.Equal("==", cond.Operator);
@@ -176,7 +176,7 @@ public class StatementParserTests
     [Fact]
     public void Block_SingleLetStatement()
     {
-        var block = ParseBlock("let x = 1");
+        var block = ParseBlock("let x = 1;");
         Assert.Single(block.Statements);
         Assert.IsType<LetStatement>(block.Statements[0]);
     }
@@ -184,7 +184,7 @@ public class StatementParserTests
     [Fact]
     public void Block_MultipleStatements()
     {
-        var block = ParseBlock("let x = 1\nlet y = 2\nreturn x + y");
+        var block = ParseBlock("let x = 1;\nlet y = 2;\nreturn x + y;");
         // return x + y is the last statement
         Assert.True(block.Statements.Count >= 2);
     }
@@ -192,7 +192,7 @@ public class StatementParserTests
     [Fact]
     public void Block_TrailingExpression()
     {
-        var block = ParseBlock("let x = 1\nx + 2");
+        var block = ParseBlock("let x = 1;\nx + 2;");
         Assert.Single(block.Statements);
         Assert.IsType<LetStatement>(block.Statements[0]);
         Assert.NotNull(block.TrailingExpr);

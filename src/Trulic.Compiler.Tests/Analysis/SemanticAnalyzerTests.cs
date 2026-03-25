@@ -26,7 +26,7 @@ public class SemanticAnalyzerTests
             }
 
             pure GetTotal(order: Order): Decimal {
-              return order.Total
+              return order.Total;
             }
             """);
 
@@ -158,7 +158,7 @@ public class SemanticAnalyzerTests
                 (0) rejects ProcessError.Invalid
               }
             {
-              return n
+              return n;
             }
             """);
 

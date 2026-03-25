@@ -93,7 +93,7 @@ public class CSharpEmitterTests
         var results = EmitAll("""
             module Test.Funcs
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b
+              return a + b;
             }
             """);
 
@@ -151,7 +151,7 @@ public class CSharpEmitterTests
             trait Auditable { CreatedAt: DateTime }
             error SomeError { Bad(Reason: String) }
             tag Public
-            pure Add(a: Integer, b: Integer): Integer { return a + b }
+            pure Add(a: Integer, b: Integer): Integer { return a + b; }
             """);
 
         Assert.Contains(results, r => r.HintName == "Money.g.cs");

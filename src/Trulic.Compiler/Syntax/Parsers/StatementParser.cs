@@ -69,14 +69,16 @@ public static class StatementParser
         select (AstNode)new EmitStatement(evt, loc);
 
     // -------------------------------------------------------------------------
-    // If statement: if condition { stmts } else { stmts }
+    // If statement: if (condition) { stmts } else { stmts }
     // -------------------------------------------------------------------------
 
     public static readonly TokenListParser<TokenKind, AstNode> IfStmt = Parse.Ref(() => IfStmtImpl);
     private static TokenListParser<TokenKind, AstNode> IfStmtImpl =>
         from loc in CurrentPos
         from _if in Tok(TokenKind.If)
+        from _lp in Tok(TokenKind.LParen)
         from condition in ExpressionParser.Expr
+        from _rp in Tok(TokenKind.RParen)
         from thenBlock in Block
         from elseBlock in ElseBlock.Optional()
         select (AstNode)new IfStatement(
@@ -93,16 +95,33 @@ public static class StatementParser
         select block;
 
     // -------------------------------------------------------------------------
-    // Block: { stmt1 stmt2 ... }
+    // Block: { stmt1; stmt2; ... }
+    // Semicolons required after simple statements (let, return, reject, emit,
+    // expression). If statements are block-terminated and need no semicolon.
+    // Newlines are insignificant whitespace inside blocks.
     // -------------------------------------------------------------------------
 
     public static readonly TokenListParser<TokenKind, Block> Block = Parse.Ref(() => BlockImpl);
+
+    private static readonly TokenListParser<TokenKind, AstNode> SemiTerminatedStmt = Parse.Ref(() =>
+        LetStmt.Try()
+            .Or(ReturnStmt.Try())
+            .Or(RejectStmt.Try())
+            .Or(EmitStmt.Try())
+            .Or(ExpressionStatement)
+            .Before(Tok(TokenKind.Semicolon)));
+
+    private static readonly TokenListParser<TokenKind, AstNode> BlockItem = Parse.Ref(() =>
+        from _nl in SkipNewlines
+        from stmt in IfStmt.Try().Or(SemiTerminatedStmt)
+        from _nl2 in SkipNewlines
+        select stmt);
 
     private static TokenListParser<TokenKind, Block> BlockImpl =>
         from loc in CurrentPos
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from stmts in Statement.SeparatedAndOptionallyTerminated(Newline)
+        from stmts in BlockItem.Many()
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select MakeBlock(stmts.ToList(), loc);

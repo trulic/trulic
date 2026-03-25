@@ -387,7 +387,7 @@ public class ExpressionParserTests
     [Fact]
     public void IfExpr_ConditionThenElse()
     {
-        var ifExpr = Assert.IsType<IfExpr>(ParseExpr("if a > b { a } else { b }"));
+        var ifExpr = Assert.IsType<IfExpr>(ParseExpr("if (a > b) { a } else { b }"));
         var cond = Assert.IsType<BinaryExpr>(ifExpr.Condition);
         Assert.Equal(">", cond.Operator);
         Assert.Equal("a", Assert.IsType<IdentifierExpr>(ifExpr.ThenBranch).Name);
@@ -397,7 +397,7 @@ public class ExpressionParserTests
     [Fact]
     public void IfExpr_WithLiterals()
     {
-        var ifExpr = Assert.IsType<IfExpr>(ParseExpr("if x == 1 { 10 } else { 20 }"));
+        var ifExpr = Assert.IsType<IfExpr>(ParseExpr("if (x == 1) { 10 } else { 20 }"));
         Assert.IsType<BinaryExpr>(ifExpr.Condition);
         Assert.IsType<LiteralExpr>(ifExpr.ThenBranch);
         Assert.IsType<LiteralExpr>(ifExpr.ElseBranch);

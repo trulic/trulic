@@ -66,12 +66,12 @@ contextual SubmitOrder(order: Order): Order
 {
   match order.Status {
     Draft => {
-      emit OrderEvent.OrderSubmitted(order.Id, order.CustomerId, Moment)
-      return order with { Status: OrderStatus.Submitted }
+      emit OrderEvent.OrderSubmitted(order.Id, order.CustomerId, Moment);
+      return order with { Status: OrderStatus.Submitted };
     }
 
     _ => reject OrderError.InvalidStateTransition("NonDraft", "Submitted")
-  }
+  };
 }
 
 // -----------------------------------------------------------------------------
@@ -98,17 +98,17 @@ projection CustomerDashboard handles OrderEvent {
       CustomerId: evt.CustomerId,
       OrdersSubmitted: state.OrdersSubmitted + 1,
       LastActivityAt: Some(evt.At),
-    }
+    };
   }
 
   when PaymentCaptured(evt) {
     return state with {
       TotalPaid: state.TotalPaid + evt.Amount,
       LastActivityAt: Some(evt.At),
-    }
+    };
   }
 
   when InventoryReserved(evt) {
-    return state
+    return state;
   }
 }

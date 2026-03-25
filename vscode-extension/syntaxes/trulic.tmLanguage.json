@@ -1130,6 +1130,10 @@
         {
           "name": "punctuation.separator.keyvalue.trulic",
           "match": ":"
+        },
+        {
+          "name": "punctuation.terminator.statement.trulic",
+          "match": ";"
         }
       ]
     },

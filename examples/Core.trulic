@@ -135,15 +135,15 @@ pure AddItem(order: Order, item: LineItem): Order
     }
   }
 {
-  if order.Items.length >= 10 {
-    reject OrderError.TooManyItems(order.Items.length + 1, 10)
+  if (order.Items.length >= 10) {
+    reject OrderError.TooManyItems(order.Items.length + 1, 10);
   }
 
-  let lineTotal = item.UnitPrice * item.Quantity
+  let lineTotal = item.UnitPrice * item.Quantity;
   return order with {
     Items: order.Items.add(item),
     Total: order.Total + lineTotal,
-  }
+  };
 }
 
 pure MarkPriority(order: Order): Order
@@ -156,7 +156,7 @@ pure MarkPriority(order: Order): Order
 {
   return order with {
     Flags.Priority: true,
-  }
+  };
 }
 
 // Trait-polymorphic function: works on any Billable shape
@@ -165,7 +165,7 @@ pure ApplyDiscount(item: Billable, rate: Rate): Money
     (Order.Draft, 0.10) == 18.00
   }
 {
-  return item.Total * (1.0 - rate)
+  return item.Total * (1.0 - rate);
 }
 
 // -----------------------------------------------------------------------------
@@ -178,7 +178,7 @@ pure SplitEvenly(total: Money, parts: Quantity): Money
     (20.00, 2) == 10.00
   }
 {
-  return total / parts
+  return total / parts;
 }
 
 /// Calculates completion percentage as a decimal ratio.
@@ -188,7 +188,7 @@ pure CompletionRatio(done: Quantity, planned: Quantity): Decimal
     (1, 4) == 0.25
   }
 {
-  return done / planned
+  return done / planned;
 }
 
 pure PageCount(totalItems: Quantity, itemsPerPage: Quantity): Integer
@@ -197,7 +197,7 @@ pure PageCount(totalItems: Quantity, itemsPerPage: Quantity): Integer
     (100, 10) == 10
   }
 {
-  return totalItems / itemsPerPage rounded Ceiling to 0
+  return totalItems / itemsPerPage rounded Ceiling to 0;
 }
 
 pure SplitBill(totalBill: Money, guestCount: Quantity): Money
@@ -205,7 +205,7 @@ pure SplitBill(totalBill: Money, guestCount: Quantity): Money
     (10.00, 3) == 3.33
   }
 {
-  return totalBill / guestCount rounded HalfUp to 2
+  return totalBill / guestCount rounded HalfUp to 2;
 }
 
 // -----------------------------------------------------------------------------
@@ -225,5 +225,5 @@ pure ShippingFee(zip: ZipCode, subtotal: Money): Money
     ("10001", >= 100.00) => 0.00
     ("10001", _)      => 8.00
     (_, _)             => 10.00
-  }
+  };
 }

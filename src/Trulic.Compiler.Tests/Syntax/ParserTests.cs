@@ -229,7 +229,7 @@ module Test.Functions
 
 pure Add(a: Integer, b: Integer): Integer
 {
-  return a + b
+  return a + b;
 }
 ");
         var decl = module.Declarations.OfType<FunctionDecl>().Single();
@@ -248,7 +248,7 @@ module Test.Functions
 pure CreateOrder(name: String): Order
   rejects OrderError
 {
-  return Order { Name: name }
+  return Order { Name: name };
 }
 ");
         var decl = module.Declarations.OfType<FunctionDecl>().Single();
@@ -269,7 +269,7 @@ module Test.Functions
 contextual Submit(order: Order): Order
   using [Moment, CauseId]
 {
-  return order
+  return order;
 }
 ");
         var decl = module.Declarations.OfType<FunctionDecl>().Single();
@@ -327,7 +327,7 @@ projection Dashboard handles OrderEvent {
   }
 
   when OrderSubmitted(evt) {
-    return state with { Count: state.Count + 1 }
+    return state with { Count: state.Count + 1 };
   }
 }
 ");
@@ -368,7 +368,7 @@ module Test.Docs
 /// Adds two numbers.
 pure Add(a: Integer, b: Integer): Integer
 {
-  return a + b
+  return a + b;
 }
 ");
         var decl = module.Declarations.OfType<FunctionDecl>().Single();
@@ -452,7 +452,7 @@ module Test.Expr
 
 pure Add(a: Integer, b: Integer): Integer
 {
-  return a + b
+  return a + b;
 }
 ");
         var func = module.Declarations.OfType<FunctionDecl>().Single();
@@ -467,8 +467,8 @@ module Test.Expr
 
 pure Compute(x: Integer): Integer
 {
-  let value = x * 2
-  return value
+  let value = x * 2;
+  return value;
 }
 ");
         var func = module.Declarations.OfType<FunctionDecl>().Single();
@@ -483,10 +483,10 @@ module Test.Expr
 
 pure Max(a: Integer, b: Integer): Integer
 {
-  if a > b {
-    return a
+  if (a > b) {
+    return a;
   } else {
-    return b
+    return b;
   }
 }
 ");
@@ -523,7 +523,7 @@ shape User : Named {
 
 pure Greet(user: User): String
 {
-  return user.Name
+  return user.Name;
 }
 ");
         Assert.Single(module.Declarations.OfType<TypeAliasDecl>());
