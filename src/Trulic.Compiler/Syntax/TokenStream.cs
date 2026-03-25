@@ -17,7 +17,8 @@ public static class TokenParser
         if (result.Success)
             return result.Value;
 
-        throw new ParseException(FormatError(result, tokens));
+        var message = FormatError(result, tokens, out var line, out var column);
+        throw new ParseException(message, line, column);
     }
 
     /// <summary>
@@ -28,18 +29,23 @@ public static class TokenParser
         return parser.ParseReadOnlyList(tokens);
     }
 
-    private static string FormatError<T>(Result<Token, T> result, IReadOnlyList<Token> tokens)
+    private static string FormatError<T>(Result<Token, T> result, IReadOnlyList<Token> tokens,
+        out int line, out int column)
     {
+        line = 0;
+        column = 0;
         var error = result.Error;
         if (error is not null)
         {
             var errorPos = error.ErrorPos;
             var tokenIndex = errorPos.Col - 1; // Pidgin SourcePos is 1-based
             var contextToken = tokenIndex >= 0 && tokenIndex < tokens.Count ? tokens[tokenIndex] : null;
-            var contextStr = contextToken is not null
-                ? $" near '{contextToken.Value}' ({contextToken.Kind}) at line {contextToken.Line}:{contextToken.Column}"
-                : "";
-            return $"Parse error:{contextStr}";
+            if (contextToken is not null)
+            {
+                line = contextToken.Line;
+                column = contextToken.Column;
+                return $"Parse error: near '{contextToken.Value}' ({contextToken.Kind}) at line {contextToken.Line}:{contextToken.Column}";
+            }
         }
         return "Parse error at unknown location";
     }
@@ -50,5 +56,12 @@ public static class TokenParser
 /// </summary>
 public class ParseException : Exception
 {
-    public ParseException(string message) : base(message) { }
+    public int Line { get; }
+    public int Column { get; }
+
+    public ParseException(string message, int line = 0, int column = 0) : base(message)
+    {
+        Line = line;
+        Column = column;
+    }
 }

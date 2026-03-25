@@ -42,7 +42,7 @@ public static class TrulicParser
                 DiagnosticCodes.UnexpectedToken,
                 ex.Message,
                 DiagnosticSeverity.Error,
-                new SourceLocation(0, 0)));
+                new SourceLocation(ex.Line, ex.Column)));
             return (null, diagnostics);
         }
     }
