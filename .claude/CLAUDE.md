@@ -16,19 +16,21 @@ Trulic generates always up to date documentation from the source.
 
 - The compiler lives in `src/` with these projects:
   - `Trulic.Runtime` — Option, Result, TrulicList, TrulicMap (used by generated code)
-  - `Trulic.Compiler` — Lexer, Parser (Pidgin), AST, Analysis, Code Gen, Test Gen
+  - `Trulic.Compiler` — Lexer, Parser (Superpower), AST, Analysis, Code Gen, Test Gen
   - `Trulic.SourceGenerator` — IIncrementalGenerator wrapper (must target netstandard2.0)
   - `Trulic.Cli` — Spectre.Console CLI (`compile run/check`, `init`, `lsp`)
   - `Trulic.Compiler.Tests` — Fast unit tests (no file I/O)
   - `Trulic.Compiler.Tests.E2E` — Full pipeline tests on real .trulic files
   - `Trulic.Benchmarks` — BenchmarkDotNet with [MemoryDiagnoser]
-- Targets .NET 10 with C# 14, warnings-as-errors, and analyzers enabled via `Directory.Build.props`
+- `Trulic.Compiler` and `Trulic.Runtime` target netstandard2.0 (for source generator compatibility); all other projects target net10.0 via `Directory.Build.props`
 - Tests requiring unsupported parser syntax are marked `[Fact(Skip = "Requires v0.2: ...")]` with milestone reason
 
 ## Parser
 
-- Uses Pidgin combinators operating on `Token` streams produced by the Lexer (not raw chars)
-- All `static readonly` parser fields **must** use `Rec(() => ...)` for lazy initialization — static constructor ordering causes NullReferenceException otherwise
+- Uses Superpower combinators operating on `Token` streams produced by the Lexer (not raw chars)
+- A bridge in `TokenStream.cs` converts Lexer output (`IReadOnlyList<Token>`) to Superpower's `TokenList<TokenKind>` via `ParseContext` thread-local for original token access
+- All `static readonly` parser fields **must** use `Parse.Ref(() => ...)` for lazy initialization — static constructor ordering causes NullReferenceException otherwise
+- `ParserExtensions.cs` provides Pidgin-equivalent combinators missing from Superpower: `Before()`, `IgnoreMany()`, `SeparatedAndOptionallyTerminated()`, `Optional()` returning `Maybe<T>`
 - Parser is the performance bottleneck (~93% of pipeline time); if optimization is needed, target the parser first
 
 ## Analyzer suppressions

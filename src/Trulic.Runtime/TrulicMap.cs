@@ -49,7 +49,7 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
         foreach (var kvp in Items)
         {
             // XOR is commutative, so iteration order doesn't matter
-            hash ^= HashCode.Combine(kvp.Key, kvp.Value);
+            hash ^= (kvp.Key?.GetHashCode() ?? 0) * 397 ^ (kvp.Value?.GetHashCode() ?? 0);
         }
         return hash;
     }

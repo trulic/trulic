@@ -1,9 +1,7 @@
-using Pidgin;
-using static Pidgin.Parser;
+using Superpower;
 using Trulic.Compiler.Ast;
 using static Trulic.Compiler.Syntax.Parsers.CommonParsers;
 
-// Pidgin LINQ query comprehensions produce false-positive nullable warnings
 #pragma warning disable CS8602, CS8603, CS8604
 
 namespace Trulic.Compiler.Syntax.Parsers;
@@ -18,8 +16,8 @@ public static class DeclarationParsers
     // Module declaration: module Dotted.Name
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, string> ModuleDecl = Rec(() => ModuleDeclImpl);
-    private static Parser<Token, string> ModuleDeclImpl =>
+    public static readonly TokenListParser<TokenKind, string> ModuleDecl = Parse.Ref(() => ModuleDeclImpl);
+    private static TokenListParser<TokenKind, string> ModuleDeclImpl =>
         from _mod in Tok(TokenKind.Module)
         from name in QualifiedNameString
         select name;
@@ -28,8 +26,8 @@ public static class DeclarationParsers
     // Import declaration
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, ImportDecl> ImportDecl = Rec(() => ImportDeclImpl);
-    private static Parser<Token, ImportDecl> ImportDeclImpl =>
+    public static readonly TokenListParser<TokenKind, ImportDecl> ImportDecl = Parse.Ref(() => ImportDeclImpl);
+    private static TokenListParser<TokenKind, ImportDecl> ImportDeclImpl =>
         from loc in CurrentPos
         from _import in Tok(TokenKind.Import)
         from path in QualifiedNameString
@@ -41,14 +39,14 @@ public static class DeclarationParsers
             types.HasValue ? types.Value : Array.Empty<string>(),
             loc);
 
-    private static readonly Parser<Token, string> AliasClause = Rec(() => AliasClauseImpl);
-    private static Parser<Token, string> AliasClauseImpl =>
+    private static readonly TokenListParser<TokenKind, string> AliasClause = Parse.Ref(() => AliasClauseImpl);
+    private static TokenListParser<TokenKind, string> AliasClauseImpl =>
         from _as in Tok(TokenKind.As)
         from alias in CommonParsers.TypeIdentifier
         select alias;
 
-    private static readonly Parser<Token, IReadOnlyList<string>> ImportTypeList = Rec(() => ImportTypeListImpl);
-    private static Parser<Token, IReadOnlyList<string>> ImportTypeListImpl =>
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<string>> ImportTypeList = Parse.Ref(() => ImportTypeListImpl);
+    private static TokenListParser<TokenKind, IReadOnlyList<string>> ImportTypeListImpl =>
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
         from _types in CommonParsers.Identifier // "types"
@@ -64,8 +62,8 @@ public static class DeclarationParsers
     // Rationale block
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, RationaleBlock> RationaleBlock = Rec(() => RationaleBlockImpl);
-    private static Parser<Token, RationaleBlock> RationaleBlockImpl =>
+    public static readonly TokenListParser<TokenKind, RationaleBlock> RationaleBlock = Parse.Ref(() => RationaleBlockImpl);
+    private static TokenListParser<TokenKind, RationaleBlock> RationaleBlockImpl =>
         from loc in CurrentPos
         from _rat in Tok(TokenKind.Rationale)
         from _lb in Tok(TokenKind.LBrace)
@@ -77,8 +75,8 @@ public static class DeclarationParsers
     /// Collects all tokens between { } as rationale text.
     /// Stops when RBrace is found (via lookahead).
     /// </summary>
-    private static readonly Parser<Token, string> RationaleContent =
-        Parser<Token>.Token(t => t.Kind != TokenKind.RBrace).Many()
+    private static readonly TokenListParser<TokenKind, string> RationaleContent =
+        TokMatching(k => k != TokenKind.RBrace).Many()
             .Select(tokens =>
                 string.Join(" ", tokens
                     .Where(t => t.Kind != TokenKind.Newline)
@@ -88,8 +86,8 @@ public static class DeclarationParsers
     // Type alias: type Name: Base check condition rejects Error
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> TypeAliasDecl = Rec(() => TypeAliasDeclImpl);
-    private static Parser<Token, AstNode> TypeAliasDeclImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> TypeAliasDecl = Parse.Ref(() => TypeAliasDeclImpl);
+    private static TokenListParser<TokenKind, AstNode> TypeAliasDeclImpl =>
         from doc in DocComments
         from loc in CurrentPos
         from _type in Tok(TokenKind.Type)
@@ -110,8 +108,8 @@ public static class DeclarationParsers
     // Check clause: check condition rejects Error because "reason"
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, CheckClause> CheckClause = Rec(() => CheckClauseImpl);
-    private static Parser<Token, CheckClause> CheckClauseImpl =>
+    public static readonly TokenListParser<TokenKind, CheckClause> CheckClause = Parse.Ref(() => CheckClauseImpl);
+    private static TokenListParser<TokenKind, CheckClause> CheckClauseImpl =>
         from loc in CurrentPos
         from _check in Tok(TokenKind.Check)
         from condition in ExpressionParser.Expr
@@ -125,8 +123,8 @@ public static class DeclarationParsers
             because.HasValue ? because.Value : null,
             loc);
 
-    private static readonly Parser<Token, string> BecauseClause = Rec(() => BecauseClauseImpl);
-    private static Parser<Token, string> BecauseClauseImpl =>
+    private static readonly TokenListParser<TokenKind, string> BecauseClause = Parse.Ref(() => BecauseClauseImpl);
+    private static TokenListParser<TokenKind, string> BecauseClauseImpl =>
         from _because in Tok(TokenKind.Because)
         from reason in TokValue(TokenKind.StringLiteral)
         select reason;
@@ -135,8 +133,8 @@ public static class DeclarationParsers
     // Trait declaration
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> TraitDecl = Rec(() => TraitDeclImpl);
-    private static Parser<Token, AstNode> TraitDeclImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> TraitDecl = Parse.Ref(() => TraitDeclImpl);
+    private static TokenListParser<TokenKind, AstNode> TraitDeclImpl =>
         from doc in DocComments
         from loc in CurrentPos
         from _trait in Tok(TokenKind.Trait)
@@ -152,8 +150,8 @@ public static class DeclarationParsers
     // Union declaration
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> UnionDecl = Rec(() => UnionDeclImpl);
-    private static Parser<Token, AstNode> UnionDeclImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> UnionDecl = Parse.Ref(() => UnionDeclImpl);
+    private static TokenListParser<TokenKind, AstNode> UnionDeclImpl =>
         from doc in DocComments
         from loc in CurrentPos
         from _union in Tok(TokenKind.Union)
@@ -170,8 +168,8 @@ public static class DeclarationParsers
             doc,
             loc);
 
-    private static readonly Parser<Token, UnionVariant> UnionVariant = Rec(() => UnionVariantImpl);
-    private static Parser<Token, UnionVariant> UnionVariantImpl =>
+    private static readonly TokenListParser<TokenKind, UnionVariant> UnionVariant = Parse.Ref(() => UnionVariantImpl);
+    private static TokenListParser<TokenKind, UnionVariant> UnionVariantImpl =>
         from loc in CurrentPos
         from name in CommonParsers.TypeIdentifier
         from fields in VariantFields.Optional()
@@ -180,15 +178,15 @@ public static class DeclarationParsers
             fields.HasValue ? fields.Value : Array.Empty<FieldDecl>(),
             loc);
 
-    private static readonly Parser<Token, IReadOnlyList<FieldDecl>> VariantFields = Rec(() => VariantFieldsImpl);
-    private static Parser<Token, IReadOnlyList<FieldDecl>> VariantFieldsImpl =>
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<FieldDecl>> VariantFields = Parse.Ref(() => VariantFieldsImpl);
+    private static TokenListParser<TokenKind, IReadOnlyList<FieldDecl>> VariantFieldsImpl =>
         from _lp in Tok(TokenKind.LParen)
         from fields in CommaSep(VariantField)
         from _rp in Tok(TokenKind.RParen)
         select fields;
 
-    private static readonly Parser<Token, FieldDecl> VariantField = Rec(() => VariantFieldImpl);
-    private static Parser<Token, FieldDecl> VariantFieldImpl =>
+    private static readonly TokenListParser<TokenKind, FieldDecl> VariantField = Parse.Ref(() => VariantFieldImpl);
+    private static TokenListParser<TokenKind, FieldDecl> VariantFieldImpl =>
         from loc in CurrentPos
         from name in CommonParsers.TypeIdentifier
         from _colon in Tok(TokenKind.Colon)
@@ -199,8 +197,8 @@ public static class DeclarationParsers
     // Error declaration (same structure as union)
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> ErrorDecl = Rec(() => ErrorDeclImpl);
-    private static Parser<Token, AstNode> ErrorDeclImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> ErrorDecl = Parse.Ref(() => ErrorDeclImpl);
+    private static TokenListParser<TokenKind, AstNode> ErrorDeclImpl =>
         from doc in DocComments
         from loc in CurrentPos
         from _error in Tok(TokenKind.Error)
@@ -216,7 +214,7 @@ public static class DeclarationParsers
     // Type parameters: <T, E>
     // -------------------------------------------------------------------------
 
-    private static readonly Parser<Token, IReadOnlyList<string>> TypeParamList =
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<string>> TypeParamList =
         from _lt in Tok(TokenKind.LessThan)
         from names in CommaSep(CommonParsers.TypeIdentifier)
         from _gt in Tok(TokenKind.GreaterThan)
@@ -226,8 +224,8 @@ public static class DeclarationParsers
     // Shape declaration
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> ShapeDecl = Rec(() => ShapeDeclImpl);
-    private static Parser<Token, AstNode> ShapeDeclImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> ShapeDecl = Parse.Ref(() => ShapeDeclImpl);
+    private static TokenListParser<TokenKind, AstNode> ShapeDeclImpl =>
         from doc in DocComments
         from tags in CommonParsers.TagApplication.Before(SkipNewlines).Many()
         from loc in CurrentPos
@@ -253,36 +251,34 @@ public static class DeclarationParsers
             doc,
             loc);
 
-    private static readonly Parser<Token, IReadOnlyList<TypeRef>> TraitImplList = Rec(() => TraitImplListImpl);
-    private static Parser<Token, IReadOnlyList<TypeRef>> TraitImplListImpl =>
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<TypeRef>> TraitImplList = Parse.Ref(() => TraitImplListImpl);
+    private static TokenListParser<TokenKind, IReadOnlyList<TypeRef>> TraitImplListImpl =>
         from _colon in Tok(TokenKind.Colon)
-        from types in CommonParsers.TypeRef.SeparatedAtLeastOnce(Tok(TokenKind.Comma))
+        from types in CommonParsers.TypeRef.AtLeastOnceDelimitedBy(Tok(TokenKind.Comma))
         select (IReadOnlyList<TypeRef>)types.ToList();
 
     /// <summary>
     /// A shape member is either a field, check, transitions block, or example block.
     /// </summary>
-    private static readonly Parser<Token, AstNode> ShapeMember = Rec(() =>
-        OneOf(
-            Try(TransitionsBlock.Select(t => (AstNode)t)),
-            Try(ExampleBlock.Select(e => (AstNode)e)),
-            Try(CheckClause.Select(c => (AstNode)c)),
-            CommonParsers.FieldDecl.Select(f => (AstNode)f)
-        ));
+    private static readonly TokenListParser<TokenKind, AstNode> ShapeMember = Parse.Ref(() =>
+        TransitionsBlock.Select(t => (AstNode)t).Try()
+            .Or(ExampleBlock.Select(e => (AstNode)e).Try())
+            .Or(CheckClause.Select(c => (AstNode)c).Try())
+            .Or(CommonParsers.FieldDecl.Select(f => (AstNode)f)));
 
     // -------------------------------------------------------------------------
     // Transitions block
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, TransitionsBlock> TransitionsBlock = Rec(() => TransitionsBlockImpl);
-    private static Parser<Token, TransitionsBlock> TransitionsBlockImpl =>
+    public static readonly TokenListParser<TokenKind, TransitionsBlock> TransitionsBlock = Parse.Ref(() => TransitionsBlockImpl);
+    private static TokenListParser<TokenKind, TransitionsBlock> TransitionsBlockImpl =>
         from loc in CurrentPos
         from _trans in Tok(TokenKind.Transitions)
         from _on in Tok(TokenKind.On)
         from fieldName in CommonParsers.TypeIdentifier
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from caps in Try(UsingCapabilities.Before(SkipNewlines)).Optional()
+        from caps in UsingCapabilities.Before(SkipNewlines).Try().Optional()
         from entries in TransitionEntry.SeparatedAndOptionallyTerminated(Newline)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
@@ -292,8 +288,8 @@ public static class DeclarationParsers
             entries.ToList(),
             loc);
 
-    private static readonly Parser<Token, TransitionEntry> TransitionEntry = Rec(() => TransitionEntryImpl);
-    private static Parser<Token, TransitionEntry> TransitionEntryImpl =>
+    private static readonly TokenListParser<TokenKind, TransitionEntry> TransitionEntry = Parse.Ref(() => TransitionEntryImpl);
+    private static TokenListParser<TokenKind, TransitionEntry> TransitionEntryImpl =>
         from loc in CurrentPos
         from name in CommonParsers.TypeIdentifier
         from parms in ParamListOrEmpty
@@ -304,15 +300,15 @@ public static class DeclarationParsers
         from _rb in Tok(TokenKind.RBrace)
         select new TransitionEntry(name, parms, arrows.ToList(), loc);
 
-    private static readonly Parser<Token, TransitionArrow> TransitionArrow = Rec(() => TransitionArrowImpl);
-    private static Parser<Token, TransitionArrow> TransitionArrowImpl =>
+    private static readonly TokenListParser<TokenKind, TransitionArrow> TransitionArrow = Parse.Ref(() => TransitionArrowImpl);
+    private static TokenListParser<TokenKind, TransitionArrow> TransitionArrowImpl =>
         from loc in CurrentPos
         from sources in TransitionSources
         from _arrow in Tok(TokenKind.Arrow)
         from target in ExpressionParser.Expr
         from _nl in SkipNewlines
-        from checks in Try(CheckClause.Before(SkipNewlines)).Many()
-        from withUpdates in Try(WithUpdatesClause).Optional()
+        from checks in CheckClause.Before(SkipNewlines).Try().Many()
+        from withUpdates in WithUpdatesClause.Try().Optional()
         select new TransitionArrow(
             sources,
             target,
@@ -323,22 +319,22 @@ public static class DeclarationParsers
     /// <summary>
     /// Source variants: either a single TypeIdentifier or [V1, V2, V3].
     /// </summary>
-    private static readonly Parser<Token, IReadOnlyList<string>> TransitionSources = Rec(() =>
-        Try(BracketedSources).Or(SingleSource));
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<string>> TransitionSources = Parse.Ref(() =>
+        BracketedSources.Try().Or(SingleSource));
 
-    private static readonly Parser<Token, IReadOnlyList<string>> SingleSource =
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<string>> SingleSource =
         CommonParsers.TypeIdentifier
             .Select(name => (IReadOnlyList<string>)new[] { name });
 
-    private static readonly Parser<Token, IReadOnlyList<string>> BracketedSources = Rec(() => BracketedSourcesImpl);
-    private static Parser<Token, IReadOnlyList<string>> BracketedSourcesImpl =>
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<string>> BracketedSources = Parse.Ref(() => BracketedSourcesImpl);
+    private static TokenListParser<TokenKind, IReadOnlyList<string>> BracketedSourcesImpl =>
         from _lb in Tok(TokenKind.LBracket)
         from names in CommaSep(CommonParsers.TypeIdentifier)
         from _rb in Tok(TokenKind.RBracket)
         select names;
 
-    private static readonly Parser<Token, IReadOnlyList<Ast.FieldAssignment>> WithUpdatesClause = Rec(() => WithUpdatesClauseImpl);
-    private static Parser<Token, IReadOnlyList<Ast.FieldAssignment>> WithUpdatesClauseImpl =>
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<Ast.FieldAssignment>> WithUpdatesClause = Parse.Ref(() => WithUpdatesClauseImpl);
+    private static TokenListParser<TokenKind, IReadOnlyList<Ast.FieldAssignment>> WithUpdatesClauseImpl =>
         from _with in Tok(TokenKind.With)
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
@@ -351,8 +347,8 @@ public static class DeclarationParsers
     // Example block
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, ExampleBlock> ExampleBlock = Rec(() => ExampleBlockImpl);
-    private static Parser<Token, ExampleBlock> ExampleBlockImpl =>
+    public static readonly TokenListParser<TokenKind, ExampleBlock> ExampleBlock = Parse.Ref(() => ExampleBlockImpl);
+    private static TokenListParser<TokenKind, ExampleBlock> ExampleBlockImpl =>
         from loc in CurrentPos
         from _example in Tok(TokenKind.Example)
         from name in CommonParsers.TypeIdentifier
@@ -366,15 +362,15 @@ public static class DeclarationParsers
     /// <summary>
     /// Field separator: newline or comma (with optional surrounding newlines).
     /// </summary>
-    private static readonly Parser<Token, Unit> FieldSep =
-        Try(Tok(TokenKind.Comma).Between(SkipNewlines, SkipNewlines).IgnoreResult()).Or(Newline);
+    private static readonly TokenListParser<TokenKind, Unit> FieldSep =
+        Tok(TokenKind.Comma).Between(SkipNewlines, SkipNewlines).Value(Unit.Value).Try().Or(Newline);
 
     // -------------------------------------------------------------------------
     // Verify block
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, VerifyBlock> VerifyBlock = Rec(() => VerifyBlockImpl);
-    private static Parser<Token, VerifyBlock> VerifyBlockImpl =>
+    public static readonly TokenListParser<TokenKind, VerifyBlock> VerifyBlock = Parse.Ref(() => VerifyBlockImpl);
+    private static TokenListParser<TokenKind, VerifyBlock> VerifyBlockImpl =>
         from loc in CurrentPos
         from _verify in Tok(TokenKind.Verify)
         from name in TokValue(TokenKind.StringLiteral)
@@ -385,8 +381,8 @@ public static class DeclarationParsers
         from _rb in Tok(TokenKind.RBrace)
         select new VerifyBlock(name, assertions.ToList(), Array.Empty<string>(), loc);
 
-    private static readonly Parser<Token, VerifyAssertion> VerifyAssertion = Rec(() => VerifyAssertionImpl);
-    private static Parser<Token, VerifyAssertion> VerifyAssertionImpl =>
+    private static readonly TokenListParser<TokenKind, VerifyAssertion> VerifyAssertion = Parse.Ref(() => VerifyAssertionImpl);
+    private static TokenListParser<TokenKind, VerifyAssertion> VerifyAssertionImpl =>
         from loc in CurrentPos
         from _lp in Tok(TokenKind.LParen)
         from inputs in CommaSep(VerifyInput)
@@ -398,11 +394,11 @@ public static class DeclarationParsers
     /// <summary>
     /// A verify input can be an expression, or a named input like moment: "value".
     /// </summary>
-    private static readonly Parser<Token, AstNode> VerifyInput = Rec(() =>
-        Try(NamedVerifyInput).Or(ExpressionParser.Expr));
+    private static readonly TokenListParser<TokenKind, AstNode> VerifyInput = Parse.Ref(() =>
+        NamedVerifyInput.Try().Or(ExpressionParser.Expr));
 
-    private static readonly Parser<Token, AstNode> NamedVerifyInput = Rec(() => NamedVerifyInputImpl);
-    private static Parser<Token, AstNode> NamedVerifyInputImpl =>
+    private static readonly TokenListParser<TokenKind, AstNode> NamedVerifyInput = Parse.Ref(() => NamedVerifyInputImpl);
+    private static TokenListParser<TokenKind, AstNode> NamedVerifyInputImpl =>
         from loc in CurrentPos
         from name in CommonParsers.Identifier
         from _colon in Tok(TokenKind.Colon)
@@ -416,17 +412,15 @@ public static class DeclarationParsers
     // Verify expectations
     // -------------------------------------------------------------------------
 
-    private static readonly Parser<Token, VerifyExpectation> VerifyExpectation = Rec(() =>
-        OneOf(
-            Try(IsPatternExpectation),
-            Try(EqualityWithEmitsExpectation),
-            Try(EqualityExpectation),
-            Try(RejectsExpectation)
-        ));
+    private static readonly TokenListParser<TokenKind, VerifyExpectation> VerifyExpectation = Parse.Ref(() =>
+        IsPatternExpectation.Try()
+            .Or(EqualityWithEmitsExpectation.Try())
+            .Or(EqualityExpectation.Try())
+            .Or(RejectsExpectation.Try()));
 
     /// <summary>is { field: value, ... }</summary>
-    private static readonly Parser<Token, VerifyExpectation> IsPatternExpectation = Rec(() => IsPatternExpectationImpl);
-    private static Parser<Token, VerifyExpectation> IsPatternExpectationImpl =>
+    private static readonly TokenListParser<TokenKind, VerifyExpectation> IsPatternExpectation = Parse.Ref(() => IsPatternExpectationImpl);
+    private static TokenListParser<TokenKind, VerifyExpectation> IsPatternExpectationImpl =>
         from loc in CurrentPos
         from _is in Tok(TokenKind.Is)
         from _lb in Tok(TokenKind.LBrace)
@@ -437,16 +431,16 @@ public static class DeclarationParsers
         select new VerifyExpectation(null, fields, null, null, null, loc);
 
     /// <summary>== value</summary>
-    private static readonly Parser<Token, VerifyExpectation> EqualityExpectation = Rec(() => EqualityExpectationImpl);
-    private static Parser<Token, VerifyExpectation> EqualityExpectationImpl =>
+    private static readonly TokenListParser<TokenKind, VerifyExpectation> EqualityExpectation = Parse.Ref(() => EqualityExpectationImpl);
+    private static TokenListParser<TokenKind, VerifyExpectation> EqualityExpectationImpl =>
         from loc in CurrentPos
         from _eq in Tok(TokenKind.EqualEqual)
         from value in ExpressionParser.Expr
         select new VerifyExpectation(value, null, null, null, null, loc);
 
     /// <summary>== value emits [...]</summary>
-    private static readonly Parser<Token, VerifyExpectation> EqualityWithEmitsExpectation = Rec(() => EqualityWithEmitsExpectationImpl);
-    private static Parser<Token, VerifyExpectation> EqualityWithEmitsExpectationImpl =>
+    private static readonly TokenListParser<TokenKind, VerifyExpectation> EqualityWithEmitsExpectation = Parse.Ref(() => EqualityWithEmitsExpectationImpl);
+    private static TokenListParser<TokenKind, VerifyExpectation> EqualityWithEmitsExpectationImpl =>
         from loc in CurrentPos
         from _eq in Tok(TokenKind.EqualEqual)
         from value in ExpressionParser.Expr
@@ -460,8 +454,8 @@ public static class DeclarationParsers
         select new VerifyExpectation(value, null, null, events, null, loc);
 
     /// <summary>rejects ErrorType.Variant(...)</summary>
-    private static readonly Parser<Token, VerifyExpectation> RejectsExpectation = Rec(() => RejectsExpectationImpl);
-    private static Parser<Token, VerifyExpectation> RejectsExpectationImpl =>
+    private static readonly TokenListParser<TokenKind, VerifyExpectation> RejectsExpectation = Parse.Ref(() => RejectsExpectationImpl);
+    private static TokenListParser<TokenKind, VerifyExpectation> RejectsExpectationImpl =>
         from loc in CurrentPos
         from _rejects in Tok(TokenKind.Rejects)
         from error in ExpressionParser.Expr
@@ -471,8 +465,8 @@ public static class DeclarationParsers
     // Function declaration
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> FunctionDecl = Rec(() => FunctionDeclImpl);
-    private static Parser<Token, AstNode> FunctionDeclImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> FunctionDecl = Parse.Ref(() => FunctionDeclImpl);
+    private static TokenListParser<TokenKind, AstNode> FunctionDeclImpl =>
         from doc in DocComments
         from loc in CurrentPos
         from kind in FunctionKind
@@ -498,7 +492,7 @@ public static class DeclarationParsers
             doc,
             loc);
 
-    private static readonly Parser<Token, string> FunctionKind = Rec(() =>
+    private static readonly TokenListParser<TokenKind, string> FunctionKind = Parse.Ref(() =>
         TokValue(TokenKind.Pure).Or(TokValue(TokenKind.Contextual)));
 
     // Helper types to collect function clauses before the body
@@ -506,42 +500,40 @@ public static class DeclarationParsers
     private sealed record EmitsHolder(TypeRef Type);
     private sealed record CapsHolder(IReadOnlyList<string> Caps);
 
-    private static readonly Parser<Token, object> FunctionClause = Rec(() =>
-        OneOf(
-            Try(RejectsClause),
-            Try(EmitsClause),
-            Try(UsingClause),
-            Try(VerifyBlock.Select(v => (object)v))
-        ));
+    private static readonly TokenListParser<TokenKind, object> FunctionClause = Parse.Ref(() =>
+        RejectsClause.Try()
+            .Or(EmitsClause.Try())
+            .Or(UsingClause.Try())
+            .Or(VerifyBlock.Select(v => (object)v).Try()));
 
-    private static readonly Parser<Token, object> RejectsClause = Rec(() => RejectsClauseImpl);
-    private static Parser<Token, object> RejectsClauseImpl =>
+    private static readonly TokenListParser<TokenKind, object> RejectsClause = Parse.Ref(() => RejectsClauseImpl);
+    private static TokenListParser<TokenKind, object> RejectsClauseImpl =>
         from _rejects in Tok(TokenKind.Rejects)
         from type in CommonParsers.TypeRef
         select (object)new RejectsHolder(type);
 
-    private static readonly Parser<Token, object> EmitsClause = Rec(() => EmitsClauseImpl);
-    private static Parser<Token, object> EmitsClauseImpl =>
+    private static readonly TokenListParser<TokenKind, object> EmitsClause = Parse.Ref(() => EmitsClauseImpl);
+    private static TokenListParser<TokenKind, object> EmitsClauseImpl =>
         from _emits in Tok(TokenKind.Emits)
         from type in CommonParsers.TypeRef
         select (object)new EmitsHolder(type);
 
-    private static readonly Parser<Token, object> UsingClause =
+    private static readonly TokenListParser<TokenKind, object> UsingClause =
         UsingCapabilities.Select(caps => (object)new CapsHolder(caps));
 
     // -------------------------------------------------------------------------
     // Tag declaration
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> TagDecl = Rec(() => TagDeclImpl);
-    private static Parser<Token, AstNode> TagDeclImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> TagDecl = Parse.Ref(() => TagDeclImpl);
+    private static TokenListParser<TokenKind, AstNode> TagDeclImpl =>
         from loc in CurrentPos
         from _tag in Tok(TokenKind.Tag)
         from name in CommonParsers.TypeIdentifier
         from tagDef in TagDefBody(loc, name)
         select tagDef;
 
-    private static Parser<Token, AstNode> TagDefBody(SourceLocation loc, string name)
+    private static TokenListParser<TokenKind, AstNode> TagDefBody(SourceLocation loc, string name)
     {
         // tag Name propagates blocks [Cap1, Cap2]
         var propagatesWithBlocksForm =
@@ -568,18 +560,18 @@ public static class DeclarationParsers
 
         // tag Name (simple, no body)
         var simpleForm =
-            Parser<Token>.Return((AstNode)new Ast.TagDecl(
+            Parse.Return<TokenKind, AstNode>(new Ast.TagDecl(
                 name, false, Array.Empty<string>(), Array.Empty<Ast.FieldDecl>(), loc));
 
-        return Try(propagatesWithBlocksForm).Or(Try(propagatesSimpleForm)).Or(Try(fieldsForm)).Or(simpleForm);
+        return propagatesWithBlocksForm.Try().Or(propagatesSimpleForm.Try()).Or(fieldsForm.Try()).Or(simpleForm);
     }
 
     // -------------------------------------------------------------------------
     // Projection declaration
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> ProjectionDecl = Rec(() => ProjectionDeclImpl);
-    private static Parser<Token, AstNode> ProjectionDeclImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> ProjectionDecl = Parse.Ref(() => ProjectionDeclImpl);
+    private static TokenListParser<TokenKind, AstNode> ProjectionDeclImpl =>
         from loc in CurrentPos
         from _proj in Tok(TokenKind.Projection)
         from name in CommonParsers.TypeIdentifier
@@ -599,8 +591,8 @@ public static class DeclarationParsers
             handlers.ToList(),
             loc);
 
-    private static readonly Parser<Token, Block> InitBlock = Rec(() => InitBlockImpl);
-    private static Parser<Token, Block> InitBlockImpl =>
+    private static readonly TokenListParser<TokenKind, Block> InitBlock = Parse.Ref(() => InitBlockImpl);
+    private static TokenListParser<TokenKind, Block> InitBlockImpl =>
         from loc in CurrentPos
         from _init in Tok(TokenKind.Init)
         from _lb in Tok(TokenKind.LBrace)
@@ -616,8 +608,8 @@ public static class DeclarationParsers
                 loc),
             loc);
 
-    private static readonly Parser<Token, WhenHandler> WhenHandler = Rec(() => WhenHandlerImpl);
-    private static Parser<Token, WhenHandler> WhenHandlerImpl =>
+    private static readonly TokenListParser<TokenKind, WhenHandler> WhenHandler = Parse.Ref(() => WhenHandlerImpl);
+    private static TokenListParser<TokenKind, WhenHandler> WhenHandlerImpl =>
         from loc in CurrentPos
         from _when in Tok(TokenKind.When)
         from variant in CommonParsers.TypeIdentifier
@@ -631,15 +623,13 @@ public static class DeclarationParsers
     // Top-level declaration (any)
     // -------------------------------------------------------------------------
 
-    public static readonly Parser<Token, AstNode> Declaration = Rec(() =>
-        OneOf(
-            Try(TypeAliasDecl),
-            Try(TraitDecl),
-            Try(UnionDecl),
-            Try(ErrorDecl),
-            Try(ShapeDecl),
-            Try(FunctionDecl),
-            Try(TagDecl),
-            Try(ProjectionDecl)
-        ));
+    public static readonly TokenListParser<TokenKind, AstNode> Declaration = Parse.Ref(() =>
+        TypeAliasDecl.Try()
+            .Or(TraitDecl.Try())
+            .Or(UnionDecl.Try())
+            .Or(ErrorDecl.Try())
+            .Or(ShapeDecl.Try())
+            .Or(FunctionDecl.Try())
+            .Or(TagDecl.Try())
+            .Or(ProjectionDecl.Try()));
 }
