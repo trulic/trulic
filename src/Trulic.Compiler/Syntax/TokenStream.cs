@@ -28,12 +28,20 @@ internal static class ParseContext
     /// </summary>
     internal static Token GetOriginalBySpan(Token<TokenKind> supToken)
     {
+        if (_tokens == null)
+        {
+            throw new InvalidOperationException(
+                "ParseContext is not initialized. Call ParseContext.Set(...) before parsing.");
+        }
+
         var index = supToken.Span.Position.Absolute;
-        if (_tokens != null && index >= 0 && index < _tokenCount)
-            return _tokens[index];
-        // Fallback
-        return new Token(supToken.Kind, supToken.ToStringValue(),
-            supToken.Position.Line, supToken.Position.Column);
+        if (index < 0 || index >= _tokenCount)
+        {
+            throw new InvalidOperationException(
+                $"ParseContext token index mapping is invalid. Index {index} is outside the range [0, {_tokenCount}).");
+        }
+
+        return _tokens[index];
     }
 
     internal static void Clear()
