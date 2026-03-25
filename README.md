@@ -57,6 +57,15 @@ These features parse full syntax but defer complex analysis to later versions:
 
 > Spec sections are annotated with version tags (e.g., `Since v0.1`) indicating when each feature lands. Features with MVP simplifications note both the initial and full version.
 
+### Known Blockers (must fix before v0.2)
+
+| Issue | Description |
+|-------|-------------|
+| Source Generator TFM mismatch | `Trulic.SourceGenerator` targets `netstandard2.0` (required by Roslyn) but references `Trulic.Compiler` which targets `net10.0`. This causes `NU1201` at restore time. Must either multi-target the compiler or split a netstandard2.0-compatible frontend before the source generator can be used. |
+| Unterminated string diagnostics | The lexer silently consumes unterminated string literals (missing closing `"`) into a single `StringLiteral` token, producing misleading downstream parse errors. `DiagnosticCodes.UnterminatedString` exists but is unused. Must emit a dedicated diagnostic with start location when EOF is reached before the closing quote. |
+| CLI `InitCommand` build error | `InitCommand.cs` has a malformed interpolated raw string literal (CS9006/CS1073) that prevents `Trulic.Cli` from building. |
+| `if` syntax requires parentheses | The parser currently accepts `if expr {` without parentheses. Trulic should use C#/TypeScript-style `if (condition) {` syntax. The parser and all examples/tests must be updated. |
+
 ---
 
 **Trulic** (from _Truth + Logic_) is a **domain‑focused specification language** for expressing business rules and invariants as executable, verifiable logic.
@@ -3394,21 +3403,21 @@ Safe date calculation logic.
 
 ## Part 2: Architecture & Tooling
 
-The Trulic tooling is **proposed** as a **.NET Source Generator**.
+The Trulic tooling **is** a **.NET Source Generator** (v0.1 implementation in `src/`).
 
-### 1. Tooling Stack (Proposed Architecture)
+### 1. Tooling Stack
 
-1. **Frontend (Parsing)**: Could use **Pidgin** to parse `.trulic` files into a custom AST.
+1. **Frontend (Parsing)**: Uses **Pidgin** to parse `.trulic` files into a custom AST.
 2. **Middleend (Analysis & Verification)**:
    - **Structural Verification**: Validates type safety, contract completeness, and semantic correctness via AST analysis.
    - **TCC Computation**: Calculates Trulic Cyclomatic Complexity from the AST to determine required verification obligations.
    - **Contract Validation**: Ensures all declared rejection kinds are demonstrated and no undeclared rejections occur.
-3. **Backend (Code Generation)**: Could use **Roslyn SyntaxFactory** to emit two artifacts:
+3. **Backend (Code Generation)**: Uses string-based C# generation to emit two artifacts:
 
 - **Domain Code**: Safe, idiomatic host-language implementation of the Trulic logic.
 - **Test Suite**: Host test files translated from Trulic verification blocks. Each verification becomes a test case that exercises the domain code and validates contract obligations.
 
-**Key Architectural Approach**: The tooling would translate verification blocks into standard host tests. This delegates execution to the host runtime, ensuring fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based verification obligations.
+**Key Architectural Approach**: The tooling translates verification blocks into standard host tests. This delegates execution to the host runtime, ensuring fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based verification obligations.
 
 ### 2. Interoperability
 

@@ -1,0 +1,248 @@
+namespace Trulic.Compiler.Ast;
+
+// ---------------------------------------------------------------------------
+// Module
+// ---------------------------------------------------------------------------
+
+public record ModuleDecl(
+    string Name,
+    IReadOnlyList<ImportDecl> Imports,
+    IReadOnlyList<AstNode> Declarations,
+    RationaleBlock? Rationale,
+    SourceLocation Location
+) : AstNode(Location);
+
+public record ImportDecl(
+    string ModulePath,
+    string? Alias,
+    IReadOnlyList<string> TypeList,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Rationale
+// ---------------------------------------------------------------------------
+
+public record RationaleBlock(
+    string Text,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Type alias  (e.g. type Money: Decimal  check ...)
+// ---------------------------------------------------------------------------
+
+public record TypeAliasDecl(
+    string Name,
+    TypeRef BaseType,
+    IReadOnlyList<CheckClause> Checks,
+    TypeRef? RejectsType,
+    DocComment? Doc,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Shape
+// ---------------------------------------------------------------------------
+
+public record ShapeDecl(
+    string Name,
+    IReadOnlyList<string> TypeParams,
+    IReadOnlyList<TypeRef> TraitImpls,
+    IReadOnlyList<FieldDecl> Fields,
+    IReadOnlyList<CheckClause> Checks,
+    TransitionsBlock? Transitions,
+    IReadOnlyList<ExampleBlock> Examples,
+    IReadOnlyList<TagApplication> Tags,
+    DocComment? Doc,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Union / Error
+// ---------------------------------------------------------------------------
+
+public record UnionDecl(
+    string Name,
+    IReadOnlyList<string> TypeParams,
+    IReadOnlyList<UnionVariant> Variants,
+    DocComment? Doc,
+    SourceLocation Location
+) : AstNode(Location);
+
+public record UnionVariant(
+    string Name,
+    IReadOnlyList<FieldDecl> Fields,
+    SourceLocation Location
+) : AstNode(Location);
+
+public record ErrorDecl(
+    string Name,
+    IReadOnlyList<UnionVariant> Variants,
+    DocComment? Doc,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Trait
+// ---------------------------------------------------------------------------
+
+public record TraitDecl(
+    string Name,
+    IReadOnlyList<FieldDecl> Fields,
+    DocComment? Doc,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Fields and parameters
+// ---------------------------------------------------------------------------
+
+public record FieldDecl(
+    string Name,
+    TypeRef Type,
+    IReadOnlyList<TagApplication> Tags,
+    DocComment? Doc,
+    AstNode? Default,
+    SourceLocation Location
+) : AstNode(Location);
+
+public record ParamDecl(
+    string Name,
+    TypeRef Type,
+    IReadOnlyList<TagApplication> Tags,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Functions
+// ---------------------------------------------------------------------------
+
+public record FunctionDecl(
+    FunctionKind Kind,
+    string Name,
+    IReadOnlyList<ParamDecl> Params,
+    TypeRef ReturnType,
+    TypeRef? Rejects,
+    TypeRef? Emits,
+    IReadOnlyList<string> Capabilities,
+    IReadOnlyList<VerifyBlock> VerifyBlocks,
+    Block Body,
+    DocComment? Doc,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Tags
+// ---------------------------------------------------------------------------
+
+public record TagDecl(
+    string Name,
+    bool Propagates,
+    IReadOnlyList<string> Blocks,
+    IReadOnlyList<FieldDecl> Fields,
+    SourceLocation Location
+) : AstNode(Location);
+
+public record TagApplication(
+    string Name,
+    IReadOnlyList<FieldAssignment> Args,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Transitions
+// ---------------------------------------------------------------------------
+
+public record TransitionsBlock(
+    string TargetField,
+    IReadOnlyList<string> Capabilities,
+    IReadOnlyList<TransitionEntry> Entries,
+    SourceLocation Location
+) : AstNode(Location);
+
+public record TransitionEntry(
+    string Name,
+    IReadOnlyList<ParamDecl> Params,
+    IReadOnlyList<TransitionArrow> Arrows,
+    SourceLocation Location
+) : AstNode(Location);
+
+public record TransitionArrow(
+    IReadOnlyList<string> SourceVariants,
+    AstNode TargetVariant,
+    IReadOnlyList<CheckClause> Checks,
+    IReadOnlyList<FieldAssignment> WithUpdates,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Examples
+// ---------------------------------------------------------------------------
+
+public record ExampleBlock(
+    string Name,
+    IReadOnlyList<FieldAssignment> Assignments,
+    string? Description,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Verify
+// ---------------------------------------------------------------------------
+
+public record VerifyBlock(
+    string Name,
+    IReadOnlyList<VerifyAssertion> Assertions,
+    IReadOnlyList<string> Fulfills,
+    SourceLocation Location
+) : AstNode(Location);
+
+public record VerifyAssertion(
+    IReadOnlyList<AstNode> Inputs,
+    VerifyExpectation Expected,
+    SourceLocation Location
+) : AstNode(Location);
+
+/// <summary>
+/// The expected outcome of a verify assertion.
+/// Exactly one of the optional properties is set depending on the assertion form.
+/// </summary>
+public record VerifyExpectation(
+    AstNode? EqualityValue,
+    IReadOnlyList<FieldAssignment>? PatternFields,
+    AstNode? RejectsValue,
+    IReadOnlyList<AstNode>? EmitsValues,
+    IReadOnlyList<TagApplication>? TaggedWith,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Check clause
+// ---------------------------------------------------------------------------
+
+public record CheckClause(
+    AstNode Condition,
+    AstNode RejectsExpr,
+    string? Because,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Projections
+// ---------------------------------------------------------------------------
+
+public record ProjectionDecl(
+    string Name,
+    TypeRef EventUnion,
+    Block InitBlock,
+    IReadOnlyList<WhenHandler> Handlers,
+    SourceLocation Location
+) : AstNode(Location);
+
+public record WhenHandler(
+    string EventVariantName,
+    string BindingName,
+    Block Body,
+    SourceLocation Location
+) : AstNode(Location);

@@ -1,0 +1,138 @@
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+
+namespace Trulic.Compiler.Tests.CodeGen;
+
+public class CommonEmitterTests
+{
+    [Theory]
+    [InlineData("Integer", "int")]
+    [InlineData("Decimal", "decimal")]
+    [InlineData("String", "string")]
+    [InlineData("Boolean", "bool")]
+    [InlineData("Uuid", "Guid")]
+    [InlineData("DateTime", "DateTimeOffset")]
+    [InlineData("Date", "DateOnly")]
+    [InlineData("Time", "TimeOnly")]
+    [InlineData("Void", "void")]
+    public void MapType_MapsBuiltinTypes(string trulicType, string expectedCSharp)
+    {
+        Assert.Equal(expectedCSharp, CommonEmitter.MapType(trulicType));
+    }
+
+    [Fact]
+    public void MapType_UnknownType_Passthrough()
+    {
+        Assert.Equal("Order", CommonEmitter.MapType("Order"));
+        Assert.Equal("Money", CommonEmitter.MapType("Money"));
+    }
+
+    [Fact]
+    public void ResolveType_SimpleType()
+    {
+        var typeRef = TypeRef.Simple("Integer");
+        Assert.Equal("int", CommonEmitter.ResolveType(typeRef));
+    }
+
+    [Fact]
+    public void ResolveType_ListOfT_UsesTrulicList()
+    {
+        var typeRef = new TypeRef("List", [TypeRef.Simple("String")], new SourceLocation(0, 0));
+        Assert.Equal("TrulicList<string>", CommonEmitter.ResolveType(typeRef));
+    }
+
+    [Fact]
+    public void ResolveType_OptionOfT_UsesOption()
+    {
+        var typeRef = new TypeRef("Option", [TypeRef.Simple("DateTime")], new SourceLocation(0, 0));
+        Assert.Equal("Option<DateTimeOffset>", CommonEmitter.ResolveType(typeRef));
+    }
+
+    [Fact]
+    public void ResolveType_ResultOfTE_UsesResult()
+    {
+        var typeRef = new TypeRef("Result",
+            [TypeRef.Simple("String"), TypeRef.Simple("Integer")],
+            new SourceLocation(0, 0));
+        Assert.Equal("Result<string, int>", CommonEmitter.ResolveType(typeRef));
+    }
+
+    [Fact]
+    public void ResolveType_MapOfKV_UsesTrulicMap()
+    {
+        var typeRef = new TypeRef("Map",
+            [TypeRef.Simple("String"), TypeRef.Simple("Integer")],
+            new SourceLocation(0, 0));
+        Assert.Equal("TrulicMap<string, int>", CommonEmitter.ResolveType(typeRef));
+    }
+
+    [Fact]
+    public void ResolveType_UnknownType_Passthrough()
+    {
+        var typeRef = TypeRef.Simple("Order");
+        Assert.Equal("Order", CommonEmitter.ResolveType(typeRef));
+    }
+
+    [Fact]
+    public void ResolveType_NestedGenerics()
+    {
+        var inner = new TypeRef("Option", [TypeRef.Simple("DateTime")], new SourceLocation(0, 0));
+        var outer = new TypeRef("List", [inner], new SourceLocation(0, 0));
+        Assert.Equal("TrulicList<Option<DateTimeOffset>>", CommonEmitter.ResolveType(outer));
+    }
+
+    [Fact]
+    public void ToCamelCase_ConvertsFirstCharToLowercase()
+    {
+        Assert.Equal("orderId", CommonEmitter.ToCamelCase("OrderId"));
+        Assert.Equal("name", CommonEmitter.ToCamelCase("Name"));
+        Assert.Equal("a", CommonEmitter.ToCamelCase("A"));
+    }
+
+    [Fact]
+    public void ToPascalCase_ConvertsFirstCharToUppercase()
+    {
+        Assert.Equal("OrderId", CommonEmitter.ToPascalCase("orderId"));
+        Assert.Equal("Name", CommonEmitter.ToPascalCase("name"));
+    }
+
+    [Fact]
+    public void WrapInNamespace_ContainsUsingsAndNamespace()
+    {
+        var result = CommonEmitter.WrapInNamespace("Test.Module", "// body");
+
+        Assert.Contains("using System;", result);
+        Assert.Contains("using Trulic.Runtime;", result);
+        Assert.Contains("namespace Test.Module;", result);
+        Assert.Contains("// body", result);
+    }
+
+    [Theory]
+    [InlineData("and", "&&")]
+    [InlineData("or", "||")]
+    [InlineData("not", "!")]
+    [InlineData("==", "==")]
+    [InlineData("!=", "!=")]
+    [InlineData("+", "+")]
+    public void MapOperator_MapsCorrectly(string trulicOp, string expectedCSharp)
+    {
+        Assert.Equal(expectedCSharp, CommonEmitter.MapOperator(trulicOp));
+    }
+
+    [Fact]
+    public void EmitDocComment_Null_ReturnsEmpty()
+    {
+        Assert.Equal("", CommonEmitter.EmitDocComment(null));
+    }
+
+    [Fact]
+    public void EmitDocComment_WithText_ReturnsSummaryXmlDoc()
+    {
+        var doc = new DocComment("This is a test", new SourceLocation(0, 0));
+        var result = CommonEmitter.EmitDocComment(doc);
+
+        Assert.Contains("/// <summary>", result);
+        Assert.Contains("/// This is a test", result);
+        Assert.Contains("/// </summary>", result);
+    }
+}

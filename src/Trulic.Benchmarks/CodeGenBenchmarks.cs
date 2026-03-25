@@ -1,0 +1,67 @@
+using BenchmarkDotNet.Attributes;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.TestGen;
+
+namespace Trulic.Benchmarks;
+
+[MemoryDiagnoser]
+[ShortRunJob]
+public class CodeGenBenchmarks
+{
+    private ModuleDecl _sharedModule = null!;
+    private ModuleDecl _smallModule = null!;
+    private ModuleDecl _mediumModule = null!;
+    private ModuleDecl _largeModule = null!;
+    private ModuleDecl _withVerifyModule = null!;
+    private string _sharedSource = null!;
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _sharedSource = File.ReadAllText(Path.Combine("examples", "Shared.trulic"));
+        _sharedModule = TrulicParser.Parse(_sharedSource);
+
+        _smallModule = TrulicParser.Parse(BenchmarkHelpers.GenerateModule("Bench.Small",
+            types: 5, shapes: 3, unions: 2, functions: 3, traits: 1, tags: 1, errors: 1));
+        _mediumModule = TrulicParser.Parse(BenchmarkHelpers.GenerateModule("Bench.Medium",
+            types: 15, shapes: 8, unions: 5, functions: 8, traits: 2, tags: 2, errors: 2));
+        _largeModule = TrulicParser.Parse(BenchmarkHelpers.GenerateModule("Bench.Large",
+            types: 50, shapes: 20, unions: 10, functions: 20, traits: 4, tags: 3, errors: 4));
+
+        // Module with verify blocks for TestEmitter benchmarking
+        _withVerifyModule = TrulicParser.Parse(BenchmarkHelpers.GenerateModule("Bench.Verify",
+            functions: 5, errors: 2, withVerify: true));
+    }
+
+    // CSharpEmitter scaling
+    [Benchmark(Baseline = true)]
+    public object Emit_Shared() => CSharpEmitter.Emit(_sharedModule).ToList();
+
+    [Benchmark]
+    public object Emit_Small() => CSharpEmitter.Emit(_smallModule).ToList();
+
+    [Benchmark]
+    public object Emit_Medium() => CSharpEmitter.Emit(_mediumModule).ToList();
+
+    [Benchmark]
+    public object Emit_Large() => CSharpEmitter.Emit(_largeModule).ToList();
+
+    // XUnitTestEmitter — with actual verify blocks
+    [Benchmark]
+    public object TestEmit_WithVerify() => XUnitTestEmitter.Emit(_withVerifyModule).ToList();
+
+    [Benchmark]
+    public object TestEmit_NoVerify() => XUnitTestEmitter.Emit(_sharedModule).ToList();
+
+    // Full pipeline (no I/O — source pre-loaded)
+    [Benchmark]
+    public object FullPipeline_Shared()
+    {
+        var module = TrulicParser.Parse(_sharedSource);
+        SemanticAnalyzer.Analyze([module]);
+        return CSharpEmitter.Emit(module).ToList();
+    }
+}

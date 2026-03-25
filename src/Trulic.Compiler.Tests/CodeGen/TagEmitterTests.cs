@@ -1,0 +1,103 @@
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.CodeGen;
+
+public class TagEmitterTests
+{
+    private static string EmitTag(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var decl = module.Declarations.OfType<TagDecl>().First();
+        return TagEmitter.Emit(decl);
+    }
+
+    [Fact]
+    public void SimpleTag_GeneratesSealedAttributeClass()
+    {
+        var code = EmitTag("""
+            module Test.Tags
+            tag Public
+            """);
+
+        Assert.Contains("sealed class PublicAttribute : Attribute", code);
+    }
+
+    [Fact]
+    public void TagWithPropagates_GeneratesPropagatesProperty()
+    {
+        var code = EmitTag("""
+            module Test.Tags
+            tag PII propagates
+            """);
+
+        Assert.Contains("sealed class PIIAttribute : Attribute", code);
+        Assert.Contains("public bool Propagates => true", code);
+    }
+
+    [Fact]
+    public void TagWithFields_GeneratesConstructorParametersAndProperties()
+    {
+        var code = EmitTag("""
+            module Test.Tags
+            tag DataOwner {
+              Team: String
+              Contact: String
+            }
+            """);
+
+        Assert.Contains("DataOwnerAttribute", code);
+        Assert.Contains("string team", code);
+        Assert.Contains("string contact", code);
+        Assert.Contains("public string Team { get; }", code);
+        Assert.Contains("public string Contact { get; }", code);
+    }
+
+    [Fact]
+    public void TagWithBlocks_GeneratesAttributeUsageAnnotation()
+    {
+        var code = EmitTag("""
+            module Test.Tags
+            tag Secret propagates blocks [Logging]
+            """);
+
+        Assert.Contains("[AttributeUsage(", code);
+        Assert.Contains("AllowMultiple = false", code);
+    }
+
+    [Fact]
+    public void SimpleTag_DefaultAttributeTargets()
+    {
+        var code = EmitTag("""
+            module Test.Tags
+            tag Public
+            """);
+
+        Assert.Contains("AttributeTargets.Property | AttributeTargets.Class", code);
+    }
+
+    [Fact]
+    public void TagWithoutPropagates_NoPropagatesProperty()
+    {
+        var code = EmitTag("""
+            module Test.Tags
+            tag Public
+            """);
+
+        Assert.DoesNotContain("Propagates", code);
+    }
+
+    [Fact]
+    public void TagWithFieldsNoPropagates_NoPropagatesProperty()
+    {
+        var code = EmitTag("""
+            module Test.Tags
+            tag DataOwner {
+              Team: String
+            }
+            """);
+
+        Assert.DoesNotContain("Propagates", code);
+    }
+}

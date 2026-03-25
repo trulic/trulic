@@ -1,0 +1,502 @@
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Parsers;
+
+namespace Trulic.Compiler.Tests.Syntax;
+
+public class ExpressionParserTests
+{
+    private static AstNode ParseExpr(string source)
+    {
+        var tokens = Lexer.Tokenize(source);
+        return TokenParser.Parse(ExpressionParser.Expr, tokens);
+    }
+
+    // -----------------------------------------------------------------------
+    // Literals
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void IntegerLiteral_ParsesValue()
+    {
+        var node = ParseExpr("42");
+        var lit = Assert.IsType<LiteralExpr>(node);
+        Assert.Equal(LiteralKind.Integer, lit.Kind);
+        Assert.Equal("42", lit.RawValue);
+    }
+
+    [Fact]
+    public void IntegerLiteral_Zero()
+    {
+        var lit = Assert.IsType<LiteralExpr>(ParseExpr("0"));
+        Assert.Equal(LiteralKind.Integer, lit.Kind);
+        Assert.Equal("0", lit.RawValue);
+    }
+
+    [Fact]
+    public void DecimalLiteral_ParsesValue()
+    {
+        var lit = Assert.IsType<LiteralExpr>(ParseExpr("3.14"));
+        Assert.Equal(LiteralKind.Decimal, lit.Kind);
+        Assert.Equal("3.14", lit.RawValue);
+    }
+
+    [Fact]
+    public void DecimalLiteral_LeadingZero()
+    {
+        var lit = Assert.IsType<LiteralExpr>(ParseExpr("0.5"));
+        Assert.Equal(LiteralKind.Decimal, lit.Kind);
+        Assert.Equal("0.5", lit.RawValue);
+    }
+
+    [Fact]
+    public void StringLiteral_ParsesValue()
+    {
+        var lit = Assert.IsType<LiteralExpr>(ParseExpr("\"hello\""));
+        Assert.Equal(LiteralKind.String, lit.Kind);
+        Assert.Equal("hello", lit.RawValue);
+    }
+
+    [Fact]
+    public void StringLiteral_Empty()
+    {
+        var lit = Assert.IsType<LiteralExpr>(ParseExpr("\"\""));
+        Assert.Equal(LiteralKind.String, lit.Kind);
+        Assert.Equal("", lit.RawValue);
+    }
+
+    [Fact]
+    public void BooleanLiteral_True()
+    {
+        var lit = Assert.IsType<LiteralExpr>(ParseExpr("true"));
+        Assert.Equal(LiteralKind.Boolean, lit.Kind);
+        Assert.Equal("true", lit.RawValue);
+    }
+
+    [Fact]
+    public void BooleanLiteral_False()
+    {
+        var lit = Assert.IsType<LiteralExpr>(ParseExpr("false"));
+        Assert.Equal(LiteralKind.Boolean, lit.Kind);
+        Assert.Equal("false", lit.RawValue);
+    }
+
+    [Fact]
+    public void NoneLiteral()
+    {
+        Assert.IsType<NoneExpr>(ParseExpr("none"));
+    }
+
+    [Fact]
+    public void HexLiteral_ParsesValue()
+    {
+        var lit = Assert.IsType<LiteralExpr>(ParseExpr("0xFF"));
+        Assert.Equal(LiteralKind.HexByte, lit.Kind);
+        Assert.Equal("0xFF", lit.RawValue);
+    }
+
+    [Fact]
+    public void HexLiteral_Lowercase()
+    {
+        var lit = Assert.IsType<LiteralExpr>(ParseExpr("0x0a"));
+        Assert.Equal(LiteralKind.HexByte, lit.Kind);
+        Assert.Equal("0x0a", lit.RawValue);
+    }
+
+    // -----------------------------------------------------------------------
+    // Operator precedence
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void BinaryExpr_Addition()
+    {
+        var bin = Assert.IsType<BinaryExpr>(ParseExpr("a + b"));
+        Assert.Equal("+", bin.Operator);
+        Assert.IsType<IdentifierExpr>(bin.Left);
+        Assert.IsType<IdentifierExpr>(bin.Right);
+    }
+
+    [Fact]
+    public void Precedence_MultiplicationBindsTighterThanAddition()
+    {
+        // a + b * c → BinaryExpr(+, a, BinaryExpr(*, b, c))
+        var bin = Assert.IsType<BinaryExpr>(ParseExpr("a + b * c"));
+        Assert.Equal("+", bin.Operator);
+        var left = Assert.IsType<IdentifierExpr>(bin.Left);
+        Assert.Equal("a", left.Name);
+        var right = Assert.IsType<BinaryExpr>(bin.Right);
+        Assert.Equal("*", right.Operator);
+    }
+
+    [Fact]
+    public void Precedence_MultiplicationFirst_ThenAddition()
+    {
+        // a * b + c → BinaryExpr(+, BinaryExpr(*, a, b), c)
+        var bin = Assert.IsType<BinaryExpr>(ParseExpr("a * b + c"));
+        Assert.Equal("+", bin.Operator);
+        var left = Assert.IsType<BinaryExpr>(bin.Left);
+        Assert.Equal("*", left.Operator);
+        var right = Assert.IsType<IdentifierExpr>(bin.Right);
+        Assert.Equal("c", right.Name);
+    }
+
+    [Fact]
+    public void Precedence_LeftAssociativeAddition()
+    {
+        // a + b + c → BinaryExpr(+, BinaryExpr(+, a, b), c)
+        var bin = Assert.IsType<BinaryExpr>(ParseExpr("a + b + c"));
+        Assert.Equal("+", bin.Operator);
+        var left = Assert.IsType<BinaryExpr>(bin.Left);
+        Assert.Equal("+", left.Operator);
+        Assert.Equal("a", Assert.IsType<IdentifierExpr>(left.Left).Name);
+        Assert.Equal("b", Assert.IsType<IdentifierExpr>(left.Right).Name);
+        Assert.Equal("c", Assert.IsType<IdentifierExpr>(bin.Right).Name);
+    }
+
+    [Fact]
+    public void Precedence_EqualityAndLogicalAnd()
+    {
+        // a == b && c != d → BinaryExpr(&&, BinaryExpr(==, a, b), BinaryExpr(!=, c, d))
+        var bin = Assert.IsType<BinaryExpr>(ParseExpr("a == b && c != d"));
+        Assert.Equal("&&", bin.Operator);
+        var left = Assert.IsType<BinaryExpr>(bin.Left);
+        Assert.Equal("==", left.Operator);
+        var right = Assert.IsType<BinaryExpr>(bin.Right);
+        Assert.Equal("!=", right.Operator);
+    }
+
+    [Fact]
+    public void Precedence_AndBindsTighterThanOr()
+    {
+        // a || b && c → BinaryExpr(||, a, BinaryExpr(&&, b, c))
+        var bin = Assert.IsType<BinaryExpr>(ParseExpr("a || b && c"));
+        Assert.Equal("||", bin.Operator);
+        Assert.IsType<IdentifierExpr>(bin.Left);
+        var right = Assert.IsType<BinaryExpr>(bin.Right);
+        Assert.Equal("&&", right.Operator);
+    }
+
+    [Fact]
+    public void Precedence_GreaterEqual()
+    {
+        var bin = Assert.IsType<BinaryExpr>(ParseExpr("a >= b"));
+        Assert.Equal(">=", bin.Operator);
+    }
+
+    [Fact]
+    public void Precedence_ComparisonWrapsArithmetic()
+    {
+        // a + b >= c - d → BinaryExpr(>=, BinaryExpr(+, a, b), BinaryExpr(-, c, d))
+        var bin = Assert.IsType<BinaryExpr>(ParseExpr("a + b >= c - d"));
+        Assert.Equal(">=", bin.Operator);
+        var left = Assert.IsType<BinaryExpr>(bin.Left);
+        Assert.Equal("+", left.Operator);
+        var right = Assert.IsType<BinaryExpr>(bin.Right);
+        Assert.Equal("-", right.Operator);
+    }
+
+    [Fact]
+    public void Precedence_FullChain()
+    {
+        // a || b && c == d + e * f
+        // Expected: ||(a, &&(b, ==(c, +(d, *(e, f)))))
+        var or = Assert.IsType<BinaryExpr>(ParseExpr("a || b && c == d + e * f"));
+        Assert.Equal("||", or.Operator);
+        Assert.Equal("a", Assert.IsType<IdentifierExpr>(or.Left).Name);
+
+        var and = Assert.IsType<BinaryExpr>(or.Right);
+        Assert.Equal("&&", and.Operator);
+        Assert.Equal("b", Assert.IsType<IdentifierExpr>(and.Left).Name);
+
+        var eq = Assert.IsType<BinaryExpr>(and.Right);
+        Assert.Equal("==", eq.Operator);
+        Assert.Equal("c", Assert.IsType<IdentifierExpr>(eq.Left).Name);
+
+        var add = Assert.IsType<BinaryExpr>(eq.Right);
+        Assert.Equal("+", add.Operator);
+        Assert.Equal("d", Assert.IsType<IdentifierExpr>(add.Left).Name);
+
+        var mul = Assert.IsType<BinaryExpr>(add.Right);
+        Assert.Equal("*", mul.Operator);
+        Assert.Equal("e", Assert.IsType<IdentifierExpr>(mul.Left).Name);
+        Assert.Equal("f", Assert.IsType<IdentifierExpr>(mul.Right).Name);
+    }
+
+    [Fact]
+    public void Precedence_Division()
+    {
+        var bin = Assert.IsType<BinaryExpr>(ParseExpr("a / b"));
+        Assert.Equal("/", bin.Operator);
+    }
+
+    [Fact]
+    public void Precedence_LessThan()
+    {
+        var bin = Assert.IsType<BinaryExpr>(ParseExpr("a < b"));
+        Assert.Equal("<", bin.Operator);
+    }
+
+    [Fact]
+    public void Precedence_LessEqual()
+    {
+        var bin = Assert.IsType<BinaryExpr>(ParseExpr("a <= b"));
+        Assert.Equal("<=", bin.Operator);
+    }
+
+    // -----------------------------------------------------------------------
+    // Unary operators
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void UnaryExpr_Not()
+    {
+        var unary = Assert.IsType<UnaryExpr>(ParseExpr("!x"));
+        Assert.Equal("!", unary.Operator);
+        Assert.Equal("x", Assert.IsType<IdentifierExpr>(unary.Operand).Name);
+    }
+
+    [Fact]
+    public void UnaryExpr_Negate()
+    {
+        var unary = Assert.IsType<UnaryExpr>(ParseExpr("-x"));
+        Assert.Equal("-", unary.Operator);
+        Assert.Equal("x", Assert.IsType<IdentifierExpr>(unary.Operand).Name);
+    }
+
+    [Fact]
+    public void UnaryExpr_NotWithLogicalAnd()
+    {
+        // !a && b → BinaryExpr(&&, UnaryExpr(!, a), b)
+        var bin = Assert.IsType<BinaryExpr>(ParseExpr("!a && b"));
+        Assert.Equal("&&", bin.Operator);
+        var left = Assert.IsType<UnaryExpr>(bin.Left);
+        Assert.Equal("!", left.Operator);
+        Assert.Equal("a", Assert.IsType<IdentifierExpr>(left.Operand).Name);
+        Assert.Equal("b", Assert.IsType<IdentifierExpr>(bin.Right).Name);
+    }
+
+    // -----------------------------------------------------------------------
+    // Member access and calls
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void MemberAccess_SimpleField()
+    {
+        var ma = Assert.IsType<MemberAccessExpr>(ParseExpr("order.total"));
+        Assert.Equal("total", ma.MemberName);
+        Assert.Equal("order", Assert.IsType<IdentifierExpr>(ma.Object).Name);
+    }
+
+    [Fact]
+    public void CallExpr_WithArguments()
+    {
+        var call = Assert.IsType<CallExpr>(ParseExpr("calc(a, b)"));
+        Assert.Equal("calc", Assert.IsType<IdentifierExpr>(call.Target).Name);
+        Assert.Equal(2, call.Arguments.Count);
+    }
+
+    [Fact]
+    public void MemberAccess_Chained()
+    {
+        // order.items.length → MemberAccess(MemberAccess(order, items), length)
+        var outer = Assert.IsType<MemberAccessExpr>(ParseExpr("order.items.length"));
+        Assert.Equal("length", outer.MemberName);
+        var inner = Assert.IsType<MemberAccessExpr>(outer.Object);
+        Assert.Equal("items", inner.MemberName);
+        Assert.Equal("order", Assert.IsType<IdentifierExpr>(inner.Object).Name);
+    }
+
+    [Fact]
+    public void QualifiedIdentifier_TypeDotVariant()
+    {
+        // Status.Draft → QualifiedIdentifierExpr
+        var node = ParseExpr("Status.Draft");
+        var qual = Assert.IsType<QualifiedIdentifierExpr>(node);
+        Assert.Equal(new[] { "Status", "Draft" }, qual.Parts);
+    }
+
+    [Fact]
+    public void CallExpr_QualifiedTarget()
+    {
+        // OrderError.InvalidPayment(msg)
+        var call = Assert.IsType<CallExpr>(ParseExpr("OrderError.InvalidPayment(msg)"));
+        Assert.Single(call.Arguments);
+    }
+
+    // -----------------------------------------------------------------------
+    // With expressions
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void WithExpr_SingleAssignment()
+    {
+        var w = Assert.IsType<WithExpr>(ParseExpr("x with { A: 1 }"));
+        Assert.Equal("x", Assert.IsType<IdentifierExpr>(w.Base).Name);
+        Assert.Single(w.Assignments);
+        Assert.Equal(new[] { "A" }, w.Assignments[0].Path);
+        Assert.IsType<LiteralExpr>(w.Assignments[0].Value);
+    }
+
+    [Fact]
+    public void WithExpr_TwoAssignments()
+    {
+        var w = Assert.IsType<WithExpr>(ParseExpr("x with { A: 1, B: 2 }"));
+        Assert.Equal(2, w.Assignments.Count);
+        Assert.Equal(new[] { "A" }, w.Assignments[0].Path);
+        Assert.Equal(new[] { "B" }, w.Assignments[1].Path);
+    }
+
+    [Fact]
+    public void WithExpr_DottedFieldPath()
+    {
+        var w = Assert.IsType<WithExpr>(ParseExpr("x with { Audit.UpdatedAt: value }"));
+        Assert.Single(w.Assignments);
+        Assert.Equal(new[] { "Audit", "UpdatedAt" }, w.Assignments[0].Path);
+    }
+
+    // -----------------------------------------------------------------------
+    // Some / None
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void SomeExpr_WrapsLiteral()
+    {
+        var some = Assert.IsType<SomeExpr>(ParseExpr("Some(42)"));
+        var inner = Assert.IsType<LiteralExpr>(some.Value);
+        Assert.Equal(LiteralKind.Integer, inner.Kind);
+        Assert.Equal("42", inner.RawValue);
+    }
+
+    [Fact]
+    public void SomeExpr_WrapsIdentifier()
+    {
+        var some = Assert.IsType<SomeExpr>(ParseExpr("Some(x)"));
+        Assert.IsType<IdentifierExpr>(some.Value);
+    }
+
+    [Fact]
+    public void NoneExpr_Uppercase()
+    {
+        Assert.IsType<NoneExpr>(ParseExpr("None"));
+    }
+
+    // -----------------------------------------------------------------------
+    // If expression
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void IfExpr_ConditionThenElse()
+    {
+        var ifExpr = Assert.IsType<IfExpr>(ParseExpr("if a > b { a } else { b }"));
+        var cond = Assert.IsType<BinaryExpr>(ifExpr.Condition);
+        Assert.Equal(">", cond.Operator);
+        Assert.Equal("a", Assert.IsType<IdentifierExpr>(ifExpr.ThenBranch).Name);
+        Assert.Equal("b", Assert.IsType<IdentifierExpr>(ifExpr.ElseBranch).Name);
+    }
+
+    [Fact]
+    public void IfExpr_WithLiterals()
+    {
+        var ifExpr = Assert.IsType<IfExpr>(ParseExpr("if x == 1 { 10 } else { 20 }"));
+        Assert.IsType<BinaryExpr>(ifExpr.Condition);
+        Assert.IsType<LiteralExpr>(ifExpr.ThenBranch);
+        Assert.IsType<LiteralExpr>(ifExpr.ElseBranch);
+    }
+
+    // -----------------------------------------------------------------------
+    // List literal
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void ListExpr_ThreeElements()
+    {
+        var list = Assert.IsType<ListExpr>(ParseExpr("[1, 2, 3]"));
+        Assert.Equal(3, list.Elements.Count);
+        for (int i = 0; i < 3; i++)
+        {
+            var lit = Assert.IsType<LiteralExpr>(list.Elements[i]);
+            Assert.Equal(LiteralKind.Integer, lit.Kind);
+        }
+    }
+
+    [Fact]
+    public void ListExpr_Empty()
+    {
+        var list = Assert.IsType<ListExpr>(ParseExpr("[]"));
+        Assert.Empty(list.Elements);
+    }
+
+    [Fact]
+    public void ListExpr_WithIdentifiers()
+    {
+        var list = Assert.IsType<ListExpr>(ParseExpr("[a, b]"));
+        Assert.Equal(2, list.Elements.Count);
+        Assert.IsType<IdentifierExpr>(list.Elements[0]);
+        Assert.IsType<IdentifierExpr>(list.Elements[1]);
+    }
+
+    // -----------------------------------------------------------------------
+    // Underscore wildcard
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Underscore_ParsesAsIdentifier()
+    {
+        var ident = Assert.IsType<IdentifierExpr>(ParseExpr("_"));
+        Assert.Equal("_", ident.Name);
+    }
+
+    // -----------------------------------------------------------------------
+    // Constructor
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void ConstructExpr_WithFields()
+    {
+        var ctor = Assert.IsType<ConstructExpr>(ParseExpr("Order { Id: x, Total: y }"));
+        Assert.Equal("Order", ctor.Type.Name);
+        Assert.Equal(2, ctor.Assignments.Count);
+        Assert.Equal(new[] { "Id" }, ctor.Assignments[0].Path);
+        Assert.Equal(new[] { "Total" }, ctor.Assignments[1].Path);
+    }
+
+    [Fact]
+    public void ConstructExpr_SingleField()
+    {
+        var ctor = Assert.IsType<ConstructExpr>(ParseExpr("Point { X: 1 }"));
+        Assert.Equal("Point", ctor.Type.Name);
+        Assert.Single(ctor.Assignments);
+    }
+
+    // -----------------------------------------------------------------------
+    // Parenthesized expression
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void ParenExpr_OverridesDefaultPrecedence()
+    {
+        // (a + b) * c → BinaryExpr(*, BinaryExpr(+, a, b), c)
+        var bin = Assert.IsType<BinaryExpr>(ParseExpr("(a + b) * c"));
+        Assert.Equal("*", bin.Operator);
+        var left = Assert.IsType<BinaryExpr>(bin.Left);
+        Assert.Equal("+", left.Operator);
+    }
+
+    // -----------------------------------------------------------------------
+    // Simple identifier
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Identifier_Simple()
+    {
+        var ident = Assert.IsType<IdentifierExpr>(ParseExpr("x"));
+        Assert.Equal("x", ident.Name);
+    }
+
+    [Fact]
+    public void Identifier_MultiCharacter()
+    {
+        var ident = Assert.IsType<IdentifierExpr>(ParseExpr("totalAmount"));
+        Assert.Equal("totalAmount", ident.Name);
+    }
+}

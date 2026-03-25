@@ -1,0 +1,97 @@
+using System.Text;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.CodeGen;
+
+/// <summary>
+/// Emits constrained type aliases as readonly record structs with validation.
+/// </summary>
+public static class TypeEmitter
+{
+    public static string Emit(TypeAliasDecl decl)
+    {
+        var sb = new StringBuilder();
+        var baseType = CommonEmitter.ResolveType(decl.BaseType);
+        var name = decl.Name;
+
+        sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
+        sb.AppendLine($"public readonly record struct {name}(");
+        sb.AppendLine($"    {baseType} Value) : IComparable<{name}>");
+        sb.AppendLine("{");
+
+        // Create factory method
+        EmitCreateMethod(sb, decl, name, baseType);
+
+        // Validate method
+        EmitValidateMethod(sb, decl, name, baseType);
+
+        // Implicit conversion to underlying type
+        sb.AppendLine($"    public static implicit operator {baseType}({name} self) => self.Value;");
+        sb.AppendLine();
+
+        // IComparable
+        sb.AppendLine($"    public int CompareTo({name} other) => ");
+        sb.AppendLine($"        Comparer<{baseType}>.Default.Compare(Value, other.Value);");
+        sb.AppendLine();
+
+        // Comparison operators
+        sb.AppendLine($"    public static bool operator >({name} left, {name} right) => left.CompareTo(right) > 0;");
+        sb.AppendLine($"    public static bool operator <({name} left, {name} right) => left.CompareTo(right) < 0;");
+        sb.AppendLine($"    public static bool operator >=({name} left, {name} right) => left.CompareTo(right) >= 0;");
+        sb.AppendLine($"    public static bool operator <=({name} left, {name} right) => left.CompareTo(right) <= 0;");
+        sb.AppendLine();
+
+        // ToString
+        sb.AppendLine($"    public override string ToString() => Value.ToString();");
+
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
+    private static void EmitCreateMethod(StringBuilder sb, TypeAliasDecl decl, string name, string baseType)
+    {
+        if (decl.RejectsType is not null)
+        {
+            var rejectsType = CommonEmitter.ResolveType(decl.RejectsType);
+            sb.AppendLine($"    public static Result<{name}, {rejectsType}> Create({baseType} value)");
+            sb.AppendLine("    {");
+            foreach (var check in decl.Checks)
+            {
+                var condition = ExpressionEmitter.Emit(check.Condition);
+                var rejection = ExpressionEmitter.Emit(check.RejectsExpr);
+                sb.AppendLine($"        if (!({condition}))");
+                sb.AppendLine($"            return Result.Error<{name}, {rejectsType}>({rejection});");
+            }
+            sb.AppendLine($"        return Result.Ok<{name}, {rejectsType}>(new {name}(value));");
+            sb.AppendLine("    }");
+        }
+        else
+        {
+            sb.AppendLine($"    public static {name} Create({baseType} value)");
+            sb.AppendLine("    {");
+            foreach (var check in decl.Checks)
+            {
+                var condition = ExpressionEmitter.Emit(check.Condition);
+                sb.AppendLine($"        if (!({condition}))");
+                sb.AppendLine($"            throw new ArgumentException(\"{CommonEmitter.EscapeStringLiteral(check.Because ?? $"Validation failed for {name}")}\");");
+            }
+            sb.AppendLine($"        return new {name}(value);");
+            sb.AppendLine("    }");
+        }
+        sb.AppendLine();
+    }
+
+    private static void EmitValidateMethod(StringBuilder sb, TypeAliasDecl decl, string name, string baseType)
+    {
+        sb.AppendLine($"    public static bool Validate({baseType} value)");
+        sb.AppendLine("    {");
+        foreach (var check in decl.Checks)
+        {
+            var condition = ExpressionEmitter.Emit(check.Condition);
+            sb.AppendLine($"        if (!({condition})) return false;");
+        }
+        sb.AppendLine("        return true;");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+    }
+}

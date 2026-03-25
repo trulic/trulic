@@ -1,0 +1,243 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+public class SymbolTableTests
+{
+    private static SourceLocation Loc => new(0, 0);
+
+    private static ShapeDecl MakeShape(string name, params FieldDecl[] fields) =>
+        new(name, [], [], fields, [], null, [], [], null, Loc);
+
+    private static UnionDecl MakeUnion(string name, params UnionVariant[] variants) =>
+        new(name, [], variants, null, Loc);
+
+    private static FunctionDecl MakeFunction(string name) =>
+        new(FunctionKind.Pure, name, [], TypeRef.Simple("String"), null, null, [], [], EmptyBlock(), null, Loc);
+
+    private static ErrorDecl MakeError(string name, params UnionVariant[] variants) =>
+        new(name, variants, null, Loc);
+
+    private static TraitDecl MakeTrait(string name, params FieldDecl[] fields) =>
+        new(name, fields, null, Loc);
+
+    private static Block EmptyBlock() =>
+        new([], null, Loc);
+
+    private static ModuleDecl MakeModule(string moduleName, params AstNode[] decls) =>
+        new(moduleName, Array.Empty<ImportDecl>(), decls, null, Loc);
+
+    // =========================================================================
+    // Registration
+    // =========================================================================
+
+    [Fact]
+    public void RegisterShape_ResolveType_ReturnsEntry()
+    {
+        var table = new SymbolTable("Test");
+        var shape = MakeShape("Order");
+        var module = MakeModule("Test", shape);
+
+        table.Register(module);
+
+        var entry = table.ResolveType("Order");
+        Assert.NotNull(entry);
+        Assert.Equal("Order", entry.Name);
+        Assert.Same(shape, entry.Declaration);
+    }
+
+    [Fact]
+    public void RegisterUnion_ResolveType_ReturnsEntry()
+    {
+        var table = new SymbolTable("Test");
+        var union = MakeUnion("Status", new UnionVariant("Active", [], Loc));
+        var module = MakeModule("Test", union);
+
+        table.Register(module);
+
+        var entry = table.ResolveType("Status");
+        Assert.NotNull(entry);
+        Assert.Same(union, entry.Declaration);
+    }
+
+    [Fact]
+    public void RegisterFunction_ResolveFunction_ReturnsEntry()
+    {
+        var table = new SymbolTable("Test");
+        var func = MakeFunction("ProcessOrder");
+        var module = MakeModule("Test", func);
+
+        table.Register(module);
+
+        var entry = table.ResolveFunction("ProcessOrder");
+        Assert.NotNull(entry);
+        Assert.Equal("ProcessOrder", entry.Name);
+        Assert.Same(func, entry.Declaration);
+    }
+
+    [Fact]
+    public void RegisterDuplicateType_ProducesTRULIC2003()
+    {
+        var table = new SymbolTable("Test");
+        var shape1 = MakeShape("Order");
+        var shape2 = MakeShape("Order");
+        var module = MakeModule("Test", shape1, shape2);
+
+        table.Register(module);
+
+        Assert.Contains(table.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+    }
+
+    [Fact]
+    public void RegisterDuplicateFunction_ProducesTRULIC2003()
+    {
+        var table = new SymbolTable("Test");
+        var func1 = MakeFunction("DoWork");
+        var func2 = MakeFunction("DoWork");
+        var module = MakeModule("Test", func1, func2);
+
+        table.Register(module);
+
+        Assert.Contains(table.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+    }
+
+    // =========================================================================
+    // Resolution
+    // =========================================================================
+
+    [Fact]
+    public void ResolveType_UnknownName_ReturnsNull()
+    {
+        var table = new SymbolTable("Test");
+        Assert.Null(table.ResolveType("NonExistent"));
+    }
+
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Decimal")]
+    [InlineData("String")]
+    [InlineData("Boolean")]
+    [InlineData("Uuid")]
+    [InlineData("DateTime")]
+    [InlineData("Money")]
+    [InlineData("Bytes")]
+    public void ResolveType_BuiltInTypes_ReturnsNonNull(string typeName)
+    {
+        var table = new SymbolTable("Test");
+
+        var entry = table.ResolveType(typeName);
+
+        Assert.NotNull(entry);
+        Assert.Equal(typeName, entry.Name);
+        Assert.Equal("builtin", entry.ModuleName);
+        Assert.IsType<BuiltInMarker>(entry.Declaration);
+    }
+
+    [Theory]
+    [InlineData("List")]
+    [InlineData("Option")]
+    [InlineData("Result")]
+    public void ResolveType_BuiltInGenerics_ReturnsNonNull(string typeName)
+    {
+        var table = new SymbolTable("Test");
+
+        var entry = table.ResolveType(typeName);
+
+        Assert.NotNull(entry);
+        Assert.Equal(typeName, entry.Name);
+        Assert.Equal("builtin", entry.ModuleName);
+    }
+
+    [Fact]
+    public void ResolveFunction_UnknownName_ReturnsNull()
+    {
+        var table = new SymbolTable("Test");
+        Assert.Null(table.ResolveFunction("NonExistent"));
+    }
+
+    // =========================================================================
+    // Imports
+    // =========================================================================
+
+    [Fact]
+    public void AddImportedTypes_ImportsTypeFromOtherModule()
+    {
+        var sourceTable = new SymbolTable("Source");
+        var shape = MakeShape("Product");
+        sourceTable.Register(MakeModule("Source", shape));
+
+        var targetTable = new SymbolTable("Target");
+        targetTable.AddImportedTypes("Source", ["Product"], sourceTable);
+
+        var entry = targetTable.ResolveType("Product");
+        Assert.NotNull(entry);
+        Assert.Equal("Product", entry.Name);
+    }
+
+    [Fact]
+    public void ImportNonExistentType_ProducesTRULIC2009()
+    {
+        var sourceTable = new SymbolTable("Source");
+        var targetTable = new SymbolTable("Target");
+
+        targetTable.AddImportedTypes("Source", ["Ghost"], sourceTable);
+
+        Assert.Contains(targetTable.Diagnostics, d => d.Code == DiagnosticCodes.UnresolvedImport);
+    }
+
+    [Fact]
+    public void ImportConflictingType_ProducesTRULIC2003()
+    {
+        var sourceTable = new SymbolTable("Source");
+        sourceTable.Register(MakeModule("Source", MakeShape("Item")));
+
+        var targetTable = new SymbolTable("Target");
+        targetTable.Register(MakeModule("Target", MakeShape("Item")));
+
+        targetTable.AddImportedTypes("Source", ["Item"], sourceTable);
+
+        Assert.Contains(targetTable.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+    }
+
+    // =========================================================================
+    // AllTypes / AllFunctions
+    // =========================================================================
+
+    [Fact]
+    public void AllTypes_ReturnsAllRegisteredTypes()
+    {
+        var table = new SymbolTable("Test");
+        var shape = MakeShape("Order");
+        var union = MakeUnion("Status");
+        var error = MakeError("OrderError");
+        var trait = MakeTrait("Billable");
+        var module = MakeModule("Test", shape, union, error, trait);
+
+        table.Register(module);
+
+        var names = table.AllTypes.Select(e => e.Name).ToHashSet();
+        Assert.Contains("Order", names);
+        Assert.Contains("Status", names);
+        Assert.Contains("OrderError", names);
+        Assert.Contains("Billable", names);
+        Assert.Equal(4, names.Count);
+    }
+
+    [Fact]
+    public void AllFunctions_ReturnsAllRegisteredFunctions()
+    {
+        var table = new SymbolTable("Test");
+        var f1 = MakeFunction("CreateOrder");
+        var f2 = MakeFunction("CancelOrder");
+        var module = MakeModule("Test", f1, f2);
+
+        table.Register(module);
+
+        var names = table.AllFunctions.Select(e => e.Name).ToHashSet();
+        Assert.Contains("CreateOrder", names);
+        Assert.Contains("CancelOrder", names);
+        Assert.Equal(2, names.Count);
+    }
+}

@@ -1,0 +1,71 @@
+namespace Trulic.Runtime;
+
+public readonly struct Result<T, E> : IEquatable<Result<T, E>>
+{
+    private readonly T _value;
+    private readonly E _error;
+    private readonly bool _isOk;
+
+    private Result(T value)
+    {
+        _value = value;
+        _error = default!;
+        _isOk = true;
+    }
+
+    private Result(E error, bool _)
+    {
+        _value = default!;
+        _error = error;
+        _isOk = false;
+    }
+
+    public bool IsOk => _isOk;
+    public bool IsError => !_isOk;
+
+    public T Value => _isOk
+        ? _value
+        : throw new InvalidOperationException("Cannot access Value of an Error result.");
+
+    public E Error => !_isOk
+        ? _error
+        : throw new InvalidOperationException("Cannot access Error of an Ok result.");
+
+    public TResult Match<TResult>(Func<T, TResult> ok, Func<E, TResult> error) =>
+        _isOk ? ok(_value) : error(_error);
+
+    public Result<TResult, E> Map<TResult>(Func<T, TResult> map) =>
+        _isOk ? Result.Ok<TResult, E>(map(_value)) : Result.Error<TResult, E>(_error);
+
+    public Result<TResult, E> Bind<TResult>(Func<T, Result<TResult, E>> bind) =>
+        _isOk ? bind(_value) : Result.Error<TResult, E>(_error);
+
+    public bool Equals(Result<T, E> other)
+    {
+        if (_isOk != other._isOk) return false;
+        return _isOk
+            ? Equals(_value, other._value)
+            : Equals(_error, other._error);
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is Result<T, E> other && Equals(other);
+
+    public override int GetHashCode() =>
+        _isOk ? (_value?.GetHashCode() ?? 0) : (_error?.GetHashCode() ?? 0);
+
+    public static bool operator ==(Result<T, E> left, Result<T, E> right) => left.Equals(right);
+    public static bool operator !=(Result<T, E> left, Result<T, E> right) => !left.Equals(right);
+
+    public override string ToString() =>
+        _isOk ? $"Ok({_value})" : $"Error({_error})";
+
+    internal static Result<T, E> CreateOk(T value) => new(value);
+    internal static Result<T, E> CreateError(E error) => new(error, false);
+}
+
+public static class Result
+{
+    public static Result<T, E> Ok<T, E>(T value) => Result<T, E>.CreateOk(value);
+    public static Result<T, E> Error<T, E>(E error) => Result<T, E>.CreateError(error);
+}

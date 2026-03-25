@@ -1,0 +1,80 @@
+using System.Collections;
+using System.Collections.Immutable;
+
+namespace Trulic.Runtime;
+
+public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TValue>>, IEnumerable<KeyValuePair<TKey, TValue>>
+    where TKey : notnull
+{
+    private readonly ImmutableDictionary<TKey, TValue>? _items;
+
+    private ImmutableDictionary<TKey, TValue> Items => _items ?? ImmutableDictionary<TKey, TValue>.Empty;
+
+    private TrulicMap(ImmutableDictionary<TKey, TValue> items)
+    {
+        _items = items;
+    }
+
+    public int Length => Items.Count;
+
+    public Option<TValue> Get(TKey key) =>
+        Items.TryGetValue(key, out var value) ? Option.Some(value) : Option.None<TValue>();
+
+    public bool ContainsKey(TKey key) => Items.ContainsKey(key);
+
+    public TrulicMap<TKey, TValue> Set(TKey key, TValue value) => new(Items.SetItem(key, value));
+
+    public TrulicMap<TKey, TValue> Remove(TKey key) => new(Items.Remove(key));
+
+    public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => Items.GetEnumerator();
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    public bool Equals(TrulicMap<TKey, TValue> other)
+    {
+        if (Length != other.Length) return false;
+        foreach (var kvp in Items)
+        {
+            if (!other.Items.TryGetValue(kvp.Key, out var otherValue)) return false;
+            if (!Equals(kvp.Value, otherValue)) return false;
+        }
+        return true;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is TrulicMap<TKey, TValue> other && Equals(other);
+
+    public override int GetHashCode()
+    {
+        var hash = 0;
+        foreach (var kvp in Items)
+        {
+            // XOR is commutative, so iteration order doesn't matter
+            hash ^= HashCode.Combine(kvp.Key, kvp.Value);
+        }
+        return hash;
+    }
+
+    public static bool operator ==(TrulicMap<TKey, TValue> left, TrulicMap<TKey, TValue> right) => left.Equals(right);
+    public static bool operator !=(TrulicMap<TKey, TValue> left, TrulicMap<TKey, TValue> right) => !left.Equals(right);
+
+    public override string ToString() =>
+        $"{{{string.Join(", ", Items.Select(kvp => $"{kvp.Key}: {kvp.Value}"))}}}";
+
+    internal static TrulicMap<TKey, TValue> CreateEmpty() => new(ImmutableDictionary<TKey, TValue>.Empty);
+    internal static TrulicMap<TKey, TValue> CreateFrom((TKey, TValue)[] entries)
+    {
+        var builder = ImmutableDictionary.CreateBuilder<TKey, TValue>();
+        foreach (var (key, value) in entries)
+            builder[key] = value;
+        return new(builder.ToImmutable());
+    }
+}
+
+public static class TrulicMap
+{
+    public static TrulicMap<TKey, TValue> Empty<TKey, TValue>() where TKey : notnull =>
+        TrulicMap<TKey, TValue>.CreateEmpty();
+
+    public static TrulicMap<TKey, TValue> Of<TKey, TValue>(params (TKey, TValue)[] entries) where TKey : notnull =>
+        TrulicMap<TKey, TValue>.CreateFrom(entries);
+}

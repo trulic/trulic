@@ -1,0 +1,156 @@
+using Trulic.Runtime;
+
+namespace Trulic.Compiler.Tests.Runtime;
+
+public class ResultTests
+{
+    // --- Ok ---
+
+    [Fact]
+    public void Ok_IsOk_True() =>
+        Assert.True(Result.Ok<int, string>(42).IsOk);
+
+    [Fact]
+    public void Ok_IsError_False() =>
+        Assert.False(Result.Ok<int, string>(42).IsError);
+
+    [Fact]
+    public void Ok_Value_ReturnsValue() =>
+        Assert.Equal(42, Result.Ok<int, string>(42).Value);
+
+    [Fact]
+    public void Ok_Error_Throws() =>
+        Assert.Throws<InvalidOperationException>(() => Result.Ok<int, string>(42).Error);
+
+    // --- Error ---
+
+    [Fact]
+    public void Error_IsOk_False() =>
+        Assert.False(Result.Error<int, string>("fail").IsOk);
+
+    [Fact]
+    public void Error_IsError_True() =>
+        Assert.True(Result.Error<int, string>("fail").IsError);
+
+    [Fact]
+    public void Error_Error_ReturnsError() =>
+        Assert.Equal("fail", Result.Error<int, string>("fail").Error);
+
+    [Fact]
+    public void Error_Value_Throws() =>
+        Assert.Throws<InvalidOperationException>(() => Result.Error<int, string>("fail").Value);
+
+    // --- Match ---
+
+    [Fact]
+    public void Ok_Match_CallsOkBranch()
+    {
+        var result = Result.Ok<int, string>(10).Match(v => v * 2, _ => -1);
+        Assert.Equal(20, result);
+    }
+
+    [Fact]
+    public void Error_Match_CallsErrorBranch()
+    {
+        var result = Result.Error<int, string>("fail").Match(v => v * 2, e => e.Length);
+        Assert.Equal(4, result);
+    }
+
+    // --- Map ---
+
+    [Fact]
+    public void Ok_Map_TransformsValue()
+    {
+        var mapped = Result.Ok<int, string>(5).Map(v => v.ToString());
+        Assert.True(mapped.IsOk);
+        Assert.Equal("5", mapped.Value);
+    }
+
+    [Fact]
+    public void Error_Map_PreservesError()
+    {
+        var mapped = Result.Error<int, string>("fail").Map(v => v.ToString());
+        Assert.True(mapped.IsError);
+        Assert.Equal("fail", mapped.Error);
+    }
+
+    // --- Bind ---
+
+    [Fact]
+    public void Ok_Bind_WithOkResult_ReturnsOk()
+    {
+        var bound = Result.Ok<int, string>(5).Bind(v => Result.Ok<string, string>(v.ToString()));
+        Assert.Equal("5", bound.Value);
+    }
+
+    [Fact]
+    public void Ok_Bind_WithErrorResult_ReturnsError()
+    {
+        var bound = Result.Ok<int, string>(5).Bind<string>(_ => Result.Error<string, string>("nope"));
+        Assert.True(bound.IsError);
+        Assert.Equal("nope", bound.Error);
+    }
+
+    [Fact]
+    public void Error_Bind_ReturnsError()
+    {
+        var bound = Result.Error<int, string>("fail").Bind(v => Result.Ok<string, string>(v.ToString()));
+        Assert.True(bound.IsError);
+        Assert.Equal("fail", bound.Error);
+    }
+
+    // --- Equality ---
+
+    [Fact]
+    public void Ok_Equals_SameValue_True() =>
+        Assert.Equal(Result.Ok<int, string>(42), Result.Ok<int, string>(42));
+
+    [Fact]
+    public void Ok_Equals_DifferentValue_False() =>
+        Assert.NotEqual(Result.Ok<int, string>(42), Result.Ok<int, string>(99));
+
+    [Fact]
+    public void Error_Equals_SameError_True() =>
+        Assert.Equal(Result.Error<int, string>("a"), Result.Error<int, string>("a"));
+
+    [Fact]
+    public void Error_Equals_DifferentError_False() =>
+        Assert.NotEqual(Result.Error<int, string>("a"), Result.Error<int, string>("b"));
+
+    [Fact]
+    public void Ok_NotEquals_Error() =>
+        Assert.NotEqual(Result.Ok<int, string>(0), Result.Error<int, string>("x"));
+
+    [Fact]
+    public void EqualityOperator_Works()
+    {
+        Assert.True(Result.Ok<int, string>(1) == Result.Ok<int, string>(1));
+        Assert.True(Result.Error<int, string>("a") == Result.Error<int, string>("a"));
+        Assert.False(Result.Ok<int, string>(1) == Result.Error<int, string>("a"));
+        Assert.True(Result.Ok<int, string>(1) != Result.Ok<int, string>(2));
+    }
+
+    // --- ToString ---
+
+    [Fact]
+    public void Ok_ToString() =>
+        Assert.Equal("Ok(42)", Result.Ok<int, string>(42).ToString());
+
+    [Fact]
+    public void Error_ToString() =>
+        Assert.Equal("Error(fail)", Result.Error<int, string>("fail").ToString());
+
+    // --- GetHashCode ---
+
+    [Fact]
+    public void Ok_SameValue_SameHashCode() =>
+        Assert.Equal(
+            Result.Ok<int, string>(42).GetHashCode(),
+            Result.Ok<int, string>(42).GetHashCode());
+
+    [Fact]
+    public void Error_SameError_SameHashCode() =>
+        Assert.Equal(
+            Result.Error<int, string>("x").GetHashCode(),
+            Result.Error<int, string>("x").GetHashCode());
+}

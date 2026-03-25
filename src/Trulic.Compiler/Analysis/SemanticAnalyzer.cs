@@ -1,0 +1,82 @@
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>Result of semantic analysis.</summary>
+public record AnalysisResult(
+    SymbolTable SymbolTable,
+    IReadOnlyList<Diagnostic> Diagnostics);
+
+/// <summary>
+/// Orchestrator that builds symbol tables and runs all analysis passes.
+/// </summary>
+public sealed class SemanticAnalyzer
+{
+    /// <summary>
+    /// Run semantic analysis over one or more modules.
+    /// Returns the combined symbol table and diagnostics.
+    /// </summary>
+    public static AnalysisResult Analyze(IReadOnlyList<ModuleDecl> modules)
+    {
+        var diagnostics = new List<Diagnostic>();
+
+        // Phase 1: build a symbol table per module
+        var tables = new Dictionary<string, SymbolTable>();
+        foreach (var module in modules)
+        {
+            var table = new SymbolTable(module.Name);
+            table.Register(module);
+            tables[module.Name] = table;
+            diagnostics.AddRange(table.Diagnostics);
+        }
+
+        // Phase 2: resolve imports across modules
+        foreach (var module in modules)
+        {
+            var table = tables[module.Name];
+            var diagsBefore = table.Diagnostics.Count;
+
+            foreach (var import in module.Imports)
+            {
+                if (tables.TryGetValue(import.ModulePath, out var sourceTable))
+                {
+                    table.AddImportedTypes(
+                        import.Alias ?? import.ModulePath,
+                        import.TypeList,
+                        sourceTable);
+                }
+                else
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.UnresolvedImport,
+                        $"Module '{import.ModulePath}' not found",
+                        DiagnosticSeverity.Error,
+                        import.Location));
+                }
+            }
+
+            // Only collect diagnostics added during import resolution
+            for (var i = diagsBefore; i < table.Diagnostics.Count; i++)
+                diagnostics.Add(table.Diagnostics[i]);
+        }
+
+        // Phase 3: type checking
+        foreach (var module in modules)
+        {
+            var checker = new TypeChecker(tables[module.Name]);
+            diagnostics.AddRange(checker.Check(module));
+        }
+
+        // Phase 4: contract validation
+        foreach (var module in modules)
+        {
+            var validator = new ContractValidator(tables[module.Name]);
+            diagnostics.AddRange(validator.Validate(module));
+        }
+
+        // Return the symbol table for the first module in input order
+        var primaryTable = tables[modules[0].Name];
+        return new AnalysisResult(primaryTable, diagnostics);
+    }
+}
