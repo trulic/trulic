@@ -1,0 +1,43 @@
+<!--
+  Trulic MSBuild targets — include in consuming projects to compile .trulic files
+  into C# source and test files before the C# compilation step.
+
+  Usage:
+    <Import Project="path/to/Trulic.targets" />
+
+  Properties (set before import):
+    TrulicToolPath       — Path to the trulic CLI executable (default: 'trulic' on PATH)
+    TrulicInputDir       — Directory containing .trulic files (default: 'domain/' relative to project)
+    TrulicOutputDir      — Output directory for generated C# (default: 'obj/Trulic/Generated')
+    TrulicTestsDir       — Output directory for generated tests (default: <output>/Tests)
+    TrulicSkipTests      — Set to 'true' to skip test generation
+-->
+<Project>
+  <PropertyGroup>
+    <TrulicToolPath Condition="'$(TrulicToolPath)' == ''">trulic</TrulicToolPath>
+    <TrulicInputDir Condition="'$(TrulicInputDir)' == ''">$(MSBuildProjectDirectory)/domain</TrulicInputDir>
+    <TrulicOutputDir Condition="'$(TrulicOutputDir)' == ''">$(IntermediateOutputPath)Trulic/Generated</TrulicOutputDir>
+    <TrulicSkipTests Condition="'$(TrulicSkipTests)' == ''">false</TrulicSkipTests>
+  </PropertyGroup>
+
+  <Target Name="TrulicCompile" BeforeTargets="BeforeCompile" Condition="Exists('$(TrulicInputDir)')">
+    <ItemGroup>
+      <TrulicSourceFiles Include="$(TrulicInputDir)/**/*.trulic" />
+    </ItemGroup>
+
+    <PropertyGroup>
+      <_TrulicTestsArg Condition="'$(TrulicSkipTests)' == 'true'">--no-tests</_TrulicTestsArg>
+      <_TrulicTestsArg Condition="'$(TrulicSkipTests)' != 'true' And '$(TrulicTestsDir)' != ''">--tests "$(TrulicTestsDir)"</_TrulicTestsArg>
+    </PropertyGroup>
+
+    <Message Importance="normal" Text="Trulic: compiling @(TrulicSourceFiles->Count()) .trulic file(s)..." />
+
+    <Exec
+      Command="&quot;$(TrulicToolPath)&quot; compile emit --output &quot;$(TrulicOutputDir)&quot; $(_TrulicTestsArg) @(TrulicSourceFiles->'&quot;%(FullPath)&quot;', ' ')"
+      ConsoleToMsBuild="true" />
+
+    <ItemGroup>
+      <Compile Include="$(TrulicOutputDir)/**/*.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

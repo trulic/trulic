@@ -61,10 +61,9 @@ These features parse full syntax but defer complex analysis to later versions:
 
 | Issue | Description |
 |-------|-------------|
-| Source Generator TFM mismatch | `Trulic.SourceGenerator` targets `netstandard2.0` (required by Roslyn) but references `Trulic.Compiler` which targets `net10.0`. This causes `NU1201` at restore time. Must either multi-target the compiler or split a netstandard2.0-compatible frontend before the source generator can be used. |
 | Unterminated string diagnostics | The lexer silently consumes unterminated string literals (missing closing `"`) into a single `StringLiteral` token, producing misleading downstream parse errors. `DiagnosticCodes.UnterminatedString` exists but is unused. Must emit a dedicated diagnostic with start location when EOF is reached before the closing quote. |
-| CLI `InitCommand` build error | `InitCommand.cs` has a malformed interpolated raw string literal (CS9006/CS1073) that prevents `Trulic.Cli` from building. |
 | `if` syntax requires parentheses | The parser currently accepts `if expr {` without parentheses. Trulic should use C#/TypeScript-style `if (condition) {` syntax. The parser and all examples/tests must be updated. |
+| Real-time IDE IntelliSense | The Roslyn source generator was replaced with an MSBuild pre-build target (due to Pidgin requiring .NET 5.0+, incompatible with netstandard2.0). Generated code is only visible after a build. A hand-written recursive descent parser (v0.2) will eliminate the Pidgin dependency and re-enable source generator support. |
 
 ---
 

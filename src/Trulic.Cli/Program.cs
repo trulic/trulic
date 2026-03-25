@@ -19,6 +19,10 @@ app.Configure(config =>
         compile.AddCommand<CompileCheckCommand>("check")
             .WithDescription("Parse and analyze without emitting code")
             .WithExample("compile", "check", "--input", "./domain");
+
+        compile.AddCommand<EmitCommand>("emit")
+            .WithDescription("Emit C# files (machine-friendly, for MSBuild integration)")
+            .WithExample("compile", "emit", "--output", "./Generated", "domain/Shared.trulic");
     });
 
     config.AddCommand<InitCommand>("init")
