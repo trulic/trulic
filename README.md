@@ -62,6 +62,7 @@ These features parse full syntax but defer complex analysis to later versions:
 | Issue | Description |
 |-------|-------------|
 | Source Generator TFM mismatch | `Trulic.SourceGenerator` targets `netstandard2.0` (required by Roslyn) but references `Trulic.Compiler` which targets `net10.0`. This causes `NU1201` at restore time. Must either multi-target the compiler or split a netstandard2.0-compatible frontend before the source generator can be used. |
+| Unterminated string diagnostics | The lexer silently consumes unterminated string literals (missing closing `"`) into a single `StringLiteral` token, producing misleading downstream parse errors. `DiagnosticCodes.UnterminatedString` exists but is unused. Must emit a dedicated diagnostic with start location when EOF is reached before the closing quote. |
 
 ---
 
