@@ -1,8 +1,6 @@
 using Superpower;
 using Superpower.Model;
 
-#pragma warning disable CA1805
-
 namespace Trulic.Compiler.Syntax.Parsers;
 
 /// <summary>
@@ -10,7 +8,9 @@ namespace Trulic.Compiler.Syntax.Parsers;
 /// </summary>
 public readonly struct Unit
 {
+#pragma warning disable CA1805
     public static readonly Unit Value = default;
+#pragma warning restore CA1805
 }
 
 /// <summary>
@@ -28,7 +28,9 @@ internal readonly struct Maybe<T>
     }
 
     public static Maybe<T> Just(T value) => new(value);
+#pragma warning disable CA1805
     public static readonly Maybe<T> Nothing = default;
+#pragma warning restore CA1805
 }
 
 /// <summary>
