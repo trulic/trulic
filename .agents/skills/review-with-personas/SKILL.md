@@ -1,10 +1,10 @@
 ---
-name: review
+name: review-with-personas
 description: "Review code or documentation using multiple expert personas (Domain Purist, Pragmatic Engineer, Formal Verification, Functional Domain Modeling, Clean Architecture, Vertical Slice, Language Architect) to provide comprehensive feedback."
 argument-hint: "[code-or-text-to-review]"
 ---
-
-# Review Skill
+    
+# Personas Review Skill
 
 When asked to "review" code or a document, activate the following process:
 
