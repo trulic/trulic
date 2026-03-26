@@ -33,6 +33,15 @@ Trulic generates always up to date documentation from the source.
 - `ParserExtensions.cs` provides Pidgin-equivalent combinators missing from Superpower: `Before()`, `IgnoreMany()`, `SeparatedAndOptionallyTerminated()`, `Optional()` returning `Maybe<T>`
 - Parser is the performance bottleneck (~93% of pipeline time); if optimization is needed, target the parser first
 
+## Running tests and benchmarks
+
+- Requires .NET 10 SDK (`dotnet --version` should show 10.x); if `dotnet` is not on PATH, use the full path (e.g., `/root/.dotnet/dotnet`)
+- Unit tests: `dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj`
+- E2E tests: `dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj`
+- Benchmarks: `dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release -- --filter '*'`
+- BenchmarkDotNet requires `dotnet` on PATH; if installed in a non-standard location, prepend: `PATH="/root/.dotnet:$PATH"`
+- Filter specific benchmarks: `--filter '*ParserBenchmarks*'`
+
 ## Analyzer suppressions
 
 - Runtime: CA1716, CA1715 — `Option` and `Result<T, E>` are intentional domain names matching Trulic language constructs
