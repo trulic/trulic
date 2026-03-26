@@ -3622,3 +3622,11 @@ The spec mentions List<T> and Bytes, but implies dynamic sizing.
 **The Gap**: Domains like logistics (container packing) or science often require fixed-size grids or matrices where Matrix[3][3] is a type distinct from Matrix[4][4].
 
 **Why it's needed**: To prevent "Index Out of Range" runtime defects (which Trulic treats as defects, not domain errors), fixed-size types would allow compile-time verification of matrix operations.
+
+### Collection Operation Type Inference
+
+Collection operations like `.head` and `.firstOrNone` emit `Option.None<dynamic>()` because the code generation layer does not track element types through expressions. This means the `None` branch uses `dynamic` instead of the concrete element type `T`, which works at runtime but loses static type safety in the generated C#.
+
+**Why it matters**: Downstream C# code that expects `Option<T>` may require explicit casts or encounter type inference issues when consuming these results.
+
+**Resolution**: Requires threading type information through the expression emitter, which is a broader architectural change planned for a future version.
