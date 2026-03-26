@@ -107,7 +107,7 @@ public static class FacadeEmitter
             if (alias.Checks.Count > 0)
             {
                 sb.AppendLine($"        if (!{typeName}.Validate({varName}))");
-                sb.AppendLine($"            return Result<{returnType}, string>.Error(\"Invalid {typeName} for parameter '{varName}'\");");
+                sb.AppendLine($"            return Result.Error<{returnType}, string>(\"Invalid {typeName} for parameter '{varName}'\");");
             }
         }
 
@@ -137,12 +137,12 @@ public static class FacadeEmitter
         {
             sb.AppendLine($"        var result = {callExpr};");
             sb.AppendLine("        if (result.IsError)");
-            sb.AppendLine($"            return Result<{returnType}, string>.Error(result.Error.ToString());");
-            sb.AppendLine($"        return Result<{returnType}, string>.Ok(result.Value);");
+            sb.AppendLine($"            return Result.Error<{returnType}, string>(result.Error.ToString());");
+            sb.AppendLine($"        return Result.Ok<{returnType}, string>(result.Value);");
         }
         else
         {
-            sb.AppendLine($"        return Result<{returnType}, string>.Ok({callExpr});");
+            sb.AppendLine($"        return Result.Ok<{returnType}, string>({callExpr});");
         }
 
         sb.AppendLine("    }");
