@@ -1,13 +1,21 @@
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
 public class ParseDiagTests
 {
+    private static void AssertParsesCleanly(string source)
+    {
+        var (m, diagnostics) = TrulicParser.TryParse(source);
+        Assert.NotNull(m);
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
     [Fact]
     public void Diag_TableNoWildcard()
     {
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             pure Fn(x: String): Decimal
             {
@@ -17,13 +25,12 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_TableSimpleWildcard()
     {
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             pure Fn(x: String): Decimal
             {
@@ -33,13 +40,12 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_TableTwoColumnWildcard()
     {
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             pure Fn(x: String, y: Decimal): Decimal
             {
@@ -49,13 +55,12 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_TableWithComparisonPattern()
     {
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             pure Fn(x: String, y: Decimal): Decimal
             {
@@ -65,13 +70,12 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_EmitsVerifyWithConstructor()
     {
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union OrderEvent { OrderSubmitted(OrderId: String) }
             error OrderError { Bad }
@@ -88,13 +92,12 @@ public class ParseDiagTests
               return "submitted";
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_TaggedParam()
     {
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             tag PII
             pure Extract(email: @PII String): String
@@ -102,13 +105,12 @@ public class ParseDiagTests
               return email;
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_MultiLineParams()
     {
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             extern Argon2id(
               password: String,
@@ -116,49 +118,45 @@ public class ParseDiagTests
               iterations: Integer
             ): String
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_TwoLineParams()
     {
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             extern Fn(
               a: String, b: String
             ): String
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_ParamsWithNewlineBeforeClose()
     {
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             extern Fn(a: String
             ): String
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_DocCommentBeforeExtern()
     {
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             /// A hash function.
             extern Sha256(data: String): String
             /// Another hash.
             extern Sha512(data: String): String
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_MultiDocMultiLineExtern()
     {
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             /// Doc line 1.
             /// Doc line 2.
@@ -167,13 +165,12 @@ public class ParseDiagTests
               salt: String
             ): String
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_UsingCapabilityList()
     {
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             contextual GetTime(label: String): String
               using [Moment]
@@ -181,13 +178,12 @@ public class ParseDiagTests
               return label;
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_UsingMultipleCapabilities()
     {
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             contextual Audit(userId: String): String
               using [Moment, CauseId]
@@ -199,7 +195,6 @@ public class ParseDiagTests
               return userId;
             }
             """);
-        Assert.NotNull(m);
     }
 
     // =========================================================================
@@ -210,7 +205,7 @@ public class ParseDiagTests
     public void Diag_MatchWithBlockArm()
     {
         // Match arm whose body is a block { ... } rather than a single expression
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             pure Fn(x: String): String
             {
@@ -222,14 +217,13 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_MatchBlockArmWithEmit()
     {
         // Match arm containing emit + return (EventsAndProjections pattern)
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Evt { Happened(Id: String) }
             error Err { Bad }
@@ -247,7 +241,6 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     // =========================================================================
@@ -258,7 +251,7 @@ public class ParseDiagTests
     public void Diag_MatchStatementWithSemicolon()
     {
         // match used as a statement (not inside return), terminated by ;
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             error Err { Bad }
             pure Fn(x: String): String
@@ -272,7 +265,6 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     // =========================================================================
@@ -283,7 +275,7 @@ public class ParseDiagTests
     public void Diag_EmitStatement()
     {
         // emit as a standalone statement with constructor call
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Evt { Happened(Id: String, At: String) }
             contextual Fn(id: String): String
@@ -294,7 +286,6 @@ public class ParseDiagTests
               return "done";
             }
             """);
-        Assert.NotNull(m);
     }
 
     // =========================================================================
@@ -306,14 +297,13 @@ public class ParseDiagTests
     {
         // Indexing: expr[1] — used in Governance line 73
         // This is expected to fail since PostfixOp only supports . and ()
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             pure Fn(s: String): String
             {
               return s.split("@")[1];
             }
             """);
-        Assert.NotNull(m);
     }
 
     // =========================================================================
@@ -324,7 +314,7 @@ public class ParseDiagTests
     public void Diag_EncodingFile_ExternWithResultType()
     {
         // Pattern from Encoding.trulic: extern returning Result<T, E>
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             error EncodingError {
               InvalidHexCharacter(Position: Integer, Character: String)
@@ -337,7 +327,6 @@ public class ParseDiagTests
             extern ToUtf8(text: String): Bytes
             extern FromUtf8(data: Bytes): Result<String, EncodingError>
             """);
-        Assert.NotNull(m);
     }
 
     // =========================================================================
@@ -348,7 +337,7 @@ public class ParseDiagTests
     public void Diag_AdvancedPatterns_GenericShapeConstructor()
     {
         // Return a generic shape constructor: Page<Product> { ... }
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Page<T> {
               Items: List<T>
@@ -369,14 +358,13 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_AdvancedPatterns_VerifyIsPattern()
     {
         // verify ... is { field: value, ... } structural assertion
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Page<T> {
               Items: List<T>
@@ -405,14 +393,13 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_AdvancedPatterns_ListLiteralInVerifyArg()
     {
         // verify arg is a list literal: ([Product.Widget])
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Product {
               Name: String
@@ -426,14 +413,13 @@ public class ParseDiagTests
               return products.length;
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_AdvancedPatterns_BytesLiteral()
     {
         // Bytes literal with hex values: [0x48, 0x69]
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Attachment {
               Name: String
@@ -451,7 +437,6 @@ public class ParseDiagTests
               return a.Content.length;
             }
             """);
-        Assert.NotNull(m);
     }
 
     // =========================================================================
@@ -462,7 +447,7 @@ public class ParseDiagTests
     public void Diag_ContextualWithMatchEmitBlockArm()
     {
         // Full pattern from EventsAndProjections SubmitOrder
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Status {
               Draft
@@ -488,7 +473,6 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     // =========================================================================
@@ -499,7 +483,7 @@ public class ParseDiagTests
     public void Diag_ProjectionDeclaration()
     {
         // projection ... handles ... { init { ... } when Variant(evt) { ... } }
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Evt {
               OrderSubmitted(Id: String)
@@ -526,7 +510,6 @@ public class ParseDiagTests
               }
             }
             """);
-        Assert.NotNull(m);
     }
 
     // =========================================================================
@@ -537,7 +520,7 @@ public class ParseDiagTests
     public void Diag_VerifyTaggedAssertion()
     {
         // verify with `tagged [@PII]` assertion
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             tag PII propagates
             pure Extract(email: @PII String): String
@@ -548,7 +531,6 @@ public class ParseDiagTests
               return email;
             }
             """);
-        Assert.NotNull(m);
     }
 
     // =========================================================================
@@ -559,7 +541,7 @@ public class ParseDiagTests
     public void Diag_MatchArmWithWithExpression()
     {
         // match arm returning: order with { Status: OrderStatus.Submitted }
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Status {
               Draft
@@ -577,7 +559,6 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     // =========================================================================
@@ -589,25 +570,23 @@ public class ParseDiagTests
     public void Diag_UnionCommaSeparatedSimpleVariants()
     {
         // union Status { Draft, Submitted } — comma-separated bare variants
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Status { Draft, Submitted }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_UnionNewlineSeparatedSimpleVariants()
     {
         // Same union but newline-separated (no commas)
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Status {
               Draft
               Submitted
             }
             """);
-        Assert.NotNull(m);
     }
 
     // --- Generic shape declaration ---
@@ -615,27 +594,25 @@ public class ParseDiagTests
     public void Diag_GenericShapeDeclaration()
     {
         // shape Page<T> { ... } — generic type parameter on shape
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Page<T> {
               Items: List<T>
               PageNumber: Integer
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_NonGenericShapeDeclaration()
     {
         // Baseline: non-generic shape should parse fine
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Product {
               Name: String
             }
             """);
-        Assert.NotNull(m);
     }
 
     // --- Generic shape + function using it ---
@@ -643,7 +620,7 @@ public class ParseDiagTests
     public void Diag_FunctionReturningGenericShape()
     {
         // pure Fn(): Page<Product> — generic type in return position
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Product { Name: String }
             shape Page<T> {
@@ -658,7 +635,6 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     // --- Generic constructor expression ---
@@ -666,7 +642,7 @@ public class ParseDiagTests
     public void Diag_GenericConstructorExpr()
     {
         // Page<Product> { Items: ..., PageNumber: 1 } as expression
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Page<T> {
               Items: List<T>
@@ -678,7 +654,6 @@ public class ParseDiagTests
               return Page<Product> { Items: [p], PageNumber: 1 };
             }
             """);
-        Assert.NotNull(m);
     }
 
     // --- Verify with "is { ... }" structural assertion ---
@@ -686,7 +661,7 @@ public class ParseDiagTests
     public void Diag_VerifyIsStructuralAssertion()
     {
         // verify "..." { (...) is { field: value } }
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Point {
               X: Integer
@@ -700,7 +675,6 @@ public class ParseDiagTests
               return Point { X: 0, Y: 0 };
             }
             """);
-        Assert.NotNull(m);
     }
 
     // --- List literal in verify args ---
@@ -708,7 +682,7 @@ public class ParseDiagTests
     public void Diag_VerifyWithListLiteralArg()
     {
         // verify arg using list literal: ([item])
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Product {
               Name: String
@@ -722,7 +696,6 @@ public class ParseDiagTests
               return ps.length;
             }
             """);
-        Assert.NotNull(m);
     }
 
     // --- With-expression in match arm ---
@@ -730,7 +703,7 @@ public class ParseDiagTests
     public void Diag_WithExpressionAlone()
     {
         // x with { Field: value } outside of match
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Point {
               X: Integer
@@ -741,7 +714,6 @@ public class ParseDiagTests
               return p with { X: p.X + 1 };
             }
             """);
-        Assert.NotNull(m);
     }
 
     // --- Match arm using bare identifier (union variant) as pattern ---
@@ -749,7 +721,7 @@ public class ParseDiagTests
     public void Diag_MatchOnUnionVariantBareIdent()
     {
         // match x { Draft => ... } where Draft is a union variant (not string)
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Status {
               Draft
@@ -763,14 +735,13 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     // --- Encoding.trulic: full file parse (extern functions + error with doc comments) ---
     [Fact]
     public void Diag_EncodingFullFile()
     {
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Standard.Encoding
 
             /// Converts bytes to hexadecimal string (lowercase).
@@ -803,7 +774,6 @@ public class ParseDiagTests
               InvalidUtf8Sequence(Position: Integer)
             }
             """);
-        Assert.NotNull(m);
     }
 
     // --- AdvancedPatterns: narrowing what fails after line 80 ---
@@ -812,7 +782,7 @@ public class ParseDiagTests
     public void Diag_AdvancedPatterns_ContextualCreateAuditStamp()
     {
         // contextual with using + verify from AdvancedPatterns line 70-78
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             contextual CreateAuditStamp(userId: String): String
               using [Moment, CauseId]
@@ -824,14 +794,13 @@ public class ParseDiagTests
               return userId;
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_AdvancedPatterns_ListTypeInParam()
     {
         // List<Product> as parameter type
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Product { Name: String }
             pure Count(ps: List<Product>): Integer
@@ -839,14 +808,13 @@ public class ParseDiagTests
               return ps.length;
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_AdvancedPatterns_ReturnGenericType()
     {
         // Return type Page<Product> (generic concrete type)
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Product { Name: String }
             shape Page<T> {
@@ -855,7 +823,6 @@ public class ParseDiagTests
             }
             extern Fn(p: Product): Page<Product>
             """);
-        Assert.NotNull(m);
     }
 
     // --- EventsAndProjections: narrowing match+emit+block ---
@@ -864,7 +831,7 @@ public class ParseDiagTests
     public void Diag_MatchWithBlockArm_NoEmit()
     {
         // Block arm with return only (no emit) — isolates block arm parsing
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             pure Fn(x: String): String
             {
@@ -878,14 +845,13 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_EmitThenReturn()
     {
         // emit followed by return in same block (no match)
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Evt { Happened(Id: String) }
             contextual Fn(id: String): String
@@ -896,14 +862,13 @@ public class ParseDiagTests
               return "done";
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_MatchWithRejectArm()
     {
         // match arm that uses reject (not return)
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             error Err { Bad }
             pure Fn(x: String): String
@@ -917,14 +882,13 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_MatchEmitInsideBlockArm()
     {
         // emit inside a match block arm
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Evt { Happened(Id: String) }
             contextual Fn(id: String): String
@@ -942,7 +906,6 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 
     // --- Projection: narrowing individual parts ---
@@ -951,7 +914,7 @@ public class ParseDiagTests
     public void Diag_ProjectionInitOnly()
     {
         // Minimal projection with just init block
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Evt { Something(Id: String) }
             shape State { Count: Integer }
@@ -964,7 +927,6 @@ public class ParseDiagTests
               }
             }
             """);
-        Assert.NotNull(m);
     }
 
     // --- Verify emits assertion (EventsAndProjections line 58) ---
@@ -973,7 +935,7 @@ public class ParseDiagTests
     public void Diag_VerifyEmitsAssertion()
     {
         // verify assertion with emits [...] clause
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Evt { Happened(Id: String) }
             contextual Fn(id: String): String
@@ -989,7 +951,6 @@ public class ParseDiagTests
               return "done";
             }
             """);
-        Assert.NotNull(m);
     }
 
     // --- Shape with inline fields (comma-separated on one line) ---
@@ -997,11 +958,10 @@ public class ParseDiagTests
     public void Diag_ShapeInlineFields()
     {
         // shape Point { X: Integer, Y: Integer } — comma-separated fields
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Point { X: Integer, Y: Integer }
             """);
-        Assert.NotNull(m);
     }
 
     // --- Shape with example containing inline fields ---
@@ -1009,14 +969,13 @@ public class ParseDiagTests
     public void Diag_ShapeExampleInlineFields()
     {
         // shape with example that has inline comma-separated fields
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Product {
               Name: String
               example Widget { Name: "Widget" }
             }
             """);
-        Assert.NotNull(m);
     }
 
     // =========================================================================
@@ -1027,75 +986,70 @@ public class ParseDiagTests
     public void Diag_ShapeTwoFieldsNewlineSep()
     {
         // Two fields, newline-separated (no commas)
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Point {
               X: Integer
               Y: Integer
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_ShapeTwoFieldsCommaSep()
     {
         // Two fields, comma-separated on one line
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Point {
               X: Integer, Y: Integer
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_ShapeTwoFieldsCommaMultiLine()
     {
         // Two fields, comma-terminated on separate lines
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Point {
               X: Integer,
               Y: Integer,
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_UnionSimpleVariantsNewlineSep()
     {
         // Simple (no-payload) union variants, newline-separated
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Status {
               Draft
               Submitted
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_UnionSimpleVariantsCommaSepInline()
     {
         // Simple union variants, comma-separated on one line
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Status {
               Draft, Submitted
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_UnionMixedVariants()
     {
         // Mix of simple and payload variants
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Status {
               Draft
@@ -1103,18 +1057,16 @@ public class ParseDiagTests
               Paid
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_UnionSingleSimpleVariant()
     {
         // Single simple (no-payload) variant
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             union Status { Draft }
             """);
-        Assert.NotNull(m);
     }
 
     // --- Encoding: doc comment before error (isolating the break point) ---
@@ -1123,7 +1075,7 @@ public class ParseDiagTests
     public void Diag_ErrorWithDocComments()
     {
         // error declaration with doc comments on variants
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             /// Errors for encoding/decoding.
             error EncodingError {
@@ -1133,28 +1085,26 @@ public class ParseDiagTests
               InvalidHexLength(Length: Integer)
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_ErrorWithoutDocComments()
     {
         // error declaration without doc comments
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             error EncodingError {
               InvalidHexCharacter(Position: Integer, Character: String)
               InvalidHexLength(Length: Integer)
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_ExternThenDocThenError()
     {
         // extern, then doc comment, then error — like Encoding.trulic
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             extern ToHex(data: Bytes): String
             /// Errors doc.
@@ -1162,14 +1112,13 @@ public class ParseDiagTests
               InvalidHexCharacter(Position: Integer)
             }
             """);
-        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_MultipleExternThenError()
     {
         // Multiple extern functions then error — Encoding.trulic pattern
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             extern ToHex(data: Bytes): String
             extern FromHex(text: String): Result<Bytes, EncodingError>
@@ -1177,7 +1126,6 @@ public class ParseDiagTests
               InvalidHexCharacter(Position: Integer)
             }
             """);
-        Assert.NotNull(m);
     }
 
     // --- With-expression isolation ---
@@ -1186,7 +1134,7 @@ public class ParseDiagTests
     public void Diag_WithExpressionNewlineFields()
     {
         // x with { Field: value } using newline-separated fields
-        var m = TrulicParser.Parse("""
+        AssertParsesCleanly("""
             module Test.Diag
             shape Point {
               X: Integer
@@ -1199,6 +1147,5 @@ public class ParseDiagTests
               };
             }
             """);
-        Assert.NotNull(m);
     }
 }
