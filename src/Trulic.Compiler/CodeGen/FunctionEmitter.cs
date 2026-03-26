@@ -96,7 +96,7 @@ public static class FunctionEmitter
         // Extern functions — emit placeholder for host-provided implementation
         if (decl.Kind == FunctionKind.Extern)
         {
-            sb.AppendLine($"{indent}throw new NotImplementedException(\"Extern: {decl.Name} — host must provide implementation\");");
+            sb.AppendLine($"{indent}throw new NotImplementedException(\"Extern function '{decl.Name}' requires a host-provided implementation. Override this method in a partial class or register an implementation via dependency injection.\");");
             return;
         }
 
