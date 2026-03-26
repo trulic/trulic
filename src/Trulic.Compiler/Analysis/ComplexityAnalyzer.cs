@@ -170,7 +170,7 @@ public static class ComplexityAnalyzer
             LiteralExpr lit => $"{lit.Kind}:{lit.RawValue}",
             IdentifierExpr id => id.Name,
             QualifiedIdentifierExpr qid => string.Join(".", qid.Parts),
-            _ => node.ToString() ?? node.GetType().Name
+            _ => node.GetType().Name
         };
     }
 }
