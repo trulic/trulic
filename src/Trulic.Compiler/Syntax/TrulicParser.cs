@@ -15,6 +15,13 @@ public static class TrulicParser
     public static ModuleDecl Parse(string source)
     {
         var result = Lexer.Tokenize(source);
+
+        if (result.Diagnostics.Count > 0)
+        {
+            var d = result.Diagnostics[0];
+            throw new ParseException(d.Message, d.Location.Line, d.Location.Column);
+        }
+
         return TokenParser.Parse(Parsers.ModuleParser.Module, result.Tokens);
     }
 
