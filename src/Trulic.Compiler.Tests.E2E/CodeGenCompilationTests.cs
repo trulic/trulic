@@ -221,7 +221,7 @@ public class CodeGenCompilationTests
             """);
     }
 
-    [Fact(Skip = "Pre-existing bug: emitter generates 'value.length' instead of 'value.Length' for String constraint checks")]
+    [Fact]
     public void FullPipeline_SharedExample_Compiles()
     {
         var source = File.ReadAllText(
