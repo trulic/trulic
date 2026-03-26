@@ -57,12 +57,6 @@ These features parse full syntax but defer complex analysis to later versions:
 
 > Spec sections are annotated with version tags (e.g., `Since v0.1`) indicating when each feature lands. Features with MVP simplifications note both the initial and full version.
 
-### Known Blockers (must fix before v0.2)
-
-| Issue | Description |
-|-------|-------------|
-| Unterminated string diagnostics | The lexer silently consumes unterminated string literals (missing closing `"`) into a single `StringLiteral` token, producing misleading downstream parse errors. `DiagnosticCodes.UnterminatedString` exists but is unused. Must emit a dedicated diagnostic with start location when EOF is reached before the closing quote. |
-
 ---
 
 **Trulic** (from _Truth + Logic_) is a **domain‑focused specification language** for expressing business rules and invariants as executable, verifiable logic.
