@@ -167,15 +167,16 @@ public static class ExpressionEmitter
         var target = Emit(call.Target);
         var args = string.Join(", ", call.Arguments.Select(Emit));
 
-        // Rewrite known collection method patterns
+        // Rewrite known collection method patterns (wrap LINQ back into TrulicList)
         foreach (var kvp in CollectionMethodMap)
         {
             if (target.EndsWith(kvp.Key))
             {
                 var obj = target.Substring(0, target.Length - kvp.Key.Length);
-                return string.IsNullOrEmpty(args)
+                var linqCall = string.IsNullOrEmpty(args)
                     ? $"{obj}{kvp.Value}()"
                     : $"{obj}{kvp.Value}({args})";
+                return $"({linqCall}).ToImmutableList()";
             }
         }
 
@@ -185,7 +186,7 @@ public static class ExpressionEmitter
             if (target.EndsWith(method))
             {
                 var obj = target.Substring(0, target.Length - method.Length);
-                return $"Option.From({obj}.FirstOrDefault())";
+                return $"({obj}.Any() ? Option.Some({obj}.First()) : Option.None<dynamic>())";
             }
         }
 
