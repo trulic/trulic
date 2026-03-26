@@ -12,12 +12,12 @@ rationale {
 
 /// Converts bytes to hexadecimal string (lowercase).
 /// Used for checksums, binary data display, and debugging.
-pure ToHex(data: Bytes): String
+extern ToHex(data: Bytes): String
 
 /// Converts hexadecimal string to bytes.
 /// Accepts both lowercase and uppercase hex.
 /// Returns error for invalid hex characters or odd-length strings.
-pure FromHex(text: String): Result<Bytes, EncodingError>
+extern FromHex(text: String): Result<Bytes, EncodingError>
 
 // =============================================================================
 // Base64 Encoding
@@ -25,12 +25,12 @@ pure FromHex(text: String): Result<Bytes, EncodingError>
 
 /// Converts bytes to Base64 string.
 /// Uses standard Base64 alphabet with padding.
-pure ToBase64(data: Bytes): String
+extern ToBase64(data: Bytes): String
 
 /// Converts Base64 string to bytes.
 /// Accepts standard Base64 with or without padding.
 /// Returns error for invalid Base64 characters.
-pure FromBase64(text: String): Result<Bytes, EncodingError>
+extern FromBase64(text: String): Result<Bytes, EncodingError>
 
 // =============================================================================
 // UTF-8 Encoding
@@ -38,11 +38,11 @@ pure FromBase64(text: String): Result<Bytes, EncodingError>
 
 /// Converts string to UTF-8 bytes.
 /// All valid Unicode strings can be encoded.
-pure ToUtf8(text: String): Bytes
+extern ToUtf8(text: String): Bytes
 
 /// Converts UTF-8 bytes to string.
 /// Returns error for invalid UTF-8 byte sequences.
-pure FromUtf8(data: Bytes): Result<String, EncodingError>
+extern FromUtf8(data: Bytes): Result<String, EncodingError>
 
 // =============================================================================
 // Error Types

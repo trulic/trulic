@@ -66,6 +66,9 @@
       "include": "#contextualFns"
     },
     {
+      "include": "#externFns"
+    },
+    {
       "include": "#keywords"
     },
     {
@@ -1030,11 +1033,58 @@
         }
       ]
     },
+    "externFns": {
+      "name": "meta.function.extern.trulic",
+      "begin": "\\b(extern)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\()",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.function.trulic"
+        },
+        "2": {
+          "name": "entity.name.function.trulic"
+        },
+        "3": {
+          "name": "punctuation.section.parameters.begin.trulic"
+        }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.parameters.end.trulic"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#identTypes"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "name": "variable.parameter.trulic",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+        },
+        {
+          "name": "punctuation.separator.parameter.trulic",
+          "match": ","
+        },
+        {
+          "name": "keyword.operator.assignment.trulic",
+          "match": "="
+        }
+      ]
+    },
     "keywords": {
       "patterns": [
         {
           "name": "storage.type.function.trulic",
-          "match": "\\b(pure|contextual|projection)\\b"
+          "match": "\\b(pure|contextual|extern|projection)\\b"
         },
         {
           "name": "storage.type.tag.trulic",

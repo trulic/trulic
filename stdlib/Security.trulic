@@ -23,19 +23,19 @@ union HashAlgorithm {
 
 /// Computes SHA-256 hash of the input data.
 /// Used for data integrity, checksums, and PII masking.
-pure Sha256(data: Bytes): Bytes
+extern Sha256(data: Bytes): Bytes
 
 /// Computes SHA-512 hash of the input data.
 /// Used for enhanced security requirements.
-pure Sha512(data: Bytes): Bytes
+extern Sha512(data: Bytes): Bytes
 
 /// Computes HMAC-SHA256 using the provided key and data.
 /// Used for message authentication and API key generation.
-pure HmacSha256(key: Bytes, data: Bytes): Bytes
+extern HmacSha256(key: Bytes, data: Bytes): Bytes
 
 /// Computes HMAC-SHA512 using the provided key and data.
 /// Used for enhanced message authentication.
-pure HmacSha512(key: Bytes, data: Bytes): Bytes
+extern HmacSha512(key: Bytes, data: Bytes): Bytes
 
 // =============================================================================
 // Key Derivation Functions (Passwords)
@@ -45,7 +45,7 @@ pure HmacSha512(key: Bytes, data: Bytes): Bytes
 /// Returns PHC string format for storage.
 /// Salt must be at least 8 bytes (16 bytes recommended).
 /// Work factors are automatically clamped during test execution.
-pure Argon2id(
+extern Argon2id(
   password: String, 
   salt: Bytes, 
   iterations: Integer, 
@@ -57,13 +57,13 @@ pure Argon2id(
 /// Returns PHC string format for storage.
 /// Salt must be exactly 16 bytes.
 /// Work factor is automatically clamped during test execution.
-pure BCrypt(password: String, salt: Bytes, workFactor: Integer): String
+extern BCrypt(password: String, salt: Bytes, workFactor: Integer): String
 
 /// Derives a password hash using PBKDF2 (FIPS-compliant).
 /// Returns PHC string format for storage.
 /// Salt must be at least 8 bytes (16 bytes recommended).
 /// Iterations are automatically clamped during test execution.
-pure Pbkdf2(
+extern Pbkdf2(
   password: String, 
   salt: Bytes, 
   iterations: Integer, 
@@ -72,12 +72,12 @@ pure Pbkdf2(
 
 /// Verifies a password against a stored hash.
 /// Supports all PHC formats (Argon2id, BCrypt, PBKDF2).
-pure Verify(hash: String, password: String): Boolean
+extern Verify(hash: String, password: String): Boolean
 
 /// Derives a password hash using Argon2id returning raw bytes.
 /// For applications that need the raw hash bytes for custom encoding or storage formats.
 /// Salt must be at least 8 bytes (16 bytes recommended).
-pure Argon2idBytes(
+extern Argon2idBytes(
   password: String, 
   salt: Bytes, 
   iterations: Integer, 
@@ -88,12 +88,12 @@ pure Argon2idBytes(
 /// Derives a password hash using BCrypt returning raw bytes.
 /// For applications that need the raw hash bytes for custom encoding or storage formats.
 /// Salt must be exactly 16 bytes.
-pure BCryptBytes(password: String, salt: Bytes, workFactor: Integer): Bytes
+extern BCryptBytes(password: String, salt: Bytes, workFactor: Integer): Bytes
 
 /// Derives a password hash using PBKDF2 returning raw bytes.
 /// For applications that need the raw hash bytes for custom encoding or storage formats.
 /// Salt must be at least 8 bytes (16 bytes recommended).
-pure Pbkdf2Bytes(
+extern Pbkdf2Bytes(
   password: String, 
   salt: Bytes, 
   iterations: Integer, 
@@ -101,7 +101,7 @@ pure Pbkdf2Bytes(
 ): Bytes
 
 /// Verifies an Argon2id password hash against stored bytes.
-pure VerifyArgon2idBytes(
+extern VerifyArgon2idBytes(
   storedHash: Bytes,
   password: String,
   salt: Bytes,
@@ -111,7 +111,7 @@ pure VerifyArgon2idBytes(
 ): Boolean
 
 /// Verifies a BCrypt password hash against stored bytes.
-pure VerifyBCryptBytes(
+extern VerifyBCryptBytes(
   storedHash: Bytes,
   password: String,
   salt: Bytes,
@@ -119,7 +119,7 @@ pure VerifyBCryptBytes(
 ): Boolean
 
 /// Verifies a PBKDF2 password hash against stored bytes.
-pure VerifyPbkdf2Bytes(
+extern VerifyPbkdf2Bytes(
   storedHash: Bytes,
   password: String,
   salt: Bytes,
@@ -133,11 +133,11 @@ pure VerifyPbkdf2Bytes(
 
 /// Computes MurmurHash3 (32-bit) for fast bucketing and sharding.
 /// Not cryptographically secure - use for performance-critical scenarios.
-pure MurmurHash3(data: Bytes): Integer
+extern MurmurHash3(data: Bytes): Integer
 
 /// Computes CRC32 checksum for data integrity checks.
 /// Not cryptographically secure - use for error detection only.
-pure Crc32(data: Bytes): Integer
+extern Crc32(data: Bytes): Integer
 
 // =============================================================================
 // Obsolete Algorithms - Legacy Interoperability Only
@@ -145,8 +145,8 @@ pure Crc32(data: Bytes): Integer
 
 /// Computes MD5 hash (INSECURE - legacy systems only).
 /// DO NOT use for new systems. Retained only for legacy integration.
-pure Md5(data: Bytes): Bytes
+extern Md5(data: Bytes): Bytes
 
 /// Computes SHA-1 hash (INSECURE - legacy systems only).
 /// DO NOT use for new systems. Retained only for legacy integration.
-pure Sha1(data: Bytes): Bytes
+extern Sha1(data: Bytes): Bytes

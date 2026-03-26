@@ -26,8 +26,8 @@ public static class FacadeEmitter
 
         foreach (var func in functions)
         {
-            // Skip bodiless functions (stdlib intrinsics)
-            if (func.Body is null) continue;
+            // Skip extern functions (host-provided implementations)
+            if (func.Kind == FunctionKind.Extern) continue;
 
             // Check if any parameter uses a type alias
             var aliasParams = new List<(ParamDecl Param, TypeAliasDecl Alias)>();

@@ -110,7 +110,7 @@ public class ParseDiagTests
     {
         var m = TrulicParser.Parse("""
             module Test.Diag
-            pure Argon2id(
+            extern Argon2id(
               password: String,
               salt: String,
               iterations: Integer
@@ -124,7 +124,7 @@ public class ParseDiagTests
     {
         var m = TrulicParser.Parse("""
             module Test.Diag
-            pure Fn(
+            extern Fn(
               a: String, b: String
             ): String
             """);
@@ -136,33 +136,33 @@ public class ParseDiagTests
     {
         var m = TrulicParser.Parse("""
             module Test.Diag
-            pure Fn(a: String
+            extern Fn(a: String
             ): String
             """);
         Assert.NotNull(m);
     }
 
     [Fact]
-    public void Diag_DocCommentBeforeBodiless()
+    public void Diag_DocCommentBeforeExtern()
     {
         var m = TrulicParser.Parse("""
             module Test.Diag
             /// A hash function.
-            pure Sha256(data: String): String
+            extern Sha256(data: String): String
             /// Another hash.
-            pure Sha512(data: String): String
+            extern Sha512(data: String): String
             """);
         Assert.NotNull(m);
     }
 
     [Fact]
-    public void Diag_MultiDocMultiLineBodiless()
+    public void Diag_MultiDocMultiLineExtern()
     {
         var m = TrulicParser.Parse("""
             module Test.Diag
             /// Doc line 1.
             /// Doc line 2.
-            pure Argon2id(
+            extern Argon2id(
               password: String,
               salt: String
             ): String
@@ -317,25 +317,25 @@ public class ParseDiagTests
     }
 
     // =========================================================================
-    // Encoding.trulic patterns (all bodiless pure + error declaration)
+    // Encoding.trulic patterns (all extern + error declaration)
     // =========================================================================
 
     [Fact]
-    public void Diag_EncodingFile_BodilessPureWithResultType()
+    public void Diag_EncodingFile_ExternWithResultType()
     {
-        // Pattern from Encoding.trulic: bodiless pure returning Result<T, E>
+        // Pattern from Encoding.trulic: extern returning Result<T, E>
         var m = TrulicParser.Parse("""
             module Test.Diag
             error EncodingError {
               InvalidHexCharacter(Position: Integer, Character: String)
               InvalidHexLength(Length: Integer)
             }
-            pure ToHex(data: Bytes): String
-            pure FromHex(text: String): Result<Bytes, EncodingError>
-            pure ToBase64(data: Bytes): String
-            pure FromBase64(text: String): Result<Bytes, EncodingError>
-            pure ToUtf8(text: String): Bytes
-            pure FromUtf8(data: Bytes): Result<String, EncodingError>
+            extern ToHex(data: Bytes): String
+            extern FromHex(text: String): Result<Bytes, EncodingError>
+            extern ToBase64(data: Bytes): String
+            extern FromBase64(text: String): Result<Bytes, EncodingError>
+            extern ToUtf8(text: String): Bytes
+            extern FromUtf8(data: Bytes): Result<String, EncodingError>
             """);
         Assert.NotNull(m);
     }
@@ -766,7 +766,7 @@ public class ParseDiagTests
         Assert.NotNull(m);
     }
 
-    // --- Encoding.trulic: full file parse (bodiless pures + error with doc comments) ---
+    // --- Encoding.trulic: full file parse (extern functions + error with doc comments) ---
     [Fact]
     public void Diag_EncodingFullFile()
     {
@@ -774,22 +774,22 @@ public class ParseDiagTests
             module Standard.Encoding
 
             /// Converts bytes to hexadecimal string (lowercase).
-            pure ToHex(data: Bytes): String
+            extern ToHex(data: Bytes): String
 
             /// Converts hexadecimal string to bytes.
-            pure FromHex(text: String): Result<Bytes, EncodingError>
+            extern FromHex(text: String): Result<Bytes, EncodingError>
 
             /// Converts bytes to Base64 string.
-            pure ToBase64(data: Bytes): String
+            extern ToBase64(data: Bytes): String
 
             /// Converts Base64 string to bytes.
-            pure FromBase64(text: String): Result<Bytes, EncodingError>
+            extern FromBase64(text: String): Result<Bytes, EncodingError>
 
             /// Converts string to UTF-8 bytes.
-            pure ToUtf8(text: String): Bytes
+            extern ToUtf8(text: String): Bytes
 
             /// Converts UTF-8 bytes to string.
-            pure FromUtf8(data: Bytes): Result<String, EncodingError>
+            extern FromUtf8(data: Bytes): Result<String, EncodingError>
 
             /// Errors for encoding/decoding operations.
             error EncodingError {
@@ -853,7 +853,7 @@ public class ParseDiagTests
               Items: List<T>
               PageNumber: Integer
             }
-            pure Fn(p: Product): Page<Product>
+            extern Fn(p: Product): Page<Product>
             """);
         Assert.NotNull(m);
     }
@@ -1151,12 +1151,12 @@ public class ParseDiagTests
     }
 
     [Fact]
-    public void Diag_BodilessPureThenDocThenError()
+    public void Diag_ExternThenDocThenError()
     {
-        // bodiless pure, then doc comment, then error — like Encoding.trulic
+        // extern, then doc comment, then error — like Encoding.trulic
         var m = TrulicParser.Parse("""
             module Test.Diag
-            pure ToHex(data: Bytes): String
+            extern ToHex(data: Bytes): String
             /// Errors doc.
             error EncodingError {
               InvalidHexCharacter(Position: Integer)
@@ -1166,13 +1166,13 @@ public class ParseDiagTests
     }
 
     [Fact]
-    public void Diag_MultipleBodilessPureThenError()
+    public void Diag_MultipleExternThenError()
     {
-        // Multiple bodiless pures then error — Encoding.trulic pattern
+        // Multiple extern functions then error — Encoding.trulic pattern
         var m = TrulicParser.Parse("""
             module Test.Diag
-            pure ToHex(data: Bytes): String
-            pure FromHex(text: String): Result<Bytes, EncodingError>
+            extern ToHex(data: Bytes): String
+            extern FromHex(text: String): Result<Bytes, EncodingError>
             error EncodingError {
               InvalidHexCharacter(Position: Integer)
             }

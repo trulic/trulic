@@ -492,18 +492,43 @@ public static class DeclarationParsers
     // Function declaration
     // -------------------------------------------------------------------------
 
-    public static readonly TokenListParser<TokenKind, AstNode> FunctionDecl = Parse.Ref(() => FunctionDeclImpl);
-    private static TokenListParser<TokenKind, AstNode> FunctionDeclImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> FunctionDecl = Parse.Ref(() =>
+        ExternFunctionDeclImpl.Try().Or(BodyFunctionDeclImpl));
+
+    /// <summary>Extern functions: signature only, no clauses, no body.</summary>
+    private static TokenListParser<TokenKind, AstNode> ExternFunctionDeclImpl =>
         from doc in DocComments
         from loc in CurrentPos
-        from kind in FunctionKind
+        from _kw in Tok(TokenKind.Extern)
+        from name in CommonParsers.TypeIdentifier
+        from parms in ParamListOrEmpty
+        from _colon in Tok(TokenKind.Colon)
+        from returnType in CommonParsers.TypeRef
+        select (AstNode)new Ast.FunctionDecl(
+            Ast.FunctionKind.Extern,
+            name,
+            parms,
+            returnType,
+            null,
+            null,
+            Array.Empty<string>(),
+            Array.Empty<VerifyBlock>(),
+            null,
+            doc,
+            loc);
+
+    /// <summary>Pure/contextual functions: clauses + required body.</summary>
+    private static TokenListParser<TokenKind, AstNode> BodyFunctionDeclImpl =>
+        from doc in DocComments
+        from loc in CurrentPos
+        from kind in PureOrContextualKind
         from name in CommonParsers.TypeIdentifier
         from parms in ParamListOrEmpty
         from _colon in Tok(TokenKind.Colon)
         from returnType in CommonParsers.TypeRef
         from _nl in SkipNewlines
         from clauses in FunctionClause.Before(SkipNewlines).Many()
-        from body in StatementParser.Block.Optional()
+        from body in StatementParser.Block
         let clauseList = clauses.ToList()
         select (AstNode)new Ast.FunctionDecl(
             kind == "pure" ? Ast.FunctionKind.Pure : Ast.FunctionKind.Contextual,
@@ -515,11 +540,11 @@ public static class DeclarationParsers
             clauseList.OfType<CapsHolder>().FirstOrDefault()?.Caps
                 ?? Array.Empty<string>(),
             clauseList.OfType<VerifyBlock>().ToList(),
-            body.HasValue ? body.Value : null,
+            body,
             doc,
             loc);
 
-    private static readonly TokenListParser<TokenKind, string> FunctionKind = Parse.Ref(() =>
+    private static readonly TokenListParser<TokenKind, string> PureOrContextualKind = Parse.Ref(() =>
         TokValue(TokenKind.Pure).Or(TokValue(TokenKind.Contextual)));
 
     // Helper types to collect function clauses before the body

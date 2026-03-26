@@ -82,11 +82,11 @@ public class ComplexityAnalyzerTests
     }
 
     [Fact]
-    public void TCC_BodilessFunction_Returns1()
+    public void TCC_ExternFunction_Returns1()
     {
         var func = ParseFunction("""
             module Test.TCC
-            pure Intrinsic(data: String): String
+            extern Intrinsic(data: String): String
             """);
         Assert.Equal(1, ComplexityAnalyzer.ComputeTCC(func));
     }
@@ -155,11 +155,11 @@ public class ComplexityAnalyzerTests
     }
 
     [Fact]
-    public void RequiredHappyPaths_Bodiless_Returns0()
+    public void RequiredHappyPaths_Extern_Returns0()
     {
         var func = ParseFunction("""
             module Test.TCC
-            pure Intrinsic(data: String): String
+            extern Intrinsic(data: String): String
             """);
         Assert.Equal(0, ComplexityAnalyzer.RequiredHappyPaths(func));
     }

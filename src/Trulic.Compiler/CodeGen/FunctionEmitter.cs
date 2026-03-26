@@ -4,7 +4,7 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>
-/// Emits pure and contextual function declarations as static methods.
+/// Emits pure, contextual, and extern function declarations as static methods.
 /// </summary>
 public static class FunctionEmitter
 {
@@ -93,10 +93,10 @@ public static class FunctionEmitter
 
     private static void EmitFunctionBody(StringBuilder sb, FunctionDecl decl, string indent = "        ")
     {
-        // Bodiless functions (stdlib intrinsics) — emit placeholder
-        if (decl.Body is null)
+        // Extern functions — emit placeholder for host-provided implementation
+        if (decl.Kind == FunctionKind.Extern)
         {
-            sb.AppendLine($"{indent}throw new NotImplementedException(\"Stdlib intrinsic: {decl.Name}\");");
+            sb.AppendLine($"{indent}throw new NotImplementedException(\"Extern: {decl.Name} — host must provide implementation\");");
             return;
         }
 
@@ -115,7 +115,7 @@ public static class FunctionEmitter
             resultErrorType = CommonEmitter.ResolveType(decl.Rejects);
         }
 
-        sb.Append(ExpressionEmitter.EmitBlock(decl.Body, indent, resultReturnType, resultErrorType));
+        sb.Append(ExpressionEmitter.EmitBlock(decl.Body!, indent, resultReturnType, resultErrorType));
     }
 
     private static string MapCapabilityType(string capability) => capability switch

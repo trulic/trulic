@@ -90,17 +90,27 @@ public class NegativeParserTests
     }
 
     [Fact]
-    public void Function_BodilessFunction_ParsesSuccessfully()
+    public void Function_ExternFunction_ParsesSuccessfully()
     {
-        // v0.2: Bodiless functions are valid (stdlib intrinsics)
         var module = TrulicParser.Parse("""
             module Test.Stdlib
 
-            pure Process(input: String): String
+            extern Process(input: String): String
             """);
         var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal(FunctionKind.Extern, func.Kind);
         Assert.Null(func.Body);
         Assert.Equal("Process", func.Name);
+    }
+
+    [Fact]
+    public void Function_PureWithoutBody_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            pure Process(input: String): String
+            """);
     }
 
     // =========================================================================

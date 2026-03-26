@@ -138,14 +138,26 @@ public static class ExpressionEmitter
         _ => name
     };
 
-    private static readonly Dictionary<string, string> CollectionMethodMap = new()
+    /// <summary>Methods that map directly to TrulicList/TrulicMap native methods.</summary>
+    private static readonly Dictionary<string, string> NativeMethodMap = new()
     {
         { ".add", ".Add" },
         { ".contains", ".Contains" },
         { ".get", ".Get" },
         { ".set", ".Set" },
+    };
+
+    /// <summary>LINQ methods that return collections — must wrap with ToImmutableList.</summary>
+    private static readonly Dictionary<string, string> CollectionLinqMap = new()
+    {
         { ".map", ".Select" },
         { ".filter", ".Where" },
+        { ".sort", ".OrderBy" },
+    };
+
+    /// <summary>LINQ methods that return scalars — no wrapping needed.</summary>
+    private static readonly Dictionary<string, string> ScalarLinqMap = new()
+    {
         { ".fold", ".Aggregate" },
         { ".reduce", ".Aggregate" },
         { ".any", ".Any" },
@@ -154,7 +166,6 @@ public static class ExpressionEmitter
         { ".all", ".All" },
         { ".forall", ".All" },
         { ".every", ".All" },
-        { ".sort", ".OrderBy" },
     };
 
     private static readonly HashSet<string> OptionWrappedMethods = new()
@@ -167,8 +178,20 @@ public static class ExpressionEmitter
         var target = Emit(call.Target);
         var args = string.Join(", ", call.Arguments.Select(Emit));
 
-        // Rewrite known collection method patterns (wrap LINQ back into TrulicList)
-        foreach (var kvp in CollectionMethodMap)
+        // Native TrulicList/TrulicMap methods — direct call
+        foreach (var kvp in NativeMethodMap)
+        {
+            if (target.EndsWith(kvp.Key))
+            {
+                var obj = target.Substring(0, target.Length - kvp.Key.Length);
+                return string.IsNullOrEmpty(args)
+                    ? $"{obj}{kvp.Value}()"
+                    : $"{obj}{kvp.Value}({args})";
+            }
+        }
+
+        // Collection-returning LINQ — wrap with ToImmutableList
+        foreach (var kvp in CollectionLinqMap)
         {
             if (target.EndsWith(kvp.Key))
             {
@@ -177,6 +200,18 @@ public static class ExpressionEmitter
                     ? $"{obj}{kvp.Value}()"
                     : $"{obj}{kvp.Value}({args})";
                 return $"({linqCall}).ToImmutableList()";
+            }
+        }
+
+        // Scalar-returning LINQ — no wrapping
+        foreach (var kvp in ScalarLinqMap)
+        {
+            if (target.EndsWith(kvp.Key))
+            {
+                var obj = target.Substring(0, target.Length - kvp.Key.Length);
+                return string.IsNullOrEmpty(args)
+                    ? $"{obj}{kvp.Value}()"
+                    : $"{obj}{kvp.Value}({args})";
             }
         }
 
