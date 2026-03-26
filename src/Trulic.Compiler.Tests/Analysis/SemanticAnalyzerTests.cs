@@ -380,7 +380,7 @@ public class SemanticAnalyzerTests
     // v0.3 — Physical unit types in semantic analysis
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: physical unit type support")]
+    [Fact]
     public void Module_WithPhysicalUnitTypes_NoErrors()
     {
         var module = ParseModule("""
@@ -401,7 +401,7 @@ public class SemanticAnalyzerTests
     // v0.3 — Trait field aliasing in semantic analysis
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: implement block semantic analysis")]
+    [Fact]
     public void Module_WithImplementBlock_ResolvesAliasing()
     {
         var module = ParseModule("""
@@ -431,7 +431,7 @@ public class SemanticAnalyzerTests
     // v0.3 — User-defined generics in semantic analysis
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: user-defined generic instantiation")]
+    [Fact]
     public void Module_WithGenericShape_InstantiatedConcretely_NoErrors()
     {
         var module = ParseModule("""
@@ -459,7 +459,7 @@ public class SemanticAnalyzerTests
     // v0.3 — Event call-graph analysis in semantic analysis
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: call-graph event propagation analysis")]
+    [Fact]
     public void Module_CallingEmitterWithoutEmits_ProducesTRULIC2012()
     {
         var module = ParseModule("""

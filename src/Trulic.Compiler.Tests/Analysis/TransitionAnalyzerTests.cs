@@ -92,7 +92,7 @@ public class TransitionAnalyzerTests
     // v0.3 — Decision table exhaustiveness analysis
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: decision table exhaustiveness analysis")]
+    [Fact]
     public void Table_BooleanDomain_AllCovered_NoWarnings()
     {
         var module = TrulicParser.Parse("""
@@ -112,7 +112,7 @@ public class TransitionAnalyzerTests
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveTable);
     }
 
-    [Fact(Skip = "Requires v0.3: decision table exhaustiveness analysis")]
+    [Fact]
     public void Table_BooleanDomain_MissingCase_ProducesTRULIC2014()
     {
         var module = TrulicParser.Parse("""
@@ -131,7 +131,7 @@ public class TransitionAnalyzerTests
         Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveTable);
     }
 
-    [Fact(Skip = "Requires v0.3: decision table reachability analysis")]
+    [Fact]
     public void Table_ShadowedRow_ProducesTRULIC2013()
     {
         var module = TrulicParser.Parse("""

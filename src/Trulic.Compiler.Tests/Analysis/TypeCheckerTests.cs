@@ -395,7 +395,7 @@ public class TypeCheckerTests
     // v0.3 — Physical unit types
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: Weight type recognition")]
+    [Fact]
     public void Shape_WithWeightField_TypeResolves()
     {
         var diagnostics = CheckModule(
@@ -404,7 +404,7 @@ public class TypeCheckerTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
 
-    [Fact(Skip = "Requires v0.3: Length type recognition")]
+    [Fact]
     public void Shape_WithLengthField_TypeResolves()
     {
         var diagnostics = CheckModule(
@@ -413,7 +413,7 @@ public class TypeCheckerTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
 
-    [Fact(Skip = "Requires v0.3: Volume type recognition")]
+    [Fact]
     public void Shape_WithVolumeField_TypeResolves()
     {
         var diagnostics = CheckModule(
@@ -426,7 +426,7 @@ public class TypeCheckerTests
     // v0.3 — User-defined generics arity checking
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: generic arity validation")]
+    [Fact]
     public void GenericShape_UsedWithCorrectArity_NoErrors()
     {
         var genericShape = new ShapeDecl(
@@ -441,7 +441,7 @@ public class TypeCheckerTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.GenericArityMismatch);
     }
 
-    [Fact(Skip = "Requires v0.3: generic arity validation")]
+    [Fact]
     public void GenericShape_UsedWithWrongArity_ProducesTRULIC2019()
     {
         var genericShape = new ShapeDecl(
@@ -459,7 +459,7 @@ public class TypeCheckerTests
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.GenericArityMismatch);
     }
 
-    [Fact(Skip = "Requires v0.3: generic arity validation")]
+    [Fact]
     public void GenericUnion_UsedWithCorrectArity_NoErrors()
     {
         var genericUnion = new UnionDecl(
@@ -478,7 +478,7 @@ public class TypeCheckerTests
     // v0.3 — Event call-graph analysis
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: call-graph event analysis")]
+    [Fact]
     public void Function_CallsEmitter_WithoutEmitsContract_ProducesTRULIC2012()
     {
         var eventUnion = MakeUnion("OrderEvent",
@@ -515,7 +515,7 @@ public class TypeCheckerTests
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingEmitsContract);
     }
 
-    [Fact(Skip = "Requires v0.3: call-graph event analysis")]
+    [Fact]
     public void Function_CallsEmitter_WithEmitsContract_NoErrors()
     {
         var eventUnion = MakeUnion("OrderEvent",
@@ -551,7 +551,7 @@ public class TypeCheckerTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingEmitsContract);
     }
 
-    [Fact(Skip = "Requires v0.3: transitive call-graph event analysis")]
+    [Fact]
     public void Function_TransitiveEmitter_MustDeclareEmits_ProducesTRULIC2012()
     {
         var eventUnion = MakeUnion("OrderEvent",

@@ -86,6 +86,15 @@ public sealed class SemanticAnalyzer
             }
         }
 
+        // Phase 6: decision table exhaustiveness and reachability
+        foreach (var module in modules)
+        {
+            foreach (var func in module.Declarations.OfType<FunctionDecl>())
+            {
+                diagnostics.AddRange(TransitionAnalyzer.CheckTableExhaustiveness(func));
+            }
+        }
+
         // Return the symbol table for the first module in input order
         var primaryTable = tables[modules[0].Name];
         return new AnalysisResult(primaryTable, diagnostics);
