@@ -221,7 +221,7 @@ public static class ExpressionEmitter
             if (target.EndsWith(method))
             {
                 var obj = target.Substring(0, target.Length - method.Length);
-                return $"({obj}.Any() ? Option.Some({obj}.First()) : Option.None<dynamic>())";
+                return $"({obj}.Any() ? Option.Some({obj}.First()) : default)";
             }
         }
 
