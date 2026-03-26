@@ -1,6 +1,6 @@
 # Trulic: Domain Logic DSL
 
-**Status**: v0.1 implemented
+**Status**: v0.2 implemented
 
 ## Table of Contents
 
@@ -32,7 +32,7 @@ The language is versioned into incremental milestones. Each version is self-cont
 | Version | Theme | Highlights |
 |---------|-------|------------|
 | **v0.1** ✅ | MVP Compiler | Full syntax parsed. Shapes, unions, aliases, traits, pure/contextual functions, transitions (dumb generation), events (`emits *`), decision tables (literals + catch-all), tags (metadata-only), verify blocks (flat obligations), projections. Emit C# + xUnit. |
-| **v0.2** | Arithmetic & Deep Updates | Division & rounding (7 modes), deep path `with` (dot-notation, no indexers), TCC-scaled verification, full collection ops, transition exhaustiveness warnings, implicit input binding facade. |
+| **v0.2** ✅ | Arithmetic & Deep Updates | Division & rounding (7 modes), deep path `with` (dot-notation, no indexers), TCC-scaled verification, full collection ops, transition exhaustiveness warnings, implicit input binding facade, `extern` keyword for host-provided functions. |
 | **v0.3** | Full Type System & Event Analysis | Deep path indexers + optimizer, explicit `emits` unions + call-graph analysis, decision table intervals + exhaustiveness, user-defined generics, trait aliasing, physical units. |
 | **v0.4** | Governance & Documentation | Tag propagation + taint analysis + blocking, forbidden transitions, transition graph proving + Mermaid, living documentation JSON, `fulfills`, stdlib (Security, Encoding, Money). |
 | **v0.5** | Verification Depth & DX | UFCS, trace fingerprinting, replay tokens, mandatory governance transitions, accumulating boundary parsers, BusinessCalendar, hole detection. |
@@ -49,11 +49,11 @@ These features parse full syntax but defer complex analysis to later versions:
 | Event aggregation | `emits *` blindly passes events up the call stack | v0.3 (call-graph solver) |
 | Decision tables | Exact literals + `_` only, mandatory catch-all | v0.3 (interval arithmetic, exhaustiveness) |
 | Governance tags | Metadata-only (C# attributes + docs) | v0.4 (taint analysis, flow tracking) |
-| Deep path `with` | Shallow updates only | v0.2 (dot-notation) → v0.3 (indexers + optimizer) |
-| Transitions | Dumb generation (check state → update) | v0.2 (exhaustiveness) → v0.4 (graph proving + Mermaid) |
-| Boundary parsers | Fail-fast `Validate()` only | v0.2 (facade) → v0.5 (accumulating parsers) |
-| Verification | Flat: 1 happy-path + 1 per rejection | v0.2 (TCC) → v0.5 (traces) → v0.7 (mutation) |
-| Collection ops | Basic `.length`, `.add`, `.get` | v0.2 (full `.map`, `.filter`, `.fold`, etc.) |
+| Deep path `with` | ~~Shallow updates only~~ v0.2: dot-notation | v0.3 (indexers + optimizer) |
+| Transitions | ~~Dumb generation~~ v0.2: exhaustiveness warnings | v0.4 (graph proving + Mermaid) |
+| Boundary parsers | ~~Fail-fast `Validate()` only~~ v0.2: input binding facade | v0.5 (accumulating parsers) |
+| Verification | ~~Flat: 1 happy-path + 1 per rejection~~ v0.2: TCC-scaled | v0.5 (traces) → v0.7 (mutation) |
+| Collection ops | ~~Basic `.length`, `.add`, `.get`~~ v0.2: full `.map`, `.filter`, `.fold`, etc. | Done |
 
 > Spec sections are annotated with version tags (e.g., `Since v0.1`) indicating when each feature lands. Features with MVP simplifications note both the initial and full version.
 
@@ -133,10 +133,11 @@ Trulic operates on a **Correct by Construction** philosophy focused on preventin
 
 ### 1. Total Purity & Explicit Capabilities
 
-Logic in Trulic is deterministic. Trulic separates domain logic into two function kinds:
+Logic in Trulic is deterministic. Trulic separates domain logic into three function kinds:
 
 - **`pure` functions**: the default for business rules. They cannot access time, randomness, IDs, or any external systems.
 - **`contextual` functions**: boundary adapters that may access explicitly declared **capabilities** (e.g., `Moment`, `CauseId`, `Seed`) via a `using [...]` clause.
+- **`extern` functions**: signature-only declarations for host-provided implementations (e.g., cryptography, encoding).
 
 Capabilities are never global or ambient. They are explicitly declared per `contextual` function and supplied by the host/runtime.
 
@@ -1804,6 +1805,7 @@ Trulic functions are pure or contextual, transparent, and translated by tooling.
 ### 4.1 Function Kinds
 
 > **Since v0.1** — `pure` and `contextual` functions
+> **Since v0.2** — `extern` functions for host-provided implementations
 
 #### Pure Functions
 
@@ -1850,6 +1852,17 @@ public static Result<AuditLog, LogError> RecordTransfer(
     Guid? causeId = null            // CauseId capability
 )
 ```
+
+#### Extern Functions
+
+Extern functions declare a signature without a body. The host runtime must provide the implementation via partial classes or dependency injection. They are used for stdlib intrinsics (cryptography, encoding) and other host-provided operations.
+
+```trulic
+extern HashSha256(data: String): String
+extern Base64Encode(data: String): String
+```
+
+Extern functions cannot have clauses (`rejects`, `using`, `emits`), verify blocks, or bodies. `pure` and `contextual` functions always require a body.
 
 ### 4.2 Signature & Return Types
 
@@ -3623,10 +3636,3 @@ The spec mentions List<T> and Bytes, but implies dynamic sizing.
 
 **Why it's needed**: To prevent "Index Out of Range" runtime defects (which Trulic treats as defects, not domain errors), fixed-size types would allow compile-time verification of matrix operations.
 
-### Collection Operation Type Inference
-
-Collection operations like `.head` and `.firstOrNone` emit `Option.None<dynamic>()` because the code generation layer does not track element types through expressions. This means the `None` branch uses `dynamic` instead of the concrete element type `T`, which works at runtime but loses static type safety in the generated C#.
-
-**Why it matters**: Downstream C# code that expects `Option<T>` may require explicit casts or encounter type inference issues when consuming these results.
-
-**Resolution**: Requires threading type information through the expression emitter, which is a broader architectural change planned for a future version.
