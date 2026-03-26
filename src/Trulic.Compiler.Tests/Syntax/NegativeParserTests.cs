@@ -1,3 +1,4 @@
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Syntax;
@@ -289,9 +290,9 @@ public class NegativeParserTests
     // =========================================================================
 
     [Fact]
-    public void UnterminatedString_Fails()
+    public void UnterminatedString_ReportsSpecificDiagnostic()
     {
-        AssertParseFailure("""
+        var (module, diagnostics) = TrulicParser.TryParse("""
             module Test.Bad
 
             pure Greet(name: String): String
@@ -299,6 +300,9 @@ public class NegativeParserTests
               return "hello;
             }
             """);
+
+        Assert.Null(module);
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UnterminatedString);
     }
 
     // =========================================================================

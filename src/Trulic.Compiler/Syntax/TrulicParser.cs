@@ -14,8 +14,8 @@ public static class TrulicParser
     /// </summary>
     public static ModuleDecl Parse(string source)
     {
-        var tokens = Lexer.Tokenize(source);
-        return TokenParser.Parse(Parsers.ModuleParser.Module, tokens);
+        var result = Lexer.Tokenize(source);
+        return TokenParser.Parse(Parsers.ModuleParser.Module, result.Tokens);
     }
 
     /// <summary>
@@ -30,10 +30,15 @@ public static class TrulicParser
     public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics) TryParse(string source)
     {
         var diagnostics = new List<Diagnostic>();
+        var lexResult = Lexer.Tokenize(source);
+        diagnostics.AddRange(lexResult.Diagnostics);
+
+        if (lexResult.Diagnostics.Count > 0)
+            return (null, diagnostics);
 
         try
         {
-            var module = Parse(source);
+            var module = TokenParser.Parse(Parsers.ModuleParser.Module, lexResult.Tokens);
             return (module, diagnostics);
         }
         catch (ParseException ex)

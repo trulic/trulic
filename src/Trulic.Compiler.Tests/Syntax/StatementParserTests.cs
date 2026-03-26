@@ -8,13 +8,13 @@ public class StatementParserTests
 {
     private static AstNode ParseStatement(string source)
     {
-        var tokens = Lexer.Tokenize(source);
+        var tokens = Lexer.Tokenize(source).Tokens;
         return TokenParser.Parse(StatementParser.Statement, tokens);
     }
 
     private static Block ParseBlock(string source)
     {
-        var tokens = Lexer.Tokenize("{ " + source + " }");
+        var tokens = Lexer.Tokenize("{ " + source + " }").Tokens;
         return TokenParser.Parse(StatementParser.Block, tokens);
     }
 
@@ -220,7 +220,7 @@ public class StatementParserTests
     [Fact]
     public void Block_TrailingNewlineBeforeClosingBrace()
     {
-        var tokens = Lexer.Tokenize("{ return x;\n}");
+        var tokens = Lexer.Tokenize("{ return x;\n}").Tokens;
         var block = TokenParser.Parse(StatementParser.Block, tokens);
         Assert.Single(block.Statements);
         Assert.IsType<ReturnStatement>(block.Statements[0]);
