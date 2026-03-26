@@ -1,10 +1,11 @@
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
 public class LexerTests
 {
-    private static IReadOnlyList<Token> Lex(string source) => Lexer.Tokenize(source);
+    private static IReadOnlyList<Token> Lex(string source) => Lexer.Tokenize(source).Tokens;
 
     private static Token FirstNonNewline(string source) =>
         Lex(source).First(t => t.Kind != TokenKind.Newline);
@@ -185,6 +186,72 @@ public class LexerTests
     {
         var token = FirstNonNewline("\"path\\\\file\"");
         Assert.Equal("path\\file", token.Value);
+    }
+
+    // -----------------------------------------------------------------------
+    // Unterminated strings
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void UnterminatedString_ReportsDiagnostic()
+    {
+        var result = Lexer.Tokenize("\"hello");
+        Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnterminatedString, result.Diagnostics[0].Code);
+        Assert.Equal(DiagnosticSeverity.Error, result.Diagnostics[0].Severity);
+        Assert.Equal(1, result.Diagnostics[0].Location.Line);
+        Assert.Equal(1, result.Diagnostics[0].Location.Column);
+    }
+
+    [Fact]
+    public void UnterminatedString_StillProducesToken()
+    {
+        var result = Lexer.Tokenize("\"hello");
+        var strToken = result.Tokens.First(t => t.Kind == TokenKind.StringLiteral);
+        Assert.Equal("hello", strToken.Value);
+    }
+
+    [Fact]
+    public void UnterminatedString_WithEscapes_ReportsDiagnostic()
+    {
+        var result = Lexer.Tokenize("\"hello\\nworld");
+        Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnterminatedString, result.Diagnostics[0].Code);
+    }
+
+    [Fact]
+    public void UnterminatedString_Empty_ReportsDiagnostic()
+    {
+        var result = Lexer.Tokenize("\"");
+        Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnterminatedString, result.Diagnostics[0].Code);
+    }
+
+    [Fact]
+    public void UnterminatedString_AtNewline_ReportsDiagnostic()
+    {
+        var result = Lexer.Tokenize("\"hello\nworld");
+        Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnterminatedString, result.Diagnostics[0].Code);
+        // The partial token should only contain content before the newline
+        var strToken = result.Tokens.First(t => t.Kind == TokenKind.StringLiteral);
+        Assert.Equal("hello", strToken.Value);
+    }
+
+    [Fact]
+    public void UnterminatedString_AtNewline_ContinuesLexing()
+    {
+        var result = Lexer.Tokenize("\"hello\n42");
+        Assert.Single(result.Diagnostics);
+        // Lexer should recover and tokenize the 42 after the newline
+        Assert.Contains(result.Tokens, t => t.Kind == TokenKind.IntegerLiteral && t.Value == "42");
+    }
+
+    [Fact]
+    public void TerminatedString_NoDiagnostics()
+    {
+        var result = Lexer.Tokenize("\"hello\"");
+        Assert.Empty(result.Diagnostics);
     }
 
     // -----------------------------------------------------------------------

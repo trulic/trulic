@@ -1,12 +1,15 @@
 using System.Text;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Syntax;
 
 public static class Lexer
 {
-    public static IReadOnlyList<Token> Tokenize(string source)
+    public static LexResult Tokenize(string source)
     {
         var tokens = new List<Token>();
+        var diagnostics = new List<Diagnostic>();
         int pos = 0;
         int line = 1;
         int col = 1;
@@ -132,7 +135,7 @@ public static class Lexer
                 pos++;
                 col++;
                 var sb = new StringBuilder();
-                while (pos < source.Length && source[pos] != '"')
+                while (pos < source.Length && source[pos] != '"' && source[pos] != '\n' && source[pos] != '\r')
                 {
                     if (source[pos] == '\\' && pos + 1 < source.Length)
                     {
@@ -155,10 +158,18 @@ public static class Lexer
                         col++;
                     }
                 }
-                if (pos < source.Length) // skip closing quote
+                if (pos < source.Length && source[pos] == '"') // skip closing quote
                 {
                     pos++;
                     col++;
+                }
+                else
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.UnterminatedString,
+                        "Unterminated string literal",
+                        DiagnosticSeverity.Error,
+                        new SourceLocation(line, startCol)));
                 }
                 tokens.Add(new Token(TokenKind.StringLiteral, sb.ToString(), line, startCol));
                 continue;
@@ -307,7 +318,7 @@ public static class Lexer
         }
 
         tokens.Add(new Token(TokenKind.Eof, "", line, col));
-        return tokens;
+        return new LexResult(tokens, diagnostics);
     }
 
     private static void AddNewline(List<Token> tokens, int line, int col)

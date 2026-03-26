@@ -8,7 +8,7 @@ public class ExpressionParserTests
 {
     private static AstNode ParseExpr(string source)
     {
-        var tokens = Lexer.Tokenize(source);
+        var tokens = Lexer.Tokenize(source).Tokens;
         return TokenParser.Parse(ExpressionParser.Expr, tokens);
     }
 
