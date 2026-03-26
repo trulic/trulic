@@ -1148,4 +1148,71 @@ public class ParseDiagTests
             }
             """);
     }
+
+    // =========================================================================
+    // Comma-separated match arms and table rows
+    // =========================================================================
+
+    [Fact]
+    public void Diag_MatchArmsCommaSeparated()
+    {
+        // match arms separated by commas instead of newlines
+        AssertParsesCleanly("""
+            module Test.Diag
+            pure Fn(x: String): Integer
+            {
+              return match x {
+                "a" => 1, "b" => 2, _ => 0
+              };
+            }
+            """);
+    }
+
+    [Fact]
+    public void Diag_MatchArmsCommaMultiLine()
+    {
+        // match arms comma-terminated on separate lines
+        AssertParsesCleanly("""
+            module Test.Diag
+            pure Fn(x: String): Integer
+            {
+              return match x {
+                "a" => 1,
+                "b" => 2,
+                _ => 0,
+              };
+            }
+            """);
+    }
+
+    [Fact]
+    public void Diag_TableRowsCommaSeparated()
+    {
+        // table rows separated by commas instead of newlines
+        AssertParsesCleanly("""
+            module Test.Diag
+            pure Fn(x: String): Decimal
+            {
+              return table (x) {
+                ("a") => 1.00, ("b") => 2.00
+              };
+            }
+            """);
+    }
+
+    [Fact]
+    public void Diag_TableRowsCommaMultiLine()
+    {
+        // table rows comma-terminated on separate lines
+        AssertParsesCleanly("""
+            module Test.Diag
+            pure Fn(x: String): Decimal
+            {
+              return table (x) {
+                ("a") => 1.00,
+                ("b") => 2.00,
+              };
+            }
+            """);
+    }
 }

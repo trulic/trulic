@@ -285,4 +285,58 @@ public class ExpressionEmitterTests
 
         Assert.Contains("Result.Error<int, TestError>(", code);
     }
+
+    [Fact]
+    public void ContainsKey_EmitsContainsKeyCall()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(m: Map<String, Integer>): Boolean
+            {
+              return m.containsKey("x");
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains(".ContainsKey(", code);
+        Assert.DoesNotContain(".containsKey(", code);
+    }
+
+    [Fact]
+    public void Head_EmitsOptionWrappedFirst()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(items: List<Integer>): Option<Integer>
+            {
+              return items.head();
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("Option.Some(", code);
+        Assert.Contains(".First()", code);
+        Assert.Contains("default", code);
+        Assert.DoesNotContain("Option.None<", code);
+    }
+
+    [Fact]
+    public void FirstOrNone_EmitsOptionWrappedFirst()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(items: List<Integer>): Option<Integer>
+            {
+              return items.firstOrNone();
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("Option.Some(", code);
+        Assert.Contains(".First()", code);
+        Assert.Contains("default", code);
+    }
 }
