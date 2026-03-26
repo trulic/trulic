@@ -13,6 +13,17 @@ public record LiteralExpr(
 ) : AstNode(Location);
 
 // ---------------------------------------------------------------------------
+// Physical unit literals (v0.3)
+// ---------------------------------------------------------------------------
+
+/// <summary>A numeric literal with a unit suffix, e.g. 500.grams, 1.kg, 100.meters.</summary>
+public record UnitLiteralExpr(
+    string RawValue,
+    string Unit,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
 // Identifiers
 // ---------------------------------------------------------------------------
 
@@ -77,6 +88,20 @@ public record FieldAssignment(
     SourceLocation Location
 ) : AstNode(Location);
 
+/// <summary>A path segment that may include an index expression, e.g. Items[0] or Items[idx].</summary>
+public record PathSegment(
+    string FieldName,
+    AstNode? Index,
+    SourceLocation Location
+) : AstNode(Location);
+
+/// <summary>Field assignment with indexed path segments for deep path indexers (v0.3).</summary>
+public record IndexedFieldAssignment(
+    IReadOnlyList<PathSegment> Segments,
+    AstNode Value,
+    SourceLocation Location
+) : AstNode(Location);
+
 /// <summary>Immutable update: expr with { field: value, ... }.</summary>
 public record WithExpr(
     AstNode Base,
@@ -114,6 +139,13 @@ public record TableExpr(
 public record TableRow(
     IReadOnlyList<AstNode> Patterns,
     AstNode Result,
+    SourceLocation Location
+) : AstNode(Location);
+
+/// <summary>A comparison predicate in a decision table row, e.g. > 10.00, &lt;= 50.kg.</summary>
+public record ComparisonPattern(
+    string Operator,
+    AstNode Value,
     SourceLocation Location
 ) : AstNode(Location);
 

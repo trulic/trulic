@@ -390,4 +390,218 @@ public class TypeCheckerTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
     }
+
+    // =========================================================================
+    // v0.3 — Physical unit types
+    // =========================================================================
+
+    [Fact(Skip = "Requires v0.3: Weight type recognition")]
+    public void Shape_WithWeightField_TypeResolves()
+    {
+        var diagnostics = CheckModule(
+            MakeShape("Package", MakeField("Mass", "Weight")));
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+    }
+
+    [Fact(Skip = "Requires v0.3: Length type recognition")]
+    public void Shape_WithLengthField_TypeResolves()
+    {
+        var diagnostics = CheckModule(
+            MakeShape("Route", MakeField("Distance", "Length")));
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+    }
+
+    [Fact(Skip = "Requires v0.3: Volume type recognition")]
+    public void Shape_WithVolumeField_TypeResolves()
+    {
+        var diagnostics = CheckModule(
+            MakeShape("Tank", MakeField("Capacity", "Volume")));
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+    }
+
+    // =========================================================================
+    // v0.3 — User-defined generics arity checking
+    // =========================================================================
+
+    [Fact(Skip = "Requires v0.3: generic arity validation")]
+    public void GenericShape_UsedWithCorrectArity_NoErrors()
+    {
+        var genericShape = new ShapeDecl(
+            "Page", ["T"], [],
+            [MakeField("Items", "List")],
+            [], null, [], [], null, Loc);
+
+        var consumer = MakeShape("Catalog",
+            new FieldDecl("Products", new TypeRef("Page", [TypeRef.Simple("String")], Loc), [], null, null, Loc));
+
+        var diagnostics = CheckModule(genericShape, consumer);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.GenericArityMismatch);
+    }
+
+    [Fact(Skip = "Requires v0.3: generic arity validation")]
+    public void GenericShape_UsedWithWrongArity_ProducesTRULIC2019()
+    {
+        var genericShape = new ShapeDecl(
+            "Page", ["T"], [],
+            [MakeField("Items", "List")],
+            [], null, [], [], null, Loc);
+
+        // Page expects 1 type arg, but we provide 2
+        var consumer = MakeShape("Catalog",
+            new FieldDecl("Products",
+                new TypeRef("Page", [TypeRef.Simple("String"), TypeRef.Simple("Integer")], Loc),
+                [], null, null, Loc));
+
+        var diagnostics = CheckModule(genericShape, consumer);
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.GenericArityMismatch);
+    }
+
+    [Fact(Skip = "Requires v0.3: generic arity validation")]
+    public void GenericUnion_UsedWithCorrectArity_NoErrors()
+    {
+        var genericUnion = new UnionDecl(
+            "AsyncState", ["T"],
+            [new UnionVariant("Idle", [], Loc), new UnionVariant("Loading", [], Loc)],
+            null, Loc);
+
+        var consumer = MakeShape("View",
+            new FieldDecl("State", new TypeRef("AsyncState", [TypeRef.Simple("String")], Loc), [], null, null, Loc));
+
+        var diagnostics = CheckModule(genericUnion, consumer);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.GenericArityMismatch);
+    }
+
+    // =========================================================================
+    // v0.3 — Event call-graph analysis
+    // =========================================================================
+
+    [Fact(Skip = "Requires v0.3: call-graph event analysis")]
+    public void Function_CallsEmitter_WithoutEmitsContract_ProducesTRULIC2012()
+    {
+        var eventUnion = MakeUnion("OrderEvent",
+            new UnionVariant("ItemAdded", [MakeField("Sku", "String")], Loc));
+
+        // Child declares emits OrderEvent
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "AddItem",
+            [MakeParam("sku", "String")],
+            TypeRef.Simple("String"),
+            null,
+            TypeRef.Simple("OrderEvent"),
+            [], [], EmptyBlock(), null, Loc);
+
+        // Parent calls child but does NOT declare emits — should be an error
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "ProcessOrder",
+            [MakeParam("sku", "String")],
+            TypeRef.Simple("String"),
+            null,
+            null, // Missing emits!
+            [], [],
+            new Block([
+                new ExprStatement(
+                    new CallExpr(
+                        new IdentifierExpr("AddItem", Loc),
+                        [new IdentifierExpr("sku", Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, Loc);
+
+        var diagnostics = CheckModule(eventUnion, child, parent);
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingEmitsContract);
+    }
+
+    [Fact(Skip = "Requires v0.3: call-graph event analysis")]
+    public void Function_CallsEmitter_WithEmitsContract_NoErrors()
+    {
+        var eventUnion = MakeUnion("OrderEvent",
+            new UnionVariant("ItemAdded", [MakeField("Sku", "String")], Loc));
+
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "AddItem",
+            [MakeParam("sku", "String")],
+            TypeRef.Simple("String"),
+            null,
+            TypeRef.Simple("OrderEvent"),
+            [], [], EmptyBlock(), null, Loc);
+
+        // Parent correctly declares emits OrderEvent
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "ProcessOrder",
+            [MakeParam("sku", "String")],
+            TypeRef.Simple("String"),
+            null,
+            TypeRef.Simple("OrderEvent"),
+            [], [],
+            new Block([
+                new ExprStatement(
+                    new CallExpr(
+                        new IdentifierExpr("AddItem", Loc),
+                        [new IdentifierExpr("sku", Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, Loc);
+
+        var diagnostics = CheckModule(eventUnion, child, parent);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingEmitsContract);
+    }
+
+    [Fact(Skip = "Requires v0.3: transitive call-graph event analysis")]
+    public void Function_TransitiveEmitter_MustDeclareEmits_ProducesTRULIC2012()
+    {
+        var eventUnion = MakeUnion("OrderEvent",
+            new UnionVariant("ItemAdded", [MakeField("Sku", "String")], Loc));
+
+        var leaf = new FunctionDecl(
+            FunctionKind.Pure, "EmitEvent",
+            [MakeParam("sku", "String")],
+            TypeRef.Simple("String"),
+            null,
+            TypeRef.Simple("OrderEvent"),
+            [], [], EmptyBlock(), null, Loc);
+
+        // Middle layer correctly propagates
+        var middle = new FunctionDecl(
+            FunctionKind.Pure, "MiddleLayer",
+            [MakeParam("sku", "String")],
+            TypeRef.Simple("String"),
+            null,
+            TypeRef.Simple("OrderEvent"),
+            [], [],
+            new Block([
+                new ExprStatement(
+                    new CallExpr(
+                        new IdentifierExpr("EmitEvent", Loc),
+                        [new IdentifierExpr("sku", Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, Loc);
+
+        // Top layer omits emits — transitive violation
+        var top = new FunctionDecl(
+            FunctionKind.Pure, "TopLevel",
+            [MakeParam("sku", "String")],
+            TypeRef.Simple("String"),
+            null,
+            null, // Missing emits!
+            [], [],
+            new Block([
+                new ExprStatement(
+                    new CallExpr(
+                        new IdentifierExpr("MiddleLayer", Loc),
+                        [new IdentifierExpr("sku", Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, Loc);
+
+        var diagnostics = CheckModule(eventUnion, leaf, middle, top);
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingEmitsContract);
+    }
 }

@@ -535,7 +535,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
         Assert.NotEmpty(module.Declarations);
     }
 
-    [Fact(Skip = "Requires post-v0.2: indexing syntax expr[n] in Governance.trulic")]
+    [Fact(Skip = "Requires v0.3: indexing syntax expr[n] in Governance.trulic")]
     public void ExampleFile_Governance_ParsesSuccessfully()
     {
         var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "examples", "Governance.trulic"));
@@ -659,5 +659,370 @@ pure Greet(user: User): String
         while (dir != null && !Directory.Exists(Path.Combine(dir, "examples")))
             dir = Directory.GetParent(dir)?.FullName;
         return dir ?? throw new InvalidOperationException("Cannot find repo root");
+    }
+
+    // =========================================================================
+    // v0.3 — Physical Units
+    // =========================================================================
+
+    [Fact(Skip = "Requires v0.3: unit literal syntax")]
+    public void UnitLiteral_Weight_Kilograms_Parses()
+    {
+        var module = Parse("""
+            module Test.Units
+            pure GetWeight(): Weight {
+              return 10.kg;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.NotNull(func.Body);
+    }
+
+    [Fact(Skip = "Requires v0.3: unit literal syntax")]
+    public void UnitLiteral_Weight_Grams_Parses()
+    {
+        var module = Parse("""
+            module Test.Units
+            pure GetWeight(): Weight {
+              return 500.grams;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.NotNull(func.Body);
+    }
+
+    [Fact(Skip = "Requires v0.3: unit literal syntax")]
+    public void UnitLiteral_Length_Meters_Parses()
+    {
+        var module = Parse("""
+            module Test.Units
+            pure GetLength(): Length {
+              return 100.meters;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.NotNull(func.Body);
+    }
+
+    [Fact(Skip = "Requires v0.3: unit literal syntax")]
+    public void UnitLiteral_Volume_Liters_Parses()
+    {
+        var module = Parse("""
+            module Test.Units
+            pure GetVolume(): Volume {
+              return 10.liters;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.NotNull(func.Body);
+    }
+
+    [Fact(Skip = "Requires v0.3: unit literal addition")]
+    public void UnitLiteral_Addition_ParsesBinaryExpr()
+    {
+        var module = Parse("""
+            module Test.Units
+            pure CombineWeight(): Weight {
+              return 500.grams + 1.kg;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.NotNull(func.Body);
+    }
+
+    // =========================================================================
+    // v0.3 — Trait Field Aliasing (implement block)
+    // =========================================================================
+
+    [Fact(Skip = "Requires v0.3: implement block syntax")]
+    public void Shape_WithImplementBlock_Parses()
+    {
+        var module = Parse("""
+            module Test.Traits
+
+            trait Taxable {
+              Total: Decimal
+              Country: String
+            }
+
+            shape Order : Taxable {
+              Id: Uuid
+              OrderTotal: Decimal
+              ShipCountry: String
+
+              implement Taxable {
+                Total = OrderTotal
+                Country = ShipCountry
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        Assert.Equal("Order", shape.Name);
+    }
+
+    [Fact(Skip = "Requires v0.3: implement block dot-path syntax")]
+    public void Shape_WithImplementBlock_DotPath_Parses()
+    {
+        var module = Parse("""
+            module Test.Traits
+
+            trait Taxable {
+              Total: Decimal
+              Country: String
+            }
+
+            shape Address { Country: String }
+
+            shape Order : Taxable {
+              OrderTotal: Decimal
+              ShipTo: Address
+
+              implement Taxable {
+                Total = OrderTotal
+                Country = ShipTo.Country
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single(s => s.Name == "Order");
+        Assert.Equal("Order", shape.Name);
+    }
+
+    [Fact(Skip = "Requires v0.3: multiple implement blocks")]
+    public void Shape_WithMultipleImplementBlocks_Parses()
+    {
+        var module = Parse("""
+            module Test.Traits
+
+            trait Taxable { Total: Decimal }
+            trait Auditable { UpdatedAt: DateTime }
+
+            shape Invoice : Taxable, Auditable {
+              InvoiceTotal: Decimal
+              LastModified: DateTime
+
+              implement Taxable {
+                Total = InvoiceTotal
+              }
+              implement Auditable {
+                UpdatedAt = LastModified
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single(s => s.Name == "Invoice");
+        Assert.Equal("Invoice", shape.Name);
+    }
+
+    // =========================================================================
+    // v0.3 — User-Defined Generic Envelopes
+    // =========================================================================
+
+    [Fact(Skip = "Requires v0.3: user-defined generic shape")]
+    public void GenericShape_WithTypeParam_Parses()
+    {
+        var module = Parse("""
+            module Test.Generics
+
+            shape Page<T> {
+              Items: List<T>
+              PageNumber: Integer
+              PageSize: Integer
+              TotalCount: Integer
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        Assert.Equal("Page", shape.Name);
+        Assert.Single(shape.TypeParams);
+        Assert.Equal("T", shape.TypeParams[0]);
+    }
+
+    [Fact(Skip = "Requires v0.3: user-defined generic union")]
+    public void GenericUnion_WithTypeParam_Parses()
+    {
+        var module = Parse("""
+            module Test.Generics
+
+            union AsyncState<T> {
+              Idle
+              Loading
+              Loaded(Data: T)
+              Failed(Reason: String)
+            }
+            """);
+        var union = module.Declarations.OfType<UnionDecl>().Single();
+        Assert.Equal("AsyncState", union.Name);
+        Assert.Single(union.TypeParams);
+        Assert.Equal("T", union.TypeParams[0]);
+    }
+
+    [Fact(Skip = "Requires v0.3: multi-param generic shape")]
+    public void GenericShape_MultipleTypeParams_Parses()
+    {
+        var module = Parse("""
+            module Test.Generics
+
+            shape Pair<A, B> {
+              First: A
+              Second: B
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        Assert.Equal(2, shape.TypeParams.Count);
+    }
+
+    // =========================================================================
+    // v0.3 — Decision Table Intervals
+    // =========================================================================
+
+    [Fact(Skip = "Requires v0.3: table comparison predicates")]
+    public void Table_ComparisonPredicate_GreaterThan_Parses()
+    {
+        var module = Parse("""
+            module Test.Tables
+            pure Classify(amount: Decimal): String {
+              return table (amount) {
+                (> 100.00) => "high"
+                (_)        => "low"
+              };
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.NotNull(func.Body);
+    }
+
+    [Fact(Skip = "Requires v0.3: table comparison predicates")]
+    public void Table_ComparisonPredicate_LessEqual_Parses()
+    {
+        var module = Parse("""
+            module Test.Tables
+            pure Classify(amount: Decimal): String {
+              return table (amount) {
+                (<= 50.00) => "low"
+                (_)        => "high"
+              };
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.NotNull(func.Body);
+    }
+
+    [Fact(Skip = "Requires v0.3: table mixed predicates")]
+    public void Table_MixedPredicates_Parses()
+    {
+        var module = Parse("""
+            module Test.Tables
+            pure Shipping(zip: String, weight: Decimal): Decimal {
+              return table (zip, weight) {
+                ("90210", _)         => 50.00
+                (_, > 50.00)         => 100.00
+                (_, _)               => 10.00
+              };
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.NotNull(func.Body);
+    }
+
+    // =========================================================================
+    // v0.3 — Deep Path Indexers
+    // =========================================================================
+
+    [Fact(Skip = "Requires v0.3: indexed path in with-expression")]
+    public void WithExpr_IndexedPath_Parses()
+    {
+        var module = Parse("""
+            module Test.Indexers
+
+            shape LineItem { Quantity: Integer }
+            shape Order { Items: List<LineItem> }
+
+            pure UpdateQty(order: Order): Order {
+              return order with { Items[0].Quantity: 5 };
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.NotNull(func.Body);
+    }
+
+    [Fact(Skip = "Requires v0.3: indexed path with variable index")]
+    public void WithExpr_IndexedPath_Variable_Parses()
+    {
+        var module = Parse("""
+            module Test.Indexers
+
+            shape LineItem { Quantity: Integer }
+            shape Order { Items: List<LineItem> }
+
+            pure UpdateQty(order: Order, idx: Integer, qty: Integer): Order {
+              return order with { Items[idx].Quantity: qty };
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.NotNull(func.Body);
+    }
+
+    // =========================================================================
+    // v0.3 — Event Verification Syntax
+    // =========================================================================
+
+    [Fact(Skip = "Requires v0.3: emits assertion in verify block")]
+    public void Verify_EmitsAssertion_TypeOnly_Parses()
+    {
+        var module = Parse("""
+            module Test.Events
+
+            union OrderEvent { ItemAdded(Sku: String) }
+
+            pure AddItem(sku: String): String
+              emits OrderEvent
+              verify "adds item" {
+                ("ABC") == "ABC" emits [OrderEvent.ItemAdded]
+              }
+            {
+              emit OrderEvent.ItemAdded(sku);
+              return sku;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.NotEmpty(func.VerifyBlocks);
+    }
+
+    [Fact(Skip = "Requires v0.3: emits assertion with field matching")]
+    public void Verify_EmitsAssertion_WithFields_Parses()
+    {
+        var module = Parse("""
+            module Test.Events
+
+            union OrderEvent { ItemAdded(Sku: String) }
+
+            pure AddItem(sku: String): String
+              emits OrderEvent
+              verify "adds item with fields" {
+                ("ABC") == "ABC" emits [OrderEvent.ItemAdded { Sku: "ABC" }]
+              }
+            {
+              emit OrderEvent.ItemAdded(sku);
+              return sku;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.NotEmpty(func.VerifyBlocks);
+    }
+
+    [Fact(Skip = "Requires v0.3: empty emits assertion")]
+    public void Verify_EmitsAssertion_Empty_Parses()
+    {
+        var module = Parse("""
+            module Test.Events
+
+            pure NoEvents(x: Integer): Integer
+              verify "no events" {
+                (1) == 1 emits []
+              }
+            {
+              return x;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.NotEmpty(func.VerifyBlocks);
     }
 }

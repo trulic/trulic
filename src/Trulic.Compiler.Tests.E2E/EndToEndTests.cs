@@ -81,7 +81,7 @@ public class EndToEndTests
         Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
     }
 
-    [Fact(Skip = "Requires post-v0.2: indexing syntax expr[n]")]
+    [Fact(Skip = "Requires v0.3: indexing syntax expr[n]")]
     public void FullPipeline_Governance_ProducesOutput()
     {
         var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
@@ -221,7 +221,7 @@ public class EndToEndTests
     // Governance.trulic (skipped)
     // =========================================================================
 
-    [Fact(Skip = "Requires post-v0.2: indexing syntax expr[n] in Governance.trulic")]
+    [Fact(Skip = "Requires v0.3: indexing syntax expr[n] in Governance.trulic")]
     public void Governance_FourTagDeclarations()
     {
         var module = TrulicParser.Parse(LoadExample("Governance.trulic"));
@@ -229,7 +229,7 @@ public class EndToEndTests
         Assert.Equal(4, tags.Count);
     }
 
-    [Fact(Skip = "Requires post-v0.2: indexing syntax expr[n] in Governance.trulic")]
+    [Fact(Skip = "Requires v0.3: indexing syntax expr[n] in Governance.trulic")]
     public void Governance_UserShapeWithTaggedFields()
     {
         var module = TrulicParser.Parse(LoadExample("Governance.trulic"));
@@ -263,7 +263,7 @@ public class EndToEndTests
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
     }
 
-    [Fact(Skip = "Requires post-v0.2: indexing syntax expr[n] in Governance.trulic")]
+    [Fact(Skip = "Requires v0.3: indexing syntax expr[n] in Governance.trulic")]
     public void CrossModule_AllFiveExampleFilesIncludingGovernance_NoErrors()
     {
         var modules = new[] { "Shared", "Core", "EventsAndProjections", "AdvancedPatterns", "Governance" }
@@ -285,7 +285,7 @@ public class EndToEndTests
         Assert.Contains("class Order", code);
     }
 
-    [Fact(Skip = "Requires post-v0.2: indexing syntax expr[n] in Governance.trulic")]
+    [Fact(Skip = "Requires v0.3: indexing syntax expr[n] in Governance.trulic")]
     public void CodeGen_Governance_EmitsTagAttributes()
     {
         var module = TrulicParser.Parse(LoadExample("Governance.trulic"));

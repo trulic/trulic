@@ -229,6 +229,24 @@ public record CheckClause(
 ) : AstNode(Location);
 
 // ---------------------------------------------------------------------------
+// Trait field aliasing (v0.3)
+// ---------------------------------------------------------------------------
+
+/// <summary>Maps shape fields to trait contract fields when names differ.</summary>
+public record ImplementBlock(
+    string TraitName,
+    IReadOnlyList<FieldAliasMapping> Mappings,
+    SourceLocation Location
+) : AstNode(Location);
+
+/// <summary>A single field alias: TraitField = SourcePath.Dotted.Access.</summary>
+public record FieldAliasMapping(
+    string TraitField,
+    IReadOnlyList<string> SourcePath,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
 // Projections
 // ---------------------------------------------------------------------------
 

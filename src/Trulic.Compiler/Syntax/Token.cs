@@ -61,6 +61,7 @@ public enum TokenKind
     Or,
     Forall,
     Exists,
+    Implement,
 
     // Rounding modes
     Ceiling,
@@ -183,6 +184,7 @@ public sealed record Token(TokenKind Kind, string Value, int Line, int Column)
         ["or"] = TokenKind.Or,
         ["forall"] = TokenKind.Forall,
         ["exists"] = TokenKind.Exists,
+        ["implement"] = TokenKind.Implement,
 
         // Uppercase keywords
         ["Some"] = TokenKind.Some,

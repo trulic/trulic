@@ -292,7 +292,7 @@ public class ParseDiagTests
     // Indexing syntax (NOT in v0.2 scope - expect failure)
     // =========================================================================
 
-    [Fact(Skip = "Post-v0.2: indexing syntax expr[n] not yet supported")]
+    [Fact(Skip = "Requires v0.3: indexing syntax expr[n]")]
     public void Diag_IndexingSyntax_NotSupported()
     {
         // Indexing: expr[1] — used in Governance line 73
