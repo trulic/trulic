@@ -427,6 +427,57 @@ public class TestEmitterTests
     }
 
     // =========================================================================
+    // Rejects with variant arguments
+    // =========================================================================
+
+    [Fact]
+    public void RejectsWithArguments_GeneratesTypeAssertion()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            error OrderError {
+              InvalidPayment(Expected: Decimal, Received: Decimal)
+            }
+
+            pure Pay(amount: Decimal, total: Decimal): String
+              rejects OrderError
+              verify "Payment mismatch" {
+                (50.00, 100.00) rejects OrderError.InvalidPayment(100.00, 50.00)
+              }
+            {
+              return "ok";
+            }
+            """);
+
+        Assert.Contains("Assert.True(result.IsError)", code);
+        Assert.Contains("Assert.IsType<OrderError.InvalidPayment>(result.Error)", code);
+    }
+
+    [Fact]
+    public void RejectsVariantTypeCheck_UsesFullyQualifiedName()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            error DivError {
+              DivByZero
+            }
+
+            pure SafeDiv(a: Integer, b: Integer): Integer
+              rejects DivError
+              verify "Rejects on zero" {
+                (10, 0) rejects DivError.DivByZero
+              }
+            {
+              return a / b;
+            }
+            """);
+
+        Assert.Contains("Assert.IsType<DivError.DivByZero>(result.Error)", code);
+    }
+
+    // =========================================================================
     // Function without rejects and with verify
     // =========================================================================
 

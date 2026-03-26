@@ -174,18 +174,19 @@ public static class CommonParsers
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// Collects zero or more consecutive DocComment tokens into a single DocComment node.
+    /// Collects zero or more consecutive doc-comment lines into a single DocComment node.
+    /// Each <c>///</c> line may be followed by newlines before the next line, so newlines
+    /// are consumed after each token to support multi-line doc comments.
     /// Returns null if no doc comments are present.
     /// </summary>
     public static readonly TokenListParser<TokenKind, DocComment?> DocComments =
-        Tok(TokenKind.DocComment).AtLeastOnce()
+        Tok(TokenKind.DocComment).Before(SkipNewlines).AtLeastOnce()
             .Select(tokens =>
             {
                 var list = tokens.ToList();
                 var text = string.Join("\n", list.Select(t => t.Value));
                 return (DocComment?)new DocComment(text, new SourceLocation(list[0].Line, list[0].Column));
             })
-            .Before(SkipNewlines)
             .Optional()
             .Select(opt => opt.HasValue ? opt.Value : null);
 

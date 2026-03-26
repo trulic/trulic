@@ -375,9 +375,129 @@ pure Add(a: Integer, b: Integer): Integer
         Assert.NotNull(decl.Doc);
     }
 
+    [Fact]
+    public void MultiLineDocComment_AttachedToFunction()
+    {
+        var module = Parse(@"
+module Test.Docs
+
+/// First line of the doc comment.
+/// Second line of the doc comment.
+pure Add(a: Integer, b: Integer): Integer
+{
+  return a + b;
+}
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.NotNull(decl.Doc);
+        Assert.Contains("First line", decl.Doc!.Text);
+        Assert.Contains("Second line", decl.Doc.Text);
+    }
+
+    [Fact]
+    public void MultiLineDocComment_AllowsFollowingDeclaration()
+    {
+        // Regression: two consecutive /// lines followed by a second function must parse.
+        var module = Parse(@"
+module Test.Docs
+
+pure First(n: Integer): Integer {
+  return n;
+}
+
+/// First doc line.
+/// Second doc line.
+pure Second(n: Integer): Integer {
+  return n;
+}
+");
+        Assert.Equal(2, module.Declarations.OfType<FunctionDecl>().Count());
+        var second = module.Declarations.OfType<FunctionDecl>().Last();
+        Assert.NotNull(second.Doc);
+    }
+
     // -----------------------------------------------------------------------
-    // Full example file parsing (smoke tests)
+    // Verify block — rejection assertions
     // -----------------------------------------------------------------------
+
+    [Fact]
+    public void VerifyBlock_RejectsAssertion_SimpleVariant_Parses()
+    {
+        var module = Parse(@"
+module Test.Verify
+
+error DivError {
+  DivByZero
+}
+
+pure SafeDiv(a: Integer, b: Integer): Integer
+  rejects DivError
+  verify ""Rejects on zero"" {
+    (10, 0) rejects DivError.DivByZero
+  }
+{
+  return a / b;
+}
+");
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Single(func.VerifyBlocks);
+        var assertion = func.VerifyBlocks[0].Assertions[0];
+        Assert.NotNull(assertion.Expected.RejectsValue);
+    }
+
+    [Fact]
+    public void VerifyBlock_RejectsAssertion_WithArguments_Parses()
+    {
+        var module = Parse(@"
+module Test.Verify
+
+error OrderError {
+  InvalidPayment(Expected: Decimal, Received: Decimal)
+}
+
+pure Pay(amount: Decimal, total: Decimal): String
+  rejects OrderError
+  verify ""Payment mismatch"" {
+    (50.00, 100.00) rejects OrderError.InvalidPayment(100.00, 50.00)
+  }
+{
+  return ""ok"";
+}
+");
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var assertion = func.VerifyBlocks[0].Assertions[0];
+        Assert.NotNull(assertion.Expected.RejectsValue);
+        Assert.IsType<CallExpr>(assertion.Expected.RejectsValue);
+    }
+
+    [Fact]
+    public void VerifyBlock_HappyAndRejectAssertions_ParseTogether()
+    {
+        var module = Parse(@"
+module Test.Verify
+
+error DivError {
+  DivByZero
+}
+
+pure SafeDiv(a: Integer, b: Integer): Integer
+  rejects DivError
+  verify ""Divides"" {
+    (10, 2) == 5
+  }
+  verify ""Rejects zero"" {
+    (10, 0) rejects DivError.DivByZero
+  }
+{
+  return a / b;
+}
+");
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal(2, func.VerifyBlocks.Count);
+        Assert.NotNull(func.VerifyBlocks[0].Assertions[0].Expected.EqualityValue);
+        Assert.NotNull(func.VerifyBlocks[1].Assertions[0].Expected.RejectsValue);
+    }
+
 
     [Fact]
     public void ExampleFile_Shared_ParsesSuccessfully()
@@ -388,7 +508,7 @@ pure Add(a: Integer, b: Integer): Integer
         Assert.NotEmpty(module.Declarations);
     }
 
-    [Fact(Skip = "Requires v0.2: bodiless function declarations and advanced verify syntax")]
+    [Fact(Skip = "Requires v0.2: table expression in function body")]
     public void ExampleFile_Core_ParsesSuccessfully()
     {
         var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "examples", "Core.trulic"));
