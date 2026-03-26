@@ -53,7 +53,7 @@ These features parse full syntax but defer complex analysis to later versions:
 | Transitions | ~~Dumb generation~~ v0.2: exhaustiveness warnings | v0.4 (graph proving + Mermaid) |
 | Boundary parsers | ~~Fail-fast `Validate()` only~~ v0.2: input binding facade | v0.5 (accumulating parsers) |
 | Verification | ~~Flat: 1 happy-path + 1 per rejection~~ v0.2: TCC-scaled | v0.5 (traces) → v0.7 (mutation) |
-| Collection ops | ~~Basic `.length`, `.add`, `.get`~~ v0.2: full `.map`, `.filter`, `.fold`, etc. | Done |
+| Collection ops | ~~Basic `.length`, `.add`, `.get`~~ v0.2: full `.map`, `.filter`, `.fold`, etc. | |
 
 > Spec sections are annotated with version tags (e.g., `Since v0.1`) indicating when each feature lands. Features with MVP simplifications note both the initial and full version.
 
