@@ -33,6 +33,18 @@ Trulic generates always up to date documentation from the source.
 - `ParserExtensions.cs` provides Pidgin-equivalent combinators missing from Superpower: `Before()`, `IgnoreMany()`, `SeparatedAndOptionallyTerminated()`, `Optional()` returning `Maybe<T>`
 - Parser is the performance bottleneck (~93% of pipeline time); if optimization is needed, target the parser first
 
+## Testing guidelines
+
+- Every feature or change needs both happy-path and error-path tests
+- Error-path tests must verify:
+  - The correct diagnostic code is produced (e.g., `TRULIC1001`, `TRULIC2001`)
+  - Error messages mention the offending name (type, field, module) so users can locate the issue
+  - Error locations (line/column) are populated and accurate
+  - All errors are reported, not just the first one
+- For parser changes: add negative tests in `NegativeParserTests.cs` for invalid syntax the parser should reject (missing semicolons, unclosed braces, malformed declarations)
+- For analysis/semantic changes: add tests in the relevant analyzer test class verifying the diagnostic code and message content
+- For codegen changes: add tests verifying both the generated output and that invalid inputs are handled
+
 ## Running tests and benchmarks
 
 - Requires .NET 10 SDK (`dotnet --version` should show 10.x); if `dotnet` is not on PATH, use the full path (e.g., `/root/.dotnet/dotnet`)
