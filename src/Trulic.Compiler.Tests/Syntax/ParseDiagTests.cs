@@ -584,16 +584,16 @@ public class ParseDiagTests
     // Narrowing diagnostics: isolating what fails in the 4 broken tests
     // =========================================================================
 
-    // --- Union with comma-separated simple variants (not valid Trulic — variants are newline-separated) ---
+    // --- Union with comma-separated simple variants ---
     [Fact]
     public void Diag_UnionCommaSeparatedSimpleVariants()
     {
-        // union Status { Draft, Submitted } — comma-separated bare variants are not valid
-        var (module, diagnostics) = TrulicParser.TryParse("""
+        // union Status { Draft, Submitted } — comma-separated bare variants
+        var m = TrulicParser.Parse("""
             module Test.Diag
             union Status { Draft, Submitted }
             """);
-        Assert.True(module is null || diagnostics.Count > 0);
+        Assert.NotNull(m);
     }
 
     [Fact]
@@ -996,12 +996,12 @@ public class ParseDiagTests
     [Fact]
     public void Diag_ShapeInlineFields()
     {
-        // shape Point { X: Integer, Y: Integer } — comma-separated fields not valid Trulic
-        var (module, diagnostics) = TrulicParser.TryParse("""
+        // shape Point { X: Integer, Y: Integer } — comma-separated fields
+        var m = TrulicParser.Parse("""
             module Test.Diag
             shape Point { X: Integer, Y: Integer }
             """);
-        Assert.True(module is null || diagnostics.Count > 0);
+        Assert.NotNull(m);
     }
 
     // --- Shape with example containing inline fields ---
@@ -1040,28 +1040,28 @@ public class ParseDiagTests
     [Fact]
     public void Diag_ShapeTwoFieldsCommaSep()
     {
-        // Two fields, comma-separated on one line — not valid Trulic
-        var (module, diagnostics) = TrulicParser.TryParse("""
+        // Two fields, comma-separated on one line
+        var m = TrulicParser.Parse("""
             module Test.Diag
             shape Point {
               X: Integer, Y: Integer
             }
             """);
-        Assert.True(module is null || diagnostics.Count > 0);
+        Assert.NotNull(m);
     }
 
     [Fact]
     public void Diag_ShapeTwoFieldsCommaMultiLine()
     {
-        // Two fields, comma-terminated on separate lines — not valid Trulic
-        var (module, diagnostics) = TrulicParser.TryParse("""
+        // Two fields, comma-terminated on separate lines
+        var m = TrulicParser.Parse("""
             module Test.Diag
             shape Point {
               X: Integer,
               Y: Integer,
             }
             """);
-        Assert.True(module is null || diagnostics.Count > 0);
+        Assert.NotNull(m);
     }
 
     [Fact]
@@ -1081,14 +1081,14 @@ public class ParseDiagTests
     [Fact]
     public void Diag_UnionSimpleVariantsCommaSepInline()
     {
-        // Simple union variants, comma-separated on one line — not valid Trulic
-        var (module, diagnostics) = TrulicParser.TryParse("""
+        // Simple union variants, comma-separated on one line
+        var m = TrulicParser.Parse("""
             module Test.Diag
             union Status {
               Draft, Submitted
             }
             """);
-        Assert.True(module is null || diagnostics.Count > 0);
+        Assert.NotNull(m);
     }
 
     [Fact]
