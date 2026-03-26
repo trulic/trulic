@@ -17,7 +17,7 @@ public static class ExpressionEmitter
         BinaryExpr bin => EmitBinary(bin),
         UnaryExpr un => $"{CommonEmitter.MapOperator(un.Operator)}({Emit(un.Operand)})",
         CallExpr call => EmitCall(call),
-        MemberAccessExpr ma => $"{Emit(ma.Object)}.{ma.MemberName}",
+        MemberAccessExpr ma => $"{Emit(ma.Object)}.{MapMemberName(ma.MemberName)}",
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
         WithExpr with => EmitWith(with),
         MatchExpr match => EmitMatch(match),
@@ -132,6 +132,12 @@ public static class ExpressionEmitter
         return $"({left} {op} {right})";
     }
 
+    private static string MapMemberName(string name) => name switch
+    {
+        "length" => "Length",
+        _ => name
+    };
+
     private static string EmitCall(CallExpr call)
     {
         var target = Emit(call.Target);
@@ -142,8 +148,8 @@ public static class ExpressionEmitter
             return $"{target.Replace(".add", "")}.Add({args})";
         if (target.EndsWith(".contains"))
             return $"{target.Replace(".contains", "")}.Contains({args})";
-        if (target.EndsWith(".length"))
-            return $"{target.Replace(".length", "")}.Length";
+        if (target.EndsWith(".Length"))
+            return $"{target.Replace(".Length", "")}.Length";
 
         return $"{target}({args})";
     }

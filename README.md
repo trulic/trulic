@@ -1,6 +1,6 @@
 # Trulic: Domain Logic DSL
 
-**Status**: Draft
+**Status**: v0.1 implemented
 
 ## Table of Contents
 
@@ -31,7 +31,7 @@ The language is versioned into incremental milestones. Each version is self-cont
 
 | Version | Theme | Highlights |
 |---------|-------|------------|
-| **v0.1** | MVP Compiler | Full syntax parsed. Shapes, unions, aliases, traits, pure/contextual functions, transitions (dumb generation), events (`emits *`), decision tables (literals + catch-all), tags (metadata-only), verify blocks (flat obligations), projections. Emit C# + xUnit. |
+| **v0.1** ✅ | MVP Compiler | Full syntax parsed. Shapes, unions, aliases, traits, pure/contextual functions, transitions (dumb generation), events (`emits *`), decision tables (literals + catch-all), tags (metadata-only), verify blocks (flat obligations), projections. Emit C# + xUnit. |
 | **v0.2** | Arithmetic & Deep Updates | Division & rounding (7 modes), deep path `with` (dot-notation, no indexers), TCC-scaled verification, full collection ops, transition exhaustiveness warnings, implicit input binding facade. |
 | **v0.3** | Full Type System & Event Analysis | Deep path indexers + optimizer, explicit `emits` unions + call-graph analysis, decision table intervals + exhaustiveness, user-defined generics, trait aliasing, physical units. |
 | **v0.4** | Governance & Documentation | Tag propagation + taint analysis + blocking, forbidden transitions, transition graph proving + Mermaid, living documentation JSON, `fulfills`, stdlib (Security, Encoding, Money). |
@@ -56,12 +56,6 @@ These features parse full syntax but defer complex analysis to later versions:
 | Collection ops | Basic `.length`, `.add`, `.get` | v0.2 (full `.map`, `.filter`, `.fold`, etc.) |
 
 > Spec sections are annotated with version tags (e.g., `Since v0.1`) indicating when each feature lands. Features with MVP simplifications note both the initial and full version.
-
-### Known Blockers (must fix before v0.2)
-
-| Issue | Description |
-|-------|-------------|
-| Unterminated string diagnostics | The lexer silently consumes unterminated string literals (missing closing `"`) into a single `StringLiteral` token, producing misleading downstream parse errors. `DiagnosticCodes.UnterminatedString` exists but is unused. Must emit a dedicated diagnostic with start location when EOF is reached before the closing quote. |
 
 ---
 

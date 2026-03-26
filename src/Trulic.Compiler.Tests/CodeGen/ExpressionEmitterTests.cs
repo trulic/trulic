@@ -163,6 +163,41 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
+    public void MemberAccess_Length_EmitsPascalCase()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(s: String): Integer
+            {
+              return s.length;
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains(".Length", code);
+        Assert.DoesNotContain(".length", code);
+    }
+
+    [Fact]
+    public void CallExpression_Length_EmitsPascalCaseProperty()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(s: String): Integer
+            {
+              return s.length();
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains(".Length", code);
+        Assert.DoesNotContain(".length", code);
+        Assert.DoesNotContain(".Length()", code);
+    }
+
+    [Fact]
     public void CallExpression_EmitsFunctionCall()
     {
         var source = """
