@@ -16,7 +16,12 @@ public sealed class SymbolTable
     {
         "Integer", "Decimal", "String", "Boolean", "Byte",
         "Date", "Time", "DateTime", "Uuid", "Duration",
-        "Money", "Quantity", "Sku", "Email", "Bytes",
+        "Money", "Quantity", "Sku", "Email", "Bytes"
+    };
+
+    /// <summary>Error types recognised only in rejects clauses, not as general types.</summary>
+    private static readonly HashSet<string> BuiltInErrorNames = new()
+    {
         "DivisionError"
     };
 
@@ -105,13 +110,17 @@ public sealed class SymbolTable
         }
     }
 
-    /// <summary>Resolve a type name. Returns null when not found.</summary>
-    public SymbolEntry? ResolveType(string name)
+    /// <summary>Resolve a type name. Returns null when not found.
+    /// Set <paramref name="includeErrorTypes"/> to true when resolving in a rejects context.</summary>
+    public SymbolEntry? ResolveType(string name, bool includeErrorTypes = false)
     {
         if (_types.TryGetValue(name, out var entry))
             return entry;
 
         if (BuiltInTypeNames.Contains(name) || BuiltInGenericNames.Contains(name))
+            return new SymbolEntry(name, new BuiltInMarker(name), "builtin");
+
+        if (includeErrorTypes && BuiltInErrorNames.Contains(name))
             return new SymbolEntry(name, new BuiltInMarker(name), "builtin");
 
         return null;

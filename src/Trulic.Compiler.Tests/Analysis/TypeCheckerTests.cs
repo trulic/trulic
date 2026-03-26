@@ -356,4 +356,38 @@ public class TypeCheckerTests
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
+
+    // =========================================================================
+    // DivisionError scoping — only valid in rejects context
+    // =========================================================================
+
+    [Fact]
+    public void DivisionError_AsFieldType_ProducesTRULIC2001()
+    {
+        var diagnostics = CheckModule(
+            MakeShape("Order", MakeField("Err", "DivisionError")));
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+    }
+
+    [Fact]
+    public void DivisionError_AsParamType_ProducesTRULIC2001()
+    {
+        var diagnostics = CheckModule(
+            MakeFunction("Process", TypeRef.Simple("String"),
+                parameters: [MakeParam("err", "DivisionError")]));
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+    }
+
+    [Fact]
+    public void DivisionError_InRejectsClause_NoErrors()
+    {
+        var diagnostics = CheckModule(
+            MakeFunction("Divide", TypeRef.Simple("Decimal"),
+                rejects: TypeRef.Simple("DivisionError")));
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
+    }
 }

@@ -41,7 +41,7 @@ public sealed class TypeChecker
                 case TypeAliasDecl a:
                     CheckTypeRef(a.BaseType);
                     if (a.RejectsType is not null)
-                        CheckTypeRef(a.RejectsType);
+                        CheckTypeRef(a.RejectsType, includeErrorTypes: true);
                     break;
                 case FunctionDecl f:
                     CheckFunction(f);
@@ -59,9 +59,9 @@ public sealed class TypeChecker
     // Type reference resolution
     // -----------------------------------------------------------------------
 
-    private void CheckTypeRef(TypeRef typeRef)
+    private void CheckTypeRef(TypeRef typeRef, bool includeErrorTypes = false)
     {
-        if (_symbols.ResolveType(typeRef.Name) is null && !_typeParamsInScope.Contains(typeRef.Name))
+        if (_symbols.ResolveType(typeRef.Name, includeErrorTypes) is null && !_typeParamsInScope.Contains(typeRef.Name))
         {
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UndefinedType,
@@ -182,14 +182,14 @@ public sealed class TypeChecker
         // Return type
         CheckTypeRef(func.ReturnType);
 
-        // Rejects must reference an error decl
+        // Rejects must reference an error decl (or built-in error like DivisionError)
         if (func.Rejects is not null)
         {
-            CheckTypeRef(func.Rejects);
-            var resolved = _symbols.ResolveType(func.Rejects.Name);
+            CheckTypeRef(func.Rejects, includeErrorTypes: true);
+            var resolved = _symbols.ResolveType(func.Rejects.Name, includeErrorTypes: true);
             if (resolved is not null
                 && resolved.Declaration is not ErrorDecl
-                && !(resolved.Declaration is BuiltInMarker m && m.TypeName == "DivisionError"))
+                && resolved.Declaration is not BuiltInMarker)
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TypeMismatch,
