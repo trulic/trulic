@@ -253,7 +253,7 @@ public class CSharpEmitterTests
     // v0.3 — Physical unit types codegen
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: physical unit type codegen")]
+    [Fact]
     public void Shape_WithWeightField_EmitsUnitType()
     {
         var output = EmitCombined("""
@@ -269,7 +269,7 @@ public class CSharpEmitterTests
     // v0.3 — User-defined generics codegen
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: generic shape codegen")]
+    [Fact]
     public void GenericShape_EmitsGenericRecord()
     {
         var output = EmitCombined("""
@@ -287,7 +287,7 @@ public class CSharpEmitterTests
     // v0.3 — Trait field aliasing codegen
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: implement block codegen")]
+    [Fact]
     public void ImplementBlock_EmitsInterfaceMapping()
     {
         var output = EmitCombined("""
@@ -313,7 +313,7 @@ public class CSharpEmitterTests
     // v0.3 — Deep path indexer codegen
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: indexed with-expression codegen")]
+    [Fact]
     public void IndexedWithExpr_EmitsSetItemCall()
     {
         var output = EmitCombined("""
@@ -331,7 +331,7 @@ public class CSharpEmitterTests
     // v0.3 — Decision table interval codegen
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: table comparison predicate codegen")]
+    [Fact]
     public void TableWithIntervals_EmitsComparisonLogic()
     {
         var output = EmitCombined("""
@@ -351,7 +351,7 @@ public class CSharpEmitterTests
     // v0.3 — Event emits tuple return codegen
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: emits function tuple return codegen")]
+    [Fact]
     public void EmitsFunction_EmitsTupleReturn()
     {
         var output = EmitCombined("""
