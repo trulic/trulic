@@ -48,13 +48,13 @@ public class ParserBenchmarks
         _functionOnly = """
             module Bench.Function
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b
+              return a + b;
             }
             pure Max(a: Integer, b: Integer): Integer {
-              if a > b {
-                return a
+              if (a > b) {
+                return a;
               } else {
-                return b
+                return b;
               }
             }
             """;

@@ -19,6 +19,12 @@ public sealed class SymbolTable
         "Money", "Quantity", "Sku", "Email", "Bytes"
     };
 
+    /// <summary>Error types recognised only in rejects clauses, not as general types.</summary>
+    private static readonly HashSet<string> BuiltInErrorNames = new()
+    {
+        "DivisionError"
+    };
+
     // Generic container types recognised without explicit declaration.
     private static readonly HashSet<string> BuiltInGenericNames = new()
     {
@@ -104,13 +110,17 @@ public sealed class SymbolTable
         }
     }
 
-    /// <summary>Resolve a type name. Returns null when not found.</summary>
-    public SymbolEntry? ResolveType(string name)
+    /// <summary>Resolve a type name. Returns null when not found.
+    /// Set <paramref name="includeErrorTypes"/> to true when resolving in a rejects context.</summary>
+    public SymbolEntry? ResolveType(string name, bool includeErrorTypes = false)
     {
         if (_types.TryGetValue(name, out var entry))
             return entry;
 
         if (BuiltInTypeNames.Contains(name) || BuiltInGenericNames.Contains(name))
+            return new SymbolEntry(name, new BuiltInMarker(name), "builtin");
+
+        if (includeErrorTypes && BuiltInErrorNames.Contains(name))
             return new SymbolEntry(name, new BuiltInMarker(name), "builtin");
 
         return null;

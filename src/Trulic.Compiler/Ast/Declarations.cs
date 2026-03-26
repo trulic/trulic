@@ -127,7 +127,7 @@ public record FunctionDecl(
     TypeRef? Emits,
     IReadOnlyList<string> Capabilities,
     IReadOnlyList<VerifyBlock> VerifyBlocks,
-    Block Body,
+    Block? Body,
     DocComment? Doc,
     SourceLocation Location
 ) : AstNode(Location);

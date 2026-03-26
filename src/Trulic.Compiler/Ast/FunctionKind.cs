@@ -3,5 +3,6 @@ namespace Trulic.Compiler.Ast;
 public enum FunctionKind
 {
     Pure,
-    Contextual
+    Contextual,
+    Extern
 }

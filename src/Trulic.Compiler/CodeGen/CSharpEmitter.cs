@@ -89,6 +89,11 @@ public static class CSharpEmitter
             }
             sb.AppendLine("}");
             yield return ($"{className}.g.cs", CommonEmitter.WrapInNamespace(ns, sb.ToString()));
+
+            // Emit input binding facade if any functions have typed-alias parameters
+            var facadeBody = FacadeEmitter.Emit(functions, types, className);
+            if (facadeBody is not null)
+                yield return ($"{className}Facade.g.cs", CommonEmitter.WrapInNamespace(ns, facadeBody));
         }
 
         // Emit projections

@@ -285,4 +285,136 @@ public class ExpressionEmitterTests
 
         Assert.Contains("Result.Error<int, TestError>(", code);
     }
+
+    [Fact]
+    public void ContainsKey_EmitsContainsKeyCall()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(m: Map<String, Integer>): Boolean
+            {
+              return m.containsKey("x");
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains(".ContainsKey(", code);
+        Assert.DoesNotContain(".containsKey(", code);
+    }
+
+    [Fact]
+    public void Head_EmitsOptionWrappedFirst_EvaluatesReceiverOnce()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(items: List<Integer>): Option<Integer>
+            {
+              return items.head();
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("is var __seq", code);
+        Assert.Contains("__seq.Any()", code);
+        Assert.Contains("Option.Some(__seq.First())", code);
+        Assert.Contains("default", code);
+        Assert.DoesNotContain("Option.None<", code);
+    }
+
+    [Fact]
+    public void FirstOrNone_EmitsOptionWrappedFirst_EvaluatesReceiverOnce()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(items: List<Integer>): Option<Integer>
+            {
+              return items.firstOrNone();
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("is var __seq", code);
+        Assert.Contains("__seq.Any()", code);
+        Assert.Contains("Option.Some(__seq.First())", code);
+        Assert.Contains("default", code);
+    }
+
+    // =========================================================================
+    // Collection ops — parameterless calls that are valid in current syntax
+    // Lambda-requiring ops (.map, .filter, .fold) cannot be called without
+    // args because lambda syntax is not yet supported in the parser (post-v0.2).
+    // The no-arg LINQ branch is only reachable by methods that validly take
+    // zero arguments: .any(), .head(), .firstOrNone(), .contains(), etc.
+    // =========================================================================
+
+    [Fact]
+    public void Any_WithoutArgs_EmitsParameterlessAny()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(items: List<Integer>): Boolean
+            {
+              return items.any();
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains(".Any()", code);
+    }
+
+    [Fact]
+    public void Contains_WithArg_EmitsContainsCall()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(items: List<Integer>): Boolean
+            {
+              return items.contains(42);
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains(".Contains(42)", code);
+    }
+
+    [Fact(Skip = "Post-v0.2: lambda syntax not yet supported")]
+    public void Map_WithLambda_EmitsSelectWithArg()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(items: List<Integer>): List<Integer>
+            {
+              return items.map(x => x + 1);
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains(".Select(", code);
+        Assert.DoesNotContain(".Select()", code);
+        Assert.Contains(".ToImmutableList()", code);
+    }
+
+    [Fact(Skip = "Post-v0.2: lambda syntax not yet supported")]
+    public void Filter_WithLambda_EmitsWhereWithArg()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(items: List<Integer>): List<Integer>
+            {
+              return items.filter(x => x > 0);
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains(".Where(", code);
+        Assert.DoesNotContain(".Where()", code);
+        Assert.Contains(".ToImmutableList()", code);
+    }
 }

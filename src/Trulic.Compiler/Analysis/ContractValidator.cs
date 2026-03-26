@@ -39,10 +39,12 @@ public sealed class ContractValidator
         var declaredVariants = GetErrorVariants(rejectsTypeName);
 
         // Collect rejection variants actually used in reject statements
-        var usedVariants = CollectRejectVariants(func.Body);
+        var usedVariants = func.Body is not null
+            ? CollectRejectVariants(func.Body)
+            : new HashSet<string>();
 
         // Collect verified happy paths and rejection paths from verify blocks
-        var hasHappyPath = false;
+        var happyPathCount = 0;
         var verifiedRejections = new HashSet<string>();
 
         foreach (var verify in func.VerifyBlocks)
@@ -58,19 +60,33 @@ public sealed class ContractValidator
                 else
                 {
                     // No rejects expectation means this is a happy-path assertion
-                    hasHappyPath = true;
+                    happyPathCount++;
                 }
             }
         }
 
         // Obligation 1: at least 1 happy-path verification
-        if (!hasHappyPath)
+        if (happyPathCount == 0)
         {
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.MissingHappyPathVerification,
                 $"Function '{func.Name}' has 'rejects' but no happy-path verification",
                 DiagnosticSeverity.Error,
                 func.Location));
+        }
+
+        // Obligation 1b (v0.2): TCC-scaled happy-path requirements
+        if (func.Body is not null && happyPathCount > 0)
+        {
+            var requiredHappy = ComplexityAnalyzer.RequiredHappyPaths(func);
+            if (happyPathCount < requiredHappy)
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InsufficientHappyPathVerification,
+                    $"Function '{func.Name}' requires {requiredHappy} happy-path verification(s) (TCC-scaled) but has {happyPathCount}",
+                    DiagnosticSeverity.Error,
+                    func.Location));
+            }
         }
 
         // Obligation 2: each rejection kind used must have a verification
@@ -81,7 +97,7 @@ public sealed class ContractValidator
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.MissingRejectionVerification,
                     $"Rejection '{used}' is used in function '{func.Name}' but has no verification",
-                    DiagnosticSeverity.Error,
+                    DiagnosticSeverity.Warning,
                     func.Location));
             }
         }

@@ -141,7 +141,7 @@ public static class DeclarationParsers
         from name in CommonParsers.TypeIdentifier
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from fields in CommonParsers.FieldDecl.SeparatedAndOptionallyTerminated(Newline)
+        from fields in CommonParsers.FieldDecl.SeparatedAndOptionallyTerminated(MemberSep)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select (AstNode)new Ast.TraitDecl(name, fields.ToList(), doc, loc);
@@ -158,15 +158,24 @@ public static class DeclarationParsers
         from name in CommonParsers.TypeIdentifier
         from typeParams in TypeParamList.Optional()
         from _lb in Tok(TokenKind.LBrace)
-        from _nl in SkipNewlines
-        from variants in UnionVariant.Before(SkipNewlines).AtLeastOnce()
+        from _nl in SkipNonCode
+        from firstVariant in DocSkipVariant
+        from moreVariants in MemberSep.IgnoreThen(DocSkipVariant).Try().Many()
+        from _sep in MemberSep.Try().Optional()
+        from _nl2 in SkipNonCode
         from _rb in Tok(TokenKind.RBrace)
         select (AstNode)new Ast.UnionDecl(
             name,
             typeParams.HasValue ? typeParams.Value : Array.Empty<string>(),
-            variants.ToList(),
+            new[] { firstVariant }.Concat(moreVariants).ToList(),
             doc,
             loc);
+
+    /// <summary>Union variant that skips leading doc comments.</summary>
+    private static readonly TokenListParser<TokenKind, UnionVariant> DocSkipVariant = Parse.Ref(() =>
+        from _doc in DocComments
+        from v in UnionVariant
+        select v);
 
     private static readonly TokenListParser<TokenKind, UnionVariant> UnionVariant = Parse.Ref(() => UnionVariantImpl);
     private static TokenListParser<TokenKind, UnionVariant> UnionVariantImpl =>
@@ -204,11 +213,13 @@ public static class DeclarationParsers
         from _error in Tok(TokenKind.Error)
         from name in CommonParsers.TypeIdentifier
         from _lb in Tok(TokenKind.LBrace)
-        from _nl in SkipNewlines
-        from variants in UnionVariant.SeparatedAndOptionallyTerminated(Newline)
-        from _nl2 in SkipNewlines
+        from _nl in SkipNonCode
+        from firstVariant in DocSkipVariant
+        from moreVariants in MemberSep.IgnoreThen(DocSkipVariant).Try().Many()
+        from _sep in MemberSep.Try().Optional()
+        from _nl2 in SkipNonCode
         from _rb in Tok(TokenKind.RBrace)
-        select (AstNode)new Ast.ErrorDecl(name, variants.ToList(), doc, loc);
+        select (AstNode)new Ast.ErrorDecl(name, new[] { firstVariant }.Concat(moreVariants).ToList(), doc, loc);
 
     // -------------------------------------------------------------------------
     // Type parameters: <T, E>
@@ -235,7 +246,7 @@ public static class DeclarationParsers
         from traits in TraitImplList.Optional()
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from members in ShapeMember.SeparatedAndOptionallyTerminated(Newline)
+        from members in ShapeMember.SeparatedAndOptionallyTerminated(MemberSep)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         let memberList = members.ToList()
@@ -279,7 +290,7 @@ public static class DeclarationParsers
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
         from caps in UsingCapabilities.Before(SkipNewlines).Try().Optional()
-        from entries in TransitionEntry.SeparatedAndOptionallyTerminated(Newline)
+        from entries in TransitionEntry.SeparatedAndOptionallyTerminated(MemberSep)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select new TransitionsBlock(
@@ -295,7 +306,7 @@ public static class DeclarationParsers
         from parms in ParamListOrEmpty
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from arrows in TransitionArrow.SeparatedAndOptionallyTerminated(Newline)
+        from arrows in TransitionArrow.SeparatedAndOptionallyTerminated(MemberSep)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select new TransitionEntry(name, parms, arrows.ToList(), loc);
@@ -354,16 +365,17 @@ public static class DeclarationParsers
         from name in CommonParsers.TypeIdentifier
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from fields in CommonParsers.FieldAssignment.SeparatedAndOptionallyTerminated(FieldSep)
+        from fields in CommonParsers.FieldAssignment.SeparatedAndOptionallyTerminated(MemberSep)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select new ExampleBlock(name, fields.ToList(), null, loc);
 
     /// <summary>
-    /// Field separator: newline or comma (with optional surrounding newlines).
+    /// Member separator: comma (with optional surrounding newlines) or plain newline.
+    /// Allows both C#/TS-style comma-separated and newline-separated members.
+    /// Uses shared MemberSep from CommonParsers.
     /// </summary>
-    private static readonly TokenListParser<TokenKind, Unit> FieldSep =
-        Tok(TokenKind.Comma).Between(SkipNewlines, SkipNewlines).Value(Unit.Value).Try().Or(Newline);
+    private static readonly TokenListParser<TokenKind, Unit> MemberSep = CommonParsers.MemberSep;
 
     // -------------------------------------------------------------------------
     // Verify block
@@ -400,7 +412,7 @@ public static class DeclarationParsers
     private static readonly TokenListParser<TokenKind, AstNode> NamedVerifyInput = Parse.Ref(() => NamedVerifyInputImpl);
     private static TokenListParser<TokenKind, AstNode> NamedVerifyInputImpl =>
         from loc in CurrentPos
-        from name in CommonParsers.Identifier
+        from name in CommonParsers.AnyName
         from _colon in Tok(TokenKind.Colon)
         from value in ExpressionParser.Expr
         select (AstNode)new Ast.FieldAssignment(
@@ -413,10 +425,25 @@ public static class DeclarationParsers
     // -------------------------------------------------------------------------
 
     private static readonly TokenListParser<TokenKind, VerifyExpectation> VerifyExpectation = Parse.Ref(() =>
-        IsPatternExpectation.Try()
+        IsValueTaggedExpectation.Try()
+            .Or(IsPatternExpectation.Try())
             .Or(EqualityWithEmitsExpectation.Try())
             .Or(EqualityExpectation.Try())
             .Or(RejectsExpectation.Try()));
+
+    /// <summary>is value tagged [@Tag1, @Tag2]</summary>
+    private static readonly TokenListParser<TokenKind, VerifyExpectation> IsValueTaggedExpectation = Parse.Ref(() => IsValueTaggedExpectationImpl);
+    private static TokenListParser<TokenKind, VerifyExpectation> IsValueTaggedExpectationImpl =>
+        from loc in CurrentPos
+        from _is in Tok(TokenKind.Is)
+        from value in ExpressionParser.Expr
+        from _tagged in Tok(TokenKind.Tagged)
+        from _lb in Tok(TokenKind.LBracket)
+        from _nl in SkipNewlines
+        from tags in CommaSep(CommonParsers.TagApplication)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBracket)
+        select new VerifyExpectation(value, null, null, null, tags, loc);
 
     /// <summary>is { field: value, ... }</summary>
     private static readonly TokenListParser<TokenKind, VerifyExpectation> IsPatternExpectation = Parse.Ref(() => IsPatternExpectationImpl);
@@ -465,11 +492,36 @@ public static class DeclarationParsers
     // Function declaration
     // -------------------------------------------------------------------------
 
-    public static readonly TokenListParser<TokenKind, AstNode> FunctionDecl = Parse.Ref(() => FunctionDeclImpl);
-    private static TokenListParser<TokenKind, AstNode> FunctionDeclImpl =>
+    public static readonly TokenListParser<TokenKind, AstNode> FunctionDecl = Parse.Ref(() =>
+        ExternFunctionDeclImpl.Try().Or(BodyFunctionDeclImpl));
+
+    /// <summary>Extern functions: signature only, no clauses, no body.</summary>
+    private static TokenListParser<TokenKind, AstNode> ExternFunctionDeclImpl =>
         from doc in DocComments
         from loc in CurrentPos
-        from kind in FunctionKind
+        from _kw in Tok(TokenKind.Extern)
+        from name in CommonParsers.TypeIdentifier
+        from parms in ParamListOrEmpty
+        from _colon in Tok(TokenKind.Colon)
+        from returnType in CommonParsers.TypeRef
+        select (AstNode)new Ast.FunctionDecl(
+            Ast.FunctionKind.Extern,
+            name,
+            parms,
+            returnType,
+            null,
+            null,
+            Array.Empty<string>(),
+            Array.Empty<VerifyBlock>(),
+            null,
+            doc,
+            loc);
+
+    /// <summary>Pure/contextual functions: clauses + required body.</summary>
+    private static TokenListParser<TokenKind, AstNode> BodyFunctionDeclImpl =>
+        from doc in DocComments
+        from loc in CurrentPos
+        from kind in PureOrContextualKind
         from name in CommonParsers.TypeIdentifier
         from parms in ParamListOrEmpty
         from _colon in Tok(TokenKind.Colon)
@@ -492,7 +544,7 @@ public static class DeclarationParsers
             doc,
             loc);
 
-    private static readonly TokenListParser<TokenKind, string> FunctionKind = Parse.Ref(() =>
+    private static readonly TokenListParser<TokenKind, string> PureOrContextualKind = Parse.Ref(() =>
         TokValue(TokenKind.Pure).Or(TokValue(TokenKind.Contextual)));
 
     // Helper types to collect function clauses before the body
@@ -553,7 +605,7 @@ public static class DeclarationParsers
         var fieldsForm =
             from _lb in Tok(TokenKind.LBrace)
             from _nl in SkipNewlines
-            from fields in CommonParsers.FieldDecl.SeparatedAndOptionallyTerminated(Newline)
+            from fields in CommonParsers.FieldDecl.SeparatedAndOptionallyTerminated(MemberSep)
             from _nl2 in SkipNewlines
             from _rb in Tok(TokenKind.RBrace)
             select (AstNode)new Ast.TagDecl(name, false, Array.Empty<string>(), fields.ToList(), loc);
@@ -581,7 +633,7 @@ public static class DeclarationParsers
         from _nl in SkipNewlines
         from initBlock in InitBlock
         from _nl2 in SkipNewlines
-        from handlers in WhenHandler.SeparatedAndOptionallyTerminated(Newline)
+        from handlers in WhenHandler.SeparatedAndOptionallyTerminated(MemberSep)
         from _nl3 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select (AstNode)new Ast.ProjectionDecl(
@@ -597,7 +649,7 @@ public static class DeclarationParsers
         from _init in Tok(TokenKind.Init)
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from fields in CommonParsers.FieldAssignment.SeparatedAndOptionallyTerminated(FieldSep)
+        from fields in CommonParsers.FieldAssignment.SeparatedAndOptionallyTerminated(MemberSep)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select new Block(

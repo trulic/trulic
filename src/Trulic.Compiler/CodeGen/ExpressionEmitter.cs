@@ -138,18 +138,97 @@ public static class ExpressionEmitter
         _ => name
     };
 
+    /// <summary>Methods that map directly to TrulicList/TrulicMap native methods.</summary>
+    private static readonly Dictionary<string, string> NativeMethodMap = new()
+    {
+        { ".add", ".Add" },
+        { ".contains", ".Contains" },
+        { ".containsKey", ".ContainsKey" },
+        { ".get", ".Get" },
+        { ".set", ".Set" },
+    };
+
+    /// <summary>LINQ methods that return collections — must wrap with ToImmutableList.</summary>
+    private static readonly Dictionary<string, string> CollectionLinqMap = new()
+    {
+        { ".map", ".Select" },
+        { ".filter", ".Where" },
+        { ".sort", ".OrderBy" },
+    };
+
+    /// <summary>LINQ methods that return scalars — no wrapping needed.</summary>
+    private static readonly Dictionary<string, string> ScalarLinqMap = new()
+    {
+        { ".fold", ".Aggregate" },
+        { ".reduce", ".Aggregate" },
+        { ".any", ".Any" },
+        { ".exists", ".Any" },
+        { ".some", ".Any" },
+        { ".all", ".All" },
+        { ".forall", ".All" },
+        { ".every", ".All" },
+    };
+
+    private static readonly HashSet<string> OptionWrappedMethods = new()
+    {
+        ".head", ".firstOrNone"
+    };
+
     private static string EmitCall(CallExpr call)
     {
         var target = Emit(call.Target);
         var args = string.Join(", ", call.Arguments.Select(Emit));
 
-        // Rewrite known method patterns
-        if (target.EndsWith(".add"))
-            return $"{target.Replace(".add", "")}.Add({args})";
-        if (target.EndsWith(".contains"))
-            return $"{target.Replace(".contains", "")}.Contains({args})";
+        // Native TrulicList/TrulicMap methods — direct call
+        foreach (var kvp in NativeMethodMap)
+        {
+            if (target.EndsWith(kvp.Key))
+            {
+                var obj = target.Substring(0, target.Length - kvp.Key.Length);
+                return string.IsNullOrEmpty(args)
+                    ? $"{obj}{kvp.Value}()"
+                    : $"{obj}{kvp.Value}({args})";
+            }
+        }
+
+        // Collection-returning LINQ — wrap with ToImmutableList
+        foreach (var kvp in CollectionLinqMap)
+        {
+            if (target.EndsWith(kvp.Key))
+            {
+                var obj = target.Substring(0, target.Length - kvp.Key.Length);
+                var linqCall = string.IsNullOrEmpty(args)
+                    ? $"{obj}{kvp.Value}()"
+                    : $"{obj}{kvp.Value}({args})";
+                return $"({linqCall}).ToImmutableList()";
+            }
+        }
+
+        // Scalar-returning LINQ — no wrapping
+        foreach (var kvp in ScalarLinqMap)
+        {
+            if (target.EndsWith(kvp.Key))
+            {
+                var obj = target.Substring(0, target.Length - kvp.Key.Length);
+                return string.IsNullOrEmpty(args)
+                    ? $"{obj}{kvp.Value}()"
+                    : $"{obj}{kvp.Value}({args})";
+            }
+        }
+
+        // Option-wrapped methods (.head, .firstOrNone)
+        foreach (var method in OptionWrappedMethods)
+        {
+            if (target.EndsWith(method))
+            {
+                var obj = target.Substring(0, target.Length - method.Length);
+                return $"({obj} is var __seq && __seq.Any() ? Option.Some(__seq.First()) : default)";
+            }
+        }
+
+        // Property-style methods (.Length)
         if (target.EndsWith(".Length"))
-            return $"{target.Replace(".Length", "")}.Length";
+            return target.Replace(".Length", ".Length");
 
         return $"{target}({args})";
     }

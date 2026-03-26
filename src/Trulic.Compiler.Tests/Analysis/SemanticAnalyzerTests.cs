@@ -234,4 +234,145 @@ public class SemanticAnalyzerTests
         var errors = result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.Empty(errors);
     }
+
+    // =========================================================================
+    // Error message quality — messages mention the offending name
+    // =========================================================================
+
+    [Fact]
+    public void UndefinedType_MessageMentionsTypeName()
+    {
+        var module = ParseModule("""
+            module Test.Domain
+            shape Order {
+              Widget: MysteryType
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        var error = result.Diagnostics.First(d => d.Code == DiagnosticCodes.UndefinedType);
+
+        Assert.Contains("MysteryType", error.Message);
+    }
+
+    [Fact]
+    public void UnresolvedImport_MessageMentionsModulePath()
+    {
+        var module = ParseModule("""
+            module Test.Domain
+            import Nonexistent.Module as NM {
+              types: [Foo]
+            }
+            shape Order {
+              Id: Uuid
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        var error = result.Diagnostics.First(d => d.Code == DiagnosticCodes.UnresolvedImport);
+
+        Assert.Contains("Nonexistent.Module", error.Message);
+    }
+
+    [Fact]
+    public void TraitNotSatisfied_MessageMentionsTraitAndMissingField()
+    {
+        var module = ParseModule("""
+            module Test.Domain
+            trait Identifiable {
+              Id: Uuid
+            }
+            shape Order: Identifiable {
+              Total: Decimal
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        var error = result.Diagnostics.First(d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+
+        Assert.Contains("Identifiable", error.Message);
+    }
+
+    [Fact]
+    public void InvalidCapability_MessageMentionsCapabilityName()
+    {
+        var module = ParseModule("""
+            module Test.Domain
+            contextual DoWork(input: String): String
+              using [FakeCapability]
+            {
+              return input;
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        var error = result.Diagnostics.First(d => d.Code == DiagnosticCodes.InvalidCapability);
+
+        Assert.Contains("FakeCapability", error.Message);
+    }
+
+    [Fact]
+    public void RejectsNonErrorType_MessageMentionsType()
+    {
+        var module = ParseModule("""
+            module Test.Domain
+            shape NotAnError {
+              X: String
+            }
+            pure Process(x: String): String
+              rejects NotAnError
+            {
+              return x;
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        var error = result.Diagnostics.First(d => d.Code == DiagnosticCodes.TypeMismatch);
+
+        Assert.Contains("NotAnError", error.Message);
+    }
+
+    [Fact]
+    public void EmitsNonUnionType_MessageMentionsType()
+    {
+        var module = ParseModule("""
+            module Test.Domain
+            shape NotAUnion {
+              X: String
+            }
+            contextual Process(x: String): String
+              emits NotAUnion
+              using [Moment]
+            {
+              return x;
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        var error = result.Diagnostics.First(d => d.Code == DiagnosticCodes.TypeMismatch);
+
+        Assert.Contains("NotAUnion", error.Message);
+    }
+
+    // =========================================================================
+    // Multiple errors in a single module
+    // =========================================================================
+
+    [Fact]
+    public void MultipleUndefinedTypes_ReportsAll()
+    {
+        var module = ParseModule("""
+            module Test.Domain
+            shape Order {
+              Widget: GhostType
+              Data: AnotherGhost
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        var typeErrors = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UndefinedType).ToList();
+
+        Assert.True(typeErrors.Count >= 2, "Should report all undefined types, not just the first");
+    }
 }

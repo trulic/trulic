@@ -102,10 +102,10 @@ internal static class BenchmarkHelpers
             {
                 sb.AppendLine($"pure Compute{i}(a: Integer, b: Integer): Integer {{");
             }
-            sb.AppendLine("  if a > b {");
-            sb.AppendLine("    return a + b");
+            sb.AppendLine("  if (a > b) {");
+            sb.AppendLine("    return a + b;");
             sb.AppendLine("  } else {");
-            sb.AppendLine("    return a * b");
+            sb.AppendLine("    return a * b;");
             sb.AppendLine("  }");
             sb.AppendLine("}");
             sb.AppendLine();

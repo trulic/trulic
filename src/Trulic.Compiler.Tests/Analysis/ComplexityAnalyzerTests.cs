@@ -1,0 +1,261 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+public class ComplexityAnalyzerTests
+{
+    private static FunctionDecl ParseFunction(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        return module.Declarations.OfType<FunctionDecl>().First();
+    }
+
+    [Fact]
+    public void TCC_LinearFunction_Returns1()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Add(a: Integer, b: Integer): Integer
+            {
+              return a + b;
+            }
+            """);
+        Assert.Equal(1, ComplexityAnalyzer.ComputeTCC(func));
+    }
+
+    [Fact]
+    public void TCC_IfElse_Returns2()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Max(a: Integer, b: Integer): Integer
+            {
+              if (a > b) {
+                return a;
+              } else {
+                return b;
+              }
+            }
+            """);
+        Assert.Equal(2, ComplexityAnalyzer.ComputeTCC(func));
+    }
+
+    [Fact]
+    public void TCC_NestedIf_Returns3()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Clamp(x: Integer, lo: Integer, hi: Integer): Integer
+            {
+              if (x < lo) {
+                return lo;
+              } else {
+                if (x > hi) {
+                  return hi;
+                } else {
+                  return x;
+                }
+              }
+            }
+            """);
+        Assert.Equal(3, ComplexityAnalyzer.ComputeTCC(func));
+    }
+
+    [Fact]
+    public void TCC_MatchWith3Arms_Returns3()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Describe(x: Integer): String
+            {
+              return match x {
+                0 => "zero"
+                1 => "one"
+                _ => "many"
+              };
+            }
+            """);
+        // match with 3 arms: +(3-1) = +2, total TCC = 3
+        Assert.Equal(3, ComplexityAnalyzer.ComputeTCC(func));
+    }
+
+    [Fact]
+    public void TCC_ExternFunction_Returns1()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            extern Intrinsic(data: String): String
+            """);
+        Assert.Equal(1, ComplexityAnalyzer.ComputeTCC(func));
+    }
+
+    [Fact]
+    public void TCC_TableExpression_DoesNotAddComplexity()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Rate(tier: String): Integer
+            {
+              return table(tier) {
+                ("gold")   => 10
+                ("silver") => 5
+                (_)        => 1
+              };
+            }
+            """);
+        // Table does not add to TCC
+        Assert.Equal(1, ComplexityAnalyzer.ComputeTCC(func));
+    }
+
+    [Fact]
+    public void RequiredHappyPaths_Linear_Returns1()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Add(a: Integer, b: Integer): Integer
+            {
+              return a + b;
+            }
+            """);
+        Assert.Equal(1, ComplexityAnalyzer.RequiredHappyPaths(func));
+    }
+
+    [Fact]
+    public void RequiredHappyPaths_TCC5_Returns2()
+    {
+        // TCC=5: 1 + floor((5-1)/4) = 1 + 1 = 2
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Complex(a: Integer, b: Integer, c: Integer, d: Integer): Integer
+            {
+              if (a > 0) {
+                if (b > 0) {
+                  if (c > 0) {
+                    if (d > 0) {
+                      return a;
+                    } else {
+                      return b;
+                    }
+                  } else {
+                    return c;
+                  }
+                } else {
+                  return d;
+                }
+              } else {
+                return 0;
+              }
+            }
+            """);
+        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+        Assert.True(tcc >= 5, $"Expected TCC >= 5, got {tcc}");
+        Assert.Equal(1 + (tcc - 1) / 4, ComplexityAnalyzer.RequiredHappyPaths(func));
+    }
+
+    [Fact]
+    public void RequiredHappyPaths_Extern_Returns0()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            extern Intrinsic(data: String): String
+            """);
+        Assert.Equal(0, ComplexityAnalyzer.RequiredHappyPaths(func));
+    }
+
+    [Fact]
+    public void RequiredHappyPaths_TableOnly_ReturnsDistinctValues()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Rate(tier: String): Integer
+            {
+              return table(tier) {
+                ("gold")   => 10
+                ("silver") => 5
+                (_)        => 1
+              };
+            }
+            """);
+        // TCC=1, table-only, 3 distinct RHS values
+        Assert.Equal(3, ComplexityAnalyzer.RequiredHappyPaths(func));
+    }
+
+    [Fact]
+    public void TableComplexity_DistinctBinaryExprs_CountsSeparately()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Calc(x: Integer): Integer
+            {
+              return table(x) {
+                (1) => x + 1
+                (2) => x * 2
+                (3) => x - 3
+              };
+            }
+            """);
+        // x+1, x*2, x-3 are 3 distinct RHS values
+        Assert.Equal(3, ComplexityAnalyzer.RequiredHappyPaths(func));
+    }
+
+    [Fact]
+    public void TableComplexity_DuplicateBinaryExprs_Deduplicates()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Calc(x: Integer): Integer
+            {
+              return table(x) {
+                (1) => x + 1
+                (2) => x + 1
+                (3) => x * 2
+              };
+            }
+            """);
+        // x+1 appears twice, x*2 once → 2 distinct
+        Assert.Equal(2, ComplexityAnalyzer.RequiredHappyPaths(func));
+    }
+
+    [Fact]
+    public void TableComplexity_MixedExprTypes_CountsAllDistinct()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Calc(x: Integer): Integer
+            {
+              return table(x) {
+                (1) => 10
+                (2) => x + 1
+                (3) => x
+              };
+            }
+            """);
+        // literal 10, binary x+1, identifier x → 3 distinct
+        Assert.Equal(3, ComplexityAnalyzer.RequiredHappyPaths(func));
+    }
+
+    [Fact]
+    public void TableComplexity_InsideMatchArm_IsCollected()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Route(mode: String, tier: String): Integer
+            {
+              return match mode {
+                "a" => table(tier) {
+                  ("gold")   => 10
+                  ("silver") => 5
+                  (_)        => 1
+                }
+                _ => 0
+              };
+            }
+            """);
+        // match with 2 arms: TCC = 1 + (2-1) = 2
+        // table inside match arm has 3 distinct RHS values
+        // mixed: max(1 + (2-1)/4, 3) = max(1, 3) = 3
+        Assert.Equal(3, ComplexityAnalyzer.RequiredHappyPaths(func));
+    }
+}

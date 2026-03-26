@@ -33,6 +33,32 @@ Trulic generates always up to date documentation from the source.
 - `ParserExtensions.cs` provides Pidgin-equivalent combinators missing from Superpower: `Before()`, `IgnoreMany()`, `SeparatedAndOptionallyTerminated()`, `Optional()` returning `Maybe<T>`
 - Parser is the performance bottleneck (~93% of pipeline time); if optimization is needed, target the parser first
 
+## Testing guidelines
+
+- Every feature or change needs both happy-path and error-path tests
+- Error-path tests must verify:
+  - The correct diagnostic code is produced (e.g., `TRULIC1001`, `TRULIC2001`)
+  - Error messages mention the offending name (type, field, module) so users can locate the issue
+  - Error locations (line/column) are populated and accurate
+  - All errors are reported, not just the first one
+- For parser changes: add negative tests in `NegativeParserTests.cs` for invalid syntax the parser should reject (missing semicolons, unclosed braces, malformed declarations)
+- For analysis/semantic changes: add tests in the relevant analyzer test class verifying the diagnostic code and message content
+- For codegen changes: add tests verifying both the generated output and that invalid inputs are handled
+- E2E tests (`Trulic.Compiler.Tests.E2E`) exercise the full pipeline on real `.trulic` files from `examples/` and `stdlib/`:
+  - `EndToEndTests` — runs source through Lexer → Parser → SemanticAnalyzer → CSharpEmitter and verifies no errors and non-empty output; also tests cross-module imports and verify/test generation
+  - `CodeGenCompilationTests` — feeds emitted C# into Roslyn and asserts it compiles without diagnostics
+  - Add E2E tests when: introducing a new language feature end-to-end, adding or modifying an example `.trulic` file, or changing codegen in ways that could produce invalid C#
+  - Unit tests cover individual components in isolation; E2E tests catch integration issues across the pipeline (e.g., parser produces AST that the emitter mishandles)
+
+## Running tests and benchmarks
+
+- Requires .NET 10 SDK (`dotnet --version` should show 10.x); if `dotnet` is not on PATH, use the full path (e.g., `/root/.dotnet/dotnet`)
+- Unit tests: `dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj`
+- E2E tests: `dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj`
+- Benchmarks: `dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release -- --filter '*'`
+- BenchmarkDotNet requires `dotnet` on PATH; if installed in a non-standard location, prepend: `PATH="/root/.dotnet:$PATH"`
+- Filter specific benchmarks: `--filter '*ParserBenchmarks*'`
+
 ## Analyzer suppressions
 
 - Runtime: CA1716, CA1715 — `Option` and `Result<T, E>` are intentional domain names matching Trulic language constructs

@@ -1,3 +1,4 @@
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -14,6 +15,16 @@ public class NegativeParserTests
         Assert.True(
             module is null || diagnostics.Count > 0,
             $"Expected parse failure but got success for input: {source}");
+    }
+
+    private static IReadOnlyList<Diagnostic> AssertParseFailureWithDiagnostics(string source)
+    {
+        var (module, diagnostics) = TrulicParser.TryParse(source);
+        Assert.True(
+            module is null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error),
+            $"Expected parse failure but got success for input: {source}");
+        Assert.NotEmpty(diagnostics);
+        return diagnostics;
     }
 
     // =========================================================================
@@ -89,7 +100,21 @@ public class NegativeParserTests
     }
 
     [Fact]
-    public void Function_MissingBody_Fails()
+    public void Function_ExternFunction_ParsesSuccessfully()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Stdlib
+
+            extern Process(input: String): String
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal(FunctionKind.Extern, func.Kind);
+        Assert.Null(func.Body);
+        Assert.Equal("Process", func.Name);
+    }
+
+    [Fact]
+    public void Function_PureWithoutBody_Fails()
     {
         AssertParseFailure("""
             module Test.Bad
@@ -320,5 +345,364 @@ public class NegativeParserTests
     public void MalformedInput_Fails(string source)
     {
         AssertParseFailure(source);
+    }
+
+    // =========================================================================
+    // Diagnostic code verification — parse errors produce TRULIC1001
+    // =========================================================================
+
+    [Fact]
+    public void MissingModule_ProducesTRULIC1001()
+    {
+        var diags = AssertParseFailureWithDiagnostics("shape Order { Id: String }");
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.UnexpectedToken);
+    }
+
+    [Fact]
+    public void MissingSemicolon_ProducesTRULIC1001_WithLocation()
+    {
+        var diags = AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+            pure Add(a: Integer, b: Integer): Integer
+            {
+              return a + b
+            }
+            """);
+        var error = diags.First(d => d.Code == DiagnosticCodes.UnexpectedToken);
+        Assert.True(error.Location.Line > 0, "Error should have a valid line number");
+        Assert.Contains("Parse error", error.Message);
+    }
+
+    [Fact]
+    public void UnterminatedString_ProducesTRULIC1002_WithMessage()
+    {
+        var diags = AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+            pure Greet(name: String): String
+            {
+              return "hello;
+            }
+            """);
+        var error = diags.First(d => d.Code == DiagnosticCodes.UnterminatedString);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("Unterminated string", error.Message);
+    }
+
+    [Fact]
+    public void MissingClosingBrace_ProducesTRULIC1001_WithExpectation()
+    {
+        var diags = AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+            shape Order {
+              Id: String
+            """);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.UnexpectedToken);
+    }
+
+    [Fact]
+    public void IncompleteExpression_ProducesTRULIC1001()
+    {
+        var diags = AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+            pure Add(a: Integer, b: Integer): Integer
+            {
+              return a +;
+            }
+            """);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.UnexpectedToken);
+    }
+
+    // =========================================================================
+    // v0.2: extern vs pure/contextual body requirements
+    // =========================================================================
+
+    [Fact]
+    public void Function_ContextualWithoutBody_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            contextual Process(input: String): String
+              using [Moment]
+            """);
+    }
+
+    [Fact]
+    public void Function_ExternWithBody_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            extern Process(input: String): String
+            {
+              return input;
+            }
+            """);
+    }
+
+    [Fact]
+    public void Function_ExternWithVerifyBlock_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            extern Process(input: String): String
+              verify "test" {
+                ("x") == "x"
+              }
+            """);
+    }
+
+    [Fact]
+    public void Function_ExternWithRejects_ParsesSuccessfully()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Stdlib
+            error ProcessError { Invalid(Reason: String) }
+            extern Process(input: String): Result<String, ProcessError>
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal(FunctionKind.Extern, func.Kind);
+        Assert.Null(func.Body);
+    }
+
+    // =========================================================================
+    // v0.2: match expression errors
+    // =========================================================================
+
+    [Fact]
+    public void Match_MissingArms_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            pure Fn(x: String): Integer
+            {
+              return match x { };
+            }
+            """);
+    }
+
+    [Fact]
+    public void Match_MissingArrow_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            pure Fn(x: String): Integer
+            {
+              return match x {
+                "a" 1
+              };
+            }
+            """);
+    }
+
+    [Fact]
+    public void Match_MissingClosingBrace_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            pure Fn(x: String): Integer
+            {
+              return match x {
+                "a" => 1
+            }
+            """);
+    }
+
+    // =========================================================================
+    // v0.2: table expression errors
+    // =========================================================================
+
+    [Fact]
+    public void Table_MissingInputColumns_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            pure Fn(x: String): Decimal
+            {
+              return table {
+                ("a") => 1.00
+              };
+            }
+            """);
+    }
+
+    [Fact]
+    public void Table_MissingArrow_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            pure Fn(x: String): Decimal
+            {
+              return table (x) {
+                ("a") 1.00
+              };
+            }
+            """);
+    }
+
+    // =========================================================================
+    // Declaration-level errors
+    // =========================================================================
+
+    [Fact]
+    public void Shape_MissingFieldType_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            shape Order {
+              Id:
+            }
+            """);
+    }
+
+    [Fact]
+    public void TypeAlias_MissingCheck_Condition_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            type Money: Decimal
+              check
+            """);
+    }
+
+    [Fact]
+    public void Union_MissingBraces_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            union Status Draft, Submitted
+            """);
+    }
+
+    [Fact]
+    public void Error_MissingVariants_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            error PaymentError { }
+            """);
+    }
+
+    // =========================================================================
+    // Expression errors
+    // =========================================================================
+
+    [Fact]
+    public void IfMissingElse_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            pure Max(a: Integer, b: Integer): Integer
+            {
+              return if (a > b) { a };
+            }
+            """);
+    }
+
+    [Fact]
+    public void IfMissingClosingBrace_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            pure Max(a: Integer, b: Integer): Integer
+            {
+              if (a > b) {
+                return a;
+              else {
+                return b;
+              }
+            }
+            """);
+    }
+
+    [Fact]
+    public void LetMissingEquals_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            pure Fn(x: Integer): Integer
+            {
+              let y x + 1;
+              return y;
+            }
+            """);
+    }
+
+    [Fact]
+    public void LetMissingName_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            pure Fn(x: Integer): Integer
+            {
+              let = x + 1;
+              return x;
+            }
+            """);
+    }
+
+    // =========================================================================
+    // Parameter list errors
+    // =========================================================================
+
+    [Fact]
+    public void Function_MissingParamType_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            pure Fn(x): Integer
+            {
+              return 1;
+            }
+            """);
+    }
+
+    [Fact]
+    public void Function_MissingParamName_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            pure Fn(: Integer): Integer
+            {
+              return 1;
+            }
+            """);
+    }
+
+    [Fact]
+    public void Function_TrailingCommaNoNextParam_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            pure Fn(a: Integer,): Integer
+            {
+              return a;
+            }
+            """);
+    }
+
+    // =========================================================================
+    // Multiple errors: first error has accurate location
+    // =========================================================================
+
+    [Fact]
+    public void ErrorLocation_PointsToOffendingToken()
+    {
+        var diags = AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+            pure Fn(x: Integer): Integer
+            {
+              return x
+            }
+            """);
+        var error = diags.First(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.True(error.Location.Line > 0, "Line should be set");
+        Assert.True(error.Location.Column > 0, "Column should be set");
+    }
+
+    [Fact]
+    public void ErrorAtEndOfInput_ReportsEndOfInput()
+    {
+        var diags = AssertParseFailureWithDiagnostics("module Test.Bad\npure Fn(x: Integer): Integer");
+        var error = diags.First(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.True(error.Location.Line > 0);
     }
 }
