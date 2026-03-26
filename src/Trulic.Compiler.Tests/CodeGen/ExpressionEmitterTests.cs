@@ -304,7 +304,7 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
-    public void Head_EmitsOptionWrappedFirst()
+    public void Head_EmitsOptionWrappedFirst_EvaluatesReceiverOnce()
     {
         var source = """
             module Test.Expr
@@ -316,14 +316,15 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("Option.Some(", code);
-        Assert.Contains(".First()", code);
+        Assert.Contains("is var __seq", code);
+        Assert.Contains("__seq.Any()", code);
+        Assert.Contains("Option.Some(__seq.First())", code);
         Assert.Contains("default", code);
         Assert.DoesNotContain("Option.None<", code);
     }
 
     [Fact]
-    public void FirstOrNone_EmitsOptionWrappedFirst()
+    public void FirstOrNone_EmitsOptionWrappedFirst_EvaluatesReceiverOnce()
     {
         var source = """
             module Test.Expr
@@ -335,8 +336,9 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("Option.Some(", code);
-        Assert.Contains(".First()", code);
+        Assert.Contains("is var __seq", code);
+        Assert.Contains("__seq.Any()", code);
+        Assert.Contains("Option.Some(__seq.First())", code);
         Assert.Contains("default", code);
     }
 
