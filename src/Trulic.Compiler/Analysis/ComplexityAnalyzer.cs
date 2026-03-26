@@ -158,6 +158,10 @@ public static class ComplexityAnalyzer
                 if (ifStmt.ElseBlock is not null)
                     CollectTables(ifStmt.ElseBlock, tables);
                 break;
+            case MatchExpr match:
+                foreach (var arm in match.Arms)
+                    CollectTables(arm.Body, tables);
+                break;
             case ExprStatement expr:
                 CollectTables(expr.Expression, tables);
                 break;

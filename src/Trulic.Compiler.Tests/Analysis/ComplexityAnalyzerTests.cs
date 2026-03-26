@@ -235,4 +235,27 @@ public class ComplexityAnalyzerTests
         // literal 10, binary x+1, identifier x → 3 distinct
         Assert.Equal(3, ComplexityAnalyzer.RequiredHappyPaths(func));
     }
+
+    [Fact]
+    public void TableComplexity_InsideMatchArm_IsCollected()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Route(mode: String, tier: String): Integer
+            {
+              return match mode {
+                "a" => table(tier) {
+                  ("gold")   => 10
+                  ("silver") => 5
+                  (_)        => 1
+                }
+                _ => 0
+              };
+            }
+            """);
+        // match with 2 arms: TCC = 1 + (2-1) = 2
+        // table inside match arm has 3 distinct RHS values
+        // mixed: max(1 + (2-1)/4, 3) = max(1, 3) = 3
+        Assert.Equal(3, ComplexityAnalyzer.RequiredHappyPaths(func));
+    }
 }
