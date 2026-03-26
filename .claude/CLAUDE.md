@@ -44,6 +44,11 @@ Trulic generates always up to date documentation from the source.
 - For parser changes: add negative tests in `NegativeParserTests.cs` for invalid syntax the parser should reject (missing semicolons, unclosed braces, malformed declarations)
 - For analysis/semantic changes: add tests in the relevant analyzer test class verifying the diagnostic code and message content
 - For codegen changes: add tests verifying both the generated output and that invalid inputs are handled
+- E2E tests (`Trulic.Compiler.Tests.E2E`) exercise the full pipeline on real `.trulic` files from `examples/` and `stdlib/`:
+  - `EndToEndTests` — runs source through Lexer → Parser → SemanticAnalyzer → CSharpEmitter and verifies no errors and non-empty output; also tests cross-module imports and verify/test generation
+  - `CodeGenCompilationTests` — feeds emitted C# into Roslyn and asserts it compiles without diagnostics
+  - Add E2E tests when: introducing a new language feature end-to-end, adding or modifying an example `.trulic` file, or changing codegen in ways that could produce invalid C#
+  - Unit tests cover individual components in isolation; E2E tests catch integration issues across the pipeline (e.g., parser produces AST that the emitter mishandles)
 
 ## Running tests and benchmarks
 
