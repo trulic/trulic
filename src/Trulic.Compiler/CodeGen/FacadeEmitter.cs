@@ -13,7 +13,8 @@ public static class FacadeEmitter
     /// Emits a facade class for functions that have typed-alias parameters.
     /// Returns null if no facade is needed.
     /// </summary>
-    public static string? Emit(IReadOnlyList<FunctionDecl> functions, IReadOnlyList<TypeAliasDecl> typeAliases)
+    public static string? Emit(IReadOnlyList<FunctionDecl> functions, IReadOnlyList<TypeAliasDecl> typeAliases,
+        string? functionsClassName = null)
     {
         // Build lookup of type alias → base type
         var aliasMap = new Dictionary<string, TypeAliasDecl>();
@@ -48,7 +49,7 @@ public static class FacadeEmitter
                 hasContent = true;
             }
 
-            EmitFacadeMethod(sb, func, aliasParams, aliasMap);
+            EmitFacadeMethod(sb, func, aliasParams, aliasMap, functionsClassName);
         }
 
         if (hasContent)
@@ -61,7 +62,8 @@ public static class FacadeEmitter
         StringBuilder sb,
         FunctionDecl func,
         List<(ParamDecl Param, TypeAliasDecl Alias)> aliasParams,
-        Dictionary<string, TypeAliasDecl> aliasMap)
+        Dictionary<string, TypeAliasDecl> aliasMap,
+        string? functionsClassName)
     {
         // Build parameter list — replace alias types with their base types
         var parameters = new List<string>();
@@ -104,9 +106,8 @@ public static class FacadeEmitter
 
             if (alias.Checks.Count > 0)
             {
-                sb.AppendLine($"        var {varName}Validated = {typeName}.Validate({varName});");
-                sb.AppendLine($"        if ({varName}Validated.IsError)");
-                sb.AppendLine($"            return Result<{returnType}, string>.Error({varName}Validated.Error.ToString());");
+                sb.AppendLine($"        if (!{typeName}.Validate({varName}))");
+                sb.AppendLine($"            return Result<{returnType}, string>.Error(\"Invalid {typeName} for parameter '{varName}'\");");
             }
         }
 
@@ -127,7 +128,10 @@ public static class FacadeEmitter
                 callArgs.Add(CommonEmitter.ToCamelCase(cap));
         }
 
-        var callExpr = $"{func.Name}({string.Join(", ", callArgs)})";
+        var qualifiedName = functionsClassName is not null
+            ? $"{functionsClassName}.{func.Name}"
+            : func.Name;
+        var callExpr = $"{qualifiedName}({string.Join(", ", callArgs)})";
 
         if (func.Rejects is not null)
         {
