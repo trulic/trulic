@@ -143,6 +143,7 @@ public static class ExpressionEmitter
     {
         { ".add", ".Add" },
         { ".contains", ".Contains" },
+        { ".containsKey", ".ContainsKey" },
         { ".get", ".Get" },
         { ".set", ".Set" },
     };
