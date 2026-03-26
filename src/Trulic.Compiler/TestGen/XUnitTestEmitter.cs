@@ -317,7 +317,7 @@ public static class XUnitTestEmitter
     {
         var baseExpr = EmitValue(withExpr.Base);
         var fields = string.Join(", ",
-            withExpr.Assignments.Select(a =>
+            withExpr.Assignments.OfType<FieldAssignment>().Select(a =>
                 $"{string.Join(".", a.Path)} = {EmitValue(a.Value)}"));
         return $"{baseExpr} with {{ {fields} }}";
     }

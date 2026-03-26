@@ -54,6 +54,7 @@ public record ShapeDecl(
     TransitionsBlock? Transitions,
     IReadOnlyList<ExampleBlock> Examples,
     IReadOnlyList<TagApplication> Tags,
+    IReadOnlyList<ImplementBlock> ImplementBlocks,
     DocComment? Doc,
     SourceLocation Location
 ) : AstNode(Location);

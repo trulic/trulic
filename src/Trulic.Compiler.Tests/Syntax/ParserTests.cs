@@ -535,7 +535,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
         Assert.NotEmpty(module.Declarations);
     }
 
-    [Fact(Skip = "Requires v0.3: indexing syntax expr[n] in Governance.trulic")]
+    [Fact]
     public void ExampleFile_Governance_ParsesSuccessfully()
     {
         var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "examples", "Governance.trulic"));
@@ -665,7 +665,7 @@ pure Greet(user: User): String
     // v0.3 — Physical Units
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: unit literal syntax")]
+    [Fact]
     public void UnitLiteral_Weight_Kilograms_Parses()
     {
         var module = Parse("""
@@ -678,7 +678,7 @@ pure Greet(user: User): String
         Assert.NotNull(func.Body);
     }
 
-    [Fact(Skip = "Requires v0.3: unit literal syntax")]
+    [Fact]
     public void UnitLiteral_Weight_Grams_Parses()
     {
         var module = Parse("""
@@ -691,7 +691,7 @@ pure Greet(user: User): String
         Assert.NotNull(func.Body);
     }
 
-    [Fact(Skip = "Requires v0.3: unit literal syntax")]
+    [Fact]
     public void UnitLiteral_Length_Meters_Parses()
     {
         var module = Parse("""
@@ -704,7 +704,7 @@ pure Greet(user: User): String
         Assert.NotNull(func.Body);
     }
 
-    [Fact(Skip = "Requires v0.3: unit literal syntax")]
+    [Fact]
     public void UnitLiteral_Volume_Liters_Parses()
     {
         var module = Parse("""
@@ -717,7 +717,7 @@ pure Greet(user: User): String
         Assert.NotNull(func.Body);
     }
 
-    [Fact(Skip = "Requires v0.3: unit literal addition")]
+    [Fact]
     public void UnitLiteral_Addition_ParsesBinaryExpr()
     {
         var module = Parse("""
@@ -734,7 +734,7 @@ pure Greet(user: User): String
     // v0.3 — Trait Field Aliasing (implement block)
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: implement block syntax")]
+    [Fact]
     public void Shape_WithImplementBlock_Parses()
     {
         var module = Parse("""
@@ -760,7 +760,7 @@ pure Greet(user: User): String
         Assert.Equal("Order", shape.Name);
     }
 
-    [Fact(Skip = "Requires v0.3: implement block dot-path syntax")]
+    [Fact]
     public void Shape_WithImplementBlock_DotPath_Parses()
     {
         var module = Parse("""
@@ -787,7 +787,7 @@ pure Greet(user: User): String
         Assert.Equal("Order", shape.Name);
     }
 
-    [Fact(Skip = "Requires v0.3: multiple implement blocks")]
+    [Fact]
     public void Shape_WithMultipleImplementBlocks_Parses()
     {
         var module = Parse("""
@@ -816,7 +816,7 @@ pure Greet(user: User): String
     // v0.3 — User-Defined Generic Envelopes
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: user-defined generic shape")]
+    [Fact]
     public void GenericShape_WithTypeParam_Parses()
     {
         var module = Parse("""
@@ -835,7 +835,7 @@ pure Greet(user: User): String
         Assert.Equal("T", shape.TypeParams[0]);
     }
 
-    [Fact(Skip = "Requires v0.3: user-defined generic union")]
+    [Fact]
     public void GenericUnion_WithTypeParam_Parses()
     {
         var module = Parse("""
@@ -854,7 +854,7 @@ pure Greet(user: User): String
         Assert.Equal("T", union.TypeParams[0]);
     }
 
-    [Fact(Skip = "Requires v0.3: multi-param generic shape")]
+    [Fact]
     public void GenericShape_MultipleTypeParams_Parses()
     {
         var module = Parse("""
@@ -873,7 +873,7 @@ pure Greet(user: User): String
     // v0.3 — Decision Table Intervals
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: table comparison predicates")]
+    [Fact]
     public void Table_ComparisonPredicate_GreaterThan_Parses()
     {
         var module = Parse("""
@@ -889,7 +889,7 @@ pure Greet(user: User): String
         Assert.NotNull(func.Body);
     }
 
-    [Fact(Skip = "Requires v0.3: table comparison predicates")]
+    [Fact]
     public void Table_ComparisonPredicate_LessEqual_Parses()
     {
         var module = Parse("""
@@ -905,7 +905,7 @@ pure Greet(user: User): String
         Assert.NotNull(func.Body);
     }
 
-    [Fact(Skip = "Requires v0.3: table mixed predicates")]
+    [Fact]
     public void Table_MixedPredicates_Parses()
     {
         var module = Parse("""
@@ -926,7 +926,7 @@ pure Greet(user: User): String
     // v0.3 — Deep Path Indexers
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: indexed path in with-expression")]
+    [Fact]
     public void WithExpr_IndexedPath_Parses()
     {
         var module = Parse("""
@@ -943,7 +943,7 @@ pure Greet(user: User): String
         Assert.NotNull(func.Body);
     }
 
-    [Fact(Skip = "Requires v0.3: indexed path with variable index")]
+    [Fact]
     public void WithExpr_IndexedPath_Variable_Parses()
     {
         var module = Parse("""
@@ -964,7 +964,7 @@ pure Greet(user: User): String
     // v0.3 — Event Verification Syntax
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: emits assertion in verify block")]
+    [Fact]
     public void Verify_EmitsAssertion_TypeOnly_Parses()
     {
         var module = Parse("""
@@ -986,7 +986,7 @@ pure Greet(user: User): String
         Assert.NotEmpty(func.VerifyBlocks);
     }
 
-    [Fact(Skip = "Requires v0.3: emits assertion with field matching")]
+    [Fact]
     public void Verify_EmitsAssertion_WithFields_Parses()
     {
         var module = Parse("""
@@ -1008,7 +1008,7 @@ pure Greet(user: User): String
         Assert.NotEmpty(func.VerifyBlocks);
     }
 
-    [Fact(Skip = "Requires v0.3: empty emits assertion")]
+    [Fact]
     public void Verify_EmitsAssertion_Empty_Parses()
     {
         var module = Parse("""

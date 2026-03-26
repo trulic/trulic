@@ -12,10 +12,10 @@ public class TypeCheckerTests
         new("Test.Module", Array.Empty<ImportDecl>(), decls, null, Loc);
 
     private static ShapeDecl MakeShape(string name, params FieldDecl[] fields) =>
-        new(name, [], [], fields, [], null, [], [], null, Loc);
+        new(name, [], [], fields, [], null, [], [], [], null, Loc);
 
     private static ShapeDecl MakeShapeWithTraits(string name, IReadOnlyList<TypeRef> traits, params FieldDecl[] fields) =>
-        new(name, [], traits, fields, [], null, [], [], null, Loc);
+        new(name, [], traits, fields, [], null, [], [], [], null, Loc);
 
     private static FieldDecl MakeField(string name, string typeName) =>
         new(name, TypeRef.Simple(typeName), [], null, null, Loc);
@@ -246,7 +246,7 @@ public class TypeCheckerTests
                 new FieldAssignment(["Id"], new LiteralExpr(LiteralKind.String, "abc", Loc), Loc),
                 new FieldAssignment(["Total"], new LiteralExpr(LiteralKind.Decimal, "10.0", Loc), Loc)
             ], null, Loc)],
-            [], null, Loc);
+            [], [], null, Loc);
 
         var diagnostics = CheckModule(shape);
 
@@ -262,7 +262,7 @@ public class TypeCheckerTests
             [new ExampleBlock("sample", [
                 new FieldAssignment(["NonExistent"], new LiteralExpr(LiteralKind.String, "x", Loc), Loc)
             ], null, Loc)],
-            [], null, Loc);
+            [], [], null, Loc);
 
         var diagnostics = CheckModule(shape);
 
@@ -432,7 +432,7 @@ public class TypeCheckerTests
         var genericShape = new ShapeDecl(
             "Page", ["T"], [],
             [MakeField("Items", "List")],
-            [], null, [], [], null, Loc);
+            [], null, [], [], [], null, Loc);
 
         var consumer = MakeShape("Catalog",
             new FieldDecl("Products", new TypeRef("Page", [TypeRef.Simple("String")], Loc), [], null, null, Loc));
@@ -447,7 +447,7 @@ public class TypeCheckerTests
         var genericShape = new ShapeDecl(
             "Page", ["T"], [],
             [MakeField("Items", "List")],
-            [], null, [], [], null, Loc);
+            [], null, [], [], [], null, Loc);
 
         // Page expects 1 type arg, but we provide 2
         var consumer = MakeShape("Catalog",

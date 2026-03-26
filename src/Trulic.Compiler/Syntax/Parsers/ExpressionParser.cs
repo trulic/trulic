@@ -326,7 +326,7 @@ public static class ExpressionParser
         select ops.Aggregate(atom, (expr, op) => op(expr));
 
     private static readonly TokenListParser<TokenKind, Func<AstNode, AstNode>> PostfixOp = Parse.Ref(() =>
-        MemberAccessOp!.Or(CallOp!.Try()));
+        MemberAccessOp!.Or(IndexOp!.Try()).Or(CallOp!.Try()));
 
     private static readonly TokenListParser<TokenKind, Func<AstNode, AstNode>> MemberAccessOp = Parse.Ref(() => MemberAccessOpImpl);
     private static TokenListParser<TokenKind, Func<AstNode, AstNode>> MemberAccessOpImpl =>
@@ -334,6 +334,14 @@ public static class ExpressionParser
         from member in CommonParsers.Identifier.Or(CommonParsers.TypeIdentifier)
         select new Func<AstNode, AstNode>(target =>
             new MemberAccessExpr(target, member, target.Location));
+
+    private static readonly TokenListParser<TokenKind, Func<AstNode, AstNode>> IndexOp = Parse.Ref(() => IndexOpImpl);
+    private static TokenListParser<TokenKind, Func<AstNode, AstNode>> IndexOpImpl =>
+        from _lb in Tok(TokenKind.LBracket)
+        from index in Expr
+        from _rb in Tok(TokenKind.RBracket)
+        select new Func<AstNode, AstNode>(target =>
+            new IndexExpr(target, index, target.Location));
 
     private static readonly TokenListParser<TokenKind, Func<AstNode, AstNode>> CallOp = Parse.Ref(() => CallOpImpl);
     private static TokenListParser<TokenKind, Func<AstNode, AstNode>> CallOpImpl =>
@@ -441,12 +449,12 @@ public static class ExpressionParser
             ? (AstNode)new WithExpr(baseExpr, withPart.Value, baseExpr.Location)
             : baseExpr;
 
-    private static readonly TokenListParser<TokenKind, IReadOnlyList<Ast.FieldAssignment>> WithBlock = Parse.Ref(() => WithBlockImpl);
-    private static TokenListParser<TokenKind, IReadOnlyList<Ast.FieldAssignment>> WithBlockImpl =>
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<AstNode>> WithBlock = Parse.Ref(() => WithBlockImpl);
+    private static TokenListParser<TokenKind, IReadOnlyList<AstNode>> WithBlockImpl =>
         from _with in Tok(TokenKind.With)
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from fields in CommaSepTrailing(CommonParsers.FieldAssignment)
+        from fields in CommaSepTrailing(CommonParsers.FieldAssignmentOrIndexed)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select fields;

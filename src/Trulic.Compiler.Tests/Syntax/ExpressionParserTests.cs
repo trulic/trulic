@@ -333,8 +333,9 @@ public class ExpressionParserTests
         var w = Assert.IsType<WithExpr>(ParseExpr("x with { A: 1 }"));
         Assert.Equal("x", Assert.IsType<IdentifierExpr>(w.Base).Name);
         Assert.Single(w.Assignments);
-        Assert.Equal(new[] { "A" }, w.Assignments[0].Path);
-        Assert.IsType<LiteralExpr>(w.Assignments[0].Value);
+        var a0 = Assert.IsType<FieldAssignment>(w.Assignments[0]);
+        Assert.Equal(new[] { "A" }, a0.Path);
+        Assert.IsType<LiteralExpr>(a0.Value);
     }
 
     [Fact]
@@ -342,8 +343,8 @@ public class ExpressionParserTests
     {
         var w = Assert.IsType<WithExpr>(ParseExpr("x with { A: 1, B: 2 }"));
         Assert.Equal(2, w.Assignments.Count);
-        Assert.Equal(new[] { "A" }, w.Assignments[0].Path);
-        Assert.Equal(new[] { "B" }, w.Assignments[1].Path);
+        Assert.Equal(new[] { "A" }, Assert.IsType<FieldAssignment>(w.Assignments[0]).Path);
+        Assert.Equal(new[] { "B" }, Assert.IsType<FieldAssignment>(w.Assignments[1]).Path);
     }
 
     [Fact]
@@ -351,7 +352,7 @@ public class ExpressionParserTests
     {
         var w = Assert.IsType<WithExpr>(ParseExpr("x with { Audit.UpdatedAt: value }"));
         Assert.Single(w.Assignments);
-        Assert.Equal(new[] { "Audit", "UpdatedAt" }, w.Assignments[0].Path);
+        Assert.Equal(new[] { "Audit", "UpdatedAt" }, Assert.IsType<FieldAssignment>(w.Assignments[0]).Path);
     }
 
     // -----------------------------------------------------------------------

@@ -9,7 +9,7 @@ public class SymbolTableTests
     private static SourceLocation Loc => new(0, 0);
 
     private static ShapeDecl MakeShape(string name, params FieldDecl[] fields) =>
-        new(name, [], [], fields, [], null, [], [], null, Loc);
+        new(name, [], [], fields, [], null, [], [], [], null, Loc);
 
     private static UnionDecl MakeUnion(string name, params UnionVariant[] variants) =>
         new(name, [], variants, null, Loc);

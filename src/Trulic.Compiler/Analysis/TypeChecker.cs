@@ -288,7 +288,8 @@ public sealed class TypeChecker
 
         if (withExpr.Base is ConstructExpr construct)
         {
-            ValidateFieldAssignmentsAgainstShape(construct.Type.Name, withExpr.Assignments, withExpr.Location);
+            var fieldAssignments = withExpr.Assignments.OfType<FieldAssignment>().ToList();
+            ValidateFieldAssignmentsAgainstShape(construct.Type.Name, fieldAssignments, withExpr.Location);
         }
     }
 

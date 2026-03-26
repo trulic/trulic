@@ -102,10 +102,11 @@ public record IndexedFieldAssignment(
     SourceLocation Location
 ) : AstNode(Location);
 
-/// <summary>Immutable update: expr with { field: value, ... }.</summary>
+/// <summary>Immutable update: expr with { field: value, ... }.
+/// Assignments can be FieldAssignment or IndexedFieldAssignment nodes.</summary>
 public record WithExpr(
     AstNode Base,
-    IReadOnlyList<FieldAssignment> Assignments,
+    IReadOnlyList<AstNode> Assignments,
     SourceLocation Location
 ) : AstNode(Location);
 

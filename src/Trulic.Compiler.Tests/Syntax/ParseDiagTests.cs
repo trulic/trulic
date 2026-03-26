@@ -292,11 +292,10 @@ public class ParseDiagTests
     // Indexing syntax (NOT in v0.2 scope - expect failure)
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.3: indexing syntax expr[n]")]
+    [Fact]
     public void Diag_IndexingSyntax_NotSupported()
     {
-        // Indexing: expr[1] — used in Governance line 73
-        // This is expected to fail since PostfixOp only supports . and ()
+        // Indexing: expr[1] — now supported via IndexOp
         AssertParsesCleanly("""
             module Test.Diag
             pure Fn(s: String): String
