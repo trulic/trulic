@@ -75,6 +75,17 @@ public sealed class SemanticAnalyzer
             diagnostics.AddRange(validator.Validate(module));
         }
 
+        // Phase 5: transition exhaustiveness
+        foreach (var module in modules)
+        {
+            var table = tables[module.Name];
+            foreach (var shape in module.Declarations.OfType<ShapeDecl>())
+            {
+                if (shape.Transitions is not null)
+                    diagnostics.AddRange(TransitionAnalyzer.CheckExhaustiveness(shape, table));
+            }
+        }
+
         // Return the symbol table for the first module in input order
         var primaryTable = tables[modules[0].Name];
         return new AnalysisResult(primaryTable, diagnostics);

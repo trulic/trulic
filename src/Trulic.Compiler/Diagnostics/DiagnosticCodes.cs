@@ -25,4 +25,8 @@ public static class DiagnosticCodes
     public const string MissingRejectionVerification = "TRULIC3002";
     public const string DeadContractMember = "TRULIC3003";
     public const string ClosedRejectionSetViolation = "TRULIC3004";
+    public const string InsufficientHappyPathVerification = "TRULIC3005";
+
+    // Transition warnings (TRULIC2xxx)
+    public const string TransitionNotExhaustive = "TRULIC2011";
 }

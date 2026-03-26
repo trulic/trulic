@@ -158,13 +158,15 @@ public static class DeclarationParsers
         from name in CommonParsers.TypeIdentifier
         from typeParams in TypeParamList.Optional()
         from _lb in Tok(TokenKind.LBrace)
-        from _nl in SkipNewlines
-        from variants in UnionVariant.Before(SkipNewlines).AtLeastOnce()
+        from _nl in SkipNonCode
+        from firstVariant in UnionVariant
+        from moreVariants in (SkipNonCode.IgnoreThen(UnionVariant)).Try().Many()
+        from _nl2 in SkipNonCode
         from _rb in Tok(TokenKind.RBrace)
         select (AstNode)new Ast.UnionDecl(
             name,
             typeParams.HasValue ? typeParams.Value : Array.Empty<string>(),
-            variants.ToList(),
+            new[] { firstVariant }.Concat(moreVariants).ToList(),
             doc,
             loc);
 
@@ -204,11 +206,12 @@ public static class DeclarationParsers
         from _error in Tok(TokenKind.Error)
         from name in CommonParsers.TypeIdentifier
         from _lb in Tok(TokenKind.LBrace)
-        from _nl in SkipNewlines
-        from variants in UnionVariant.SeparatedAndOptionallyTerminated(Newline)
-        from _nl2 in SkipNewlines
+        from _nl in SkipNonCode
+        from firstVariant in UnionVariant
+        from moreVariants in (SkipNonCode.IgnoreThen(UnionVariant)).Try().Many()
+        from _nl2 in SkipNonCode
         from _rb in Tok(TokenKind.RBrace)
-        select (AstNode)new Ast.ErrorDecl(name, variants.ToList(), doc, loc);
+        select (AstNode)new Ast.ErrorDecl(name, new[] { firstVariant }.Concat(moreVariants).ToList(), doc, loc);
 
     // -------------------------------------------------------------------------
     // Type parameters: <T, E>
@@ -400,7 +403,7 @@ public static class DeclarationParsers
     private static readonly TokenListParser<TokenKind, AstNode> NamedVerifyInput = Parse.Ref(() => NamedVerifyInputImpl);
     private static TokenListParser<TokenKind, AstNode> NamedVerifyInputImpl =>
         from loc in CurrentPos
-        from name in CommonParsers.Identifier
+        from name in CommonParsers.AnyName
         from _colon in Tok(TokenKind.Colon)
         from value in ExpressionParser.Expr
         select (AstNode)new Ast.FieldAssignment(
@@ -413,10 +416,25 @@ public static class DeclarationParsers
     // -------------------------------------------------------------------------
 
     private static readonly TokenListParser<TokenKind, VerifyExpectation> VerifyExpectation = Parse.Ref(() =>
-        IsPatternExpectation.Try()
+        IsValueTaggedExpectation.Try()
+            .Or(IsPatternExpectation.Try())
             .Or(EqualityWithEmitsExpectation.Try())
             .Or(EqualityExpectation.Try())
             .Or(RejectsExpectation.Try()));
+
+    /// <summary>is value tagged [@Tag1, @Tag2]</summary>
+    private static readonly TokenListParser<TokenKind, VerifyExpectation> IsValueTaggedExpectation = Parse.Ref(() => IsValueTaggedExpectationImpl);
+    private static TokenListParser<TokenKind, VerifyExpectation> IsValueTaggedExpectationImpl =>
+        from loc in CurrentPos
+        from _is in Tok(TokenKind.Is)
+        from value in ExpressionParser.Expr
+        from _tagged in Tok(TokenKind.Tagged)
+        from _lb in Tok(TokenKind.LBracket)
+        from _nl in SkipNewlines
+        from tags in CommaSep(CommonParsers.TagApplication)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBracket)
+        select new VerifyExpectation(value, null, null, null, tags, loc);
 
     /// <summary>is { field: value, ... }</summary>
     private static readonly TokenListParser<TokenKind, VerifyExpectation> IsPatternExpectation = Parse.Ref(() => IsPatternExpectationImpl);
@@ -476,7 +494,7 @@ public static class DeclarationParsers
         from returnType in CommonParsers.TypeRef
         from _nl in SkipNewlines
         from clauses in FunctionClause.Before(SkipNewlines).Many()
-        from body in StatementParser.Block
+        from body in StatementParser.Block.Optional()
         let clauseList = clauses.ToList()
         select (AstNode)new Ast.FunctionDecl(
             kind == "pure" ? Ast.FunctionKind.Pure : Ast.FunctionKind.Contextual,
@@ -488,7 +506,7 @@ public static class DeclarationParsers
             clauseList.OfType<CapsHolder>().FirstOrDefault()?.Caps
                 ?? Array.Empty<string>(),
             clauseList.OfType<VerifyBlock>().ToList(),
-            body,
+            body.HasValue ? body.Value : null,
             doc,
             loc);
 

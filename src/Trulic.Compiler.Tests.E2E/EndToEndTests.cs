@@ -51,43 +51,47 @@ public class EndToEndTests
         });
     }
 
-    [Fact(Skip = "Requires v0.2: bodiless functions, advanced verify/transition syntax")]
+    [Fact]
     public void FullPipeline_Core_ProducesOutput()
     {
+        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
         var module = TrulicParser.Parse(LoadExample("Core.trulic"));
-        var result = SemanticAnalyzer.Analyze([module]);
+        var result = SemanticAnalyzer.Analyze([shared, module]);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
         Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
     }
 
-    [Fact(Skip = "Requires v0.2: contextual function with emits and event verification")]
+    [Fact]
     public void FullPipeline_EventsAndProjections_ProducesOutput()
     {
+        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
         var module = TrulicParser.Parse(LoadExample("EventsAndProjections.trulic"));
-        var result = SemanticAnalyzer.Analyze([module]);
+        var result = SemanticAnalyzer.Analyze([shared, module]);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
         Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
     }
 
-    [Fact(Skip = "Requires v0.2: generic shapes with contextual capabilities")]
+    [Fact]
     public void FullPipeline_AdvancedPatterns_ProducesOutput()
     {
+        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
         var module = TrulicParser.Parse(LoadExample("AdvancedPatterns.trulic"));
-        var result = SemanticAnalyzer.Analyze([module]);
+        var result = SemanticAnalyzer.Analyze([shared, module]);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
         Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
     }
 
-    [Fact(Skip = "Requires v0.2: tag declassification and data flow syntax")]
+    [Fact(Skip = "Requires post-v0.2: indexing syntax expr[n]")]
     public void FullPipeline_Governance_ProducesOutput()
     {
+        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
         var module = TrulicParser.Parse(LoadExample("Governance.trulic"));
-        var result = SemanticAnalyzer.Analyze([module]);
+        var result = SemanticAnalyzer.Analyze([shared, module]);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
         Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
     }
 
-    [Fact(Skip = "Requires v0.2: bodiless function declarations (stdlib intrinsics)")]
+    [Fact]
     public void FullPipeline_Security_ProducesOutput()
     {
         var module = TrulicParser.Parse(LoadStdlib("Security.trulic"));
@@ -96,7 +100,7 @@ public class EndToEndTests
         Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
     }
 
-    [Fact(Skip = "Requires v0.2: bodiless function declarations (stdlib intrinsics)")]
+    [Fact]
     public void FullPipeline_Encoding_ProducesOutput()
     {
         var module = TrulicParser.Parse(LoadStdlib("Encoding.trulic"));
@@ -128,14 +132,14 @@ public class EndToEndTests
     // Core.trulic (skipped — parser doesn't handle full syntax yet)
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.2: advanced verify/transition syntax in Core.trulic")]
+    [Fact]
     public void Core_HasBillableTrait()
     {
         var module = TrulicParser.Parse(LoadExample("Core.trulic"));
         Assert.Contains(module.Declarations.OfType<TraitDecl>(), t => t.Name == "Billable");
     }
 
-    [Fact(Skip = "Requires v0.2: advanced verify/transition syntax in Core.trulic")]
+    [Fact]
     public void Core_OrderShapeWithFourTransitions()
     {
         var module = TrulicParser.Parse(LoadExample("Core.trulic"));
@@ -146,7 +150,7 @@ public class EndToEndTests
             order.Transitions.Entries.Select(e => e.Name).ToArray());
     }
 
-    [Fact(Skip = "Requires v0.2: advanced verify/transition syntax in Core.trulic")]
+    [Fact]
     public void Core_FourPureFunctions()
     {
         var module = TrulicParser.Parse(LoadExample("Core.trulic"));
@@ -155,7 +159,7 @@ public class EndToEndTests
         Assert.Contains("ShippingFee", names);
     }
 
-    [Fact(Skip = "Requires v0.2: advanced verify/transition syntax in Core.trulic")]
+    [Fact]
     public void Core_FunctionsHaveVerifyBlocks()
     {
         var module = TrulicParser.Parse(LoadExample("Core.trulic"));
@@ -168,7 +172,7 @@ public class EndToEndTests
     // EventsAndProjections.trulic (skipped)
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.2: contextual emits syntax")]
+    [Fact]
     public void Events_OrderEventUnionWithThreeVariants()
     {
         var module = TrulicParser.Parse(LoadExample("EventsAndProjections.trulic"));
@@ -176,7 +180,7 @@ public class EndToEndTests
         Assert.Equal(3, evt.Variants.Count);
     }
 
-    [Fact(Skip = "Requires v0.2: contextual emits syntax")]
+    [Fact]
     public void Events_SubmitOrderIsContextualWithEmits()
     {
         var module = TrulicParser.Parse(LoadExample("EventsAndProjections.trulic"));
@@ -185,7 +189,7 @@ public class EndToEndTests
         Assert.NotNull(submit.Emits);
     }
 
-    [Fact(Skip = "Requires v0.2: contextual emits syntax")]
+    [Fact]
     public void Events_CustomerDashboardProjectionWithThreeHandlers()
     {
         var module = TrulicParser.Parse(LoadExample("EventsAndProjections.trulic"));
@@ -197,7 +201,7 @@ public class EndToEndTests
     // AdvancedPatterns.trulic (skipped)
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.2: generic shapes with contextual capabilities")]
+    [Fact]
     public void Advanced_GenericPageShape()
     {
         var module = TrulicParser.Parse(LoadExample("AdvancedPatterns.trulic"));
@@ -205,7 +209,7 @@ public class EndToEndTests
         Assert.Contains("T", page.TypeParams);
     }
 
-    [Fact(Skip = "Requires v0.2: generic shapes with contextual capabilities")]
+    [Fact]
     public void Advanced_CreateAuditStampWithTwoCapabilities()
     {
         var module = TrulicParser.Parse(LoadExample("AdvancedPatterns.trulic"));
@@ -217,7 +221,7 @@ public class EndToEndTests
     // Governance.trulic (skipped)
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.2: tag declassification syntax")]
+    [Fact(Skip = "Requires post-v0.2: indexing syntax expr[n] in Governance.trulic")]
     public void Governance_FourTagDeclarations()
     {
         var module = TrulicParser.Parse(LoadExample("Governance.trulic"));
@@ -225,7 +229,7 @@ public class EndToEndTests
         Assert.Equal(4, tags.Count);
     }
 
-    [Fact(Skip = "Requires v0.2: tag declassification syntax")]
+    [Fact(Skip = "Requires post-v0.2: indexing syntax expr[n] in Governance.trulic")]
     public void Governance_UserShapeWithTaggedFields()
     {
         var module = TrulicParser.Parse(LoadExample("Governance.trulic"));
@@ -237,7 +241,7 @@ public class EndToEndTests
     // Cross-module (skipped — depends on parsing all files)
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.2: depends on Core.trulic parsing")]
+    [Fact]
     public void CrossModule_SharedAndCore_NoErrors()
     {
         var modules = new[]
@@ -249,8 +253,18 @@ public class EndToEndTests
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
     }
 
-    [Fact(Skip = "Requires v0.2: depends on all example files parsing")]
+    [Fact]
     public void CrossModule_AllFiveExampleFiles_NoErrors()
+    {
+        var modules = new[] { "Shared", "Core", "EventsAndProjections", "AdvancedPatterns" }
+            .Select(n => TrulicParser.Parse(LoadExample($"{n}.trulic")))
+            .ToArray();
+        var result = SemanticAnalyzer.Analyze(modules);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+    }
+
+    [Fact(Skip = "Requires post-v0.2: indexing syntax expr[n] in Governance.trulic")]
+    public void CrossModule_AllFiveExampleFilesIncludingGovernance_NoErrors()
     {
         var modules = new[] { "Shared", "Core", "EventsAndProjections", "AdvancedPatterns", "Governance" }
             .Select(n => TrulicParser.Parse(LoadExample($"{n}.trulic")))
@@ -263,7 +277,7 @@ public class EndToEndTests
     // Code gen (skipped — depends on parsing)
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.2: depends on Core.trulic parsing")]
+    [Fact]
     public void CodeGen_Core_ContainsExpectedTypes()
     {
         var module = TrulicParser.Parse(LoadExample("Core.trulic"));
@@ -271,7 +285,7 @@ public class EndToEndTests
         Assert.Contains("class Order", code);
     }
 
-    [Fact(Skip = "Requires v0.2: depends on Governance.trulic parsing")]
+    [Fact(Skip = "Requires post-v0.2: indexing syntax expr[n] in Governance.trulic")]
     public void CodeGen_Governance_EmitsTagAttributes()
     {
         var module = TrulicParser.Parse(LoadExample("Governance.trulic"));
@@ -279,7 +293,7 @@ public class EndToEndTests
         Assert.Contains("PIIAttribute.g.cs", hintNames);
     }
 
-    [Fact(Skip = "Requires v0.2: depends on Core.trulic parsing")]
+    [Fact]
     public void TestGen_Core_GeneratesTestClasses()
     {
         var module = TrulicParser.Parse(LoadExample("Core.trulic"));

@@ -103,11 +103,20 @@ public static class ExpressionParser
         from loc in CurrentPos
         from firstName in TypeName
         from rest in Tok(TokenKind.Dot).IgnoreThen(AnyName).Many()
-        from suffix in ConstructorSuffix(loc, firstName, rest.ToList())
+        from typeArgs in GenericTypeArgs.Try().Optional()
+        from suffix in ConstructorSuffix(loc, firstName, rest.ToList(),
+            typeArgs.HasValue ? typeArgs.Value : Array.Empty<TypeRef>())
         select suffix;
 
+    /// <summary>Parses generic type arguments in expression position: &lt;Type, ...&gt;.</summary>
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<TypeRef>> GenericTypeArgs =
+        Tok(TokenKind.LessThan)
+            .IgnoreThen(CommaSep(CommonParsers.TypeRef))
+            .Before(Tok(TokenKind.GreaterThan));
+
     private static TokenListParser<TokenKind, AstNode> ConstructorSuffix(
-        SourceLocation loc, string firstName, List<string> rest)
+        SourceLocation loc, string firstName, List<string> rest,
+        IReadOnlyList<TypeRef> typeArgs)
     {
         var allParts = new[] { firstName }.Concat(rest).ToList();
         var qualifiedName = string.Join(".", allParts);
@@ -121,7 +130,7 @@ public static class ExpressionParser
             from _nl3 in SkipNewlines
             from _rb in Tok(TokenKind.RBrace)
             select (AstNode)new ConstructExpr(
-                new TypeRef(qualifiedName, Array.Empty<TypeRef>(), loc),
+                new TypeRef(qualifiedName, typeArgs, loc),
                 (IReadOnlyList<Ast.FieldAssignment>)fields,
                 loc);
 
@@ -214,12 +223,11 @@ public static class ExpressionParser
         from _match in Tok(TokenKind.Match)
         from subject in Expr
         from _lb in Tok(TokenKind.LBrace)
-        from _nl in SkipNewlines
-        from arms in MatchArm.AtLeastOnceDelimitedBy(
-            Tok(TokenKind.Comma).Optional().Between(SkipNewlines, SkipNewlines))
+        from firstArm in MatchArm
+        from moreArms in MatchArm.Try().Many()
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
-        select (AstNode)new Ast.MatchExpr(subject, arms.ToList(), loc);
+        select (AstNode)new Ast.MatchExpr(subject, new[] { firstArm }.Concat(moreArms).ToList(), loc);
 
     // -------------------------------------------------------------------------
     // Table expression
@@ -244,13 +252,13 @@ public static class ExpressionParser
         from inputs in CommonParsers.Identifier.ManyDelimitedBy(Tok(TokenKind.Comma))
         from _rp in Tok(TokenKind.RParen)
         from _lb in Tok(TokenKind.LBrace)
-        from rows in TableRow.AtLeastOnceDelimitedBy(
-            Tok(TokenKind.Comma).Optional().Between(SkipNewlines, SkipNewlines))
+        from firstRow in TableRow
+        from moreRows in TableRow.Try().Many()
         from _nl in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select (AstNode)new Ast.TableExpr(
             inputs.Select(n => new IdentifierExpr(n, loc)).ToList(),
-            rows.ToList(),
+            new[] { firstRow }.Concat(moreRows).ToList(),
             loc);
 
     // -------------------------------------------------------------------------

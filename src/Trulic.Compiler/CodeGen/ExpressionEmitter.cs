@@ -138,18 +138,60 @@ public static class ExpressionEmitter
         _ => name
     };
 
+    private static readonly Dictionary<string, string> CollectionMethodMap = new()
+    {
+        { ".add", ".Add" },
+        { ".contains", ".Contains" },
+        { ".get", ".Get" },
+        { ".set", ".Set" },
+        { ".map", ".Select" },
+        { ".filter", ".Where" },
+        { ".fold", ".Aggregate" },
+        { ".reduce", ".Aggregate" },
+        { ".any", ".Any" },
+        { ".exists", ".Any" },
+        { ".some", ".Any" },
+        { ".all", ".All" },
+        { ".forall", ".All" },
+        { ".every", ".All" },
+        { ".sort", ".OrderBy" },
+    };
+
+    private static readonly HashSet<string> OptionWrappedMethods = new()
+    {
+        ".head", ".firstOrNone"
+    };
+
     private static string EmitCall(CallExpr call)
     {
         var target = Emit(call.Target);
         var args = string.Join(", ", call.Arguments.Select(Emit));
 
-        // Rewrite known method patterns
-        if (target.EndsWith(".add"))
-            return $"{target.Replace(".add", "")}.Add({args})";
-        if (target.EndsWith(".contains"))
-            return $"{target.Replace(".contains", "")}.Contains({args})";
+        // Rewrite known collection method patterns
+        foreach (var kvp in CollectionMethodMap)
+        {
+            if (target.EndsWith(kvp.Key))
+            {
+                var obj = target.Substring(0, target.Length - kvp.Key.Length);
+                return string.IsNullOrEmpty(args)
+                    ? $"{obj}{kvp.Value}()"
+                    : $"{obj}{kvp.Value}({args})";
+            }
+        }
+
+        // Option-wrapped methods (.head, .firstOrNone)
+        foreach (var method in OptionWrappedMethods)
+        {
+            if (target.EndsWith(method))
+            {
+                var obj = target.Substring(0, target.Length - method.Length);
+                return $"Option.From({obj}.FirstOrDefault())";
+            }
+        }
+
+        // Property-style methods (.Length)
         if (target.EndsWith(".Length"))
-            return $"{target.Replace(".Length", "")}.Length";
+            return target.Replace(".Length", ".Length");
 
         return $"{target}({args})";
     }

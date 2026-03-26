@@ -16,6 +16,7 @@ public sealed class TypeChecker
 
     private readonly SymbolTable _symbols;
     private readonly List<Diagnostic> _diagnostics = new();
+    private readonly HashSet<string> _typeParamsInScope = new();
 
     public TypeChecker(SymbolTable symbols)
     {
@@ -60,7 +61,7 @@ public sealed class TypeChecker
 
     private void CheckTypeRef(TypeRef typeRef)
     {
-        if (_symbols.ResolveType(typeRef.Name) is null)
+        if (_symbols.ResolveType(typeRef.Name) is null && !_typeParamsInScope.Contains(typeRef.Name))
         {
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UndefinedType,
@@ -79,6 +80,10 @@ public sealed class TypeChecker
 
     private void CheckShape(ShapeDecl shape)
     {
+        // Register generic type params for this scope
+        foreach (var tp in shape.TypeParams)
+            _typeParamsInScope.Add(tp);
+
         // Check field types
         foreach (var field in shape.Fields)
             CheckTypeRef(field.Type);
@@ -109,6 +114,10 @@ public sealed class TypeChecker
                 }
             }
         }
+
+        // Clean up type params
+        foreach (var tp in shape.TypeParams)
+            _typeParamsInScope.Remove(tp);
     }
 
     private void CheckTraitConformance(ShapeDecl shape, TraitDecl trait)
@@ -142,9 +151,15 @@ public sealed class TypeChecker
 
     private void CheckUnion(UnionDecl union)
     {
+        foreach (var tp in union.TypeParams)
+            _typeParamsInScope.Add(tp);
+
         foreach (var variant in union.Variants)
             foreach (var field in variant.Fields)
                 CheckTypeRef(field.Type);
+
+        foreach (var tp in union.TypeParams)
+            _typeParamsInScope.Remove(tp);
     }
 
     private void CheckError(ErrorDecl error)
@@ -172,7 +187,7 @@ public sealed class TypeChecker
         {
             CheckTypeRef(func.Rejects);
             var resolved = _symbols.ResolveType(func.Rejects.Name);
-            if (resolved is not null && resolved.Declaration is not ErrorDecl)
+            if (resolved is not null && resolved.Declaration is not ErrorDecl and not BuiltInMarker)
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TypeMismatch,
@@ -210,8 +225,9 @@ public sealed class TypeChecker
             }
         }
 
-        // Check with-expressions in body
-        CheckWithExpressionsInBlock(func.Body);
+        // Check with-expressions in body (skip for bodiless stdlib functions)
+        if (func.Body is not null)
+            CheckWithExpressionsInBlock(func.Body);
     }
 
     // -----------------------------------------------------------------------

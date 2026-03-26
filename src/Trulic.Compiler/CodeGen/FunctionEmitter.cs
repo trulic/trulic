@@ -93,6 +93,13 @@ public static class FunctionEmitter
 
     private static void EmitFunctionBody(StringBuilder sb, FunctionDecl decl, string indent = "        ")
     {
+        // Bodiless functions (stdlib intrinsics) — emit placeholder
+        if (decl.Body is null)
+        {
+            sb.AppendLine($"{indent}throw new NotImplementedException(\"Stdlib intrinsic: {decl.Name}\");");
+            return;
+        }
+
         // If function emits events, declare the events list
         if (decl.Emits is not null)
         {

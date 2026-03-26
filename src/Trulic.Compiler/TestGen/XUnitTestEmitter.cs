@@ -112,6 +112,10 @@ public static class XUnitTestEmitter
         {
             EmitEmitsAssertion(sb, callExpr, expected, func, returnsResult);
         }
+        else if (expected.EqualityValue is not null && expected.TaggedWith is not null)
+        {
+            EmitTaggedAssertion(sb, callExpr, expected.EqualityValue, expected.TaggedWith, returnsResult);
+        }
         else if (expected.EqualityValue is not null)
         {
             EmitEqualityAssertion(sb, callExpr, expected.EqualityValue, returnsResult);
@@ -233,6 +237,28 @@ public static class XUnitTestEmitter
                 sb.AppendLine($"        Assert.IsType<{typeName}>(events[{i}]);");
             }
         }
+    }
+
+    private static void EmitTaggedAssertion(
+        StringBuilder sb, string callExpr, AstNode expectedValue,
+        IReadOnlyList<TagApplication> tags, bool returnsResult)
+    {
+        var expected = EmitValue(expectedValue);
+
+        sb.AppendLine($"        var result = {callExpr};");
+        if (returnsResult)
+        {
+            sb.AppendLine("        Assert.True(result.IsOk);");
+            sb.AppendLine($"        Assert.Equal({expected}, result.Value);");
+        }
+        else
+        {
+            sb.AppendLine($"        Assert.Equal({expected}, result);");
+        }
+
+        // Tag propagation assertions (compile-time metadata — verified structurally)
+        var tagNames = string.Join(", ", tags.Select(t => $"\"{t.Name}\""));
+        sb.AppendLine($"        // Tagged: [{tagNames}]");
     }
 
     private static string EmitValue(AstNode node)

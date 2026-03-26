@@ -90,6 +90,10 @@ public static class CommonParsers
     public static readonly TokenListParser<TokenKind, Unit> Newline =
         Tok(TokenKind.Newline).IgnoreAtLeastOnce();
 
+    /// <summary>Skips zero or more Newline or DocComment tokens (non-code tokens).</summary>
+    public static readonly TokenListParser<TokenKind, Unit> SkipNonCode =
+        Tok(TokenKind.Newline).Or(Tok(TokenKind.DocComment)).IgnoreMany();
+
     // -------------------------------------------------------------------------
     // Identifiers
     // -------------------------------------------------------------------------
@@ -161,7 +165,7 @@ public static class CommonParsers
 
     /// <summary>Parses a comma-separated list of items (zero or more).</summary>
     public static TokenListParser<TokenKind, IReadOnlyList<T>> CommaSep<T>(TokenListParser<TokenKind, T> item) =>
-        item.ManyDelimitedBy(Tok(TokenKind.Comma).Between(SkipNewlines, SkipNewlines))
+        item.ManyDelimitedBy(Tok(TokenKind.Comma).Between(SkipNewlines, SkipNewlines).Try())
             .Select(items => (IReadOnlyList<T>)items.ToList());
 
     /// <summary>Parses a comma-separated list allowing a trailing comma.</summary>
@@ -272,10 +276,13 @@ public static class CommonParsers
 
     /// <summary>
     /// Parses a parenthesized parameter list: (param1: Type1, param2: Type2).
+    /// Supports multi-line parameter declarations with newlines inside parens.
     /// </summary>
     public static readonly TokenListParser<TokenKind, IReadOnlyList<ParamDecl>> ParamList =
         Tok(TokenKind.LParen)
+            .IgnoreThen(SkipNewlines)
             .IgnoreThen(CommaSep(ParamDecl))
+            .Before(SkipNewlines)
             .Before(Tok(TokenKind.RParen));
 
     /// <summary>Empty parameter list: ().</summary>

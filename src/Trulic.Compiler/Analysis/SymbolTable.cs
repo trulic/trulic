@@ -16,7 +16,8 @@ public sealed class SymbolTable
     {
         "Integer", "Decimal", "String", "Boolean", "Byte",
         "Date", "Time", "DateTime", "Uuid", "Duration",
-        "Money", "Quantity", "Sku", "Email", "Bytes"
+        "Money", "Quantity", "Sku", "Email", "Bytes",
+        "DivisionError"
     };
 
     // Generic container types recognised without explicit declaration.

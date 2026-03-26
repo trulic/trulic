@@ -183,4 +183,64 @@ public class ContractValidatorTests
 
         Assert.Empty(diagnostics);
     }
+
+    // =========================================================================
+    // v0.2: TCC-scaled happy-path verification (TRULIC3005)
+    // =========================================================================
+
+    [Fact]
+    public void TccScaled_SimpleFunction_OneHappyPathSuffices()
+    {
+        var error = MakeError("ProcessError", "Invalid");
+        // Simple body — TCC=1, only 1 happy path required
+        var body = BlockWithStatements(
+            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
+        var func = MakeFunction("Process",
+            TypeRef.Simple("ProcessError"),
+            body,
+            [MakeVerifyBlock("happy", MakeHappyPathAssertion())]);
+
+        var diagnostics = ValidateModule(error, func);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathVerification);
+    }
+
+    [Fact]
+    public void TccScaled_ComplexFunction_InsufficientHappyPaths_ProducesTRULIC3005()
+    {
+        var error = MakeError("ProcessError", "Invalid");
+        // Complex body with many if-else branches
+        var loc = Loc;
+        var innerIf = new IfStatement(
+            new BinaryExpr(new IdentifierExpr("c", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
+            BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "c", loc), loc)),
+            BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "d", loc), loc)),
+            loc);
+        var middleIf = new IfStatement(
+            new BinaryExpr(new IdentifierExpr("b", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
+            BlockWithStatements(innerIf),
+            BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "e", loc), loc)),
+            loc);
+        var outerIf = new IfStatement(
+            new BinaryExpr(new IdentifierExpr("a", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
+            BlockWithStatements(middleIf),
+            BlockWithStatements(
+                new IfStatement(
+                    new BinaryExpr(new IdentifierExpr("d", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
+                    BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "f", loc), loc)),
+                    BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "g", loc), loc)),
+                    loc)),
+            loc);
+        var body = BlockWithStatements(outerIf);
+
+        // TCC should be >= 5, so 2+ happy paths needed
+        var func = MakeFunction("Process",
+            TypeRef.Simple("ProcessError"),
+            body,
+            [MakeVerifyBlock("happy", MakeHappyPathAssertion())]); // only 1 happy path
+
+        var diagnostics = ValidateModule(error, func);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathVerification);
+    }
 }

@@ -306,14 +306,14 @@ public class TestEmitterTests
     // Emits verify
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.2: contextual emits + event verification syntax")]
+    [Fact]
     public void EmitsVerify_GeneratesEventListAssertions()
     {
         var code = EmitTests("""
             module Test.V
 
             union OrderEvent {
-              Created { Id: Uuid }
+              Created(Id: Uuid)
             }
 
             contextual PlaceOrder(id: Uuid): String
@@ -362,14 +362,14 @@ public class TestEmitterTests
     // Named capability inputs
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.2: contextual using + named capability verify syntax")]
+    [Fact]
     public void VerifyWithNamedCapabilityInput_GeneratesVariableDeclaration()
     {
         var code = EmitTests("""
             module Test.V
 
             contextual GetTime(label: String): String
-              using Moment
+              using [Moment]
               verify "Returns time label" {
                 ("test", Moment: "2026-01-20T12:00:00Z") == "test"
               }

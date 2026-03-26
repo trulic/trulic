@@ -508,7 +508,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
         Assert.NotEmpty(module.Declarations);
     }
 
-    [Fact(Skip = "Requires v0.2: table expression in function body")]
+    [Fact]
     public void ExampleFile_Core_ParsesSuccessfully()
     {
         var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "examples", "Core.trulic"));
@@ -517,7 +517,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
         Assert.NotEmpty(module.Declarations);
     }
 
-    [Fact(Skip = "Requires v0.2: contextual function with emits and event verification syntax")]
+    [Fact]
     public void ExampleFile_EventsAndProjections_ParsesSuccessfully()
     {
         var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "examples", "EventsAndProjections.trulic"));
@@ -526,7 +526,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
         Assert.NotEmpty(module.Declarations);
     }
 
-    [Fact(Skip = "Requires v0.2: generic shape declarations with contextual capabilities")]
+    [Fact]
     public void ExampleFile_AdvancedPatterns_ParsesSuccessfully()
     {
         var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "examples", "AdvancedPatterns.trulic"));
@@ -535,7 +535,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
         Assert.NotEmpty(module.Declarations);
     }
 
-    [Fact(Skip = "Requires v0.2: tag declassification and data flow syntax")]
+    [Fact(Skip = "Requires post-v0.2: indexing syntax expr[n] in Governance.trulic")]
     public void ExampleFile_Governance_ParsesSuccessfully()
     {
         var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "examples", "Governance.trulic"));
@@ -544,7 +544,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
         Assert.NotEmpty(module.Declarations);
     }
 
-    [Fact(Skip = "Requires v0.2: bodiless function declarations (stdlib intrinsics)")]
+    [Fact]
     public void StdlibFile_Security_ParsesSuccessfully()
     {
         var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "stdlib", "Security.trulic"));
@@ -552,7 +552,7 @@ pure SafeDiv(a: Integer, b: Integer): Integer
         Assert.Equal("Standard.Security", module.Name);
     }
 
-    [Fact(Skip = "Requires v0.2: bodiless function declarations (stdlib intrinsics)")]
+    [Fact]
     public void StdlibFile_Encoding_ParsesSuccessfully()
     {
         var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "stdlib", "Encoding.trulic"));
@@ -592,7 +592,7 @@ pure Compute(x: Integer): Integer
 }
 ");
         var func = module.Declarations.OfType<FunctionDecl>().Single();
-        Assert.True(func.Body.Statements.Count >= 1);
+        Assert.True(func.Body!.Statements.Count >= 1);
     }
 
     [Fact]
