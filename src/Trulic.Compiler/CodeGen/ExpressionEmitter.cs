@@ -148,8 +148,8 @@ public static class ExpressionEmitter
             return $"{target.Replace(".add", "")}.Add({args})";
         if (target.EndsWith(".contains"))
             return $"{target.Replace(".contains", "")}.Contains({args})";
-        if (target.EndsWith(".length"))
-            return $"{target.Replace(".length", "")}.Length";
+        if (target.EndsWith(".Length"))
+            return $"{target.Replace(".Length", "")}.Length";
 
         return $"{target}({args})";
     }
