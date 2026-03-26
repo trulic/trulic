@@ -121,7 +121,7 @@ public static class StatementParser
         from loc in CurrentPos
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from stmts in BlockItem.Many()
+        from stmts in BlockItem.Try().Many()
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select MakeBlock(stmts.ToList(), loc);

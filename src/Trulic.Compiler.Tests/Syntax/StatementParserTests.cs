@@ -217,6 +217,15 @@ public class StatementParserTests
         Assert.Equal(2, block.Statements.Count);
     }
 
+    [Fact]
+    public void Block_TrailingNewlineBeforeClosingBrace()
+    {
+        var tokens = Lexer.Tokenize("{ return x;\n}");
+        var block = TokenParser.Parse(StatementParser.Block, tokens);
+        Assert.Single(block.Statements);
+        Assert.IsType<ReturnStatement>(block.Statements[0]);
+    }
+
     // -----------------------------------------------------------------------
     // If statement does not require trailing semicolon
     // -----------------------------------------------------------------------
