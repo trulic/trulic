@@ -181,4 +181,58 @@ public class ComplexityAnalyzerTests
         // TCC=1, table-only, 3 distinct RHS values
         Assert.Equal(3, ComplexityAnalyzer.RequiredHappyPaths(func));
     }
+
+    [Fact]
+    public void TableComplexity_DistinctBinaryExprs_CountsSeparately()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Calc(x: Integer): Integer
+            {
+              return table(x) {
+                (1) => x + 1
+                (2) => x * 2
+                (3) => x - 3
+              };
+            }
+            """);
+        // x+1, x*2, x-3 are 3 distinct RHS values
+        Assert.Equal(3, ComplexityAnalyzer.RequiredHappyPaths(func));
+    }
+
+    [Fact]
+    public void TableComplexity_DuplicateBinaryExprs_Deduplicates()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Calc(x: Integer): Integer
+            {
+              return table(x) {
+                (1) => x + 1
+                (2) => x + 1
+                (3) => x * 2
+              };
+            }
+            """);
+        // x+1 appears twice, x*2 once → 2 distinct
+        Assert.Equal(2, ComplexityAnalyzer.RequiredHappyPaths(func));
+    }
+
+    [Fact]
+    public void TableComplexity_MixedExprTypes_CountsAllDistinct()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Calc(x: Integer): Integer
+            {
+              return table(x) {
+                (1) => 10
+                (2) => x + 1
+                (3) => x
+              };
+            }
+            """);
+        // literal 10, binary x+1, identifier x → 3 distinct
+        Assert.Equal(3, ComplexityAnalyzer.RequiredHappyPaths(func));
+    }
 }

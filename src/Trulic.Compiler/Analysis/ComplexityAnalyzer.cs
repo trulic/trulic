@@ -1,3 +1,4 @@
+using System.Linq;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
@@ -170,6 +171,10 @@ public static class ComplexityAnalyzer
             LiteralExpr lit => $"{lit.Kind}:{lit.RawValue}",
             IdentifierExpr id => id.Name,
             QualifiedIdentifierExpr qid => string.Join(".", qid.Parts),
+            BinaryExpr bin => $"({NormalizeExpr(bin.Left)}{bin.Operator}{NormalizeExpr(bin.Right)})",
+            UnaryExpr un => $"({un.Operator}{NormalizeExpr(un.Operand)})",
+            CallExpr call => $"{NormalizeExpr(call.Target)}({string.Join(",", call.Arguments.Select(NormalizeExpr))})",
+            MemberAccessExpr m => $"{NormalizeExpr(m.Object)}.{m.MemberName}",
             _ => node.GetType().Name
         };
     }
