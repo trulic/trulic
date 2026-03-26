@@ -91,9 +91,11 @@ public static class FacadeEmitter
             }
         }
 
-        // Return type is always Result to account for validation errors
+        // Error type: use object when function has rejects (preserves structured errors for pattern matching),
+        // string otherwise (validation-only errors)
         var returnType = CommonEmitter.ResolveType(func.ReturnType);
-        var fullReturnType = $"Result<{returnType}, string>";
+        var errorType = func.Rejects is not null ? "object" : "string";
+        var fullReturnType = $"Result<{returnType}, {errorType}>";
 
         sb.AppendLine($"    public static {fullReturnType} {func.Name}({string.Join(", ", parameters)})");
         sb.AppendLine("    {");
@@ -107,7 +109,7 @@ public static class FacadeEmitter
             if (alias.Checks.Count > 0)
             {
                 sb.AppendLine($"        if (!{typeName}.Validate({varName}))");
-                sb.AppendLine($"            return Result.Error<{returnType}, string>(\"Invalid {typeName} for parameter '{varName}'\");");
+                sb.AppendLine($"            return Result.Error<{returnType}, {errorType}>(\"Invalid {typeName} for parameter '{varName}'\");");
             }
         }
 
@@ -137,12 +139,12 @@ public static class FacadeEmitter
         {
             sb.AppendLine($"        var result = {callExpr};");
             sb.AppendLine("        if (result.IsError)");
-            sb.AppendLine($"            return Result.Error<{returnType}, string>(result.Error.ToString());");
-            sb.AppendLine($"        return Result.Ok<{returnType}, string>(result.Value);");
+            sb.AppendLine($"            return Result.Error<{returnType}, {errorType}>(result.Error);");
+            sb.AppendLine($"        return Result.Ok<{returnType}, {errorType}>(result.Value);");
         }
         else
         {
-            sb.AppendLine($"        return Result.Ok<{returnType}, string>({callExpr});");
+            sb.AppendLine($"        return Result.Ok<{returnType}, {errorType}>({callExpr});");
         }
 
         sb.AppendLine("    }");
