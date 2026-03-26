@@ -57,7 +57,7 @@ pure AttachmentSize(a: Attachment): Integer
     (Attachment.Tiny) == 2
   }
 {
-  return a.Content.length
+  return a.Content.length;
 }
 
 // -----------------------------------------------------------------------------
@@ -74,7 +74,7 @@ contextual CreateAuditStamp(userId: UserId): String
       == "user-1"
   }
 {
-  return userId
+  return userId;
 }
 
 pure FirstPage(products: List<Product>): Page<Product>
@@ -91,5 +91,5 @@ pure FirstPage(products: List<Product>): Page<Product>
     PageNumber: 1,
     PageSize: 50,
     TotalCount: products.length,
-  }
+  };
 }

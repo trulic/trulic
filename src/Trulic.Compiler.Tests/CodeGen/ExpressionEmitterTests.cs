@@ -25,7 +25,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(x: String): String
             {
-              return "hello"
+              return "hello";
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -37,7 +37,7 @@ public class ExpressionEmitterTests
     [Fact]
     public void IntegerLiteral_EmitsNumber()
     {
-        var code = EmitFunction("return 42");
+        var code = EmitFunction("return 42;");
 
         Assert.Contains("42", code);
     }
@@ -49,7 +49,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(x: Decimal): Decimal
             {
-              return 3.14
+              return 3.14;
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -65,7 +65,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(x: Boolean): Boolean
             {
-              return true
+              return true;
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -81,7 +81,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(x: Boolean): Boolean
             {
-              return false
+              return false;
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -93,7 +93,7 @@ public class ExpressionEmitterTests
     [Fact]
     public void SomeExpression_EmitsOptionSome()
     {
-        var code = EmitFunction("return Some(x)");
+        var code = EmitFunction("return Some(x);");
 
         Assert.Contains("Option.Some(", code);
     }
@@ -101,7 +101,7 @@ public class ExpressionEmitterTests
     [Fact]
     public void NoneExpression_EmitsDefault()
     {
-        var code = EmitFunction("return none");
+        var code = EmitFunction("return none;");
 
         Assert.Contains("default", code);
     }
@@ -109,7 +109,7 @@ public class ExpressionEmitterTests
     [Fact]
     public void BinaryExpressionAdd_EmitsPlusOperator()
     {
-        var code = EmitFunction("return x + 1");
+        var code = EmitFunction("return x + 1;");
 
         Assert.Contains("+", code);
     }
@@ -121,7 +121,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(a: Integer, b: Integer): Boolean
             {
-              return a == b
+              return a == b;
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -137,7 +137,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(x: Boolean): Boolean
             {
-              return !x
+              return !x;
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -153,7 +153,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(order: Order): Integer
             {
-              return order.Total
+              return order.Total;
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -169,7 +169,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(a: Integer): Integer
             {
-              return Calc(a)
+              return Calc(a);
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -185,7 +185,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(order: Order): Order
             {
-              return order with { Total: 100 }
+              return order with { Total: 100 };
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -201,7 +201,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(a: Integer, b: Integer): Integer
             {
-              return if a > b { a } else { b }
+              return if (a > b) { a } else { b };
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -214,8 +214,8 @@ public class ExpressionEmitterTests
     public void LetBinding_EmitsVarDeclaration()
     {
         var code = EmitFunction("""
-            let y = x + 1
-                  return y
+            let y = x + 1;
+                  return y;
             """);
 
         Assert.Contains("var y =", code);
@@ -224,7 +224,7 @@ public class ExpressionEmitterTests
     [Fact]
     public void ReturnStatement_EmitsReturn()
     {
-        var code = EmitFunction("return x");
+        var code = EmitFunction("return x;");
 
         Assert.Contains("return", code);
     }
@@ -242,7 +242,7 @@ public class ExpressionEmitterTests
             pure Fn(x: Integer): Integer
               rejects TestError
             {
-              reject TestError.Invalid
+              reject TestError.Invalid;
             }
             """;
         var module = TrulicParser.Parse(source);

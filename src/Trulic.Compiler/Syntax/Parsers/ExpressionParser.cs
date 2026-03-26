@@ -176,7 +176,9 @@ public static class ExpressionParser
     private static TokenListParser<TokenKind, AstNode> IfExprImpl =>
         from loc in CurrentPos
         from _if in Tok(TokenKind.If)
+        from _lp in Tok(TokenKind.LParen)
         from condition in Expr
+        from _rp in Tok(TokenKind.RParen)
         from _lb in Tok(TokenKind.LBrace)
         from _nl1 in SkipNewlines
         from thenBody in Expr

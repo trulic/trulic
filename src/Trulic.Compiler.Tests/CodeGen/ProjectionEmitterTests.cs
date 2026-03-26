@@ -34,11 +34,11 @@ public class ProjectionEmitterTests
               }
 
               when Created(evt) {
-                return state with { Count: state.Count + 1 }
+                return state with { Count: state.Count + 1 };
               }
 
               when Updated(evt) {
-                return state
+                return state;
               }
             }
             """);
@@ -68,7 +68,7 @@ public class ProjectionEmitterTests
               }
 
               when Created(evt) {
-                return state with { Count: state.Count + 1 }
+                return state with { Count: state.Count + 1 };
               }
             }
             """);
@@ -99,11 +99,11 @@ public class ProjectionEmitterTests
               }
 
               when OrderSubmitted(evt) {
-                return state with { OrderCount: state.OrderCount + 1 }
+                return state with { OrderCount: state.OrderCount + 1 };
               }
 
               when PaymentCaptured(evt) {
-                return state with { TotalPaid: state.TotalPaid + evt.Amount }
+                return state with { TotalPaid: state.TotalPaid + evt.Amount };
               }
             }
             """);
@@ -133,7 +133,7 @@ public class ProjectionEmitterTests
               }
 
               when Created(evt) {
-                return state with { Count: state.Count + 1 }
+                return state with { Count: state.Count + 1 };
               }
             }
             """);
@@ -161,7 +161,7 @@ public class ProjectionEmitterTests
               }
 
               when Created(evt) {
-                return state
+                return state;
               }
             }
             """);

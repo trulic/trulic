@@ -70,7 +70,7 @@ pure ExtractEmailDomain(email: @PII Email): String
     ("alice@example.com") is "example.com" tagged [@PII]
   }
 {
-  return email.split("@")[1]
+  return email.split("@")[1];
 }
 
 pure SanitizeForPublic(user: User): PublicProfile
@@ -85,5 +85,5 @@ pure SanitizeForPublic(user: User): PublicProfile
     Id: user.Id,
     DisplayName: user.FullName,
     EmailDomain: ExtractEmailDomain(user.Email),
-  }
+  };
 }

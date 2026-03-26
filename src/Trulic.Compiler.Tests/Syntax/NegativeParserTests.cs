@@ -82,7 +82,7 @@ public class NegativeParserTests
 
             pure Process(input: String)
             {
-              return input
+              return input;
             }
             """);
     }
@@ -138,7 +138,7 @@ public class NegativeParserTests
 
             pure Add(a: Integer, b: Integer): Integer
             {
-              return a +
+              return a +;
             }
             """);
     }
@@ -151,7 +151,135 @@ public class NegativeParserTests
 
             pure Process(a: String,, b: Integer): String
             {
-              return a
+              return a;
+            }
+            """);
+    }
+
+    // =========================================================================
+    // Missing semicolons in blocks
+    // =========================================================================
+
+    [Fact]
+    public void MissingSemicolon_AfterReturn_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            pure Add(a: Integer, b: Integer): Integer
+            {
+              return a + b
+            }
+            """);
+    }
+
+    [Fact]
+    public void MissingSemicolon_AfterLet_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            pure Calc(x: Integer): Integer
+            {
+              let y = x + 1
+              return y;
+            }
+            """);
+    }
+
+    [Fact]
+    public void MissingSemicolon_AfterReject_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            error CalcError { Overflow }
+
+            pure SafeCalc(x: Integer): Integer
+              rejects CalcError
+            {
+              reject CalcError.Overflow
+            }
+            """);
+    }
+
+    [Fact]
+    public void MissingSemicolon_AfterEmit_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            union MyEvent { Happened }
+
+            contextual DoWork(x: Integer): Integer
+              emits MyEvent
+              using [Moment]
+            {
+              emit MyEvent.Happened
+              return x;
+            }
+            """);
+    }
+
+    [Fact]
+    public void MissingSemicolon_MultipleStatements_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            pure Calc(x: Integer): Integer
+            {
+              let y = x + 1;
+              return y
+            }
+            """);
+    }
+
+    // =========================================================================
+    // Missing parentheses around if condition
+    // =========================================================================
+
+    [Fact]
+    public void IfWithoutParentheses_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            pure Max(a: Integer, b: Integer): Integer
+            {
+              if a > b {
+                return a;
+              } else {
+                return b;
+              }
+            }
+            """);
+    }
+
+    [Fact]
+    public void IfWithOnlyOpeningParen_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            pure Max(a: Integer, b: Integer): Integer
+            {
+              if (a > b {
+                return a;
+              }
+            }
+            """);
+    }
+
+    [Fact]
+    public void IfExpressionWithoutParentheses_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            pure Max(a: Integer, b: Integer): Integer
+            {
+              return if a > b { a } else { b };
             }
             """);
     }
@@ -168,7 +296,7 @@ public class NegativeParserTests
 
             pure Greet(name: String): String
             {
-              return "hello
+              return "hello;
             }
             """);
     }

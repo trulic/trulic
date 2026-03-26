@@ -134,7 +134,7 @@ public class CodeGenCompilationTests
             module Test.Functions
 
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b
+              return a + b;
             }
             """);
     }
@@ -155,7 +155,7 @@ public class CodeGenCompilationTests
             pure SafeCalc(x: Integer): Integer
               rejects CalcError
             {
-              reject CalcError.Overflow
+              reject CalcError.Overflow;
             }
             """;
 
@@ -179,7 +179,7 @@ public class CodeGenCompilationTests
             pure SafeCalc(x: Integer): Integer
               rejects CalcError
             {
-              reject CalcError.Overflow
+              reject CalcError.Overflow;
             }
             """);
     }
@@ -217,7 +217,7 @@ public class CodeGenCompilationTests
             trait Auditable { CreatedAt: DateTime }
             error SomeError { Bad(Reason: String) }
             tag Public
-            pure Add(a: Integer, b: Integer): Integer { return a + b }
+            pure Add(a: Integer, b: Integer): Integer { return a + b; }
             """);
     }
 
@@ -263,7 +263,7 @@ public class CodeGenCompilationTests
             }
 
             pure CalculateTotal(qty: Integer, price: Decimal): Decimal {
-              return qty * price
+              return qty * price;
             }
 
             tag Auditable
@@ -285,7 +285,7 @@ public class CodeGenCompilationTests
             module Test.TG
 
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b
+              return a + b;
             }
             """;
 

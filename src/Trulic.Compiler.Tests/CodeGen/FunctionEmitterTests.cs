@@ -19,7 +19,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b
+              return a + b;
             }
             """);
 
@@ -35,7 +35,7 @@ public class FunctionEmitterTests
             pure Divide(a: Integer, b: Integer): Integer
               rejects DivisionError
             {
-              return a / b
+              return a / b;
             }
             """);
 
@@ -50,7 +50,7 @@ public class FunctionEmitterTests
             contextual DoWork(input: String): String
               using [Moment]
             {
-              return input
+              return input;
             }
             """);
 
@@ -65,7 +65,7 @@ public class FunctionEmitterTests
             contextual Track(input: String): String
               using [CauseId]
             {
-              return input
+              return input;
             }
             """);
 
@@ -86,7 +86,7 @@ public class FunctionEmitterTests
               emits MyEvent
               using [Moment]
             {
-              return input
+              return input;
             }
             """);
 
@@ -112,7 +112,7 @@ public class FunctionEmitterTests
               emits MyEvent
               using [Moment]
             {
-              return input
+              return input;
             }
             """);
 
@@ -126,7 +126,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Transform(id: Uuid, name: String, active: Boolean, ts: DateTime): String {
-              return name
+              return name;
             }
             """);
 
@@ -142,7 +142,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Process(OrderId: Uuid, ItemCount: Integer): Integer {
-              return ItemCount
+              return ItemCount;
             }
             """);
 
@@ -156,8 +156,8 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Calc(x: Integer): Integer {
-              let y = x + 1
-              return y
+              let y = x + 1;
+              return y;
             }
             """);
 
@@ -170,7 +170,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Identity(x: Integer): Integer {
-              return x
+              return x;
             }
             """);
 
@@ -190,7 +190,7 @@ public class FunctionEmitterTests
             pure SafeCalc(x: Integer): Integer
               rejects CalcError
             {
-              reject CalcError.Overflow
+              reject CalcError.Overflow;
             }
             """);
 
@@ -203,10 +203,10 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Max(a: Integer, b: Integer): Integer {
-              if a > b {
-                return a
+              if (a > b) {
+                return a;
               } else {
-                return b
+                return b;
               }
             }
             """);
@@ -221,7 +221,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Multi(a: Integer, b: String, c: Boolean, d: Decimal): String {
-              return b
+              return b;
             }
             """);
 
@@ -237,7 +237,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure GetTotal(order: Order): Integer {
-              return order.Total
+              return order.Total;
             }
             """);
 
@@ -250,7 +250,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Sum(a: Integer, b: Integer): Integer {
-              return a + b
+              return a + b;
             }
             """);
 
@@ -263,7 +263,7 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
             pure Update(order: Order): Order {
-              return order with { Total: 100 }
+              return order with { Total: 100 };
             }
             """);
 
@@ -278,7 +278,7 @@ public class FunctionEmitterTests
             contextual Generate(n: Integer): Integer
               using [Seed]
             {
-              return n
+              return n;
             }
             """);
 

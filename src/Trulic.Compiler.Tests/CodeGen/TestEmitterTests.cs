@@ -25,7 +25,7 @@ public class TestEmitterTests
                 (5) == 10
               }
             {
-              return n * 2
+              return n * 2;
             }
             """);
 
@@ -49,7 +49,7 @@ public class TestEmitterTests
                 (10, 0) rejects DivError.DivByZero
               }
             {
-              return a / b
+              return a / b;
             }
             """);
 
@@ -75,7 +75,7 @@ public class TestEmitterTests
                 }
               }
             {
-              return Point { X: x, Y: y }
+              return Point { X: x, Y: y };
             }
             """);
 
@@ -90,7 +90,7 @@ public class TestEmitterTests
             module Test.V
 
             pure Add(a: Integer, b: Integer): Integer {
-              return a + b
+              return a + b;
             }
             """);
 
@@ -108,7 +108,7 @@ public class TestEmitterTests
                 (5) == 5
               }
             {
-              return a
+              return a;
             }
             """);
 
@@ -126,7 +126,7 @@ public class TestEmitterTests
                 (42) == 42
               }
             {
-              return n
+              return n;
             }
             """);
 
@@ -149,7 +149,7 @@ public class TestEmitterTests
                 (5) == 5
               }
             {
-              return n
+              return n;
             }
             """);
 
@@ -168,7 +168,7 @@ public class TestEmitterTests
                 (1) == 1
               }
             {
-              return n
+              return n;
             }
             """);
 
@@ -186,7 +186,7 @@ public class TestEmitterTests
                 (1) == 1
               }
             {
-              return n
+              return n;
             }
             """);
 
@@ -206,7 +206,7 @@ public class TestEmitterTests
                 (5) == 10
               }
             {
-              return n * 2
+              return n * 2;
             }
             """);
 
@@ -225,7 +225,7 @@ public class TestEmitterTests
                 (2) == 4
               }
             {
-              return n * 2
+              return n * 2;
             }
             """);
 
@@ -259,7 +259,7 @@ public class TestEmitterTests
                 }
               }
             {
-              return Coord { X: x, Y: y, Z: z }
+              return Coord { X: x, Y: y, Z: z };
             }
             """);
 
@@ -293,7 +293,7 @@ public class TestEmitterTests
                 }
               }
             {
-              return Pair { A: a, B: b }
+              return Pair { A: a, B: b };
             }
             """);
 
@@ -322,7 +322,7 @@ public class TestEmitterTests
                 (Uuid.Empty) == "ok" emits [OrderEvent.Created]
               }
             {
-              return "ok"
+              return "ok";
             }
             """);
 
@@ -349,7 +349,7 @@ public class TestEmitterTests
                 (-3) == 3
               }
             {
-              return n
+              return n;
             }
             """);
 
@@ -374,7 +374,7 @@ public class TestEmitterTests
                 ("test", Moment: "2026-01-20T12:00:00Z") == "test"
               }
             {
-              return label
+              return label;
             }
             """);
 
@@ -397,7 +397,7 @@ public class TestEmitterTests
                 (0) == None
               }
             {
-              return None
+              return None;
             }
             """);
 
@@ -419,7 +419,7 @@ public class TestEmitterTests
                 (5) == Some(5)
               }
             {
-              return Some(n)
+              return Some(n);
             }
             """);
 
@@ -441,7 +441,7 @@ public class TestEmitterTests
                 (3) == 9
               }
             {
-              return n * n
+              return n * n;
             }
             """);
 
