@@ -228,6 +228,26 @@ public class LexerTests
     }
 
     [Fact]
+    public void UnterminatedString_AtNewline_ReportsDiagnostic()
+    {
+        var result = Lexer.Tokenize("\"hello\nworld");
+        Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnterminatedString, result.Diagnostics[0].Code);
+        // The partial token should only contain content before the newline
+        var strToken = result.Tokens.First(t => t.Kind == TokenKind.StringLiteral);
+        Assert.Equal("hello", strToken.Value);
+    }
+
+    [Fact]
+    public void UnterminatedString_AtNewline_ContinuesLexing()
+    {
+        var result = Lexer.Tokenize("\"hello\n42");
+        Assert.Single(result.Diagnostics);
+        // Lexer should recover and tokenize the 42 after the newline
+        Assert.Contains(result.Tokens, t => t.Kind == TokenKind.IntegerLiteral && t.Value == "42");
+    }
+
+    [Fact]
     public void TerminatedString_NoDiagnostics()
     {
         var result = Lexer.Tokenize("\"hello\"");

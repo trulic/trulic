@@ -135,7 +135,7 @@ public static class Lexer
                 pos++;
                 col++;
                 var sb = new StringBuilder();
-                while (pos < source.Length && source[pos] != '"')
+                while (pos < source.Length && source[pos] != '"' && source[pos] != '\n' && source[pos] != '\r')
                 {
                     if (source[pos] == '\\' && pos + 1 < source.Length)
                     {
@@ -158,7 +158,7 @@ public static class Lexer
                         col++;
                     }
                 }
-                if (pos < source.Length) // skip closing quote
+                if (pos < source.Length && source[pos] == '"') // skip closing quote
                 {
                     pos++;
                     col++;
