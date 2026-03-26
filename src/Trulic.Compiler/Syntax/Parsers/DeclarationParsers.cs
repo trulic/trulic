@@ -373,9 +373,9 @@ public static class DeclarationParsers
     /// <summary>
     /// Member separator: comma (with optional surrounding newlines) or plain newline.
     /// Allows both C#/TS-style comma-separated and newline-separated members.
+    /// Uses shared MemberSep from CommonParsers.
     /// </summary>
-    private static readonly TokenListParser<TokenKind, Unit> MemberSep =
-        Tok(TokenKind.Comma).Between(SkipNewlines, SkipNewlines).Value(Unit.Value).Try().Or(Newline);
+    private static readonly TokenListParser<TokenKind, Unit> MemberSep = CommonParsers.MemberSep;
 
     // -------------------------------------------------------------------------
     // Verify block

@@ -94,6 +94,13 @@ public static class CommonParsers
     public static readonly TokenListParser<TokenKind, Unit> SkipNonCode =
         Tok(TokenKind.Newline).Or(Tok(TokenKind.DocComment)).IgnoreMany();
 
+    /// <summary>
+    /// Member separator: comma (with optional surrounding newlines) or newline.
+    /// Allows both C#/TS-style comma-separated and newline-separated members.
+    /// </summary>
+    public static readonly TokenListParser<TokenKind, Unit> MemberSep =
+        Tok(TokenKind.Comma).Between(SkipNewlines, SkipNewlines).Value(Unit.Value).Try().Or(Newline);
+
     // -------------------------------------------------------------------------
     // Identifiers
     // -------------------------------------------------------------------------

@@ -224,7 +224,8 @@ public static class ExpressionParser
         from subject in Expr
         from _lb in Tok(TokenKind.LBrace)
         from firstArm in MatchArm
-        from moreArms in MatchArm.Try().Many()
+        from moreArms in MemberSep.IgnoreThen(MatchArm).Try().Many()
+        from _sep in MemberSep.Try().Optional()
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select (AstNode)new Ast.MatchExpr(subject, new[] { firstArm }.Concat(moreArms).ToList(), loc);
@@ -253,7 +254,8 @@ public static class ExpressionParser
         from _rp in Tok(TokenKind.RParen)
         from _lb in Tok(TokenKind.LBrace)
         from firstRow in TableRow
-        from moreRows in TableRow.Try().Many()
+        from moreRows in MemberSep.IgnoreThen(TableRow).Try().Many()
+        from _sep in MemberSep.Try().Optional()
         from _nl in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select (AstNode)new Ast.TableExpr(
