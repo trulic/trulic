@@ -187,7 +187,9 @@ public sealed class TypeChecker
         {
             CheckTypeRef(func.Rejects);
             var resolved = _symbols.ResolveType(func.Rejects.Name);
-            if (resolved is not null && resolved.Declaration is not ErrorDecl and not BuiltInMarker)
+            if (resolved is not null
+                && resolved.Declaration is not ErrorDecl
+                && !(resolved.Declaration is BuiltInMarker m && m.TypeName == "DivisionError"))
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TypeMismatch,
