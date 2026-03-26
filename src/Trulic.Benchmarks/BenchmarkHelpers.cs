@@ -114,6 +114,91 @@ internal static class BenchmarkHelpers
         return sb.ToString();
     }
 
+    internal static string GenerateModuleWithGenerics(int genericShapes = 3) =>
+        GenerateModuleWithV03Features("Bench.Generics", genericShapes: genericShapes);
+
+    internal static string GenerateModuleWithV03Features(
+        string name,
+        int genericShapes = 2,
+        int implementBlocks = 2,
+        bool withTable = true,
+        bool withIndexedPaths = true,
+        bool withEmits = true)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"module {name}");
+        sb.AppendLine();
+
+        // Generic shapes
+        for (int i = 0; i < genericShapes; i++)
+        {
+            sb.AppendLine($"shape Page{i}<T> {{");
+            sb.AppendLine("  Items: List<T>");
+            sb.AppendLine("  PageNumber: Integer");
+            sb.AppendLine("}");
+            sb.AppendLine();
+        }
+
+        // Traits + shapes with implement blocks
+        for (int i = 0; i < implementBlocks; i++)
+        {
+            sb.AppendLine($"trait Contract{i} {{");
+            sb.AppendLine($"  Value{i}: Decimal");
+            sb.AppendLine($"  Label{i}: String");
+            sb.AppendLine("}");
+            sb.AppendLine();
+
+            sb.AppendLine($"shape Impl{i} : Contract{i} {{");
+            sb.AppendLine($"  MyValue{i}: Decimal");
+            sb.AppendLine($"  MyLabel{i}: String");
+            sb.AppendLine($"  implement Contract{i} {{");
+            sb.AppendLine($"    Value{i} = MyValue{i}");
+            sb.AppendLine($"    Label{i} = MyLabel{i}");
+            sb.AppendLine("  }");
+            sb.AppendLine("}");
+            sb.AppendLine();
+        }
+
+        // Decision table with intervals
+        if (withTable)
+        {
+            sb.AppendLine("pure Classify(amount: Decimal): String {");
+            sb.AppendLine("  return table (amount) {");
+            sb.AppendLine("    (> 1000.00) => \"high\"");
+            sb.AppendLine("    (> 100.00)  => \"medium\"");
+            sb.AppendLine("    (_)         => \"low\"");
+            sb.AppendLine("  };");
+            sb.AppendLine("}");
+            sb.AppendLine();
+        }
+
+        // Indexed path with-expression
+        if (withIndexedPaths)
+        {
+            sb.AppendLine("shape LineItem { Quantity: Integer }");
+            sb.AppendLine("shape Order { Items: List<LineItem> }");
+            sb.AppendLine("pure UpdateQty(order: Order, idx: Integer, qty: Integer): Order {");
+            sb.AppendLine("  return order with { Items[idx].Quantity: qty };");
+            sb.AppendLine("}");
+            sb.AppendLine();
+        }
+
+        // Emits function
+        if (withEmits)
+        {
+            sb.AppendLine("union DomainEvent { Changed(Id: String) }");
+            sb.AppendLine("pure Process(id: String): String");
+            sb.AppendLine("  emits DomainEvent");
+            sb.AppendLine("{");
+            sb.AppendLine("  emit DomainEvent.Changed(id);");
+            sb.AppendLine("  return id;");
+            sb.AppendLine("}");
+            sb.AppendLine();
+        }
+
+        return sb.ToString();
+    }
+
     internal static string[] GenerateModules(int count, int declsPerModule = 10)
     {
         var modules = new string[count];

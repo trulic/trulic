@@ -15,10 +15,14 @@ public class AnalysisBenchmarks
     private ModuleDecl _largeModule = null!;
     private ModuleDecl[] _fiveModules = null!;
     private ModuleDecl _withImportModule = null!;
+    private ModuleDecl _v03Module = null!;
 
     [GlobalSetup]
     public void Setup()
     {
+        _v03Module = TrulicParser.Parse(
+            BenchmarkHelpers.GenerateModuleWithV03Features("Bench.V03"));
+
         _sharedModule = TrulicParser.Parse(
             File.ReadAllText(Path.Combine("examples", "Shared.trulic")));
 
@@ -67,4 +71,8 @@ public class AnalysisBenchmarks
     [Benchmark]
     public object Analyze_WithImport() =>
         SemanticAnalyzer.Analyze([_sharedModule, _withImportModule]);
+
+    // v0.3: generics, implement blocks, table exhaustiveness, event call-graph
+    [Benchmark]
+    public object Analyze_V03Features() => SemanticAnalyzer.Analyze([_v03Module]);
 }

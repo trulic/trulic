@@ -17,10 +17,14 @@ public class CodeGenBenchmarks
     private ModuleDecl _largeModule = null!;
     private ModuleDecl _withVerifyModule = null!;
     private string _sharedSource = null!;
+    private ModuleDecl _v03Module = null!;
 
     [GlobalSetup]
     public void Setup()
     {
+        _v03Module = TrulicParser.Parse(
+            BenchmarkHelpers.GenerateModuleWithV03Features("Bench.V03"));
+
         _sharedSource = File.ReadAllText(Path.Combine("examples", "Shared.trulic"));
         _sharedModule = TrulicParser.Parse(_sharedSource);
 
@@ -55,6 +59,10 @@ public class CodeGenBenchmarks
 
     [Benchmark]
     public object TestEmit_NoVerify() => XUnitTestEmitter.Emit(_sharedModule).ToList();
+
+    // v0.3: generics, implement blocks, indexed paths, emits
+    [Benchmark]
+    public object Emit_V03Features() => CSharpEmitter.Emit(_v03Module).ToList();
 
     // Full pipeline (no I/O — source pre-loaded)
     [Benchmark]
