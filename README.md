@@ -35,10 +35,11 @@ The language is versioned into incremental milestones. Each version is self-cont
 | **v0.2** ✅ | Arithmetic & Deep Updates | Division & rounding (7 modes), deep path `with` (dot-notation, no indexers), TCC-scaled verification, full collection ops, transition exhaustiveness warnings, implicit input binding facade, `extern` keyword for host-provided functions. |
 | **v0.3** ✅ | Full Type System & Event Analysis | Deep path indexers + optimizer, explicit `emits` unions + call-graph analysis, decision table intervals + exhaustiveness, user-defined generics, trait aliasing, physical units. |
 | **v0.4** | Governance & Documentation | Tag propagation + taint analysis + blocking, forbidden transitions, transition graph proving + Mermaid, living documentation JSON, `fulfills`, stdlib (Security, Encoding, Money). |
-| **v0.5** | Verification Depth & DX | UFCS, trace fingerprinting, replay tokens, mandatory governance transitions, accumulating boundary parsers, BusinessCalendar, hole detection. |
-| **v0.6** | Process Orchestration | Sagas with compensations, unified DomainOutcome, data requests/effects, temporal epochs, adapters, lifecycle journeys. |
-| **v0.7** | Advanced Verification & Exports | Mutation testing, adversarial fuzzing, Gherkin/DMN export, semantic diffing, auto-structured errors, package manager. |
-| **v0.8+** | Platform Expansion | WASM Simulator/WASI, OpenTelemetry, NodaTime, versioned shapes, Set\<T\>, recurrence rules. |
+| **v0.5** | LSP & Developer Experience | Language server implementation: diagnostics, go-to-definition, hover, completions, document symbols, and semantic tokens for full IDE integration. |
+| **v0.6** | Verification Depth & DX | UFCS, trace fingerprinting, replay tokens, mandatory governance transitions, accumulating boundary parsers, BusinessCalendar, hole detection. |
+| **v0.7** | Process Orchestration | Sagas with compensations, unified DomainOutcome, data requests/effects, temporal epochs, adapters, lifecycle journeys. |
+| **v0.8** | Advanced Verification & Exports | Mutation testing, adversarial fuzzing, Gherkin/DMN export, semantic diffing, auto-structured errors, package manager. |
+| **v0.9+** | Platform Expansion | WASM Simulator/WASI, OpenTelemetry, NodaTime, versioned shapes, Set\<T\>, recurrence rules. |
 
 ### MVP Simplifications (v0.1)
 
@@ -51,8 +52,8 @@ These features parse full syntax but defer complex analysis to later versions:
 | Governance tags | Metadata-only (C# attributes + docs) | v0.4 (taint analysis, flow tracking) |
 | Deep path `with` | ~~Shallow updates only~~ ~~v0.2: dot-notation~~ v0.3: indexers + optimizer | |
 | Transitions | ~~Dumb generation~~ v0.2: exhaustiveness warnings | v0.4 (graph proving + Mermaid) |
-| Boundary parsers | ~~Fail-fast `Validate()` only~~ v0.2: input binding facade | v0.5 (accumulating parsers) |
-| Verification | ~~Flat: 1 happy-path + 1 per rejection~~ v0.2: TCC-scaled | v0.5 (traces) → v0.7 (mutation) |
+| Boundary parsers | ~~Fail-fast `Validate()` only~~ v0.2: input binding facade | v0.6 (accumulating parsers) |
+| Verification | ~~Flat: 1 happy-path + 1 per rejection~~ v0.2: TCC-scaled | v0.6 (traces) → v0.8 (mutation) |
 | Collection ops | ~~Basic `.length`, `.add`, `.get`~~ v0.2: full `.map`, `.filter`, `.fold`, etc. | |
 
 > Spec sections are annotated with version tags (e.g., `Since v0.1`) indicating when each feature lands. Features with MVP simplifications note both the initial and full version.
@@ -1903,7 +1904,7 @@ Trulic supports the F# style pipe operator for chaining functions. The pipe oper
 
 ### 4.6 Implicit Input Binding (Host Boundary Only)
 
-> **Since v0.1** — fail-fast `Validate()` only | **v0.2** facade generation | **v0.5** accumulating parsers
+> **Since v0.1** — fail-fast `Validate()` only | **v0.2** facade generation | **v0.6** accumulating parsers
 
 To preserve host ergonomics without overload explosion, tooling can introduce an implicit input-binding phase at the host boundary before function execution.
 
@@ -2704,7 +2705,7 @@ contextual ProcessOrder(order: Order): Receipt
 
 ### 6.6 Logic Completeness via Contract-Based Verification Obligations
 
-> **Since v0.1** — closed rejection set, no dead contract members | **v0.2** TCC-scaled happy-paths, TableComplexity | **v0.5** trace fingerprinting
+> **Since v0.1** — closed rejection set, no dead contract members | **v0.2** TCC-scaled happy-paths, TableComplexity | **v0.6** trace fingerprinting
 
 To ensure system reliability and prevent under-specification, Trulic enforces **Logic Completeness** through **Contract-Based Verification Obligations**:
 
@@ -2913,7 +2914,7 @@ pure ProcessOrder(
 
 ### 6.7 Replay Tokens (Logic Identity)
 
-> **Since v0.5**
+> **Since v0.6**
 
 To facilitate "Zero-Repro" debugging in production environments, the runtime supports generating Replay Tokens. To verify that the token matches the current code version, the token includes a Logic Hash.
 
@@ -3380,7 +3381,7 @@ Tooling performs flow analysis and compares inferred tags against assertions. Bu
 
 ### 10. Standard Library Modules
 
-> **Since v0.4** — Security, Encoding, Money | **v0.5** BusinessCalendar
+> **Since v0.4** — Security, Encoding, Money | **v0.6** BusinessCalendar
 
 Trulic provides specific modules to handle complex domain logic safely.
 
@@ -3422,7 +3423,7 @@ A specialized record preventing currency mismatches.
 
 #### 10.5 BusinessCalendar (Proposed Backing: Nager.Date)
 
-> **Since v0.5**
+> **Since v0.6**
 
 Safe date calculation logic.
 
@@ -3490,6 +3491,23 @@ Allows the `transitions` block to include explicit `forbidden` paths that act as
 
 ### v0.5 Targets
 
+#### Language Server Protocol (LSP) Implementation
+
+Implements a full language server for Trulic, enabling first-class IDE integration via the `trulic lsp` command. Covers:
+
+- Diagnostics (syntax and semantic errors in the editor)
+- Go-to-definition for shapes, types, functions, and modules
+- Hover documentation for symbols
+- Document symbols / outline view
+- Basic completions for keywords, known shapes, and functions
+- Semantic tokens for rich syntax highlighting
+
+> Enables deeper editor adoption and completes the VS Code extension beyond syntax highlighting.
+
+---
+
+### v0.6 Targets
+
 #### [Execution Trace Fingerprinting — Scenario Uniqueness](https://github.com/trulic/trulic/issues/42)
 
 Changes the TCC satisfaction criteria so that each required scenario must exercise a *distinct* execution trace, preventing redundant tests that game the coverage metric.
@@ -3512,7 +3530,7 @@ The compiler analyzes unions and shapes to flag unhandled business combinations 
 
 ---
 
-### v0.6 Targets
+### v0.7 Targets
 
 #### [Saga & Orchestration Proposal](https://github.com/trulic/trulic/issues/20)
 
@@ -3542,7 +3560,7 @@ A `journey` block that strings together multiple transitions and capabilities ac
 
 ---
 
-### v0.7 Targets
+### v0.8 Targets
 
 #### [Native Mutation Testing — Anti-Tautology Engine](https://github.com/trulic/trulic/issues/82)
 
@@ -3576,7 +3594,7 @@ A fully decentralized, source‑based package manager where all dependencies are
 
 ---
 
-### v0.8+ Targets
+### v0.9+ Targets
 
 #### [Visualizations & Enterprise Integration](https://github.com/trulic/trulic/issues/74)
 
@@ -3602,7 +3620,7 @@ Allows users to opt into NodaTime instead of system date types for temporal oper
 
 ### Versioned Shapes & Inline Migrations
 
-> **Target: v0.8+**
+> **Target: v0.9+**
 
 Native support for **Domain Evolution** to solve the “Temporal Coupling” problem, where strict validation rules in new code unintentionally reject valid historical data. By allowing shapes to define explicit versions (e.g., `shape Order v2`) and pure `migration` blocks, Trulic decouples the **Storage Contract** (what was saved) from the **Domain Contract** (what is valid now).
 
@@ -3610,7 +3628,7 @@ At runtime, a proposed parser would act as a “Tolerant Reader”: it would aut
 
 ## Part 4: Missing features and limitations
 
-> All items below are targeted for **v0.8+** unless otherwise noted.
+> All items below are targeted for **v0.9+** unless otherwise noted.
 
 ### Missing Set Theoretic Operations
 
