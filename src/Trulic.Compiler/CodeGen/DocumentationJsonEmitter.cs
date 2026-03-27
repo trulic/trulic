@@ -207,17 +207,20 @@ public static class DocumentationJsonEmitter
 
         // Forbidden
         sb.AppendLine($"{indent}  \"forbidden\": [");
-        for (var i = 0; i < transitions.Forbidden.Count; i++)
+        var forbiddenList = new List<(string Source, string Target, string? Reason)>();
+        foreach (var f in transitions.Forbidden)
         {
-            var f = transitions.Forbidden[i];
             foreach (var source in f.SourceVariants)
-            {
-                sb.Append($"{indent}    {{ \"from\": {JsonString(source)}, \"to\": {JsonString(f.TargetVariant)}");
-                if (f.Because is not null)
-                    sb.Append($", \"reason\": {JsonString(f.Because)}");
-                sb.Append(" }"); // keep as string - contains space
-            }
-            sb.AppendLine(i < transitions.Forbidden.Count - 1 ? "," : "");
+                forbiddenList.Add((source, f.TargetVariant, f.Because));
+        }
+        for (var i = 0; i < forbiddenList.Count; i++)
+        {
+            var (source, target, reason) = forbiddenList[i];
+            sb.Append($"{indent}    {{ \"from\": {JsonString(source)}, \"to\": {JsonString(target)}");
+            if (reason is not null)
+                sb.Append($", \"reason\": {JsonString(reason)}");
+            sb.Append(" }"); // keep as string - contains space
+            sb.AppendLine(i < forbiddenList.Count - 1 ? "," : "");
         }
         sb.AppendLine($"{indent}  ]");
 
