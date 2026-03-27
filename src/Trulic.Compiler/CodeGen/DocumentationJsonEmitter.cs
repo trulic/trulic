@@ -12,13 +12,19 @@ public static class DocumentationJsonEmitter
 {
     /// <summary>
     /// Emit JSON documentation for the given modules.
+    /// TODO: Migrate to System.Text.Json.Utf8JsonWriter for correctness guarantees.
     /// </summary>
-    public static string Emit(IReadOnlyList<ModuleDecl> modules, AnalysisResult result)
+    public static string Emit(
+        IReadOnlyList<ModuleDecl> modules,
+        AnalysisResult result,
+        DateTimeOffset? timestamp = null)
     {
+        _ = result; // Reserved for future use (e.g., diagnostics/graph proofs in documentation JSON)
+        var ts = timestamp ?? DateTimeOffset.UtcNow;
         var sb = new StringBuilder();
         sb.AppendLine("{");
         sb.AppendLine("  \"version\": \"0.4\",");
-        sb.AppendLine($"  \"generatedAt\": \"{DateTime.UtcNow:O}\",");
+        sb.AppendLine($"  \"generatedAt\": \"{ts:O}\",");
         sb.AppendLine("  \"modules\": [");
 
         for (var i = 0; i < modules.Count; i++)

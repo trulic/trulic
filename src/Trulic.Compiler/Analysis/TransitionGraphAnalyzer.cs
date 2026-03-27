@@ -73,7 +73,7 @@ public static class TransitionGraphAnalyzer
         CheckDeadEndStates(allVariants, graph, transitions, shape, diagnostics);
 
         // Check transitive forbidden paths
-        CheckTransitiveForbiddenPaths(transitions, graph, allVariants, diagnostics);
+        CheckTransitiveForbiddenPaths(transitions, graph, diagnostics);
 
         return diagnostics;
     }
@@ -168,8 +168,10 @@ public static class TransitionGraphAnalyzer
             if (enteredStates.Contains(variant) &&
                 (!graph.TryGetValue(variant, out var targets) || targets.Count == 0))
             {
-                // Only warn if there are other non-terminal states
-                // A single terminal state is expected (e.g., Completed)
+                // Heuristic: a single dead-end state is treated as a natural terminal
+                // (e.g., Completed, Cancelled). Only warn when multiple dead-ends exist,
+                // indicating at least one is likely unintentional. A future `terminal`
+                // annotation on union variants would replace this heuristic.
                 var deadEndCount = enteredStates.Count(e =>
                     !graph.TryGetValue(e, out var t) || t.Count == 0);
                 if (deadEndCount > 1)
@@ -187,7 +189,6 @@ public static class TransitionGraphAnalyzer
     private static void CheckTransitiveForbiddenPaths(
         TransitionsBlock transitions,
         Dictionary<string, HashSet<string>> graph,
-        HashSet<string> allVariants,
         List<Diagnostic> diagnostics)
     {
         foreach (var forbidden in transitions.Forbidden)
@@ -200,7 +201,7 @@ public static class TransitionGraphAnalyzer
                     continue;
 
                 // Check if there's a transitive path from source to target
-                if (HasPath(graph, source, forbidden.TargetVariant, allVariants))
+                if (HasPath(graph, source, forbidden.TargetVariant))
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.TransitiveForbiddenPath,
@@ -215,8 +216,7 @@ public static class TransitionGraphAnalyzer
 
     private static bool HasPath(
         Dictionary<string, HashSet<string>> graph,
-        string from, string to,
-        HashSet<string> allVariants)
+        string from, string to)
     {
         // BFS to find if there's a path from 'from' to 'to'
         var visited = new HashSet<string>();

@@ -642,7 +642,7 @@ public static class DeclarationParsers
         from _kw in Tok(TokenKind.Fulfills)
         from _lp in Tok(TokenKind.LParen)
         from refs in TokValue(TokenKind.StringLiteral)
-            .ManyDelimitedBy(Tok(TokenKind.Comma))
+            .AtLeastOnceDelimitedBy(Tok(TokenKind.Comma))
         from _rp in Tok(TokenKind.RParen)
         select (object)new FulfillsHolder(refs.ToList());
 

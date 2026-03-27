@@ -15,6 +15,9 @@ public static class MermaidEmitter
     /// </summary>
     public static string Emit(ShapeDecl shape, UnionDecl statusUnion)
     {
+        // Reserved for future validation/labeling of states against the status union.
+        _ = statusUnion;
+
         if (shape.Transitions is null)
             return string.Empty;
 
@@ -45,13 +48,28 @@ public static class MermaidEmitter
         }
 
         // Emit forbidden transitions with distinct styling
+        var forbiddenIndex = 0;
         foreach (var forbidden in shape.Transitions.Forbidden)
         {
             foreach (var source in forbidden.SourceVariants)
             {
                 var label = forbidden.Because ?? "forbidden";
-                sb.AppendLine($"    {source} --> {forbidden.TargetVariant} : {label}");
+                sb.AppendLine($"    {source} --> {forbidden.TargetVariant} : [forbidden] {label}");
+                forbiddenIndex++;
             }
+        }
+
+        // Style forbidden edges as dashed red lines
+        if (forbiddenIndex > 0)
+        {
+            // Calculate the offset: number of allowed transition edges
+            var allowedEdgeCount = 0;
+            foreach (var entry in shape.Transitions.Entries)
+                foreach (var arrow in entry.Arrows)
+                    allowedEdgeCount += arrow.SourceVariants.Count;
+
+            for (var i = 0; i < forbiddenIndex; i++)
+                sb.AppendLine($"    linkStyle {allowedEdgeCount + i} stroke:red,stroke-dasharray: 5 5");
         }
 
         return sb.ToString();

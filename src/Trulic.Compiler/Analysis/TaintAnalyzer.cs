@@ -16,6 +16,8 @@ public static class TaintAnalyzer
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols)
     {
+        // TODO: Use symbols for cross-module call resolution in taint tracking.
+        _ = symbols;
         var diagnostics = new List<Diagnostic>();
 
         // Collect tag declarations from the module
@@ -66,9 +68,8 @@ public static class TaintAnalyzer
             }
         }
 
-        // Infer output tags from the function body
-        // For now, if any parameter has a propagating tag, the output inherits it
-        // unless the return type has explicit tag annotations (declassification)
+        // TODO: Use output tags for declassification checks once return-type tag
+        // annotations are supported in the parser. Currently a no-op placeholder.
         _ = InferOutputTags(func, inputTags, tagDecls, shapeFieldTags);
 
         // Check blocking: if any input tag blocks a capability used by the function
