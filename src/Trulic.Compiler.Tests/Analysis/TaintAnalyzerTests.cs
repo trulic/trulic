@@ -19,7 +19,7 @@ public class TaintAnalyzerTests
     // Tag propagation
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: taint analysis")]
+    [Fact]
     public void PII_Tag_Propagates_Through_PureFunction()
     {
         var diags = AnalyzeModule("""
@@ -36,7 +36,7 @@ public class TaintAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
     }
 
-    [Fact(Skip = "Requires v0.4: taint analysis")]
+    [Fact]
     public void Secret_Tag_Propagates_Through_PureFunction()
     {
         var diags = AnalyzeModule("""
@@ -52,7 +52,7 @@ public class TaintAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
     }
 
-    [Fact(Skip = "Requires v0.4: taint analysis")]
+    [Fact]
     public void NonPropagating_Tag_Does_Not_Flow()
     {
         var diags = AnalyzeModule("""
@@ -69,7 +69,7 @@ public class TaintAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
     }
 
-    [Fact(Skip = "Requires v0.4: taint analysis")]
+    [Fact]
     public void Propagating_Tag_Lost_Without_Declassification_Produces_TRULIC2023()
     {
         var diags = AnalyzeModule("""
@@ -94,15 +94,17 @@ public class TaintAnalyzerTests
             }
             """);
         // user.Email is @PII, but PublicProfile.DisplayName is not annotated
-        // Without explicit declassification, this should produce a propagation violation
-        Assert.Contains(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        // Without explicit declassification, this should produce a propagation warning
+        Assert.Contains(diags, d =>
+            d.Code == DiagnosticCodes.TagPropagationViolation &&
+            d.Severity == DiagnosticSeverity.Warning);
     }
 
     // =========================================================================
     // Tag blocking
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: taint analysis")]
+    [Fact]
     public void Tag_Blocking_Capability_Produces_TRULIC2024()
     {
         var diags = AnalyzeModule("""
@@ -119,7 +121,7 @@ public class TaintAnalyzerTests
         Assert.Contains(diags, d => d.Code == DiagnosticCodes.TagBlockingViolation);
     }
 
-    [Fact(Skip = "Requires v0.4: taint analysis")]
+    [Fact]
     public void Tag_Not_Blocking_Unrelated_Capability_No_Error()
     {
         var diags = AnalyzeModule("""
@@ -140,7 +142,7 @@ public class TaintAnalyzerTests
     // Declassification
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: taint analysis")]
+    [Fact(Skip = "Requires v0.4: return-type tag annotations in parser")]
     public void Explicit_Declassification_Removes_Tag()
     {
         var diags = AnalyzeModule("""
@@ -161,7 +163,7 @@ public class TaintAnalyzerTests
     // Verify block tag assertions
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: taint analysis")]
+    [Fact]
     public void Verify_Tagged_Assertion_Passes_When_Tag_Propagates()
     {
         var diags = AnalyzeModule("""
@@ -180,7 +182,7 @@ public class TaintAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Severity == DiagnosticSeverity.Error);
     }
 
-    [Fact(Skip = "Requires v0.4: taint analysis")]
+    [Fact(Skip = "Requires v0.4: return-type tag annotations in parser")]
     public void Verify_NotTagged_Assertion_Passes_After_Declassification()
     {
         var diags = AnalyzeModule("""
@@ -204,7 +206,7 @@ public class TaintAnalyzerTests
     // Transitive propagation
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: taint analysis")]
+    [Fact]
     public void Tag_Flows_Through_Nested_Calls()
     {
         var diags = AnalyzeModule("""
@@ -226,7 +228,7 @@ public class TaintAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
     }
 
-    [Fact(Skip = "Requires v0.4: taint analysis")]
+    [Fact]
     public void Tag_On_Shape_Field_Propagates_To_Access()
     {
         var diags = AnalyzeModule("""

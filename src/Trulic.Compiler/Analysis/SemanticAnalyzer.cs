@@ -106,6 +106,13 @@ public sealed class SemanticAnalyzer
             }
         }
 
+        // Phase 8: taint analysis (v0.4)
+        foreach (var module in modules)
+        {
+            var table = tables[module.Name];
+            diagnostics.AddRange(TaintAnalyzer.Analyze(module, table));
+        }
+
         // Return the symbol table for the first module in input order
         var primaryTable = tables[modules[0].Name];
         return new AnalysisResult(primaryTable, diagnostics);
