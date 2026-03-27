@@ -248,4 +248,123 @@ public class CSharpEmitterTests
         Assert.NotNull(facadeFile.SourceText);
         Assert.Contains("Result<decimal, string>", facadeFile.SourceText);
     }
+
+    // =========================================================================
+    // v0.3 — Physical unit types codegen
+    // =========================================================================
+
+    [Fact]
+    public void Shape_WithWeightField_EmitsUnitType()
+    {
+        var output = EmitCombined("""
+            module Test.Units
+            shape Package {
+              Mass: Weight
+            }
+            """);
+        Assert.Contains("Weight", output);
+    }
+
+    // =========================================================================
+    // v0.3 — User-defined generics codegen
+    // =========================================================================
+
+    [Fact]
+    public void GenericShape_EmitsGenericRecord()
+    {
+        var output = EmitCombined("""
+            module Test.Generics
+            shape Page<T> {
+              Items: List<T>
+              PageNumber: Integer
+            }
+            """);
+        Assert.Contains("Page<T>", output);
+        Assert.Contains("record", output);
+    }
+
+    // =========================================================================
+    // v0.3 — Trait field aliasing codegen
+    // =========================================================================
+
+    [Fact]
+    public void ImplementBlock_EmitsInterfaceMapping()
+    {
+        var output = EmitCombined("""
+            module Test.Traits
+            trait Taxable {
+              Total: Decimal
+              Country: String
+            }
+            shape Order : Taxable {
+              OrderTotal: Decimal
+              ShipCountry: String
+              implement Taxable {
+                Total = OrderTotal
+                Country = ShipCountry
+              }
+            }
+            """);
+        Assert.Contains("ITaxable", output);
+        Assert.Contains("OrderTotal", output);
+    }
+
+    // =========================================================================
+    // v0.3 — Deep path indexer codegen
+    // =========================================================================
+
+    [Fact]
+    public void IndexedWithExpr_EmitsSetItemCall()
+    {
+        var output = EmitCombined("""
+            module Test.Indexers
+            shape LineItem { Quantity: Integer }
+            shape Order { Items: List<LineItem> }
+            pure UpdateQty(order: Order, idx: Integer, qty: Integer): Order {
+              return order with { Items[idx].Quantity: qty };
+            }
+            """);
+        Assert.Contains("UpdateItem", output);
+    }
+
+    // =========================================================================
+    // v0.3 — Decision table interval codegen
+    // =========================================================================
+
+    [Fact]
+    public void TableWithIntervals_EmitsComparisonLogic()
+    {
+        var output = EmitCombined("""
+            module Test.Tables
+            pure Classify(amount: Decimal): String {
+              return table (amount) {
+                (> 100.00) => "high"
+                (_)        => "low"
+              };
+            }
+            """);
+        Assert.Contains(">", output);
+        Assert.Contains("100", output);
+    }
+
+    // =========================================================================
+    // v0.3 — Event emits tuple return codegen
+    // =========================================================================
+
+    [Fact]
+    public void EmitsFunction_EmitsTupleReturn()
+    {
+        var output = EmitCombined("""
+            module Test.Events
+            union OrderEvent { ItemAdded(Sku: String) }
+            pure AddItem(sku: String): String
+              emits OrderEvent
+            {
+              emit OrderEvent.ItemAdded(sku);
+              return sku;
+            }
+            """);
+        Assert.Contains("IReadOnlyList", output);
+        Assert.Contains("OrderEvent", output);
+    }
 }

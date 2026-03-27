@@ -29,4 +29,22 @@ public static class DiagnosticCodes
 
     // Transition warnings (TRULIC2xxx)
     public const string TransitionNotExhaustive = "TRULIC2011";
+
+    // v0.3 — Event call-graph analysis
+    public const string MissingEmitsContract = "TRULIC2012";
+
+    // v0.3 — Decision table exhaustiveness
+    public const string UnreachableTableRow = "TRULIC2013";
+    public const string NonExhaustiveTable = "TRULIC2014";
+
+    // v0.3 — Trait field aliasing
+    public const string InvalidTraitFieldAlias = "TRULIC2015";
+    public const string MissingImplementBlock = "TRULIC2016";
+
+    // v0.3 — Physical units
+    public const string InvalidUnitLiteral = "TRULIC2017";
+    public const string UnitTypeMismatch = "TRULIC2018";
+
+    // v0.3 — User-defined generics
+    public const string GenericArityMismatch = "TRULIC2019";
 }

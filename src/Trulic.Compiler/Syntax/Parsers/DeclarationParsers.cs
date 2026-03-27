@@ -259,6 +259,7 @@ public static class DeclarationParsers
             memberList.OfType<TransitionsBlock>().FirstOrDefault(),
             memberList.OfType<ExampleBlock>().ToList(),
             tags.ToList(),
+            memberList.OfType<Ast.ImplementBlock>().ToList(),
             doc,
             loc);
 
@@ -269,13 +270,40 @@ public static class DeclarationParsers
         select (IReadOnlyList<TypeRef>)types.ToList();
 
     /// <summary>
-    /// A shape member is either a field, check, transitions block, or example block.
+    /// A shape member is either an implement block, field, check, transitions block, or example block.
     /// </summary>
     private static readonly TokenListParser<TokenKind, AstNode> ShapeMember = Parse.Ref(() =>
         TransitionsBlock.Select(t => (AstNode)t).Try()
             .Or(ExampleBlock.Select(e => (AstNode)e).Try())
+            .Or(ImplementBlockParser.Select(i => (AstNode)i).Try())
             .Or(CheckClause.Select(c => (AstNode)c).Try())
             .Or(CommonParsers.FieldDecl.Select(f => (AstNode)f)));
+
+    // -------------------------------------------------------------------------
+    // Implement block: implement TraitName { field = source }
+    // -------------------------------------------------------------------------
+
+    private static readonly TokenListParser<TokenKind, Ast.ImplementBlock> ImplementBlockParser = Parse.Ref(() => ImplementBlockParserImpl);
+    private static TokenListParser<TokenKind, Ast.ImplementBlock> ImplementBlockParserImpl =>
+        from loc in CurrentPos
+        from _impl in Tok(TokenKind.Implement)
+        from traitName in CommonParsers.TypeIdentifier
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from firstMapping in FieldAliasMapping
+        from moreMappings in MemberSep.IgnoreThen(FieldAliasMapping).Try().Many()
+        let mappings = new[] { firstMapping }.Concat(moreMappings).ToArray()
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select new Ast.ImplementBlock(traitName, mappings.ToList(), loc);
+
+    private static readonly TokenListParser<TokenKind, Ast.FieldAliasMapping> FieldAliasMapping = Parse.Ref(() => FieldAliasMappingImpl);
+    private static TokenListParser<TokenKind, Ast.FieldAliasMapping> FieldAliasMappingImpl =>
+        from loc in CurrentPos
+        from traitField in CommonParsers.TypeIdentifier
+        from _eq in Tok(TokenKind.Equals)
+        from sourcePath in CommonParsers.AnyName.AtLeastOnceDelimitedBy(Tok(TokenKind.Dot))
+        select new Ast.FieldAliasMapping(traitField, sourcePath.ToList(), loc);
 
     // -------------------------------------------------------------------------
     // Transitions block

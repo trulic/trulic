@@ -238,21 +238,69 @@ public static class ExpressionEmitter
         var baseExpr = Emit(with.Base);
         var assignments = new List<string>();
 
-        foreach (var a in with.Assignments)
+        foreach (var node in with.Assignments)
         {
-            if (a.Path.Count == 1)
+            if (node is IndexedFieldAssignment indexed)
             {
-                assignments.Add($"{a.Path[0]} = {Emit(a.Value)}");
+                assignments.Add(EmitIndexedFieldAssignment(baseExpr, indexed));
+            }
+            else if (node is FieldAssignment a)
+            {
+                if (a.Path.Count == 1)
+                {
+                    assignments.Add($"{a.Path[0]} = {Emit(a.Value)}");
+                }
+                else
+                {
+                    // Deep path: Flags.Priority -> Flags = base.Flags with { Priority = value }
+                    var deepPath = BuildDeepWith(baseExpr, a.Path, Emit(a.Value));
+                    assignments.Add(deepPath);
+                }
             }
             else
             {
-                // Deep path: Flags.Priority -> Flags = base.Flags with { Priority = value }
-                var deepPath = BuildDeepWith(baseExpr, a.Path, Emit(a.Value));
-                assignments.Add(deepPath);
+                throw new NotSupportedException(
+                    $"Unsupported with-assignment node type: {node.GetType().Name}");
             }
         }
 
         return $"{baseExpr} with {{ {string.Join(", ", assignments)} }}";
+    }
+
+    private static string EmitIndexedFieldAssignment(string root, IndexedFieldAssignment indexed)
+    {
+        var segments = indexed.Segments;
+        var value = Emit(indexed.Value);
+
+        // TODO: nested indexed paths (e.g., Items[i].Lines[j].Qty) drop inner index expressions
+        // from segments after the first. Multi-level indexed updates need recursive handling.
+
+        // e.g., Items[idx].Quantity: qty
+        // => Items = root.Items.SetItem(idx, root.Items.Get(idx) with { Quantity = qty })
+        if (segments.Count >= 1 && segments[0].Index is not null)
+        {
+            var collectionName = segments[0].FieldName;
+            var indexExpr = Emit(segments[0].Index!);
+
+            if (segments.Count == 1)
+            {
+                // Items[idx]: newItem — direct element replacement; index evaluated once
+                return $"{collectionName} = {root}.{collectionName}.SetItem({indexExpr}, {value})";
+            }
+
+            // Multi-segment: use UpdateItem so index and element are each evaluated once.
+            // e.g., Items[idx].Quantity: qty
+            // => Items = root.Items.UpdateItem(idx, __item => __item with { Quantity = qty })
+            var remainingFields = segments.Skip(1).Select(s => s.FieldName).ToList();
+            var innerWith = remainingFields.Count == 1
+                ? $"{remainingFields[0]} = {value}"
+                : BuildDeepWith("__item", remainingFields, value);
+            return $"{collectionName} = {root}.{collectionName}.UpdateItem({indexExpr}, __item => __item with {{ {innerWith} }})";
+        }
+
+        // Fallback: treat as regular path
+        var path = segments.Select(s => s.FieldName).ToList();
+        return BuildDeepWith(root, path, value);
     }
 
     private static string BuildDeepWith(string root, IReadOnlyList<string> path, string value)

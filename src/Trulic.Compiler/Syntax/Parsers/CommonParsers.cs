@@ -247,6 +247,53 @@ public static class CommonParsers
             loc);
 
     /// <summary>
+    /// Parses a field assignment that may include indexed paths: Name[expr].Subfield: expr.
+    /// Returns AstNode (either FieldAssignment or IndexedFieldAssignment).
+    /// </summary>
+    public static readonly TokenListParser<TokenKind, AstNode> FieldAssignmentOrIndexed =
+        Parse.Ref(() => IndexedFieldAssignmentImpl.Try().Or(FieldAssignmentImpl.Select(f => (AstNode)f)));
+
+    private static TokenListParser<TokenKind, AstNode> IndexedFieldAssignmentImpl =>
+        from loc in CurrentPos
+        from firstSeg in IndexedPathSegmentWithIndex
+        from moreSeg in Tok(TokenKind.Dot).IgnoreThen(IndexedPathSegment).Many()
+        from _colon in Tok(TokenKind.Colon)
+        from value in ExpressionParser.Expr
+        select (AstNode)new IndexedFieldAssignment(
+            (IReadOnlyList<PathSegment>)new[] { firstSeg }.Concat(moreSeg).ToList(),
+            value,
+            loc);
+
+    /// <summary>Path segment that MUST have an index expression — used as the first segment to distinguish from regular field assignments.</summary>
+    private static readonly TokenListParser<TokenKind, PathSegment> IndexedPathSegmentWithIndex =
+        Parse.Ref(() => IndexedPathSegmentWithIndexImpl);
+
+    private static TokenListParser<TokenKind, PathSegment> IndexedPathSegmentWithIndexImpl =>
+        from loc in CurrentPos
+        from name in AnyName
+        from _lb in Tok(TokenKind.LBracket)
+        from idx in ExpressionParser.Expr
+        from _rb in Tok(TokenKind.RBracket)
+        select new PathSegment(name, idx, loc);
+
+    private static readonly TokenListParser<TokenKind, PathSegment> IndexedPathSegment =
+        Parse.Ref(() => IndexedPathSegmentImpl);
+
+    private static TokenListParser<TokenKind, PathSegment> IndexedPathSegmentImpl =>
+        from loc in CurrentPos
+        from name in AnyName
+        from index in (
+            from _lb in Tok(TokenKind.LBracket)
+            from idx in ExpressionParser.Expr
+            from _rb in Tok(TokenKind.RBracket)
+            select (AstNode?)idx
+        ).Try().Optional()
+        select new PathSegment(
+            name,
+            index.HasValue ? index.Value : null,
+            loc);
+
+    /// <summary>
     /// Parses a field declaration: tags doc Name: Type.
     /// </summary>
     public static readonly TokenListParser<TokenKind, FieldDecl> FieldDecl =

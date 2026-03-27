@@ -705,4 +705,118 @@ public class NegativeParserTests
         var error = diags.First(d => d.Severity == DiagnosticSeverity.Error);
         Assert.True(error.Location.Line > 0);
     }
+
+    // =========================================================================
+    // v0.3 — Trait field aliasing negative cases
+    // =========================================================================
+
+    [Fact]
+    public void ImplementBlock_OutsideShape_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            implement Taxable {
+              Total = OrderTotal
+            }
+            """);
+    }
+
+    [Fact]
+    public void ImplementBlock_MissingTraitName_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            shape Order : Taxable {
+              OrderTotal: Decimal
+
+              implement {
+                Total = OrderTotal
+              }
+            }
+            """);
+    }
+
+    [Fact]
+    public void ImplementBlock_EmptyBody_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+
+            shape Order : Taxable {
+              OrderTotal: Decimal
+
+              implement Taxable { }
+            }
+            """);
+    }
+
+    // =========================================================================
+    // v0.3 — Physical units negative cases
+    // =========================================================================
+
+    [Fact]
+    public void UnitLiteral_UnknownUnit_ParsesAsMemberAccess()
+    {
+        // 10.foobar parses as MemberAccessExpr(10, "foobar") — syntactically valid.
+        // Unknown unit detection happens at the semantic analysis layer.
+        var module = TrulicParser.Parse("""
+            module Test.Bad
+            pure Broken(): Weight {
+              return 10.foobar;
+            }
+            """);
+        Assert.NotNull(module);
+    }
+
+    // =========================================================================
+    // v0.3 — Decision table negative cases
+    // =========================================================================
+
+    [Fact]
+    public void Table_ComparisonWithoutValue_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            pure Classify(x: Decimal): String {
+              return table (x) {
+                (> ) => "high"
+                (_)  => "low"
+              };
+            }
+            """);
+    }
+
+    // =========================================================================
+    // v0.3 — Deep path indexer negative cases
+    // =========================================================================
+
+    [Fact]
+    public void IndexedPath_MissingCloseBracket_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            shape Item { Qty: Integer }
+            shape Order { Items: List<Item> }
+            pure Bad(order: Order): Order {
+              return order with { Items[0.Qty: 5 };
+            }
+            """);
+    }
+
+    // =========================================================================
+    // v0.3 — Generic negative cases
+    // =========================================================================
+
+    [Fact]
+    public void GenericShape_MissingClosingAngle_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            shape Page<T {
+              Items: List<T>
+            }
+            """);
+    }
 }

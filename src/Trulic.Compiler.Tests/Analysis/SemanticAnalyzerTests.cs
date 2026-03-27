@@ -375,4 +375,113 @@ public class SemanticAnalyzerTests
 
         Assert.True(typeErrors.Count >= 2, "Should report all undefined types, not just the first");
     }
+
+    // =========================================================================
+    // v0.3 — Physical unit types in semantic analysis
+    // =========================================================================
+
+    [Fact]
+    public void Module_WithPhysicalUnitTypes_NoErrors()
+    {
+        var module = ParseModule("""
+            module Test.Units
+
+            shape Package {
+              Mass: Weight
+              Height: Length
+              Capacity: Volume
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    // =========================================================================
+    // v0.3 — Trait field aliasing in semantic analysis
+    // =========================================================================
+
+    [Fact]
+    public void Module_WithImplementBlock_ResolvesAliasing()
+    {
+        var module = ParseModule("""
+            module Test.Traits
+
+            trait Taxable {
+              Total: Decimal
+              Country: String
+            }
+
+            shape Order : Taxable {
+              OrderTotal: Decimal
+              ShipCountry: String
+
+              implement Taxable {
+                Total = OrderTotal
+                Country = ShipCountry
+              }
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+    }
+
+    // =========================================================================
+    // v0.3 — User-defined generics in semantic analysis
+    // =========================================================================
+
+    [Fact]
+    public void Module_WithGenericShape_InstantiatedConcretely_NoErrors()
+    {
+        var module = ParseModule("""
+            module Test.Generics
+
+            shape Page<T> {
+              Items: List<T>
+              PageNumber: Integer
+            }
+
+            shape Product {
+              Name: String
+            }
+
+            shape Catalog {
+              Products: Page<Product>
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    // =========================================================================
+    // v0.3 — Event call-graph analysis in semantic analysis
+    // =========================================================================
+
+    [Fact]
+    public void Module_CallingEmitterWithoutEmits_ProducesTRULIC2012()
+    {
+        var module = ParseModule("""
+            module Test.Events
+
+            union OrderEvent {
+              ItemAdded(Sku: String)
+            }
+
+            pure AddItem(sku: String): String
+              emits OrderEvent
+            {
+              emit OrderEvent.ItemAdded(sku);
+              return sku;
+            }
+
+            pure ProcessOrder(sku: String): String {
+              return AddItem(sku);
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.MissingEmitsContract);
+    }
 }

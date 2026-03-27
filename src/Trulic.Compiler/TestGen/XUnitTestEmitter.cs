@@ -316,10 +316,16 @@ public static class XUnitTestEmitter
     private static string EmitWithExpr(WithExpr withExpr)
     {
         var baseExpr = EmitValue(withExpr.Base);
-        var fields = string.Join(", ",
-            withExpr.Assignments.Select(a =>
-                $"{string.Join(".", a.Path)} = {EmitValue(a.Value)}"));
-        return $"{baseExpr} with {{ {fields} }}";
+        var parts = new List<string>();
+        foreach (var node in withExpr.Assignments)
+        {
+            if (node is FieldAssignment a)
+                parts.Add($"{string.Join(".", a.Path)} = {EmitValue(a.Value)}");
+            else if (node is IndexedFieldAssignment)
+                throw new NotSupportedException(
+                    "Indexed field updates in with-expressions are not yet supported by the xUnit test generator.");
+        }
+        return $"{baseExpr} with {{ {string.Join(", ", parts)} }}";
     }
 
     private static string EmitCallExpr(CallExpr call)

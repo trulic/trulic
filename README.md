@@ -1,6 +1,6 @@
 # Trulic: Domain Logic DSL
 
-**Status**: v0.2 implemented
+**Status**: v0.3 implemented
 
 ## Table of Contents
 
@@ -33,7 +33,7 @@ The language is versioned into incremental milestones. Each version is self-cont
 |---------|-------|------------|
 | **v0.1** ✅ | MVP Compiler | Full syntax parsed. Shapes, unions, aliases, traits, pure/contextual functions, transitions (dumb generation), events (`emits *`), decision tables (literals + catch-all), tags (metadata-only), verify blocks (flat obligations), projections. Emit C# + xUnit. |
 | **v0.2** ✅ | Arithmetic & Deep Updates | Division & rounding (7 modes), deep path `with` (dot-notation, no indexers), TCC-scaled verification, full collection ops, transition exhaustiveness warnings, implicit input binding facade, `extern` keyword for host-provided functions. |
-| **v0.3** | Full Type System & Event Analysis | Deep path indexers + optimizer, explicit `emits` unions + call-graph analysis, decision table intervals + exhaustiveness, user-defined generics, trait aliasing, physical units. |
+| **v0.3** ✅ | Full Type System & Event Analysis | Deep path indexers + optimizer, explicit `emits` unions + call-graph analysis, decision table intervals + exhaustiveness, user-defined generics, trait aliasing, physical units. |
 | **v0.4** | Governance & Documentation | Tag propagation + taint analysis + blocking, forbidden transitions, transition graph proving + Mermaid, living documentation JSON, `fulfills`, stdlib (Security, Encoding, Money). |
 | **v0.5** | LSP & Developer Experience | Language server implementation: diagnostics, go-to-definition, hover, completions, document symbols, and semantic tokens for full IDE integration. |
 | **v0.6** | Verification Depth & DX | UFCS, trace fingerprinting, replay tokens, mandatory governance transitions, accumulating boundary parsers, BusinessCalendar, hole detection. |
@@ -47,10 +47,10 @@ These features parse full syntax but defer complex analysis to later versions:
 
 | Feature | v0.1 Shortcut | Full Version |
 |---------|--------------|--------------|
-| Event aggregation | `emits *` blindly passes events up the call stack | v0.3 (call-graph solver) |
-| Decision tables | Exact literals + `_` only, mandatory catch-all | v0.3 (interval arithmetic, exhaustiveness) |
+| Event aggregation | ~~`emits *` blindly passes events up the call stack~~ v0.3: call-graph analysis | |
+| Decision tables | ~~Exact literals + `_` only, mandatory catch-all~~ v0.3: interval arithmetic, exhaustiveness | |
 | Governance tags | Metadata-only (C# attributes + docs) | v0.4 (taint analysis, flow tracking) |
-| Deep path `with` | ~~Shallow updates only~~ v0.2: dot-notation | v0.3 (indexers + optimizer) |
+| Deep path `with` | ~~Shallow updates only~~ ~~v0.2: dot-notation~~ v0.3: indexers + optimizer | |
 | Transitions | ~~Dumb generation~~ v0.2: exhaustiveness warnings | v0.4 (graph proving + Mermaid) |
 | Boundary parsers | ~~Fail-fast `Validate()` only~~ v0.2: input binding facade | v0.6 (accumulating parsers) |
 | Verification | ~~Flat: 1 happy-path + 1 per rejection~~ v0.2: TCC-scaled | v0.6 (traces) → v0.8 (mutation) |

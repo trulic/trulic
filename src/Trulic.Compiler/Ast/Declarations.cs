@@ -54,6 +54,7 @@ public record ShapeDecl(
     TransitionsBlock? Transitions,
     IReadOnlyList<ExampleBlock> Examples,
     IReadOnlyList<TagApplication> Tags,
+    IReadOnlyList<ImplementBlock> ImplementBlocks,
     DocComment? Doc,
     SourceLocation Location
 ) : AstNode(Location);
@@ -225,6 +226,24 @@ public record CheckClause(
     AstNode Condition,
     AstNode RejectsExpr,
     string? Because,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Trait field aliasing (v0.3)
+// ---------------------------------------------------------------------------
+
+/// <summary>Maps shape fields to trait contract fields when names differ.</summary>
+public record ImplementBlock(
+    string TraitName,
+    IReadOnlyList<FieldAliasMapping> Mappings,
+    SourceLocation Location
+) : AstNode(Location);
+
+/// <summary>A single field alias: TraitField = SourcePath.Dotted.Access.</summary>
+public record FieldAliasMapping(
+    string TraitField,
+    IReadOnlyList<string> SourcePath,
     SourceLocation Location
 ) : AstNode(Location);
 

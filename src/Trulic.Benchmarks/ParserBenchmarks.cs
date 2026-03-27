@@ -16,10 +16,13 @@ public class ParserBenchmarks
     private string _mixedLarge = null!;
     private string _manyShapes = null!;
     private string _invalidSource = null!;
+    private string _v03Features = null!;
 
     [GlobalSetup]
     public void Setup()
     {
+        _v03Features = BenchmarkHelpers.GenerateModuleWithV03Features("Bench.V03");
+
         _sharedSource = File.ReadAllText(Path.Combine("examples", "Shared.trulic"));
 
         _shapeOnly = """
@@ -101,6 +104,10 @@ public class ParserBenchmarks
         var (module, diagnostics) = TrulicParser.TryParse(_invalidSource);
         return (module, diagnostics);
     }
+
+    // v0.3 features: generics, implement blocks, indexed paths, table intervals, emits
+    [Benchmark]
+    public object Parse_V03Features() => TrulicParser.Parse(_v03Features);
 
     // Lex vs parse comparison
     [Benchmark]

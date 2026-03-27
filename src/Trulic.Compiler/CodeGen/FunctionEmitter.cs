@@ -20,6 +20,13 @@ public static class FunctionEmitter
             returnType = $"Result<{returnType}, {rejectsType}>";
         }
 
+        // Wrap return type in tuple if function emits events
+        if (decl.Emits is not null)
+        {
+            var emitsType = CommonEmitter.ResolveType(decl.Emits);
+            returnType = $"({returnType} Result, IReadOnlyList<{emitsType}> Events)";
+        }
+
         // Build parameter list
         var parameters = new List<string>();
         foreach (var p in decl.Params)
@@ -61,6 +68,12 @@ public static class FunctionEmitter
         {
             var rejectsType = CommonEmitter.ResolveType(decl.Rejects);
             returnType = $"Result<{returnType}, {rejectsType}>";
+        }
+
+        if (decl.Emits is not null)
+        {
+            var emitsType = CommonEmitter.ResolveType(decl.Emits);
+            returnType = $"({returnType} Result, IReadOnlyList<{emitsType}> Events)";
         }
 
         var parameters = new List<string>();
@@ -115,7 +128,25 @@ public static class FunctionEmitter
             resultErrorType = CommonEmitter.ResolveType(decl.Rejects);
         }
 
-        sb.Append(ExpressionEmitter.EmitBlock(decl.Body!, indent, resultReturnType, resultErrorType));
+        if (decl.Emits is not null)
+        {
+            // Wrap body in a local function so all return paths remain intact
+            var innerReturnType = resultReturnType ?? CommonEmitter.ResolveType(decl.ReturnType);
+            if (decl.Rejects is not null)
+                innerReturnType = $"Result<{innerReturnType}, {CommonEmitter.ResolveType(decl.Rejects)}>";
+
+            sb.AppendLine($"{indent}{innerReturnType} __Inner()");
+            sb.AppendLine($"{indent}{{");
+            sb.Append(ExpressionEmitter.EmitBlock(decl.Body!, indent + "    ", resultReturnType, resultErrorType));
+            sb.AppendLine($"{indent}}}");
+            sb.AppendLine();
+            sb.AppendLine($"{indent}var __result = __Inner();");
+            sb.AppendLine($"{indent}return (__result, events);");
+        }
+        else
+        {
+            sb.Append(ExpressionEmitter.EmitBlock(decl.Body!, indent, resultReturnType, resultErrorType));
+        }
     }
 
     private static string MapCapabilityType(string capability) => capability switch

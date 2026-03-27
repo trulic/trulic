@@ -87,4 +87,65 @@ public class TransitionAnalyzerTests
         var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionNotExhaustive);
     }
+
+    // =========================================================================
+    // v0.3 — Decision table exhaustiveness analysis
+    // =========================================================================
+
+    [Fact]
+    public void Table_BooleanDomain_AllCovered_NoWarnings()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Tables
+
+            pure Classify(active: Boolean, premium: Boolean): String {
+              return table (active, premium) {
+                (true,  true)  => "VIP"
+                (true,  false) => "Regular"
+                (false, true)  => "Dormant VIP"
+                (false, false) => "Inactive"
+              };
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveTable);
+    }
+
+    [Fact]
+    public void Table_BooleanDomain_MissingCase_ProducesTRULIC2014()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Tables
+
+            pure Classify(active: Boolean, premium: Boolean): String {
+              return table (active, premium) {
+                (true,  true)  => "VIP"
+                (true,  false) => "Regular"
+                (false, true)  => "Dormant VIP"
+              };
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveTable);
+    }
+
+    [Fact]
+    public void Table_ShadowedRow_ProducesTRULIC2013()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Tables
+
+            pure Classify(amount: Decimal): String {
+              return table (amount) {
+                (_)        => "default"
+                (> 100.00) => "high"
+              };
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.UnreachableTableRow);
+    }
 }

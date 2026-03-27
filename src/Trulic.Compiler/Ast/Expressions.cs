@@ -77,10 +77,25 @@ public record FieldAssignment(
     SourceLocation Location
 ) : AstNode(Location);
 
-/// <summary>Immutable update: expr with { field: value, ... }.</summary>
+/// <summary>A path segment that may include an index expression, e.g. Items[0] or Items[idx].</summary>
+public record PathSegment(
+    string FieldName,
+    AstNode? Index,
+    SourceLocation Location
+) : AstNode(Location);
+
+/// <summary>Field assignment with indexed path segments for deep path indexers (v0.3).</summary>
+public record IndexedFieldAssignment(
+    IReadOnlyList<PathSegment> Segments,
+    AstNode Value,
+    SourceLocation Location
+) : AstNode(Location);
+
+/// <summary>Immutable update: expr with { field: value, ... }.
+/// Assignments can be FieldAssignment or IndexedFieldAssignment nodes.</summary>
 public record WithExpr(
     AstNode Base,
-    IReadOnlyList<FieldAssignment> Assignments,
+    IReadOnlyList<AstNode> Assignments,
     SourceLocation Location
 ) : AstNode(Location);
 
