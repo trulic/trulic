@@ -268,16 +268,23 @@ public static class ExpressionEmitter
         var value = Emit(indexed.Value);
 
         // e.g., Items[idx].Quantity: qty
-        // => Items = root.Items.SetItem(idx, root.Items[idx] with { Quantity = qty })
-        if (segments.Count >= 2 && segments[0].Index is not null)
+        // => Items = root.Items.SetItem(idx, root.Items.Get(idx) with { Quantity = qty })
+        if (segments.Count >= 1 && segments[0].Index is not null)
         {
             var collectionName = segments[0].FieldName;
             var indexExpr = Emit(segments[0].Index!);
+
+            if (segments.Count == 1)
+            {
+                // Items[idx]: newItem — direct element replacement
+                return $"{collectionName} = {root}.{collectionName}.SetItem({indexExpr}, {value})";
+            }
+
             var remainingFields = segments.Skip(1).Select(s => s.FieldName).ToList();
             var innerWith = remainingFields.Count == 1
                 ? $"{remainingFields[0]} = {value}"
-                : BuildDeepWith($"{root}.{collectionName}[{indexExpr}]", remainingFields, value);
-            return $"{collectionName} = {root}.{collectionName}.SetItem({indexExpr}, {root}.{collectionName}[{indexExpr}] with {{ {innerWith} }})";
+                : BuildDeepWith($"{root}.{collectionName}.Get({indexExpr})", remainingFields, value);
+            return $"{collectionName} = {root}.{collectionName}.SetItem({indexExpr}, {root}.{collectionName}.Get({indexExpr}) with {{ {innerWith} }})";
         }
 
         // Fallback: treat as regular path
