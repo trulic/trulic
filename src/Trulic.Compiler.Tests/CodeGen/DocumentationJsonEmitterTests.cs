@@ -30,7 +30,7 @@ public class DocumentationJsonEmitterTests
     // Basic structure
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: JSON documentation")]
+    [Fact]
     public void EmptyModule_ProducesMinimalJson()
     {
         var json = EmitJson("module Test.Empty");
@@ -41,7 +41,7 @@ public class DocumentationJsonEmitterTests
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
     }
 
-    [Fact(Skip = "Requires v0.4: JSON documentation")]
+    [Fact]
     public void Module_WithRationale_IncludesRationale()
     {
         var json = EmitJson("""
@@ -61,7 +61,7 @@ public class DocumentationJsonEmitterTests
     // Types and shapes
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: JSON documentation")]
+    [Fact]
     public void Shape_WithFields_IncludesFieldTypes()
     {
         var json = EmitJson("""
@@ -81,7 +81,7 @@ public class DocumentationJsonEmitterTests
         Assert.Equal(2, product.GetProperty("fields").GetArrayLength());
     }
 
-    [Fact(Skip = "Requires v0.4: JSON documentation")]
+    [Fact]
     public void Shape_WithTags_IncludesGovernanceMetadata()
     {
         var json = EmitJson("""
@@ -108,7 +108,7 @@ public class DocumentationJsonEmitterTests
     // Functions and verification
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: JSON documentation")]
+    [Fact]
     public void Function_WithVerify_IncludesVerifications()
     {
         var json = EmitJson("""
@@ -132,7 +132,7 @@ public class DocumentationJsonEmitterTests
         Assert.True(verifications.GetArrayLength() > 0);
     }
 
-    [Fact(Skip = "Requires v0.4: JSON documentation")]
+    [Fact]
     public void Function_WithFulfills_IncludesRequirementLinks()
     {
         var json = EmitJson("""
@@ -159,7 +159,7 @@ public class DocumentationJsonEmitterTests
     // Unions
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: JSON documentation")]
+    [Fact]
     public void Union_WithVariants_IncludesAllVariants()
     {
         var json = EmitJson("""
@@ -183,7 +183,7 @@ public class DocumentationJsonEmitterTests
     // Transitions
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: JSON documentation")]
+    [Fact]
     public void Transition_IncludesStateGraph()
     {
         var json = EmitJson("""
@@ -212,7 +212,7 @@ public class DocumentationJsonEmitterTests
         Assert.True(transitions.GetArrayLength() > 0);
     }
 
-    [Fact(Skip = "Requires v0.4: JSON documentation")]
+    [Fact]
     public void ForbiddenTransition_IncludesInGraph()
     {
         var json = EmitJson("""
@@ -249,7 +249,7 @@ public class DocumentationJsonEmitterTests
     // Tags
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: JSON documentation")]
+    [Fact]
     public void Tag_WithPropagates_IncludesPropagationFlag()
     {
         var json = EmitJson("""
@@ -269,7 +269,7 @@ public class DocumentationJsonEmitterTests
         Assert.False(pub.GetProperty("propagates").GetBoolean());
     }
 
-    [Fact(Skip = "Requires v0.4: JSON documentation")]
+    [Fact]
     public void Tag_WithBlocks_IncludesBlockingInfo()
     {
         var json = EmitJson("""
@@ -288,7 +288,7 @@ public class DocumentationJsonEmitterTests
     // Examples
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: JSON documentation")]
+    [Fact]
     public void Example_IncludedInJson()
     {
         var json = EmitJson("""

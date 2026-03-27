@@ -248,7 +248,7 @@ public class ContractValidatorTests
     // v0.4: Fulfills enforcement
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: fulfills enforcement")]
+    [Fact]
     public void FulfillsOnFunction_WithoutVerify_Produces_TRULIC2025()
     {
         var body = BlockWithStatements(
@@ -262,7 +262,7 @@ public class ContractValidatorTests
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.FulfillsWithoutVerify);
     }
 
-    [Fact(Skip = "Requires v0.4: fulfills enforcement")]
+    [Fact]
     public void FulfillsOnFunction_WithVerify_Passes()
     {
         var body = BlockWithStatements(
@@ -277,7 +277,7 @@ public class ContractValidatorTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.FulfillsWithoutVerify);
     }
 
-    [Fact(Skip = "Requires v0.4: fulfills enforcement")]
+    [Fact]
     public void FulfillsOnVerifyBlock_Passes()
     {
         var body = BlockWithStatements(

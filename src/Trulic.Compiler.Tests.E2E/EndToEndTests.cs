@@ -397,7 +397,7 @@ public class EndToEndTests
         Assert.False(string.IsNullOrEmpty(mermaid));
     }
 
-    [Fact(Skip = "Requires v0.4: JSON documentation")]
+    [Fact]
     public void Governance_JsonDocOutput_ValidJson()
     {
         var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
