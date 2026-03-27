@@ -24,11 +24,29 @@ public sealed class ContractValidator
     {
         foreach (var decl in module.Declarations)
         {
-            if (decl is FunctionDecl func && func.Rejects is not null)
-                ValidateFunction(func);
+            if (decl is FunctionDecl func)
+            {
+                if (func.Rejects is not null)
+                    ValidateFunction(func);
+
+                ValidateFulfills(func);
+            }
         }
 
         return _diagnostics;
+    }
+
+    private void ValidateFulfills(FunctionDecl func)
+    {
+        // v0.4: fulfills on function without verify blocks
+        if (func.Fulfills.Count > 0 && func.VerifyBlocks.Count == 0)
+        {
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.FulfillsWithoutVerify,
+                $"Function '{func.Name}' has fulfills references but no verify blocks",
+                DiagnosticSeverity.Warning,
+                func.Location));
+        }
     }
 
     private void ValidateFunction(FunctionDecl func)

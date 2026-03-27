@@ -1025,4 +1025,194 @@ pure Greet(user: User): String
         var func = module.Declarations.OfType<FunctionDecl>().Single();
         Assert.NotEmpty(func.VerifyBlocks);
     }
+
+    [Fact]
+    public void ErrorAndShapeAndFunction_WithRejects_Parses()
+    {
+        var module = Parse("""
+            module Standard.Money
+            rationale {
+              Currency-safe monetary operations.
+            }
+            error MoneyError {
+              CurrencyMismatch(Expected: String, Actual: String)
+            }
+            shape MoneyValue {
+              Amount: Decimal
+              Currency: String
+            }
+            pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
+              rejects MoneyError
+            {
+              return MoneyValue {
+                Amount: a.Amount + b.Amount,
+                Currency: a.Currency,
+              };
+            }
+            """);
+        Assert.Equal("Standard.Money", module.Name);
+        Assert.Equal(3, module.Declarations.Count);
+    }
+
+    // -----------------------------------------------------------------------
+    // v0.4: Forbidden transitions
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void ForbiddenTransition_Parses()
+    {
+        var module = Parse("""
+            module Test.Forbidden
+
+            union Status {
+              Draft
+              Active
+              Shipped
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+                forbidden Shipped => Draft because "Cannot revert"
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        Assert.NotNull(shape.Transitions);
+        Assert.Single(shape.Transitions.Forbidden);
+        var forbidden = shape.Transitions.Forbidden[0];
+        Assert.Equal("Shipped", forbidden.SourceVariants[0]);
+        Assert.Equal("Draft", forbidden.TargetVariant);
+        Assert.Equal("Cannot revert", forbidden.Because);
+    }
+
+    [Fact]
+    public void ForbiddenTransition_MultipleSources_Parses()
+    {
+        var module = Parse("""
+            module Test.Forbidden
+
+            union Status {
+              Draft
+              Active
+              Shipped
+              Cancelled
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+                forbidden [Shipped, Cancelled] => Draft because "Terminal states"
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var forbidden = shape.Transitions!.Forbidden[0];
+        Assert.Equal(2, forbidden.SourceVariants.Count);
+        Assert.Contains("Shipped", forbidden.SourceVariants);
+        Assert.Contains("Cancelled", forbidden.SourceVariants);
+    }
+
+    [Fact]
+    public void ForbiddenTransition_WithoutBecause_Parses()
+    {
+        var module = Parse("""
+            module Test.Forbidden
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+                forbidden Active => Draft
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        Assert.Single(shape.Transitions!.Forbidden);
+        Assert.Null(shape.Transitions.Forbidden[0].Because);
+    }
+
+    // -----------------------------------------------------------------------
+    // v0.4: Fulfills on functions and transitions
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void FulfillsOnFunction_Parses()
+    {
+        var module = Parse("""
+            module Test.Fulfills
+
+            pure Double(n: Integer): Integer
+              fulfills("SPEC-101")
+              verify "Basic" {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Single(func.Fulfills);
+        Assert.Equal("SPEC-101", func.Fulfills[0]);
+    }
+
+    [Fact]
+    public void FulfillsMultipleRefs_Parses()
+    {
+        var module = Parse("""
+            module Test.Fulfills
+
+            pure Double(n: Integer): Integer
+              fulfills("SPEC-101", "GH-42")
+              verify "Basic" {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal(2, func.Fulfills.Count);
+        Assert.Equal("SPEC-101", func.Fulfills[0]);
+        Assert.Equal("GH-42", func.Fulfills[1]);
+    }
+
+    [Fact(Skip = "Requires v0.4: fulfills on transition arrow")]
+    public void FulfillsOnTransition_Parses()
+    {
+        var module = Parse("""
+            module Test.Fulfills
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active fulfills("JIRA-42")
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var arrow = shape.Transitions!.Entries[0].Arrows[0];
+        Assert.Single(arrow.Fulfills);
+        Assert.Equal("JIRA-42", arrow.Fulfills[0]);
+    }
 }

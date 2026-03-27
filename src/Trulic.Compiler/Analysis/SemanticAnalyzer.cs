@@ -95,6 +95,24 @@ public sealed class SemanticAnalyzer
             }
         }
 
+        // Phase 7: transition graph analysis (v0.4)
+        foreach (var module in modules)
+        {
+            var table = tables[module.Name];
+            foreach (var shape in module.Declarations.OfType<ShapeDecl>())
+            {
+                if (shape.Transitions is not null)
+                    diagnostics.AddRange(TransitionGraphAnalyzer.Analyze(shape, table));
+            }
+        }
+
+        // Phase 8: taint analysis (v0.4)
+        foreach (var module in modules)
+        {
+            var table = tables[module.Name];
+            diagnostics.AddRange(TaintAnalyzer.Analyze(module, table));
+        }
+
         // Return the symbol table for the first module in input order
         var primaryTable = tables[modules[0].Name];
         return new AnalysisResult(primaryTable, diagnostics);

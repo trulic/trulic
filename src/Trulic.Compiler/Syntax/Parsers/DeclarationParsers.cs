@@ -310,6 +310,33 @@ public static class DeclarationParsers
     // -------------------------------------------------------------------------
 
     public static readonly TokenListParser<TokenKind, TransitionsBlock> TransitionsBlock = Parse.Ref(() => TransitionsBlockImpl);
+
+    // Helper to hold either a TransitionEntry or a ForbiddenTransitionEntry
+    private sealed record TransitionsBlockMember(TransitionEntry? Entry, Ast.ForbiddenTransitionEntry? Forbidden);
+
+    private static readonly TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenMember =
+        Parse.Ref(() => ForbiddenMemberImpl);
+    private static TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenMemberImpl =>
+        from loc in CurrentPos
+        from _kw in Tok(TokenKind.Forbidden)
+        from sources in TransitionSources
+        from _arrow in Tok(TokenKind.Arrow)
+        from target in CommonParsers.TypeIdentifier
+        from because in BecauseReason.Try().Optional()
+        select new TransitionsBlockMember(null,
+            new Ast.ForbiddenTransitionEntry(sources, target, because.HasValue ? because.Value : null, loc));
+
+    private static readonly TokenListParser<TokenKind, string> BecauseReason =
+        from _kw in Tok(TokenKind.Because)
+        from reason in TokValue(TokenKind.StringLiteral)
+        select reason;
+
+    private static readonly TokenListParser<TokenKind, TransitionsBlockMember> EntryMember =
+        Parse.Ref(() => TransitionEntry.Select(e => new TransitionsBlockMember(e, null)));
+
+    private static readonly TokenListParser<TokenKind, TransitionsBlockMember> TransitionsMember =
+        Parse.Ref(() => ForbiddenMember.Try().Or(EntryMember));
+
     private static TokenListParser<TokenKind, TransitionsBlock> TransitionsBlockImpl =>
         from loc in CurrentPos
         from _trans in Tok(TokenKind.Transitions)
@@ -318,13 +345,15 @@ public static class DeclarationParsers
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
         from caps in UsingCapabilities.Before(SkipNewlines).Try().Optional()
-        from entries in TransitionEntry.SeparatedAndOptionallyTerminated(MemberSep)
+        from members in TransitionsMember.SeparatedAndOptionallyTerminated(MemberSep)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
+        let memberList = members.ToList()
         select new TransitionsBlock(
             fieldName,
             caps.HasValue ? caps.Value : Array.Empty<string>(),
-            entries.ToList(),
+            memberList.Where(m => m.Entry is not null).Select(m => m.Entry!).ToList(),
+            memberList.Where(m => m.Forbidden is not null).Select(m => m.Forbidden!).ToList(),
             loc);
 
     private static readonly TokenListParser<TokenKind, TransitionEntry> TransitionEntry = Parse.Ref(() => TransitionEntryImpl);
@@ -353,6 +382,7 @@ public static class DeclarationParsers
             target,
             checks.ToList(),
             withUpdates.HasValue ? withUpdates.Value : Array.Empty<Ast.FieldAssignment>(),
+            Array.Empty<string>(),
             loc);
 
     /// <summary>
@@ -543,6 +573,7 @@ public static class DeclarationParsers
             Array.Empty<VerifyBlock>(),
             null,
             doc,
+            Array.Empty<string>(),
             loc);
 
     /// <summary>Pure/contextual functions: clauses + required body.</summary>
@@ -558,6 +589,8 @@ public static class DeclarationParsers
         from clauses in FunctionClause.Before(SkipNewlines).Many()
         from body in StatementParser.Block
         let clauseList = clauses.ToList()
+        let fulfillsRefs = clauseList.OfType<FulfillsHolder>().FirstOrDefault()?.Refs
+                ?? Array.Empty<string>()
         select (AstNode)new Ast.FunctionDecl(
             kind == "pure" ? Ast.FunctionKind.Pure : Ast.FunctionKind.Contextual,
             name,
@@ -570,6 +603,7 @@ public static class DeclarationParsers
             clauseList.OfType<VerifyBlock>().ToList(),
             body,
             doc,
+            fulfillsRefs,
             loc);
 
     private static readonly TokenListParser<TokenKind, string> PureOrContextualKind = Parse.Ref(() =>
@@ -579,11 +613,13 @@ public static class DeclarationParsers
     private sealed record RejectsHolder(TypeRef Type);
     private sealed record EmitsHolder(TypeRef Type);
     private sealed record CapsHolder(IReadOnlyList<string> Caps);
+    private sealed record FulfillsHolder(IReadOnlyList<string> Refs);
 
     private static readonly TokenListParser<TokenKind, object> FunctionClause = Parse.Ref(() =>
         RejectsClause.Try()
             .Or(EmitsClause.Try())
             .Or(UsingClause.Try())
+            .Or(FulfillsClause.Try())
             .Or(VerifyBlock.Select(v => (object)v).Try()));
 
     private static readonly TokenListParser<TokenKind, object> RejectsClause = Parse.Ref(() => RejectsClauseImpl);
@@ -600,6 +636,15 @@ public static class DeclarationParsers
 
     private static readonly TokenListParser<TokenKind, object> UsingClause =
         UsingCapabilities.Select(caps => (object)new CapsHolder(caps));
+
+    private static readonly TokenListParser<TokenKind, object> FulfillsClause = Parse.Ref(() => FulfillsClauseImpl);
+    private static TokenListParser<TokenKind, object> FulfillsClauseImpl =>
+        from _kw in Tok(TokenKind.Fulfills)
+        from _lp in Tok(TokenKind.LParen)
+        from refs in TokValue(TokenKind.StringLiteral)
+            .AtLeastOnceDelimitedBy(Tok(TokenKind.Comma))
+        from _rp in Tok(TokenKind.RParen)
+        select (object)new FulfillsHolder(refs.ToList());
 
     // -------------------------------------------------------------------------
     // Tag declaration
