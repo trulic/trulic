@@ -15,7 +15,10 @@ public static class MermaidEmitter
     /// </summary>
     public static string Emit(ShapeDecl shape, UnionDecl statusUnion)
     {
-        if (shape.Transitions is null || shape.Transitions.Entries.Count == 0)
+        if (shape.Transitions is null)
+            return string.Empty;
+
+        if (shape.Transitions.Entries.Count == 0 && shape.Transitions.Forbidden.Count == 0)
             return string.Empty;
 
         var sb = new StringBuilder();
