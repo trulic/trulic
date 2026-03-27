@@ -90,11 +90,11 @@ The repository includes a VS Code extension for `.trulic` syntax highlighting:
 Trulic ships as a .NET CLI tool. Requires .NET 10 SDK.
 
 ```bash
-# Compile and run verifications
-dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj -- compile run <file.trulic>
+# Compile and emit C# source and test files
+dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj -- compile run --input ./domain --output ./Generated
 
-# Check without running
-dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj -- compile check <file.trulic>
+# Parse and analyze without emitting code
+dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj -- compile check --input ./domain
 
 # Initialize a new project
 dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj -- init
