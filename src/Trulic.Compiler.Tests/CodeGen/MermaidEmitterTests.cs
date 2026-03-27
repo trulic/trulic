@@ -18,7 +18,7 @@ public class MermaidEmitterTests
     // Basic Mermaid output
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: Mermaid emitter")]
+    [Fact]
     public void SimpleTransition_EmitsMermaidStateDiagram()
     {
         var (shape, union) = ParseShapeAndUnion("""
@@ -43,7 +43,7 @@ public class MermaidEmitterTests
         Assert.Contains("Draft --> Active", mermaid);
     }
 
-    [Fact(Skip = "Requires v0.4: Mermaid emitter")]
+    [Fact]
     public void MultipleTransitions_AllArrowsPresent()
     {
         var (shape, union) = ParseShapeAndUnion("""
@@ -76,7 +76,7 @@ public class MermaidEmitterTests
         Assert.Contains("Archived --> Draft", mermaid);
     }
 
-    [Fact(Skip = "Requires v0.4: Mermaid emitter")]
+    [Fact]
     public void ForbiddenTransition_RenderedWithStyle()
     {
         var (shape, union) = ParseShapeAndUnion("""
@@ -107,7 +107,7 @@ public class MermaidEmitterTests
         Assert.Contains("Draft", mermaid);
     }
 
-    [Fact(Skip = "Requires v0.4: Mermaid emitter")]
+    [Fact]
     public void TransitionWithCheck_ShowsGuardLabel()
     {
         var (shape, union) = ParseShapeAndUnion("""
@@ -139,7 +139,7 @@ public class MermaidEmitterTests
         Assert.Contains("Pay", mermaid);
     }
 
-    [Fact(Skip = "Requires v0.4: Mermaid emitter")]
+    [Fact]
     public void NoTransitions_EmptyOutput()
     {
         var module = TrulicParser.Parse("""
@@ -157,7 +157,7 @@ public class MermaidEmitterTests
         Assert.True(string.IsNullOrEmpty(mermaid));
     }
 
-    [Fact(Skip = "Requires v0.4: Mermaid emitter")]
+    [Fact]
     public void MultiSourceArrow_RendersMultipleArrows()
     {
         var (shape, union) = ParseShapeAndUnion("""

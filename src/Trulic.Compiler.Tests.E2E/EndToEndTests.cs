@@ -379,7 +379,7 @@ public class EndToEndTests
     // v0.4: Mermaid and JSON documentation output
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: Mermaid emitter")]
+    [Fact]
     public void Governance_MermaidOutput_NotEmpty()
     {
         var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
