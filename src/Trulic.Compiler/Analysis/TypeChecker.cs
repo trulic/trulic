@@ -474,6 +474,32 @@ public sealed class TypeChecker
                     foreach (var target in FindCallTargets(arg))
                         yield return target;
                 break;
+            case BinaryExpr bin:
+                foreach (var target in FindCallTargets(bin.Left))
+                    yield return target;
+                foreach (var target in FindCallTargets(bin.Right))
+                    yield return target;
+                break;
+            case WithExpr with:
+                foreach (var target in FindCallTargets(with.Base))
+                    yield return target;
+                foreach (var assignment in with.Assignments)
+                    foreach (var target in FindCallTargets(assignment))
+                        yield return target;
+                break;
+            case ConstructExpr ctor:
+                foreach (var assignment in ctor.Assignments)
+                    foreach (var target in FindCallTargets(assignment.Value))
+                        yield return target;
+                break;
+            case EmitStatement emit:
+                foreach (var target in FindCallTargets(emit.Event))
+                    yield return target;
+                break;
+            case RejectStatement rej:
+                foreach (var target in FindCallTargets(rej.Error))
+                    yield return target;
+                break;
         }
     }
 }

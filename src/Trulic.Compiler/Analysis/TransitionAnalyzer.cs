@@ -134,16 +134,27 @@ public static class TransitionAnalyzer
     {
         if (table.Rows.Count == 0) return false;
 
-        // Check if patterns contain true/false literals (indicating boolean domain)
+        // All non-wildcard patterns must be boolean literals for this to be a boolean domain
+        var hasAnyBooleanPattern = false;
         foreach (var row in table.Rows)
         {
             foreach (var pattern in row.Patterns)
             {
+                if (IsWildcard(pattern))
+                    continue;
+
                 if (pattern is LiteralExpr { Kind: LiteralKind.Boolean })
-                    return true;
+                {
+                    hasAnyBooleanPattern = true;
+                }
+                else
+                {
+                    // Non-wildcard, non-boolean pattern → not a boolean domain
+                    return false;
+                }
             }
         }
-        return false;
+        return hasAnyBooleanPattern;
     }
 
     private static void CheckBooleanExhaustiveness(TableExpr table, int inputCount, List<Diagnostic> diagnostics)
@@ -227,6 +238,19 @@ public static class TransitionAnalyzer
                 break;
             case LetStatement let:
                 foreach (var t in FindTables(let.Value))
+                    yield return t;
+                break;
+            case IfStatement ifs:
+                foreach (var t in FindTables(ifs.Condition))
+                    yield return t;
+                foreach (var t in FindTables(ifs.ThenBlock))
+                    yield return t;
+                if (ifs.ElseBlock is not null)
+                    foreach (var t in FindTables(ifs.ElseBlock))
+                        yield return t;
+                break;
+            case ExprStatement expr:
+                foreach (var t in FindTables(expr.Expression))
                     yield return t;
                 break;
             case TableExpr table:
