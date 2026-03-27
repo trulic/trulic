@@ -69,7 +69,7 @@ public static class TaintAnalyzer
         // Infer output tags from the function body
         // For now, if any parameter has a propagating tag, the output inherits it
         // unless the return type has explicit tag annotations (declassification)
-        var inferredOutputTags = InferOutputTags(func, inputTags, tagDecls, shapeFieldTags);
+        _ = InferOutputTags(func, inputTags, tagDecls, shapeFieldTags);
 
         // Check blocking: if any input tag blocks a capability used by the function
         CheckBlockingViolations(func, inputTags, tagDecls, diagnostics);
