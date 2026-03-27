@@ -130,11 +130,17 @@ public static class FunctionEmitter
 
         if (decl.Emits is not null)
         {
-            // For emits functions, capture the return value and wrap with events
-            var bodyCode = ExpressionEmitter.EmitBlock(decl.Body!, indent, resultReturnType, resultErrorType);
-            // Replace "return X;" with "var __result = X;" then add the tuple return
-            bodyCode = bodyCode.Replace($"{indent}return ", $"{indent}var __result = ");
-            sb.Append(bodyCode);
+            // Wrap body in a local function so all return paths remain intact
+            var innerReturnType = resultReturnType ?? CommonEmitter.ResolveType(decl.ReturnType);
+            if (decl.Rejects is not null)
+                innerReturnType = $"Result<{innerReturnType}, {CommonEmitter.ResolveType(decl.Rejects)}>";
+
+            sb.AppendLine($"{indent}{innerReturnType} __Inner()");
+            sb.AppendLine($"{indent}{{");
+            sb.Append(ExpressionEmitter.EmitBlock(decl.Body!, indent + "    ", resultReturnType, resultErrorType));
+            sb.AppendLine($"{indent}}}");
+            sb.AppendLine();
+            sb.AppendLine($"{indent}var __result = __Inner();");
             sb.AppendLine($"{indent}return (__result, events);");
         }
         else
