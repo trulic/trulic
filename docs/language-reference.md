@@ -45,7 +45,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 ## 1. Core Principles
 
 - **Deterministic Logic**: `pure` is the default; `contextual` can access declared capabilities while remaining deterministic.
-- **Contract‑First**: Behavior is defined via explicit preconditions and data invariants (`check`). Validation is **fail-fast**; only the first failing invariant is reported.
+- **Contract-First**: Behavior is defined via explicit preconditions and data invariants (`check`). Validation is **fail-fast**; only the first failing invariant is reported.
 - **Verified Builds (Specification Runner)**: Verifications are not unit tests that can be skipped. They are executed by a verification runner against the domain logic artifacts produced by tooling. If a verification fails during execution, the build fails.
 - **Logic Completeness via Contract-Based Scenario Obligations**: Tooling enforces complete specification of public contracts through deterministic, contract-driven obligations.
   - **Contract Verification Obligations**: Every public function requires at least one happy-path verification (scaled by Trulic Cyclomatic Complexity) and one verification per declared rejection kind.
@@ -542,11 +542,11 @@ Example C# mapping:
 
 | Trulic Type | Example C# Type        | Notes                                              |
 | :---------- | :--------------------- | :------------------------------------------------- |
-| `Integer`   | `long`                 | 64‑bit signed. Guarded arithmetic.                 |
-| `Decimal`   | `decimal`              | 128‑bit financial precision.                       |
-| `Byte`      | `byte`                 | 8‑bit unsigned.                                    |
+| `Integer`   | `long`                 | 64-bit signed. Guarded arithmetic.                 |
+| `Decimal`   | `decimal`              | 128-bit financial precision.                       |
+| `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
-| `String`    | `string`               | UTF‑8 text. **Cannot be null.**                    |
+| `String`    | `string`               | UTF-8 text. **Cannot be null.**                    |
 | `Bytes`     | `ReadOnlyMemory<byte>` | Immutable binary data. Hex literals: `0xDEADBEEF`. |
 | `Date`      | `DateOnly`             | No time component.                                 |
 | `Time`      | `TimeOnly`             | Time of day only.                                  |

@@ -117,7 +117,7 @@ All Trulic functions are deterministic. `pure` functions are the default; `conte
 - No ambient context
 - All dependencies are explicit inputs
 
-This makes domain logic predictable, testable, and refactor‑safe.
+This makes domain logic predictable, testable, and refactor-safe.
 
 ---
 
@@ -144,7 +144,7 @@ Trulic does not allow `null`.
 - Optional data is modeled with `Option<T>`
 - Business failures are modeled with `Result<T, E>`
 
-This makes all _domain‑level_ failure paths visible in the type system and forces callers to handle them explicitly.
+This makes all _domain-level_ failure paths visible in the type system and forces callers to handle them explicitly.
 
 #### The Rejection Concept
 
@@ -196,9 +196,9 @@ Trulic verification blocks describe **observable business behavior**, not implem
 
 - Verifications serve as executable specifications
 - They document what the domain allows and forbids
-- They guard against accidental business‑rule regressions
+- They guard against accidental business-rule regressions
 
-Verifications focus on **meaningful domain outcomes**, not exhaustive execution paths or low‑level edge cases.
+Verifications focus on **meaningful domain outcomes**, not exhaustive execution paths or low-level edge cases.
 
 ---
 

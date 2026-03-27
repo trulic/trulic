@@ -98,7 +98,7 @@ The compiler analyzes unions and shapes to flag unhandled business combinations 
 
 #### [Saga & Orchestration Proposal](https://github.com/trulic/trulic/issues/20)
 
-Extends Trulic from a state‑validation engine into a process‑orchestration engine by introducing contracts, intents, and verifiable saga state machines. Models side‑effects as declarative intents (`emit`, `request`, `schedule`) with scenario‑based verification that simulates service responses and time.
+Extends Trulic from a state-validation engine into a process-orchestration engine by introducing contracts, intents, and verifiable saga state machines. Models side-effects as declarative intents (`emit`, `request`, `schedule`) with scenario-based verification that simulates service responses and time.
 
 > Enables [#87 Unified Domain Outcome](#unified-domain-outcome), [#21 Data Requests](#data-requests--the-effect-pattern), [#85 Lifecycle Journeys](#lifecycle-journeys--multi-step-verifications).
 
@@ -116,7 +116,7 @@ An `epoch` construct that cleanly partitions rules by effective date (e.g., “T
 
 #### [Adapter — Safe Import and Validation Layer for Existing C# Classes](https://github.com/trulic/trulic/issues/28)
 
-An `adapter` construct that lets Trulic safely import existing C# classes by reflecting their structure, selectively mapping or renaming fields, enforcing domain‑specific types, and applying validation rules.
+An `adapter` construct that lets Trulic safely import existing C# classes by reflecting their structure, selectively mapping or renaming fields, enforcing domain-specific types, and applying validation rules.
 
 #### [Lifecycle Journeys — Multi-Step Verifications](https://github.com/trulic/trulic/issues/85)
 
@@ -154,7 +154,7 @@ A CLI tool that compares the AST of two versions and outputs a “Business Diff�
 
 #### [Decentralized Source-Based Package Manager](https://github.com/trulic/trulic/issues/66)
 
-A fully decentralized, source‑based package manager where all dependencies are resolved directly from Git repositories and verified through AST‑based logic hashing.
+A fully decentralized, source-based package manager where all dependencies are resolved directly from Git repositories and verified through AST-based logic hashing.
 
 ---
 

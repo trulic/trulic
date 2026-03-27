@@ -16,9 +16,9 @@
     <rect x="47" y="50" width="6" height="10" fill="var(--c-primary)"></rect>
 </svg>
 
-**Trulic** (from _Truth + Logic_) is a **domain‑focused specification language** for expressing business rules and invariants as executable, verifiable logic.
+**Trulic** (from _Truth + Logic_) is a **domain-focused specification language** for expressing business rules and invariants as executable, verifiable logic.
 
-Trulic is **not** a general‑purpose programming language. It is designed to implement the **domain core / kernel** of an application: the part that defines what is valid, what transitions are allowed, and how business decisions are derived from inputs.
+Trulic is **not** a general-purpose programming language. It is designed to implement the **domain core / kernel** of an application: the part that defines what is valid, what transitions are allowed, and how business decisions are derived from inputs.
 
 The intended output is host-language code (for example, C#), embedded inside a larger application that provides infrastructure, I/O, persistence, and orchestration.
 
@@ -26,7 +26,7 @@ The intended output is host-language code (for example, C#), embedded inside a l
 
 ## What is Trulic?
 
-Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. Verification blocks are executable assertions that prevent business‑logic drift.
+Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. Verification blocks are executable assertions that prevent business-logic drift.
 
 Write critical rules in `.trulic` files, and tooling translates them into host-language artifacts (for example, C#) to execute them.
 
@@ -155,9 +155,9 @@ The repository keeps a small, non-exhaustive set of examples focused on practica
 
 Trulic's goal is **domain correctness**, not universal runtime safety.
 
-It prevents the most costly class of bugs — **invalid business logic** — while deliberately leaving low‑level execution concerns to the host language and surrounding tooling.
+It prevents the most costly class of bugs — **invalid business logic** — while deliberately leaving low-level execution concerns to the host language and surrounding tooling.
 
-This keeps the language small, honest, and suitable for long‑lived domain cores.
+This keeps the language small, honest, and suitable for long-lived domain cores.
 
 ---
 
