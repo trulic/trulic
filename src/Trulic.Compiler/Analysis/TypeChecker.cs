@@ -75,16 +75,16 @@ public sealed class TypeChecker
         }
 
         // Check generic arity for user-declared types with type parameters
-        if (resolved is not null && typeRef.TypeArgs.Count > 0)
+        if (resolved is not null)
         {
             var expectedArity = resolved.Declaration switch
             {
                 ShapeDecl s => s.TypeParams.Count,
                 UnionDecl u => u.TypeParams.Count,
-                _ => -1
+                _ => 0
             };
 
-            if (expectedArity >= 0 && typeRef.TypeArgs.Count != expectedArity)
+            if (expectedArity > 0 && typeRef.TypeArgs.Count != expectedArity)
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.GenericArityMismatch,
@@ -150,8 +150,25 @@ public sealed class TypeChecker
 
         // Check for implement block that maps trait fields to shape fields
         var implementBlock = shape.ImplementBlocks.FirstOrDefault(b => b.TraitName == trait.Name);
-        var aliasMap = implementBlock?.Mappings.ToDictionary(m => m.TraitField, m => m.SourcePath)
-            ?? new Dictionary<string, IReadOnlyList<string>>();
+        var aliasMap = new Dictionary<string, IReadOnlyList<string>>();
+        if (implementBlock is not null)
+        {
+            foreach (var mapping in implementBlock.Mappings)
+            {
+                if (aliasMap.ContainsKey(mapping.TraitField))
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.InvalidTraitFieldAlias,
+                        $"Implement block for trait '{trait.Name}' on shape '{shape.Name}' contains duplicate mapping for trait field '{mapping.TraitField}'",
+                        DiagnosticSeverity.Error,
+                        mapping.Location));
+                }
+                else
+                {
+                    aliasMap[mapping.TraitField] = mapping.SourcePath;
+                }
+            }
+        }
 
         foreach (var required in trait.Fields)
         {
@@ -337,6 +354,25 @@ public sealed class TypeChecker
         {
             var fieldAssignments = withExpr.Assignments.OfType<FieldAssignment>().ToList();
             ValidateFieldAssignmentsAgainstShape(construct.Type.Name, fieldAssignments, withExpr.Location);
+
+            // Also validate root fields of indexed assignments
+            var resolved = _symbols.ResolveType(construct.Type.Name);
+            if (resolved?.Declaration is ShapeDecl shape)
+            {
+                var fieldNames = new HashSet<string>(shape.Fields.Select(f => f.Name));
+                foreach (var indexed in withExpr.Assignments.OfType<IndexedFieldAssignment>())
+                {
+                    var rootField = indexed.Segments[0].FieldName;
+                    if (!fieldNames.Contains(rootField))
+                    {
+                        _diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.InvalidFieldAccess,
+                            $"Field '{rootField}' does not exist on shape '{construct.Type.Name}'",
+                            DiagnosticSeverity.Error,
+                            indexed.Location));
+                    }
+                }
+            }
         }
     }
 
@@ -368,7 +404,10 @@ public sealed class TypeChecker
     private void CheckEventCallGraph(ModuleDecl module)
     {
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
-        var functionsByName = functions.ToDictionary(f => f.Name);
+        var functionsByName = new Dictionary<string, FunctionDecl>();
+        foreach (var f in functions)
+            if (!functionsByName.ContainsKey(f.Name))
+                functionsByName[f.Name] = f;
 
         foreach (var func in functions)
         {

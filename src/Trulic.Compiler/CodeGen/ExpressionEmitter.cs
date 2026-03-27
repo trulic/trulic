@@ -257,6 +257,11 @@ public static class ExpressionEmitter
                     assignments.Add(deepPath);
                 }
             }
+            else
+            {
+                throw new NotSupportedException(
+                    $"Unsupported with-assignment node type: {node.GetType().Name}");
+            }
         }
 
         return $"{baseExpr} with {{ {string.Join(", ", assignments)} }}";
