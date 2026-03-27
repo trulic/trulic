@@ -284,15 +284,18 @@ public static class ExpressionEmitter
 
             if (segments.Count == 1)
             {
-                // Items[idx]: newItem — direct element replacement
+                // Items[idx]: newItem — direct element replacement; index evaluated once
                 return $"{collectionName} = {root}.{collectionName}.SetItem({indexExpr}, {value})";
             }
 
+            // Multi-segment: use UpdateItem so index and element are each evaluated once.
+            // e.g., Items[idx].Quantity: qty
+            // => Items = root.Items.UpdateItem(idx, __item => __item with { Quantity = qty })
             var remainingFields = segments.Skip(1).Select(s => s.FieldName).ToList();
             var innerWith = remainingFields.Count == 1
                 ? $"{remainingFields[0]} = {value}"
-                : BuildDeepWith($"{root}.{collectionName}.Get({indexExpr})", remainingFields, value);
-            return $"{collectionName} = {root}.{collectionName}.SetItem({indexExpr}, {root}.{collectionName}.Get({indexExpr}) with {{ {innerWith} }})";
+                : BuildDeepWith("__item", remainingFields, value);
+            return $"{collectionName} = {root}.{collectionName}.UpdateItem({indexExpr}, __item => __item with {{ {innerWith} }})";
         }
 
         // Fallback: treat as regular path

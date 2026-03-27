@@ -324,7 +324,7 @@ public class CSharpEmitterTests
               return order with { Items[idx].Quantity: qty };
             }
             """);
-        Assert.Contains("SetItem", output);
+        Assert.Contains("UpdateItem", output);
     }
 
     // =========================================================================

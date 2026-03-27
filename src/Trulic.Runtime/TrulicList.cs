@@ -22,6 +22,8 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
 
     public TrulicList<T> SetItem(int index, T value) => new(Items.SetItem(index, value));
 
+    public TrulicList<T> UpdateItem(int index, Func<T, T> update) => SetItem(index, update(Get(index)));
+
     public bool Contains(T item) => Items.Contains(item);
 
     public IEnumerator<T> GetEnumerator() => Items.GetEnumerator();
