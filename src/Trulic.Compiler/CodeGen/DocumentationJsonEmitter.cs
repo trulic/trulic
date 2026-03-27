@@ -234,23 +234,12 @@ public static class DocumentationJsonEmitter
         sb.AppendLine($"{indent}  \"kind\": {JsonString(func.Kind.ToString().ToLowerInvariant())},");
         sb.AppendLine($"{indent}  \"returns\": {JsonString(func.ReturnType.Name)},");
 
-        // Fulfills
-        if (func.Fulfills.Count > 0)
+        // Fulfills from function and verify blocks
+        var allFulfills = func.Fulfills.Concat(func.VerifyBlocks.SelectMany(v => v.Fulfills)).Distinct().ToList();
+        if (allFulfills.Count > 0)
         {
             sb.Append($"{indent}  \"fulfills\": [");
-            sb.Append(string.Join(", ", func.Fulfills.Select(JsonString)));
-            sb.AppendLine("],");
-        }
-
-        // Verify blocks merged fulfills
-        var allFulfills = new List<string>(func.Fulfills);
-        foreach (var v in func.VerifyBlocks)
-            allFulfills.AddRange(v.Fulfills);
-
-        if (allFulfills.Count > 0 && func.Fulfills.Count == 0)
-        {
-            sb.Append($"{indent}  \"fulfills\": [");
-            sb.Append(string.Join(", ", allFulfills.Distinct().Select(JsonString)));
+            sb.Append(string.Join(", ", allFulfills.Select(JsonString)));
             sb.AppendLine("],");
         }
 
