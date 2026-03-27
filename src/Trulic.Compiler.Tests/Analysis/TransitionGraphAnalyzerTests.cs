@@ -20,7 +20,7 @@ public class TransitionGraphAnalyzerTests
     // Unreachable states
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: transition graph analysis")]
+    [Fact]
     public void UnreachableState_Produces_TRULIC2021()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
@@ -52,7 +52,7 @@ public class TransitionGraphAnalyzerTests
             d.Message.Contains("Orphan"));
     }
 
-    [Fact(Skip = "Requires v0.4: transition graph analysis")]
+    [Fact]
     public void AllStatesReachable_NoWarning()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
@@ -87,7 +87,7 @@ public class TransitionGraphAnalyzerTests
     // Dead-end states
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: transition graph analysis")]
+    [Fact]
     public void DeadEndState_NonTerminal_Produces_TRULIC2022()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
@@ -127,7 +127,7 @@ public class TransitionGraphAnalyzerTests
     // Forbidden transitions
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: forbidden transitions")]
+    [Fact]
     public void ForbiddenTransition_Direct_Produces_TRULIC2020()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
@@ -148,6 +148,9 @@ public class TransitionGraphAnalyzerTests
                 Ship() {
                   Active => Shipped
                 }
+                Revert() {
+                  Shipped => Draft
+                }
                 forbidden Shipped => Draft because "Cannot revert shipped orders"
               }
             }
@@ -156,7 +159,7 @@ public class TransitionGraphAnalyzerTests
         Assert.Contains(diags, d => d.Code == DiagnosticCodes.ForbiddenTransition);
     }
 
-    [Fact(Skip = "Requires v0.4: forbidden transitions")]
+    [Fact]
     public void ForbiddenTransition_NotViolated_NoError()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
@@ -187,7 +190,7 @@ public class TransitionGraphAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.ForbiddenTransition);
     }
 
-    [Fact(Skip = "Requires v0.4: forbidden transitions")]
+    [Fact]
     public void ForbiddenTransition_MultipleSources()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
@@ -212,6 +215,9 @@ public class TransitionGraphAnalyzerTests
                 Cancel() {
                   [Draft, Active] => Cancelled
                 }
+                Reopen() {
+                  [Shipped, Cancelled] => Draft
+                }
                 forbidden [Shipped, Cancelled] => Draft because "Terminal states"
               }
             }
@@ -220,7 +226,7 @@ public class TransitionGraphAnalyzerTests
         Assert.Contains(diags, d => d.Code == DiagnosticCodes.ForbiddenTransition);
     }
 
-    [Fact(Skip = "Requires v0.4: transitive forbidden paths")]
+    [Fact]
     public void ForbiddenTransition_Transitive_Produces_TRULIC2026()
     {
         var (shape, symbols) = ParseShapeWithUnion("""

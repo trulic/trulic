@@ -1030,7 +1030,7 @@ pure Greet(user: User): String
     // v0.4: Forbidden transitions
     // -----------------------------------------------------------------------
 
-    [Fact(Skip = "Requires v0.4: forbidden transitions")]
+    [Fact]
     public void ForbiddenTransition_Parses()
     {
         var module = Parse("""
@@ -1061,7 +1061,7 @@ pure Greet(user: User): String
         Assert.Equal("Cannot revert", forbidden.Because);
     }
 
-    [Fact(Skip = "Requires v0.4: forbidden transitions")]
+    [Fact]
     public void ForbiddenTransition_MultipleSources_Parses()
     {
         var module = Parse("""
@@ -1091,7 +1091,7 @@ pure Greet(user: User): String
         Assert.Contains("Cancelled", forbidden.SourceVariants);
     }
 
-    [Fact(Skip = "Requires v0.4: forbidden transitions")]
+    [Fact]
     public void ForbiddenTransition_WithoutBecause_Parses()
     {
         var module = Parse("""
@@ -1121,7 +1121,7 @@ pure Greet(user: User): String
     // v0.4: Fulfills on functions and transitions
     // -----------------------------------------------------------------------
 
-    [Fact(Skip = "Requires v0.4: fulfills on function")]
+    [Fact]
     public void FulfillsOnFunction_Parses()
     {
         var module = Parse("""
@@ -1141,7 +1141,7 @@ pure Greet(user: User): String
         Assert.Equal("SPEC-101", func.Fulfills[0]);
     }
 
-    [Fact(Skip = "Requires v0.4: fulfills on function")]
+    [Fact]
     public void FulfillsMultipleRefs_Parses()
     {
         var module = Parse("""
@@ -1162,7 +1162,7 @@ pure Greet(user: User): String
         Assert.Equal("GH-42", func.Fulfills[1]);
     }
 
-    [Fact(Skip = "Requires v0.4: fulfills on transition")]
+    [Fact(Skip = "Requires v0.4: fulfills on transition arrow")]
     public void FulfillsOnTransition_Parses()
     {
         var module = Parse("""

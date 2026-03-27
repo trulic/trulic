@@ -824,7 +824,7 @@ public class NegativeParserTests
     // v0.4: Forbidden transitions — negative cases
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: forbidden transitions")]
+    [Fact]
     public void ForbiddenTransition_MissingTarget_Fails()
     {
         AssertParseFailure("""
@@ -839,7 +839,7 @@ public class NegativeParserTests
             """);
     }
 
-    [Fact(Skip = "Requires v0.4: forbidden transitions")]
+    [Fact]
     public void ForbiddenTransition_MissingArrow_Fails()
     {
         AssertParseFailure("""

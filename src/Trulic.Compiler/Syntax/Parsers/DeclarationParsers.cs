@@ -310,6 +310,34 @@ public static class DeclarationParsers
     // -------------------------------------------------------------------------
 
     public static readonly TokenListParser<TokenKind, TransitionsBlock> TransitionsBlock = Parse.Ref(() => TransitionsBlockImpl);
+
+    // Helper to hold either a TransitionEntry or a ForbiddenTransitionEntry
+    private sealed record TransitionsBlockMember(TransitionEntry? Entry, Ast.ForbiddenTransitionEntry? Forbidden);
+
+    private static readonly TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenMember =
+        Parse.Ref(() => ForbiddenMemberImpl);
+    private static TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenMemberImpl =>
+        from loc in CurrentPos
+        from _kw in Tok(TokenKind.Forbidden)
+        from sources in TransitionSources
+        from _arrow in Tok(TokenKind.Arrow)
+        from target in CommonParsers.TypeIdentifier
+        from _nl in SkipNewlines
+        from because in BecauseReason.Try().Optional()
+        select new TransitionsBlockMember(null,
+            new Ast.ForbiddenTransitionEntry(sources, target, because.HasValue ? because.Value : null, loc));
+
+    private static readonly TokenListParser<TokenKind, string> BecauseReason =
+        from _kw in Tok(TokenKind.Because)
+        from reason in TokValue(TokenKind.StringLiteral)
+        select reason;
+
+    private static readonly TokenListParser<TokenKind, TransitionsBlockMember> EntryMember =
+        Parse.Ref(() => TransitionEntry.Select(e => new TransitionsBlockMember(e, null)));
+
+    private static readonly TokenListParser<TokenKind, TransitionsBlockMember> TransitionsMember =
+        Parse.Ref(() => ForbiddenMember.Try().Or(EntryMember));
+
     private static TokenListParser<TokenKind, TransitionsBlock> TransitionsBlockImpl =>
         from loc in CurrentPos
         from _trans in Tok(TokenKind.Transitions)
@@ -318,14 +346,15 @@ public static class DeclarationParsers
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
         from caps in UsingCapabilities.Before(SkipNewlines).Try().Optional()
-        from entries in TransitionEntry.SeparatedAndOptionallyTerminated(MemberSep)
+        from members in TransitionsMember.SeparatedAndOptionallyTerminated(MemberSep)
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
+        let memberList = members.ToList()
         select new TransitionsBlock(
             fieldName,
             caps.HasValue ? caps.Value : Array.Empty<string>(),
-            entries.ToList(),
-            Array.Empty<ForbiddenTransitionEntry>(),
+            memberList.Where(m => m.Entry is not null).Select(m => m.Entry!).ToList(),
+            memberList.Where(m => m.Forbidden is not null).Select(m => m.Forbidden!).ToList(),
             loc);
 
     private static readonly TokenListParser<TokenKind, TransitionEntry> TransitionEntry = Parse.Ref(() => TransitionEntryImpl);
