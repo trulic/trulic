@@ -6,7 +6,7 @@ The Trulic tooling **is** a **.NET Source Generator** (v0.1 implementation in `s
 
 ## 1. Tooling Stack
 
-1. **Frontend (Parsing)**: Uses **Pidgin** to parse `.trulic` files into a custom AST.
+1. **Frontend (Parsing)**: Uses **Superpower** (`TokenListParser<TokenKind, T>`) with Pidgin-style combinator helpers to parse `.trulic` files into a custom AST.
 2. **Middleend (Analysis & Verification)**:
    - **Structural Verification**: Validates type safety, contract completeness, and semantic correctness via AST analysis.
    - **TCC Computation**: Calculates Trulic Cyclomatic Complexity from the AST to determine required verification obligations.
