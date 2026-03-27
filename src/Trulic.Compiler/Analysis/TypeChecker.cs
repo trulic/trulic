@@ -185,6 +185,8 @@ public sealed class TypeChecker
                 }
             }
             // Alias mapping via implement block
+            // TODO: codegen (ShapeEmitter) does not yet emit aliased trait fields on the C# record,
+            // so shapes using implement aliases will pass analysis but fail C# compilation.
             else if (aliasMap.TryGetValue(required.Name, out var sourcePath))
             {
                 // Verify the source path root exists on the shape
@@ -194,7 +196,7 @@ public sealed class TypeChecker
                         DiagnosticCodes.InvalidTraitFieldAlias,
                         $"Implement block for '{trait.Name}' maps '{required.Name}' to '{string.Join(".", sourcePath)}', but field '{sourcePath[0]}' does not exist on shape '{shape.Name}'",
                         DiagnosticSeverity.Error,
-                        shape.Location));
+                        implementBlock!.Mappings.First(m => m.TraitField == required.Name).Location));
                 }
             }
             // Missing entirely
@@ -486,6 +488,18 @@ public sealed class TypeChecker
                 foreach (var assignment in with.Assignments)
                     foreach (var target in FindCallTargets(assignment))
                         yield return target;
+                break;
+            case FieldAssignment field:
+                foreach (var target in FindCallTargets(field.Value))
+                    yield return target;
+                break;
+            case IndexedFieldAssignment indexed:
+                foreach (var seg in indexed.Segments)
+                    if (seg.Index is not null)
+                        foreach (var target in FindCallTargets(seg.Index))
+                            yield return target;
+                foreach (var target in FindCallTargets(indexed.Value))
+                    yield return target;
                 break;
             case ConstructExpr ctor:
                 foreach (var assignment in ctor.Assignments)

@@ -272,6 +272,9 @@ public static class ExpressionEmitter
         var segments = indexed.Segments;
         var value = Emit(indexed.Value);
 
+        // TODO: nested indexed paths (e.g., Items[i].Lines[j].Qty) drop inner index expressions
+        // from segments after the first. Multi-level indexed updates need recursive handling.
+
         // e.g., Items[idx].Quantity: qty
         // => Items = root.Items.SetItem(idx, root.Items.Get(idx) with { Quantity = qty })
         if (segments.Count >= 1 && segments[0].Index is not null)

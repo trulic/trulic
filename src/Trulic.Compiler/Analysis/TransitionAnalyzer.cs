@@ -159,6 +159,9 @@ public static class TransitionAnalyzer
 
     private static void CheckBooleanExhaustiveness(TableExpr table, int inputCount, List<Diagnostic> diagnostics)
     {
+        // Guard against overflow: 1 << n is only valid for n < 31
+        if (inputCount > 20) return;
+
         // Generate all possible boolean combinations
         var totalCombinations = 1 << inputCount;
         var covered = new HashSet<string>();
@@ -252,6 +255,24 @@ public static class TransitionAnalyzer
             case ExprStatement expr:
                 foreach (var t in FindTables(expr.Expression))
                     yield return t;
+                break;
+            case CallExpr call:
+                foreach (var arg in call.Arguments)
+                    foreach (var t in FindTables(arg))
+                        yield return t;
+                break;
+            case BinaryExpr bin:
+                foreach (var t in FindTables(bin.Left))
+                    yield return t;
+                foreach (var t in FindTables(bin.Right))
+                    yield return t;
+                break;
+            case WithExpr with:
+                foreach (var t in FindTables(with.Base))
+                    yield return t;
+                foreach (var assignment in with.Assignments)
+                    foreach (var t in FindTables(assignment))
+                        yield return t;
                 break;
             case TableExpr table:
                 yield return table;

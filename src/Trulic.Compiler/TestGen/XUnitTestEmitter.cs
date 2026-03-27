@@ -321,8 +321,9 @@ public static class XUnitTestEmitter
         {
             if (node is FieldAssignment a)
                 parts.Add($"{string.Join(".", a.Path)} = {EmitValue(a.Value)}");
-            else if (node is IndexedFieldAssignment indexed)
-                parts.Add($"/* indexed: {indexed.Segments[0].FieldName}[...] = {EmitValue(indexed.Value)} */");
+            else if (node is IndexedFieldAssignment)
+                throw new NotSupportedException(
+                    "Indexed field updates in with-expressions are not yet supported by the xUnit test generator.");
         }
         return $"{baseExpr} with {{ {string.Join(", ", parts)} }}";
     }
