@@ -27,7 +27,7 @@ public class ContractValidatorTests
         Block body,
         IReadOnlyList<VerifyBlock>? verifyBlocks = null) =>
         new(FunctionKind.Pure, name, [], TypeRef.Simple("String"), rejects, null,
-            [], verifyBlocks ?? [], body, null, Loc);
+            [], verifyBlocks ?? [], body, null, [], Loc);
 
     private static VerifyBlock MakeVerifyBlock(string name, params VerifyAssertion[] assertions) =>
         new(name, assertions, [], Loc);
@@ -242,5 +242,54 @@ public class ContractValidatorTests
         var diagnostics = ValidateModule(error, func);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathVerification);
+    }
+
+    // =========================================================================
+    // v0.4: Fulfills enforcement
+    // =========================================================================
+
+    [Fact(Skip = "Requires v0.4: fulfills enforcement")]
+    public void FulfillsOnFunction_WithoutVerify_Produces_TRULIC2025()
+    {
+        var body = BlockWithStatements(
+            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
+        var func = new FunctionDecl(
+            FunctionKind.Pure, "Process", [], TypeRef.Simple("String"),
+            null, null, [], [], body, null,
+            ["SPEC-101"], Loc);
+
+        var diagnostics = ValidateModule(func);
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.FulfillsWithoutVerify);
+    }
+
+    [Fact(Skip = "Requires v0.4: fulfills enforcement")]
+    public void FulfillsOnFunction_WithVerify_Passes()
+    {
+        var body = BlockWithStatements(
+            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
+        var func = new FunctionDecl(
+            FunctionKind.Pure, "Process", [], TypeRef.Simple("String"),
+            null, null, [],
+            [MakeVerifyBlock("happy", MakeHappyPathAssertion())],
+            body, null, ["SPEC-101"], Loc);
+
+        var diagnostics = ValidateModule(func);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.FulfillsWithoutVerify);
+    }
+
+    [Fact(Skip = "Requires v0.4: fulfills enforcement")]
+    public void FulfillsOnVerifyBlock_Passes()
+    {
+        var body = BlockWithStatements(
+            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
+        var verify = new VerifyBlock("happy",
+            [MakeHappyPathAssertion()],
+            ["SPEC-101", "GH-42"], Loc);
+        var func = new FunctionDecl(
+            FunctionKind.Pure, "Process", [], TypeRef.Simple("String"),
+            null, null, [], [verify], body, null, [], Loc);
+
+        var diagnostics = ValidateModule(func);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.FulfillsWithoutVerify);
     }
 }

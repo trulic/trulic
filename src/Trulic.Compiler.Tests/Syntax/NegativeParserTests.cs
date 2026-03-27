@@ -819,4 +819,38 @@ public class NegativeParserTests
             }
             """);
     }
+
+    // =========================================================================
+    // v0.4: Forbidden transitions — negative cases
+    // =========================================================================
+
+    [Fact(Skip = "Requires v0.4: forbidden transitions")]
+    public void ForbiddenTransition_MissingTarget_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            union Status { Draft Active }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                forbidden Draft =>
+              }
+            }
+            """);
+    }
+
+    [Fact(Skip = "Requires v0.4: forbidden transitions")]
+    public void ForbiddenTransition_MissingArrow_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            union Status { Draft Active }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                forbidden Draft Active
+              }
+            }
+            """);
+    }
 }

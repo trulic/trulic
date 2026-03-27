@@ -308,4 +308,32 @@ public class CodeGenCompilationTests
         var outputs = CSharpEmitter.Emit(module).ToList();
         Assert.Empty(outputs);
     }
+
+    // =========================================================================
+    // v0.4: Stdlib compilation
+    // =========================================================================
+
+    private static readonly string StdlibDir =
+        Path.Combine(AppContext.BaseDirectory, "stdlib");
+
+    private static string LoadStdlib(string name) =>
+        File.ReadAllText(Path.Combine(StdlibDir, name));
+
+    [Fact(Skip = "Requires v0.4: Bytes type mapping in codegen")]
+    public void StdlibSecurity_GeneratedCode_Compiles()
+    {
+        AssertEmittedCodeCompiles(LoadStdlib("Security.trulic"));
+    }
+
+    [Fact(Skip = "Requires v0.4: Bytes type mapping in codegen")]
+    public void StdlibEncoding_GeneratedCode_Compiles()
+    {
+        AssertEmittedCodeCompiles(LoadStdlib("Encoding.trulic"));
+    }
+
+    [Fact(Skip = "Requires v0.4: Money stdlib")]
+    public void StdlibMoney_GeneratedCode_Compiles()
+    {
+        AssertEmittedCodeCompiles(LoadStdlib("Money.trulic"));
+    }
 }

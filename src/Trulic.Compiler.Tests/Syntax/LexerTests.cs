@@ -58,6 +58,7 @@ public class LexerTests
     [InlineData("not", TokenKind.Not)]
     [InlineData("tagged", TokenKind.Tagged)]
     [InlineData("fulfills", TokenKind.Fulfills)]
+    [InlineData("forbidden", TokenKind.Forbidden)]
     [InlineData("rounded", TokenKind.Rounded)]
     [InlineData("to", TokenKind.To)]
     [InlineData("and", TokenKind.And)]

@@ -130,6 +130,7 @@ public record FunctionDecl(
     IReadOnlyList<VerifyBlock> VerifyBlocks,
     Block? Body,
     DocComment? Doc,
+    IReadOnlyList<string> Fulfills,
     SourceLocation Location
 ) : AstNode(Location);
 
@@ -159,6 +160,7 @@ public record TransitionsBlock(
     string TargetField,
     IReadOnlyList<string> Capabilities,
     IReadOnlyList<TransitionEntry> Entries,
+    IReadOnlyList<ForbiddenTransitionEntry> Forbidden,
     SourceLocation Location
 ) : AstNode(Location);
 
@@ -174,6 +176,17 @@ public record TransitionArrow(
     AstNode TargetVariant,
     IReadOnlyList<CheckClause> Checks,
     IReadOnlyList<FieldAssignment> WithUpdates,
+    IReadOnlyList<string> Fulfills,
+    SourceLocation Location
+) : AstNode(Location);
+
+/// <summary>
+/// A forbidden transition path: prevents invalid state transitions at compile time.
+/// </summary>
+public record ForbiddenTransitionEntry(
+    IReadOnlyList<string> SourceVariants,
+    string TargetVariant,
+    string? Because,
     SourceLocation Location
 ) : AstNode(Location);
 

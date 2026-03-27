@@ -1096,7 +1096,7 @@
         },
         {
           "name": "keyword.declaration.trulic",
-          "match": "\\b(verify|example|rationale|transitions|init|when|handles|implement)\\b"
+          "match": "\\b(verify|example|rationale|transitions|init|when|handles|implement|forbidden)\\b"
         },
         {
           "name": "keyword.other.trulic",

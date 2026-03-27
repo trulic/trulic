@@ -47,4 +47,19 @@ public static class DiagnosticCodes
 
     // v0.3 — User-defined generics
     public const string GenericArityMismatch = "TRULIC2019";
+
+    // v0.4 — Forbidden transitions and graph proving
+    public const string ForbiddenTransition = "TRULIC2020";
+    public const string UnreachableState = "TRULIC2021";
+    public const string DeadEndState = "TRULIC2022";
+
+    // v0.4 — Tag propagation and taint analysis
+    public const string TagPropagationViolation = "TRULIC2023";
+    public const string TagBlockingViolation = "TRULIC2024";
+
+    // v0.4 — Fulfills enforcement
+    public const string FulfillsWithoutVerify = "TRULIC2025";
+
+    // v0.4 — Transitive forbidden paths
+    public const string TransitiveForbiddenPath = "TRULIC2026";
 }

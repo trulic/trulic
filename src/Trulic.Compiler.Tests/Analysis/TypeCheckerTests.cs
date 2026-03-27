@@ -29,7 +29,7 @@ public class TypeCheckerTests
         IReadOnlyList<string>? capabilities = null,
         FunctionKind kind = FunctionKind.Pure) =>
         new(kind, name, parameters ?? [], returnType, rejects, emits,
-            capabilities ?? [], [], EmptyBlock(), null, Loc);
+            capabilities ?? [], [], EmptyBlock(), null, [], Loc);
 
     private static Block EmptyBlock() =>
         new([], null, Loc);
@@ -291,7 +291,7 @@ public class TypeCheckerTests
         var func = new FunctionDecl(
             FunctionKind.Pure, "UpdatePoint",
             [MakeParam("p", "Point")],
-            TypeRef.Simple("Point"), null, null, [], [], body, null, Loc);
+            TypeRef.Simple("Point"), null, null, [], [], body, null, [], Loc);
 
         var diagnostics = CheckModule(shape, func);
 
@@ -316,7 +316,7 @@ public class TypeCheckerTests
         var func = new FunctionDecl(
             FunctionKind.Pure, "UpdatePoint",
             [MakeParam("p", "Point")],
-            TypeRef.Simple("Point"), null, null, [], [], body, null, Loc);
+            TypeRef.Simple("Point"), null, null, [], [], body, null, [], Loc);
 
         var diagnostics = CheckModule(shape, func);
 
@@ -491,7 +491,7 @@ public class TypeCheckerTests
             TypeRef.Simple("String"),
             null,
             TypeRef.Simple("OrderEvent"),
-            [], [], EmptyBlock(), null, Loc);
+            [], [], EmptyBlock(), null, [], Loc);
 
         // Parent calls child but does NOT declare emits — should be an error
         var parent = new FunctionDecl(
@@ -509,7 +509,7 @@ public class TypeCheckerTests
                         Loc),
                     Loc)
             ], null, Loc),
-            null, Loc);
+            null, [], Loc);
 
         var diagnostics = CheckModule(eventUnion, child, parent);
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingEmitsContract);
@@ -527,7 +527,7 @@ public class TypeCheckerTests
             TypeRef.Simple("String"),
             null,
             TypeRef.Simple("OrderEvent"),
-            [], [], EmptyBlock(), null, Loc);
+            [], [], EmptyBlock(), null, [], Loc);
 
         // Parent correctly declares emits OrderEvent
         var parent = new FunctionDecl(
@@ -545,7 +545,7 @@ public class TypeCheckerTests
                         Loc),
                     Loc)
             ], null, Loc),
-            null, Loc);
+            null, [], Loc);
 
         var diagnostics = CheckModule(eventUnion, child, parent);
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingEmitsContract);
@@ -563,7 +563,7 @@ public class TypeCheckerTests
             TypeRef.Simple("String"),
             null,
             TypeRef.Simple("OrderEvent"),
-            [], [], EmptyBlock(), null, Loc);
+            [], [], EmptyBlock(), null, [], Loc);
 
         // Middle layer correctly propagates
         var middle = new FunctionDecl(
@@ -581,7 +581,7 @@ public class TypeCheckerTests
                         Loc),
                     Loc)
             ], null, Loc),
-            null, Loc);
+            null, [], Loc);
 
         // Top layer omits emits — transitive violation
         var top = new FunctionDecl(
@@ -599,7 +599,7 @@ public class TypeCheckerTests
                         Loc),
                     Loc)
             ], null, Loc),
-            null, Loc);
+            null, [], Loc);
 
         var diagnostics = CheckModule(eventUnion, leaf, middle, top);
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingEmitsContract);
