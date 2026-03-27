@@ -172,7 +172,7 @@ public static class TransitionGraphAnalyzer
                 // A single terminal state is expected (e.g., Completed)
                 var deadEndCount = enteredStates.Count(e =>
                     !graph.TryGetValue(e, out var t) || t.Count == 0);
-                if (deadEndCount > 1 || statesWithOutgoing.Count > 0)
+                if (deadEndCount > 1)
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.DeadEndState,
