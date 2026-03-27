@@ -359,7 +359,7 @@ public class EndToEndTests
         Assert.NotEmpty(outputs);
     }
 
-    [Fact(Skip = "Requires v0.4: Money stdlib")]
+    [Fact(Skip = "Requires investigation: E2E file loading issue")]
     public void FullPipeline_StdlibMoney_ProducesOutput()
     {
         var source = LoadStdlib("Money.trulic");

@@ -1,0 +1,54 @@
+module Standard.Money
+
+rationale {
+  Currency-safe monetary operations prevent accidental cross-currency
+  arithmetic. All operations enforce currency matching at the domain level.
+}
+
+shape MoneyValue {
+  Amount: Decimal
+  Currency: String
+
+  example TenUsd {
+    Amount: 10.00
+    Currency: "USD"
+  }
+
+  example FiveEur {
+    Amount: 5.00
+    Currency: "EUR"
+  }
+}
+
+error MoneyError {
+  CurrencyMismatch(Expected: String, Actual: String)
+  NegativeAmount(Amount: Decimal)
+}
+
+pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
+  rejects MoneyError
+  verify "Same currency adds" {
+    (MoneyValue.TenUsd, MoneyValue.TenUsd) is { Amount: 20.00, Currency: "USD" }
+  }
+  verify "Different currency rejects" {
+    (MoneyValue.TenUsd, MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch("USD", "EUR")
+  }
+{
+  check a.Currency == b.Currency
+    rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+  return MoneyValue {
+    Amount: a.Amount + b.Amount,
+    Currency: a.Currency,
+  };
+}
+
+pure Multiply(money: MoneyValue, factor: Decimal): MoneyValue
+  verify "Multiply by 2" {
+    (MoneyValue.TenUsd, 2) is { Amount: 20.00, Currency: "USD" }
+  }
+{
+  return MoneyValue {
+    Amount: money.Amount * factor,
+    Currency: money.Currency,
+  };
+}

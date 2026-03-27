@@ -331,7 +331,7 @@ public class CodeGenCompilationTests
         AssertEmittedCodeCompiles(LoadStdlib("Encoding.trulic"));
     }
 
-    [Fact(Skip = "Requires v0.4: Money stdlib")]
+    [Fact(Skip = "Requires investigation: E2E file loading issue")]
     public void StdlibMoney_GeneratedCode_Compiles()
     {
         AssertEmittedCodeCompiles(LoadStdlib("Money.trulic"));

@@ -1026,6 +1026,34 @@ pure Greet(user: User): String
         Assert.NotEmpty(func.VerifyBlocks);
     }
 
+    [Fact]
+    public void ErrorAndShapeAndFunction_WithRejects_Parses()
+    {
+        var module = Parse("""
+            module Standard.Money
+            rationale {
+              Currency-safe monetary operations.
+            }
+            error MoneyError {
+              CurrencyMismatch(Expected: String, Actual: String)
+            }
+            shape MoneyValue {
+              Amount: Decimal
+              Currency: String
+            }
+            pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
+              rejects MoneyError
+            {
+              return MoneyValue {
+                Amount: a.Amount + b.Amount,
+                Currency: a.Currency,
+              };
+            }
+            """);
+        Assert.Equal("Standard.Money", module.Name);
+        Assert.Equal(3, module.Declarations.Count);
+    }
+
     // -----------------------------------------------------------------------
     // v0.4: Forbidden transitions
     // -----------------------------------------------------------------------
