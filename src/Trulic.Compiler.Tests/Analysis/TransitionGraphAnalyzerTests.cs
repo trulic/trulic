@@ -180,14 +180,15 @@ public class TransitionGraphAnalyzerTests
                 Ship() {
                   Active => Shipped
                 }
-                forbidden Draft => Shipped because "Must activate first"
+                forbidden Shipped => Active because "Cannot reactivate shipped"
               }
             }
             """);
-        // No direct Draft => Shipped transition exists, and no transitive path exists
-        // that violates the forbidden rule (Draft => Active => Shipped is allowed)
+        // No direct Shipped => Active transition exists, and no transitive path
+        // from Shipped to Active exists in this graph
         var diags = TransitionGraphAnalyzer.Analyze(shape, symbols);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.ForbiddenTransition);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitiveForbiddenPath);
     }
 
     [Fact]
