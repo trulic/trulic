@@ -322,7 +322,6 @@ public static class DeclarationParsers
         from sources in TransitionSources
         from _arrow in Tok(TokenKind.Arrow)
         from target in CommonParsers.TypeIdentifier
-        from _nl in SkipNewlines
         from because in BecauseReason.Try().Optional()
         select new TransitionsBlockMember(null,
             new Ast.ForbiddenTransitionEntry(sources, target, because.HasValue ? because.Value : null, loc));
