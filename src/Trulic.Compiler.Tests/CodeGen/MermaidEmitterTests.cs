@@ -103,8 +103,9 @@ public class MermaidEmitterTests
             """);
         var mermaid = MermaidEmitter.Emit(shape, union);
         // Forbidden transitions should be visually distinct
-        Assert.Contains("Shipped", mermaid);
-        Assert.Contains("Draft", mermaid);
+        Assert.Contains("[forbidden]", mermaid);
+        Assert.Contains("linkStyle", mermaid);
+        Assert.Contains("stroke:red", mermaid);
     }
 
     [Fact]

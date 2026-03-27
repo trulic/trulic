@@ -79,6 +79,16 @@ public static class DocumentationJsonEmitter
         }
         sb.AppendLine($"{indent}  ],");
 
+        // Errors
+        var errors = module.Declarations.OfType<ErrorDecl>().ToList();
+        sb.AppendLine($"{indent}  \"errors\": [");
+        for (var i = 0; i < errors.Count; i++)
+        {
+            EmitError(sb, errors[i], indent + "    ");
+            sb.AppendLine(i < errors.Count - 1 ? "," : "");
+        }
+        sb.AppendLine($"{indent}  ],");
+
         // Shapes
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         sb.AppendLine($"{indent}  \"shapes\": [");
@@ -112,6 +122,29 @@ public static class DocumentationJsonEmitter
             sb.Append(']');
         }
         sb.Append(" }"); // keep as string - contains space
+    }
+
+    private static void EmitError(StringBuilder sb, ErrorDecl error, string indent)
+    {
+        sb.AppendLine($"{indent}{{");
+        sb.AppendLine($"{indent}  \"name\": {JsonString(error.Name)},");
+        sb.AppendLine($"{indent}  \"variants\": [");
+        for (var i = 0; i < error.Variants.Count; i++)
+        {
+            var v = error.Variants[i];
+            sb.Append($"{indent}    {{ \"name\": {JsonString(v.Name)}");
+            if (v.Fields.Count > 0)
+            {
+                sb.Append(", \"fields\": [");
+                sb.Append(string.Join(", ", v.Fields.Select(f =>
+                    $"{{ \"name\": {JsonString(f.Name)}, \"type\": {JsonString(f.Type.Name)} }}")));
+                sb.Append(']');
+            }
+            sb.Append(" }"); // keep as string - contains space
+            sb.AppendLine(i < error.Variants.Count - 1 ? "," : "");
+        }
+        sb.AppendLine($"{indent}  ]");
+        sb.Append($"{indent}}}");
     }
 
     private static void EmitUnion(StringBuilder sb, UnionDecl union, string indent)

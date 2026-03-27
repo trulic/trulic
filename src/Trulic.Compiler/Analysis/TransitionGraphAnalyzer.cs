@@ -161,27 +161,24 @@ public static class TransitionGraphAnalyzer
                     enteredStates.Add(targetName);
             }
 
+        // Heuristic: a single dead-end state is treated as a natural terminal
+        // (e.g., Completed, Cancelled). Only warn when multiple dead-ends exist,
+        // indicating at least one is likely unintentional. A future `terminal`
+        // annotation on union variants would replace this heuristic.
+        var deadEndCount = enteredStates.Count(e =>
+            !graph.TryGetValue(e, out var t) || t.Count == 0);
+
         foreach (var variant in allVariants)
         {
-            // Dead end: entered by a transition but has no outgoing transitions
-            // and is not the only state without outgoing (i.e., not a natural terminal)
-            if (enteredStates.Contains(variant) &&
+            if (deadEndCount > 1 &&
+                enteredStates.Contains(variant) &&
                 (!graph.TryGetValue(variant, out var targets) || targets.Count == 0))
             {
-                // Heuristic: a single dead-end state is treated as a natural terminal
-                // (e.g., Completed, Cancelled). Only warn when multiple dead-ends exist,
-                // indicating at least one is likely unintentional. A future `terminal`
-                // annotation on union variants would replace this heuristic.
-                var deadEndCount = enteredStates.Count(e =>
-                    !graph.TryGetValue(e, out var t) || t.Count == 0);
-                if (deadEndCount > 1)
-                {
-                    diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.DeadEndState,
-                        $"State '{variant}' in shape '{shape.Name}' is a dead end: entered but has no outgoing transitions",
-                        DiagnosticSeverity.Warning,
-                        transitions.Location));
-                }
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DeadEndState,
+                    $"State '{variant}' in shape '{shape.Name}' is a dead end: entered but has no outgoing transitions",
+                    DiagnosticSeverity.Warning,
+                    transitions.Location));
             }
         }
     }

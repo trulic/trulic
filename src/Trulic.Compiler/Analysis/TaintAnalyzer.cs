@@ -57,6 +57,8 @@ public static class TaintAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
+        // TODO: Use symbols for cross-module call resolution in taint tracking.
+        _ = symbols;
         // Collect propagating tags from parameters
         var inputTags = new HashSet<string>();
         foreach (var param in func.Params)
@@ -88,6 +90,11 @@ public static class TaintAnalyzer
         Dictionary<string, TagDecl> tagDecls,
         Dictionary<string, Dictionary<string, HashSet<string>>> shapeFieldTags)
     {
+        // Currently only inputTags are used; others are kept for future return-type analysis.
+        _ = func;
+        _ = tagDecls;
+        _ = shapeFieldTags;
+
         // Output tags = propagating input tags, minus any explicitly declassified
         // Declassification happens when the return type has explicit tag annotations
         // that don't include the propagating tag
@@ -163,6 +170,10 @@ public static class TaintAnalyzer
                 // Check if we're constructing a type and assigning tainted values to non-tainted fields
                 CheckConstructAssignments(construct, taintedTags, tagDecls, shapeFieldTags, func, diagnostics);
                 break;
+
+            // TODO: RejectStatement, EmitStatement, and ExprStatement are intentionally
+            // not handled yet. These push data out of the function boundary and should
+            // be checked for taint propagation in a future iteration.
         }
     }
 
