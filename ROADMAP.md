@@ -138,7 +138,7 @@ Generates random inputs to stress-test pure functions, catching edge cases that 
 
 The compiler infers structured error payloads from `check` expressions (extracting thresholds, field names, operators) so frontends receive localizable, machine-readable error data without manual annotation.
 
-> Enables [§3.6.3 Because Clauses](#363-inline-rationale-because-clauses) — `because` clauses feed into the generated error descriptions.
+> Enables [§3.6.3 Because Clauses](docs/language-reference.md#363-inline-rationale-because-clauses) — `because` clauses feed into the generated error descriptions.
 
 #### [Automated Gherkin / BDD Export](https://github.com/trulic/trulic/issues/76)
 
