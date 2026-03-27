@@ -194,7 +194,12 @@ public static class TransitionGraphAnalyzer
         {
             foreach (var source in forbidden.SourceVariants)
             {
-                // Check if there's a path from source to target through allowed transitions
+                // Skip if a direct edge exists — already reported as TRULIC2020
+                if (graph.TryGetValue(source, out var directTargets) &&
+                    directTargets.Contains(forbidden.TargetVariant))
+                    continue;
+
+                // Check if there's a transitive path from source to target
                 if (HasPath(graph, source, forbidden.TargetVariant, allVariants))
                 {
                     diagnostics.Add(new Diagnostic(
