@@ -56,8 +56,11 @@ public static class TrulicLanguageServer
 
 internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase
 {
+    private const int DebounceDelayMs = 150;
+
     private readonly TrulicWorkspace _workspace;
     private readonly ILanguageServerFacade _server;
+    private readonly Dictionary<string, CancellationTokenSource> _pendingUpdates = new();
 
     public TextDocumentSyncHandler(TrulicWorkspace workspace, ILanguageServerFacade server)
     {
@@ -88,21 +91,56 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase
     public override Task<Unit> Handle(DidChangeTextDocumentParams request, CancellationToken token)
     {
         var uri = request.TextDocument.Uri.ToString();
-        // Full sync: use the last content change
         var changes = request.ContentChanges.ToList();
         if (changes.Count == 0)
             return Unit.Task;
         var text = changes[^1].Text;
+
+        // Cancel any pending debounced update for this URI
+        if (_pendingUpdates.TryGetValue(uri, out var existing))
+        {
+            _ = existing.CancelAsync();
+            existing.Dispose();
+        }
+
+        var cts = new CancellationTokenSource();
+        _pendingUpdates[uri] = cts;
+
+        _ = DebounceUpdateAsync(uri, text, cts.Token);
+
+        return Unit.Task;
+    }
+
+    private async Task DebounceUpdateAsync(string uri, string text, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(DebounceDelayMs, token).ConfigureAwait(false);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
         _workspace.UpdateDocument(uri, text);
         PublishDiagnostics(uri);
-        return Unit.Task;
+
+        _pendingUpdates.Remove(uri);
     }
 
     public override Task<Unit> Handle(DidCloseTextDocumentParams request, CancellationToken token)
     {
         var uri = request.TextDocument.Uri.ToString();
+
+        // Cancel any pending update for this document
+        if (_pendingUpdates.TryGetValue(uri, out var pending))
+        {
+            _ = pending.CancelAsync();
+            pending.Dispose();
+            _pendingUpdates.Remove(uri);
+        }
+
         _workspace.CloseDocument(uri);
-        // Clear diagnostics on close
         _server.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
         {
             Uri = request.TextDocument.Uri,
