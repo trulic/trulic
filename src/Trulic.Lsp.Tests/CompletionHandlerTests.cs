@@ -23,7 +23,7 @@ public class CompletionHandlerTests
         }
 
         pure CalculateTotal(order: Order): Money {
-            return order.Total
+            return order.Total;
         }
         """;
 
@@ -36,7 +36,9 @@ public class CompletionHandlerTests
     private const string ConsumerModule = """
         module Test.Consumer
 
-        import Test.Provider { Currency }
+        import Test.Provider {
+            types: [Currency]
+        }
 
         shape Price {
             Amount: Decimal
@@ -128,7 +130,7 @@ public class CompletionHandlerTests
         workspace.OpenDocument("file:///consumer.trulic", ConsumerModule);
 
         // In consumer module, types should include imported Currency
-        var completions = CompletionProvider.GetCompletions(workspace, "file:///consumer.trulic", 6, 14);
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///consumer.trulic", 8, 14);
 
         Assert.Contains(completions, c => c.Label == "Currency");
     }
@@ -196,7 +198,7 @@ public class CompletionHandlerTests
             }
 
             pure Pick(): Color {
-                return Color.Red
+                return Color.Red;
             }
             """;
         var workspace = new TrulicWorkspace();

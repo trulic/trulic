@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,7 +60,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase
 
     private readonly TrulicWorkspace _workspace;
     private readonly ILanguageServerFacade _server;
-    private readonly Dictionary<string, CancellationTokenSource> _pendingUpdates = new();
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _pendingUpdates = new();
 
     public TextDocumentSyncHandler(TrulicWorkspace workspace, ILanguageServerFacade server)
     {
@@ -96,7 +97,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase
         var text = changes[^1].Text;
 
         // Cancel any pending debounced update for this URI
-        if (_pendingUpdates.TryGetValue(uri, out var existing))
+        if (_pendingUpdates.TryRemove(uri, out var existing))
         {
             _ = existing.CancelAsync();
             existing.Dispose();
@@ -124,7 +125,8 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase
         _workspace.UpdateDocument(uri, text);
         PublishDiagnostics(uri);
 
-        _pendingUpdates.Remove(uri);
+        if (_pendingUpdates.TryRemove(uri, out var cts))
+            cts.Dispose();
     }
 
     public override Task<Unit> Handle(DidCloseTextDocumentParams request, CancellationToken token)
@@ -132,11 +134,10 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase
         var uri = request.TextDocument.Uri.ToString();
 
         // Cancel any pending update for this document
-        if (_pendingUpdates.TryGetValue(uri, out var pending))
+        if (_pendingUpdates.TryRemove(uri, out var pending))
         {
             _ = pending.CancelAsync();
             pending.Dispose();
-            _pendingUpdates.Remove(uri);
         }
 
         _workspace.CloseDocument(uri);

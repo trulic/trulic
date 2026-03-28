@@ -22,7 +22,7 @@ public class DefinitionHandlerTests
         }
 
         pure CalculateTotal(order: Order): Money {
-            return order.Total
+            return order.Total;
         }
         """;
 
@@ -35,7 +35,9 @@ public class DefinitionHandlerTests
     private const string ConsumerModule = """
         module Test.Consumer
 
-        import Test.Provider { Currency }
+        import Test.Provider {
+            types: [Currency]
+        }
 
         shape Price {
             Code: Currency
@@ -103,8 +105,8 @@ public class DefinitionHandlerTests
         workspace.OpenDocument("file:///provider.trulic", ProviderModule);
         workspace.OpenDocument("file:///consumer.trulic", ConsumerModule);
 
-        // "Currency" in "Code: Currency" — line 6 of consumer
-        var result = DefinitionResolver.Resolve(workspace, "file:///consumer.trulic", 6, 11);
+        // "Currency" in "Code: Currency" — line 8 of consumer
+        var result = DefinitionResolver.Resolve(workspace, "file:///consumer.trulic", 8, 11);
         Assert.NotNull(result);
         // Should point to the provider module where Currency is declared
         Assert.Equal("file:///provider.trulic", result.Uri);
@@ -177,7 +179,7 @@ public class DefinitionHandlerTests
 
         // Currency reference in consumer — provider is closed, can't resolve cross-module
         // Symbol resolution may fail entirely since import breaks
-        var result = DefinitionResolver.Resolve(workspace, "file:///consumer.trulic", 6, 11);
+        var result = DefinitionResolver.Resolve(workspace, "file:///consumer.trulic", 8, 11);
         // Either null (symbol not found) or falls back to current URI
         if (result is not null)
             Assert.Equal("file:///consumer.trulic", result.Uri);

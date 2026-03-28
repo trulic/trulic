@@ -19,7 +19,7 @@ public class SymbolFinderTests
         }
 
         pure CalculateTotal(order: Order): Money {
-            return order.Total
+            return order.Total;
         }
         """;
 
@@ -32,7 +32,9 @@ public class SymbolFinderTests
     private const string ModuleB = """
         module Test.Consumer
 
-        import Test.Provider { Currency }
+        import Test.Provider {
+            types: [Currency]
+        }
 
         shape Price {
             Amount: Decimal
@@ -78,7 +80,7 @@ public class SymbolFinderTests
 
         // "pure CalculateTotal(...)" — "CalculateTotal" starts around column 6
         // Line 18: "pure CalculateTotal(order: Order): Money {"
-        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 18, 6);
+        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 16, 6);
         Assert.NotNull(result);
         Assert.Equal("CalculateTotal", result.Symbol.Name);
     }
@@ -89,8 +91,8 @@ public class SymbolFinderTests
         var workspace = CreateWorkspace(ModuleWithTypes);
 
         // In "Status: OrderStatus" — "OrderStatus" is the type reference
-        // Line 14: "    Status: OrderStatus"
-        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 14, 13);
+        // Line 12: "    Status: OrderStatus" — OrderStatus at column 13
+        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 12, 13);
         Assert.NotNull(result);
         Assert.Equal("OrderStatus", result.Symbol.Name);
     }
@@ -104,7 +106,7 @@ public class SymbolFinderTests
 
         // In module B, "Code: Currency" — "Currency" is imported
         // Line 7: "    Code: Currency"
-        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///b.trulic", 7, 11);
+        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///b.trulic", 9, 11);
         Assert.NotNull(result);
         Assert.Equal("Currency", result.Symbol.Name);
     }
@@ -236,7 +238,7 @@ public class SymbolFinderTests
             module Test.Op
 
             pure Add(a: Integer, b: Integer): Integer {
-                return a + b
+                return a + b;
             }
             """;
         var workspace = CreateWorkspace(source);
@@ -253,7 +255,7 @@ public class SymbolFinderTests
             module Test.Unknown
 
             pure Foo(x: Integer): Integer {
-                return x
+                return x;
             }
             """;
         var workspace = CreateWorkspace(source);

@@ -10,14 +10,14 @@ public sealed class TrulicWorkspace
 
     public void OpenDocument(string uri, string content)
     {
-        var state = ParseAndAnalyze(uri, content);
+        var state = ParseAndAnalyze(content);
         _documents[uri] = state;
         ReanalyzeAll();
     }
 
     public void UpdateDocument(string uri, string content)
     {
-        var state = ParseAndAnalyze(uri, content);
+        var state = ParseAndAnalyze(content);
         _documents[uri] = state;
         ReanalyzeAll();
     }
@@ -71,7 +71,7 @@ public sealed class TrulicWorkspace
         return null;
     }
 
-    private static DocumentState ParseAndAnalyze(string uri, string content)
+    private static DocumentState ParseAndAnalyze(string content)
     {
         // Tokenize once for the token list (needed by semantic tokens, completions, etc.)
         var lexResult = Lexer.Tokenize(content);
@@ -131,6 +131,18 @@ public sealed class TrulicWorkspace
         foreach (var module in modules)
             diagsByModule[module.Name] = new List<Diagnostic>();
 
+        // Precompute per-module line counts to avoid repeated O(n) lookups
+        // and O(content) CountLines calls inside the diagnostic loop.
+        var moduleLineCount = new Dictionary<string, int>();
+        foreach (var module in modules)
+        {
+            var docState = _documents.Values
+                .FirstOrDefault(s => s.Module?.Name == module.Name);
+            moduleLineCount[module.Name] = docState is not null
+                ? CountLines(docState.Content)
+                : (module.Declarations.Count > 0 ? module.Declarations[^1].Location.Line : 0);
+        }
+
         foreach (var diag in analysisResult.Diagnostics)
         {
             // Find the module whose declarations contain this diagnostic's location.
@@ -144,8 +156,7 @@ public sealed class TrulicWorkspace
             // Each open document is a separate file/module, so attribute by
             // checking if the diagnostic's line falls within the module's
             // declaration range. Since each document is parsed independently,
-            // line numbers restart per file — attribute by module name from
-            // the diagnostic's message content as a secondary heuristic.
+            // line numbers restart per file.
             var attributed = false;
             foreach (var module in modules)
             {
@@ -153,15 +164,7 @@ public sealed class TrulicWorkspace
                     continue;
 
                 var firstLine = module.Location.Line;
-                var lastLine = module.Declarations[^1].Location.Line;
-
-                // Use the module's content line count as the upper bound
-                // instead of an arbitrary offset
-                var docState = _documents.Values
-                    .FirstOrDefault(s => s.Module?.Name == module.Name);
-                var maxLine = docState is not null
-                    ? CountLines(docState.Content)
-                    : lastLine;
+                var maxLine = moduleLineCount[module.Name];
 
                 if (diag.Location.Line >= firstLine && diag.Location.Line <= maxLine)
                 {
