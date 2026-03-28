@@ -103,6 +103,10 @@ The language server runs via `trulic lsp` over stdio. Any editor supporting LSP 
 dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj -- lsp
 ```
 
+### Developing the Extension
+
+The extension uses esbuild for fast builds and supports hot-reload workflows. See [`vscode-extension/README.md`](../vscode-extension/README.md) for setup and development instructions.
+
 ## Running the Compiler
 
 Trulic ships as a .NET CLI tool. Requires .NET 10 SDK.
