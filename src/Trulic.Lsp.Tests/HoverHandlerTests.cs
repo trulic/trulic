@@ -29,7 +29,7 @@ public class HoverHandlerTests
 
         /// Calculates the total for an order.
         pure CalculateTotal(order: Order): Money {
-            return order.Total
+            return order.Total;
         }
         """;
 
@@ -45,8 +45,8 @@ public class HoverHandlerTests
     {
         var workspace = CreateWorkspace();
 
-        // "Order" in "shape Order : Billable {"
-        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 20, 7);
+        // "Order" in "shape Order : Billable {" — line 17
+        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 17, 7);
         Assert.NotNull(result);
         Assert.Contains("Order", result.Markdown);
         Assert.Contains("shape", result.Markdown);
@@ -57,8 +57,8 @@ public class HoverHandlerTests
     {
         var workspace = CreateWorkspace();
 
-        // "CalculateTotal" in function declaration
-        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 27, 6);
+        // "CalculateTotal" in function declaration — line 24
+        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 24, 6);
         Assert.NotNull(result);
         Assert.Contains("CalculateTotal", result.Markdown);
         Assert.Contains("Order", result.Markdown);  // param type
@@ -177,7 +177,7 @@ public class HoverHandlerTests
             module Test.NoParams
 
             pure GetValue(): Integer {
-                return 42
+                return 42;
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -215,8 +215,8 @@ public class HoverHandlerTests
     {
         var workspace = CreateWorkspace();
 
-        // "Order" has doc comment "Represents a customer order."
-        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 20, 7);
+        // "Order" has doc comment "Represents a customer order." — line 17
+        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 17, 7);
         Assert.NotNull(result);
         Assert.Contains("customer order", result.Markdown);
     }
@@ -232,7 +232,7 @@ public class HoverHandlerTests
             }
 
             pure Validate(x: Integer): Integer rejects FooError {
-                return x
+                return x;
             }
             """;
         var workspace = new TrulicWorkspace();
