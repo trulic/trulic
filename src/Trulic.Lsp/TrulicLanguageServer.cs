@@ -1,6 +1,9 @@
 using System.IO;
+using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
@@ -70,7 +73,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase
         ClientCapabilities clientCapabilities) =>
         new()
         {
-            DocumentSelector = DocumentSelector.ForLanguage("trulic"),
+            DocumentSelector = TextDocumentSelector.ForLanguage("trulic"),
             Change = TextDocumentSyncKind.Full,
         };
 
@@ -133,9 +136,9 @@ internal sealed class TrulicDefinitionHandler : DefinitionHandlerBase
     protected override DefinitionRegistrationOptions CreateRegistrationOptions(
         DefinitionCapability capability,
         ClientCapabilities clientCapabilities) =>
-        new() { DocumentSelector = DocumentSelector.ForLanguage("trulic") };
+        new() { DocumentSelector = TextDocumentSelector.ForLanguage("trulic") };
 
-    public override Task<LocationOrLocationLinks> Handle(
+    public override Task<LocationOrLocationLinks?> Handle(
         DefinitionParams request, CancellationToken token)
     {
         var uri = request.TextDocument.Uri.ToString();
@@ -144,7 +147,7 @@ internal sealed class TrulicDefinitionHandler : DefinitionHandlerBase
 
         var result = DefinitionResolver.Resolve(_workspace, uri, line, col);
         if (result is null)
-            return Task.FromResult(new LocationOrLocationLinks());
+            return Task.FromResult<LocationOrLocationLinks?>(new LocationOrLocationLinks());
 
         var location = new Location
         {
@@ -154,7 +157,7 @@ internal sealed class TrulicDefinitionHandler : DefinitionHandlerBase
                 new Position(result.Line - 1, result.Column - 1)),
         };
 
-        return Task.FromResult(new LocationOrLocationLinks(location));
+        return Task.FromResult<LocationOrLocationLinks?>(new LocationOrLocationLinks(location));
     }
 }
 
@@ -167,7 +170,7 @@ internal sealed class TrulicHoverHandler : HoverHandlerBase
     protected override HoverRegistrationOptions CreateRegistrationOptions(
         HoverCapability capability,
         ClientCapabilities clientCapabilities) =>
-        new() { DocumentSelector = DocumentSelector.ForLanguage("trulic") };
+        new() { DocumentSelector = TextDocumentSelector.ForLanguage("trulic") };
 
     public override Task<Hover?> Handle(HoverParams request, CancellationToken token)
     {
@@ -196,20 +199,20 @@ internal sealed class TrulicDocumentSymbolHandler : DocumentSymbolHandlerBase
     protected override DocumentSymbolRegistrationOptions CreateRegistrationOptions(
         DocumentSymbolCapability capability,
         ClientCapabilities clientCapabilities) =>
-        new() { DocumentSelector = DocumentSelector.ForLanguage("trulic") };
+        new() { DocumentSelector = TextDocumentSelector.ForLanguage("trulic") };
 
-    public override Task<SymbolInformationOrDocumentSymbolContainer> Handle(
+    public override Task<SymbolInformationOrDocumentSymbolContainer?> Handle(
         DocumentSymbolParams request, CancellationToken token)
     {
         var uri = request.TextDocument.Uri.ToString();
         var module = _workspace.GetDocumentModule(uri);
 
         if (module is null)
-            return Task.FromResult(new SymbolInformationOrDocumentSymbolContainer());
+            return Task.FromResult<SymbolInformationOrDocumentSymbolContainer?>(new SymbolInformationOrDocumentSymbolContainer());
 
         var symbols = DocumentSymbolExtractor.Extract(module);
 
-        return Task.FromResult(new SymbolInformationOrDocumentSymbolContainer(
+        return Task.FromResult<SymbolInformationOrDocumentSymbolContainer?>(new SymbolInformationOrDocumentSymbolContainer(
             symbols.Select(s => new SymbolInformationOrDocumentSymbol(s))));
     }
 }
@@ -225,7 +228,7 @@ internal sealed class TrulicCompletionHandler : CompletionHandlerBase
         ClientCapabilities clientCapabilities) =>
         new()
         {
-            DocumentSelector = DocumentSelector.ForLanguage("trulic"),
+            DocumentSelector = TextDocumentSelector.ForLanguage("trulic"),
             TriggerCharacters = new Container<string>(":", "."),
         };
 
@@ -247,6 +250,10 @@ internal sealed class TrulicCompletionHandler : CompletionHandlerBase
 
         return Task.FromResult(new CompletionList(lspItems));
     }
+
+    public override Task<OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItem> Handle(
+        OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItem request, CancellationToken cancellationToken) =>
+        Task.FromResult(request);
 
     private static OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItemKind MapKind(
         Handlers.CompletionItemKind kind) => kind switch
@@ -272,7 +279,7 @@ internal sealed class TrulicSemanticTokensHandler : SemanticTokensHandlerBase
         ClientCapabilities clientCapabilities) =>
         new()
         {
-            DocumentSelector = DocumentSelector.ForLanguage("trulic"),
+            DocumentSelector = TextDocumentSelector.ForLanguage("trulic"),
             Full = new SemanticTokensCapabilityRequestFull { Delta = false },
             Legend = new SemanticTokensLegend
             {

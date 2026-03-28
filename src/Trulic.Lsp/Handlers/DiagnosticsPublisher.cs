@@ -1,5 +1,6 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
+using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 using TrulicDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using LspSeverity = OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity;
 using TrulicSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
@@ -24,7 +25,7 @@ public static class DiagnosticsPublisher
 
             result.Add(new LspDiagnostic
             {
-                Range = new Range(
+                Range = new LspRange(
                     new Position(line, col),
                     new Position(line, col)),
                 Severity = MapSeverity(d.Severity),

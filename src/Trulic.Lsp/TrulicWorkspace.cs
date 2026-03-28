@@ -71,7 +71,7 @@ public sealed class TrulicWorkspace
         return null;
     }
 
-    private DocumentState ParseAndAnalyze(string uri, string content)
+    private static DocumentState ParseAndAnalyze(string uri, string content)
     {
         var lexResult = Lexer.Tokenize(content);
         var diagnostics = new List<Diagnostic>(lexResult.Diagnostics);
@@ -203,7 +203,7 @@ public sealed class TrulicWorkspace
             or DiagnosticCodes.InvalidLiteral
             or DiagnosticCodes.ExpectedDeclaration;
 
-    private record DocumentState(
+    private sealed record DocumentState(
         string Content,
         ModuleDecl? Module,
         IReadOnlyList<Token> Tokens,
