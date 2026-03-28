@@ -23,7 +23,7 @@ public static class CompletionProvider
     [
         "Integer", "Decimal", "String", "Boolean", "Byte",
         "Date", "Time", "DateTime", "Uuid", "Duration",
-        "Money", "Quantity", "Email", "Bytes",
+        "Money", "Quantity", "Sku", "Email", "Bytes",
         "Weight", "Length", "Volume",
         "List", "Map", "Option", "Result"
     ];

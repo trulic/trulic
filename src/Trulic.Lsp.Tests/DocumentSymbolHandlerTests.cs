@@ -41,8 +41,8 @@ public class DocumentSymbolHandlerTests
         Assert.Equal(SymbolKind.Class, shapeSymbol.Kind);
 
         Assert.Equal(2, shapeSymbol.Children!.Count());
-        Assert.Contains(shapeSymbol.Children, c => c.Name == "Id" && c.Kind == SymbolKind.Field);
-        Assert.Contains(shapeSymbol.Children, c => c.Name == "Total" && c.Kind == SymbolKind.Field);
+        Assert.Contains(shapeSymbol.Children!, c => c.Name == "Id" && c.Kind == SymbolKind.Field);
+        Assert.Contains(shapeSymbol.Children!, c => c.Name == "Total" && c.Kind == SymbolKind.Field);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class DocumentSymbolHandlerTests
         Assert.Equal("Status", unionSymbol.Name);
         Assert.Equal(SymbolKind.Enum, unionSymbol.Kind);
         Assert.Equal(3, unionSymbol.Children!.Count());
-        Assert.Contains(unionSymbol.Children, c => c.Name == "Draft" && c.Kind == SymbolKind.EnumMember);
+        Assert.Contains(unionSymbol.Children!, c => c.Name == "Draft" && c.Kind == SymbolKind.EnumMember);
     }
 
     [Fact]

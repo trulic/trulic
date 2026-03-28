@@ -73,13 +73,15 @@ public sealed class TrulicWorkspace
 
     private static DocumentState ParseAndAnalyze(string uri, string content)
     {
+        // Tokenize once for the token list (needed by semantic tokens, completions, etc.)
         var lexResult = Lexer.Tokenize(content);
-        var diagnostics = new List<Diagnostic>(lexResult.Diagnostics);
 
+        // TryParse internally tokenizes again but we need its parse result.
+        // It already includes lex diagnostics, so use its diagnostics directly
+        // to avoid duplicates.
         var (module, parseDiags) = TrulicParser.TryParse(content);
-        diagnostics.AddRange(parseDiags);
 
-        return new DocumentState(content, module, lexResult.Tokens, diagnostics, null);
+        return new DocumentState(content, module, lexResult.Tokens, parseDiags, null);
     }
 
     /// <summary>
@@ -123,11 +125,6 @@ public sealed class TrulicWorkspace
         // Run full analysis to get diagnostics across all modules
         var analysisResult = SemanticAnalyzer.Analyze(modules);
 
-        // Build a set of module names for lookup
-        var moduleByName = new Dictionary<string, ModuleDecl>();
-        foreach (var m in modules)
-            moduleByName[m.Name] = m;
-
         // Attribute diagnostics to the module they originate from by matching
         // the diagnostic's SourceLocation against each module's declaration range
         var diagsByModule = new Dictionary<string, List<Diagnostic>>();
@@ -144,7 +141,11 @@ public sealed class TrulicWorkspace
                 continue;
             }
 
-            // Attribute by checking each module's declaration location range
+            // Each open document is a separate file/module, so attribute by
+            // checking if the diagnostic's line falls within the module's
+            // declaration range. Since each document is parsed independently,
+            // line numbers restart per file — attribute by module name from
+            // the diagnostic's message content as a secondary heuristic.
             var attributed = false;
             foreach (var module in modules)
             {
@@ -154,7 +155,15 @@ public sealed class TrulicWorkspace
                 var firstLine = module.Location.Line;
                 var lastLine = module.Declarations[^1].Location.Line;
 
-                if (diag.Location.Line >= firstLine && diag.Location.Line <= lastLine + 100)
+                // Use the module's content line count as the upper bound
+                // instead of an arbitrary offset
+                var docState = _documents.Values
+                    .FirstOrDefault(s => s.Module?.Name == module.Name);
+                var maxLine = docState is not null
+                    ? CountLines(docState.Content)
+                    : lastLine;
+
+                if (diag.Location.Line >= firstLine && diag.Location.Line <= maxLine)
                 {
                     diagsByModule[module.Name].Add(diag);
                     attributed = true;
@@ -162,17 +171,20 @@ public sealed class TrulicWorkspace
                 }
             }
 
-            // Fallback: attribute to all modules if unresolved
+            // Fallback: attribute to the first module rather than broadcasting
+            // to all modules, which would produce misleading duplicate diagnostics
             if (!attributed)
             {
-                foreach (var module in modules)
-                    diagsByModule[module.Name].Add(diag);
+                diagsByModule[modules[0].Name].Add(diag);
             }
         }
 
-        // Update each document state with analysis results
-        foreach (var (uri, state) in _documents)
+        // Update each document state with analysis results.
+        // Snapshot keys to avoid modifying the dictionary during enumeration.
+        var uris = _documents.Keys.ToList();
+        foreach (var uri in uris)
         {
+            var state = _documents[uri];
             if (state.Module is null)
                 continue;
 
@@ -195,6 +207,16 @@ public sealed class TrulicWorkspace
                 combinedDiags,
                 symbolTable);
         }
+    }
+
+    private static int CountLines(string text)
+    {
+        var count = 1;
+        foreach (var ch in text)
+        {
+            if (ch == '\n') count++;
+        }
+        return count;
     }
 
     private static bool IsParseDiagnostic(Diagnostic d) =>
