@@ -10,14 +10,14 @@ public sealed class TrulicWorkspace
 
     public void OpenDocument(string uri, string content)
     {
-        var state = ParseAndAnalyze(uri, content);
+        var state = ParseAndAnalyze(content);
         _documents[uri] = state;
         ReanalyzeAll();
     }
 
     public void UpdateDocument(string uri, string content)
     {
-        var state = ParseAndAnalyze(uri, content);
+        var state = ParseAndAnalyze(content);
         _documents[uri] = state;
         ReanalyzeAll();
     }
@@ -71,7 +71,7 @@ public sealed class TrulicWorkspace
         return null;
     }
 
-    private static DocumentState ParseAndAnalyze(string uri, string content)
+    private static DocumentState ParseAndAnalyze(string content)
     {
         // Tokenize once for the token list (needed by semantic tokens, completions, etc.)
         var lexResult = Lexer.Tokenize(content);
