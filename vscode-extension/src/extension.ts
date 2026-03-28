@@ -12,7 +12,7 @@ let dllWatcher: vscode.FileSystemWatcher | undefined;
 let restartDebounce: ReturnType<typeof setTimeout> | undefined;
 
 function createClient(
-  context: vscode.ExtensionContext,
+  fileWatcher: vscode.FileSystemWatcher,
 ): LanguageClient {
   const config = vscode.workspace.getConfiguration("trulic");
   const lspPath = config.get<string>("lspPath", "trulic");
@@ -24,9 +24,7 @@ function createClient(
 
   const clientOptions: LanguageClientOptions = {
     documentSelector: [{ scheme: "file", language: "trulic" }],
-    synchronize: {
-      fileEvents: vscode.workspace.createFileSystemWatcher("**/*.trulic"),
-    },
+    synchronize: { fileEvents: fileWatcher },
     outputChannel,
   };
 
@@ -38,18 +36,22 @@ function createClient(
   );
 }
 
-async function restartClient(context: vscode.ExtensionContext): Promise<void> {
+async function restartClient(
+  fileWatcher: vscode.FileSystemWatcher,
+): Promise<void> {
   outputChannel.appendLine("Restarting Trulic Language Server...");
   if (client) {
     await client.stop();
     client.dispose();
   }
-  client = createClient(context);
+  client = createClient(fileWatcher);
   await client.start();
   outputChannel.appendLine("Trulic Language Server restarted.");
 }
 
-function setupDllWatcher(context: vscode.ExtensionContext): void {
+function setupDllWatcher(
+  fileWatcher: vscode.FileSystemWatcher,
+): void {
   dllWatcher?.dispose();
 
   const config = vscode.workspace.getConfiguration("trulic");
@@ -67,7 +69,6 @@ function setupDllWatcher(context: vscode.ExtensionContext): void {
   );
 
   dllWatcher = vscode.workspace.createFileSystemWatcher(pattern);
-  context.subscriptions.push(dllWatcher);
 
   dllWatcher.onDidChange(() => {
     // Debounce: dotnet watch may trigger multiple file events during a rebuild
@@ -78,7 +79,9 @@ function setupDllWatcher(context: vscode.ExtensionContext): void {
       outputChannel.appendLine(
         "LSP server binary changed — auto-restarting...",
       );
-      restartClient(context);
+      restartClient(fileWatcher).catch((err) =>
+        outputChannel.appendLine(`Failed to restart LSP: ${err}`),
+      );
     }, 500);
   });
 
@@ -93,26 +96,34 @@ export async function activate(
   outputChannel = vscode.window.createOutputChannel("Trulic");
   context.subscriptions.push(outputChannel);
 
+  const fileWatcher = vscode.workspace.createFileSystemWatcher("**/*.trulic");
+  context.subscriptions.push(fileWatcher);
+
   const restartCommand = vscode.commands.registerCommand(
     "trulic.restartLsp",
-    () => restartClient(context),
+    () =>
+      restartClient(fileWatcher).catch((err) =>
+        outputChannel.appendLine(`Failed to restart LSP: ${err}`),
+      ),
   );
   context.subscriptions.push(restartCommand);
 
   // Auto-restart when settings change
   const configWatcher = vscode.workspace.onDidChangeConfiguration((e) => {
     if (e.affectsConfiguration("trulic.lspPath")) {
-      restartClient(context);
+      restartClient(fileWatcher).catch((err) =>
+        outputChannel.appendLine(`Failed to restart LSP: ${err}`),
+      );
     }
     if (e.affectsConfiguration("trulic.dev")) {
-      setupDllWatcher(context);
+      setupDllWatcher(fileWatcher);
     }
   });
   context.subscriptions.push(configWatcher);
 
-  setupDllWatcher(context);
+  setupDllWatcher(fileWatcher);
 
-  client = createClient(context);
+  client = createClient(fileWatcher);
   await client.start();
   outputChannel.appendLine("Trulic Language Server started.");
 }
