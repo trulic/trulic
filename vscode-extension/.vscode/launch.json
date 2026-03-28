@@ -15,14 +15,14 @@
       }
     },
     {
-      "name": "Launch Extension (Watch)",
+      "name": "Launch Extension (Watch All)",
       "type": "extensionHost",
       "request": "launch",
       "args": [
         "--extensionDevelopmentPath=${workspaceFolder}"
       ],
       "outFiles": ["${workspaceFolder}/out/**/*.js"],
-      "preLaunchTask": "watch"
+      "preLaunchTask": "watch-all"
     },
     {
       "name": "Attach to LSP Server",

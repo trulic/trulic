@@ -20,6 +20,37 @@
       "isBackground": true,
       "problemMatcher": ["$esbuild-watch"],
       "group": "build"
+    },
+    {
+      "label": "watch-lsp",
+      "type": "shell",
+      "command": "dotnet",
+      "args": ["watch", "build", "--project", "${workspaceFolder}/../src/Trulic.Cli/Trulic.Cli.csproj"],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "dotnet",
+        "pattern": {
+          "regexp": "^(.*)\\((\\d+),(\\d+)\\):\\s+(error|warning)\\s+(\\w+):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "code": 5,
+          "message": 6
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "dotnet watch",
+          "endsPattern": "Build succeeded"
+        }
+      },
+      "group": "build"
+    },
+    {
+      "label": "watch-all",
+      "dependsOn": ["watch", "watch-lsp"],
+      "group": "build",
+      "problemMatcher": []
     }
   ]
 }

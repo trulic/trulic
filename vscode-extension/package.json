@@ -74,6 +74,16 @@
           "type": "string",
           "default": "trulic",
           "description": "Path to the trulic CLI executable used for the language server."
+        },
+        "trulic.dev.autoRestart": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically restart the LSP server when its binary changes (for extension development)."
+        },
+        "trulic.dev.serverProject": {
+          "type": "string",
+          "default": "../src/Trulic.Cli",
+          "description": "Path to the Trulic CLI project directory, used to watch for build output changes."
         }
       }
     }

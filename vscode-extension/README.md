@@ -34,25 +34,52 @@ npm install
 
 Press **F5** in VS Code to build and launch the Extension Development Host. The `preLaunchTask` compiles the TypeScript automatically.
 
-Two launch configurations are available:
+Three launch configurations are available:
 
 | Configuration | Use when |
 |---|---|
 | **Launch Extension** | One-shot build, then launch |
-| **Launch Extension (Watch)** | Starts esbuild watcher, then launch — rebuilds on save |
+| **Launch Extension (Watch All)** | Watches both extension TypeScript and LSP server .NET code — full hot-reload |
+| **Extension + LSP Debug** | Launch extension + attach .NET debugger to the LSP server process |
+
+### Hot-reload for the LSP server
+
+Enable auto-restart so the LSP server restarts whenever `dotnet watch` rebuilds it:
+
+```jsonc
+// .vscode/settings.json (in the vscode-extension folder)
+{
+  "trulic.dev.autoRestart": true,
+  "trulic.dev.serverProject": "../src/Trulic.Cli"  // default, adjust if needed
+}
+```
+
+Then use **Launch Extension (Watch All)** which starts both:
+- **esbuild watch** — rebuilds the extension TypeScript on save (~50ms)
+- **dotnet watch** — rebuilds the LSP server on .cs file save
+
+When the server DLL changes on disk, the extension detects it and automatically restarts the LSP client. The full cycle from saving a `.cs` file to having a restarted server is typically a few seconds.
 
 ### Iteration workflows
 
 | What changed | What to do |
 |---|---|
-| Extension TypeScript | Save → esbuild rebuilds (~50ms) → `Ctrl+R` in dev window to reload |
+| Extension TypeScript | Save → esbuild rebuilds → `Ctrl+R` in dev window |
 | TextMate grammar | `Ctrl+R` in dev window (no build needed) |
-| LSP server (.NET) | `dotnet build src/Trulic.Lsp` → run `Trulic: Restart Language Server` |
-| Both sides | `dotnet build src/Trulic.Lsp` → `Ctrl+R` in dev window |
+| LSP server (.NET) | Save → `dotnet watch` rebuilds → auto-restart (with `dev.autoRestart`) |
+| Both sides | Save both → watchers rebuild → `Ctrl+R` in dev window |
 
 ### Debugging the LSP server
 
 Use the **Extension + LSP Debug** compound launch configuration to debug both the TypeScript client and the .NET server simultaneously. The "Attach to LSP Server" config attaches to the running `trulic` process via CoreCLR.
+
+### Settings
+
+| Setting | Default | Description |
+|---|---|---|
+| `trulic.lspPath` | `"trulic"` | Path to the trulic CLI executable |
+| `trulic.dev.autoRestart` | `false` | Auto-restart LSP when server binary changes |
+| `trulic.dev.serverProject` | `"../src/Trulic.Cli"` | Path to the CLI project for DLL watching |
 
 ### npm scripts
 
