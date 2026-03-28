@@ -1,4 +1,6 @@
+using System.IO;
 using System.Text;
+using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
@@ -10,9 +12,14 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
+    private static readonly JsonWriterOptions WriterOptions = new()
+    {
+        Indented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
     /// <summary>
     /// Emit JSON documentation for the given modules.
-    /// TODO: Migrate to System.Text.Json.Utf8JsonWriter for correctness guarantees.
     /// </summary>
     public static string Emit(
         IReadOnlyList<ModuleDecl> modules,
@@ -21,207 +28,186 @@ public static class DocumentationJsonEmitter
     {
         _ = result; // Reserved for future use (e.g., diagnostics/graph proofs in documentation JSON)
         var ts = timestamp ?? DateTimeOffset.UtcNow;
-        var sb = new StringBuilder();
-        sb.AppendLine("{");
-        sb.AppendLine("  \"version\": \"0.4\",");
-        sb.AppendLine($"  \"generatedAt\": \"{ts:O}\",");
-        sb.AppendLine("  \"modules\": [");
 
-        for (var i = 0; i < modules.Count; i++)
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream, WriterOptions))
         {
-            EmitModule(sb, modules[i], "    ");
-            if (i < modules.Count - 1)
-                sb.AppendLine(",");
-            else
-                sb.AppendLine();
+            w.WriteStartObject();
+            w.WriteString("version", "0.4");
+            w.WriteString("generatedAt", ts.ToString("O"));
+
+            w.WriteStartArray("modules");
+            foreach (var module in modules)
+                WriteModule(w, module);
+            w.WriteEndArray();
+
+            w.WriteEndObject();
         }
 
-        sb.AppendLine("  ]");
-        sb.AppendLine("}");
-        return sb.ToString();
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    private static void EmitModule(StringBuilder sb, ModuleDecl module, string indent)
+    private static void WriteModule(Utf8JsonWriter w, ModuleDecl module)
     {
-        sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}  \"name\": {JsonString(module.Name)},");
+        w.WriteStartObject();
+        w.WriteString("name", module.Name);
 
         if (module.Rationale is not null)
-            sb.AppendLine($"{indent}  \"rationale\": {JsonString(module.Rationale.Text.Trim())},");
+            w.WriteString("rationale", module.Rationale.Text.Trim());
 
         // Tags
         var tags = module.Declarations.OfType<TagDecl>().ToList();
-        sb.AppendLine($"{indent}  \"tags\": [");
-        for (var i = 0; i < tags.Count; i++)
-        {
-            EmitTag(sb, tags[i], indent + "    ");
-            sb.AppendLine(i < tags.Count - 1 ? "," : "");
-        }
-        sb.AppendLine($"{indent}  ],");
+        w.WriteStartArray("tags");
+        foreach (var tag in tags)
+            WriteTag(w, tag);
+        w.WriteEndArray();
 
         // Types
         var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
-        sb.AppendLine($"{indent}  \"types\": [");
-        for (var i = 0; i < types.Count; i++)
+        w.WriteStartArray("types");
+        foreach (var t in types)
         {
-            sb.Append($"{indent}    {{ \"name\": {JsonString(types[i].Name)}, \"baseType\": {JsonString(types[i].BaseType.Name)} }}");
-            sb.AppendLine(i < types.Count - 1 ? "," : "");
+            w.WriteStartObject();
+            w.WriteString("name", t.Name);
+            w.WriteString("baseType", t.BaseType.Name);
+            w.WriteEndObject();
         }
-        sb.AppendLine($"{indent}  ],");
+        w.WriteEndArray();
 
         // Unions
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
-        sb.AppendLine($"{indent}  \"unions\": [");
-        for (var i = 0; i < unions.Count; i++)
-        {
-            EmitUnion(sb, unions[i], indent + "    ");
-            sb.AppendLine(i < unions.Count - 1 ? "," : "");
-        }
-        sb.AppendLine($"{indent}  ],");
+        w.WriteStartArray("unions");
+        foreach (var u in unions)
+            WriteUnion(w, u);
+        w.WriteEndArray();
 
         // Errors
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
-        sb.AppendLine($"{indent}  \"errors\": [");
-        for (var i = 0; i < errors.Count; i++)
-        {
-            EmitError(sb, errors[i], indent + "    ");
-            sb.AppendLine(i < errors.Count - 1 ? "," : "");
-        }
-        sb.AppendLine($"{indent}  ],");
+        w.WriteStartArray("errors");
+        foreach (var e in errors)
+            WriteError(w, e);
+        w.WriteEndArray();
 
         // Shapes
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
-        sb.AppendLine($"{indent}  \"shapes\": [");
-        for (var i = 0; i < shapes.Count; i++)
-        {
-            EmitShape(sb, shapes[i], indent + "    ");
-            sb.AppendLine(i < shapes.Count - 1 ? "," : "");
-        }
-        sb.AppendLine($"{indent}  ],");
+        w.WriteStartArray("shapes");
+        foreach (var s in shapes)
+            WriteShape(w, s);
+        w.WriteEndArray();
 
         // Functions
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
-        sb.AppendLine($"{indent}  \"functions\": [");
-        for (var i = 0; i < functions.Count; i++)
-        {
-            EmitFunction(sb, functions[i], indent + "    ");
-            sb.AppendLine(i < functions.Count - 1 ? "," : "");
-        }
-        sb.AppendLine($"{indent}  ]");
+        w.WriteStartArray("functions");
+        foreach (var f in functions)
+            WriteFunction(w, f);
+        w.WriteEndArray();
 
-        sb.Append($"{indent}}}");
+        w.WriteEndObject();
     }
 
-    private static void EmitTag(StringBuilder sb, TagDecl tag, string indent)
+    private static void WriteTag(Utf8JsonWriter w, TagDecl tag)
     {
-        sb.Append($"{indent}{{ \"name\": {JsonString(tag.Name)}, \"propagates\": {(tag.Propagates ? "true" : "false")}");
+        w.WriteStartObject();
+        w.WriteString("name", tag.Name);
+        w.WriteBoolean("propagates", tag.Propagates);
         if (tag.Blocks.Count > 0)
         {
-            sb.Append(", \"blocks\": [");
-            sb.Append(string.Join(", ", tag.Blocks.Select(JsonString)));
-            sb.Append(']');
+            w.WriteStartArray("blocks");
+            foreach (var b in tag.Blocks)
+                w.WriteStringValue(b);
+            w.WriteEndArray();
         }
-        sb.Append(" }"); // keep as string - contains space
+        w.WriteEndObject();
     }
 
-    private static void EmitError(StringBuilder sb, ErrorDecl error, string indent)
+    private static void WriteVariants(Utf8JsonWriter w, IReadOnlyList<UnionVariant> variants)
     {
-        sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}  \"name\": {JsonString(error.Name)},");
-        sb.AppendLine($"{indent}  \"variants\": [");
-        for (var i = 0; i < error.Variants.Count; i++)
+        w.WriteStartArray("variants");
+        foreach (var v in variants)
         {
-            var v = error.Variants[i];
-            sb.Append($"{indent}    {{ \"name\": {JsonString(v.Name)}");
+            w.WriteStartObject();
+            w.WriteString("name", v.Name);
             if (v.Fields.Count > 0)
             {
-                sb.Append(", \"fields\": [");
-                sb.Append(string.Join(", ", v.Fields.Select(f =>
-                    $"{{ \"name\": {JsonString(f.Name)}, \"type\": {JsonString(f.Type.Name)} }}")));
-                sb.Append(']');
+                w.WriteStartArray("fields");
+                foreach (var f in v.Fields)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("name", f.Name);
+                    w.WriteString("type", f.Type.Name);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
             }
-            sb.Append(" }"); // keep as string - contains space
-            sb.AppendLine(i < error.Variants.Count - 1 ? "," : "");
+            w.WriteEndObject();
         }
-        sb.AppendLine($"{indent}  ]");
-        sb.Append($"{indent}}}");
+        w.WriteEndArray();
     }
 
-    private static void EmitUnion(StringBuilder sb, UnionDecl union, string indent)
+    private static void WriteUnion(Utf8JsonWriter w, UnionDecl union)
     {
-        sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}  \"name\": {JsonString(union.Name)},");
-        sb.AppendLine($"{indent}  \"variants\": [");
-        for (var i = 0; i < union.Variants.Count; i++)
-        {
-            var v = union.Variants[i];
-            sb.Append($"{indent}    {{ \"name\": {JsonString(v.Name)}");
-            if (v.Fields.Count > 0)
-            {
-                sb.Append(", \"fields\": [");
-                sb.Append(string.Join(", ", v.Fields.Select(f =>
-                    $"{{ \"name\": {JsonString(f.Name)}, \"type\": {JsonString(f.Type.Name)} }}")));
-                sb.Append(']');
-            }
-            sb.Append(" }"); // keep as string - contains space
-            sb.AppendLine(i < union.Variants.Count - 1 ? "," : "");
-        }
-        sb.AppendLine($"{indent}  ]");
-        sb.Append($"{indent}}}");
+        w.WriteStartObject();
+        w.WriteString("name", union.Name);
+        WriteVariants(w, union.Variants);
+        w.WriteEndObject();
     }
 
-    private static void EmitShape(StringBuilder sb, ShapeDecl shape, string indent)
+    private static void WriteError(Utf8JsonWriter w, ErrorDecl error)
     {
-        sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}  \"name\": {JsonString(shape.Name)},");
+        w.WriteStartObject();
+        w.WriteString("name", error.Name);
+        WriteVariants(w, error.Variants);
+        w.WriteEndObject();
+    }
+
+    private static void WriteShape(Utf8JsonWriter w, ShapeDecl shape)
+    {
+        w.WriteStartObject();
+        w.WriteString("name", shape.Name);
 
         // Fields
-        sb.AppendLine($"{indent}  \"fields\": [");
-        for (var i = 0; i < shape.Fields.Count; i++)
+        w.WriteStartArray("fields");
+        foreach (var f in shape.Fields)
         {
-            var f = shape.Fields[i];
-            sb.Append($"{indent}    {{ \"name\": {JsonString(f.Name)}, \"type\": {JsonString(f.Type.Name)}");
+            w.WriteStartObject();
+            w.WriteString("name", f.Name);
+            w.WriteString("type", f.Type.Name);
             if (f.Tags.Count > 0)
             {
-                sb.Append(", \"tags\": [");
-                sb.Append(string.Join(", ", f.Tags.Select(t => JsonString(t.Name))));
-                sb.Append(']');
+                w.WriteStartArray("tags");
+                foreach (var t in f.Tags)
+                    w.WriteStringValue(t.Name);
+                w.WriteEndArray();
             }
-            sb.Append(" }"); // keep as string - contains space
-            sb.AppendLine(i < shape.Fields.Count - 1 ? "," : "");
+            w.WriteEndObject();
         }
-        sb.AppendLine($"{indent}  ],");
+        w.WriteEndArray();
 
         // Examples
-        sb.AppendLine($"{indent}  \"examples\": [");
-        for (var i = 0; i < shape.Examples.Count; i++)
+        w.WriteStartArray("examples");
+        foreach (var ex in shape.Examples)
         {
-            sb.Append($"{indent}    {{ \"name\": {JsonString(shape.Examples[i].Name)} }}");
-            sb.AppendLine(i < shape.Examples.Count - 1 ? "," : "");
+            w.WriteStartObject();
+            w.WriteString("name", ex.Name);
+            w.WriteEndObject();
         }
-        sb.AppendLine($"{indent}  ],");
+        w.WriteEndArray();
 
         // Transition graph
         if (shape.Transitions is not null)
-        {
-            EmitTransitionGraph(sb, shape.Transitions, indent + "  ");
-            sb.AppendLine();
-        }
+            WriteTransitionGraph(w, shape.Transitions);
         else
-        {
-            sb.AppendLine($"{indent}  \"transitionGraph\": null");
-        }
+            w.WriteNull("transitionGraph");
 
-        sb.Append($"{indent}}}");
+        w.WriteEndObject();
     }
 
-    private static void EmitTransitionGraph(StringBuilder sb, TransitionsBlock transitions, string indent)
+    private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions)
     {
-        sb.AppendLine($"{indent}\"transitionGraph\": {{");
+        w.WriteStartObject("transitionGraph");
 
         // Transitions
-        sb.AppendLine($"{indent}  \"transitions\": [");
-        var arrows = new List<(string Source, string Target, string Name)>();
+        w.WriteStartArray("transitions");
         foreach (var entry in transitions.Entries)
         {
             foreach (var arrow in entry.Arrows)
@@ -233,82 +219,71 @@ public static class DocumentationJsonEmitter
                     _ => "Unknown"
                 };
                 foreach (var source in arrow.SourceVariants)
-                    arrows.Add((source, target, entry.Name));
+                {
+                    w.WriteStartObject();
+                    w.WriteString("from", source);
+                    w.WriteString("to", target);
+                    w.WriteString("name", entry.Name);
+                    w.WriteEndObject();
+                }
             }
         }
-        for (var i = 0; i < arrows.Count; i++)
-        {
-            var (source, target, name) = arrows[i];
-            sb.Append($"{indent}    {{ \"from\": {JsonString(source)}, \"to\": {JsonString(target)}, \"name\": {JsonString(name)} }}");
-            sb.AppendLine(i < arrows.Count - 1 ? "," : "");
-        }
-        sb.AppendLine($"{indent}  ],");
+        w.WriteEndArray();
 
         // Forbidden
-        sb.AppendLine($"{indent}  \"forbidden\": [");
-        var forbiddenList = new List<(string Source, string Target, string? Reason)>();
+        w.WriteStartArray("forbidden");
         foreach (var f in transitions.Forbidden)
         {
             foreach (var source in f.SourceVariants)
-                forbiddenList.Add((source, f.TargetVariant, f.Because));
+            {
+                w.WriteStartObject();
+                w.WriteString("from", source);
+                w.WriteString("to", f.TargetVariant);
+                if (f.Because is not null)
+                    w.WriteString("reason", f.Because);
+                w.WriteEndObject();
+            }
         }
-        for (var i = 0; i < forbiddenList.Count; i++)
-        {
-            var (source, target, reason) = forbiddenList[i];
-            sb.Append($"{indent}    {{ \"from\": {JsonString(source)}, \"to\": {JsonString(target)}");
-            if (reason is not null)
-                sb.Append($", \"reason\": {JsonString(reason)}");
-            sb.Append(" }"); // keep as string - contains space
-            sb.AppendLine(i < forbiddenList.Count - 1 ? "," : "");
-        }
-        sb.AppendLine($"{indent}  ]");
+        w.WriteEndArray();
 
-        sb.Append($"{indent}}}");
+        w.WriteEndObject();
     }
 
-    private static void EmitFunction(StringBuilder sb, FunctionDecl func, string indent)
+    private static void WriteFunction(Utf8JsonWriter w, FunctionDecl func)
     {
-        sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}  \"name\": {JsonString(func.Name)},");
-        sb.AppendLine($"{indent}  \"kind\": {JsonString(func.Kind.ToString().ToLowerInvariant())},");
-        sb.AppendLine($"{indent}  \"returns\": {JsonString(func.ReturnType.Name)},");
+        w.WriteStartObject();
+        w.WriteString("name", func.Name);
+        w.WriteString("kind", func.Kind.ToString().ToLowerInvariant());
+        w.WriteString("returns", func.ReturnType.Name);
 
         // Fulfills from function and verify blocks
         var allFulfills = func.Fulfills.Concat(func.VerifyBlocks.SelectMany(v => v.Fulfills)).Distinct().ToList();
         if (allFulfills.Count > 0)
         {
-            sb.Append($"{indent}  \"fulfills\": [");
-            sb.Append(string.Join(", ", allFulfills.Select(JsonString)));
-            sb.AppendLine("],");
+            w.WriteStartArray("fulfills");
+            foreach (var f in allFulfills)
+                w.WriteStringValue(f);
+            w.WriteEndArray();
         }
 
         // Verifications
-        sb.AppendLine($"{indent}  \"verifications\": [");
-        for (var i = 0; i < func.VerifyBlocks.Count; i++)
+        w.WriteStartArray("verifications");
+        foreach (var v in func.VerifyBlocks)
         {
-            var v = func.VerifyBlocks[i];
-            sb.Append($"{indent}    {{ \"name\": {JsonString(v.Name)}, \"assertions\": {v.Assertions.Count}");
+            w.WriteStartObject();
+            w.WriteString("name", v.Name);
+            w.WriteNumber("assertions", v.Assertions.Count);
             if (v.Fulfills.Count > 0)
             {
-                sb.Append(", \"fulfills\": [");
-                sb.Append(string.Join(", ", v.Fulfills.Select(JsonString)));
-                sb.Append(']');
+                w.WriteStartArray("fulfills");
+                foreach (var f in v.Fulfills)
+                    w.WriteStringValue(f);
+                w.WriteEndArray();
             }
-            sb.Append(" }"); // keep as string - contains space
-            sb.AppendLine(i < func.VerifyBlocks.Count - 1 ? "," : "");
+            w.WriteEndObject();
         }
-        sb.AppendLine($"{indent}  ]");
+        w.WriteEndArray();
 
-        sb.Append($"{indent}}}");
-    }
-
-    private static string JsonString(string value)
-    {
-        return "\"" + value
-            .Replace("\\", "\\\\")
-            .Replace("\"", "\\\"")
-            .Replace("\n", "\\n")
-            .Replace("\r", "\\r")
-            .Replace("\t", "\\t") + "\"";
+        w.WriteEndObject();
     }
 }
