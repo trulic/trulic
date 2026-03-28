@@ -6,8 +6,11 @@ import {
 } from "vscode-languageclient/node";
 
 let client: LanguageClient | undefined;
+let outputChannel: vscode.OutputChannel;
 
-export function activate(context: vscode.ExtensionContext): void {
+function createClient(
+  context: vscode.ExtensionContext,
+): LanguageClient {
   const config = vscode.workspace.getConfiguration("trulic");
   const lspPath = config.get<string>("lspPath", "trulic");
 
@@ -21,23 +24,57 @@ export function activate(context: vscode.ExtensionContext): void {
     synchronize: {
       fileEvents: vscode.workspace.createFileSystemWatcher("**/*.trulic"),
     },
+    outputChannel,
   };
 
-  client = new LanguageClient(
+  return new LanguageClient(
     "trulic",
     "Trulic Language Server",
     serverOptions,
     clientOptions,
   );
-
-  client.start();
-  context.subscriptions.push({
-    dispose: () => {
-      client?.stop();
-    },
-  });
 }
 
-export function deactivate(): Thenable<void> | undefined {
-  return client?.stop();
+async function startClient(context: vscode.ExtensionContext): Promise<void> {
+  client = createClient(context);
+  await client.start();
+  outputChannel.appendLine("Trulic Language Server started.");
+}
+
+export async function activate(
+  context: vscode.ExtensionContext,
+): Promise<void> {
+  outputChannel = vscode.window.createOutputChannel("Trulic");
+  context.subscriptions.push(outputChannel);
+
+  const restartCommand = vscode.commands.registerCommand(
+    "trulic.restartLsp",
+    async () => {
+      outputChannel.appendLine("Restarting Trulic Language Server...");
+      if (client) {
+        await client.stop();
+        client.dispose();
+      }
+      await startClient(context);
+      outputChannel.appendLine("Trulic Language Server restarted.");
+    },
+  );
+  context.subscriptions.push(restartCommand);
+
+  // Auto-restart when lspPath setting changes
+  const configWatcher = vscode.workspace.onDidChangeConfiguration((e) => {
+    if (e.affectsConfiguration("trulic.lspPath")) {
+      vscode.commands.executeCommand("trulic.restartLsp");
+    }
+  });
+  context.subscriptions.push(configWatcher);
+
+  await startClient(context);
+}
+
+export async function deactivate(): Promise<void> {
+  if (client) {
+    await client.stop();
+    client.dispose();
+  }
 }

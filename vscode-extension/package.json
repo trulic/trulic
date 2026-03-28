@@ -26,15 +26,18 @@
     "onLanguage:trulic"
   ],
   "scripts": {
-    "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./",
-    "package": "vsce package"
+    "compile": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --sourcemap",
+    "watch": "npm run compile -- --watch",
+    "lint": "tsc --noEmit",
+    "package": "npm run compile -- --minify && vsce package",
+    "pretest": "npm run compile"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
   },
   "devDependencies": {
     "@types/vscode": "^1.90.0",
+    "esbuild": "^0.24.0",
     "typescript": "^5.5.0"
   },
   "contributes": {
@@ -56,6 +59,12 @@
         "language": "trulic",
         "scopeName": "source.trulic",
         "path": "./syntaxes/trulic.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "trulic.restartLsp",
+        "title": "Trulic: Restart Language Server"
       }
     ],
     "configuration": {

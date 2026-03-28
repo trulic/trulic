@@ -2,12 +2,39 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Run Trulic Syntax Extension",
+      "name": "Launch Extension",
       "type": "extensionHost",
       "request": "launch",
       "args": [
         "--extensionDevelopmentPath=${workspaceFolder}"
-      ]
+      ],
+      "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      "preLaunchTask": "build",
+      "env": {
+        "TRULIC_LSP_DEBUG": "1"
+      }
+    },
+    {
+      "name": "Launch Extension (Watch)",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}"
+      ],
+      "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      "preLaunchTask": "watch"
+    },
+    {
+      "name": "Attach to LSP Server",
+      "type": "coreclr",
+      "request": "attach",
+      "processName": "trulic"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Extension + LSP Debug",
+      "configurations": ["Launch Extension", "Attach to LSP Server"]
     }
   ]
 }

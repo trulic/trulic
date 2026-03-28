@@ -1,0 +1,25 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build",
+      "type": "npm",
+      "script": "compile",
+      "path": "",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": ["$esbuild-watch"]
+    },
+    {
+      "label": "watch",
+      "type": "npm",
+      "script": "watch",
+      "path": "",
+      "isBackground": true,
+      "problemMatcher": ["$esbuild-watch"],
+      "group": "build"
+    }
+  ]
+}
