@@ -82,8 +82,6 @@ public sealed class SymbolTable
     /// <summary>Add types imported from another module's symbol table.</summary>
     public void AddImportedTypes(string alias, IReadOnlyList<string> typeNames, SymbolTable sourceModule)
     {
-        // TODO: use alias for qualified access (e.g., alias.TypeName) in a future version
-        _ = alias;
         foreach (var name in typeNames)
         {
             var resolved = sourceModule.ResolveType(name);
@@ -108,6 +106,21 @@ public sealed class SymbolTable
             }
 
             _types[name] = resolved;
+
+            // Register alias-qualified name for disambiguation (e.g., Shared.Money)
+            var qualifiedName = $"{alias}.{name}";
+            if (_types.ContainsKey(qualifiedName))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"Imported type with qualified name '{qualifiedName}' conflicts with an existing declaration",
+                    DiagnosticSeverity.Error,
+                    new SourceLocation(0, 0)));
+            }
+            else
+            {
+                _types[qualifiedName] = resolved;
+            }
         }
     }
 

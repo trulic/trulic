@@ -185,8 +185,6 @@ public sealed class TypeChecker
                 }
             }
             // Alias mapping via implement block
-            // TODO: codegen (ShapeEmitter) does not yet emit aliased trait fields on the C# record,
-            // so shapes using implement aliases will pass analysis but fail C# compilation.
             else if (aliasMap.TryGetValue(required.Name, out var sourcePath))
             {
                 // Verify the source path root exists on the shape

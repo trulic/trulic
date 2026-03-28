@@ -188,6 +188,46 @@ public class SymbolTableTests
     }
 
     [Fact]
+    public void AddImportedTypes_SupportsQualifiedAccess()
+    {
+        var sourceTable = new SymbolTable("Shared");
+        var shape = MakeShape("Money");
+        sourceTable.Register(MakeModule("Shared", shape));
+
+        var targetTable = new SymbolTable("Target");
+        targetTable.AddImportedTypes("Shared", ["Money"], sourceTable);
+
+        // Unqualified access still works
+        var entry = targetTable.ResolveType("Money");
+        Assert.NotNull(entry);
+        Assert.Equal("Money", entry.Name);
+
+        // Qualified access via alias
+        var qualified = targetTable.ResolveType("Shared.Money");
+        Assert.NotNull(qualified);
+        Assert.Equal("Money", qualified.Name);
+        Assert.Same(entry.Declaration, qualified.Declaration);
+    }
+
+    [Fact]
+    public void ImportSameTypeFromTwoModules_ProducesTRULIC2003()
+    {
+        var sourceA = new SymbolTable("ModuleA");
+        sourceA.Register(MakeModule("ModuleA", MakeShape("Money")));
+
+        var sourceB = new SymbolTable("ModuleB");
+        sourceB.Register(MakeModule("ModuleB", MakeShape("Money")));
+
+        var targetTable = new SymbolTable("Target");
+        targetTable.AddImportedTypes("A", ["Money"], sourceA);
+        targetTable.AddImportedTypes("B", ["Money"], sourceB);
+
+        Assert.Contains(targetTable.Diagnostics, d =>
+            d.Code == DiagnosticCodes.DuplicateDeclaration &&
+            d.Message.Contains("Money"));
+    }
+
+    [Fact]
     public void ImportConflictingType_ProducesTRULIC2003()
     {
         var sourceTable = new SymbolTable("Source");

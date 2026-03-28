@@ -89,7 +89,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             // Emit domain C# code
             foreach (var module in parsedModules)
             {
-                foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module))
+                foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, parsedModules))
                 {
                     spc.AddSource(hintName, sourceText);
                 }

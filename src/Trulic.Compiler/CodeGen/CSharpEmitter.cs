@@ -14,13 +14,16 @@ public static class CSharpEmitter
     /// Generates C# source files from a parsed Trulic module.
     /// Returns (HintName, SourceText) pairs suitable for source generation or file output.
     /// </summary>
-    public static IEnumerable<(string HintName, string SourceText)> Emit(ModuleDecl module)
+    public static IEnumerable<(string HintName, string SourceText)> Emit(
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null)
     {
         var ns = module.Name.Replace(".", ".");
 
         // Collect all declarations by type
         var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
-        var traits = module.Declarations.OfType<TraitDecl>().ToList();
+        // Collect traits from all visible modules so imported traits resolve for alias emission
+        var traitSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+        var traits = traitSource.SelectMany(m => m.Declarations.OfType<TraitDecl>()).ToList();
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
@@ -60,7 +63,7 @@ public static class CSharpEmitter
         foreach (var decl in shapes)
         {
             var sb = new StringBuilder();
-            sb.Append(ShapeEmitter.Emit(decl));
+            sb.Append(ShapeEmitter.Emit(decl, traits));
 
             // Append transition methods if present
             if (decl.Transitions is not null)

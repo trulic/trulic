@@ -130,7 +130,7 @@ public sealed class CompileRunCommand : Command<CompileRunCommand.Settings>
 
         foreach (var module in parsedModules)
         {
-            foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module))
+            foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, parsedModules))
             {
                 var path = Path.Combine(settings.OutputDir, hintName);
                 File.WriteAllText(path, sourceText);

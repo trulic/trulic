@@ -8,7 +8,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class ShapeEmitter
 {
-    public static string Emit(ShapeDecl decl)
+    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null)
     {
         var sb = new StringBuilder();
         var name = decl.Name;
@@ -35,6 +35,9 @@ public static class ShapeEmitter
         sb.AppendLine($"    {paramList}){baseClause}");
         sb.AppendLine("{");
 
+        // Explicit interface implementations for aliased trait fields
+        EmitAliasedTraitFields(sb, decl, traits);
+
         // Validate method
         if (decl.Checks.Count > 0)
         {
@@ -49,6 +52,33 @@ public static class ShapeEmitter
 
         sb.AppendLine("}");
         return sb.ToString();
+    }
+
+    private static void EmitAliasedTraitFields(
+        StringBuilder sb, ShapeDecl decl, IReadOnlyList<TraitDecl>? traits)
+    {
+        if (traits is null || decl.ImplementBlocks.Count == 0)
+            return;
+
+        var traitLookup = traits.ToDictionary(t => t.Name);
+
+        foreach (var impl in decl.ImplementBlocks)
+        {
+            if (!traitLookup.TryGetValue(impl.TraitName, out var trait))
+                continue;
+
+            var traitFieldTypes = trait.Fields.ToDictionary(f => f.Name, f => f.Type);
+
+            foreach (var mapping in impl.Mappings)
+            {
+                if (!traitFieldTypes.TryGetValue(mapping.TraitField, out var fieldType))
+                    continue;
+
+                var csharpType = CommonEmitter.ResolveType(fieldType);
+                var sourcePath = string.Join(".", mapping.SourcePath);
+                sb.AppendLine($"    {csharpType} I{impl.TraitName}.{mapping.TraitField} => {sourcePath};");
+            }
+        }
     }
 
     private static void EmitValidateMethod(StringBuilder sb, ShapeDecl decl)
