@@ -98,7 +98,9 @@ public static class SemanticTokensEncoder
         // Type identifiers
         TokenKind.TypeIdentifier => TrulicSemanticTokenTypes.Type,
 
-        // Regular identifiers (default to variable; context-dependent promotion handled elsewhere)
+        // TODO: Identifiers are all classified as Variable. A future improvement should
+        // look up each identifier in the SymbolTable to distinguish Function, Parameter,
+        // EnumMember, etc. for richer semantic highlighting.
         TokenKind.Identifier => TrulicSemanticTokenTypes.Variable,
 
         // Literals
