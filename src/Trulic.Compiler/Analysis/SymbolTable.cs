@@ -109,7 +109,18 @@ public sealed class SymbolTable
 
             // Register alias-qualified name for disambiguation (e.g., Shared.Money)
             var qualifiedName = $"{alias}.{name}";
-            _types[qualifiedName] = resolved;
+            if (_types.ContainsKey(qualifiedName))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"Imported type with qualified name '{qualifiedName}' conflicts with an existing declaration",
+                    DiagnosticSeverity.Error,
+                    new SourceLocation(0, 0)));
+            }
+            else
+            {
+                _types[qualifiedName] = resolved;
+            }
         }
     }
 
