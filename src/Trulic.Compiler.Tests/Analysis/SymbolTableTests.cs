@@ -210,20 +210,21 @@ public class SymbolTableTests
     }
 
     [Fact]
-    public void ImportDuplicateQualifiedName_ProducesTRULIC2003()
+    public void ImportSameTypeFromTwoModules_ProducesTRULIC2003()
     {
-        var sourceTable = new SymbolTable("Shared");
-        sourceTable.Register(MakeModule("Shared", MakeShape("Money")));
+        var sourceA = new SymbolTable("ModuleA");
+        sourceA.Register(MakeModule("ModuleA", MakeShape("Money")));
+
+        var sourceB = new SymbolTable("ModuleB");
+        sourceB.Register(MakeModule("ModuleB", MakeShape("Money")));
 
         var targetTable = new SymbolTable("Target");
-        // First import registers both "Money" and "Shared.Money"
-        targetTable.AddImportedTypes("Shared", ["Money"], sourceTable);
-        // Second import with same alias tries to register "Shared.Money" again
-        targetTable.AddImportedTypes("Shared", ["Money"], sourceTable);
+        targetTable.AddImportedTypes("A", ["Money"], sourceA);
+        targetTable.AddImportedTypes("B", ["Money"], sourceB);
 
         Assert.Contains(targetTable.Diagnostics, d =>
             d.Code == DiagnosticCodes.DuplicateDeclaration &&
-            d.Message.Contains("Shared.Money"));
+            d.Message.Contains("Money"));
     }
 
     [Fact]
