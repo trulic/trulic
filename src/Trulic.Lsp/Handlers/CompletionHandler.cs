@@ -96,6 +96,9 @@ public static class CompletionProvider
         if (prevToken is null)
             return CompletionContext.TopLevel;
 
+        // TODO: Context determination uses only the preceding token, which can be ambiguous
+        // (e.g., LBrace could be shape/union/trait body, not just function body). A future
+        // improvement should traverse the AST to identify the containing declaration.
         return prevToken.Kind switch
         {
             TokenKind.Colon => CompletionContext.TypePosition,
@@ -187,7 +190,10 @@ public static class CompletionProvider
         if (module is null)
             return;
 
-        // Look for the type of the variable/parameter
+        // TODO: Type resolution is not scope-aware — it searches all function parameters
+        // globally rather than scoping to the enclosing function, and doesn't resolve local
+        // `let` bindings. A future improvement should find the enclosing function at the
+        // cursor position and walk its body for let bindings + parameters.
         string? typeName = null;
 
         foreach (var decl in module.Declarations)
