@@ -96,6 +96,9 @@ public static class CompletionProvider
         if (prevToken is null)
             return CompletionContext.TopLevel;
 
+        // TODO: Context determination uses only the preceding token, which can be ambiguous
+        // (e.g., LBrace could be shape/union/trait body, not just function body). A future
+        // improvement should traverse the AST to identify the containing declaration.
         return prevToken.Kind switch
         {
             TokenKind.Colon => CompletionContext.TypePosition,
