@@ -148,21 +148,31 @@ public class ShapeEmitterTests
     [Fact]
     public void ShapeWithImplementBlock_DottedPath_EmitsNestedAccess()
     {
-        var code = EmitShape("""
+        var source = """
             module Test.S
 
             trait Auditable {
               CreatedBy: String
             }
 
+            shape AuditInfo {
+              CreatedBy: String
+              CreatedAt: DateTime
+            }
+
             shape Order : Auditable {
-              Audit: String
+              Audit: AuditInfo
 
               implement Auditable {
                 CreatedBy = Audit.CreatedBy
               }
             }
-            """);
+            """;
+
+        var module = TrulicParser.Parse(source);
+        var decl = module.Declarations.OfType<ShapeDecl>().First(s => s.Name == "Order");
+        var traits = module.Declarations.OfType<TraitDecl>().ToList();
+        var code = ShapeEmitter.Emit(decl, traits);
 
         Assert.Contains("string IAuditable.CreatedBy => Audit.CreatedBy;", code);
     }
