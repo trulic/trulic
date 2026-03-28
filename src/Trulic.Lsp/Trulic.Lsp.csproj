@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Trulic.Lsp</RootNamespace>
+    <!-- Compiler code gen strings aren't locale-sensitive -->
+    <NoWarn>CA1305;CA1310;CA1720</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="OmniSharp.Extensions.LanguageServer" Version="0.19.9" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
+  </ItemGroup>
+</Project>

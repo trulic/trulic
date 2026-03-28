@@ -1,15 +1,15 @@
-using Spectre.Console;
 using Spectre.Console.Cli;
+using Trulic.Lsp;
 
 namespace Trulic.Cli.Commands;
 
-public sealed class LspCommand : Command
+public sealed class LspCommand : AsyncCommand
 {
-    public override int Execute(CommandContext context)
+    public override async Task<int> Execute(CommandContext context)
     {
-        AnsiConsole.MarkupLine("[yellow]Language server is not yet implemented.[/]");
-        AnsiConsole.MarkupLine("This command is reserved for a future LSP implementation.");
-        AnsiConsole.MarkupLine("Track progress at: [blue]https://github.com/trulic/trulic[/]");
-        return 1;
+        await TrulicLanguageServer.StartAsync(
+            Console.OpenStandardInput(),
+            Console.OpenStandardOutput()).ConfigureAwait(false);
+        return 0;
     }
 }

@@ -77,13 +77,31 @@ pure Submit(order: Order, by: User): Order rejects OrderError
 - **`pure Submit`** — a pure function with an inline `verify` block proving both the success path and error path
 - **`with { Status: Submitted }`** — immutable update syntax
 
-## VS Code Extension
+## IDE Integration
 
-The repository includes a VS Code extension for `.trulic` syntax highlighting:
+The VS Code extension provides full language server support:
 
-1. Open the `vscode-extension/` folder in VS Code
-2. Press `F5` to launch the Extension Development Host
-3. Open any `.trulic` file to see syntax highlighting
+- **Diagnostics** — syntax and semantic errors appear inline as you type
+- **Go-to-definition** — jump to shape, type, function, and module declarations
+- **Hover documentation** — see type signatures and doc comments on hover
+- **Document symbols** — outline view of shapes, unions, functions, and tags
+- **Completions** — context-aware suggestions for keywords, types, and functions
+- **Semantic tokens** — rich syntax highlighting beyond TextMate grammar
+
+### Setup
+
+1. Install the extension from `vscode-extension/` (press `F5` for dev host, or install the `.vsix`)
+2. Ensure `trulic` is on your PATH, or set `trulic.lspPath` in VS Code settings
+3. Open any `.trulic` file — the language server starts automatically
+
+### Language Server
+
+The language server runs via `trulic lsp` over stdio. Any editor supporting LSP can connect:
+
+```bash
+# Start the language server (editors call this automatically)
+dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj -- lsp
+```
 
 ## Running the Compiler
 
