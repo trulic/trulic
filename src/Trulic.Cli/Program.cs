@@ -26,7 +26,7 @@ app.Configure(config =>
         .WithExample("init", "--name", "MyDomain");
 
     config.AddCommand<LspCommand>("lsp")
-        .WithDescription("Start the language server (reserved for future use)");
+        .WithDescription("Start the Trulic language server over stdio");
 });
 
-return app.Run(args);
+return await app.RunAsync(args).ConfigureAwait(false);

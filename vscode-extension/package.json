@@ -1,8 +1,8 @@
 {
-  "name": "trulic-syntax",
-  "displayName": "Trulic Syntax",
-  "description": "Syntax highlighting and basic language configuration for Trulic .trulic files.",
-  "version": "0.0.1",
+  "name": "trulic",
+  "displayName": "Trulic",
+  "description": "Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, and document symbols.",
+  "version": "0.1.0",
   "publisher": "trulic",
   "license": "UNLICENSED",
   "engines": {
@@ -14,14 +14,31 @@
   "keywords": [
     "trulic",
     "dsl",
-    "syntax"
+    "domain",
+    "business-rules"
   ],
   "repository": {
     "type": "git",
     "url": "https://github.com/trulic/trulic.git"
   },
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onLanguage:trulic"
+  ],
   "scripts": {
-    "package": "vsce package"
+    "compile": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --sourcemap",
+    "watch": "npm run compile -- --watch",
+    "lint": "tsc --noEmit",
+    "package": "npm run compile -- --minify && vsce package",
+    "pretest": "npm run compile"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.90.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.5.0"
   },
   "contributes": {
     "languages": [
@@ -43,6 +60,32 @@
         "scopeName": "source.trulic",
         "path": "./syntaxes/trulic.tmLanguage.json"
       }
-    ]
+    ],
+    "commands": [
+      {
+        "command": "trulic.restartLsp",
+        "title": "Trulic: Restart Language Server"
+      }
+    ],
+    "configuration": {
+      "title": "Trulic",
+      "properties": {
+        "trulic.lspPath": {
+          "type": "string",
+          "default": "trulic",
+          "description": "Path to the trulic CLI executable used for the language server."
+        },
+        "trulic.dev.autoRestart": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically restart the LSP server when its binary changes (for extension development)."
+        },
+        "trulic.dev.serverProject": {
+          "type": "string",
+          "default": "../src/Trulic.Cli",
+          "description": "Path to the Trulic CLI project directory, used to watch for build output changes."
+        }
+      }
+    }
   }
 }

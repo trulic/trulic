@@ -14,7 +14,7 @@ The language is versioned into incremental milestones. Each version is self-cont
 | **v0.2** ✅ | Arithmetic & Deep Updates | Division & rounding (7 modes), deep path `with` (dot-notation, no indexers), TCC-scaled verification, full collection ops, transition exhaustiveness warnings, implicit input binding facade, `extern` keyword for host-provided functions. |
 | **v0.3** ✅ | Full Type System & Event Analysis | Deep path indexers + optimizer, explicit `emits` unions + call-graph analysis, decision table intervals + exhaustiveness, user-defined generics, trait aliasing, physical units. |
 | **v0.4** ✅ | Governance & Documentation | Tag propagation + taint analysis + blocking, forbidden transitions, transition graph proving + Mermaid, living documentation JSON, `fulfills`, stdlib (Security, Encoding, Money). |
-| **v0.5** | LSP & Developer Experience | Language server implementation: diagnostics, go-to-definition, hover, completions, document symbols, and semantic tokens for full IDE integration. |
+| **v0.5** ✅ | LSP & Developer Experience | Language server implementation: diagnostics, go-to-definition, hover, completions, document symbols, and semantic tokens for full IDE integration. |
 | **v0.6** | Verification Depth & DX | UFCS, trace fingerprinting, replay tokens, mandatory governance transitions, accumulating boundary parsers, BusinessCalendar, hole detection. |
 | **v0.7** | Process Orchestration | Sagas with compensations, unified DomainOutcome, data requests/effects, temporal epochs, adapters, lifecycle journeys. |
 | **v0.8** | Advanced Verification & Exports | Mutation testing, adversarial fuzzing, Gherkin/DMN export, semantic diffing, auto-structured errors, package manager. |
