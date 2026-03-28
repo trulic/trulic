@@ -86,7 +86,10 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase
     {
         var uri = request.TextDocument.Uri.ToString();
         // Full sync: use the last content change
-        var text = request.ContentChanges.Last().Text;
+        var changes = request.ContentChanges.ToList();
+        if (changes.Count == 0)
+            return Unit.Task;
+        var text = changes[^1].Text;
         _workspace.UpdateDocument(uri, text);
         PublishDiagnostics(uri);
         return Unit.Task;

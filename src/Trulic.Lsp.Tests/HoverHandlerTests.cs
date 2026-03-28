@@ -132,4 +132,116 @@ public class HoverHandlerTests
         var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 999, 1);
         Assert.Null(result);
     }
+
+    // --- Edge cases ---
+
+    [Fact]
+    public void Handle_OnBuiltInType_ReturnsBuiltInInfo()
+    {
+        var source = """
+            module Test.BuiltIn
+
+            type Age: Integer
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+
+        // "Integer" is a built-in type
+        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 3, 11);
+        Assert.NotNull(result);
+        Assert.Contains("Integer", result.Markdown);
+        Assert.Contains("built-in", result.Markdown);
+    }
+
+    [Fact]
+    public void Handle_OnTag_ReturnsTagInfo()
+    {
+        var source = """
+            module Test.Tags
+
+            tag PII propagates blocks [Logging]
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+
+        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 3, 5);
+        Assert.NotNull(result);
+        Assert.Contains("PII", result.Markdown);
+        Assert.Contains("propagates", result.Markdown);
+    }
+
+    [Fact]
+    public void Handle_FunctionWithNoParams_ShowsEmptyParens()
+    {
+        var source = """
+            module Test.NoParams
+
+            pure GetValue(): Integer {
+                return 42
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+
+        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 3, 6);
+        Assert.NotNull(result);
+        Assert.Contains("GetValue", result.Markdown);
+        Assert.Contains("()", result.Markdown);
+    }
+
+    [Fact]
+    public void Handle_OnError_ReturnsVariants()
+    {
+        var source = """
+            module Test.Errors
+
+            error OrderError {
+                NotFound(Id: String)
+                InvalidState
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+
+        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 3, 7);
+        Assert.NotNull(result);
+        Assert.Contains("OrderError", result.Markdown);
+        Assert.Contains("NotFound", result.Markdown);
+        Assert.Contains("InvalidState", result.Markdown);
+    }
+
+    [Fact]
+    public void Handle_ShapeWithDocComment_IncludesDoc()
+    {
+        var workspace = CreateWorkspace();
+
+        // "Order" has doc comment "Represents a customer order."
+        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 20, 7);
+        Assert.NotNull(result);
+        Assert.Contains("customer order", result.Markdown);
+    }
+
+    [Fact]
+    public void Handle_FunctionWithRejects_ShowsRejectsClause()
+    {
+        var source = """
+            module Test.Rejects
+
+            error FooError {
+                Bad
+            }
+
+            pure Validate(x: Integer): Integer rejects FooError {
+                return x
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+
+        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 7, 6);
+        Assert.NotNull(result);
+        Assert.Contains("Validate", result.Markdown);
+        Assert.Contains("rejects", result.Markdown);
+        Assert.Contains("FooError", result.Markdown);
+    }
 }

@@ -145,4 +145,79 @@ public class CompletionHandlerTests
         Assert.Contains(completions, c => c.Label == "Boolean");
         Assert.Contains(completions, c => c.Label == "DateTime");
     }
+
+    // --- Edge cases ---
+
+    [Fact]
+    public void Handle_CompletionItems_HaveCorrectKinds()
+    {
+        var workspace = CreateWorkspace();
+
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///test.trulic", 1, 1);
+
+        // Keywords should be Kind.Keyword
+        var moduleKw = completions.FirstOrDefault(c => c.Label == "module");
+        Assert.NotNull(moduleKw);
+        Assert.Equal(CompKind.Keyword, moduleKw.Kind);
+
+        // User-defined types should be Kind.Type
+        var orderType = completions.FirstOrDefault(c => c.Label == "Order");
+        Assert.NotNull(orderType);
+        Assert.Equal(CompKind.Type, orderType.Kind);
+
+        // Functions should be Kind.Function
+        var calcFunc = completions.FirstOrDefault(c => c.Label == "CalculateTotal");
+        Assert.NotNull(calcFunc);
+        Assert.Equal(CompKind.Function, calcFunc.Kind);
+    }
+
+    [Fact]
+    public void Handle_UnknownUri_ReturnsKeywordsOnly()
+    {
+        var workspace = new TrulicWorkspace();
+
+        // No document opened — should still return keywords
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///none.trulic", 1, 1);
+
+        // Should have at least keywords
+        Assert.Contains(completions, c => c.Kind == CompKind.Keyword);
+    }
+
+    [Fact]
+    public void Handle_AfterDot_UnionType_ReturnsVariants()
+    {
+        var source = """
+            module Test.UnionDot
+
+            union Color {
+                Red
+                Green
+                Blue
+            }
+
+            pure Pick(): Color {
+                return Color.Red
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+
+        // After "Color." — should suggest enum variants
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///test.trulic", 10, 18);
+
+        Assert.Contains(completions, c => c.Label == "Red" && c.Kind == CompKind.EnumMember);
+        Assert.Contains(completions, c => c.Label == "Green" && c.Kind == CompKind.EnumMember);
+        Assert.Contains(completions, c => c.Label == "Blue" && c.Kind == CompKind.EnumMember);
+    }
+
+    [Fact]
+    public void Handle_NoTokens_ReturnsKeywords()
+    {
+        var workspace = new TrulicWorkspace();
+        // Empty document still has tokens from parsing attempt
+        workspace.OpenDocument("file:///empty.trulic", "");
+
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///empty.trulic", 1, 1);
+        Assert.Contains(completions, c => c.Kind == CompKind.Keyword);
+    }
 }

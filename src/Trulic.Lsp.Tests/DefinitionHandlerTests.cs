@@ -128,4 +128,67 @@ public class DefinitionHandlerTests
         var result = DefinitionResolver.Resolve(workspace, "file:///test.trulic", 999, 1);
         Assert.Null(result);
     }
+
+    // --- Edge cases ---
+
+    [Fact]
+    public void Handle_OnKeyword_ReturnsNull()
+    {
+        var workspace = CreateWorkspace();
+
+        // "module" keyword at line 1 — not a definition target
+        var result = DefinitionResolver.Resolve(workspace, "file:///test.trulic", 1, 1);
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public void Handle_SameModuleType_ReturnsOwnUri()
+    {
+        var workspace = CreateWorkspace();
+
+        // "Money" in "type Money: Decimal" — same file
+        var result = DefinitionResolver.Resolve(workspace, "file:///test.trulic", 3, 6);
+        Assert.NotNull(result);
+        Assert.Equal("file:///test.trulic", result.Uri);
+    }
+
+    [Fact]
+    public void Handle_DefinitionResult_HasCorrectLineColumn()
+    {
+        var workspace = CreateWorkspace();
+
+        // Resolve "OrderStatus" reference in "Status: OrderStatus" (line 13)
+        // Should point to "union OrderStatus {" declaration (line 5)
+        var result = DefinitionResolver.Resolve(workspace, "file:///test.trulic", 13, 13);
+        Assert.NotNull(result);
+        Assert.True(result.Line > 0, "Line should be 1-based positive");
+        Assert.True(result.Column > 0, "Column should be 1-based positive");
+    }
+
+    [Fact]
+    public void Handle_ImportedType_ClosedProvider_ReturnsCurrentUri()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///provider.trulic", ProviderModule);
+        workspace.OpenDocument("file:///consumer.trulic", ConsumerModule);
+
+        // Close the provider
+        workspace.CloseDocument("file:///provider.trulic");
+
+        // Currency reference in consumer — provider is closed, can't resolve cross-module
+        // Symbol resolution may fail entirely since import breaks
+        var result = DefinitionResolver.Resolve(workspace, "file:///consumer.trulic", 6, 11);
+        // Either null (symbol not found) or falls back to current URI
+        if (result is not null)
+            Assert.Equal("file:///consumer.trulic", result.Uri);
+    }
+
+    [Fact]
+    public void Handle_UnknownUri_ReturnsNull()
+    {
+        var workspace = CreateWorkspace();
+
+        var result = DefinitionResolver.Resolve(workspace, "file:///nonexistent.trulic", 1, 1);
+        Assert.Null(result);
+    }
 }

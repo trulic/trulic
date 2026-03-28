@@ -14,30 +14,24 @@ public static class SymbolFinder
     /// </summary>
     public static Token? FindTokenAtPosition(IReadOnlyList<Token> tokens, int line, int column)
     {
-        Token? best = null;
-
         foreach (var token in tokens)
         {
             if (token.Kind is TokenKind.Newline or TokenKind.Eof)
                 continue;
 
+            // Past the target line — stop early since tokens are ordered
+            if (token.Line > line)
+                break;
+
             if (token.Line == line &&
                 column >= token.Column &&
-                column < token.Column + token.Value.Length)
+                column < token.Column + Math.Max(1, token.Value.Length))
             {
-                best = token;
-                break;
-            }
-
-            // Also match single-char tokens exactly
-            if (token.Line == line && column == token.Column)
-            {
-                best = token;
-                break;
+                return token;
             }
         }
 
-        return best;
+        return null;
     }
 
     /// <summary>

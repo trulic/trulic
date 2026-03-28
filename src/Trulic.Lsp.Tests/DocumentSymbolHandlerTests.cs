@@ -175,4 +175,99 @@ public class DocumentSymbolHandlerTests
         Assert.Contains(children, c => c.Kind == SymbolKind.Function);      // function
         Assert.Contains(children, c => c.Kind == SymbolKind.Key);           // tag
     }
+
+    // --- Edge cases ---
+
+    [Fact]
+    public void Handle_WithError_ReturnsEnumSymbol()
+    {
+        var module = Parse("""
+            module Test.Errors
+
+            error OrderError {
+                NotFound(Id: String)
+                InvalidState
+            }
+            """);
+
+        var symbols = DocumentSymbolExtractor.Extract(module);
+        var errorSymbol = symbols[0].Children!.First();
+
+        Assert.Equal("OrderError", errorSymbol.Name);
+        Assert.Equal(SymbolKind.Enum, errorSymbol.Kind);
+        Assert.Equal(2, errorSymbol.Children!.Count());
+    }
+
+    [Fact]
+    public void Handle_ShapeWithNoFields_ReturnsEmptyChildren()
+    {
+        var module = Parse("""
+            module Test.EmptyShape
+
+            shape Empty {
+            }
+            """);
+
+        var symbols = DocumentSymbolExtractor.Extract(module);
+        var shapeSymbol = symbols[0].Children!.First();
+
+        Assert.Equal("Empty", shapeSymbol.Name);
+        Assert.Empty(shapeSymbol.Children!);
+    }
+
+    [Fact]
+    public void Handle_TraitWithNoFields_ReturnsEmptyChildren()
+    {
+        var module = Parse("""
+            module Test.EmptyTrait
+
+            trait Marker {
+            }
+            """);
+
+        var symbols = DocumentSymbolExtractor.Extract(module);
+        var traitSymbol = symbols[0].Children!.First();
+
+        Assert.Equal("Marker", traitSymbol.Name);
+        Assert.Equal(SymbolKind.Interface, traitSymbol.Kind);
+        Assert.Empty(traitSymbol.Children!);
+    }
+
+    [Fact]
+    public void Handle_ContextualFunction_ReturnsFunctionSymbol()
+    {
+        var module = Parse("""
+            module Test.Ctx
+
+            contextual Now(): DateTime using [Moment] {
+                return Moment
+            }
+            """);
+
+        var symbols = DocumentSymbolExtractor.Extract(module);
+        var funcSymbol = symbols[0].Children!.First();
+
+        Assert.Equal("Now", funcSymbol.Name);
+        Assert.Equal(SymbolKind.Function, funcSymbol.Kind);
+    }
+
+    [Fact]
+    public void Handle_SymbolRanges_HaveCorrectLineMapping()
+    {
+        var module = Parse("""
+            module Test.Ranges
+
+            type Money: Decimal
+            """);
+
+        var symbols = DocumentSymbolExtractor.Extract(module);
+        var moduleSymbol = symbols[0];
+
+        // Module declaration at line 1 → LSP line 0
+        Assert.Equal(0, moduleSymbol.Range.Start.Line);
+
+        var typeSymbol = moduleSymbol.Children!.First();
+        // Type declaration at line 3 → LSP line 2
+        Assert.Equal(2, typeSymbol.Range.Start.Line);
+    }
 }

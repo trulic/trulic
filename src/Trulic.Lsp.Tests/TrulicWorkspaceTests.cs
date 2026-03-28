@@ -170,4 +170,138 @@ public class TrulicWorkspaceTests
         var workspace = new TrulicWorkspace();
         Assert.Null(workspace.GetDocumentModule("file:///unknown.trulic"));
     }
+
+    // --- Import lifecycle tests ---
+
+    [Fact]
+    public void CloseImportedModule_ProducesUnresolvedImport()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///a.trulic", ModuleA);
+        workspace.OpenDocument("file:///b.trulic", ModuleB);
+
+        // Close the provider module
+        workspace.CloseDocument("file:///a.trulic");
+
+        // Module B now has an unresolved import
+        var diagnostics = workspace.GetDiagnostics("file:///b.trulic");
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UnresolvedImport);
+    }
+
+    [Fact]
+    public void ReopenModule_ReResolvesImports()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///a.trulic", ModuleA);
+        workspace.OpenDocument("file:///b.trulic", ModuleB);
+        workspace.CloseDocument("file:///a.trulic");
+
+        // Reopen provider — import should resolve again
+        workspace.OpenDocument("file:///a.trulic", ModuleA);
+
+        var diagnostics = workspace.GetDiagnostics("file:///b.trulic");
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UnresolvedImport);
+    }
+
+    [Fact]
+    public void CloseAllDocuments_ThenOpenNew_WorksCorrectly()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///a.trulic", ModuleA);
+        workspace.CloseDocument("file:///a.trulic");
+
+        workspace.OpenDocument("file:///b.trulic", SimpleModule);
+        var module = workspace.GetDocumentModule("file:///b.trulic");
+        Assert.NotNull(module);
+        Assert.Equal("Test.Simple", module.Name);
+    }
+
+    // --- Diagnostic attribution tests ---
+
+    [Fact]
+    public void SemanticError_AttributedToCorrectModule()
+    {
+        // Module B references undefined type; Module A is clean
+        var moduleWithBadRef = """
+            module Test.BadRef
+
+            shape Order {
+                Status: CompletelyFakeType
+            }
+            """;
+
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///a.trulic", ModuleA);
+        workspace.OpenDocument("file:///bad.trulic", moduleWithBadRef);
+
+        // Module A should be clean
+        var diagsA = workspace.GetDiagnostics("file:///a.trulic");
+        Assert.DoesNotContain(diagsA, d => d.Code == DiagnosticCodes.UndefinedType);
+    }
+
+    [Fact]
+    public void ValidDocument_ProducesNoDiagnostics()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", SimpleModule);
+
+        var diagnostics = workspace.GetDiagnostics("file:///test.trulic");
+        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.Empty(errors);
+    }
+
+    // --- Update invalidation tests ---
+
+    [Fact]
+    public void UpdateDocument_InvalidatesDependentModuleDiagnostics()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///a.trulic", ModuleA);
+        workspace.OpenDocument("file:///b.trulic", ModuleB);
+
+        // Rename module A so module B's import breaks
+        var renamedA = """
+            module Test.Renamed
+
+            type Money: Decimal
+            """;
+        workspace.UpdateDocument("file:///a.trulic", renamedA);
+
+        var diagnostics = workspace.GetDiagnostics("file:///b.trulic");
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UnresolvedImport);
+    }
+
+    // --- Edge case: GetUriForModule ---
+
+    [Fact]
+    public void GetUriForModule_ReturnsCorrectUri()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///a.trulic", ModuleA);
+
+        Assert.Equal("file:///a.trulic", workspace.GetUriForModule("Test.ModuleA"));
+    }
+
+    [Fact]
+    public void GetUriForModule_UnknownModule_ReturnsNull()
+    {
+        var workspace = new TrulicWorkspace();
+        Assert.Null(workspace.GetUriForModule("Unknown.Module"));
+    }
+
+    // --- Edge case: tokens/table for unknown URI ---
+
+    [Fact]
+    public void GetTokens_UnknownUri_ReturnsEmpty()
+    {
+        var workspace = new TrulicWorkspace();
+        Assert.Empty(workspace.GetTokens("file:///unknown.trulic"));
+    }
+
+    [Fact]
+    public void GetSymbolTable_UnknownUri_ReturnsNull()
+    {
+        var workspace = new TrulicWorkspace();
+        Assert.Null(workspace.GetSymbolTable("file:///unknown.trulic"));
+    }
 }

@@ -96,12 +96,7 @@ public sealed class TrulicWorkspace
         if (modules.Count == 0)
             return;
 
-        var analysisResult = SemanticAnalyzer.Analyze(modules);
-
-        // Build per-module diagnostic + symbol table mapping
-        var moduleTables = new Dictionary<string, SymbolTable>();
-
-        // Re-run analysis to get per-module symbol tables
+        // Build per-module symbol tables with import resolution
         var tables = new Dictionary<string, SymbolTable>();
         foreach (var module in modules)
         {
@@ -110,7 +105,6 @@ public sealed class TrulicWorkspace
             tables[module.Name] = table;
         }
 
-        // Resolve imports
         foreach (var module in modules)
         {
             var table = tables[module.Name];
@@ -126,28 +120,54 @@ public sealed class TrulicWorkspace
             }
         }
 
-        // Group analysis diagnostics by module
+        // Run full analysis to get diagnostics across all modules
+        var analysisResult = SemanticAnalyzer.Analyze(modules);
+
+        // Build a set of module names for lookup
+        var moduleByName = new Dictionary<string, ModuleDecl>();
+        foreach (var m in modules)
+            moduleByName[m.Name] = m;
+
+        // Attribute diagnostics to the module they originate from by matching
+        // the diagnostic's SourceLocation against each module's declaration range
         var diagsByModule = new Dictionary<string, List<Diagnostic>>();
         foreach (var module in modules)
             diagsByModule[module.Name] = new List<Diagnostic>();
 
         foreach (var diag in analysisResult.Diagnostics)
         {
-            // Attribute each diagnostic to the module whose line range contains it.
-            // For simplicity, add to all modules (the LSP will filter by URI).
-            // A more precise approach would track source module per diagnostic.
+            // Find the module whose declarations contain this diagnostic's location.
+            // If only one module, all diagnostics belong to it.
+            if (modules.Count == 1)
+            {
+                diagsByModule[modules[0].Name].Add(diag);
+                continue;
+            }
+
+            // Attribute by checking each module's declaration location range
             var attributed = false;
             foreach (var module in modules)
             {
-                if (diagsByModule.ContainsKey(module.Name))
+                if (module.Declarations.Count == 0)
+                    continue;
+
+                var firstLine = module.Location.Line;
+                var lastLine = module.Declarations[^1].Location.Line;
+
+                if (diag.Location.Line >= firstLine && diag.Location.Line <= lastLine + 100)
                 {
                     diagsByModule[module.Name].Add(diag);
                     attributed = true;
                     break;
                 }
             }
-            if (!attributed && diagsByModule.Count > 0)
-                diagsByModule.Values.First().Add(diag);
+
+            // Fallback: attribute to all modules if unresolved
+            if (!attributed)
+            {
+                foreach (var module in modules)
+                    diagsByModule[module.Name].Add(diag);
+            }
         }
 
         // Update each document state with analysis results
@@ -159,12 +179,8 @@ public sealed class TrulicWorkspace
             var moduleName = state.Module.Name;
             var combinedDiags = new List<Diagnostic>();
 
-            // Keep parse diagnostics from the per-document parse
-            combinedDiags.AddRange(state.Diagnostics.Where(d =>
-                d.Code == DiagnosticCodes.UnexpectedToken ||
-                d.Code == DiagnosticCodes.UnterminatedString ||
-                d.Code == DiagnosticCodes.InvalidLiteral ||
-                d.Code == DiagnosticCodes.ExpectedDeclaration));
+            // Keep parse/lex diagnostics from the per-document parse
+            combinedDiags.AddRange(state.Diagnostics.Where(IsParseDiagnostic));
 
             // Add semantic diagnostics
             if (diagsByModule.TryGetValue(moduleName, out var semanticDiags))
@@ -180,6 +196,12 @@ public sealed class TrulicWorkspace
                 symbolTable);
         }
     }
+
+    private static bool IsParseDiagnostic(Diagnostic d) =>
+        d.Code is DiagnosticCodes.UnexpectedToken
+            or DiagnosticCodes.UnterminatedString
+            or DiagnosticCodes.InvalidLiteral
+            or DiagnosticCodes.ExpectedDeclaration;
 
     private record DocumentState(
         string Content,

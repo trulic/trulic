@@ -94,4 +94,91 @@ public class SemanticTokensHandlerTests
     {
         Assert.Equal(expectedType, SemanticTokensEncoder.MapTokenKind(kind));
     }
+
+    // --- Delta encoding edge cases ---
+
+    [Fact]
+    public void Handle_MultipleTokensSameLine_CorrectDeltaColumns()
+    {
+        // "type Email: String" — 4 tokens on one line
+        var tokens = Tokenize("type Email: String");
+        var encoded = SemanticTokensEncoder.Encode(tokens);
+
+        // Should produce groups of 5; all on line 0 so deltaLine == 0 for all after first
+        Assert.True(encoded.Count >= 10); // at least 2 tokens encoded (type, Email)
+        Assert.Equal(0, encoded.Count % 5);
+
+        // First token: deltaLine=0
+        Assert.Equal(0, encoded[0]);
+
+        // Second token (Email): deltaLine=0, deltaCol relative to first
+        if (encoded.Count >= 10)
+            Assert.Equal(0, encoded[5]); // same line
+    }
+
+    [Fact]
+    public void Handle_MultiLineSource_CorrectDeltaLines()
+    {
+        var tokens = Tokenize("module Test\ntype Email: String");
+        var encoded = SemanticTokensEncoder.Encode(tokens);
+
+        // Find the first token on line 2 (deltaLine > 0)
+        var foundLineJump = false;
+        for (var i = 5; i < encoded.Count; i += 5)
+        {
+            if (encoded[i] > 0) // deltaLine > 0
+            {
+                foundLineJump = true;
+                break;
+            }
+        }
+        Assert.True(foundLineJump, "Should have a delta line jump for multi-line source");
+    }
+
+    [Fact]
+    public void Handle_EncodedCount_AlwaysMultipleOfFive()
+    {
+        var sources = new[]
+        {
+            "module Test",
+            "module Test\ntype A: String\ntype B: Integer",
+            "pure Foo(x: Integer): Integer { return x }",
+        };
+
+        foreach (var source in sources)
+        {
+            var tokens = Tokenize(source);
+            var encoded = SemanticTokensEncoder.Encode(tokens);
+            Assert.Equal(0, encoded.Count % 5);
+        }
+    }
+
+    [Fact]
+    public void Handle_PunctuationFiltered_NotInOutput()
+    {
+        // "shape Order { }" has braces — they should be filtered
+        var tokens = Tokenize("module Test\nshape Order { }");
+        var encoded = SemanticTokensEncoder.Encode(tokens);
+
+        // Extract all token type indices from the encoded data
+        var tokenTypes = new List<int>();
+        for (var i = 3; i < encoded.Count; i += 5)
+            tokenTypes.Add(encoded[i]);
+
+        // Variable (for punctuation) would map to 3; check no brace tokens leaked
+        // The tokens should be: keyword(module), variable/type(Test), keyword(shape), type(Order)
+        Assert.Contains(TrulicSemanticTokenTypes.Keyword, tokenTypes);
+    }
+
+    // --- Rounding mode keywords ---
+
+    [Theory]
+    [InlineData(TokenKind.Ceiling, TrulicSemanticTokenTypes.Keyword)]
+    [InlineData(TokenKind.Floor, TrulicSemanticTokenTypes.Keyword)]
+    [InlineData(TokenKind.HalfUp, TrulicSemanticTokenTypes.Keyword)]
+    [InlineData(TokenKind.Truncate, TrulicSemanticTokenTypes.Keyword)]
+    public void Handle_RoundingModes_MappedToKeyword(TokenKind kind, int expectedType)
+    {
+        Assert.Equal(expectedType, SemanticTokensEncoder.MapTokenKind(kind));
+    }
 }

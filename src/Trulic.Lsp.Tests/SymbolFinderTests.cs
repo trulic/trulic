@@ -152,4 +152,131 @@ public class SymbolFinderTests
         var token = SymbolFinder.FindTokenAtPosition(tokens, 999, 1);
         Assert.Null(token);
     }
+
+    // --- Token boundary edge cases ---
+
+    [Fact]
+    public void FindTokenAtPosition_AtTokenStart_ReturnsToken()
+    {
+        var tokens = Lexer.Tokenize("module Test").Tokens;
+        // "module" starts at col 1
+        var token = SymbolFinder.FindTokenAtPosition(tokens, 1, 1);
+        Assert.NotNull(token);
+        Assert.Equal(TokenKind.Module, token.Kind);
+    }
+
+    [Fact]
+    public void FindTokenAtPosition_AtTokenEnd_ReturnsNull()
+    {
+        var tokens = Lexer.Tokenize("module Test").Tokens;
+        // "module" occupies cols 1-6, col 7 is space (between tokens)
+        var token = SymbolFinder.FindTokenAtPosition(tokens, 1, 7);
+        // Position 7 is the space between "module" and "Test" — no token
+        Assert.Null(token);
+    }
+
+    [Fact]
+    public void FindTokenAtPosition_LastCharOfToken_ReturnsToken()
+    {
+        var tokens = Lexer.Tokenize("module Test").Tokens;
+        // "module" is cols 1-6, last char is col 6
+        var token = SymbolFinder.FindTokenAtPosition(tokens, 1, 6);
+        Assert.NotNull(token);
+        Assert.Equal(TokenKind.Module, token.Kind);
+    }
+
+    [Fact]
+    public void FindTokenAtPosition_SecondTokenOnLine_ReturnsCorrectly()
+    {
+        var tokens = Lexer.Tokenize("module Test").Tokens;
+        // "Test" starts at col 8
+        var token = SymbolFinder.FindTokenAtPosition(tokens, 1, 8);
+        Assert.NotNull(token);
+        Assert.Equal("Test", token.Value);
+    }
+
+    [Fact]
+    public void FindTokenAtPosition_EmptyTokenList_ReturnsNull()
+    {
+        var token = SymbolFinder.FindTokenAtPosition([], 1, 1);
+        Assert.Null(token);
+    }
+
+    [Fact]
+    public void FindTokenAtPosition_MultiLine_FindsTokenOnSecondLine()
+    {
+        var source = "module Test\ntype Email: String";
+        var tokens = Lexer.Tokenize(source).Tokens;
+        // "type" should be on line 2
+        var token = SymbolFinder.FindTokenAtPosition(tokens, 2, 1);
+        Assert.NotNull(token);
+        Assert.Equal(TokenKind.Type, token.Kind);
+    }
+
+    [Fact]
+    public void FindTokenAtPosition_SkipsNewlineTokens()
+    {
+        var source = "module Test\ntype Email: String";
+        var tokens = Lexer.Tokenize(source).Tokens;
+        // Newline tokens should be skipped
+        var allNewlines = tokens.Where(t => t.Kind == TokenKind.Newline).ToList();
+        foreach (var nl in allNewlines)
+        {
+            var result = SymbolFinder.FindTokenAtPosition(tokens, nl.Line, nl.Column);
+            Assert.True(result is null || result.Kind != TokenKind.Newline);
+        }
+    }
+
+    // --- Symbol resolution edge cases ---
+
+    [Fact]
+    public void FindSymbolAtPosition_OnOperator_ReturnsNull()
+    {
+        var source = """
+            module Test.Op
+
+            pure Add(a: Integer, b: Integer): Integer {
+                return a + b
+            }
+            """;
+        var workspace = CreateWorkspace(source);
+
+        // The "+" operator — not a symbol
+        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 4, 14);
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public void FindSymbolAtPosition_UnknownIdentifier_ReturnsNull()
+    {
+        var source = """
+            module Test.Unknown
+
+            pure Foo(x: Integer): Integer {
+                return x
+            }
+            """;
+        var workspace = CreateWorkspace(source);
+
+        // "x" is a parameter name, not in symbol table as type/function
+        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 4, 12);
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public void FindSymbolAtPosition_BuiltInType_ReturnsBuiltIn()
+    {
+        var source = """
+            module Test.BuiltIn
+
+            type Age: Integer
+            """;
+        var workspace = CreateWorkspace(source);
+
+        // "Integer" is a built-in type
+        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 3, 11);
+        Assert.NotNull(result);
+        Assert.Equal("Integer", result.Symbol.Name);
+        Assert.IsType<BuiltInMarker>(result.Symbol.Declaration);
+    }
 }
