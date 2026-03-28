@@ -188,6 +188,28 @@ public class SymbolTableTests
     }
 
     [Fact]
+    public void AddImportedTypes_SupportsQualifiedAccess()
+    {
+        var sourceTable = new SymbolTable("Shared");
+        var shape = MakeShape("Money");
+        sourceTable.Register(MakeModule("Shared", shape));
+
+        var targetTable = new SymbolTable("Target");
+        targetTable.AddImportedTypes("Shared", ["Money"], sourceTable);
+
+        // Unqualified access still works
+        var entry = targetTable.ResolveType("Money");
+        Assert.NotNull(entry);
+        Assert.Equal("Money", entry.Name);
+
+        // Qualified access via alias
+        var qualified = targetTable.ResolveType("Shared.Money");
+        Assert.NotNull(qualified);
+        Assert.Equal("Money", qualified.Name);
+        Assert.Same(entry.Declaration, qualified.Declaration);
+    }
+
+    [Fact]
     public void ImportConflictingType_ProducesTRULIC2003()
     {
         var sourceTable = new SymbolTable("Source");

@@ -10,7 +10,8 @@ public class ShapeEmitterTests
     {
         var module = TrulicParser.Parse(source);
         var decl = module.Declarations.OfType<ShapeDecl>().First();
-        return ShapeEmitter.Emit(decl);
+        var traits = module.Declarations.OfType<TraitDecl>().ToList();
+        return ShapeEmitter.Emit(decl, traits);
     }
 
     [Fact]
@@ -116,6 +117,54 @@ public class ShapeEmitterTests
             """);
 
         Assert.Contains("Option<DateTimeOffset> UpdatedAt", code);
+    }
+
+    [Fact]
+    public void ShapeWithImplementBlock_EmitsExplicitInterfaceProperties()
+    {
+        var code = EmitShape("""
+            module Test.S
+
+            trait Taxable {
+              Total: Decimal
+              Country: String
+            }
+
+            shape Order : Taxable {
+              OrderTotal: Decimal
+              ShipCountry: String
+
+              implement Taxable {
+                Total = OrderTotal
+                Country = ShipCountry
+              }
+            }
+            """);
+
+        Assert.Contains("decimal ITaxable.Total => OrderTotal;", code);
+        Assert.Contains("string ITaxable.Country => ShipCountry;", code);
+    }
+
+    [Fact]
+    public void ShapeWithImplementBlock_DottedPath_EmitsNestedAccess()
+    {
+        var code = EmitShape("""
+            module Test.S
+
+            trait Auditable {
+              CreatedBy: String
+            }
+
+            shape Order : Auditable {
+              Audit: String
+
+              implement Auditable {
+                CreatedBy = Audit.CreatedBy
+              }
+            }
+            """);
+
+        Assert.Contains("string IAuditable.CreatedBy => Audit.CreatedBy;", code);
     }
 
     [Fact]

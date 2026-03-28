@@ -60,7 +60,7 @@ public static class CSharpEmitter
         foreach (var decl in shapes)
         {
             var sb = new StringBuilder();
-            sb.Append(ShapeEmitter.Emit(decl));
+            sb.Append(ShapeEmitter.Emit(decl, traits));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
