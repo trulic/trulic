@@ -30,6 +30,7 @@ Valuable features that complete existing stories or require more design work.
 | [#80](https://github.com/trulic/trulic/issues/80) | Hole detection (What-If generation) | Depends on exhaustiveness (#104) |
 | [#69](https://github.com/trulic/trulic/issues/69) | Auto-structured error data (i18n) | High value for real-world adoption |
 | [#84](https://github.com/trulic/trulic/issues/84) | Mandatory governance transitions | Data sunset rule; extends tag system |
+| [#86](https://github.com/trulic/trulic/issues/86) | Forbidden transitions | Compiler-enforced invalid state transition blocking |
 
 ### Tier 3 — Big Bets
 
@@ -58,8 +59,6 @@ Features that extend Trulic beyond the core compiler. Park until Tiers 1-3 are s
 | [#78](https://github.com/trulic/trulic/issues/78) | Semantic domain diffing |
 | [#66](https://github.com/trulic/trulic/issues/66) | Decentralized package manager |
 | [#79](https://github.com/trulic/trulic/issues/79) | WASM domain simulator |
-| [#19](https://github.com/trulic/trulic/issues/19) | WASM/WASI support |
-| [#74](https://github.com/trulic/trulic/issues/74) | Visualizations & enterprise integration |
 | [#22](https://github.com/trulic/trulic/issues/22) | OpenTelemetry integration |
 | [#24](https://github.com/trulic/trulic/issues/24) | NodaTime backend |
 | [#124](https://github.com/trulic/trulic/issues/124) | Recurrence rules |
