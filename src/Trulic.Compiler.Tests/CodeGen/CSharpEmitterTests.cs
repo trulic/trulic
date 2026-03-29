@@ -327,6 +327,28 @@ public class CSharpEmitterTests
         Assert.Contains("UpdateItem", output);
     }
 
+    [Fact]
+    public void NestedIndexedWithExpr_EmitsNestedUpdateItem()
+    {
+        var output = EmitCombined("""
+            module Test.Indexers
+            shape Detail { Qty: Integer }
+            shape Line { Details: List<Detail> }
+            shape Order { Lines: List<Line> }
+            pure UpdateDetail(order: Order, i: Integer, j: Integer, qty: Integer): Order {
+              return order with { Lines[i].Details[j].Qty: qty };
+            }
+            """);
+        // Should contain two nested UpdateItem calls for both indexed segments
+        Assert.Contains("Lines", output);
+        Assert.Contains("Details", output);
+
+        var updateItemCount = output.Split("UpdateItem", System.StringSplitOptions.None).Length - 1;
+        Assert.Equal(2, updateItemCount);
+        Assert.Contains("UpdateItem(i,", output);
+        Assert.Contains("UpdateItem(j,", output);
+    }
+
     // =========================================================================
     // v0.3 — Decision table interval codegen
     // =========================================================================

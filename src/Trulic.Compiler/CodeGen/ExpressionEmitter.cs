@@ -271,36 +271,42 @@ public static class ExpressionEmitter
     {
         var segments = indexed.Segments;
         var value = Emit(indexed.Value);
+        return EmitIndexedSegments(root, segments, 0, value);
+    }
 
-        // TODO: nested indexed paths (e.g., Items[i].Lines[j].Qty) drop inner index expressions
-        // from segments after the first. Multi-level indexed updates need recursive handling.
+    private static string EmitIndexedSegments(
+        string root, IReadOnlyList<PathSegment> segments, int offset, string value)
+    {
+        if (offset >= segments.Count)
+            return value;
 
-        // e.g., Items[idx].Quantity: qty
-        // => Items = root.Items.SetItem(idx, root.Items.Get(idx) with { Quantity = qty })
-        if (segments.Count >= 1 && segments[0].Index is not null)
+        var seg = segments[offset];
+        var collectionName = seg.FieldName;
+
+        if (seg.Index is not null)
         {
-            var collectionName = segments[0].FieldName;
-            var indexExpr = Emit(segments[0].Index!);
+            var indexExpr = Emit(seg.Index);
 
-            if (segments.Count == 1)
+            if (offset == segments.Count - 1)
             {
-                // Items[idx]: newItem — direct element replacement; index evaluated once
+                // Items[idx]: newItem — direct element replacement
                 return $"{collectionName} = {root}.{collectionName}.SetItem({indexExpr}, {value})";
             }
 
-            // Multi-segment: use UpdateItem so index and element are each evaluated once.
-            // e.g., Items[idx].Quantity: qty
-            // => Items = root.Items.UpdateItem(idx, __item => __item with { Quantity = qty })
-            var remainingFields = segments.Skip(1).Select(s => s.FieldName).ToList();
-            var innerWith = remainingFields.Count == 1
-                ? $"{remainingFields[0]} = {value}"
-                : BuildDeepWith("__item", remainingFields, value);
-            return $"{collectionName} = {root}.{collectionName}.UpdateItem({indexExpr}, __item => __item with {{ {innerWith} }})";
+            // Nested: Items[idx].Rest... — use UpdateItem with a lambda
+            var lambdaParam = $"__{collectionName.ToLowerInvariant()}";
+            var inner = EmitIndexedSegments(lambdaParam, segments, offset + 1, value);
+            return $"{collectionName} = {root}.{collectionName}.UpdateItem({indexExpr}, {lambdaParam} => {lambdaParam} with {{ {inner} }})";
         }
 
-        // Fallback: treat as regular path
-        var path = segments.Select(s => s.FieldName).ToList();
-        return BuildDeepWith(root, path, value);
+        // Non-indexed segment: plain field access
+        if (offset == segments.Count - 1)
+        {
+            return $"{collectionName} = {value}";
+        }
+
+        var remaining = EmitIndexedSegments($"{root}.{collectionName}", segments, offset + 1, value);
+        return $"{collectionName} = {root}.{collectionName} with {{ {remaining} }}";
     }
 
     private static string BuildDeepWith(string root, IReadOnlyList<string> path, string value)
