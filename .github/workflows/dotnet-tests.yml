@@ -7,8 +7,10 @@ on:
     branches: [main]
 
 env:
-  MIN_LINE_COVERAGE: 80
-  MIN_BRANCH_COVERAGE: 60
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  MIN_LINE_COVERAGE: 94
+  MIN_BRANCH_COVERAGE: 92
 
 jobs:
   test:
@@ -29,19 +31,33 @@ jobs:
         run: dotnet restore src/Trulic.sln
 
       - name: Build
-        run: dotnet build src/Trulic.sln --no-restore -c Release
-
-      - name: Run tests with code coverage
         run: |
-          dotnet-coverage collect \
-            -f cobertura \
-            -o coverage.cobertura.xml \
-            "dotnet test src/Trulic.sln --no-build -c Release"
+          dotnet build src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-restore -c Release
+          dotnet build src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-restore -c Release
+          dotnet build src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-restore -c Release
+
+      - name: Unit Tests
+        run: |
+          dotnet-coverage collect -f cobertura -o coverage/unit.xml \
+            "dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release"
+
+      - name: LSP Tests
+        run: |
+          dotnet-coverage collect -f cobertura -o coverage/lsp.xml \
+            "dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release"
+
+      - name: E2E Tests
+        run: |
+          dotnet-coverage collect -f cobertura -o coverage/e2e.xml \
+            "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release"
+
+      - name: Merge coverage reports
+        run: dotnet-coverage merge coverage/*.xml -f cobertura -o coverage/merged.xml
 
       - name: Check coverage thresholds
         run: |
-          LINE_RATE=$(sed -n 's/.*<coverage[^>]* line-rate="\([^"]*\)".*/\1/p' coverage.cobertura.xml | head -1)
-          BRANCH_RATE=$(sed -n 's/.*<coverage[^>]* branch-rate="\([^"]*\)".*/\1/p' coverage.cobertura.xml | head -1)
+          LINE_RATE=$(sed -n 's/.*<coverage[^>]* line-rate="\([^"]*\)".*/\1/p' coverage/merged.xml | head -1)
+          BRANCH_RATE=$(sed -n 's/.*<coverage[^>]* branch-rate="\([^"]*\)".*/\1/p' coverage/merged.xml | head -1)
 
           LINE_PCT=$(echo "$LINE_RATE * 100" | bc -l | xargs printf "%.2f")
           BRANCH_PCT=$(echo "$BRANCH_RATE * 100" | bc -l | xargs printf "%.2f")
