@@ -1,0 +1,34 @@
+name: .NET Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore src/Trulic.sln
+
+      - name: Build
+        run: dotnet build src/Trulic.sln --no-restore -c Release
+
+      - name: Unit Tests
+        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release --logger "trx;LogFileName=unit-tests.trx"
+
+      - name: LSP Tests
+        run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release --logger "trx;LogFileName=lsp-tests.trx"
+
+      - name: E2E Tests
+        run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release --logger "trx;LogFileName=e2e-tests.trx"
