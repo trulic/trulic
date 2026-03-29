@@ -339,10 +339,14 @@ public class CSharpEmitterTests
               return order with { Lines[i].Details[j].Qty: qty };
             }
             """);
-        // Should contain nested UpdateItem calls for both indexed segments
+        // Should contain two nested UpdateItem calls for both indexed segments
         Assert.Contains("Lines", output);
-        Assert.Contains("UpdateItem", output);
         Assert.Contains("Details", output);
+
+        var updateItemCount = output.Split("UpdateItem", System.StringSplitOptions.None).Length - 1;
+        Assert.Equal(2, updateItemCount);
+        Assert.Contains("UpdateItem(i,", output);
+        Assert.Contains("UpdateItem(j,", output);
     }
 
     // =========================================================================
