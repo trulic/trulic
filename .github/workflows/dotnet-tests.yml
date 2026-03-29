@@ -31,10 +31,7 @@ jobs:
         run: dotnet restore src/Trulic.sln
 
       - name: Build
-        run: |
-          dotnet build src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-restore -c Release
-          dotnet build src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-restore -c Release
-          dotnet build src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-restore -c Release
+        run: dotnet build src/Trulic.sln --no-restore -c Release
 
       - name: Unit Tests
         run: |

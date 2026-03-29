@@ -49,6 +49,6 @@ public class FullPipelineBenchmarks
     {
         var modules = sources.Select(TrulicParser.Parse).ToList();
         SemanticAnalyzer.Analyze(modules);
-        return modules.SelectMany(CSharpEmitter.Emit).ToList();
+        return modules.SelectMany(m => CSharpEmitter.Emit(m)).ToList();
     }
 }
