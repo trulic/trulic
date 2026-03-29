@@ -5,7 +5,7 @@ namespace Trulic.Cli.Commands;
 
 public sealed class LspCommand : AsyncCommand
 {
-    public override async Task<int> Execute(CommandContext context)
+    public override async Task<int> ExecuteAsync(CommandContext context)
     {
         await TrulicLanguageServer.StartAsync(
             Console.OpenStandardInput(),
