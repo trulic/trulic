@@ -1,6 +1,5 @@
 # Trulic: Domain Logic DSL
 
-**Status**: v0.5 implemented
 
 <svg style="position: left; margin-right: 10px;" viewBox="0 0 100px 100px" xmlns="http://www.w3.org/2000/svg">
     <style>
