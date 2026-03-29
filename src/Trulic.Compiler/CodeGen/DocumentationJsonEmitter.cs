@@ -44,7 +44,7 @@ public static class DocumentationJsonEmitter
             w.WriteEndObject();
         }
 
-        return Encoding.UTF8.GetString(stream.ToArray());
+        return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
     }
 
     private static void WriteModule(Utf8JsonWriter w, ModuleDecl module)
