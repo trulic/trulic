@@ -27,6 +27,12 @@ jobs:
       - name: Install dotnet-coverage
         run: dotnet tool install --global dotnet-coverage
 
+      - name: Add .NET tools to PATH
+        run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Create coverage directory
+        run: mkdir -p coverage
+
       - name: Restore dependencies
         run: dotnet restore src/Trulic.sln
 
