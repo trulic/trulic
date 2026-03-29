@@ -1,7 +1,5 @@
 # Trulic: Domain Logic DSL
 
-**Status**: v0.4 implemented
-
 <svg style="position: left; margin-right: 10px;" viewBox="0 0 100px 100px" xmlns="http://www.w3.org/2000/svg">
     <style>
         :root {
@@ -169,7 +167,7 @@ This keeps the language small, honest, and suitable for long-lived domain cores.
 | [Language Reference](docs/language-reference.md) | Full syntax, type system, functions, verification, events, and tags |
 | [Design Philosophy](docs/design-philosophy.md) | Core philosophy and design principles |
 | [Architecture & Tooling](docs/architecture.md) | Compiler pipeline, interoperability, and host integration |
-| [Roadmap](ROADMAP.md) | Version plan, future directions, and known limitations |
+| [Roadmap](ROADMAP.md) | Prioritized backlog and future directions |
 | [VS Code Extension](vscode-extension/README.md) | Syntax highlighting for `.trulic` files |
 
 ---
