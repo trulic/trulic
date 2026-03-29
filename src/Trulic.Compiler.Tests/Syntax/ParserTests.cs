@@ -35,9 +35,7 @@ public class ParserTests
         var module = Parse(@"
 module Test.Imports
 
-import Examples.Shared as Shared {
-  types: [Money, Quantity]
-}
+import Examples.Shared as Shared { Money, Quantity }
 ");
         Assert.Single(module.Imports);
         Assert.Equal("Examples.Shared", module.Imports[0].ModulePath);
@@ -45,6 +43,49 @@ import Examples.Shared as Shared {
         Assert.Equal(2, module.Imports[0].TypeList.Count);
         Assert.Contains("Money", module.Imports[0].TypeList);
         Assert.Contains("Quantity", module.Imports[0].TypeList);
+    }
+
+    [Fact]
+    public void Import_BareModulePath_ParsesWithoutAliasOrTypes()
+    {
+        var module = Parse(@"
+module Test.Imports
+
+import Examples.Shared
+");
+        Assert.Single(module.Imports);
+        Assert.Equal("Examples.Shared", module.Imports[0].ModulePath);
+        Assert.Null(module.Imports[0].Alias);
+        Assert.Empty(module.Imports[0].TypeList);
+    }
+
+    [Fact]
+    public void Import_WithAliasOnly_ParsesWithoutTypes()
+    {
+        var module = Parse(@"
+module Test.Imports
+
+import Examples.Shared as S
+");
+        Assert.Single(module.Imports);
+        Assert.Equal("Examples.Shared", module.Imports[0].ModulePath);
+        Assert.Equal("S", module.Imports[0].Alias);
+        Assert.Empty(module.Imports[0].TypeList);
+    }
+
+    [Fact]
+    public void Import_SelectiveWithoutAlias_ParsesTypes()
+    {
+        var module = Parse(@"
+module Test.Imports
+
+import Examples.Shared { Money }
+");
+        Assert.Single(module.Imports);
+        Assert.Equal("Examples.Shared", module.Imports[0].ModulePath);
+        Assert.Null(module.Imports[0].Alias);
+        Assert.Single(module.Imports[0].TypeList);
+        Assert.Contains("Money", module.Imports[0].TypeList);
     }
 
     // -----------------------------------------------------------------------

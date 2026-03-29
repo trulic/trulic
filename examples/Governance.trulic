@@ -1,8 +1,6 @@
 module Examples.Governance
 
-import Examples.Shared as Shared {
-  types: [Email]
-}
+import Examples.Shared
 
 rationale {
   This file groups typed tags, governance metadata, and safe boundary

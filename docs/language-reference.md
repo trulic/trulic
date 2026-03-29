@@ -80,9 +80,7 @@ rationale {
   per federal guidelines.
 }
 
-import Finance.Common as Common {
-  types: [Currency]
-}
+import Finance.Common
 ```
 
 Practical import usage in this repository:

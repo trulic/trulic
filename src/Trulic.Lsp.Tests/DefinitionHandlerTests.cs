@@ -35,9 +35,7 @@ public class DefinitionHandlerTests
     private const string ConsumerModule = """
         module Test.Consumer
 
-        import Test.Provider {
-            types: [Currency]
-        }
+        import Test.Provider { Currency }
 
         shape Price {
             Code: Currency

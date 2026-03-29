@@ -1,8 +1,6 @@
 module Examples.AdvancedPatterns
 
-import Examples.Shared as Shared {
-  types: [Sku]
-}
+import Examples.Shared
 
 /// Compact examples for contextual capabilities, generic data envelopes,
 /// and bytes-oriented primitives.

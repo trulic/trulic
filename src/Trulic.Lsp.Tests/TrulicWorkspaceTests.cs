@@ -25,9 +25,7 @@ public class TrulicWorkspaceTests
     private const string ModuleB = """
         module Test.ModuleB
 
-        import Test.ModuleA {
-            types: [Money]
-        }
+        import Test.ModuleA { Money }
 
         shape Invoice {
             Total: Money

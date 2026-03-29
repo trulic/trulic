@@ -177,6 +177,19 @@ public class SymbolTableTests
     }
 
     [Fact]
+    public void AddImportedTypes_EmptyListImportsAllTypes()
+    {
+        var sourceTable = new SymbolTable("Source");
+        sourceTable.Register(MakeModule("Source", MakeShape("Product"), MakeShape("Order")));
+
+        var targetTable = new SymbolTable("Target");
+        targetTable.AddImportedTypes("Source", Array.Empty<string>(), sourceTable);
+
+        Assert.NotNull(targetTable.ResolveType("Product"));
+        Assert.NotNull(targetTable.ResolveType("Order"));
+    }
+
+    [Fact]
     public void ImportNonExistentType_ProducesTRULIC2009()
     {
         var sourceTable = new SymbolTable("Source");

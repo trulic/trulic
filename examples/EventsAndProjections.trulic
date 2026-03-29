@@ -1,8 +1,6 @@
 module Examples.EventsAndProjections
 
-import Examples.Shared as Shared {
-  types: [Money, Quantity]
-}
+import Examples.Shared
 
 rationale {
   This file groups event emission and projection patterns in one compact,

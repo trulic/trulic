@@ -40,9 +40,7 @@ public class AnalysisBenchmarks
         _withImportModule = TrulicParser.Parse("""
             module Bench.Importer
 
-            import Examples.Shared as Shared {
-              types: [Money, Email]
-            }
+            import Examples.Shared { Money, Email }
 
             shape Order {
               Id: Uuid

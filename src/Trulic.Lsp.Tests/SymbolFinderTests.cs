@@ -32,9 +32,7 @@ public class SymbolFinderTests
     private const string ModuleB = """
         module Test.Consumer
 
-        import Test.Provider {
-            types: [Currency]
-        }
+        import Test.Provider { Currency }
 
         shape Price {
             Amount: Decimal
