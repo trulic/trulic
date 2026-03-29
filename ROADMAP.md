@@ -39,8 +39,7 @@ Major features that expand what Trulic can express. Each is a significant design
 | Issue | Feature |
 |-------|---------|
 | [#42](https://github.com/trulic/trulic/issues/42) | Execution trace fingerprinting |
-| [#20](https://github.com/trulic/trulic/issues/20) | Saga & orchestration |
-| [#87](https://github.com/trulic/trulic/issues/87) | Unified DomainOutcome |
+| [#20](https://github.com/trulic/trulic/issues/20) | Saga, orchestration & unified DomainOutcome |
 | [#21](https://github.com/trulic/trulic/issues/21) | Data requests (effect pattern) |
 | [#28](https://github.com/trulic/trulic/issues/28) | Adapter (C# class import layer) |
 | [#83](https://github.com/trulic/trulic/issues/83) | Native temporal epochs |
