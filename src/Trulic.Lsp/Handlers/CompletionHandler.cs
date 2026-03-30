@@ -118,9 +118,9 @@ public static class CompletionProvider
         // Fallback to token-based heuristic for remaining cases
         return prevToken.Kind switch
         {
-            TokenKind.Return or TokenKind.Let or TokenKind.If or
-            TokenKind.Else or TokenKind.Emit or TokenKind.Reject or
-            TokenKind.EqualEqual or TokenKind.NotEqual
+            TokenKind.LBrace or TokenKind.Return or TokenKind.Let or
+            TokenKind.If or TokenKind.Else or TokenKind.Emit or
+            TokenKind.Reject or TokenKind.EqualEqual or TokenKind.NotEqual
                 => CompletionContext.FunctionBody,
             _ => CompletionContext.TopLevel,
         };
