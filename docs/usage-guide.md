@@ -82,6 +82,7 @@ Unions model a closed set of mutually exclusive alternatives. They are the prima
 ```trulic
 union OrderStatus {
   Draft
+  Submitted
   Confirmed
   Paid
   Shipped
@@ -94,6 +95,7 @@ Variants can be simple labels or carry typed fields. Use `match` to handle all c
 ```trulic
 match order.Status {
   Draft     => // ...
+  Submitted => // ...
   Confirmed => // ...
   Paid      => // ...
   Shipped   => // ...
@@ -108,6 +110,7 @@ Shapes are immutable domain records. They group related fields and can carry att
 ```trulic
 shape Order {
   Id: Uuid
+  CustomerId: Uuid
   CustomerEmail: Email
   Status: OrderStatus
   Items: List<LineItem>
@@ -118,6 +121,7 @@ shape Order {
 
   example Draft {
     Id: "11111111-1111-1111-1111-111111111111"
+    CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
     CustomerEmail: "customer@example.com"
     Status: OrderStatus.Draft
     Items: [LineItem.Standard]
@@ -148,6 +152,7 @@ Errors are specialized unions for domain failures. They follow the same structur
 error OrderError {
   InvalidStateTransition(From: String, To: String)
   InvalidPayment(Expected: Money, Received: Money)
+  TooManyItems(Attempted: Integer, Max: Integer)
   EmptyOrder
 }
 ```
@@ -204,9 +209,6 @@ pure AddItem(order: Order, item: LineItem): Order
       Total: 40.00,
     }
   }
-  verify "Rejects when at capacity" {
-    (Order.Full, LineItem.Standard) rejects TooManyItems
-  }
 {
   // function body
 }
@@ -231,7 +233,7 @@ verify "Submitted orders cannot be re-submitted" {
 }
 ```
 
-**Verification obligations** — every public function requires at least one happy-path verification and one verification per declared rejection kind. The compiler enforces this.
+**Verification obligations** — every function with a `rejects` clause requires at least one happy-path verification (scaled by complexity). Missing rejection-kind verifications are reported as warnings.
 
 ## 8. State Machines
 
@@ -354,7 +356,7 @@ contextual SubmitOrder(order: Order): Order
       == Order.Draft with { Status: OrderStatus.Submitted }
       emits [
         OrderEvent.OrderSubmitted {
-          OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          OrderId: "11111111-1111-1111-1111-111111111111",
           CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
           At: "2026-01-20T12:00:00Z",
         }
@@ -432,6 +434,9 @@ shape Invoice : Billable {
 Functions can accept traits to operate on any conforming shape:
 
 ```trulic
+type Rate: Decimal
+  check value >= 0.0 && value <= 1.0 rejects InvalidRate("Rate must be between 0.0 and 1.0")
+
 pure ApplyDiscount(item: Billable, rate: Rate): Money {
   return item.Total * (1.0 - rate);
 }
@@ -468,6 +473,11 @@ shape ApiResult<T> {
 Construct generic types by specifying the type argument:
 
 ```trulic
+shape Product {
+  Sku: String
+  Name: String
+}
+
 pure FirstPage(products: List<Product>): Page<Product> {
   return Page<Product> {
     Items: products,
