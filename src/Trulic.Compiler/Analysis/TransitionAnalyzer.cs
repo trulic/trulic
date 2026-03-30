@@ -75,18 +75,17 @@ public static class TransitionAnalyzer
         if (entry?.Declaration is not UnionDecl unionDecl)
             return diagnostics;
 
-        var allVariants = new HashSet<string>(unionDecl.Variants.Select(v => v.Name), StringComparer.Ordinal);
         var coveredVariants = new HashSet<string>(projection.Handlers.Select(h => h.EventVariantName), StringComparer.Ordinal);
 
-        foreach (var variant in allVariants)
+        foreach (var variant in unionDecl.Variants)
         {
-            if (!coveredVariants.Contains(variant))
+            if (!coveredVariants.Contains(variant.Name))
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.NonExhaustiveProjection,
-                    $"Projection '{projection.Name}' does not handle variant '{variant}' of '{projection.EventUnion.Name}'",
+                    $"Projection '{projection.Name}' does not handle variant '{variant.Name}' of '{projection.EventUnion.Name}'",
                     DiagnosticSeverity.Error,
-                    projection.Location));
+                    projection.EventUnion.Location));
             }
         }
 
