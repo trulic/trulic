@@ -164,6 +164,7 @@ This keeps the language small, honest, and suitable for long-lived domain cores.
 | Document | Description |
 |----------|-------------|
 | [Getting Started](docs/getting-started.md) | Quick-start guide, setup, and first example walkthrough |
+| [Usage Guide](docs/usage-guide.md) | Practical walkthrough of modeling domains with Trulic |
 | [Language Reference](docs/language-reference.md) | Full syntax, type system, functions, verification, events, and tags |
 | [Design Philosophy](docs/design-philosophy.md) | Core philosophy and design principles |
 | [Architecture & Tooling](docs/architecture.md) | Compiler pipeline, interoperability, and host integration |
