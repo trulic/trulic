@@ -185,3 +185,9 @@ This keeps the language small, honest, and suitable for long-lived domain cores.
 | Purple Tint     | #F5F3FF  | Used for foundational surfaces. Applied as a background wash to group related logic blocks, highlight active IDE lines, and separate documentation sections.           |
 | Deep Slate      | #0F172A  | The framing color. Applied to primary narrative typography, dark-mode code backgrounds, IDE window bounds, and structural layout borders.                              |
 | Explicit Rose   | #E11D48  | The semantic color of rejection. Applied exclusively to compiler errors, unmet verification obligations, rejected domain transitions, and invalid inputs.              |
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).
