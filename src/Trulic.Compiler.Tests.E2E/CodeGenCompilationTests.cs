@@ -319,19 +319,19 @@ public class CodeGenCompilationTests
     private static string LoadStdlib(string name) =>
         File.ReadAllText(Path.Combine(StdlibDir, name));
 
-    [Fact(Skip = "Requires v0.4: Bytes type mapping in codegen")]
+    [Fact]
     public void StdlibSecurity_GeneratedCode_Compiles()
     {
         AssertEmittedCodeCompiles(LoadStdlib("Security.trulic"));
     }
 
-    [Fact(Skip = "Requires v0.4: Bytes type mapping in codegen")]
+    [Fact]
     public void StdlibEncoding_GeneratedCode_Compiles()
     {
         AssertEmittedCodeCompiles(LoadStdlib("Encoding.trulic"));
     }
 
-    [Fact(Skip = "Requires investigation: E2E file loading issue")]
+    [Fact]
     public void StdlibMoney_GeneratedCode_Compiles()
     {
         AssertEmittedCodeCompiles(LoadStdlib("Money.trulic"));

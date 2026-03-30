@@ -23,6 +23,7 @@ public static class CommonEmitter
         "Date" => "DateOnly",
         "Time" => "TimeOnly",
         "Void" => "void",
+        "Bytes" => "byte[]",
         _ => trulicType
     };
 

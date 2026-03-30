@@ -1231,7 +1231,7 @@ pure Greet(user: User): String
         Assert.Equal("GH-42", func.Fulfills[1]);
     }
 
-    [Fact(Skip = "Requires v0.4: fulfills on transition arrow")]
+    [Fact]
     public void FulfillsOnTransition_Parses()
     {
         var module = Parse("""
@@ -1255,5 +1255,105 @@ pure Greet(user: User): String
         var arrow = shape.Transitions!.Entries[0].Arrows[0];
         Assert.Single(arrow.Fulfills);
         Assert.Equal("JIRA-42", arrow.Fulfills[0]);
+    }
+
+    // =========================================================================
+    // Check statement in function body
+    // =========================================================================
+
+    [Fact]
+    public void CheckStatement_InFunctionBody_Parses()
+    {
+        var module = Parse("""
+            module Test.CheckStmt
+
+            error E {
+              Bad(Reason: String)
+            }
+
+            pure Fn(a: Integer): Integer
+              rejects E
+            {
+              check a > 0 rejects E.Bad("negative");
+              return a;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var checkStmt = func.Body!.Statements.OfType<CheckStatement>().Single();
+        Assert.IsType<BinaryExpr>(checkStmt.Condition);
+        Assert.IsType<CallExpr>(checkStmt.RejectsExpr);
+    }
+
+    [Fact]
+    public void CheckStatement_RejectsOnNewline_Parses()
+    {
+        var module = Parse("""
+            module Test.CheckStmt
+
+            error E {
+              Bad(A: String, B: String)
+            }
+
+            pure Fn(a: String, b: String): String
+              rejects E
+            {
+              check a == b
+                rejects E.Bad(a, b);
+              return a;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var checkStmt = func.Body!.Statements.OfType<CheckStatement>().Single();
+        Assert.IsType<BinaryExpr>(checkStmt.Condition);
+    }
+
+    [Fact]
+    public void CheckStatement_WithBecause_Parses()
+    {
+        var module = Parse("""
+            module Test.CheckBecause
+
+            error E {
+              Bad(Reason: String)
+            }
+
+            pure Fn(a: Integer): Integer
+              rejects E
+            {
+              check a > 0 rejects E.Bad("negative")
+                because "Negative values not allowed";
+              return a;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var checkStmt = func.Body!.Statements.OfType<CheckStatement>().Single();
+        Assert.Equal("Negative values not allowed", checkStmt.Because);
+    }
+
+    [Fact]
+    public void FulfillsOnTransition_MultipleFulfills_Parses()
+    {
+        var module = Parse("""
+            module Test.MultiFulfills
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active fulfills("JIRA-42", "REQ-01")
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var arrow = shape.Transitions!.Entries[0].Arrows[0];
+        Assert.Equal(2, arrow.Fulfills.Count);
+        Assert.Equal("JIRA-42", arrow.Fulfills[0]);
+        Assert.Equal("REQ-01", arrow.Fulfills[1]);
     }
 }
