@@ -111,4 +111,58 @@ public class IntentInferrerTests
         Assert.True(result.ContainsKey("Process"));
         Assert.Equal("OrderEvent", result["Process"]);
     }
+
+    [Fact]
+    public void NestedCallInArgument_TransitiveInference()
+    {
+        var module = ParseModule("""
+            module Test.Infer
+            union OrderEvent { Created(Id: String) }
+
+            pure EmitEvent(id: String): String {
+              emit OrderEvent.Created(id);
+              return id;
+            }
+
+            pure Format(x: String): String {
+              return x;
+            }
+
+            pure Process(id: String): String {
+              return Format(EmitEvent(id));
+            }
+            """);
+
+        var result = IntentInferrer.InferEmits(module);
+
+        Assert.True(result.ContainsKey("Process"));
+        Assert.Equal("OrderEvent", result["Process"]);
+    }
+
+    [Fact]
+    public void CrossModule_TransitiveInference()
+    {
+        var libModule = ParseModule("""
+            module Lib.Events
+            union AuditEvent { Logged(Msg: String) }
+
+            pure LogAudit(msg: String): String {
+              emit AuditEvent.Logged(msg);
+              return msg;
+            }
+            """);
+
+        var appModule = ParseModule("""
+            module App.Core
+
+            pure ProcessOrder(id: String): String {
+              return LogAudit(id);
+            }
+            """);
+
+        var result = IntentInferrer.InferEmits(appModule, [libModule]);
+
+        Assert.True(result.ContainsKey("ProcessOrder"));
+        Assert.Equal("AuditEvent", result["ProcessOrder"]);
+    }
 }

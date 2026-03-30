@@ -17,34 +17,46 @@ public static class IntentInferrer
         ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null)
     {
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
-        var functionsByName = new Dictionary<string, FunctionDecl>();
-        foreach (var f in functions)
-            if (!functionsByName.ContainsKey(f.Name))
-                functionsByName[f.Name] = f;
 
-        // Include imported module functions for transitive resolution
+        // Build a lookup of all known functions (current module + imported modules)
+        // so transitive inference can resolve calls to imported emitting functions
+        var allFunctions = new List<FunctionDecl>(functions);
         if (allModules is not null)
         {
             foreach (var m in allModules)
-            {
                 foreach (var f in m.Declarations.OfType<FunctionDecl>())
-                    if (!functionsByName.ContainsKey(f.Name))
-                        functionsByName[f.Name] = f;
-            }
+                    allFunctions.Add(f);
         }
 
-        // Phase 1: Direct inference — find emit statements in each function body
+        // Collect known union type names for validation
+        var unionNames = new HashSet<string>();
+        unionNames.UnionWith(module.Declarations.OfType<UnionDecl>().Select(u => u.Name));
+        if (allModules is not null)
+            foreach (var m in allModules)
+                unionNames.UnionWith(m.Declarations.OfType<UnionDecl>().Select(u => u.Name));
+
+        // Phase 1: Direct inference — find all emit statements in each function body
         var directEmits = new Dictionary<string, string>();
-        foreach (var func in functions)
+        foreach (var func in allFunctions)
         {
             if (func.Body is null) continue;
-            var emitType = FindDirectEmitType(func.Body);
-            if (emitType is not null)
-                directEmits[func.Name] = emitType;
+            var emitTypes = FindAllDirectEmitTypes(func.Body);
+            if (emitTypes.Count == 0) continue;
+
+            // Use the first valid union type; multiple distinct types would be
+            // a semantic error caught elsewhere
+            var validType = emitTypes.FirstOrDefault(t => unionNames.Contains(t))
+                            ?? emitTypes.First();
+            directEmits[func.Name] = validType;
         }
 
         // Phase 2: Transitive inference — propagate through call graph
-        var result = new Dictionary<string, string>(directEmits);
+        // Only produce results for functions in the current module
+        var result = new Dictionary<string, string>();
+        foreach (var kvp in directEmits)
+            if (functions.Any(f => f.Name == kvp.Key))
+                result[kvp.Key] = kvp.Value;
+
         bool changed = true;
         while (changed)
         {
@@ -55,7 +67,8 @@ public static class IntentInferrer
 
                 foreach (var calleeName in FindCallTargets(func.Body))
                 {
-                    if (result.TryGetValue(calleeName, out var emitType))
+                    if (directEmits.TryGetValue(calleeName, out var emitType)
+                        || result.TryGetValue(calleeName, out emitType))
                     {
                         result[func.Name] = emitType;
                         changed = true;
@@ -69,44 +82,44 @@ public static class IntentInferrer
     }
 
     /// <summary>
-    /// Walks an AST node tree to find EmitStatement nodes and extracts the
-    /// union type name from the emitted expression.
+    /// Walks an AST node tree to find all EmitStatement nodes and collects
+    /// the distinct union type names from the emitted expressions.
     /// </summary>
-    private static string? FindDirectEmitType(AstNode node)
+    private static HashSet<string> FindAllDirectEmitTypes(AstNode node)
+    {
+        var types = new HashSet<string>();
+        CollectEmitTypes(node, types);
+        return types;
+    }
+
+    private static void CollectEmitTypes(AstNode node, HashSet<string> types)
     {
         switch (node)
         {
             case EmitStatement emit:
-                return ExtractEmitTypeName(emit.Event);
+                var typeName = ExtractEmitTypeName(emit.Event);
+                if (typeName is not null)
+                    types.Add(typeName);
+                break;
 
             case Block block:
                 foreach (var stmt in block.Statements)
-                {
-                    var result = FindDirectEmitType(stmt);
-                    if (result is not null) return result;
-                }
+                    CollectEmitTypes(stmt, types);
                 if (block.TrailingExpr is not null)
-                    return FindDirectEmitType(block.TrailingExpr);
+                    CollectEmitTypes(block.TrailingExpr, types);
                 break;
 
             case IfStatement ifs:
-                var thenResult = FindDirectEmitType(ifs.ThenBlock);
-                if (thenResult is not null) return thenResult;
+                CollectEmitTypes(ifs.ThenBlock, types);
                 if (ifs.ElseBlock is not null)
-                    return FindDirectEmitType(ifs.ElseBlock);
+                    CollectEmitTypes(ifs.ElseBlock, types);
                 break;
 
             case MatchExpr match:
                 foreach (var arm in match.Arms)
-                {
-                    var armResult = FindDirectEmitType(arm.Body);
-                    if (armResult is not null) return armResult;
-                }
+                    CollectEmitTypes(arm.Body, types);
                 break;
-
         }
-
-        return null;
     }
 
     /// <summary>
@@ -135,6 +148,11 @@ public static class IntentInferrer
         }
     }
 
+    /// <summary>
+    /// Comprehensive call target finder — traverses the full AST to find all
+    /// function call sites, including nested calls in arguments, binary
+    /// expressions, with-expressions, constructors, match arms, etc.
+    /// </summary>
     private static IEnumerable<string> FindCallTargets(AstNode node)
     {
         switch (node)
@@ -147,37 +165,89 @@ public static class IntentInferrer
                     foreach (var target in FindCallTargets(block.TrailingExpr))
                         yield return target;
                 break;
-            case CallExpr call:
-                if (call.Target is IdentifierExpr id)
-                    yield return id.Name;
-                break;
-            case IfStatement ifs:
-                foreach (var target in FindCallTargets(ifs.ThenBlock))
-                    yield return target;
-                if (ifs.ElseBlock is not null)
-                    foreach (var target in FindCallTargets(ifs.ElseBlock))
-                        yield return target;
-                break;
-            case MatchExpr match:
-                foreach (var arm in match.Arms)
-                    foreach (var target in FindCallTargets(arm.Body))
-                        yield return target;
-                break;
             case ExprStatement expr:
                 foreach (var target in FindCallTargets(expr.Expression))
-                    yield return target;
-                break;
-            case LetStatement let:
-                foreach (var target in FindCallTargets(let.Value))
                     yield return target;
                 break;
             case ReturnStatement ret:
                 foreach (var target in FindCallTargets(ret.Value))
                     yield return target;
                 break;
+            case LetStatement let:
+                foreach (var target in FindCallTargets(let.Value))
+                    yield return target;
+                break;
+            case IfStatement ifs:
+                foreach (var target in FindCallTargets(ifs.Condition))
+                    yield return target;
+                foreach (var target in FindCallTargets(ifs.ThenBlock))
+                    yield return target;
+                if (ifs.ElseBlock is not null)
+                    foreach (var target in FindCallTargets(ifs.ElseBlock))
+                        yield return target;
+                break;
+            case CallExpr call:
+                if (call.Target is IdentifierExpr id)
+                    yield return id.Name;
+                foreach (var arg in call.Arguments)
+                    foreach (var target in FindCallTargets(arg))
+                        yield return target;
+                break;
+            case BinaryExpr bin:
+                foreach (var target in FindCallTargets(bin.Left))
+                    yield return target;
+                foreach (var target in FindCallTargets(bin.Right))
+                    yield return target;
+                break;
+            case WithExpr with:
+                foreach (var target in FindCallTargets(with.Base))
+                    yield return target;
+                foreach (var assignment in with.Assignments)
+                    foreach (var target in FindCallTargets(assignment))
+                        yield return target;
+                break;
+            case FieldAssignment field:
+                foreach (var target in FindCallTargets(field.Value))
+                    yield return target;
+                break;
+            case IndexedFieldAssignment indexed:
+                foreach (var seg in indexed.Segments)
+                    if (seg.Index is not null)
+                        foreach (var target in FindCallTargets(seg.Index))
+                            yield return target;
+                foreach (var target in FindCallTargets(indexed.Value))
+                    yield return target;
+                break;
+            case ConstructExpr ctor:
+                foreach (var assignment in ctor.Assignments)
+                    foreach (var target in FindCallTargets(assignment.Value))
+                        yield return target;
+                break;
             case EmitStatement emit:
                 foreach (var target in FindCallTargets(emit.Event))
                     yield return target;
+                break;
+            case RejectStatement rej:
+                foreach (var target in FindCallTargets(rej.Error))
+                    yield return target;
+                break;
+            case CheckStatement chk:
+                foreach (var target in FindCallTargets(chk.Condition))
+                    yield return target;
+                foreach (var target in FindCallTargets(chk.RejectsExpr))
+                    yield return target;
+                break;
+            case MatchExpr match:
+                foreach (var target in FindCallTargets(match.Subject))
+                    yield return target;
+                foreach (var arm in match.Arms)
+                {
+                    foreach (var target in FindCallTargets(arm.Body))
+                        yield return target;
+                    if (arm.Guard is not null)
+                        foreach (var target in FindCallTargets(arm.Guard))
+                            yield return target;
+                }
                 break;
         }
     }

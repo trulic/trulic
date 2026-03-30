@@ -188,7 +188,7 @@ public class EndToEndTests
         Assert.Equal(FunctionKind.Contextual, submit.Kind);
 
         // Emits are now inferred from the body, not declared
-        var inferredEmits = Analysis.IntentInferrer.InferEmits(module);
+        var inferredEmits = IntentInferrer.InferEmits(module);
         Assert.True(inferredEmits.ContainsKey("SubmitOrder"));
         Assert.Equal("OrderEvent", inferredEmits["SubmitOrder"]);
     }
