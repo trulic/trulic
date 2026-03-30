@@ -220,4 +220,90 @@ public class CompletionHandlerTests
         var completions = CompletionProvider.GetCompletions(workspace, "file:///empty.trulic", 1, 1);
         Assert.Contains(completions, c => c.Kind == CompKind.Keyword);
     }
+
+    // --- AST-based context ---
+
+    [Fact]
+    public void Handle_InsideShapeBody_ReturnsTypePosition()
+    {
+        var source = """
+            module Test.ShapeCtx
+
+            shape Order {
+                Id: String
+
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+
+        // Line 5 is the blank line inside the shape body
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///test.trulic", 5, 5);
+
+        // Should suggest types (TypePosition context), not function body keywords
+        Assert.Contains(completions, c => c.Label == "String" && c.Kind == CompKind.Type);
+        Assert.DoesNotContain(completions, c => c.Label == "return" && c.Kind == CompKind.Keyword);
+    }
+
+    // --- Scope-aware type resolution ---
+
+    [Fact]
+    public void Handle_LetBinding_DotCompletion_ResolvesFields()
+    {
+        var source = """
+            module Test.LetDot
+
+            shape Order {
+                Id: String
+                Total: Decimal
+            }
+
+            pure Process(order: Order): Decimal {
+                let o: Order = order;
+                return o.Total;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+
+        // After "o." on line 10 — should suggest Order fields via let binding resolution
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///test.trulic", 10, 14);
+
+        Assert.Contains(completions, c => c.Label == "Id" && c.Kind == CompKind.Field);
+        Assert.Contains(completions, c => c.Label == "Total" && c.Kind == CompKind.Field);
+    }
+
+    [Fact]
+    public void Handle_ParametersFromOtherFunctions_DoNotLeak()
+    {
+        var source = """
+            module Test.Scope
+
+            shape Order {
+                Id: String
+                Total: Decimal
+            }
+
+            shape Invoice {
+                Number: String
+            }
+
+            pure First(order: Order): Decimal {
+                return order.Total;
+            }
+
+            pure Second(invoice: Invoice): String {
+                return order.Number;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+
+        // Inside Second function, "order." should NOT resolve Order fields
+        // because "order" is a parameter of First, not Second
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///test.trulic", 18, 18);
+
+        // Should not have Order fields since "order" is not in scope
+        Assert.DoesNotContain(completions, c => c.Label == "Total" && c.Kind == CompKind.Field);
+    }
 }

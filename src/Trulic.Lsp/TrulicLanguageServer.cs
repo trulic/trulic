@@ -334,7 +334,9 @@ internal sealed class TrulicSemanticTokensHandler : SemanticTokensHandlerBase
     {
         var uri = identifier.TextDocument.Uri.ToString();
         var tokens = _workspace.GetTokens(uri);
-        var encoded = SemanticTokensEncoder.Encode(tokens);
+        var symbolTable = _workspace.GetSymbolTable(uri);
+        var module = _workspace.GetDocumentModule(uri);
+        var encoded = SemanticTokensEncoder.Encode(tokens, symbolTable, module);
 
         // Push raw encoded data into the builder
         for (var i = 0; i + 4 < encoded.Count; i += 5)
