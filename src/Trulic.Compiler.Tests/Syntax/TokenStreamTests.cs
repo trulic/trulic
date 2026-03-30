@@ -1,5 +1,4 @@
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.Syntax.Parsers;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
@@ -8,9 +7,7 @@ public class TokenStreamTests
     [Fact]
     public void Parse_ValidTokens_ReturnsResult()
     {
-        var source = "module Test.M";
-        var tokens = Lexer.Tokenize(source);
-        var module = TrulicParser.Parse(source);
+        var module = TrulicParser.Parse("module Test.M");
 
         Assert.Equal("Test.M", module.Name);
     }
