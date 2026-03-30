@@ -376,13 +376,23 @@ public static class DeclarationParsers
         from _nl in SkipNewlines
         from checks in CheckClause.Before(SkipNewlines).Try().Many()
         from withUpdates in WithUpdatesClause.Try().Optional()
+        from fulfills in TransitionFulfillsClause.Try().Optional()
         select new TransitionArrow(
             sources,
             target,
             checks.ToList(),
             withUpdates.HasValue ? withUpdates.Value : Array.Empty<Ast.FieldAssignment>(),
-            Array.Empty<string>(),
+            fulfills.HasValue ? fulfills.Value : Array.Empty<string>(),
             loc);
+
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<string>> TransitionFulfillsClause = Parse.Ref(() =>
+        from _nl in SkipNewlines
+        from _kw in Tok(TokenKind.Fulfills)
+        from _lp in Tok(TokenKind.LParen)
+        from refs in TokValue(TokenKind.StringLiteral)
+            .AtLeastOnceDelimitedBy(Tok(TokenKind.Comma))
+        from _rp in Tok(TokenKind.RParen)
+        select (IReadOnlyList<string>)refs.ToList());
 
     /// <summary>
     /// Source variants: either a single TypeIdentifier or [V1, V2, V3].

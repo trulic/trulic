@@ -322,6 +322,10 @@ public sealed class TypeChecker
             case ReturnStatement ret:
                 CheckWithExpressionsInNode(ret.Value);
                 break;
+            case CheckStatement chk:
+                CheckWithExpressionsInNode(chk.Condition);
+                CheckWithExpressionsInNode(chk.RejectsExpr);
+                break;
             case IfStatement ifStmt:
                 CheckWithExpressionsInNode(ifStmt.Condition);
                 CheckWithExpressionsInBlock(ifStmt.ThenBlock);
@@ -510,6 +514,12 @@ public sealed class TypeChecker
                 break;
             case RejectStatement rej:
                 foreach (var target in FindCallTargets(rej.Error))
+                    yield return target;
+                break;
+            case CheckStatement chk:
+                foreach (var target in FindCallTargets(chk.Condition))
+                    yield return target;
+                foreach (var target in FindCallTargets(chk.RejectsExpr))
                     yield return target;
                 break;
         }

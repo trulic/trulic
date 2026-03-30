@@ -33,6 +33,13 @@ public record IfStatement(
     SourceLocation Location
 ) : AstNode(Location);
 
+public record CheckStatement(
+    AstNode Condition,
+    AstNode RejectsExpr,
+    string? Because,
+    SourceLocation Location
+) : AstNode(Location);
+
 public record ExprStatement(
     AstNode Expression,
     SourceLocation Location

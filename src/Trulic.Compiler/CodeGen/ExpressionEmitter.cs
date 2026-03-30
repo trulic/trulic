@@ -65,7 +65,10 @@ public static class ExpressionEmitter
                 break;
 
             case ReturnStatement ret:
-                sb.AppendLine($"{indent}return {Emit(ret.Value)};");
+                if (resultReturnType is not null && resultErrorType is not null)
+                    sb.AppendLine($"{indent}return Result.Ok<{resultReturnType}, {resultErrorType}>({Emit(ret.Value)});");
+                else
+                    sb.AppendLine($"{indent}return {Emit(ret.Value)};");
                 break;
 
             case RejectStatement rej:
@@ -73,6 +76,16 @@ public static class ExpressionEmitter
                     sb.AppendLine($"{indent}return Result.Error<{resultReturnType}, {resultErrorType}>({Emit(rej.Error)});");
                 else
                     sb.AppendLine($"{indent}return Result.Error({Emit(rej.Error)});");
+                break;
+
+            case CheckStatement chk:
+                sb.AppendLine($"{indent}if (!({Emit(chk.Condition)}))");
+                sb.AppendLine($"{indent}{{");
+                if (resultReturnType is not null && resultErrorType is not null)
+                    sb.AppendLine($"{indent}    return Result.Error<{resultReturnType}, {resultErrorType}>({Emit(chk.RejectsExpr)});");
+                else
+                    sb.AppendLine($"{indent}    return Result.Error({Emit(chk.RejectsExpr)});");
+                sb.AppendLine($"{indent}}}");
                 break;
 
             case EmitStatement emit:

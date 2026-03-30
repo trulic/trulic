@@ -417,4 +417,28 @@ public class ExpressionEmitterTests
         Assert.DoesNotContain(".Where()", code);
         Assert.Contains(".ToImmutableList()", code);
     }
+
+    [Fact]
+    public void CheckStatement_EmitsGuardClause()
+    {
+        var source = """
+            module Test.Expr
+
+            error TestError {
+              Bad(Reason: String)
+            }
+
+            pure Fn(x: Integer): Integer
+              rejects TestError
+            {
+              check x > 0 rejects TestError.Bad("negative");
+              return x;
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("if (!(", code);
+        Assert.Contains("Result.Error<int, TestError>(", code);
+    }
 }

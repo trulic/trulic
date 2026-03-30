@@ -186,6 +186,11 @@ public sealed class ContractValidator
                 if (name is not null)
                     variants.Add(name);
                 break;
+            case CheckStatement chk:
+                var chkName = ExtractVariantName(chk.RejectsExpr);
+                if (chkName is not null)
+                    variants.Add(chkName);
+                break;
             case IfStatement ifStmt:
                 CollectRejectVariantsFromBlock(ifStmt.ThenBlock, variants);
                 if (ifStmt.ElseBlock is not null)

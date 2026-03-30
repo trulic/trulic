@@ -867,4 +867,20 @@ import Examples.Shared { }
             }
             """);
     }
+
+    // =========================================================================
+    // Check statement — negative
+    // =========================================================================
+
+    [Fact]
+    public void CheckStatement_MissingRejects_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Neg
+            pure Fn(a: Integer): Integer {
+              check a > 0;
+              return a;
+            }
+            """);
+    }
 }
