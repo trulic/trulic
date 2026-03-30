@@ -63,4 +63,7 @@ public static class DiagnosticCodes
     // v0.5 — Rejection composition across function calls
     public const string UnhandledRejection = "TRULIC2027";
     public const string IncompatibleRejection = "TRULIC2028";
+
+    // v0.5 — Projection exhaustiveness
+    public const string NonExhaustiveProjection = "TRULIC2029";
 }

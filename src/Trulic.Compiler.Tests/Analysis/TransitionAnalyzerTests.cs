@@ -148,4 +148,120 @@ public class TransitionAnalyzerTests
         var result = SemanticAnalyzer.Analyze([module]);
         Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.UnreachableTableRow);
     }
+
+    // =========================================================================
+    // Projection when-handler exhaustiveness (TRULIC2029)
+    // =========================================================================
+
+    private static (ProjectionDecl Projection, SymbolTable Symbols) ParseProjection(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var projection = module.Declarations.OfType<ProjectionDecl>().First();
+        return (projection, symbols);
+    }
+
+    [Fact]
+    public void Projection_AllVariantsCovered_NoErrors()
+    {
+        var (projection, symbols) = ParseProjection("""
+            module Test.Proj
+            union OrderEvent {
+              Submitted
+              Cancelled
+            }
+            shape Dashboard { Count: Integer }
+            projection Dashboard handles OrderEvent {
+              init { Count: 0, }
+              when Submitted(e) { return state with { Count: state.Count + 1 }; }
+              when Cancelled(e) { return state; }
+            }
+            """);
+
+        var diags = TransitionAnalyzer.CheckProjectionExhaustiveness(projection, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveProjection);
+    }
+
+    [Fact]
+    public void Projection_MissingVariant_ProducesError()
+    {
+        var (projection, symbols) = ParseProjection("""
+            module Test.Proj
+            union OrderEvent {
+              Submitted
+              Cancelled
+              Refunded
+            }
+            shape Dashboard { Count: Integer }
+            projection Dashboard handles OrderEvent {
+              init { Count: 0, }
+              when Submitted(e) { return state with { Count: state.Count + 1 }; }
+              when Cancelled(e) { return state; }
+            }
+            """);
+
+        var diags = TransitionAnalyzer.CheckProjectionExhaustiveness(projection, symbols);
+        var error = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveProjection);
+        Assert.NotNull(error);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("Refunded", error.Message);
+    }
+
+    [Fact]
+    public void Projection_UnresolvableEventUnion_NoErrors()
+    {
+        var (projection, symbols) = ParseProjection("""
+            module Test.Proj
+            shape Dashboard { Count: Integer }
+            projection Dashboard handles UnknownEvent {
+              init { Count: 0, }
+            }
+            """);
+
+        var diags = TransitionAnalyzer.CheckProjectionExhaustiveness(projection, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveProjection);
+    }
+
+    [Fact]
+    public void Projection_MultipleMissingVariants_OneErrorEach()
+    {
+        var (projection, symbols) = ParseProjection("""
+            module Test.Proj
+            union OrderEvent {
+              Submitted
+              Cancelled
+              Refunded
+            }
+            shape Dashboard { Count: Integer }
+            projection Dashboard handles OrderEvent {
+              init { Count: 0, }
+              when Submitted(e) { return state with { Count: state.Count + 1 }; }
+            }
+            """);
+
+        var diags = TransitionAnalyzer.CheckProjectionExhaustiveness(projection, symbols);
+        var errors = diags.Where(d => d.Code == DiagnosticCodes.NonExhaustiveProjection).ToList();
+        Assert.Equal(2, errors.Count);
+    }
+
+    [Fact]
+    public void Projection_MissingHandler_SurfacedBySemanticAnalyzer()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Proj
+            union OrderEvent {
+              Submitted
+              Cancelled
+            }
+            shape Dashboard { Count: Integer }
+            projection Dashboard handles OrderEvent {
+              init { Count: 0, }
+              when Submitted(e) { return state with { Count: state.Count + 1 }; }
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveProjection);
+    }
 }
