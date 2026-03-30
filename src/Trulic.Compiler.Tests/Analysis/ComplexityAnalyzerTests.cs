@@ -237,6 +237,133 @@ public class ComplexityAnalyzerTests
     }
 
     [Fact]
+    public void TCC_MatchWithGuard_AddsGuardComplexity()
+    {
+        // Match arm guards aren't parsed from source — use AST construction
+        var loc = new SourceLocation(0, 0);
+        var matchExpr = new MatchExpr(
+            new IdentifierExpr("x", loc),
+            [
+                new MatchArm(
+                    new LiteralExpr(LiteralKind.Integer, "0", loc),
+                    new BinaryExpr(
+                        new IdentifierExpr("y", loc), ">",
+                        new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
+                    new LiteralExpr(LiteralKind.String, "positive-zero", loc),
+                    loc),
+                new MatchArm(
+                    new LiteralExpr(LiteralKind.Integer, "0", loc),
+                    null,
+                    new LiteralExpr(LiteralKind.String, "zero", loc),
+                    loc),
+                new MatchArm(
+                    new IdentifierExpr("_", loc),
+                    null,
+                    new LiteralExpr(LiteralKind.String, "other", loc),
+                    loc),
+            ],
+            loc);
+        var body = new Block(
+            [new ReturnStatement(matchExpr, loc)], null, loc);
+        var func = new FunctionDecl(
+            FunctionKind.Pure, "Describe", [], TypeRef.Simple("String"),
+            null, [], [], body, null, [], loc);
+
+        // 3 arms: +(3-1) = 2, guard adds +1, total TCC = 4
+        Assert.True(ComplexityAnalyzer.ComputeTCC(func) >= 4);
+    }
+
+    [Fact]
+    public void TCC_MatchWithBooleanGuard_AddsBooleanOps()
+    {
+        var loc = new SourceLocation(0, 0);
+        var guard = new BinaryExpr(
+            new BinaryExpr(
+                new IdentifierExpr("y", loc), ">",
+                new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
+            "&&",
+            new BinaryExpr(
+                new IdentifierExpr("y", loc), "<",
+                new LiteralExpr(LiteralKind.Integer, "10", loc), loc),
+            loc);
+        var matchExpr = new MatchExpr(
+            new IdentifierExpr("x", loc),
+            [
+                new MatchArm(
+                    new LiteralExpr(LiteralKind.Integer, "0", loc),
+                    guard,
+                    new LiteralExpr(LiteralKind.String, "range", loc),
+                    loc),
+                new MatchArm(
+                    new IdentifierExpr("_", loc),
+                    null,
+                    new LiteralExpr(LiteralKind.String, "other", loc),
+                    loc),
+            ],
+            loc);
+        var body = new Block(
+            [new ReturnStatement(matchExpr, loc)], null, loc);
+        var func = new FunctionDecl(
+            FunctionKind.Pure, "Describe", [], TypeRef.Simple("String"),
+            null, [], [], body, null, [], loc);
+
+        // 2 arms: +(2-1) = 1, guard: +1, && in guard: +1, total TCC = 4
+        Assert.True(ComplexityAnalyzer.ComputeTCC(func) >= 4);
+    }
+
+    [Fact]
+    public void TCC_IfWithBooleanOperators_AddsOperatorCount()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Check(a: Integer, b: Integer): Boolean
+            {
+              if (a > 0 && b > 0 || a < 0) {
+                return true;
+              } else {
+                return false;
+              }
+            }
+            """);
+        // if: +1, &&: +1, ||: +1, total TCC = 4
+        Assert.True(ComplexityAnalyzer.ComputeTCC(func) >= 4);
+    }
+
+    [Fact]
+    public void TableComplexity_CallExprRHS_CountsDistinct()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Calc(x: Integer): Integer
+            {
+              return table(x) {
+                (1) => Compute(x)
+                (2) => Compute(x)
+                (3) => Other(x)
+              };
+            }
+            """);
+        // Compute(x) twice (dedup), Other(x) once → 2 distinct
+        Assert.Equal(2, ComplexityAnalyzer.RequiredHappyPaths(func));
+    }
+
+    [Fact]
+    public void TableComplexity_MemberAccessRHS_CountsDistinct()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Calc(x: Integer): Integer
+            {
+              return table(x) {
+                (1) => x.Value
+                (2) => x.Other
+              };
+            }
+            """);
+        Assert.Equal(2, ComplexityAnalyzer.RequiredHappyPaths(func));
+    }
+
+    [Fact]
     public void TableComplexity_InsideMatchArm_IsCollected()
     {
         var func = ParseFunction("""

@@ -286,4 +286,76 @@ public class FunctionEmitterTests
 
         Assert.Contains("long? seed = null", code);
     }
+
+    // =========================================================================
+    // EmitStandalone
+    // =========================================================================
+
+    private static string EmitStandalone(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        var inferredEmits = IntentInferrer.InferEmits(module);
+        return FunctionEmitter.EmitStandalone(decl, inferredEmits: inferredEmits);
+    }
+
+    [Fact]
+    public void EmitStandalone_PureFunction_ProducesStaticMethod()
+    {
+        var code = EmitStandalone("""
+            module Test.F
+            pure Add(a: Integer, b: Integer): Integer {
+              return a + b;
+            }
+            """);
+
+        Assert.Contains("public static int Add(int a, int b)", code);
+        Assert.Contains("return", code);
+    }
+
+    [Fact]
+    public void EmitStandalone_WithRejects_WrapsReturnInResult()
+    {
+        var code = EmitStandalone("""
+            module Test.F
+            error CalcError { Overflow }
+            pure SafeCalc(x: Integer): Integer rejects CalcError {
+              reject CalcError.Overflow;
+            }
+            """);
+
+        Assert.Contains("Result<int, CalcError>", code);
+    }
+
+    [Fact]
+    public void EmitStandalone_WithEmits_WrapsTupleReturn()
+    {
+        var code = EmitStandalone("""
+            module Test.F
+            union OrderEvent { Created(Id: String) }
+            pure Process(id: String): String {
+              emit OrderEvent.Created(id);
+              return id;
+            }
+            """);
+
+        Assert.Contains("IReadOnlyList<OrderEvent>", code);
+        Assert.Contains("Events", code);
+    }
+
+    [Fact]
+    public void EmitStandalone_ContextualWithCapabilities_EmitsCapabilityParams()
+    {
+        var code = EmitStandalone("""
+            module Test.F
+            contextual DoWork(input: String): String
+              using [Moment, Seed]
+            {
+              return input;
+            }
+            """);
+
+        Assert.Contains("DateTimeOffset? moment = null", code);
+        Assert.Contains("long? seed = null", code);
+    }
 }
