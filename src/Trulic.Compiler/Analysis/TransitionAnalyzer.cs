@@ -289,15 +289,9 @@ public static class TransitionAnalyzer
         var coveredVariants = new HashSet<string>(StringComparer.Ordinal);
         foreach (var arm in match.Arms)
         {
-            switch (arm.Pattern)
-            {
-                case IdentifierExpr id when id.Name != "_":
-                    coveredVariants.Add(id.Name);
-                    break;
-                case QualifiedIdentifierExpr qid when qid.Parts.Count == 2:
-                    coveredVariants.Add(qid.Parts[1]);
-                    break;
-            }
+            var name = ExtractPatternVariantName(arm.Pattern);
+            if (name is not null)
+                coveredVariants.Add(name);
         }
 
         foreach (var variant in unionDecl.Variants)
@@ -332,26 +326,22 @@ public static class TransitionAnalyzer
             if (entry?.Declaration is UnionDecl u) return u;
         }
 
-        // Strategy 2: arm patterns are qualified (e.g. Status.Draft)
-        var qualifiedPatterns = match.Arms
-            .Select(a => a.Pattern)
-            .OfType<QualifiedIdentifierExpr>()
-            .Where(q => q.Parts.Count == 2)
-            .ToList();
+        // Strategy 2: arm patterns are qualified (e.g. Status.Draft or Status.Draft(x))
+        var qualifier = match.Arms
+            .Select(a => ExtractPatternQualifier(a.Pattern))
+            .FirstOrDefault(q => q is not null);
 
-        if (qualifiedPatterns.Count > 0)
+        if (qualifier is not null)
         {
-            var entry = symbols.ResolveType(qualifiedPatterns[0].Parts[0]);
+            var entry = symbols.ResolveType(qualifier);
             if (entry?.Declaration is UnionDecl u) return u;
         }
 
-        // Strategy 3: bare identifier patterns — find a union whose variants are a superset
+        // Strategy 3: bare/call patterns — find a union whose variants are a superset
         var bareNames = new HashSet<string>(
             match.Arms
-                .Select(a => a.Pattern)
-                .OfType<IdentifierExpr>()
-                .Where(id => id.Name != "_")
-                .Select(id => id.Name),
+                .Select(a => ExtractPatternVariantName(a.Pattern))
+                .Where(n => n is not null)!,
             StringComparer.Ordinal);
 
         if (bareNames.Count > 0)
@@ -417,6 +407,36 @@ public static class TransitionAnalyzer
                     yield return m;
                 break;
         }
+    }
+
+    /// <summary>
+    /// Extracts a variant name from a match arm pattern, handling bare identifiers,
+    /// qualified identifiers, and constructor calls (variants with fields).
+    /// </summary>
+    private static string? ExtractPatternVariantName(AstNode pattern)
+    {
+        return pattern switch
+        {
+            IdentifierExpr id when id.Name != "_" => id.Name,
+            QualifiedIdentifierExpr q when q.Parts.Count == 2 => q.Parts[1],
+            CallExpr call => ExtractPatternVariantName(call.Target),
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// Extracts a qualified union name from a match arm pattern (the first segment
+    /// of a qualified identifier like <c>Status</c> from <c>Status.Draft</c>).
+    /// Handles both <c>QualifiedIdentifierExpr</c> and <c>CallExpr</c> wrapping one.
+    /// </summary>
+    private static string? ExtractPatternQualifier(AstNode pattern)
+    {
+        return pattern switch
+        {
+            QualifiedIdentifierExpr q when q.Parts.Count == 2 => q.Parts[0],
+            CallExpr call => ExtractPatternQualifier(call.Target),
+            _ => null
+        };
     }
 
     private static bool IsWildcard(AstNode pattern) =>
