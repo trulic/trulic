@@ -127,8 +127,11 @@ The VS Code extension provides language server support for `.trulic` files:
 
 Trulic also provides a standalone CLI for compiling `.trulic` files outside of a .NET project. Requires .NET 10 SDK.
 
-> **Note:** The CLI is not yet packaged as a .NET tool ([#136](https://github.com/trulic/trulic/issues/136)). For now, run from source:
-> `dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --`
+Install globally via:
+
+```bash
+dotnet tool install --global Trulic.Cli
+```
 
 ```bash
 # Compile and emit C# source and test files
