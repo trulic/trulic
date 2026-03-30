@@ -1,0 +1,109 @@
+# Contributing
+
+> [Back to README](README.md)
+
+## Prerequisites
+
+- .NET 10 SDK (`dotnet --version` should show 10.x)
+- Node.js 18+ (for the VS Code extension)
+
+## Repository Structure
+
+The compiler lives in `src/` with these projects:
+
+| Project | Target | Description |
+|---------|--------|-------------|
+| `Trulic.Runtime` | netstandard2.0 | `Option`, `Result`, `TrulicList`, `TrulicMap` — used by generated code |
+| `Trulic.Compiler` | netstandard2.0 | Lexer, Parser (Superpower), AST, Analysis, Code Gen, Test Gen |
+| `Trulic.SourceGenerator` | netstandard2.0 | `IIncrementalGenerator` wrapper — the primary integration point |
+| `Trulic.Cli` | net10.0 | Spectre.Console CLI (`compile run/check`, `init`, `lsp`) |
+| `Trulic.Compiler.Tests` | net10.0 | Fast unit tests (no file I/O) |
+| `Trulic.Compiler.Tests.E2E` | net10.0 | Full pipeline tests on real `.trulic` files |
+| `Trulic.Lsp.Tests` | net10.0 | Language server protocol tests |
+| `Trulic.Benchmarks` | net10.0 | BenchmarkDotNet with `[MemoryDiagnoser]` |
+
+`Trulic.Runtime`, `Trulic.Compiler`, and `Trulic.SourceGenerator` target netstandard2.0 for source generator compatibility; other projects target net10.0 via `Directory.Build.props`.
+
+## Building
+
+```bash
+dotnet build src/Trulic.sln
+```
+
+## Running Tests
+
+```bash
+# Run all tests
+dotnet test src/Trulic.sln
+
+# Or, run test projects individually:
+# Unit tests
+dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj
+
+# LSP tests
+dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj
+
+# E2E tests (full pipeline on real .trulic files)
+dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
+```
+
+CI enforces **95% line coverage** and **92% branch coverage**.
+
+## Running Benchmarks
+
+```bash
+dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release -- --filter '*'
+
+# Filter specific benchmarks
+dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release -- --filter '*ParserBenchmarks*'
+```
+
+## Testing Guidelines
+
+Every feature or change needs both happy-path and error-path tests.
+
+**Error-path tests must verify:**
+- The correct diagnostic code (e.g., `TRULIC1001`, `TRULIC2001`)
+- Error messages mention the offending name so users can locate the issue
+- Error locations (line/column) are populated and accurate
+- All errors are reported, not just the first one
+
+**By area:**
+- **Parser changes** — add negative tests in `NegativeParserTests.cs` for invalid syntax
+- **Analysis/semantic changes** — add tests in the relevant analyzer test class verifying diagnostic code and message
+- **Codegen changes** — verify both the generated output and that invalid inputs are handled
+
+**E2E tests** exercise the full pipeline (Lexer → Parser → SemanticAnalyzer → CSharpEmitter):
+- `EndToEndTests` — verifies no errors and non-empty output; tests cross-module imports and verify/test generation
+- `CodeGenCompilationTests` — feeds emitted C# into Roslyn and asserts it compiles without diagnostics
+- Add E2E tests when introducing a new language feature end-to-end, modifying an example `.trulic` file, or changing codegen
+
+Tests requiring unsupported parser syntax are marked `[Fact(Skip = "Requires v0.2: ...")]` with milestone reason.
+
+## Parser Notes
+
+- Uses Superpower combinators operating on `Token` streams produced by the Lexer (not raw chars)
+- `TokenStream.cs` bridges Lexer output to Superpower's `TokenList<TokenKind>` via `ParseContext` thread-local
+- Parser fields that reference other static parser fields **must** use `Parse.Ref(() => ...)` for lazy initialization — static constructor ordering causes `NullReferenceException` otherwise. Self-contained parsers (e.g., `CurrentPos`, `SkipNewlines`) don't need this.
+- `ParserExtensions.cs` provides combinators missing from Superpower: `Before()`, `IgnoreMany()`, `SeparatedAndOptionallyTerminated()`, `Optional()` returning `Maybe<T>`
+- Parser is the performance bottleneck (~93% of pipeline time); target the parser first when optimizing
+
+## VS Code Extension
+
+The extension lives in `vscode-extension/`. See [`vscode-extension/README.md`](vscode-extension/README.md) for development setup, hot-reload workflows, and debugging.
+
+Quick start:
+
+```bash
+cd vscode-extension
+npm install
+# Press F5 in VS Code to launch the Extension Development Host
+```
+
+## Analyzer Suppressions
+
+| Scope | Codes | Reason |
+|-------|-------|--------|
+| Runtime | CA1716, CA1715 | `Option` and `Result<T, E>` are intentional domain names |
+| Compiler | CA1305, CA1310, CA1720 | Code gen emits C# source text, not locale-sensitive strings |
+| Test/Benchmark | CA1707, CA1861, CA1822 | Test naming conventions, inline test data, xUnit instance methods |

@@ -77,9 +77,40 @@ pure Submit(order: Order, by: User): Order rejects OrderError
 - **`pure Submit`** — a pure function with an inline `verify` block proving both the success path and error path
 - **`with { Status: Submitted }`** — immutable update syntax
 
-## IDE Integration
+## Source Generator (Recommended)
 
-The VS Code extension provides full language server support:
+The primary way to use Trulic is as a **.NET Source Generator**. Add it to your C# project and `.trulic` files are compiled into C# automatically during build — no separate CLI step needed.
+
+### Project Setup
+
+1. Reference `Trulic.SourceGenerator` and `Trulic.Runtime` in your `.csproj`:
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="path/to/Trulic.SourceGenerator.csproj"
+                    OutputItemType="Analyzer"
+                    ReferenceOutputAssembly="false" />
+  <ProjectReference Include="path/to/Trulic.Runtime.csproj" />
+</ItemGroup>
+```
+
+2. Add your `.trulic` files as `AdditionalFiles`:
+
+```xml
+<ItemGroup>
+  <AdditionalFiles Include="domain/**/*.trulic" />
+</ItemGroup>
+```
+
+3. Build your project — the generator parses each `.trulic` file, runs semantic analysis, and emits:
+   - **Domain code** — C# classes implementing your types, shapes, and functions
+   - **Test suite** — xUnit tests derived from your `verify` blocks (requires `xunit` and `xunit.runner.visualstudio` package references)
+
+Compiler errors and warnings from `.trulic` files appear as standard build diagnostics in your IDE and build output.
+
+### IDE Integration
+
+The VS Code extension provides language server support for `.trulic` files:
 
 - **Diagnostics** — syntax and semantic errors appear inline as you type
 - **Go-to-definition** — jump to shape, type, function, and module declarations
@@ -88,38 +119,26 @@ The VS Code extension provides full language server support:
 - **Completions** — context-aware suggestions for keywords, types, and functions
 - **Semantic tokens** — rich syntax highlighting beyond TextMate grammar
 
-### Setup
-
 1. Install the extension from `vscode-extension/` (press `F5` for dev host, or install the `.vsix`)
 2. Ensure `trulic` is on your PATH, or set `trulic.lspPath` in VS Code settings
 3. Open any `.trulic` file — the language server starts automatically
 
-### Language Server
+## Standalone CLI
 
-The language server runs via `trulic lsp` over stdio. Any editor supporting LSP can connect:
+Trulic also provides a standalone CLI for compiling `.trulic` files outside of a .NET project. Requires .NET 10 SDK.
 
-```bash
-# Start the language server (editors call this automatically)
-dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj -- lsp
-```
-
-### Developing the Extension
-
-The extension uses esbuild for fast builds and supports hot-reload workflows. See [`vscode-extension/README.md`](../vscode-extension/README.md) for setup and development instructions.
-
-## Running the Compiler
-
-Trulic ships as a .NET CLI tool. Requires .NET 10 SDK.
+> **Note:** The CLI is not yet packaged as a .NET tool ([#136](https://github.com/trulic/trulic/issues/136)). For now, run from source:
+> `dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --`
 
 ```bash
 # Compile and emit C# source and test files
-dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj -- compile run --input ./domain --output ./Generated
+trulic compile run --input ./domain --output ./Generated
 
 # Parse and analyze without emitting code
-dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj -- compile check --input ./domain
+trulic compile check --input ./domain
 
 # Initialize a new project
-dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj -- init
+trulic init
 ```
 
 ## Curated Examples
