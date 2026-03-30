@@ -115,6 +115,14 @@ public sealed class SemanticAnalyzer
             diagnostics.AddRange(TaintAnalyzer.Analyze(module, table));
         }
 
+        // Phase 9: projection when-handler exhaustiveness
+        foreach (var module in modules)
+        {
+            var table = tables[module.Name];
+            foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
+                diagnostics.AddRange(TransitionAnalyzer.CheckProjectionExhaustiveness(projection, table));
+        }
+
         // Return the symbol table for the first module in input order
         var primaryTable = tables[modules[0].Name];
         return new AnalysisResult(primaryTable, diagnostics);

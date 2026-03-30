@@ -63,6 +63,36 @@ public static class TransitionAnalyzer
     }
 
     // -----------------------------------------------------------------------
+    // Projection when-handler exhaustiveness
+    // -----------------------------------------------------------------------
+
+    public static IReadOnlyList<Diagnostic> CheckProjectionExhaustiveness(
+        ProjectionDecl projection, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+
+        var entry = symbols.ResolveType(projection.EventUnion.Name);
+        if (entry?.Declaration is not UnionDecl unionDecl)
+            return diagnostics;
+
+        var coveredVariants = new HashSet<string>(projection.Handlers.Select(h => h.EventVariantName), StringComparer.Ordinal);
+
+        foreach (var variant in unionDecl.Variants)
+        {
+            if (!coveredVariants.Contains(variant.Name))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.NonExhaustiveProjection,
+                    $"Projection '{projection.Name}' does not handle variant '{variant.Name}' of '{projection.EventUnion.Name}'",
+                    DiagnosticSeverity.Error,
+                    projection.EventUnion.Location));
+            }
+        }
+
+        return diagnostics;
+    }
+
+    // -----------------------------------------------------------------------
     // Decision table exhaustiveness and reachability analysis
     // -----------------------------------------------------------------------
 

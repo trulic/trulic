@@ -1384,7 +1384,7 @@ projection UserDashboard handles OrderEvent {
 
 ### Semantics
 
-**Completeness**: If the event union has unhandled variants, tooling can emit a warning to ensure no events are silently ignored.
+**Completeness**: Every variant of the event union must have a `when` handler. The compiler reports `TRULIC2029` (error) for any unhandled variant, preventing events from being silently ignored.
 
 **Total Purity**: Projections are strictly `(State, Event) -> State`. They cannot access databases, external services, or side effects, guaranteeing determinism and replayability.
 
