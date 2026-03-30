@@ -140,12 +140,8 @@ public static class SemanticTokensEncoder
                 ? TrulicSemanticTokenTypes.Type
                 : TrulicSemanticTokenTypes.Variable;
 
-        if (symbolTable.ResolveFunction(token.Value) is not null)
-            return TrulicSemanticTokenTypes.Function;
-
-        if (symbolTable.ResolveType(token.Value) is not null)
-            return TrulicSemanticTokenTypes.Type;
-
+        // Check enclosing function parameters first so that a parameter whose name
+        // shadows a global function or type is correctly classified as Parameter.
         if (module is not null)
         {
             var enclosing = DeclarationFinder.FindEnclosingFunction(module, token.Line, token.Column);
@@ -158,6 +154,12 @@ public static class SemanticTokensEncoder
                 }
             }
         }
+
+        if (symbolTable.ResolveFunction(token.Value) is not null)
+            return TrulicSemanticTokenTypes.Function;
+
+        if (symbolTable.ResolveType(token.Value) is not null)
+            return TrulicSemanticTokenTypes.Type;
 
         return token.Kind == TokenKind.TypeIdentifier
             ? TrulicSemanticTokenTypes.Type
