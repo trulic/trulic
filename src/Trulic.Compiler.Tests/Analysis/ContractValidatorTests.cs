@@ -26,7 +26,7 @@ public class ContractValidatorTests
         TypeRef? rejects,
         Block body,
         IReadOnlyList<VerifyBlock>? verifyBlocks = null) =>
-        new(FunctionKind.Pure, name, [], TypeRef.Simple("String"), rejects, null,
+        new(FunctionKind.Pure, name, [], TypeRef.Simple("String"), rejects,
             [], verifyBlocks ?? [], body, null, [], Loc);
 
     private static VerifyBlock MakeVerifyBlock(string name, params VerifyAssertion[] assertions) =>
