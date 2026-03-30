@@ -1,0 +1,533 @@
+# Usage Guide
+
+> [Back to README](../README.md)
+
+This guide walks through Trulic's features in the order you will typically use them when modeling a domain. Each section introduces a concept, shows practical syntax, and explains when to reach for it. For exhaustive syntax details, see the [Language Reference](language-reference.md).
+
+## Table of Contents
+
+- [1. Modules & Imports](#1-modules--imports)
+- [2. Constrained Types](#2-constrained-types)
+- [3. Unions](#3-unions)
+- [4. Shapes](#4-shapes)
+- [5. Errors](#5-errors)
+- [6. Pure Functions](#6-pure-functions)
+- [7. Verification Blocks](#7-verification-blocks)
+- [8. State Machines](#8-state-machines)
+- [9. Decision Tables & Rounding](#9-decision-tables--rounding)
+- [10. Contextual Functions & Capabilities](#10-contextual-functions--capabilities)
+- [11. Domain Events & Projections](#11-domain-events--projections)
+- [12. Traits](#12-traits)
+- [13. Generic Types](#13-generic-types)
+- [14. Tags & Governance](#14-tags--governance)
+
+---
+
+## 1. Modules & Imports
+
+Every `.trulic` file declares a module. Modules namespace your types and functions and control visibility across files.
+
+```trulic
+module Commerce.Orders
+
+import Commerce.Shared
+```
+
+Import specific types to avoid namespace collisions:
+
+```trulic
+import Commerce.Shared { Money, Email }
+```
+
+Or alias an entire module:
+
+```trulic
+import Commerce.Shared as Shared
+```
+
+A `rationale` block provides business context for the module. Tooling extracts it into generated documentation.
+
+```trulic
+rationale {
+  Order processing enforces a strict state machine to ensure
+  payment is collected before fulfillment.
+}
+```
+
+## 2. Constrained Types
+
+Constrained types (aliases) wrap a primitive and enforce a domain invariant at construction. If a value of this type exists, it is guaranteed valid.
+
+```trulic
+type Email: String
+  check value.contains("@") rejects InvalidEmail("Invalid email format")
+
+type Money: Decimal
+  check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
+
+type Quantity: Integer
+  check value > 0 rejects InvalidQuantity("Quantity must be positive")
+```
+
+- `value` refers to the input being validated
+- `rejects` declares the error produced when the check fails
+- Multiple checks can be stacked; validation is fail-fast (first failure stops)
+
+Use constrained types to push validation to the boundary. Inside your domain, `Money` is always non-negative — no defensive checks needed.
+
+## 3. Unions
+
+Unions model a closed set of mutually exclusive alternatives. They are the primary tool for representing state, choices, and domain-specific enumerations.
+
+```trulic
+union OrderStatus {
+  Draft
+  Confirmed
+  Paid
+  Shipped
+  Cancelled(Reason: String)
+}
+```
+
+Variants can be simple labels or carry typed fields. Use `match` to handle all cases:
+
+```trulic
+match order.Status {
+  Draft     => // ...
+  Confirmed => // ...
+  Paid      => // ...
+  Shipped   => // ...
+  Cancelled => // ...
+}
+```
+
+## 4. Shapes
+
+Shapes are immutable domain records. They group related fields and can carry attached examples, invariant checks, and state machine transitions.
+
+```trulic
+shape Order {
+  Id: Uuid
+  CustomerEmail: Email
+  Status: OrderStatus
+  Items: List<LineItem>
+  Total: Money
+
+  check Items.length > 0 rejects OrderError.EmptyOrder
+    because "An order must have at least one item"
+
+  example Draft {
+    Id: "11111111-1111-1111-1111-111111111111"
+    CustomerEmail: "customer@example.com"
+    Status: OrderStatus.Draft
+    Items: [LineItem.Standard]
+    Total: 20.00
+  }
+}
+```
+
+**Examples** serve double duty: they are documentation for readers and reusable test fixtures in verification blocks. Reference them as `Order.Draft` or `LineItem.Standard`.
+
+**Immutable updates** use `with` to produce a new value with specific fields changed:
+
+```trulic
+order with { Status: OrderStatus.Confirmed }
+```
+
+Deep path updates reach into nested structures:
+
+```trulic
+order with { Flags.Priority: true }
+```
+
+## 5. Errors
+
+Errors are specialized unions for domain failures. They follow the same structure as unions but signal intent: these represent expected business rejections, not bugs.
+
+```trulic
+error OrderError {
+  InvalidStateTransition(From: String, To: String)
+  InvalidPayment(Expected: Money, Received: Money)
+  EmptyOrder
+}
+```
+
+Functions declare which errors they can produce with `rejects`, and use `reject` to return an error:
+
+```trulic
+pure Submit(order: Order): Order rejects OrderError {
+  match order.Status {
+    Draft => return order with { Status: OrderStatus.Submitted }
+    _     => reject OrderError.InvalidStateTransition("NonDraft", "Submitted")
+  }
+}
+```
+
+The compiler enforces a closed rejection set — a function cannot reject with an error it did not declare.
+
+## 6. Pure Functions
+
+Most domain logic lives in `pure` functions. They take inputs, return outputs, and have no side effects.
+
+```trulic
+pure AddItem(order: Order, item: LineItem): Order rejects OrderError {
+  if (order.Items.length >= 10) {
+    reject OrderError.TooManyItems(order.Items.length + 1, 10);
+  }
+
+  let lineTotal = item.UnitPrice * item.Quantity;
+  return order with {
+    Items: order.Items.add(item),
+    Total: order.Total + lineTotal,
+  };
+}
+```
+
+Key patterns:
+
+- `let` binds intermediate values
+- `if` / `else` for conditional logic
+- `match` for exhaustive pattern matching
+- `return` for the success path, `reject` for the error path
+- The last expression in a block is the implicit return value
+
+## 7. Verification Blocks
+
+Verification blocks are executable specifications attached to functions. They prove both success and rejection paths. If a verification fails, the build fails.
+
+```trulic
+pure AddItem(order: Order, item: LineItem): Order
+  rejects OrderError
+  verify "Adding an item updates total and list" {
+    (Order.Draft, LineItem.Standard) is {
+      Items.length: 2,
+      Total: 40.00,
+    }
+  }
+  verify "Rejects when at capacity" {
+    (Order.Full, LineItem.Standard) rejects TooManyItems
+  }
+{
+  // function body
+}
+```
+
+Verification syntax:
+
+| Form | Meaning |
+|------|---------|
+| `(inputs) == value` | Result equals the expected value |
+| `(inputs) is { Field: value }` | Result matches specific fields |
+| `(inputs) rejects ErrorVariant` | Function rejects with this error |
+| `(inputs) == value emits [...]` | Result equals value and these events were emitted |
+| `(inputs) is value tagged [@Tag]` | Result carries the expected tags |
+
+Inputs reference shape examples by name (`Order.Draft`), and can use `with` to create variants inline:
+
+```trulic
+verify "Submitted orders cannot be re-submitted" {
+  (Order.Draft with { Status: OrderStatus.Submitted }, User.Standard)
+    rejects InvalidStateTransition
+}
+```
+
+**Verification obligations** — every public function requires at least one happy-path verification and one verification per declared rejection kind. The compiler enforces this.
+
+## 8. State Machines
+
+Shapes can declare a `transitions` block on a union field to define a state machine. This is declarative: you specify which transitions are legal, what checks apply, and what fields update.
+
+```trulic
+shape Order {
+  // ... fields ...
+
+  transitions on Status {
+    using [Moment]
+
+    Confirm() {
+      Draft => Confirmed
+    }
+
+    Pay(amount: Money) {
+      Confirmed => Paid
+        check amount == Total rejects OrderError.InvalidPayment(Total, amount)
+          because "Payment must match the order total"
+        with { Audit.UpdatedAt: Some(Moment) }
+    }
+
+    Cancel(reason: String) {
+      [Draft, Confirmed] => Cancelled(reason)
+        with { Audit.UpdatedAt: Some(Moment) }
+    }
+
+    forbidden Draft => Shipped because "Cannot ship from draft"
+  }
+}
+```
+
+- Each transition becomes a callable method on the shape
+- `[Draft, Confirmed]` allows multiple source states
+- `check` validates preconditions before the transition occurs
+- `with` applies field updates atomically with the state change
+- `forbidden` produces a compile-time guarantee that a transition is never generated
+- `using` declares capabilities available to all transitions in the block
+
+## 9. Decision Tables & Rounding
+
+**Decision tables** map input patterns to outputs. They are a natural fit for business rules with combinatorial logic.
+
+```trulic
+pure ShippingFee(zip: ZipCode, subtotal: Money): Money
+  verify "Shipping fee grid" {
+    ("90210", 20.00)  == 15.00
+    ("10001", 120.00) == 0.00
+    ("10001", 30.00)  == 8.00
+    ("30301", 30.00)  == 10.00
+  }
+{
+  return table (zip, subtotal) {
+    ("90210", _)        => 15.00
+    ("10001", >= 100.00) => 0.00
+    ("10001", _)        => 8.00
+    (_, _)              => 10.00
+  };
+}
+```
+
+Patterns support exact values, wildcards (`_`), and comparison guards (`>=`, `<=`, `>`, `<`).
+
+**Rounding** — division can be decorated with a rounding strategy and precision:
+
+```trulic
+pure SplitBill(total: Money, guests: Quantity): Money {
+  return total / guests rounded HalfUp to 2;
+}
+```
+
+Available rounding modes: `Ceiling`, `Floor`, `HalfUp`, `HalfDown`, `HalfEven`, `Truncate`, `Away`.
+
+## 10. Contextual Functions & Capabilities
+
+When a function needs system data like the current time or a correlation ID, declare it as `contextual` with a `using` clause.
+
+```trulic
+contextual RecordPayment(order: Order, amount: Money): Order
+  rejects OrderError
+  using [Moment, CauseId]
+  verify "Records payment timestamp" {
+    (Order.Confirmed, 50.00, moment: "2026-01-15T10:00:00Z", causeId: "abc-123")
+      is { Status: OrderStatus.Paid }
+  }
+{
+  check amount == order.Total
+    rejects OrderError.InvalidPayment(order.Total, amount);
+
+  return order with {
+    Status: OrderStatus.Paid,
+    Audit.UpdatedAt: Some(Moment),
+  };
+}
+```
+
+- `Moment` provides a frozen timestamp (not a live clock)
+- `CauseId` provides a correlation identifier
+- Capabilities are supplied by the host at the call boundary
+- In verification blocks, capability values are passed as named inputs (`moment: "..."`)
+
+Contextual functions remain deterministic — the same inputs always produce the same outputs.
+
+## 11. Domain Events & Projections
+
+**Events** are emitted from functions using `emit` and verified as part of the specification.
+
+```trulic
+union OrderEvent {
+  OrderSubmitted(OrderId: Uuid, CustomerId: Uuid, At: DateTime)
+  PaymentCaptured(OrderId: Uuid, Amount: Money, At: DateTime)
+}
+
+contextual SubmitOrder(order: Order): Order
+  rejects OrderError
+  using [Moment]
+  verify "Submit emits OrderSubmitted" {
+    (Order.Draft, moment: "2026-01-20T12:00:00Z")
+      == Order.Draft with { Status: OrderStatus.Submitted }
+      emits [
+        OrderEvent.OrderSubmitted {
+          OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+          At: "2026-01-20T12:00:00Z",
+        }
+      ]
+  }
+{
+  match order.Status {
+    Draft => {
+      emit OrderEvent.OrderSubmitted(order.Id, order.CustomerId, Moment);
+      return order with { Status: OrderStatus.Submitted };
+    }
+    _ => reject OrderError.InvalidStateTransition("NonDraft", "Submitted")
+  };
+}
+```
+
+**Projections** fold events into read-side state:
+
+```trulic
+shape CustomerDashboard {
+  CustomerId: Uuid
+  OrdersSubmitted: Integer
+  TotalPaid: Money
+  LastActivityAt: Option<DateTime>
+}
+
+projection CustomerDashboard handles OrderEvent {
+  init {
+    CustomerId: Uuid.Empty,
+    OrdersSubmitted: 0,
+    TotalPaid: 0.00,
+    LastActivityAt: None,
+  }
+
+  when OrderSubmitted(evt) {
+    return state with {
+      CustomerId: evt.CustomerId,
+      OrdersSubmitted: state.OrdersSubmitted + 1,
+      LastActivityAt: Some(evt.At),
+    };
+  }
+
+  when PaymentCaptured(evt) {
+    return state with {
+      TotalPaid: state.TotalPaid + evt.Amount,
+      LastActivityAt: Some(evt.At),
+    };
+  }
+}
+```
+
+- `init` defines the starting state
+- `when` handlers match each event variant
+- `state` refers to the current accumulated state
+- Every variant in the event union must be handled
+
+## 12. Traits
+
+Traits define polymorphic contracts — a set of fields that multiple shapes can satisfy.
+
+```trulic
+trait Billable {
+  Total: Money
+}
+
+shape Order : Billable {
+  // ... must include Total: Money
+}
+
+shape Invoice : Billable {
+  // ... must include Total: Money
+}
+```
+
+Functions can accept traits to operate on any conforming shape:
+
+```trulic
+pure ApplyDiscount(item: Billable, rate: Rate): Money {
+  return item.Total * (1.0 - rate);
+}
+```
+
+When a trait field name differs from the shape's field, use `implement` to map them:
+
+```trulic
+shape Subscription : Billable {
+  MonthlyRate: Money
+
+  implement Billable { Total = MonthlyRate }
+}
+```
+
+## 13. Generic Types
+
+Shapes and unions can be parameterized with type variables.
+
+```trulic
+shape Page<T> {
+  Items: List<T>
+  PageNumber: Integer
+  PageSize: Integer
+  TotalCount: Integer
+}
+
+shape ApiResult<T> {
+  Data: Option<T>
+  Message: String
+}
+```
+
+Construct generic types by specifying the type argument:
+
+```trulic
+pure FirstPage(products: List<Product>): Page<Product> {
+  return Page<Product> {
+    Items: products,
+    PageNumber: 1,
+    PageSize: 50,
+    TotalCount: products.length,
+  };
+}
+```
+
+## 14. Tags & Governance
+
+Tags annotate fields and shapes with governance metadata — data classification, ownership, and capability restrictions.
+
+```trulic
+tag PII propagates
+tag Secret propagates blocks [Logging]
+tag Public
+
+tag DataOwner {
+  Team: String
+  Contact: String
+}
+```
+
+- `propagates` means the tag follows data through function calls
+- `blocks [Capability]` prevents tagged data from flowing into specific capabilities
+- Structured tags carry additional metadata fields
+
+Apply tags to shapes, fields, and function parameters:
+
+```trulic
+@DataOwner(Team: "Compliance", Contact: "dpo@example.com")
+shape User {
+  Id: Uuid
+
+  @PII
+  Email: Email
+
+  @Secret
+  PasswordHash: String
+}
+```
+
+Verify tag propagation in verification blocks:
+
+```trulic
+pure ExtractEmailDomain(email: @PII Email): String
+  verify "Propagates PII tag" {
+    ("alice@example.com") is "example.com" tagged [@PII]
+  }
+{
+  return email.split("@")[1];
+}
+```
+
+---
+
+## Next Steps
+
+- [Language Reference](language-reference.md) — full syntax and type system specification
+- [Design Philosophy](design-philosophy.md) — core principles and design decisions
+- [Architecture & Tooling](architecture.md) — compiler pipeline and host integration
