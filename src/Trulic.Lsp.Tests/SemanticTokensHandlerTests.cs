@@ -25,9 +25,8 @@ public class SemanticTokensHandlerTests
     }
 
     [Fact]
-    public void Handle_Functions_MappedToFunctionType()
+    public void Handle_Identifiers_DefaultToVariable()
     {
-        // Identifiers are mapped as Variable by default; function resolution is context-dependent
         Assert.Equal(TrulicSemanticTokenTypes.Variable, SemanticTokensEncoder.MapTokenKind(TokenKind.Identifier));
     }
 
@@ -180,5 +179,86 @@ public class SemanticTokensHandlerTests
     public void Handle_RoundingModes_MappedToKeyword(TokenKind kind, int expectedType)
     {
         Assert.Equal(expectedType, SemanticTokensEncoder.MapTokenKind(kind));
+    }
+
+    // --- Symbol-aware classification ---
+
+    [Fact]
+    public void Handle_FunctionName_ClassifiedAsFunction_WithSymbolTable()
+    {
+        var source = """
+            module Test.Tokens
+
+            pure Greet(name: String): String {
+                return name;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+        var module = workspace.GetDocumentModule("file:///test.trulic");
+        var symbolTable = workspace.GetSymbolTable("file:///test.trulic");
+
+        Assert.NotNull(module);
+        Assert.NotNull(symbolTable);
+
+        var tokens = workspace.GetTokens("file:///test.trulic");
+        var encoded = SemanticTokensEncoder.Encode(tokens, symbolTable, module);
+
+        var tokenTypes = ExtractTokenTypes(encoded);
+        Assert.Contains(TrulicSemanticTokenTypes.Function, tokenTypes);
+    }
+
+    [Fact]
+    public void Handle_ParameterName_ClassifiedAsParameter_WithModule()
+    {
+        var source = """
+            module Test.Tokens
+
+            pure Greet(name: String): String {
+                return name;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+        var module = workspace.GetDocumentModule("file:///test.trulic");
+        var symbolTable = workspace.GetSymbolTable("file:///test.trulic");
+
+        Assert.NotNull(module);
+        Assert.NotNull(symbolTable);
+
+        var tokens = workspace.GetTokens("file:///test.trulic");
+        var encoded = SemanticTokensEncoder.Encode(tokens, symbolTable, module);
+
+        var tokenTypes = ExtractTokenTypes(encoded);
+        Assert.Contains(TrulicSemanticTokenTypes.Parameter, tokenTypes);
+    }
+
+    [Fact]
+    public void Handle_EncodeWithoutSymbolTable_BackwardCompatible()
+    {
+        var source = """
+            module Test.Tokens
+
+            pure Greet(name: String): String {
+                return name;
+            }
+            """;
+        var tokens = Tokenize(source);
+
+        var encoded = SemanticTokensEncoder.Encode(tokens);
+        Assert.True(encoded.Count > 0);
+        Assert.Equal(0, encoded.Count % 5);
+
+        var tokenTypes = ExtractTokenTypes(encoded);
+        Assert.DoesNotContain(TrulicSemanticTokenTypes.Function, tokenTypes);
+        Assert.DoesNotContain(TrulicSemanticTokenTypes.Parameter, tokenTypes);
+    }
+
+    private static List<int> ExtractTokenTypes(IReadOnlyList<int> encoded)
+    {
+        var types = new List<int>();
+        for (var i = 3; i < encoded.Count; i += 5)
+            types.Add(encoded[i]);
+        return types;
     }
 }

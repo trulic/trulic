@@ -31,7 +31,18 @@ public static class SemanticTokensEncoder
     /// Encodes tokens as a delta-encoded integer array per the LSP semantic tokens spec.
     /// Each token contributes 5 integers: [deltaLine, deltaStartChar, length, tokenType, tokenModifiers].
     /// </summary>
-    public static IReadOnlyList<int> Encode(IReadOnlyList<Token> tokens)
+    public static IReadOnlyList<int> Encode(IReadOnlyList<Token> tokens) =>
+        Encode(tokens, null, null);
+
+    /// <summary>
+    /// Encodes tokens with symbol-aware classification. When a <paramref name="symbolTable"/>
+    /// and <paramref name="module"/> are provided, identifiers are classified as Function,
+    /// Parameter, etc. instead of the default Variable.
+    /// </summary>
+    public static IReadOnlyList<int> Encode(
+        IReadOnlyList<Token> tokens,
+        SymbolTable? symbolTable,
+        ModuleDecl? module)
     {
         var result = new List<int>();
         var prevLine = 0;
@@ -46,7 +57,9 @@ public static class SemanticTokensEncoder
             if (IsPunctuation(token.Kind))
                 continue;
 
-            var tokenType = MapTokenKind(token.Kind);
+            var tokenType = token.Kind is TokenKind.Identifier or TokenKind.TypeIdentifier
+                ? ClassifyIdentifier(token, symbolTable, module)
+                : MapTokenKind(token.Kind);
             var line = token.Line - 1; // LSP 0-based
             var col = token.Column - 1;
 
@@ -98,9 +111,6 @@ public static class SemanticTokensEncoder
         // Type identifiers
         TokenKind.TypeIdentifier => TrulicSemanticTokenTypes.Type,
 
-        // TODO: Identifiers are all classified as Variable. A future improvement should
-        // look up each identifier in the SymbolTable to distinguish Function, Parameter,
-        // EnumMember, etc. for richer semantic highlighting.
         TokenKind.Identifier => TrulicSemanticTokenTypes.Variable,
 
         // Literals
@@ -122,6 +132,39 @@ public static class SemanticTokensEncoder
         // Default: treat as variable
         _ => TrulicSemanticTokenTypes.Variable,
     };
+
+    private static int ClassifyIdentifier(Token token, SymbolTable? symbolTable, ModuleDecl? module)
+    {
+        if (symbolTable is null)
+            return token.Kind == TokenKind.TypeIdentifier
+                ? TrulicSemanticTokenTypes.Type
+                : TrulicSemanticTokenTypes.Variable;
+
+        // Check enclosing function parameters first so that a parameter whose name
+        // shadows a global function or type is correctly classified as Parameter.
+        if (module is not null)
+        {
+            var enclosing = DeclarationFinder.FindEnclosingFunction(module, token.Line, token.Column);
+            if (enclosing is not null)
+            {
+                foreach (var param in enclosing.Params)
+                {
+                    if (param.Name == token.Value)
+                        return TrulicSemanticTokenTypes.Parameter;
+                }
+            }
+        }
+
+        if (symbolTable.ResolveFunction(token.Value) is not null)
+            return TrulicSemanticTokenTypes.Function;
+
+        if (symbolTable.ResolveType(token.Value) is not null)
+            return TrulicSemanticTokenTypes.Type;
+
+        return token.Kind == TokenKind.TypeIdentifier
+            ? TrulicSemanticTokenTypes.Type
+            : TrulicSemanticTokenTypes.Variable;
+    }
 
     private static bool IsPunctuation(TokenKind kind) => kind is
         TokenKind.LBrace or TokenKind.RBrace or

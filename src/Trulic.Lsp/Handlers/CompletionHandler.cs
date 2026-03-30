@@ -49,7 +49,8 @@ public static class CompletionProvider
         var completions = new List<CompletionItem>();
         var tokens = workspace.GetTokens(uri);
         var symbolTable = workspace.GetSymbolTable(uri);
-        var context = DetermineContext(tokens, line, column);
+        var module = workspace.GetDocumentModule(uri);
+        var context = DetermineContext(tokens, line, column, module);
 
         switch (context)
         {
@@ -78,7 +79,7 @@ public static class CompletionProvider
     }
 
     private static CompletionContext DetermineContext(
-        IReadOnlyList<Token> tokens, int line, int column)
+        IReadOnlyList<Token> tokens, int line, int column, ModuleDecl? module)
     {
         // Find the token immediately before the cursor
         Token? prevToken = null;
@@ -96,13 +97,27 @@ public static class CompletionProvider
         if (prevToken is null)
             return CompletionContext.TopLevel;
 
-        // TODO: Context determination uses only the preceding token, which can be ambiguous
-        // (e.g., LBrace could be shape/union/trait body, not just function body). A future
-        // improvement should traverse the AST to identify the containing declaration.
+        // Colon and Dot are unambiguous from the token alone
+        if (prevToken.Kind == TokenKind.Colon)
+            return CompletionContext.TypePosition;
+        if (prevToken.Kind == TokenKind.Dot)
+            return CompletionContext.MemberAccess;
+
+        // Use AST to disambiguate context based on enclosing declaration
+        if (module is not null)
+        {
+            var enclosing = DeclarationFinder.FindEnclosingDeclaration(module, line, column);
+            if (enclosing is FunctionDecl { Body: { Location: var bodyLocation } }
+                && (line > bodyLocation.Line
+                    || (line == bodyLocation.Line && column >= bodyLocation.Column)))
+                return CompletionContext.FunctionBody;
+            if (enclosing is ShapeDecl or UnionDecl or TraitDecl)
+                return CompletionContext.TypePosition;
+        }
+
+        // Fallback to token-based heuristic for remaining cases
         return prevToken.Kind switch
         {
-            TokenKind.Colon => CompletionContext.TypePosition,
-            TokenKind.Dot => CompletionContext.MemberAccess,
             TokenKind.LBrace or TokenKind.Return or TokenKind.Let or
             TokenKind.If or TokenKind.Else or TokenKind.Emit or
             TokenKind.Reject or TokenKind.EqualEqual or TokenKind.NotEqual
@@ -190,22 +205,33 @@ public static class CompletionProvider
         if (module is null)
             return;
 
-        // TODO: Type resolution is not scope-aware — it searches all function parameters
-        // globally rather than scoping to the enclosing function, and doesn't resolve local
-        // `let` bindings. A future improvement should find the enclosing function at the
-        // cursor position and walk its body for let bindings + parameters.
         string? typeName = null;
 
-        foreach (var decl in module.Declarations)
+        var enclosingFunc = DeclarationFinder.FindEnclosingFunction(module, line, column);
+        if (enclosingFunc is not null)
         {
-            if (decl is FunctionDecl func)
+            // Check parameters of the enclosing function only
+            foreach (var param in enclosingFunc.Params)
             {
-                // Check parameters
-                foreach (var param in func.Params)
+                if (param.Name == identBeforeDot.Value)
                 {
-                    if (param.Name == identBeforeDot.Value)
+                    typeName = param.Type.Name;
+                    break;
+                }
+            }
+
+            // Walk let bindings in the function body before the cursor
+            if (typeName is null && enclosingFunc.Body is not null)
+            {
+                foreach (var stmt in enclosingFunc.Body.Statements)
+                {
+                    if (stmt is LetStatement let
+                        && let.Name == identBeforeDot.Value
+                        && let.TypeAnnotation is not null
+                        && (let.Location.Line < line
+                            || (let.Location.Line == line && let.Location.Column < column)))
                     {
-                        typeName = param.Type.Name;
+                        typeName = let.TypeAnnotation.Name;
                         break;
                     }
                 }
