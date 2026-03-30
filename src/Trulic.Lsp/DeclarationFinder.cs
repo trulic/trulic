@@ -43,9 +43,13 @@ public static class DeclarationFinder
     /// </summary>
     public static FunctionDecl? FindEnclosingFunction(ModuleDecl module, int line, int column)
     {
-        return FindEnclosingDeclaration(module, line, column) is FunctionDecl { Body: not null } func
-            ? func
-            : null;
+        if (FindEnclosingDeclaration(module, line, column) is FunctionDecl { Body: { } body } func
+            && IsBefore(body.Location, line, column))
+        {
+            return func;
+        }
+
+        return null;
     }
 
     /// <summary>Returns true when the declaration location is at or before the cursor.</summary>

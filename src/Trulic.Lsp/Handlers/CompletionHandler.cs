@@ -107,7 +107,9 @@ public static class CompletionProvider
         if (module is not null)
         {
             var enclosing = DeclarationFinder.FindEnclosingDeclaration(module, line, column);
-            if (enclosing is FunctionDecl { Body: not null })
+            if (enclosing is FunctionDecl { Body: { Location: var bodyLocation } }
+                && (line > bodyLocation.Line
+                    || (line == bodyLocation.Line && column >= bodyLocation.Column)))
                 return CompletionContext.FunctionBody;
             if (enclosing is ShapeDecl or UnionDecl or TraitDecl)
                 return CompletionContext.TypePosition;
