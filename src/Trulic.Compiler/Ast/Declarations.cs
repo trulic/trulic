@@ -125,7 +125,6 @@ public record FunctionDecl(
     IReadOnlyList<ParamDecl> Params,
     TypeRef ReturnType,
     TypeRef? Rejects,
-    TypeRef? Emits,
     IReadOnlyList<string> Capabilities,
     IReadOnlyList<VerifyBlock> VerifyBlocks,
     Block? Body,

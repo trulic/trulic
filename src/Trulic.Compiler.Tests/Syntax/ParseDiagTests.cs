@@ -81,7 +81,6 @@ public class ParseDiagTests
             error OrderError { Bad }
             contextual SubmitOrder(order: String): String
               rejects OrderError
-              emits OrderEvent
               using [Moment]
               verify "emits event" {
                 ("draft", moment: "2026-01-20T12:00:00Z")
@@ -229,7 +228,6 @@ public class ParseDiagTests
             error Err { Bad }
             contextual Fn(status: String): String
               rejects Err
-              emits Evt
               using [Moment]
             {
               match status {
@@ -279,7 +277,6 @@ public class ParseDiagTests
             module Test.Diag
             union Evt { Happened(Id: String, At: String) }
             contextual Fn(id: String): String
-              emits Evt
               using [Moment]
             {
               emit Evt.Happened(id, Moment);
@@ -460,7 +457,6 @@ public class ParseDiagTests
             }
             contextual SubmitOrder(status: String): String
               rejects Err
-              emits Evt
               using [Moment]
             {
               match status {
@@ -854,7 +850,6 @@ public class ParseDiagTests
             module Test.Diag
             union Evt { Happened(Id: String) }
             contextual Fn(id: String): String
-              emits Evt
               using [Moment]
             {
               emit Evt.Happened(id);
@@ -891,7 +886,6 @@ public class ParseDiagTests
             module Test.Diag
             union Evt { Happened(Id: String) }
             contextual Fn(id: String): String
-              emits Evt
               using [Moment]
             {
               match id {
@@ -938,7 +932,6 @@ public class ParseDiagTests
             module Test.Diag
             union Evt { Happened(Id: String) }
             contextual Fn(id: String): String
-              emits Evt
               using [Moment]
               verify "emits event" {
                 ("x", moment: "2026-01-01T00:00:00Z")

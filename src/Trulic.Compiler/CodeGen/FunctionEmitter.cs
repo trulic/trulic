@@ -9,7 +9,8 @@ namespace Trulic.Compiler.CodeGen;
 public static class FunctionEmitter
 {
     public static string Emit(FunctionDecl decl,
-        IReadOnlyDictionary<string, string>? rejectingFunctions = null)
+        IReadOnlyDictionary<string, string>? rejectingFunctions = null,
+        IReadOnlyDictionary<string, string>? inferredEmits = null)
     {
         var sb = new StringBuilder();
         var returnType = CommonEmitter.ResolveType(decl.ReturnType);
@@ -21,10 +22,10 @@ public static class FunctionEmitter
             returnType = $"Result<{returnType}, {rejectsType}>";
         }
 
-        // Wrap return type in tuple if function emits events
-        if (decl.Emits is not null)
+        // Wrap return type in tuple if function emits events (inferred from body)
+        var emitsType = inferredEmits is not null && inferredEmits.TryGetValue(decl.Name, out var et) ? et : null;
+        if (emitsType is not null)
         {
-            var emitsType = CommonEmitter.ResolveType(decl.Emits);
             returnType = $"({returnType} Result, IReadOnlyList<{emitsType}> Events)";
         }
 
@@ -53,14 +54,15 @@ public static class FunctionEmitter
         sb.AppendLine("    {");
 
         // Emit body
-        EmitFunctionBody(sb, decl, "        ", rejectingFunctions);
+        EmitFunctionBody(sb, decl, "        ", rejectingFunctions, emitsType);
 
         sb.AppendLine("    }");
         return sb.ToString();
     }
 
     /// <summary>Emits a function in the context of a static class wrapper.</summary>
-    public static string EmitStandalone(FunctionDecl decl)
+    public static string EmitStandalone(FunctionDecl decl,
+        IReadOnlyDictionary<string, string>? inferredEmits = null)
     {
         var sb = new StringBuilder();
         var returnType = CommonEmitter.ResolveType(decl.ReturnType);
@@ -71,9 +73,9 @@ public static class FunctionEmitter
             returnType = $"Result<{returnType}, {rejectsType}>";
         }
 
-        if (decl.Emits is not null)
+        var emitsType = inferredEmits is not null && inferredEmits.TryGetValue(decl.Name, out var et) ? et : null;
+        if (emitsType is not null)
         {
-            var emitsType = CommonEmitter.ResolveType(decl.Emits);
             returnType = $"({returnType} Result, IReadOnlyList<{emitsType}> Events)";
         }
 
@@ -99,14 +101,15 @@ public static class FunctionEmitter
         sb.AppendLine($"public static {returnType} {decl.Name}({paramStr})");
         sb.AppendLine("{");
 
-        EmitFunctionBody(sb, decl, "    ");
+        EmitFunctionBody(sb, decl, "    ", emitsType: emitsType);
 
         sb.AppendLine("}");
         return sb.ToString();
     }
 
     private static void EmitFunctionBody(StringBuilder sb, FunctionDecl decl,
-        string indent = "        ", IReadOnlyDictionary<string, string>? rejectingFunctions = null)
+        string indent = "        ", IReadOnlyDictionary<string, string>? rejectingFunctions = null,
+        string? emitsType = null)
     {
         // Extern functions — emit placeholder for host-provided implementation
         if (decl.Kind == FunctionKind.Extern)
@@ -115,10 +118,9 @@ public static class FunctionEmitter
             return;
         }
 
-        // If function emits events, declare the events list
-        if (decl.Emits is not null)
+        // If function emits events (inferred), declare the events list
+        if (emitsType is not null)
         {
-            var emitsType = CommonEmitter.ResolveType(decl.Emits);
             sb.AppendLine($"{indent}var events = new List<{emitsType}>();");
         }
 
@@ -130,7 +132,7 @@ public static class FunctionEmitter
             resultErrorType = CommonEmitter.ResolveType(decl.Rejects);
         }
 
-        if (decl.Emits is not null)
+        if (emitsType is not null)
         {
             // Wrap body in a local function so all return paths remain intact
             var innerReturnType = resultReturnType ?? CommonEmitter.ResolveType(decl.ReturnType);

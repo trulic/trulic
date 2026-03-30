@@ -181,12 +181,16 @@ public class EndToEndTests
     }
 
     [Fact]
-    public void Events_SubmitOrderIsContextualWithEmits()
+    public void Events_SubmitOrderIsContextualWithInferredEmits()
     {
         var module = TrulicParser.Parse(LoadExample("EventsAndProjections.trulic"));
         var submit = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "SubmitOrder");
         Assert.Equal(FunctionKind.Contextual, submit.Kind);
-        Assert.NotNull(submit.Emits);
+
+        // Emits are now inferred from the body, not declared
+        var inferredEmits = Analysis.IntentInferrer.InferEmits(module);
+        Assert.True(inferredEmits.ContainsKey("SubmitOrder"));
+        Assert.Equal("OrderEvent", inferredEmits["SubmitOrder"]);
     }
 
     [Fact]

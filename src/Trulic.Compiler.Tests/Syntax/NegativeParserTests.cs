@@ -252,7 +252,6 @@ import Examples.Shared { }
             union MyEvent { Happened }
 
             contextual DoWork(x: Integer): Integer
-              emits MyEvent
               using [Moment]
             {
               emit MyEvent.Happened

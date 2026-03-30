@@ -576,7 +576,6 @@ public static class DeclarationParsers
             parms,
             returnType,
             null,
-            null,
             Array.Empty<string>(),
             Array.Empty<VerifyBlock>(),
             null,
@@ -605,7 +604,6 @@ public static class DeclarationParsers
             parms,
             returnType,
             clauseList.OfType<RejectsHolder>().FirstOrDefault()?.Type,
-            clauseList.OfType<EmitsHolder>().FirstOrDefault()?.Type,
             clauseList.OfType<CapsHolder>().FirstOrDefault()?.Caps
                 ?? Array.Empty<string>(),
             clauseList.OfType<VerifyBlock>().ToList(),
@@ -619,13 +617,11 @@ public static class DeclarationParsers
 
     // Helper types to collect function clauses before the body
     private sealed record RejectsHolder(TypeRef Type);
-    private sealed record EmitsHolder(TypeRef Type);
     private sealed record CapsHolder(IReadOnlyList<string> Caps);
     private sealed record FulfillsHolder(IReadOnlyList<string> Refs);
 
     private static readonly TokenListParser<TokenKind, object> FunctionClause = Parse.Ref(() =>
         RejectsClause.Try()
-            .Or(EmitsClause.Try())
             .Or(UsingClause.Try())
             .Or(FulfillsClause.Try())
             .Or(VerifyBlock.Select(v => (object)v).Try()));
@@ -635,12 +631,6 @@ public static class DeclarationParsers
         from _rejects in Tok(TokenKind.Rejects)
         from type in CommonParsers.TypeRef
         select (object)new RejectsHolder(type);
-
-    private static readonly TokenListParser<TokenKind, object> EmitsClause = Parse.Ref(() => EmitsClauseImpl);
-    private static TokenListParser<TokenKind, object> EmitsClauseImpl =>
-        from _emits in Tok(TokenKind.Emits)
-        from type in CommonParsers.TypeRef
-        select (object)new EmitsHolder(type);
 
     private static readonly TokenListParser<TokenKind, object> UsingClause =
         UsingCapabilities.Select(caps => (object)new CapsHolder(caps));

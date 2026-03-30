@@ -1,4 +1,5 @@
 using System.Text;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
@@ -90,13 +91,16 @@ public static class CSharpEmitter
                 if (f.Rejects is not null && !rejectingFunctions.ContainsKey(f.Name))
                     rejectingFunctions[f.Name] = CommonEmitter.ResolveType(f.Rejects);
 
+            // Infer emit types from function bodies and transitive calls
+            var inferredEmits = IntentInferrer.InferEmits(module, allModules);
+
             var sb = new StringBuilder();
             var className = module.Name.Split('.').Last() + "Functions";
             sb.AppendLine($"public static class {className}");
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
-                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions));
+                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits));
                 sb.AppendLine();
             }
             sb.AppendLine("}");

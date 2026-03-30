@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
@@ -10,7 +11,8 @@ public class FunctionEmitterTests
     {
         var module = TrulicParser.Parse(source);
         var decl = module.Declarations.OfType<FunctionDecl>().Single();
-        return FunctionEmitter.Emit(decl);
+        var inferredEmits = IntentInferrer.InferEmits(module);
+        return FunctionEmitter.Emit(decl, inferredEmits: inferredEmits);
     }
 
     [Fact]
@@ -83,9 +85,9 @@ public class FunctionEmitterTests
             }
 
             contextual Process(input: String): String
-              emits MyEvent
               using [Moment]
             {
+              emit MyEvent.Something;
               return input;
             }
             """);
@@ -109,9 +111,9 @@ public class FunctionEmitterTests
 
             contextual Process(input: String): String
               rejects MyError
-              emits MyEvent
               using [Moment]
             {
+              emit MyEvent.Created;
               return input;
             }
             """);

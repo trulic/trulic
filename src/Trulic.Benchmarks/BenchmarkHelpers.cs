@@ -187,9 +187,7 @@ internal static class BenchmarkHelpers
         if (withEmits)
         {
             sb.AppendLine("union DomainEvent { Changed(Id: String) }");
-            sb.AppendLine("pure Process(id: String): String");
-            sb.AppendLine("  emits DomainEvent");
-            sb.AppendLine("{");
+            sb.AppendLine("pure Process(id: String): String {");
             sb.AppendLine("  emit DomainEvent.Changed(id);");
             sb.AppendLine("  return id;");
             sb.AppendLine("}");
