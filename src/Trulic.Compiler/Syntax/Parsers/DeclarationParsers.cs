@@ -389,10 +389,9 @@ public static class DeclarationParsers
         from _nl in SkipNewlines
         from _kw in Tok(TokenKind.Fulfills)
         from _lp in Tok(TokenKind.LParen)
-        from refs in TokValue(TokenKind.StringLiteral)
-            .AtLeastOnceDelimitedBy(Tok(TokenKind.Comma))
+        from refs in FulfillsArgList
         from _rp in Tok(TokenKind.RParen)
-        select (IReadOnlyList<string>)refs.ToList());
+        select refs);
 
     /// <summary>
     /// Source variants: either a single TypeIdentifier or [V1, V2, V3].
@@ -646,14 +645,19 @@ public static class DeclarationParsers
     private static readonly TokenListParser<TokenKind, object> UsingClause =
         UsingCapabilities.Select(caps => (object)new CapsHolder(caps));
 
+    /// <summary>Shared parser for fulfills("...") argument lists.</summary>
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<string>> FulfillsArgList = Parse.Ref(() =>
+        TokValue(TokenKind.StringLiteral)
+            .AtLeastOnceDelimitedBy(Tok(TokenKind.Comma))
+            .Select(refs => (IReadOnlyList<string>)refs.ToList()));
+
     private static readonly TokenListParser<TokenKind, object> FulfillsClause = Parse.Ref(() => FulfillsClauseImpl);
     private static TokenListParser<TokenKind, object> FulfillsClauseImpl =>
         from _kw in Tok(TokenKind.Fulfills)
         from _lp in Tok(TokenKind.LParen)
-        from refs in TokValue(TokenKind.StringLiteral)
-            .AtLeastOnceDelimitedBy(Tok(TokenKind.Comma))
+        from refs in FulfillsArgList
         from _rp in Tok(TokenKind.RParen)
-        select (object)new FulfillsHolder(refs.ToList());
+        select (object)new FulfillsHolder(refs);
 
     // -------------------------------------------------------------------------
     // Tag declaration

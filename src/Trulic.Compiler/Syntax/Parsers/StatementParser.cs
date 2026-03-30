@@ -80,11 +80,18 @@ public static class StatementParser
         from _nl in SkipNewlines
         from _rejects in Tok(TokenKind.Rejects)
         from error in ExpressionParser.Expr
+        from _nl2 in SkipNewlines
+        from because in BecauseClause.Optional()
         select (AstNode)new CheckStatement(
             condition,
             error,
-            null,
+            because.HasValue ? because.Value : null,
             loc);
+
+    private static readonly TokenListParser<TokenKind, string> BecauseClause = Parse.Ref(() =>
+        from _because in Tok(TokenKind.Because)
+        from reason in TokValue(TokenKind.StringLiteral)
+        select reason);
 
     // -------------------------------------------------------------------------
     // If statement: if (condition) { stmts } else { stmts }

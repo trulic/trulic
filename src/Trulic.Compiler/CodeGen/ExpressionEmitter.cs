@@ -65,26 +65,17 @@ public static class ExpressionEmitter
                 break;
 
             case ReturnStatement ret:
-                if (resultReturnType is not null && resultErrorType is not null)
-                    sb.AppendLine($"{indent}return Result.Ok<{resultReturnType}, {resultErrorType}>({Emit(ret.Value)});");
-                else
-                    sb.AppendLine($"{indent}return {Emit(ret.Value)};");
+                sb.AppendLine($"{indent}return {EmitResultOk(ret.Value, resultReturnType, resultErrorType)};");
                 break;
 
             case RejectStatement rej:
-                if (resultReturnType is not null && resultErrorType is not null)
-                    sb.AppendLine($"{indent}return Result.Error<{resultReturnType}, {resultErrorType}>({Emit(rej.Error)});");
-                else
-                    sb.AppendLine($"{indent}return Result.Error({Emit(rej.Error)});");
+                sb.AppendLine($"{indent}return {EmitResultError(rej.Error, resultReturnType, resultErrorType)};");
                 break;
 
             case CheckStatement chk:
                 sb.AppendLine($"{indent}if (!({Emit(chk.Condition)}))");
                 sb.AppendLine($"{indent}{{");
-                if (resultReturnType is not null && resultErrorType is not null)
-                    sb.AppendLine($"{indent}    return Result.Error<{resultReturnType}, {resultErrorType}>({Emit(chk.RejectsExpr)});");
-                else
-                    sb.AppendLine($"{indent}    return Result.Error({Emit(chk.RejectsExpr)});");
+                sb.AppendLine($"{indent}    return {EmitResultError(chk.RejectsExpr, resultReturnType, resultErrorType)};");
                 sb.AppendLine($"{indent}}}");
                 break;
 
@@ -116,6 +107,25 @@ public static class ExpressionEmitter
                 break;
         }
         return sb.ToString();
+    }
+
+    private static string EmitResultOk(AstNode valueExpr, string? resultReturnType, string? resultErrorType)
+    {
+        var value = Emit(valueExpr);
+        if (resultReturnType is not null && resultErrorType is not null)
+            return $"Result.Ok<{resultReturnType}, {resultErrorType}>({value})";
+        return value;
+    }
+
+    private static string EmitResultError(AstNode errorExpr, string? resultReturnType, string? resultErrorType)
+    {
+        var error = Emit(errorExpr);
+        if (resultReturnType is not null && resultErrorType is not null)
+            return $"Result.Error<{resultReturnType}, {resultErrorType}>({error})";
+        // Reject/check statements should only appear in functions with a rejects clause,
+        // so resultReturnType/resultErrorType should always be set. Emit a throw as a
+        // safeguard in case codegen is invoked without the Result context.
+        return $"throw new InvalidOperationException(\"Unexpected rejection: \" + {error})";
     }
 
     private static string EmitLiteral(LiteralExpr lit) => lit.Kind switch
