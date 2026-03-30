@@ -35,37 +35,62 @@ public static class ExpressionEmitter
     /// <summary>Emits a block of statements as C# code lines.</summary>
     /// <param name="resultReturnType">The T in Result&lt;T,E&gt; when inside a function that rejects.</param>
     /// <param name="resultErrorType">The E in Result&lt;T,E&gt; when inside a function that rejects.</param>
+    /// <param name="rejectingFunctions">Map of function name → rejection type for auto-propagation codegen.</param>
     public static string EmitBlock(Block block, string indent = "        ",
-        string? resultReturnType = null, string? resultErrorType = null)
+        string? resultReturnType = null, string? resultErrorType = null,
+        IReadOnlyDictionary<string, string>? rejectingFunctions = null)
     {
         var sb = new StringBuilder();
+        var tempCounter = 0;
         foreach (var stmt in block.Statements)
         {
-            sb.Append(EmitStatement(stmt, indent, resultReturnType, resultErrorType));
+            sb.Append(EmitStatement(stmt, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
         }
         if (block.TrailingExpr is not null)
         {
-            sb.AppendLine($"{indent}return {EmitResultOk(block.TrailingExpr, resultReturnType, resultErrorType)};");
+            if (IsSameTypeRejectingCall(block.TrailingExpr, resultErrorType, rejectingFunctions))
+                sb.AppendLine($"{indent}return {Emit(block.TrailingExpr)};");
+            else
+                sb.AppendLine($"{indent}return {EmitResultOk(block.TrailingExpr, resultReturnType, resultErrorType)};");
         }
         return sb.ToString();
     }
 
     /// <summary>Emits a single statement.</summary>
-    public static string EmitStatement(AstNode node, string indent = "        ",
-        string? resultReturnType = null, string? resultErrorType = null)
+    public static string EmitStatement(AstNode node, string indent,
+        string? resultReturnType, string? resultErrorType,
+        IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
     {
         var sb = new StringBuilder();
         switch (node)
         {
             case LetStatement let:
-                var letType = let.TypeAnnotation is not null
-                    ? CommonEmitter.ResolveType(let.TypeAnnotation)
-                    : "var";
-                sb.AppendLine($"{indent}{letType} {let.Name} = {Emit(let.Value)};");
+                if (IsSameTypeRejectingCall(let.Value, resultErrorType, rejectingFunctions))
+                {
+                    var temp = $"@__trulic_r{tempCounter++}";
+                    sb.AppendLine($"{indent}var {temp} = {Emit(let.Value)};");
+                    sb.AppendLine($"{indent}if ({temp}.IsError) return Result.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
+                    sb.AppendLine($"{indent}var {let.Name} = {temp}.Value;");
+                }
+                else
+                {
+                    var letType = let.TypeAnnotation is not null
+                        ? CommonEmitter.ResolveType(let.TypeAnnotation)
+                        : "var";
+                    sb.AppendLine($"{indent}{letType} {let.Name} = {Emit(let.Value)};");
+                }
                 break;
 
             case ReturnStatement ret:
-                sb.AppendLine($"{indent}return {EmitResultOk(ret.Value, resultReturnType, resultErrorType)};");
+                if (IsSameTypeRejectingCall(ret.Value, resultErrorType, rejectingFunctions))
+                {
+                    // Both return Result<T, E> — pass through directly
+                    sb.AppendLine($"{indent}return {Emit(ret.Value)};");
+                }
+                else
+                {
+                    sb.AppendLine($"{indent}return {EmitResultOk(ret.Value, resultReturnType, resultErrorType)};");
+                }
                 break;
 
             case RejectStatement rej:
@@ -88,19 +113,28 @@ public static class ExpressionEmitter
             case IfStatement ifs:
                 sb.AppendLine($"{indent}if ({Emit(ifs.Condition)})");
                 sb.AppendLine($"{indent}{{");
-                sb.Append(EmitBlock(ifs.ThenBlock, indent + "    ", resultReturnType, resultErrorType));
+                sb.Append(EmitBlock(ifs.ThenBlock, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions));
                 sb.AppendLine($"{indent}}}");
                 if (ifs.ElseBlock is not null)
                 {
                     sb.AppendLine($"{indent}else");
                     sb.AppendLine($"{indent}{{");
-                    sb.Append(EmitBlock(ifs.ElseBlock, indent + "    ", resultReturnType, resultErrorType));
+                    sb.Append(EmitBlock(ifs.ElseBlock, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions));
                     sb.AppendLine($"{indent}}}");
                 }
                 break;
 
             case ExprStatement expr:
-                sb.AppendLine($"{indent}{Emit(expr.Expression)};");
+                if (IsSameTypeRejectingCall(expr.Expression, resultErrorType, rejectingFunctions))
+                {
+                    var temp = $"@__trulic_r{tempCounter++}";
+                    sb.AppendLine($"{indent}var {temp} = {Emit(expr.Expression)};");
+                    sb.AppendLine($"{indent}if ({temp}.IsError) return Result.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
+                }
+                else
+                {
+                    sb.AppendLine($"{indent}{Emit(expr.Expression)};");
+                }
                 break;
 
             default:
@@ -109,6 +143,29 @@ public static class ExpressionEmitter
                 break;
         }
         return sb.ToString();
+    }
+
+    /// <summary>Backward-compatible overload for callers that don't need rejection propagation.</summary>
+    public static string EmitStatement(AstNode node, string indent = "        ",
+        string? resultReturnType = null, string? resultErrorType = null)
+    {
+        var counter = 0;
+        return EmitStatement(node, indent, resultReturnType, resultErrorType, null, ref counter);
+    }
+
+    /// <summary>
+    /// Checks whether a value expression is a call to a function that rejects with the same
+    /// error type as the current function, enabling auto-propagation.
+    /// </summary>
+    private static bool IsSameTypeRejectingCall(AstNode value,
+        string? currentErrorType, IReadOnlyDictionary<string, string>? rejectingFunctions)
+    {
+        if (currentErrorType is null || rejectingFunctions is null)
+            return false;
+        if (value is not CallExpr call || call.Target is not IdentifierExpr id)
+            return false;
+        return rejectingFunctions.TryGetValue(id.Name, out var calleeErrorType)
+               && calleeErrorType == currentErrorType;
     }
 
     private static string EmitResultOk(AstNode valueExpr, string? resultReturnType, string? resultErrorType)

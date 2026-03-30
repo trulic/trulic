@@ -8,7 +8,8 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class FunctionEmitter
 {
-    public static string Emit(FunctionDecl decl)
+    public static string Emit(FunctionDecl decl,
+        IReadOnlyDictionary<string, string>? rejectingFunctions = null)
     {
         var sb = new StringBuilder();
         var returnType = CommonEmitter.ResolveType(decl.ReturnType);
@@ -52,7 +53,7 @@ public static class FunctionEmitter
         sb.AppendLine("    {");
 
         // Emit body
-        EmitFunctionBody(sb, decl);
+        EmitFunctionBody(sb, decl, "        ", rejectingFunctions);
 
         sb.AppendLine("    }");
         return sb.ToString();
@@ -104,7 +105,8 @@ public static class FunctionEmitter
         return sb.ToString();
     }
 
-    private static void EmitFunctionBody(StringBuilder sb, FunctionDecl decl, string indent = "        ")
+    private static void EmitFunctionBody(StringBuilder sb, FunctionDecl decl,
+        string indent = "        ", IReadOnlyDictionary<string, string>? rejectingFunctions = null)
     {
         // Extern functions — emit placeholder for host-provided implementation
         if (decl.Kind == FunctionKind.Extern)
@@ -137,7 +139,7 @@ public static class FunctionEmitter
 
             sb.AppendLine($"{indent}{innerReturnType} __Inner()");
             sb.AppendLine($"{indent}{{");
-            sb.Append(ExpressionEmitter.EmitBlock(decl.Body!, indent + "    ", resultReturnType, resultErrorType));
+            sb.Append(ExpressionEmitter.EmitBlock(decl.Body!, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions));
             sb.AppendLine($"{indent}}}");
             sb.AppendLine();
             sb.AppendLine($"{indent}var __result = __Inner();");
@@ -145,7 +147,7 @@ public static class FunctionEmitter
         }
         else
         {
-            sb.Append(ExpressionEmitter.EmitBlock(decl.Body!, indent, resultReturnType, resultErrorType));
+            sb.Append(ExpressionEmitter.EmitBlock(decl.Body!, indent, resultReturnType, resultErrorType, rejectingFunctions));
         }
     }
 

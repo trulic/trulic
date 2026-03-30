@@ -62,4 +62,8 @@ public static class DiagnosticCodes
 
     // v0.4 — Transitive forbidden paths
     public const string TransitiveForbiddenPath = "TRULIC2026";
+
+    // v0.5 — Rejection composition across function calls
+    public const string UnhandledRejection = "TRULIC2027";
+    public const string IncompatibleRejection = "TRULIC2028";
 }

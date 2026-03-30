@@ -81,13 +81,22 @@ public static class CSharpEmitter
         // Emit functions as a static class per module
         if (functions.Count > 0)
         {
+            // Build a map of function name → rejection type for auto-propagation codegen
+            var allFunctions = allModules is not null
+                ? allModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>())
+                : functions;
+            var rejectingFunctions = new Dictionary<string, string>();
+            foreach (var f in allFunctions)
+                if (f.Rejects is not null && !rejectingFunctions.ContainsKey(f.Name))
+                    rejectingFunctions[f.Name] = CommonEmitter.ResolveType(f.Rejects);
+
             var sb = new StringBuilder();
             var className = module.Name.Split('.').Last() + "Functions";
             sb.AppendLine($"public static class {className}");
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
-                sb.Append(FunctionEmitter.Emit(decl));
+                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions));
                 sb.AppendLine();
             }
             sb.AppendLine("}");
