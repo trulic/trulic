@@ -69,31 +69,6 @@ public static class StatementParser
         select (AstNode)new EmitStatement(evt, loc);
 
     // -------------------------------------------------------------------------
-    // Check statement: check condition rejects Error because "reason"
-    // -------------------------------------------------------------------------
-
-    public static readonly TokenListParser<TokenKind, AstNode> CheckStmt = Parse.Ref(() => CheckStmtImpl);
-    private static TokenListParser<TokenKind, AstNode> CheckStmtImpl =>
-        from loc in CurrentPos
-        from _check in Tok(TokenKind.Check)
-        from condition in ExpressionParser.Expr
-        from _nl in SkipNewlines
-        from _rejects in Tok(TokenKind.Rejects)
-        from error in ExpressionParser.Expr
-        from _nl2 in SkipNewlines
-        from because in BecauseClause.Optional()
-        select (AstNode)new CheckStatement(
-            condition,
-            error,
-            because.HasValue ? because.Value : null,
-            loc);
-
-    private static readonly TokenListParser<TokenKind, string> BecauseClause = Parse.Ref(() =>
-        from _because in Tok(TokenKind.Because)
-        from reason in TokValue(TokenKind.StringLiteral)
-        select reason);
-
-    // -------------------------------------------------------------------------
     // If statement: if (condition) { stmts } else { stmts }
     // -------------------------------------------------------------------------
 
@@ -133,7 +108,6 @@ public static class StatementParser
             .Or(ReturnStmt.Try())
             .Or(RejectStmt.Try())
             .Or(EmitStmt.Try())
-            .Or(CheckStmt.Try())
             .Or(ExpressionStatement)
             .Before(Tok(TokenKind.Semicolon)));
 
@@ -172,7 +146,6 @@ public static class StatementParser
             .Or(ReturnStmt.Try())
             .Or(RejectStmt.Try())
             .Or(EmitStmt.Try())
-            .Or(CheckStmt.Try())
             .Or(IfStmt.Try())
             .Or(ExpressionStatement));
 

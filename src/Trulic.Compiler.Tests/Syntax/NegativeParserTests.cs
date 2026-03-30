@@ -868,16 +868,23 @@ import Examples.Shared { }
     }
 
     // =========================================================================
-    // Check statement — negative
+    // Check statement — not allowed in function body
     // =========================================================================
 
     [Fact]
-    public void CheckStatement_MissingRejects_Fails()
+    public void CheckStatement_InFunctionBody_Fails()
     {
         AssertParseFailure("""
             module Test.Neg
-            pure Fn(a: Integer): Integer {
-              check a > 0;
+
+            error E {
+              Bad(Reason: String)
+            }
+
+            pure Fn(a: Integer): Integer
+              rejects E
+            {
+              check a > 0 rejects E.Bad("negative");
               return a;
             }
             """);

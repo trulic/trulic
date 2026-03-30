@@ -231,12 +231,6 @@ public static class IntentInferrer
                 foreach (var target in FindCallTargets(rej.Error))
                     yield return target;
                 break;
-            case CheckStatement chk:
-                foreach (var target in FindCallTargets(chk.Condition))
-                    yield return target;
-                foreach (var target in FindCallTargets(chk.RejectsExpr))
-                    yield return target;
-                break;
             case MatchExpr match:
                 foreach (var target in FindCallTargets(match.Subject))
                     yield return target;

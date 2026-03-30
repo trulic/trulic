@@ -97,15 +97,6 @@ public static class ExpressionEmitter
                 sb.AppendLine($"{indent}return {EmitResultError(rej.Error, resultReturnType, resultErrorType)};");
                 break;
 
-            case CheckStatement chk:
-                if (chk.Because is not null)
-                    sb.AppendLine($"{indent}// {chk.Because}");
-                sb.AppendLine($"{indent}if (!({Emit(chk.Condition)}))");
-                sb.AppendLine($"{indent}{{");
-                sb.AppendLine($"{indent}    return {EmitResultError(chk.RejectsExpr, resultReturnType, resultErrorType)};");
-                sb.AppendLine($"{indent}}}");
-                break;
-
             case EmitStatement emit:
                 sb.AppendLine($"{indent}events.Add({Emit(emit.Event)});");
                 break;
