@@ -34,8 +34,9 @@ pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
     (MoneyValue.TenUsd, MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch("USD", "EUR")
   }
 {
-  check a.Currency == b.Currency
-    rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+  if (a.Currency != b.Currency) {
+    reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+  }
   return MoneyValue {
     Amount: a.Amount + b.Amount,
     Currency: a.Currency,
@@ -51,8 +52,9 @@ pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue
     (MoneyValue.TenUsd, MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch("USD", "EUR")
   }
 {
-  check a.Currency == b.Currency
-    rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+  if (a.Currency != b.Currency) {
+    reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+  }
   return MoneyValue {
     Amount: a.Amount - b.Amount,
     Currency: a.Currency,

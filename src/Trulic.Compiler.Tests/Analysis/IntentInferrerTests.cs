@@ -303,19 +303,6 @@ public class IntentInferrerTests
     }
 
     [Fact]
-    public void TransitiveViaCheckStatement_InfersEmitType()
-    {
-        var body = MakeBlock(
-            new CheckStatement(
-                EmitterCall(),
-                new QualifiedIdentifierExpr(["Err", "Bad"], Loc),
-                null, Loc),
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var result = IntentInferrer.InferEmits(MakeModuleWith(body));
-        Assert.Equal("OrderEvent", result["Caller"]);
-    }
-
-    [Fact]
     public void TransitiveViaMatchSubject_InfersEmitType()
     {
         var body = MakeBlock(
@@ -371,20 +358,6 @@ public class IntentInferrerTests
             [],
             EmitterCall(),
             Loc);
-        var result = IntentInferrer.InferEmits(MakeModuleWith(body));
-        Assert.Equal("OrderEvent", result["Caller"]);
-    }
-
-    [Fact]
-    public void TransitiveViaCheckRejectsExpr_InfersEmitType()
-    {
-        // Check statement where the rejects expression contains a call
-        var body = MakeBlock(
-            new CheckStatement(
-                new LiteralExpr(LiteralKind.Boolean, "true", Loc),
-                EmitterCall(),
-                null, Loc),
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
         var result = IntentInferrer.InferEmits(MakeModuleWith(body));
         Assert.Equal("OrderEvent", result["Caller"]);
     }

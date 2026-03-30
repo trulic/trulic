@@ -355,7 +355,9 @@ public class CodeGenCompilationTests
             pure ValidateOrder(orderId: String): String
               rejects OrderError
             {
-              check orderId != "" rejects OrderError.EmptyOrder("No order ID");
+              if (orderId == "") {
+                reject OrderError.EmptyOrder("No order ID");
+              }
               return orderId;
             }
 
@@ -381,7 +383,9 @@ public class CodeGenCompilationTests
             pure Compute(x: Integer): Integer
               rejects CalcError
             {
-              check x > 0 rejects CalcError.Overflow;
+              if (x <= 0) {
+                reject CalcError.Overflow;
+              }
               return x;
             }
 

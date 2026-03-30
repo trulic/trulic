@@ -321,8 +321,9 @@ contextual RecordPayment(order: Order, amount: Money): Order
       is { Status: OrderStatus.Paid }
   }
 {
-  check amount == order.Total
-    rejects OrderError.InvalidPayment(order.Total, amount);
+  if (amount != order.Total) {
+    reject OrderError.InvalidPayment(order.Total, amount);
+  }
 
   return order with {
     Status: OrderStatus.Paid,

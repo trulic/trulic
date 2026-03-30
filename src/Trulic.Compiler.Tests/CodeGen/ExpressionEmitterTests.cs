@@ -419,55 +419,6 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
-    public void CheckStatement_EmitsGuardClause()
-    {
-        var source = """
-            module Test.Expr
-
-            error TestError {
-              Bad(Reason: String)
-            }
-
-            pure Fn(x: Integer): Integer
-              rejects TestError
-            {
-              check x > 0 rejects TestError.Bad("negative");
-              return x;
-            }
-            """;
-        var module = TrulicParser.Parse(source);
-        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
-
-        Assert.Contains("if (!(", code);
-        Assert.Contains("Result.Error<int, TestError>(", code);
-    }
-
-    [Fact]
-    public void CheckStatement_WithBecause_EmitsBecauseComment()
-    {
-        var source = """
-            module Test.Expr
-
-            error TestError {
-              Bad(Reason: String)
-            }
-
-            pure Fn(x: Integer): Integer
-              rejects TestError
-            {
-              check x > 0 rejects TestError.Bad("negative")
-                because "Must be positive";
-              return x;
-            }
-            """;
-        var module = TrulicParser.Parse(source);
-        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
-
-        Assert.Contains("// Must be positive", code);
-        Assert.Contains("if (!(", code);
-    }
-
-    [Fact]
     public void ReturnStatement_InRejectsFunction_WrapsInResultOk()
     {
         var source = """
