@@ -364,6 +364,16 @@ public class ComplexityAnalyzerTests
     }
 
     [Fact]
+    public void TCC_ExternFunction_NullBody_Returns1()
+    {
+        var func = ParseFunction("""
+            module Test.TCC
+            extern Intrinsic(data: String): String
+            """);
+        Assert.Equal(1, ComplexityAnalyzer.ComputeTCC(func));
+    }
+
+    [Fact]
     public void TableComplexity_InsideMatchArm_IsCollected()
     {
         var func = ParseFunction("""

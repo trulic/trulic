@@ -57,4 +57,15 @@ public class TokenStreamTests
         Assert.Equal(0, ex.Line);
         Assert.Equal(0, ex.Column);
     }
+
+    [Fact]
+    public void TryParse_LexSuccessParseFailure_ReturnsDiagnostic()
+    {
+        // "module" alone lexes fine but fails to parse (missing module name)
+        var (module, diagnostics) = TrulicParser.TryParse("module");
+
+        Assert.Null(module);
+        Assert.NotEmpty(diagnostics);
+        Assert.Contains(diagnostics, d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.UnexpectedToken);
+    }
 }

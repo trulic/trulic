@@ -153,4 +153,14 @@ public class ResultTests
         Assert.Equal(
             Result.Error<int, string>("x").GetHashCode(),
             Result.Error<int, string>("x").GetHashCode());
+
+    // --- Defensive paths ---
+
+    [Fact]
+    public void Equals_NonResultObject_ReturnsFalse() =>
+        Assert.False(Result.Ok<int, string>(1).Equals("not a result"));
+
+    [Fact]
+    public void Equals_Null_ReturnsFalse() =>
+        Assert.False(Result.Ok<int, string>(1).Equals(null));
 }
