@@ -55,6 +55,9 @@ public sealed class TypeChecker
         // Event call-graph analysis: check that callers of emitting functions also declare emits
         CheckEventCallGraph(module);
 
+        // Rejection call-graph analysis: check rejection type compatibility across calls
+        CheckRejectionCallGraph(module);
+
         return _diagnostics;
     }
 
@@ -435,6 +438,109 @@ public sealed class TypeChecker
                         func.Location));
                 }
             }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Rejection call-graph analysis
+    // -----------------------------------------------------------------------
+
+    private void CheckRejectionCallGraph(ModuleDecl module)
+    {
+        var functions = module.Declarations.OfType<FunctionDecl>().ToList();
+        var functionsByName = new Dictionary<string, FunctionDecl>();
+        foreach (var f in functions)
+            if (!functionsByName.ContainsKey(f.Name))
+                functionsByName[f.Name] = f;
+
+        foreach (var func in functions)
+        {
+            if (func.Body is null) continue;
+
+            // Collect calls that appear as direct match subjects — these are explicitly handled
+            var handledCalls = new HashSet<string>(FindMatchSubjectCallTargets(func.Body));
+
+            foreach (var calleeName in FindCallTargets(func.Body))
+            {
+                // Skip calls that are explicitly handled via match
+                if (handledCalls.Contains(calleeName))
+                    continue;
+
+                FunctionDecl? callee = null;
+                if (functionsByName.TryGetValue(calleeName, out var local))
+                    callee = local;
+                else if (_symbols.ResolveFunction(calleeName)?.Declaration is FunctionDecl resolved)
+                    callee = resolved;
+
+                if (callee?.Rejects is null)
+                    continue;
+
+                if (func.Rejects is null)
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.UnhandledRejection,
+                        $"Function '{func.Name}' calls '{calleeName}' which rejects '{callee.Rejects.Name}', but '{func.Name}' does not declare a rejects clause",
+                        DiagnosticSeverity.Error,
+                        func.Location));
+                }
+                else if (func.Rejects.Name != callee.Rejects.Name)
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.IncompatibleRejection,
+                        $"Function '{func.Name}' rejects '{func.Rejects.Name}' but calls '{calleeName}' which rejects '{callee.Rejects.Name}'; use match to handle the rejection",
+                        DiagnosticSeverity.Error,
+                        func.Location));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finds call target names that appear as direct subjects of match expressions.
+    /// These calls are explicitly handled by the user and should not trigger rejection diagnostics.
+    /// </summary>
+    private static IEnumerable<string> FindMatchSubjectCallTargets(AstNode node)
+    {
+        switch (node)
+        {
+            case Block block:
+                foreach (var stmt in block.Statements)
+                    foreach (var target in FindMatchSubjectCallTargets(stmt))
+                        yield return target;
+                if (block.TrailingExpr is not null)
+                    foreach (var target in FindMatchSubjectCallTargets(block.TrailingExpr))
+                        yield return target;
+                break;
+            case ExprStatement expr:
+                foreach (var target in FindMatchSubjectCallTargets(expr.Expression))
+                    yield return target;
+                break;
+            case ReturnStatement ret:
+                foreach (var target in FindMatchSubjectCallTargets(ret.Value))
+                    yield return target;
+                break;
+            case LetStatement let:
+                foreach (var target in FindMatchSubjectCallTargets(let.Value))
+                    yield return target;
+                break;
+            case IfStatement ifs:
+                foreach (var target in FindMatchSubjectCallTargets(ifs.Condition))
+                    yield return target;
+                foreach (var target in FindMatchSubjectCallTargets(ifs.ThenBlock))
+                    yield return target;
+                if (ifs.ElseBlock is not null)
+                    foreach (var target in FindMatchSubjectCallTargets(ifs.ElseBlock))
+                        yield return target;
+                break;
+            case MatchExpr match:
+                // The subject call itself is "handled"
+                if (match.Subject is CallExpr call && call.Target is IdentifierExpr id)
+                    yield return id.Name;
+                // Also walk match arms for nested match-subject calls
+                foreach (var arm in match.Arms)
+                    foreach (var target in FindMatchSubjectCallTargets(arm.Body))
+                        yield return target;
+                break;
         }
     }
 

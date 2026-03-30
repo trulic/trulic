@@ -336,4 +336,60 @@ public class CodeGenCompilationTests
     {
         AssertEmittedCodeCompiles(LoadStdlib("Money.trulic"));
     }
+
+    // -----------------------------------------------------------------
+    // Rejection composition (same-type auto-propagation)
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void SameTypeRejection_AutoPropagation_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.RejectionComposition
+
+            error OrderError {
+              EmptyOrder(Reason: String)
+              InvalidItem(Reason: String)
+            }
+
+            pure ValidateOrder(orderId: String): String
+              rejects OrderError
+            {
+              check orderId != "" rejects OrderError.EmptyOrder("No order ID");
+              return orderId;
+            }
+
+            pure ProcessOrder(orderId: String): String
+              rejects OrderError
+            {
+              let validated = ValidateOrder(orderId);
+              return validated;
+            }
+            """);
+    }
+
+    [Fact]
+    public void SameTypeRejection_ReturnPassthrough_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.RejectionPassthrough
+
+            error CalcError {
+              Overflow
+            }
+
+            pure Compute(x: Integer): Integer
+              rejects CalcError
+            {
+              check x > 0 rejects CalcError.Overflow;
+              return x;
+            }
+
+            pure Run(x: Integer): Integer
+              rejects CalcError
+            {
+              return Compute(x);
+            }
+            """);
+    }
 }

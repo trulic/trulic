@@ -604,4 +604,197 @@ public class TypeCheckerTests
         var diagnostics = CheckModule(eventUnion, leaf, middle, top);
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingEmitsContract);
     }
+
+    // =========================================================================
+    // v0.5 — Rejection call-graph analysis
+    // =========================================================================
+
+    [Fact]
+    public void Function_CallsRejecter_WithoutRejectsContract_ProducesTRULIC2027()
+    {
+        var error = MakeError("OrderError",
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], Loc));
+
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "ValidateOrder",
+            [MakeParam("order", "String")],
+            TypeRef.Simple("String"),
+            TypeRef.Simple("OrderError"),
+            null, [], [], EmptyBlock(), null, [], Loc);
+
+        // Parent calls child but does NOT declare rejects
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "ProcessOrder",
+            [MakeParam("order", "String")],
+            TypeRef.Simple("String"),
+            null, // Missing rejects!
+            null, [], [],
+            new Block([
+                new LetStatement("validated", null,
+                    new CallExpr(
+                        new IdentifierExpr("ValidateOrder", Loc),
+                        [new IdentifierExpr("order", Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(error, child, parent);
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection
+            && d.Message.Contains("ValidateOrder")
+            && d.Message.Contains("OrderError"));
+    }
+
+    [Fact]
+    public void Function_CallsRejecter_WithSameRejectsType_NoErrors()
+    {
+        var error = MakeError("OrderError",
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], Loc));
+
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "ValidateOrder",
+            [MakeParam("order", "String")],
+            TypeRef.Simple("String"),
+            TypeRef.Simple("OrderError"),
+            null, [], [], EmptyBlock(), null, [], Loc);
+
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "ProcessOrder",
+            [MakeParam("order", "String")],
+            TypeRef.Simple("String"),
+            TypeRef.Simple("OrderError"), // Same type — auto-propagation
+            null, [], [],
+            new Block([
+                new LetStatement("validated", null,
+                    new CallExpr(
+                        new IdentifierExpr("ValidateOrder", Loc),
+                        [new IdentifierExpr("order", Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(error, child, parent);
+        Assert.DoesNotContain(diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection
+            || d.Code == DiagnosticCodes.IncompatibleRejection);
+    }
+
+    [Fact]
+    public void Function_CallsRejecter_WithDifferentRejectsType_ProducesTRULIC2028()
+    {
+        var errorA = MakeError("OrderError",
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], Loc));
+        var errorB = MakeError("PaymentError",
+            new UnionVariant("Declined", [MakeField("Msg", "String")], Loc));
+
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "ChargePayment",
+            [MakeParam("amount", "Integer")],
+            TypeRef.Simple("String"),
+            TypeRef.Simple("PaymentError"),
+            null, [], [], EmptyBlock(), null, [], Loc);
+
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "ProcessOrder",
+            [MakeParam("amount", "Integer")],
+            TypeRef.Simple("String"),
+            TypeRef.Simple("OrderError"), // Different type!
+            null, [], [],
+            new Block([
+                new LetStatement("result", null,
+                    new CallExpr(
+                        new IdentifierExpr("ChargePayment", Loc),
+                        [new IdentifierExpr("amount", Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(errorA, errorB, child, parent);
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.IncompatibleRejection
+            && d.Message.Contains("ChargePayment")
+            && d.Message.Contains("PaymentError"));
+    }
+
+    [Fact]
+    public void Function_CallsRejecter_InMatchSubject_NoErrors()
+    {
+        var errorA = MakeError("OrderError",
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], Loc));
+        var errorB = MakeError("PaymentError",
+            new UnionVariant("Declined", [MakeField("Msg", "String")], Loc));
+
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "ChargePayment",
+            [MakeParam("amount", "Integer")],
+            TypeRef.Simple("String"),
+            TypeRef.Simple("PaymentError"),
+            null, [], [], EmptyBlock(), null, [], Loc);
+
+        // Parent uses match to explicitly handle the rejection — no error
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "ProcessOrder",
+            [MakeParam("amount", "Integer")],
+            TypeRef.Simple("String"),
+            TypeRef.Simple("OrderError"),
+            null, [], [],
+            new Block([
+                new LetStatement("result", null,
+                    new MatchExpr(
+                        new CallExpr(
+                            new IdentifierExpr("ChargePayment", Loc),
+                            [new IdentifierExpr("amount", Loc)],
+                            Loc),
+                        [
+                            new MatchArm(
+                                new IdentifierExpr("_", Loc),
+                                null,
+                                new LiteralExpr(LiteralKind.String, "ok", Loc),
+                                Loc)
+                        ],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(errorA, errorB, child, parent);
+        Assert.DoesNotContain(diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection
+            || d.Code == DiagnosticCodes.IncompatibleRejection);
+    }
+
+    [Fact]
+    public void Function_CallsNonRejecter_NoErrors()
+    {
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "FormatName",
+            [MakeParam("name", "String")],
+            TypeRef.Simple("String"),
+            null, // No rejects
+            null, [], [], EmptyBlock(), null, [], Loc);
+
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "ProcessOrder",
+            [MakeParam("name", "String")],
+            TypeRef.Simple("String"),
+            null,
+            null, [], [],
+            new Block([
+                new LetStatement("formatted", null,
+                    new CallExpr(
+                        new IdentifierExpr("FormatName", Loc),
+                        [new IdentifierExpr("name", Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(child, parent);
+        Assert.DoesNotContain(diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection
+            || d.Code == DiagnosticCodes.IncompatibleRejection);
+    }
 }
