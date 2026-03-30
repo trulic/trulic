@@ -123,6 +123,14 @@ public sealed class SemanticAnalyzer
                 diagnostics.AddRange(TransitionAnalyzer.CheckProjectionExhaustiveness(projection, table));
         }
 
+        // Phase 10: match expression exhaustiveness
+        foreach (var module in modules)
+        {
+            var table = tables[module.Name];
+            foreach (var func in module.Declarations.OfType<FunctionDecl>())
+                diagnostics.AddRange(TransitionAnalyzer.CheckMatchExhaustiveness(func, table));
+        }
+
         // Return the symbol table for the first module in input order
         var primaryTable = tables[modules[0].Name];
         return new AnalysisResult(primaryTable, diagnostics);

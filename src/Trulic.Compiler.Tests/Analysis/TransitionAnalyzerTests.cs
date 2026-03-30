@@ -264,4 +264,120 @@ public class TransitionAnalyzerTests
         var result = SemanticAnalyzer.Analyze([module]);
         Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveProjection);
     }
+
+    // =========================================================================
+    // Match expression exhaustiveness (TRULIC2030)
+    // =========================================================================
+
+    private static (FunctionDecl Func, SymbolTable Symbols) ParseFunctionWithSymbols(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        return (module.Declarations.OfType<FunctionDecl>().First(), symbols);
+    }
+
+    [Fact]
+    public void Match_AllVariantsCovered_BareIdentifiers_NoWarning()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active }
+            pure Describe(s: Status): String {
+              return match s {
+                Draft  => "draft"
+                Active => "active"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_MissingVariant_BareIdentifiers_ProducesTRULIC2030()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active, Archived }
+            pure Describe(s: Status): String {
+              return match s {
+                Draft  => "draft"
+                Active => "active"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.NotNull(warning);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("Archived", warning.Message);
+    }
+
+    [Fact]
+    public void Match_WildcardArm_SuppressesWarning()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active, Archived }
+            pure Describe(s: Status): String {
+              return match s {
+                Draft => "draft"
+                _     => "other"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_NonUnionSubject_NoWarning()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(amount: Decimal): String {
+              return match amount {
+                1.00 => "one"
+                2.00 => "two"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_MissingVariant_SurfacedBySemanticAnalyzer()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Match
+            union Status { Draft, Active, Archived }
+            pure Describe(s: Status): String {
+              return match s {
+                Draft  => "draft"
+                Active => "active"
+              };
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_MultipleMissingVariants_OneWarningEach()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active, Archived, Cancelled }
+            pure Describe(s: Status): String {
+              return match s {
+                Draft => "draft"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var warnings = diags.Where(d => d.Code == DiagnosticCodes.NonExhaustiveMatch).ToList();
+        Assert.Equal(3, warnings.Count);
+    }
 }

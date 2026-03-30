@@ -66,4 +66,7 @@ public static class DiagnosticCodes
 
     // v0.5 — Projection exhaustiveness
     public const string NonExhaustiveProjection = "TRULIC2029";
+
+    // v0.5 — Match expression exhaustiveness
+    public const string NonExhaustiveMatch = "TRULIC2030";
 }
