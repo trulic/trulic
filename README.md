@@ -168,6 +168,7 @@ This keeps the language small, honest, and suitable for long-lived domain cores.
 | [Design Philosophy](docs/design-philosophy.md) | Core philosophy and design principles |
 | [Architecture & Tooling](docs/architecture.md) | Compiler pipeline, interoperability, and host integration |
 | [Roadmap](ROADMAP.md) | Prioritized backlog and future directions |
+| [Contributing](CONTRIBUTING.md) | Build from source, run tests, project structure |
 | [VS Code Extension](vscode-extension/README.md) | Syntax highlighting for `.trulic` files |
 
 ---
