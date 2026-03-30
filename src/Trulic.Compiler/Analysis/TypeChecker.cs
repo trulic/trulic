@@ -628,6 +628,18 @@ public sealed class TypeChecker
                 foreach (var target in FindCallTargets(chk.RejectsExpr))
                     yield return target;
                 break;
+            case MatchExpr match:
+                foreach (var target in FindCallTargets(match.Subject))
+                    yield return target;
+                foreach (var arm in match.Arms)
+                {
+                    foreach (var target in FindCallTargets(arm.Body))
+                        yield return target;
+                    if (arm.Guard is not null)
+                        foreach (var target in FindCallTargets(arm.Guard))
+                            yield return target;
+                }
+                break;
         }
     }
 }
