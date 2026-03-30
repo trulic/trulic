@@ -45,7 +45,7 @@ public static class ExpressionEmitter
         }
         if (block.TrailingExpr is not null)
         {
-            sb.AppendLine($"{indent}return {Emit(block.TrailingExpr)};");
+            sb.AppendLine($"{indent}return {EmitResultOk(block.TrailingExpr, resultReturnType, resultErrorType)};");
         }
         return sb.ToString();
     }
@@ -73,6 +73,8 @@ public static class ExpressionEmitter
                 break;
 
             case CheckStatement chk:
+                if (chk.Because is not null)
+                    sb.AppendLine($"{indent}// {chk.Because}");
                 sb.AppendLine($"{indent}if (!({Emit(chk.Condition)}))");
                 sb.AppendLine($"{indent}{{");
                 sb.AppendLine($"{indent}    return {EmitResultError(chk.RejectsExpr, resultReturnType, resultErrorType)};");
