@@ -22,7 +22,7 @@ The compiler lives in `src/` with these projects:
 | `Trulic.Lsp.Tests` | net10.0 | Language server protocol tests |
 | `Trulic.Benchmarks` | net10.0 | BenchmarkDotNet with `[MemoryDiagnoser]` |
 
-`Trulic.Compiler` and `Trulic.Runtime` target netstandard2.0 for source generator compatibility; other projects target net10.0 via `Directory.Build.props`.
+`Trulic.Runtime`, `Trulic.Compiler`, and `Trulic.SourceGenerator` target netstandard2.0 for source generator compatibility; other projects target net10.0 via `Directory.Build.props`.
 
 ## Building
 
@@ -33,6 +33,10 @@ dotnet build src/Trulic.sln
 ## Running Tests
 
 ```bash
+# Run all tests
+dotnet test src/Trulic.sln
+
+# Or, run test projects individually:
 # Unit tests
 dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj
 
@@ -80,7 +84,7 @@ Tests requiring unsupported parser syntax are marked `[Fact(Skip = "Requires v0.
 
 - Uses Superpower combinators operating on `Token` streams produced by the Lexer (not raw chars)
 - `TokenStream.cs` bridges Lexer output to Superpower's `TokenList<TokenKind>` via `ParseContext` thread-local
-- All `static readonly` parser fields **must** use `Parse.Ref(() => ...)` for lazy initialization — static constructor ordering causes `NullReferenceException` otherwise
+- Parser fields that reference other static parser fields **must** use `Parse.Ref(() => ...)` for lazy initialization — static constructor ordering causes `NullReferenceException` otherwise. Self-contained parsers (e.g., `CurrentPos`, `SkipNewlines`) don't need this.
 - `ParserExtensions.cs` provides combinators missing from Superpower: `Before()`, `IgnoreMany()`, `SeparatedAndOptionallyTerminated()`, `Optional()` returning `Maybe<T>`
 - Parser is the performance bottleneck (~93% of pipeline time); target the parser first when optimizing
 

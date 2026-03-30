@@ -104,7 +104,7 @@ The primary way to use Trulic is as a **.NET Source Generator**. Add it to your 
 
 3. Build your project — the generator parses each `.trulic` file, runs semantic analysis, and emits:
    - **Domain code** — C# classes implementing your types, shapes, and functions
-   - **Test suite** — xUnit tests derived from your `verify` blocks
+   - **Test suite** — xUnit tests derived from your `verify` blocks (requires `xunit` and `xunit.runner.visualstudio` package references)
 
 Compiler errors and warnings from `.trulic` files appear as standard build diagnostics in your IDE and build output.
 
@@ -119,11 +119,16 @@ The VS Code extension provides language server support for `.trulic` files:
 - **Completions** — context-aware suggestions for keywords, types, and functions
 - **Semantic tokens** — rich syntax highlighting beyond TextMate grammar
 
-Install the extension from `vscode-extension/` (press `F5` for dev host, or install the `.vsix`), ensure `trulic` is on your PATH or set `trulic.lspPath` in VS Code settings, and open any `.trulic` file.
+1. Install the extension from `vscode-extension/` (press `F5` for dev host, or install the `.vsix`)
+2. Ensure `trulic` is on your PATH, or set `trulic.lspPath` in VS Code settings
+3. Open any `.trulic` file — the language server starts automatically
 
 ## Standalone CLI
 
 Trulic also provides a standalone CLI for compiling `.trulic` files outside of a .NET project. Requires .NET 10 SDK.
+
+> **Note:** The CLI is not yet packaged as a .NET tool ([#136](https://github.com/trulic/trulic/issues/136)). For now, run from source:
+> `dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --`
 
 ```bash
 # Compile and emit C# source and test files
