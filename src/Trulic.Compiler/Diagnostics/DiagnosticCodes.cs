@@ -30,9 +30,6 @@ public static class DiagnosticCodes
     // Transition warnings (TRULIC2xxx)
     public const string TransitionNotExhaustive = "TRULIC2011";
 
-    // v0.3 — Event call-graph analysis
-    public const string MissingEmitsContract = "TRULIC2012";
-
     // v0.3 — Decision table exhaustiveness
     public const string UnreachableTableRow = "TRULIC2013";
     public const string NonExhaustiveTable = "TRULIC2014";

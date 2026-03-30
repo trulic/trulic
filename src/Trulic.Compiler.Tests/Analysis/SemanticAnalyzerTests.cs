@@ -326,27 +326,6 @@ public class SemanticAnalyzerTests
         Assert.Contains("NotAnError", error.Message);
     }
 
-    [Fact]
-    public void EmitsNonUnionType_MessageMentionsType()
-    {
-        var module = ParseModule("""
-            module Test.Domain
-            shape NotAUnion {
-              X: String
-            }
-            contextual Process(x: String): String
-              emits NotAUnion
-              using [Moment]
-            {
-              return x;
-            }
-            """);
-
-        var result = SemanticAnalyzer.Analyze([module]);
-        var error = result.Diagnostics.First(d => d.Code == DiagnosticCodes.TypeMismatch);
-
-        Assert.Contains("NotAUnion", error.Message);
-    }
 
     // =========================================================================
     // Multiple errors in a single module
@@ -449,33 +428,4 @@ public class SemanticAnalyzerTests
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
-    // =========================================================================
-    // v0.3 — Event call-graph analysis in semantic analysis
-    // =========================================================================
-
-    [Fact]
-    public void Module_CallingEmitterWithoutEmits_ProducesTRULIC2012()
-    {
-        var module = ParseModule("""
-            module Test.Events
-
-            union OrderEvent {
-              ItemAdded(Sku: String)
-            }
-
-            pure AddItem(sku: String): String
-              emits OrderEvent
-            {
-              emit OrderEvent.ItemAdded(sku);
-              return sku;
-            }
-
-            pure ProcessOrder(sku: String): String {
-              return AddItem(sku);
-            }
-            """);
-
-        var result = SemanticAnalyzer.Analyze([module]);
-        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.MissingEmitsContract);
-    }
 }

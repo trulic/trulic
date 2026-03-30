@@ -52,9 +52,6 @@ public sealed class TypeChecker
             }
         }
 
-        // Event call-graph analysis: check that callers of emitting functions also declare emits
-        CheckEventCallGraph(module);
-
         // Rejection call-graph analysis: check rejection type compatibility across calls
         CheckRejectionCallGraph(module);
 
@@ -266,21 +263,6 @@ public sealed class TypeChecker
             }
         }
 
-        // Emits must reference a union decl
-        if (func.Emits is not null)
-        {
-            CheckTypeRef(func.Emits);
-            var resolved = _symbols.ResolveType(func.Emits.Name);
-            if (resolved is not null && resolved.Declaration is not UnionDecl)
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.TypeMismatch,
-                    $"Function '{func.Name}' emits type '{func.Emits.Name}' which is not a union declaration",
-                    DiagnosticSeverity.Error,
-                    func.Emits.Location));
-            }
-        }
-
         // Capabilities
         foreach (var cap in func.Capabilities)
         {
@@ -399,43 +381,6 @@ public sealed class TypeChecker
                         $"Field '{rootField}' does not exist on shape '{typeName}'",
                         DiagnosticSeverity.Error,
                         assignment.Location));
-                }
-            }
-        }
-    }
-
-    // -----------------------------------------------------------------------
-    // Event call-graph analysis
-    // -----------------------------------------------------------------------
-
-    private void CheckEventCallGraph(ModuleDecl module)
-    {
-        var functions = module.Declarations.OfType<FunctionDecl>().ToList();
-        var functionsByName = new Dictionary<string, FunctionDecl>();
-        foreach (var f in functions)
-            if (!functionsByName.ContainsKey(f.Name))
-                functionsByName[f.Name] = f;
-
-        foreach (var func in functions)
-        {
-            if (func.Body is null) continue;
-
-            foreach (var calleeName in FindCallTargets(func.Body))
-            {
-                // Check both module-local functions and symbol-table functions
-                FunctionDecl? callee = null;
-                if (functionsByName.TryGetValue(calleeName, out var local))
-                    callee = local;
-                else if (_symbols.ResolveFunction(calleeName)?.Declaration is FunctionDecl resolved)
-                    callee = resolved;
-
-                if (callee?.Emits is not null && func.Emits is null)
-                {
-                    _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.MissingEmitsContract,
-                        $"Function '{func.Name}' calls '{calleeName}' which emits events, but '{func.Name}' does not declare an emits clause",
-                        DiagnosticSeverity.Error,
-                        func.Location));
                 }
             }
         }

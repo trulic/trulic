@@ -370,7 +370,7 @@ public class CSharpEmitterTests
     }
 
     // =========================================================================
-    // v0.3 — Event emits tuple return codegen
+    // v0.3 — Event emits tuple return codegen (inferred from body)
     // =========================================================================
 
     [Fact]
@@ -379,9 +379,7 @@ public class CSharpEmitterTests
         var output = EmitCombined("""
             module Test.Events
             union OrderEvent { ItemAdded(Sku: String) }
-            pure AddItem(sku: String): String
-              emits OrderEvent
-            {
+            pure AddItem(sku: String): String {
               emit OrderEvent.ItemAdded(sku);
               return sku;
             }

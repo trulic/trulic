@@ -25,10 +25,9 @@ public class TypeCheckerTests
         TypeRef returnType,
         IReadOnlyList<ParamDecl>? parameters = null,
         TypeRef? rejects = null,
-        TypeRef? emits = null,
         IReadOnlyList<string>? capabilities = null,
         FunctionKind kind = FunctionKind.Pure) =>
-        new(kind, name, parameters ?? [], returnType, rejects, emits,
+        new(kind, name, parameters ?? [], returnType, rejects,
             capabilities ?? [], [], EmptyBlock(), null, [], Loc);
 
     private static Block EmptyBlock() =>
@@ -207,31 +206,6 @@ public class TypeCheckerTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
     }
 
-    [Fact]
-    public void Function_EmitsNonUnionDecl_ProducesTRULIC2004()
-    {
-        var shape = MakeShape("NotAUnion", MakeField("X", "String"));
-        var func = MakeFunction("Process", TypeRef.Simple("String"),
-            emits: TypeRef.Simple("NotAUnion"));
-
-        var diagnostics = CheckModule(shape, func);
-
-        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
-    }
-
-    [Fact]
-    public void Function_EmitsUnionDecl_NoTypeMismatch()
-    {
-        var union = MakeUnion("OrderEvents",
-            new UnionVariant("Created", [MakeField("Id", "Uuid")], Loc));
-        var func = MakeFunction("Process", TypeRef.Simple("String"),
-            emits: TypeRef.Simple("OrderEvents"));
-
-        var diagnostics = CheckModule(union, func);
-
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
-    }
-
     // =========================================================================
     // Shape example field validation
     // =========================================================================
@@ -291,7 +265,7 @@ public class TypeCheckerTests
         var func = new FunctionDecl(
             FunctionKind.Pure, "UpdatePoint",
             [MakeParam("p", "Point")],
-            TypeRef.Simple("Point"), null, null, [], [], body, null, [], Loc);
+            TypeRef.Simple("Point"), null, [], [], body, null, [], Loc);
 
         var diagnostics = CheckModule(shape, func);
 
@@ -316,7 +290,7 @@ public class TypeCheckerTests
         var func = new FunctionDecl(
             FunctionKind.Pure, "UpdatePoint",
             [MakeParam("p", "Point")],
-            TypeRef.Simple("Point"), null, null, [], [], body, null, [], Loc);
+            TypeRef.Simple("Point"), null, [], [], body, null, [], Loc);
 
         var diagnostics = CheckModule(shape, func);
 
@@ -475,137 +449,6 @@ public class TypeCheckerTests
     }
 
     // =========================================================================
-    // v0.3 — Event call-graph analysis
-    // =========================================================================
-
-    [Fact]
-    public void Function_CallsEmitter_WithoutEmitsContract_ProducesTRULIC2012()
-    {
-        var eventUnion = MakeUnion("OrderEvent",
-            new UnionVariant("ItemAdded", [MakeField("Sku", "String")], Loc));
-
-        // Child declares emits OrderEvent
-        var child = new FunctionDecl(
-            FunctionKind.Pure, "AddItem",
-            [MakeParam("sku", "String")],
-            TypeRef.Simple("String"),
-            null,
-            TypeRef.Simple("OrderEvent"),
-            [], [], EmptyBlock(), null, [], Loc);
-
-        // Parent calls child but does NOT declare emits — should be an error
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "ProcessOrder",
-            [MakeParam("sku", "String")],
-            TypeRef.Simple("String"),
-            null,
-            null, // Missing emits!
-            [], [],
-            new Block([
-                new ExprStatement(
-                    new CallExpr(
-                        new IdentifierExpr("AddItem", Loc),
-                        [new IdentifierExpr("sku", Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
-
-        var diagnostics = CheckModule(eventUnion, child, parent);
-        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingEmitsContract);
-    }
-
-    [Fact]
-    public void Function_CallsEmitter_WithEmitsContract_NoErrors()
-    {
-        var eventUnion = MakeUnion("OrderEvent",
-            new UnionVariant("ItemAdded", [MakeField("Sku", "String")], Loc));
-
-        var child = new FunctionDecl(
-            FunctionKind.Pure, "AddItem",
-            [MakeParam("sku", "String")],
-            TypeRef.Simple("String"),
-            null,
-            TypeRef.Simple("OrderEvent"),
-            [], [], EmptyBlock(), null, [], Loc);
-
-        // Parent correctly declares emits OrderEvent
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "ProcessOrder",
-            [MakeParam("sku", "String")],
-            TypeRef.Simple("String"),
-            null,
-            TypeRef.Simple("OrderEvent"),
-            [], [],
-            new Block([
-                new ExprStatement(
-                    new CallExpr(
-                        new IdentifierExpr("AddItem", Loc),
-                        [new IdentifierExpr("sku", Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
-
-        var diagnostics = CheckModule(eventUnion, child, parent);
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingEmitsContract);
-    }
-
-    [Fact]
-    public void Function_TransitiveEmitter_MustDeclareEmits_ProducesTRULIC2012()
-    {
-        var eventUnion = MakeUnion("OrderEvent",
-            new UnionVariant("ItemAdded", [MakeField("Sku", "String")], Loc));
-
-        var leaf = new FunctionDecl(
-            FunctionKind.Pure, "EmitEvent",
-            [MakeParam("sku", "String")],
-            TypeRef.Simple("String"),
-            null,
-            TypeRef.Simple("OrderEvent"),
-            [], [], EmptyBlock(), null, [], Loc);
-
-        // Middle layer correctly propagates
-        var middle = new FunctionDecl(
-            FunctionKind.Pure, "MiddleLayer",
-            [MakeParam("sku", "String")],
-            TypeRef.Simple("String"),
-            null,
-            TypeRef.Simple("OrderEvent"),
-            [], [],
-            new Block([
-                new ExprStatement(
-                    new CallExpr(
-                        new IdentifierExpr("EmitEvent", Loc),
-                        [new IdentifierExpr("sku", Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
-
-        // Top layer omits emits — transitive violation
-        var top = new FunctionDecl(
-            FunctionKind.Pure, "TopLevel",
-            [MakeParam("sku", "String")],
-            TypeRef.Simple("String"),
-            null,
-            null, // Missing emits!
-            [], [],
-            new Block([
-                new ExprStatement(
-                    new CallExpr(
-                        new IdentifierExpr("MiddleLayer", Loc),
-                        [new IdentifierExpr("sku", Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
-
-        var diagnostics = CheckModule(eventUnion, leaf, middle, top);
-        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingEmitsContract);
-    }
-
-    // =========================================================================
     // v0.5 — Rejection call-graph analysis
     // =========================================================================
 
@@ -620,7 +463,7 @@ public class TypeCheckerTests
             [MakeParam("order", "String")],
             TypeRef.Simple("String"),
             TypeRef.Simple("OrderError"),
-            null, [], [], EmptyBlock(), null, [], Loc);
+            [], [], EmptyBlock(), null, [], Loc);
 
         // Parent calls child but does NOT declare rejects
         var parent = new FunctionDecl(
@@ -628,7 +471,7 @@ public class TypeCheckerTests
             [MakeParam("order", "String")],
             TypeRef.Simple("String"),
             null, // Missing rejects!
-            null, [], [],
+            [], [],
             new Block([
                 new LetStatement("validated", null,
                     new CallExpr(
@@ -657,14 +500,14 @@ public class TypeCheckerTests
             [MakeParam("order", "String")],
             TypeRef.Simple("String"),
             TypeRef.Simple("OrderError"),
-            null, [], [], EmptyBlock(), null, [], Loc);
+            [], [], EmptyBlock(), null, [], Loc);
 
         var parent = new FunctionDecl(
             FunctionKind.Pure, "ProcessOrder",
             [MakeParam("order", "String")],
             TypeRef.Simple("String"),
             TypeRef.Simple("OrderError"), // Same type — auto-propagation
-            null, [], [],
+            [], [],
             new Block([
                 new LetStatement("validated", null,
                     new CallExpr(
@@ -694,14 +537,14 @@ public class TypeCheckerTests
             [MakeParam("amount", "Integer")],
             TypeRef.Simple("String"),
             TypeRef.Simple("PaymentError"),
-            null, [], [], EmptyBlock(), null, [], Loc);
+            [], [], EmptyBlock(), null, [], Loc);
 
         var parent = new FunctionDecl(
             FunctionKind.Pure, "ProcessOrder",
             [MakeParam("amount", "Integer")],
             TypeRef.Simple("String"),
             TypeRef.Simple("OrderError"), // Different type!
-            null, [], [],
+            [], [],
             new Block([
                 new LetStatement("result", null,
                     new CallExpr(
@@ -732,7 +575,7 @@ public class TypeCheckerTests
             [MakeParam("amount", "Integer")],
             TypeRef.Simple("String"),
             TypeRef.Simple("PaymentError"),
-            null, [], [], EmptyBlock(), null, [], Loc);
+            [], [], EmptyBlock(), null, [], Loc);
 
         // Parent uses match to explicitly handle the rejection — no error
         var parent = new FunctionDecl(
@@ -740,7 +583,7 @@ public class TypeCheckerTests
             [MakeParam("amount", "Integer")],
             TypeRef.Simple("String"),
             TypeRef.Simple("OrderError"),
-            null, [], [],
+            [], [],
             new Block([
                 new LetStatement("result", null,
                     new MatchExpr(
@@ -774,14 +617,14 @@ public class TypeCheckerTests
             [MakeParam("name", "String")],
             TypeRef.Simple("String"),
             null, // No rejects
-            null, [], [], EmptyBlock(), null, [], Loc);
+            [], [], EmptyBlock(), null, [], Loc);
 
         var parent = new FunctionDecl(
             FunctionKind.Pure, "ProcessOrder",
             [MakeParam("name", "String")],
             TypeRef.Simple("String"),
             null,
-            null, [], [],
+            [], [],
             new Block([
                 new LetStatement("formatted", null,
                     new CallExpr(

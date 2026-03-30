@@ -1014,7 +1014,6 @@ pure Greet(user: User): String
             union OrderEvent { ItemAdded(Sku: String) }
 
             pure AddItem(sku: String): String
-              emits OrderEvent
               verify "adds item" {
                 ("ABC") == "ABC" emits [OrderEvent.ItemAdded]
               }
@@ -1036,7 +1035,6 @@ pure Greet(user: User): String
             union OrderEvent { ItemAdded(Sku: String) }
 
             pure AddItem(sku: String): String
-              emits OrderEvent
               verify "adds item with fields" {
                 ("ABC") == "ABC" emits [OrderEvent.ItemAdded { Sku: "ABC" }]
               }

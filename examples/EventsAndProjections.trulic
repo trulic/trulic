@@ -48,7 +48,6 @@ error OrderError {
 
 contextual SubmitOrder(order: Order): Order
   rejects OrderError
-  emits OrderEvent
   using [Moment]
   verify "Submit emits OrderSubmitted" {
     (Order.Draft, moment: "2026-01-20T12:00:00Z")

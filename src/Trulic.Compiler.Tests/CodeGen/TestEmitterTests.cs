@@ -317,7 +317,6 @@ public class TestEmitterTests
             }
 
             contextual PlaceOrder(id: Uuid): String
-              emits OrderEvent
               verify "Emits created event" {
                 (Uuid.Empty) == "ok" emits [OrderEvent.Created]
               }
