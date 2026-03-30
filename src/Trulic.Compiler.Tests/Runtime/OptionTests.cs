@@ -148,4 +148,18 @@ public class OptionTests
     [Fact]
     public void None_SameHashCode() =>
         Assert.Equal(Option.None<string>().GetHashCode(), Option.None<string>().GetHashCode());
+
+    // --- Defensive paths ---
+
+    [Fact]
+    public void Some_Null_ThrowsArgumentNullException() =>
+        Assert.Throws<ArgumentNullException>(() => Option.Some<string>(null!));
+
+    [Fact]
+    public void Equals_NonOptionObject_ReturnsFalse() =>
+        Assert.False(Option.Some(42).Equals("not an option"));
+
+    [Fact]
+    public void Equals_Null_ReturnsFalse() =>
+        Assert.False(Option.Some(42).Equals(null));
 }

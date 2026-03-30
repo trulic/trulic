@@ -499,4 +499,101 @@ public class TestEmitterTests
         Assert.DoesNotContain("IsOk", code);
         Assert.DoesNotContain("IsError", code);
     }
+
+    // =========================================================================
+    // EmitValue branch coverage
+    // =========================================================================
+
+    [Fact]
+    public void VerifyWithBinaryExpr_GeneratesBinaryExpression()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            pure Add(a: Integer, b: Integer): Integer
+              verify "Adds values" {
+                (2, 3) == 2 + 3
+              }
+            {
+              return a + b;
+            }
+            """);
+
+        Assert.Contains("+", code);
+    }
+
+    [Fact]
+    public void VerifyWithNegativeInput_GeneratesUnaryExpression()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            pure Negate(n: Integer): Integer
+              verify "Negates value" {
+                (5) == -5
+              }
+            {
+              return -n;
+            }
+            """);
+
+        Assert.Contains("-5", code);
+    }
+
+    [Fact]
+    public void VerifyWithDecimalLiteral_GeneratesSuffix()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            pure Half(n: Decimal): Decimal
+              verify "Halves value" {
+                (10.0) == 5.0
+              }
+            {
+              return n / 2.0;
+            }
+            """);
+
+        Assert.Contains("5.0m", code);
+        Assert.Contains("10.0m", code);
+    }
+
+    [Fact]
+    public void VerifyWithBooleanLiteral_GeneratesLowercase()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            pure IsPositive(n: Integer): Boolean
+              verify "Check positive" {
+                (5) == true
+                (-1) == false
+              }
+            {
+              return n > 0;
+            }
+            """);
+
+        Assert.Contains("true", code);
+        Assert.Contains("false", code);
+    }
+
+    [Fact]
+    public void VerifyWithListLiteral_GeneratesArrayInitializer()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            pure MakeList(n: Integer): List<Integer>
+              verify "Creates list" {
+                (1) == [1, 2, 3]
+              }
+            {
+              return [n, 2, 3];
+            }
+            """);
+
+        Assert.Contains("new[]", code);
+    }
 }

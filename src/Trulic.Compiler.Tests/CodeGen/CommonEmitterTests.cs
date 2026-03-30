@@ -136,4 +136,92 @@ public class CommonEmitterTests
         Assert.Contains("/// This is a test", result);
         Assert.Contains("/// </summary>", result);
     }
+
+    // =========================================================================
+    // EscapeStringLiteral
+    // =========================================================================
+
+    [Fact]
+    public void EscapeStringLiteral_EmptyString()
+    {
+        Assert.Equal("", CommonEmitter.EscapeStringLiteral(""));
+    }
+
+    [Fact]
+    public void EscapeStringLiteral_Backslashes()
+    {
+        Assert.Equal("\\\\", CommonEmitter.EscapeStringLiteral("\\"));
+        Assert.Equal("a\\\\b", CommonEmitter.EscapeStringLiteral("a\\b"));
+    }
+
+    [Fact]
+    public void EscapeStringLiteral_Quotes()
+    {
+        Assert.Equal("\\\"", CommonEmitter.EscapeStringLiteral("\""));
+        Assert.Equal("say \\\"hi\\\"", CommonEmitter.EscapeStringLiteral("say \"hi\""));
+    }
+
+    [Fact]
+    public void EscapeStringLiteral_NewlinesTabsReturns()
+    {
+        Assert.Equal("\\n", CommonEmitter.EscapeStringLiteral("\n"));
+        Assert.Equal("\\r", CommonEmitter.EscapeStringLiteral("\r"));
+        Assert.Equal("\\t", CommonEmitter.EscapeStringLiteral("\t"));
+    }
+
+    [Fact]
+    public void EscapeStringLiteral_MixedEscapes()
+    {
+        Assert.Equal("line1\\nline2\\t\\\"quoted\\\"", CommonEmitter.EscapeStringLiteral("line1\nline2\t\"quoted\""));
+    }
+
+    // =========================================================================
+    // Edge cases for case conversion
+    // =========================================================================
+
+    [Fact]
+    public void ToCamelCase_EmptyString_ReturnsEmpty()
+    {
+        Assert.Equal("", CommonEmitter.ToCamelCase(""));
+    }
+
+    [Fact]
+    public void ToPascalCase_EmptyString_ReturnsEmpty()
+    {
+        Assert.Equal("", CommonEmitter.ToPascalCase(""));
+    }
+
+    [Fact]
+    public void ToPascalCase_SingleChar()
+    {
+        Assert.Equal("A", CommonEmitter.ToPascalCase("a"));
+    }
+
+    // =========================================================================
+    // Additional edge cases
+    // =========================================================================
+
+    [Fact]
+    public void EmitDocComment_MultilineText()
+    {
+        var doc = new DocComment("Line one\nLine two\nLine three", new SourceLocation(0, 0));
+        var result = CommonEmitter.EmitDocComment(doc);
+
+        Assert.Contains("/// Line one", result);
+        Assert.Contains("/// Line two", result);
+        Assert.Contains("/// Line three", result);
+    }
+
+    [Fact]
+    public void MapOperator_UnknownOp_Passthrough()
+    {
+        Assert.Equal("??", CommonEmitter.MapOperator("??"));
+    }
+
+    [Fact]
+    public void ResolveType_GenericUserType()
+    {
+        var typeRef = new TypeRef("MyType", [TypeRef.Simple("String")], new SourceLocation(0, 0));
+        Assert.Equal("MyType<string>", CommonEmitter.ResolveType(typeRef));
+    }
 }

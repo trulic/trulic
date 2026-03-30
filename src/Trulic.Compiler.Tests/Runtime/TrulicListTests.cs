@@ -121,4 +121,53 @@ public class TrulicListTests
         Assert.True(list.Contains("c"));
         Assert.False(list.Contains("d"));
     }
+
+    // --- SetItem / UpdateItem ---
+
+    [Fact]
+    public void SetItem_ReplacesElement()
+    {
+        var list = TrulicList.Of(1, 2, 3).SetItem(1, 99);
+        Assert.Equal(99, list.Get(1));
+        Assert.Equal(3, list.Length);
+    }
+
+    [Fact]
+    public void UpdateItem_TransformsElement()
+    {
+        var list = TrulicList.Of(10, 20, 30).UpdateItem(2, x => x * 10);
+        Assert.Equal(300, list.Get(2));
+    }
+
+    // --- Defensive edge cases ---
+
+    [Fact]
+    public void Equals_NonListObject_ReturnsFalse() =>
+        Assert.False(TrulicList.Of(1).Equals("not a list"));
+
+    [Fact]
+    public void Equals_Null_ReturnsFalse() =>
+        Assert.False(TrulicList.Of(1).Equals((object?)null));
+
+    [Fact]
+    public void DefaultStruct_HasZeroLength() =>
+        Assert.Equal(0, default(TrulicList<int>).Length);
+
+    [Fact]
+    public void ImplicitConversion_FromImmutableList()
+    {
+        TrulicList<int> list = System.Collections.Immutable.ImmutableList.Create(1, 2, 3);
+        Assert.Equal(3, list.Length);
+        Assert.Equal(2, list.Get(1));
+    }
+
+    [Fact]
+    public void NonGenericEnumerator_Works()
+    {
+        var list = TrulicList.Of(1, 2);
+        var enumerable = (System.Collections.IEnumerable)list;
+        var count = 0;
+        foreach (var _ in enumerable) count++;
+        Assert.Equal(2, count);
+    }
 }
