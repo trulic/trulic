@@ -137,4 +137,36 @@ public class TrulicMapTests
         Assert.Equal("one", map.Get(1).Value);
         Assert.Equal("two", map.Get(2).Value);
     }
+
+    // --- Defensive edge cases ---
+
+    [Fact]
+    public void Equals_NonMapObject_ReturnsFalse() =>
+        Assert.False(TrulicMap.Of(("a", 1)).Equals("not a map"));
+
+    [Fact]
+    public void Equals_Null_ReturnsFalse() =>
+        Assert.False(TrulicMap.Of(("a", 1)).Equals(null));
+
+    [Fact]
+    public void DefaultStruct_HasZeroLength() =>
+        Assert.Equal(0, default(TrulicMap<string, int>).Length);
+
+    [Fact]
+    public void ToString_ShowsEntries()
+    {
+        var map = TrulicMap.Of(("x", 1));
+        var str = map.ToString();
+        Assert.Contains("x: 1", str);
+    }
+
+    [Fact]
+    public void NonGenericEnumerator_Works()
+    {
+        var map = TrulicMap.Of(("a", 1), ("b", 2));
+        var enumerable = (System.Collections.IEnumerable)map;
+        var count = 0;
+        foreach (var _ in enumerable) count++;
+        Assert.Equal(2, count);
+    }
 }
