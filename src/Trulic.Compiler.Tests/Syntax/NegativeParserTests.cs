@@ -28,6 +28,20 @@ public class NegativeParserTests
     }
 
     // =========================================================================
+    // Import — empty braces must be rejected
+    // =========================================================================
+
+    [Fact]
+    public void Import_EmptyBraces_Fails()
+    {
+        AssertParseFailure(@"
+module Test.Imports
+
+import Examples.Shared { }
+");
+    }
+
+    // =========================================================================
     // Missing or malformed module declaration
     // =========================================================================
 

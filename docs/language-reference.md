@@ -83,6 +83,13 @@ rationale {
 import Finance.Common
 ```
 
+The `import` statement has several forms:
+
+- `import Module.Path` — imports all exported types; alias defaults to the last path segment.
+- `import Module.Path as Alias` — imports all exported types with an explicit alias.
+- `import Module.Path { Type1, Type2 }` — selectively imports specific types.
+- `import Module.Path as Alias { Type1, Type2 }` — selective import with an explicit alias.
+
 Practical import usage in this repository:
 
 - Shared aliases module: `examples/Shared.trulic`
