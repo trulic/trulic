@@ -382,7 +382,7 @@ public class ExpressionEmitterTests
         Assert.Contains(".Contains(42)", code);
     }
 
-    [Fact(Skip = "Post-v0.2: lambda syntax not yet supported")]
+    [Fact(Skip = "Requires #128: lambda expression syntax")]
     public void Map_WithLambda_EmitsSelectWithArg()
     {
         var source = """
@@ -400,7 +400,7 @@ public class ExpressionEmitterTests
         Assert.Contains(".ToImmutableList()", code);
     }
 
-    [Fact(Skip = "Post-v0.2: lambda syntax not yet supported")]
+    [Fact(Skip = "Requires #128: lambda expression syntax")]
     public void Filter_WithLambda_EmitsWhereWithArg()
     {
         var source = """
