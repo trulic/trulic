@@ -51,7 +51,7 @@ Where Trulic diverges from C#, it does so because the domain demands it:
 | Category               | Description                                                                                                                                                                                                                                 |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Language**           | Trulic is a small, standalone **domain-specific language** with its own syntax, type system, and semantics, focused exclusively on modeling business rules and invariants.                                                                  |
-| **Tooling (Proposed)** | Trulic is intended to be translated by host-language tooling into explicit, predictable artifacts that live inside a larger application.                                                                                                    |
+| **Tooling**            | Trulic is translated by a .NET Source Generator into explicit, predictable C# artifacts that live inside a larger application.                                                                                                                  |
 | **Domain Guardrails**  | Trulic prevents _domain bugs_ (invalid states, missing data, illegal transitions) by construction. It does **not** attempt to mask low-level runtime defects, which remain the responsibility of the host language and surrounding tooling. |
 
 ---
