@@ -48,7 +48,10 @@ public static class ExpressionEmitter
         }
         if (block.TrailingExpr is not null)
         {
-            sb.AppendLine($"{indent}return {EmitResultOk(block.TrailingExpr, resultReturnType, resultErrorType)};");
+            if (IsSameTypeRejectingCall(block.TrailingExpr, resultErrorType, rejectingFunctions))
+                sb.AppendLine($"{indent}return {Emit(block.TrailingExpr)};");
+            else
+                sb.AppendLine($"{indent}return {EmitResultOk(block.TrailingExpr, resultReturnType, resultErrorType)};");
         }
         return sb.ToString();
     }
@@ -64,7 +67,7 @@ public static class ExpressionEmitter
             case LetStatement let:
                 if (IsSameTypeRejectingCall(let.Value, resultErrorType, rejectingFunctions))
                 {
-                    var temp = $"__r{tempCounter++}";
+                    var temp = $"@__trulic_r{tempCounter++}";
                     sb.AppendLine($"{indent}var {temp} = {Emit(let.Value)};");
                     sb.AppendLine($"{indent}if ({temp}.IsError) return Result.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
                     sb.AppendLine($"{indent}var {let.Name} = {temp}.Value;");
@@ -124,7 +127,7 @@ public static class ExpressionEmitter
             case ExprStatement expr:
                 if (IsSameTypeRejectingCall(expr.Expression, resultErrorType, rejectingFunctions))
                 {
-                    var temp = $"__r{tempCounter++}";
+                    var temp = $"@__trulic_r{tempCounter++}";
                     sb.AppendLine($"{indent}var {temp} = {Emit(expr.Expression)};");
                     sb.AppendLine($"{indent}if ({temp}.IsError) return Result.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
                 }
