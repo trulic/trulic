@@ -1,3 +1,4 @@
+using System.Linq;
 using Superpower;
 using Trulic.Compiler.Ast;
 using static Trulic.Compiler.Syntax.Parsers.CommonParsers;
@@ -49,14 +50,12 @@ public static class DeclarationParsers
     private static TokenListParser<TokenKind, IReadOnlyList<string>> ImportTypeListImpl =>
         from _lb in Tok(TokenKind.LBrace)
         from _nl in SkipNewlines
-        from _types in CommonParsers.Identifier // "types"
-        from _colon in Tok(TokenKind.Colon)
-        from _lbr in Tok(TokenKind.LBracket)
-        from names in CommaSep(CommonParsers.TypeIdentifier)
-        from _rbr in Tok(TokenKind.RBracket)
+        from first in CommonParsers.TypeIdentifier
+        from rest in Tok(TokenKind.Comma).Between(SkipNewlines, SkipNewlines).Try()
+            .IgnoreThen(CommonParsers.TypeIdentifier).Many()
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
-        select names;
+        select (IReadOnlyList<string>)new[] { first }.Concat(rest).ToList();
 
     // -------------------------------------------------------------------------
     // Rationale block

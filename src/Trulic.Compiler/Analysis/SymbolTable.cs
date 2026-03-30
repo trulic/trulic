@@ -1,3 +1,4 @@
+using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -82,7 +83,16 @@ public sealed class SymbolTable
     /// <summary>Add types imported from another module's symbol table.</summary>
     public void AddImportedTypes(string alias, IReadOnlyList<string> typeNames, SymbolTable sourceModule)
     {
-        foreach (var name in typeNames)
+        // Empty type list means import all types declared by the source module itself
+        var names = typeNames.Count > 0
+            ? typeNames
+            : sourceModule.AllTypes
+                .Where(e => e.ModuleName == sourceModule.ModuleName)
+                .Select(e => e.Name)
+                .Distinct()
+                .ToList();
+
+        foreach (var name in names)
         {
             var resolved = sourceModule.ResolveType(name);
             if (resolved is null)

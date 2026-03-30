@@ -54,9 +54,7 @@ public class SemanticAnalyzerTests
         var order = ParseModule("""
             module Order.Domain
 
-            import Shared.Types as Shared {
-              types: [Money]
-            }
+            import Shared.Types as Shared { Money }
 
             shape Order {
               Id: Uuid
@@ -80,9 +78,7 @@ public class SemanticAnalyzerTests
         var module = ParseModule("""
             module Order.Domain
 
-            import Ghost.Module as Ghost {
-              types: [Widget]
-            }
+            import Ghost.Module as Ghost { Widget }
 
             shape Order {
               Id: Uuid
@@ -260,9 +256,7 @@ public class SemanticAnalyzerTests
     {
         var module = ParseModule("""
             module Test.Domain
-            import Nonexistent.Module as NM {
-              types: [Foo]
-            }
+            import Nonexistent.Module as NM { Foo }
             shape Order {
               Id: Uuid
             }

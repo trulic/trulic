@@ -1,3 +1,4 @@
+using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -41,8 +42,9 @@ public sealed class SemanticAnalyzer
             {
                 if (tables.TryGetValue(import.ModulePath, out var sourceTable))
                 {
+                    var alias = import.Alias ?? import.ModulePath.Split('.').Last();
                     table.AddImportedTypes(
-                        import.Alias ?? import.ModulePath,
+                        alias,
                         import.TypeList,
                         sourceTable);
                 }

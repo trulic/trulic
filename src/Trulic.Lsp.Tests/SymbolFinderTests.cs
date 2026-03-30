@@ -32,9 +32,7 @@ public class SymbolFinderTests
     private const string ModuleB = """
         module Test.Consumer
 
-        import Test.Provider {
-            types: [Currency]
-        }
+        import Test.Provider { Currency }
 
         shape Price {
             Amount: Decimal
@@ -106,7 +104,7 @@ public class SymbolFinderTests
 
         // In module B, "Code: Currency" — "Currency" is imported
         // Line 7: "    Code: Currency"
-        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///b.trulic", 9, 11);
+        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///b.trulic", 7, 11);
         Assert.NotNull(result);
         Assert.Equal("Currency", result.Symbol.Name);
     }
