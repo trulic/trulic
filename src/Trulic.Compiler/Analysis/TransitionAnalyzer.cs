@@ -395,9 +395,21 @@ public static class TransitionAnalyzer
                     yield return m;
                 break;
             case MatchExpr match:
+                foreach (var m in FindMatches(match.Subject))
+                    yield return m;
                 yield return match;
                 foreach (var arm in match.Arms)
+                {
+                    if (arm.Guard is not null)
+                        foreach (var m in FindMatches(arm.Guard))
+                            yield return m;
                     foreach (var m in FindMatches(arm.Body))
+                        yield return m;
+                }
+                break;
+            case CallExpr call:
+                foreach (var arg in call.Arguments)
+                    foreach (var m in FindMatches(arg))
                         yield return m;
                 break;
             case BinaryExpr bin:
@@ -405,6 +417,13 @@ public static class TransitionAnalyzer
                     yield return m;
                 foreach (var m in FindMatches(bin.Right))
                     yield return m;
+                break;
+            case WithExpr with:
+                foreach (var m in FindMatches(with.Base))
+                    yield return m;
+                foreach (var assignment in with.Assignments)
+                    foreach (var m in FindMatches(assignment))
+                        yield return m;
                 break;
         }
     }
