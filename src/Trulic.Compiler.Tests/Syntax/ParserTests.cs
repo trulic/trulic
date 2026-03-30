@@ -1306,4 +1306,54 @@ pure Greet(user: User): String
         var checkStmt = func.Body!.Statements.OfType<CheckStatement>().Single();
         Assert.IsType<BinaryExpr>(checkStmt.Condition);
     }
+
+    [Fact]
+    public void CheckStatement_WithBecause_Parses()
+    {
+        var module = Parse("""
+            module Test.CheckBecause
+
+            error E {
+              Bad(Reason: String)
+            }
+
+            pure Fn(a: Integer): Integer
+              rejects E
+            {
+              check a > 0 rejects E.Bad("negative")
+                because "Negative values not allowed";
+              return a;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var checkStmt = func.Body!.Statements.OfType<CheckStatement>().Single();
+        Assert.Equal("Negative values not allowed", checkStmt.Because);
+    }
+
+    [Fact]
+    public void FulfillsOnTransition_MultipleFulfills_Parses()
+    {
+        var module = Parse("""
+            module Test.MultiFulfills
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active fulfills("JIRA-42", "REQ-01")
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var arrow = shape.Transitions!.Entries[0].Arrows[0];
+        Assert.Equal(2, arrow.Fulfills.Count);
+        Assert.Equal("JIRA-42", arrow.Fulfills[0]);
+        Assert.Equal("REQ-01", arrow.Fulfills[1]);
+    }
 }

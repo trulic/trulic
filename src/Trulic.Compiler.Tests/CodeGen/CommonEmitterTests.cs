@@ -15,6 +15,7 @@ public class CommonEmitterTests
     [InlineData("Date", "DateOnly")]
     [InlineData("Time", "TimeOnly")]
     [InlineData("Void", "void")]
+    [InlineData("Bytes", "byte[]")]
     public void MapType_MapsBuiltinTypes(string trulicType, string expectedCSharp)
     {
         Assert.Equal(expectedCSharp, CommonEmitter.MapType(trulicType));
