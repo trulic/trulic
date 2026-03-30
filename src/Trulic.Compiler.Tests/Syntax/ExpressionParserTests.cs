@@ -500,4 +500,26 @@ public class ExpressionParserTests
         var ident = Assert.IsType<IdentifierExpr>(ParseExpr("totalAmount"));
         Assert.Equal("totalAmount", ident.Name);
     }
+
+    // -----------------------------------------------------------------------
+    // Lambda expressions
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Lambda_SimpleParam_ParsesLambdaExpr()
+    {
+        var lambda = Assert.IsType<LambdaExpr>(ParseExpr("x => x + 1"));
+        Assert.Equal("x", lambda.Parameter);
+        var body = Assert.IsType<BinaryExpr>(lambda.Body);
+        Assert.Equal("+", body.Operator);
+    }
+
+    [Fact]
+    public void Lambda_InCallArg_ParsesAsArgument()
+    {
+        var call = Assert.IsType<CallExpr>(ParseExpr("items.filter(x => x > 0)"));
+        Assert.Single(call.Arguments);
+        var lambda = Assert.IsType<LambdaExpr>(call.Arguments[0]);
+        Assert.Equal("x", lambda.Parameter);
+    }
 }

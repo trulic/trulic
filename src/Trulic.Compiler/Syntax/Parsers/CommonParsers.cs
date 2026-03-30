@@ -118,6 +118,24 @@ public static class CommonParsers
         Identifier.Or(TypeIdentifier);
 
     /// <summary>
+    /// Set of keyword token kinds whose string values start with a lowercase letter.
+    /// These may appear as method/member names after a dot (e.g. <c>.map()</c>, <c>.some()</c>).
+    /// </summary>
+    private static readonly HashSet<TokenKind> LowercaseKeywordKinds =
+        new(Token.Keywords
+            .Where(kv => kv.Key.Length > 0 && char.IsLower(kv.Key[0]))
+            .Select(kv => kv.Value));
+
+    /// <summary>
+    /// Parses a member name after a dot: accepts regular identifiers, type identifiers
+    /// (e.g. <c>OrderStatus</c> in <c>order.OrderStatus</c>), and lowercase keyword
+    /// tokens that may serve as method names (e.g. <c>map</c>, <c>some</c>, <c>forall</c>).
+    /// </summary>
+    public static readonly TokenListParser<TokenKind, string> MemberName =
+        TokMatching(k => k == TokenKind.Identifier || k == TokenKind.TypeIdentifier ||
+                         LowercaseKeywordKinds.Contains(k))
+            .Select(t => t.Value);
+
     /// Parses a type name which can be a TypeIdentifier or one of the
     /// built-in type keywords (Option, Result, List, Map).
     /// </summary>

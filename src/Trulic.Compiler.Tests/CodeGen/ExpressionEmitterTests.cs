@@ -382,7 +382,7 @@ public class ExpressionEmitterTests
         Assert.Contains(".Contains(42)", code);
     }
 
-    [Fact(Skip = "Requires #128: lambda expression syntax")]
+    [Fact]
     public void Map_WithLambda_EmitsSelectWithArg()
     {
         var source = """
@@ -400,7 +400,7 @@ public class ExpressionEmitterTests
         Assert.Contains(".ToImmutableList()", code);
     }
 
-    [Fact(Skip = "Requires #128: lambda expression syntax")]
+    [Fact]
     public void Filter_WithLambda_EmitsWhereWithArg()
     {
         var source = """
