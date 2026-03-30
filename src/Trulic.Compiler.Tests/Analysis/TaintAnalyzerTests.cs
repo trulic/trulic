@@ -142,7 +142,7 @@ public class TaintAnalyzerTests
     // Declassification
     // =========================================================================
 
-    [Fact(Skip = "Requires v0.4: return-type tag annotations in parser")]
+    [Fact(Skip = "Requires #117: return-type tag annotations in parser")]
     public void Explicit_Declassification_Removes_Tag()
     {
         var diags = AnalyzeModule("""
@@ -182,7 +182,7 @@ public class TaintAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Severity == DiagnosticSeverity.Error);
     }
 
-    [Fact(Skip = "Requires v0.4: return-type tag annotations in parser")]
+    [Fact(Skip = "Requires #117: return-type tag annotations in parser")]
     public void Verify_NotTagged_Assertion_Passes_After_Declassification()
     {
         var diags = AnalyzeModule("""
