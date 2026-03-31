@@ -414,6 +414,8 @@ public static class TransitionAnalyzer
                 }
                 break;
             case CallExpr call:
+                foreach (var m in FindMatches(call.Target))
+                    yield return m;
                 foreach (var arg in call.Arguments)
                     foreach (var m in FindMatches(arg))
                         yield return m;
@@ -424,12 +426,66 @@ public static class TransitionAnalyzer
                 foreach (var m in FindMatches(bin.Right))
                     yield return m;
                 break;
+            case UnaryExpr un:
+                foreach (var m in FindMatches(un.Operand))
+                    yield return m;
+                break;
+            case MemberAccessExpr ma:
+                foreach (var m in FindMatches(ma.Object))
+                    yield return m;
+                break;
+            case IndexExpr idx:
+                foreach (var m in FindMatches(idx.Collection))
+                    yield return m;
+                foreach (var m in FindMatches(idx.Index))
+                    yield return m;
+                break;
             case WithExpr with:
                 foreach (var m in FindMatches(with.Base))
                     yield return m;
                 foreach (var assignment in with.Assignments)
                     foreach (var m in FindMatches(assignment))
                         yield return m;
+                break;
+            case ConstructExpr cons:
+                foreach (var assign in cons.Assignments)
+                    foreach (var m in FindMatches(assign))
+                        yield return m;
+                break;
+            case FieldAssignment fa:
+                foreach (var m in FindMatches(fa.Value))
+                    yield return m;
+                break;
+            case IndexedFieldAssignment ifa:
+                foreach (var seg in ifa.Segments)
+                    if (seg.Index is not null)
+                        foreach (var m in FindMatches(seg.Index))
+                            yield return m;
+                foreach (var m in FindMatches(ifa.Value))
+                    yield return m;
+                break;
+            case IfExpr ife:
+                foreach (var m in FindMatches(ife.Condition))
+                    yield return m;
+                foreach (var m in FindMatches(ife.ThenBranch))
+                    yield return m;
+                foreach (var m in FindMatches(ife.ElseBranch))
+                    yield return m;
+                break;
+            case ListExpr list:
+                foreach (var el in list.Elements)
+                    foreach (var m in FindMatches(el))
+                        yield return m;
+                break;
+            case SomeExpr some:
+                foreach (var m in FindMatches(some.Value))
+                    yield return m;
+                break;
+            case RoundedDivisionExpr rd:
+                foreach (var m in FindMatches(rd.Left))
+                    yield return m;
+                foreach (var m in FindMatches(rd.Right))
+                    yield return m;
                 break;
         }
     }
