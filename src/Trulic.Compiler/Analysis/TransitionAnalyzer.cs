@@ -346,6 +346,7 @@ public static class TransitionAnalyzer
 
         if (bareNames.Count > 0)
         {
+            UnionDecl? best = null;
             foreach (var entry in symbols.AllTypes)
             {
                 if (entry.Declaration is UnionDecl candidate)
@@ -353,9 +354,14 @@ public static class TransitionAnalyzer
                     var variantNames = new HashSet<string>(
                         candidate.Variants.Select(v => v.Name), StringComparer.Ordinal);
                     if (bareNames.IsSubsetOf(variantNames))
-                        return candidate;
+                    {
+                        if (best is null ||
+                            StringComparer.Ordinal.Compare(candidate.Name, best.Name) < 0)
+                            best = candidate;
+                    }
                 }
             }
+            return best;
         }
 
         return null;
