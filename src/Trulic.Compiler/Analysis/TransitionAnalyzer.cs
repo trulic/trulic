@@ -499,7 +499,7 @@ public static class TransitionAnalyzer
         return pattern switch
         {
             IdentifierExpr id when id.Name != "_" => id.Name,
-            QualifiedIdentifierExpr q when q.Parts.Count == 2 => q.Parts[1],
+            QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[^1],
             CallExpr call => ExtractPatternVariantName(call.Target),
             _ => null
         };
@@ -514,7 +514,7 @@ public static class TransitionAnalyzer
     {
         return pattern switch
         {
-            QualifiedIdentifierExpr q when q.Parts.Count == 2 => q.Parts[0],
+            QualifiedIdentifierExpr q when q.Parts.Count >= 2 => string.Join(".", q.Parts.Take(q.Parts.Count - 1)),
             CallExpr call => ExtractPatternQualifier(call.Target),
             _ => null
         };
