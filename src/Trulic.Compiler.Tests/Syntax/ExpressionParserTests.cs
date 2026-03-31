@@ -528,9 +528,12 @@ public class ExpressionParserTests
     [Fact]
     public void Lambda_DoesNotConflictWithMatchArm()
     {
-        // Standalone identifier followed by => should NOT parse as a lambda
-        // at the expression level — this ensures match arms work correctly
-        var ident = Assert.IsType<IdentifierExpr>(ParseExpr("x"));
-        Assert.Equal("x", ident.Name);
+        // Match arms use `=>` as a structural delimiter — ensure the parser
+        // does not misinterpret `pattern => body` as a lambda expression
+        var match = Assert.IsType<MatchExpr>(ParseExpr("match y { x => 1 }"));
+        Assert.Single(match.Arms);
+        var arm = match.Arms[0];
+        var pattern = Assert.IsType<IdentifierExpr>(arm.Pattern);
+        Assert.Equal("x", pattern.Name);
     }
 }

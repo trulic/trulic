@@ -105,9 +105,15 @@ public static class CommonEmitter
         _ => op
     };
 
-    /// <summary>C# reserved keywords that must be prefixed with <c>@</c> when used as identifiers.</summary>
+    /// <summary>
+    /// C# reserved and contextual keywords that must be prefixed with <c>@</c> when
+    /// used as identifiers (e.g. lambda parameters). Includes contextual keywords
+    /// like <c>async</c>, <c>await</c>, <c>var</c>, and <c>yield</c> that are
+    /// significant in certain C# syntax positions.
+    /// </summary>
     private static readonly HashSet<string> CSharpKeywords = new()
     {
+        // Reserved keywords
         "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char",
         "checked", "class", "const", "continue", "decimal", "default", "delegate",
         "do", "double", "else", "enum", "event", "explicit", "extern", "false",
@@ -118,6 +124,8 @@ public static class CommonEmitter
         "short", "sizeof", "stackalloc", "static", "string", "struct", "switch",
         "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked",
         "unsafe", "ushort", "using", "virtual", "void", "volatile", "while",
+        // Contextual keywords significant in lambda/expression contexts
+        "async", "await", "dynamic", "nameof", "var", "yield",
     };
 
     /// <summary>Escapes an identifier with <c>@</c> if it conflicts with a C# keyword.</summary>

@@ -137,7 +137,7 @@ public static class ExpressionParser
         // Try call: Qualified.Name(args)
         var callParser =
             from _lp in Tok(TokenKind.LParen)
-            from args in CommaSep(Expr)
+            from args in CommaSep(CallArg)
             from _rp in Tok(TokenKind.RParen)
             let target = MakeQualifiedOrIdent(allParts, loc)
             select (AstNode)new CallExpr(target, args, loc);
