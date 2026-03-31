@@ -506,20 +506,34 @@ public class ExpressionParserTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void Lambda_SimpleParam_ParsesLambdaExpr()
+    public void Lambda_InMapCall_ParsesLambdaExpr()
     {
-        var lambda = Assert.IsType<LambdaExpr>(ParseExpr("x => x + 1"));
+        var call = Assert.IsType<CallExpr>(ParseExpr("items.map(x => x + 1)"));
+        Assert.Single(call.Arguments);
+        var lambda = Assert.IsType<LambdaExpr>(call.Arguments[0]);
         Assert.Equal("x", lambda.Parameter);
         var body = Assert.IsType<BinaryExpr>(lambda.Body);
         Assert.Equal("+", body.Operator);
     }
 
     [Fact]
-    public void Lambda_InCallArg_ParsesAsArgument()
+    public void Lambda_InFilterCall_ParsesAsArgument()
     {
         var call = Assert.IsType<CallExpr>(ParseExpr("items.filter(x => x > 0)"));
         Assert.Single(call.Arguments);
         var lambda = Assert.IsType<LambdaExpr>(call.Arguments[0]);
         Assert.Equal("x", lambda.Parameter);
+    }
+
+    [Fact]
+    public void Lambda_DoesNotConflictWithMatchArm()
+    {
+        // Match arms use `=>` as a structural delimiter — ensure the parser
+        // does not misinterpret `pattern => body` as a lambda expression
+        var match = Assert.IsType<MatchExpr>(ParseExpr("match y { x => 1 }"));
+        Assert.Single(match.Arms);
+        var arm = match.Arms[0];
+        var pattern = Assert.IsType<IdentifierExpr>(arm.Pattern);
+        Assert.Equal("x", pattern.Name);
     }
 }

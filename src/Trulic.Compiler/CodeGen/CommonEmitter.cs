@@ -105,6 +105,33 @@ public static class CommonEmitter
         _ => op
     };
 
+    /// <summary>
+    /// C# reserved and contextual keywords that must be prefixed with <c>@</c> when
+    /// used as identifiers (e.g. lambda parameters). Includes contextual keywords
+    /// like <c>async</c>, <c>await</c>, <c>var</c>, and <c>yield</c> that are
+    /// significant in certain C# syntax positions.
+    /// </summary>
+    private static readonly HashSet<string> CSharpKeywords = new()
+    {
+        // Reserved keywords
+        "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char",
+        "checked", "class", "const", "continue", "decimal", "default", "delegate",
+        "do", "double", "else", "enum", "event", "explicit", "extern", "false",
+        "finally", "fixed", "float", "for", "foreach", "goto", "if", "implicit",
+        "in", "int", "interface", "internal", "is", "lock", "long", "namespace",
+        "new", "null", "object", "operator", "out", "override", "params", "private",
+        "protected", "public", "readonly", "ref", "return", "sbyte", "sealed",
+        "short", "sizeof", "stackalloc", "static", "string", "struct", "switch",
+        "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked",
+        "unsafe", "ushort", "using", "virtual", "void", "volatile", "while",
+        // Contextual keywords significant in lambda/expression contexts
+        "async", "await", "dynamic", "nameof", "var", "yield",
+    };
+
+    /// <summary>Escapes an identifier with <c>@</c> if it conflicts with a C# keyword.</summary>
+    public static string EscapeCSharpIdentifier(string name) =>
+        CSharpKeywords.Contains(name) ? $"@{name}" : name;
+
     /// <summary>Converts first character to lowercase for parameter names.</summary>
     public static string ToCamelCase(string name) =>
         string.IsNullOrEmpty(name) ? name : char.ToLowerInvariant(name[0]) + name[1..];

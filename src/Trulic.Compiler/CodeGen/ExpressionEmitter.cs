@@ -29,7 +29,7 @@ public static class ExpressionEmitter
         ListExpr list => EmitList(list),
         RoundedDivisionExpr rd => EmitRoundedDivision(rd),
         FieldAssignment fa => EmitFieldAssignment(fa),
-        LambdaExpr lambda => $"{lambda.Parameter} => {Emit(lambda.Body)}",
+        LambdaExpr lambda => $"{CommonEmitter.EscapeCSharpIdentifier(lambda.Parameter)} => {Emit(lambda.Body)}",
         _ => $"/* unsupported expr: {node.GetType().Name} */"
     };
 

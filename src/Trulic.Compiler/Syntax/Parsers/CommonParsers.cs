@@ -118,22 +118,27 @@ public static class CommonParsers
         Identifier.Or(TypeIdentifier);
 
     /// <summary>
-    /// Set of keyword token kinds whose string values start with a lowercase letter.
-    /// These may appear as method/member names after a dot (e.g. <c>.map()</c>, <c>.some()</c>).
+    /// Keyword token kinds that may appear as method/member names after a dot
+    /// (e.g. <c>.map()</c>, <c>.some()</c>, <c>.exists()</c>, <c>.forall()</c>).
+    /// Only collection intrinsic names are whitelisted to avoid parsing
+    /// <c>obj.if</c> or <c>obj.return</c> as valid member access.
     /// </summary>
-    private static readonly HashSet<TokenKind> LowercaseKeywordKinds =
-        new(Token.Keywords
-            .Where(kv => kv.Key.Length > 0 && char.IsLower(kv.Key[0]))
-            .Select(kv => kv.Value));
+    private static readonly HashSet<TokenKind> IntrinsicMemberKeywordKinds = new()
+    {
+        TokenKind.Map,
+        TokenKind.Some,
+        TokenKind.Exists,
+        TokenKind.Forall,
+    };
 
     /// <summary>
     /// Parses a member name after a dot: accepts regular identifiers, type identifiers
-    /// (e.g. <c>OrderStatus</c> in <c>order.OrderStatus</c>), and lowercase keyword
-    /// tokens that may serve as method names (e.g. <c>map</c>, <c>some</c>, <c>forall</c>).
+    /// (e.g. <c>OrderStatus</c> in <c>order.OrderStatus</c>), and whitelisted keyword
+    /// tokens that serve as intrinsic method names (e.g. <c>map</c>, <c>some</c>).
     /// </summary>
     public static readonly TokenListParser<TokenKind, string> MemberName =
         TokMatching(k => k == TokenKind.Identifier || k == TokenKind.TypeIdentifier ||
-                         LowercaseKeywordKinds.Contains(k))
+                         IntrinsicMemberKeywordKinds.Contains(k))
             .Select(t => t.Value);
 
     /// Parses a type name which can be a TypeIdentifier or one of the
