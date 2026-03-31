@@ -422,12 +422,13 @@ public class TransitionAnalyzerTests
     {
         // Two unions share variant names; strategy 3 should deterministically
         // pick the same one regardless of registration order.
+        // Use a non-parameter subject (binary expr) so strategy 1 doesn't short-circuit.
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
             union Beta { X, Y, Z }
             union Alpha { X, Y, Z }
-            pure Pick(v: String): String {
-              return match v {
+            pure Pick(a: Integer, b: Integer): String {
+              return match a + b {
                 X => "x"
                 Y => "y"
               };

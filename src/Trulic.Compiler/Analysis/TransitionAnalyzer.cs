@@ -324,6 +324,8 @@ public static class TransitionAnalyzer
         {
             var entry = symbols.ResolveType(typeName);
             if (entry?.Declaration is UnionDecl u) return u;
+            // Known non-union parameter type — skip strategies 2/3 to avoid false positives
+            if (entry is not null) return null;
         }
 
         // Strategy 2: arm patterns are qualified (e.g. Status.Draft or Status.Draft(x))
