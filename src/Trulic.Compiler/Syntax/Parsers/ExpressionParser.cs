@@ -343,10 +343,19 @@ public static class ExpressionParser
         select new Func<AstNode, AstNode>(target =>
             new IndexExpr(target, index, target.Location));
 
+    /// <summary>
+    /// Parses a call argument: tries lambda syntax first (<c>x =&gt; expr</c>),
+    /// falls back to a regular expression. Lambda is only valid in argument position,
+    /// avoiding ambiguity with <c>=&gt;</c> in match arms and table rows.
+    /// </summary>
+    private static readonly TokenListParser<TokenKind, AstNode> CallArg = Parse.Ref(() => CallArgImpl);
+    private static TokenListParser<TokenKind, AstNode> CallArgImpl =>
+        LambdaExprParser.Try().Or(Expr);
+
     private static readonly TokenListParser<TokenKind, Func<AstNode, AstNode>> CallOp = Parse.Ref(() => CallOpImpl);
     private static TokenListParser<TokenKind, Func<AstNode, AstNode>> CallOpImpl =>
         from _lp in Tok(TokenKind.LParen)
-        from args in CommaSep(Expr)
+        from args in CommaSep(CallArg)
         from _rp in Tok(TokenKind.RParen)
         select new Func<AstNode, AstNode>(target =>
             new CallExpr(target, args, target.Location));
@@ -475,8 +484,5 @@ public static class ExpressionParser
     // Full expression (entry point implementation)
     // -------------------------------------------------------------------------
 
-    // .Try() is required: the lambda parser consumes an identifier before seeing
-    // the Arrow token. If Arrow is absent (normal identifier expression), .Try()
-    // backtracks so WithSuffixImpl can parse the identifier as a regular expression.
-    private static TokenListParser<TokenKind, AstNode> ExprImpl => LambdaExprParser.Try().Or(WithSuffixImpl);
+    private static TokenListParser<TokenKind, AstNode> ExprImpl => WithSuffixImpl;
 }

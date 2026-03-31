@@ -105,6 +105,25 @@ public static class CommonEmitter
         _ => op
     };
 
+    /// <summary>C# reserved keywords that must be prefixed with <c>@</c> when used as identifiers.</summary>
+    private static readonly HashSet<string> CSharpKeywords = new()
+    {
+        "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char",
+        "checked", "class", "const", "continue", "decimal", "default", "delegate",
+        "do", "double", "else", "enum", "event", "explicit", "extern", "false",
+        "finally", "fixed", "float", "for", "foreach", "goto", "if", "implicit",
+        "in", "int", "interface", "internal", "is", "lock", "long", "namespace",
+        "new", "null", "object", "operator", "out", "override", "params", "private",
+        "protected", "public", "readonly", "ref", "return", "sbyte", "sealed",
+        "short", "sizeof", "stackalloc", "static", "string", "struct", "switch",
+        "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked",
+        "unsafe", "ushort", "using", "virtual", "void", "volatile", "while",
+    };
+
+    /// <summary>Escapes an identifier with <c>@</c> if it conflicts with a C# keyword.</summary>
+    public static string EscapeCSharpIdentifier(string name) =>
+        CSharpKeywords.Contains(name) ? $"@{name}" : name;
+
     /// <summary>Converts first character to lowercase for parameter names.</summary>
     public static string ToCamelCase(string name) =>
         string.IsNullOrEmpty(name) ? name : char.ToLowerInvariant(name[0]) + name[1..];
