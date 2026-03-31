@@ -250,6 +250,271 @@ public static class TransitionAnalyzer
         }
     }
 
+    // -----------------------------------------------------------------------
+    // Match expression exhaustiveness analysis
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Checks match expressions in a function body for missing union variants.
+    /// Emits a warning for each variant not covered when no wildcard arm is present.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
+        FunctionDecl func, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        if (func.Body is null) return diagnostics;
+
+        var paramTypes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var param in func.Params)
+            if (!paramTypes.ContainsKey(param.Name))
+                paramTypes[param.Name] = param.Type.Name;
+
+        foreach (var match in FindMatches(func.Body))
+            CheckMatch(match, paramTypes, symbols, diagnostics);
+
+        return diagnostics;
+    }
+
+    private static void CheckMatch(
+        MatchExpr match,
+        Dictionary<string, string> paramTypes,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics)
+    {
+        // A wildcard arm makes the match trivially exhaustive
+        if (match.Arms.Any(a => a.Pattern is IdentifierExpr { Name: "_" }))
+            return;
+
+        var unionDecl = ResolveMatchSubjectUnion(match, paramTypes, symbols);
+        if (unionDecl is null) return;
+
+        var coveredVariants = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var arm in match.Arms)
+        {
+            var name = ExtractPatternVariantName(arm.Pattern);
+            if (name is not null)
+                coveredVariants.Add(name);
+        }
+
+        foreach (var variant in unionDecl.Variants)
+        {
+            if (!coveredVariants.Contains(variant.Name))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.NonExhaustiveMatch,
+                    $"Match on '{unionDecl.Name}' does not cover variant '{variant.Name}'",
+                    DiagnosticSeverity.Warning,
+                    match.Location));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Resolves the union declaration being matched using three strategies:
+    /// 1. Subject is a bare identifier whose type is a function parameter of union type.
+    /// 2. Arm patterns are qualified identifiers (e.g. <c>Status.Draft</c>).
+    /// 3. Arm patterns are bare identifiers that are all variants of the same known union.
+    /// </summary>
+    private static UnionDecl? ResolveMatchSubjectUnion(
+        MatchExpr match,
+        Dictionary<string, string> paramTypes,
+        SymbolTable symbols)
+    {
+        // Strategy 1: subject is a bare identifier — resolve via parameter types
+        if (match.Subject is IdentifierExpr subjectId &&
+            paramTypes.TryGetValue(subjectId.Name, out var typeName))
+        {
+            var entry = symbols.ResolveType(typeName);
+            if (entry?.Declaration is UnionDecl u) return u;
+            // Known non-union parameter type — skip strategies 2/3 to avoid false positives
+            if (entry is not null) return null;
+        }
+
+        // Strategy 2: arm patterns are qualified (e.g. Status.Draft or Status.Draft(x))
+        var qualifier = match.Arms
+            .Select(a => ExtractPatternQualifier(a.Pattern))
+            .FirstOrDefault(q => q is not null);
+
+        if (qualifier is not null)
+        {
+            var entry = symbols.ResolveType(qualifier);
+            if (entry?.Declaration is UnionDecl u) return u;
+        }
+
+        // Strategy 3: bare/call patterns — find a union whose variants are a superset
+        var bareNames = new HashSet<string>(
+            match.Arms
+                .Select(a => ExtractPatternVariantName(a.Pattern))
+                .Where(n => n is not null)
+                .Select(n => n!),
+            StringComparer.Ordinal);
+
+        if (bareNames.Count > 0)
+        {
+            UnionDecl? best = null;
+            foreach (var entry in symbols.AllTypes)
+            {
+                if (entry.Declaration is UnionDecl candidate)
+                {
+                    var variantNames = new HashSet<string>(
+                        candidate.Variants.Select(v => v.Name), StringComparer.Ordinal);
+                    if (bareNames.IsSubsetOf(variantNames))
+                    {
+                        if (best is null ||
+                            StringComparer.Ordinal.Compare(candidate.Name, best.Name) < 0)
+                            best = candidate;
+                    }
+                }
+            }
+            return best;
+        }
+
+        return null;
+    }
+
+    private static List<MatchExpr> FindMatches(AstNode node)
+    {
+        var results = new List<MatchExpr>();
+        CollectMatches(node, results);
+        return results;
+    }
+
+    private static void CollectMatches(AstNode node, List<MatchExpr> results)
+    {
+        switch (node)
+        {
+            case Block block:
+                foreach (var stmt in block.Statements)
+                    CollectMatches(stmt, results);
+                if (block.TrailingExpr is not null)
+                    CollectMatches(block.TrailingExpr, results);
+                break;
+            case ReturnStatement ret:
+                CollectMatches(ret.Value, results);
+                break;
+            case LetStatement let:
+                CollectMatches(let.Value, results);
+                break;
+            case IfStatement ifs:
+                CollectMatches(ifs.Condition, results);
+                CollectMatches(ifs.ThenBlock, results);
+                if (ifs.ElseBlock is not null)
+                    CollectMatches(ifs.ElseBlock, results);
+                break;
+            case ExprStatement expr:
+                CollectMatches(expr.Expression, results);
+                break;
+            case RejectStatement reject:
+                CollectMatches(reject.Error, results);
+                break;
+            case EmitStatement emit:
+                CollectMatches(emit.Event, results);
+                break;
+            case MatchExpr match:
+                CollectMatches(match.Subject, results);
+                results.Add(match);
+                foreach (var arm in match.Arms)
+                {
+                    if (arm.Guard is not null)
+                        CollectMatches(arm.Guard, results);
+                    CollectMatches(arm.Body, results);
+                }
+                break;
+            case CallExpr call:
+                CollectMatches(call.Target, results);
+                foreach (var arg in call.Arguments)
+                    CollectMatches(arg, results);
+                break;
+            case BinaryExpr bin:
+                CollectMatches(bin.Left, results);
+                CollectMatches(bin.Right, results);
+                break;
+            case UnaryExpr un:
+                CollectMatches(un.Operand, results);
+                break;
+            case MemberAccessExpr ma:
+                CollectMatches(ma.Object, results);
+                break;
+            case IndexExpr idx:
+                CollectMatches(idx.Collection, results);
+                CollectMatches(idx.Index, results);
+                break;
+            case WithExpr with:
+                CollectMatches(with.Base, results);
+                foreach (var assignment in with.Assignments)
+                    CollectMatches(assignment, results);
+                break;
+            case ConstructExpr cons:
+                foreach (var assign in cons.Assignments)
+                    CollectMatches(assign, results);
+                break;
+            case FieldAssignment fa:
+                CollectMatches(fa.Value, results);
+                break;
+            case IndexedFieldAssignment ifa:
+                foreach (var seg in ifa.Segments)
+                    if (seg.Index is not null)
+                        CollectMatches(seg.Index, results);
+                CollectMatches(ifa.Value, results);
+                break;
+            case IfExpr ife:
+                CollectMatches(ife.Condition, results);
+                CollectMatches(ife.ThenBranch, results);
+                CollectMatches(ife.ElseBranch, results);
+                break;
+            case ListExpr list:
+                foreach (var el in list.Elements)
+                    CollectMatches(el, results);
+                break;
+            case SomeExpr some:
+                CollectMatches(some.Value, results);
+                break;
+            case RoundedDivisionExpr rd:
+                CollectMatches(rd.Left, results);
+                CollectMatches(rd.Right, results);
+                break;
+            case TableExpr table:
+                foreach (var row in table.Rows)
+                    CollectMatches(row, results);
+                break;
+            case TableRow row:
+                foreach (var pattern in row.Patterns)
+                    CollectMatches(pattern, results);
+                CollectMatches(row.Result, results);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Extracts a variant name from a match arm pattern, handling bare identifiers,
+    /// qualified identifiers, and constructor calls (variants with fields).
+    /// </summary>
+    private static string? ExtractPatternVariantName(AstNode pattern)
+    {
+        return pattern switch
+        {
+            IdentifierExpr id when id.Name != "_" => id.Name,
+            QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[^1],
+            CallExpr call => ExtractPatternVariantName(call.Target),
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// Extracts the qualified union name from a match arm pattern (all segments
+    /// except the last, e.g. <c>Shared.Status</c> from <c>Shared.Status.Draft</c>).
+    /// Handles both <c>QualifiedIdentifierExpr</c> and <c>CallExpr</c> wrapping one.
+    /// </summary>
+    private static string? ExtractPatternQualifier(AstNode pattern)
+    {
+        return pattern switch
+        {
+            QualifiedIdentifierExpr q when q.Parts.Count >= 2 => string.Join(".", q.Parts.Take(q.Parts.Count - 1)),
+            CallExpr call => ExtractPatternQualifier(call.Target),
+            _ => null
+        };
+    }
+
     private static bool IsWildcard(AstNode pattern) =>
         pattern is IdentifierExpr { Name: "_" };
 
