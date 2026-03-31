@@ -380,4 +380,64 @@ public class TransitionAnalyzerTests
         var warnings = diags.Where(d => d.Code == DiagnosticCodes.NonExhaustiveMatch).ToList();
         Assert.Equal(3, warnings.Count);
     }
+
+    [Fact]
+    public void Match_QualifiedPatterns_AllCovered_NoWarning()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active }
+            pure Describe(s: Status): String {
+              return match s {
+                Status.Draft  => "draft"
+                Status.Active => "active"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_QualifiedPatterns_MissingVariant_ProducesTRULIC2030()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active, Archived }
+            pure Describe(s: Status): String {
+              return match s {
+                Status.Draft  => "draft"
+                Status.Active => "active"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.NotNull(warning);
+        Assert.Contains("Archived", warning.Message);
+    }
+
+    [Fact]
+    public void Match_Strategy3_DeterministicUnionSelection()
+    {
+        // Two unions share variant names; strategy 3 should deterministically
+        // pick the same one regardless of registration order.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Beta { X, Y, Z }
+            union Alpha { X, Y, Z }
+            pure Pick(v: String): String {
+              return match v {
+                X => "x"
+                Y => "y"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        // Alpha comes first lexicographically, so it should be chosen
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.NotNull(warning);
+        Assert.Contains("Alpha", warning.Message);
+        Assert.Contains("Z", warning.Message);
+    }
 }
