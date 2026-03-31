@@ -343,7 +343,8 @@ public static class TransitionAnalyzer
         var bareNames = new HashSet<string>(
             match.Arms
                 .Select(a => ExtractPatternVariantName(a.Pattern))
-                .Where(n => n is not null)!,
+                .Where(n => n is not null)
+                .Select(n => n!),
             StringComparer.Ordinal);
 
         if (bareNames.Count > 0)
