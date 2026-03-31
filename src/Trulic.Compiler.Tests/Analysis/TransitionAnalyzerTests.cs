@@ -527,27 +527,17 @@ public class TransitionAnalyzerTests
         var module = TrulicParser.Parse("""
             module Test.Match
             union Status { Draft, Active, Archived }
-            pure Label(s: Status): String {
-              return match s { Draft => "d", Active => "a" };
-            }
             pure Upper(s: String): String {
               return s;
+            }
+            pure Describe(s: Status): String {
+              return Upper(match s { Draft => "d", Active => "a" });
             }
             """);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        // Create a function that calls Upper(match s { ... }) via parsed source
-        var module2 = TrulicParser.Parse("""
-            module Test.Match2
-            union Status { Draft, Active, Archived }
-            pure Describe(s: Status): String {
-              return match s { Draft => "d", Active => "a" };
-            }
-            """);
-        var symbols2 = new SymbolTable(module2.Name);
-        symbols2.Register(module2);
-        var func = module2.Declarations.OfType<FunctionDecl>().First();
-        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols2);
+        var func = module.Declarations.OfType<FunctionDecl>().Last();
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
     }
 
@@ -619,5 +609,68 @@ public class TransitionAnalyzerTests
         var func = module.Declarations.OfType<FunctionDecl>().First();
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_NestedInTableResult_StillChecked()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Match
+            union Status { Draft, Active, Archived }
+            pure Classify(s: Status, flag: Boolean): String {
+              return table (flag) {
+                (true)  => match s { Draft => "d", Active => "a" }
+                (false) => "none"
+              };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var func = module.Declarations.OfType<FunctionDecl>().First();
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_CallExprPattern_VariantWithFields_Covered()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union OrderError {
+              NotFound
+              InvalidPayment(Reason: String)
+            }
+            pure Describe(e: OrderError): String {
+              return match e {
+                NotFound             => "not found"
+                InvalidPayment(r)    => r
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_CallExprPattern_MissingVariant_ProducesTRULIC2030()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union OrderError {
+              NotFound
+              InvalidPayment(Reason: String)
+              OutOfStock
+            }
+            pure Describe(e: OrderError): String {
+              return match e {
+                NotFound             => "not found"
+                InvalidPayment(r)    => r
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.NotNull(warning);
+        Assert.Contains("OutOfStock", warning.Message);
     }
 }

@@ -264,8 +264,10 @@ public static class TransitionAnalyzer
         var diagnostics = new List<Diagnostic>();
         if (func.Body is null) return diagnostics;
 
-        var paramTypes = func.Params.ToDictionary(
-            p => p.Name, p => p.Type.Name, StringComparer.Ordinal);
+        var paramTypes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var param in func.Params)
+            if (!paramTypes.ContainsKey(param.Name))
+                paramTypes[param.Name] = param.Type.Name;
 
         foreach (var match in FindMatches(func.Body))
             CheckMatch(match, paramTypes, symbols, diagnostics);
@@ -370,125 +372,115 @@ public static class TransitionAnalyzer
         return null;
     }
 
-    private static IEnumerable<MatchExpr> FindMatches(AstNode node)
+    private static List<MatchExpr> FindMatches(AstNode node)
+    {
+        var results = new List<MatchExpr>();
+        CollectMatches(node, results);
+        return results;
+    }
+
+    private static void CollectMatches(AstNode node, List<MatchExpr> results)
     {
         switch (node)
         {
             case Block block:
                 foreach (var stmt in block.Statements)
-                    foreach (var m in FindMatches(stmt))
-                        yield return m;
+                    CollectMatches(stmt, results);
                 if (block.TrailingExpr is not null)
-                    foreach (var m in FindMatches(block.TrailingExpr))
-                        yield return m;
+                    CollectMatches(block.TrailingExpr, results);
                 break;
             case ReturnStatement ret:
-                foreach (var m in FindMatches(ret.Value))
-                    yield return m;
+                CollectMatches(ret.Value, results);
                 break;
             case LetStatement let:
-                foreach (var m in FindMatches(let.Value))
-                    yield return m;
+                CollectMatches(let.Value, results);
                 break;
             case IfStatement ifs:
-                foreach (var m in FindMatches(ifs.Condition))
-                    yield return m;
-                foreach (var m in FindMatches(ifs.ThenBlock))
-                    yield return m;
+                CollectMatches(ifs.Condition, results);
+                CollectMatches(ifs.ThenBlock, results);
                 if (ifs.ElseBlock is not null)
-                    foreach (var m in FindMatches(ifs.ElseBlock))
-                        yield return m;
+                    CollectMatches(ifs.ElseBlock, results);
                 break;
             case ExprStatement expr:
-                foreach (var m in FindMatches(expr.Expression))
-                    yield return m;
+                CollectMatches(expr.Expression, results);
+                break;
+            case RejectStatement reject:
+                CollectMatches(reject.Error, results);
+                break;
+            case EmitStatement emit:
+                CollectMatches(emit.Event, results);
                 break;
             case MatchExpr match:
-                foreach (var m in FindMatches(match.Subject))
-                    yield return m;
-                yield return match;
+                CollectMatches(match.Subject, results);
+                results.Add(match);
                 foreach (var arm in match.Arms)
                 {
                     if (arm.Guard is not null)
-                        foreach (var m in FindMatches(arm.Guard))
-                            yield return m;
-                    foreach (var m in FindMatches(arm.Body))
-                        yield return m;
+                        CollectMatches(arm.Guard, results);
+                    CollectMatches(arm.Body, results);
                 }
                 break;
             case CallExpr call:
-                foreach (var m in FindMatches(call.Target))
-                    yield return m;
+                CollectMatches(call.Target, results);
                 foreach (var arg in call.Arguments)
-                    foreach (var m in FindMatches(arg))
-                        yield return m;
+                    CollectMatches(arg, results);
                 break;
             case BinaryExpr bin:
-                foreach (var m in FindMatches(bin.Left))
-                    yield return m;
-                foreach (var m in FindMatches(bin.Right))
-                    yield return m;
+                CollectMatches(bin.Left, results);
+                CollectMatches(bin.Right, results);
                 break;
             case UnaryExpr un:
-                foreach (var m in FindMatches(un.Operand))
-                    yield return m;
+                CollectMatches(un.Operand, results);
                 break;
             case MemberAccessExpr ma:
-                foreach (var m in FindMatches(ma.Object))
-                    yield return m;
+                CollectMatches(ma.Object, results);
                 break;
             case IndexExpr idx:
-                foreach (var m in FindMatches(idx.Collection))
-                    yield return m;
-                foreach (var m in FindMatches(idx.Index))
-                    yield return m;
+                CollectMatches(idx.Collection, results);
+                CollectMatches(idx.Index, results);
                 break;
             case WithExpr with:
-                foreach (var m in FindMatches(with.Base))
-                    yield return m;
+                CollectMatches(with.Base, results);
                 foreach (var assignment in with.Assignments)
-                    foreach (var m in FindMatches(assignment))
-                        yield return m;
+                    CollectMatches(assignment, results);
                 break;
             case ConstructExpr cons:
                 foreach (var assign in cons.Assignments)
-                    foreach (var m in FindMatches(assign))
-                        yield return m;
+                    CollectMatches(assign, results);
                 break;
             case FieldAssignment fa:
-                foreach (var m in FindMatches(fa.Value))
-                    yield return m;
+                CollectMatches(fa.Value, results);
                 break;
             case IndexedFieldAssignment ifa:
                 foreach (var seg in ifa.Segments)
                     if (seg.Index is not null)
-                        foreach (var m in FindMatches(seg.Index))
-                            yield return m;
-                foreach (var m in FindMatches(ifa.Value))
-                    yield return m;
+                        CollectMatches(seg.Index, results);
+                CollectMatches(ifa.Value, results);
                 break;
             case IfExpr ife:
-                foreach (var m in FindMatches(ife.Condition))
-                    yield return m;
-                foreach (var m in FindMatches(ife.ThenBranch))
-                    yield return m;
-                foreach (var m in FindMatches(ife.ElseBranch))
-                    yield return m;
+                CollectMatches(ife.Condition, results);
+                CollectMatches(ife.ThenBranch, results);
+                CollectMatches(ife.ElseBranch, results);
                 break;
             case ListExpr list:
                 foreach (var el in list.Elements)
-                    foreach (var m in FindMatches(el))
-                        yield return m;
+                    CollectMatches(el, results);
                 break;
             case SomeExpr some:
-                foreach (var m in FindMatches(some.Value))
-                    yield return m;
+                CollectMatches(some.Value, results);
                 break;
             case RoundedDivisionExpr rd:
-                foreach (var m in FindMatches(rd.Left))
-                    yield return m;
-                foreach (var m in FindMatches(rd.Right))
-                    yield return m;
+                CollectMatches(rd.Left, results);
+                CollectMatches(rd.Right, results);
+                break;
+            case TableExpr table:
+                foreach (var row in table.Rows)
+                    CollectMatches(row, results);
+                break;
+            case TableRow row:
+                foreach (var pattern in row.Patterns)
+                    CollectMatches(pattern, results);
+                CollectMatches(row.Result, results);
                 break;
         }
     }
@@ -509,8 +501,8 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Extracts a qualified union name from a match arm pattern (the first segment
-    /// of a qualified identifier like <c>Status</c> from <c>Status.Draft</c>).
+    /// Extracts the qualified union name from a match arm pattern (all segments
+    /// except the last, e.g. <c>Shared.Status</c> from <c>Shared.Status.Draft</c>).
     /// Handles both <c>QualifiedIdentifierExpr</c> and <c>CallExpr</c> wrapping one.
     /// </summary>
     private static string? ExtractPatternQualifier(AstNode pattern)
