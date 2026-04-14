@@ -11,28 +11,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class CodeGenCompilationTests
 {
-    private static readonly MetadataReference[] SharedReferences = BuildSharedReferences();
-
-    private static MetadataReference[] BuildSharedReferences()
-    {
-        var runtimeDir = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
-        var dlls = new[]
-        {
-            typeof(object).Assembly.Location,
-            Path.Combine(runtimeDir, "System.Runtime.dll"),
-            Path.Combine(runtimeDir, "System.Collections.dll"),
-            Path.Combine(runtimeDir, "System.Collections.Immutable.dll"),
-            Path.Combine(runtimeDir, "System.Linq.dll"),
-            Path.Combine(runtimeDir, "System.Console.dll"),
-            Path.Combine(runtimeDir, "netstandard.dll"),
-            typeof(Trulic.Runtime.Result).Assembly.Location,
-        };
-        return dlls
-            .Where(File.Exists)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
-            .ToArray();
-    }
-
     private static void AssertEmittedCodeCompiles(string trulicSource)
     {
         var module = TrulicParser.Parse(trulicSource);
@@ -47,7 +25,7 @@ public class CodeGenCompilationTests
         var compilation = CSharpCompilation.Create(
             "TestAssembly",
             syntaxTrees,
-            SharedReferences,
+            RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         var diagnostics = compilation.GetDiagnostics()
