@@ -212,6 +212,18 @@ public static class ExpressionEmitter
         _ => name
     };
 
+    internal static bool IsReservedMemberCallName(string name) =>
+        ReservedMemberCallNames.Contains(name);
+
+    private static readonly HashSet<string> ReservedMemberCallNames = new(StringComparer.Ordinal)
+    {
+        "add", "contains", "containsKey", "get", "set",
+        "map", "filter", "sort",
+        "fold", "reduce", "any", "exists", "some", "all", "forall", "every",
+        "head", "first", "firstOrNone",
+        "split", "keys", "sum", "isSome", "isNone", "slice", "concat"
+    };
+
     /// <summary>Methods that map directly to TrulicList/TrulicMap native methods.</summary>
     private static readonly Dictionary<string, string> NativeMethodMap = new()
     {

@@ -1,17 +1,11 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Analysis;
 
 internal static class UfcsRewriter
 {
-    private static readonly HashSet<string> ReservedMemberCalls = new(StringComparer.Ordinal)
-    {
-        "add", "contains", "containsKey", "get", "set",
-        "map", "filter", "sort",
-        "fold", "reduce", "any", "exists", "some", "all", "forall", "every",
-        "head", "first", "firstOrNone",
-        "split", "keys", "sum", "isSome", "isNone", "slice", "concat"
-    };
+    private static readonly TypeRef UnknownLambdaParameterType = TypeRef.Simple("__lambda_parameter");
 
     public static ModuleDecl RewriteModule(ModuleDecl module)
     {
@@ -203,7 +197,7 @@ internal static class UfcsRewriter
             case LambdaExpr lambda:
             {
                 var nestedScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
-                nestedScope.Remove(lambda.Parameter);
+                nestedScope[lambda.Parameter] = UnknownLambdaParameterType;
                 return lambda with { Body = RewriteExpr(lambda.Body, nestedScope, functionsByName, shapesByName) };
             }
             case RoundedDivisionExpr rounded:
@@ -227,7 +221,7 @@ internal static class UfcsRewriter
     {
         rewritten = default!;
 
-        if (ReservedMemberCalls.Contains(memberAccess.MemberName))
+        if (ExpressionEmitter.IsReservedMemberCallName(memberAccess.MemberName))
             return false;
 
         if (!functionsByName.TryGetValue(memberAccess.MemberName, out var function) ||
