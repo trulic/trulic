@@ -194,6 +194,13 @@ internal static class UfcsRewriter
                 };
             case ListExpr list:
                 return list with { Elements = list.Elements.Select(e => RewriteExpr(e, scope, functionsByName, shapesByName)).ToList() };
+            case ConstructExpr construct:
+                return construct with
+                {
+                    Assignments = construct.Assignments
+                        .Select(a => (FieldAssignment)RewriteExpr(a, scope, functionsByName, shapesByName))
+                        .ToList(),
+                };
             case LambdaExpr lambda:
             {
                 var nestedScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);

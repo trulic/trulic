@@ -243,6 +243,33 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
+    public void UfcsCall_InsideConstructExpr_IsRewritten()
+    {
+        // Regression: the UFCS rewriter walks expressions but must also
+        // descend into `ConstructExpr` field assignments, otherwise
+        // `Shape { Field: x.Method() }` leaks a raw member-access call into
+        // the emitted C#, which then fails to compile.
+        var source = """
+            module Test.Expr
+
+            shape Order {
+              Total: Integer
+            }
+
+            pure Double(n: Integer): Integer { return n * 2; }
+
+            pure Create(i: Integer): Order {
+              return Order { Total: i.Double() };
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("Double(i)", code);
+        Assert.DoesNotContain("i.Double()", code);
+    }
+
+    [Fact]
     public void WithExpression_EmitsWithBlock()
     {
         var source = """
