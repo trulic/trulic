@@ -396,4 +396,59 @@ public class CodeGenCompilationTests
             }
             """);
     }
+
+    // -----------------------------------------------------------------
+    // Lambda expressions — verify the emitted C# actually compiles
+    // for the collection-intrinsic forms introduced in PR #142.
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void Lambda_InMap_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Lambda
+            pure Transform(items: List<Integer>): List<Integer>
+            {
+              return items.map(x => x + 1);
+            }
+            """);
+    }
+
+    [Fact]
+    public void Lambda_InFilter_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Lambda
+            pure Positives(items: List<Integer>): List<Integer>
+            {
+              return items.filter(x => x > 0);
+            }
+            """);
+    }
+
+    [Fact]
+    public void Lambda_UnderscoreDiscardParameter_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Lambda
+            pure Zeros(items: List<Integer>): List<Integer>
+            {
+              return items.map(_ => 0);
+            }
+            """);
+    }
+
+    [Fact]
+    public void Lambda_ParameterCollidesWithCSharpKeyword_Compiles()
+    {
+        // `params` is a C# reserved keyword; the emitter must produce
+        // `@params => (@params + 1)` for this to compile at all.
+        AssertEmittedCodeCompiles("""
+            module Test.Lambda
+            pure Shift(items: List<Integer>): List<Integer>
+            {
+              return items.map(params => params + 1);
+            }
+            """);
+    }
 }
