@@ -522,20 +522,6 @@ internal static class UfcsRewriter
         }
     }
 
-    private static bool TypeMatches(TypeRef left, TypeRef right)
-    {
-        if (!string.Equals(left.Name, right.Name, StringComparison.Ordinal) ||
-            left.TypeArgs.Count != right.TypeArgs.Count)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < left.TypeArgs.Count; i++)
-        {
-            if (!TypeMatches(left.TypeArgs[i], right.TypeArgs[i]))
-                return false;
-        }
-
-        return true;
-    }
+    private static bool TypeMatches(TypeRef left, TypeRef right) =>
+        TypeRef.StructurallyEquals(left, right);
 }

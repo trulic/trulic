@@ -95,6 +95,39 @@ public class CompletionHandlerTests
     }
 
     [Fact]
+    public void Handle_AfterDot_UfcsCompletionMatchesGenericTypeArgs()
+    {
+        // Regression: completion previously matched only on Type.Name, so a
+        // function taking `List<Integer>` would be suggested for a
+        // `List<String>` receiver. Lowering would then refuse the call,
+        // producing a "phantom" completion.
+        var source = """
+            module Test.Generic
+
+            pure SumIntegers(items: List<Integer>): Integer {
+              return 0;
+            }
+
+            pure JoinStrings(items: List<String>): String {
+              return "";
+            }
+
+            pure Use(strings: List<String>): String {
+              return strings.JoinStrings();
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///generic.trulic", source);
+
+        // Position after `strings.` on the line `return strings.JoinStrings();`.
+        // Line numbering is 1-based; the `return` line is the 12th line.
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///generic.trulic", 12, 18);
+
+        Assert.Contains(completions, c => c.Label == "JoinStrings" && c.Kind == CompKind.Function);
+        Assert.DoesNotContain(completions, c => c.Label == "SumIntegers");
+    }
+
+    [Fact]
     public void Handle_AfterDot_ReturnsMemberCompletions()
     {
         var workspace = CreateWorkspace();
