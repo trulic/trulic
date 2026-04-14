@@ -137,7 +137,7 @@ public static class ExpressionParser
         // Try call: Qualified.Name(args)
         var callParser =
             from _lp in Tok(TokenKind.LParen)
-            from args in CommaSep(Expr)
+            from args in CommaSep(CallArg)
             from _rp in Tok(TokenKind.RParen)
             let target = MakeQualifiedOrIdent(allParts, loc)
             select (AstNode)new CallExpr(target, args, loc);
@@ -331,7 +331,7 @@ public static class ExpressionParser
     private static readonly TokenListParser<TokenKind, Func<AstNode, AstNode>> MemberAccessOp = Parse.Ref(() => MemberAccessOpImpl);
     private static TokenListParser<TokenKind, Func<AstNode, AstNode>> MemberAccessOpImpl =>
         from _dot in Tok(TokenKind.Dot)
-        from member in CommonParsers.Identifier.Or(CommonParsers.TypeIdentifier)
+        from member in CommonParsers.MemberName
         select new Func<AstNode, AstNode>(target =>
             new MemberAccessExpr(target, member, target.Location));
 
@@ -343,10 +343,19 @@ public static class ExpressionParser
         select new Func<AstNode, AstNode>(target =>
             new IndexExpr(target, index, target.Location));
 
+    /// <summary>
+    /// Parses a call argument: tries lambda syntax first (<c>x =&gt; expr</c>),
+    /// falls back to a regular expression. Lambda is only valid in argument position,
+    /// avoiding ambiguity with <c>=&gt;</c> in match arms and table rows.
+    /// </summary>
+    private static readonly TokenListParser<TokenKind, AstNode> CallArg = Parse.Ref(() => CallArgImpl);
+    private static TokenListParser<TokenKind, AstNode> CallArgImpl =>
+        LambdaExprParser.Try().Or(Expr);
+
     private static readonly TokenListParser<TokenKind, Func<AstNode, AstNode>> CallOp = Parse.Ref(() => CallOpImpl);
     private static TokenListParser<TokenKind, Func<AstNode, AstNode>> CallOpImpl =>
         from _lp in Tok(TokenKind.LParen)
-        from args in CommaSep(Expr)
+        from args in CommaSep(CallArg)
         from _rp in Tok(TokenKind.RParen)
         select new Func<AstNode, AstNode>(target =>
             new CallExpr(target, args, target.Location));
@@ -458,6 +467,18 @@ public static class ExpressionParser
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select fields;
+
+    // -------------------------------------------------------------------------
+    // Lambda expression: identifier => expr
+    // -------------------------------------------------------------------------
+
+    private static readonly TokenListParser<TokenKind, AstNode> LambdaExprParser = Parse.Ref(() => LambdaExprImpl);
+    private static TokenListParser<TokenKind, AstNode> LambdaExprImpl =>
+        from loc in CurrentPos
+        from param in CommonParsers.Identifier
+        from _ in Tok(TokenKind.Arrow)
+        from body in Expr
+        select (AstNode)new LambdaExpr(param, body, loc);
 
     // -------------------------------------------------------------------------
     // Full expression (entry point implementation)
