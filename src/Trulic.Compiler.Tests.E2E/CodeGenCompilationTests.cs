@@ -11,28 +11,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class CodeGenCompilationTests
 {
-    private static readonly MetadataReference[] SharedReferences = BuildSharedReferences();
-
-    private static MetadataReference[] BuildSharedReferences()
-    {
-        var runtimeDir = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
-        var dlls = new[]
-        {
-            typeof(object).Assembly.Location,
-            Path.Combine(runtimeDir, "System.Runtime.dll"),
-            Path.Combine(runtimeDir, "System.Collections.dll"),
-            Path.Combine(runtimeDir, "System.Collections.Immutable.dll"),
-            Path.Combine(runtimeDir, "System.Linq.dll"),
-            Path.Combine(runtimeDir, "System.Console.dll"),
-            Path.Combine(runtimeDir, "netstandard.dll"),
-            typeof(Trulic.Runtime.Result).Assembly.Location,
-        };
-        return dlls
-            .Where(File.Exists)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
-            .ToArray();
-    }
-
     private static void AssertEmittedCodeCompiles(string trulicSource)
     {
         var module = TrulicParser.Parse(trulicSource);
@@ -47,7 +25,7 @@ public class CodeGenCompilationTests
         var compilation = CSharpCompilation.Create(
             "TestAssembly",
             syntaxTrees,
-            SharedReferences,
+            RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         var diagnostics = compilation.GetDiagnostics()
@@ -393,6 +371,61 @@ public class CodeGenCompilationTests
               rejects CalcError
             {
               return Compute(x);
+            }
+            """);
+    }
+
+    // -----------------------------------------------------------------
+    // Lambda expressions — verify the emitted C# actually compiles
+    // for the collection-intrinsic forms introduced in PR #142.
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void Lambda_InMap_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Lambda
+            pure Transform(items: List<Integer>): List<Integer>
+            {
+              return items.map(x => x + 1);
+            }
+            """);
+    }
+
+    [Fact]
+    public void Lambda_InFilter_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Lambda
+            pure Positives(items: List<Integer>): List<Integer>
+            {
+              return items.filter(x => x > 0);
+            }
+            """);
+    }
+
+    [Fact]
+    public void Lambda_UnderscoreDiscardParameter_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Lambda
+            pure Zeros(items: List<Integer>): List<Integer>
+            {
+              return items.map(_ => 0);
+            }
+            """);
+    }
+
+    [Fact]
+    public void Lambda_ParameterCollidesWithCSharpKeyword_Compiles()
+    {
+        // `params` is a C# reserved keyword; the emitter must produce
+        // `@params => (@params + 1)` for this to compile at all.
+        AssertEmittedCodeCompiles("""
+            module Test.Lambda
+            pure Shift(items: List<Integer>): List<Integer>
+            {
+              return items.map(params => params + 1);
             }
             """);
     }

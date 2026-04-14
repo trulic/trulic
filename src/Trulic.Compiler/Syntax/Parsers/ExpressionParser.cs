@@ -470,14 +470,18 @@ public static class ExpressionParser
 
     // -------------------------------------------------------------------------
     // Lambda expression: identifier => expr
+    //
+    // Parameter accepts any name (Identifier or TypeIdentifier) plus the `_`
+    // discard token. Body is parsed through CallArg so nested lambdas like
+    // `x => y => x + y` are supported inside call-argument position.
     // -------------------------------------------------------------------------
 
     private static readonly TokenListParser<TokenKind, AstNode> LambdaExprParser = Parse.Ref(() => LambdaExprImpl);
     private static TokenListParser<TokenKind, AstNode> LambdaExprImpl =>
         from loc in CurrentPos
-        from param in CommonParsers.Identifier
+        from param in CommonParsers.AnyName.Or(TokValue(TokenKind.Underscore))
         from _ in Tok(TokenKind.Arrow)
-        from body in Expr
+        from body in CallArg
         select (AstNode)new LambdaExpr(param, body, loc);
 
     // -------------------------------------------------------------------------

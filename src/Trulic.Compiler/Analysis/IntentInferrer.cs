@@ -243,6 +243,10 @@ public static class IntentInferrer
                             yield return target;
                 }
                 break;
+            case LambdaExpr lambda:
+                foreach (var target in FindCallTargets(lambda.Body))
+                    yield return target;
+                break;
         }
     }
 }

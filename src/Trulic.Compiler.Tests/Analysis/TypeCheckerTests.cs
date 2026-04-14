@@ -610,6 +610,53 @@ public class TypeCheckerTests
     }
 
     [Fact]
+    public void Function_CallInsideLambdaBody_IsStillAnalyzedForRejection()
+    {
+        // The parent calls ValidateOrder (a rejecter) inside a lambda body
+        // passed to `.map(...)`. The call-graph walker must traverse through
+        // LambdaExpr.Body or the UnhandledRejection diagnostic will be missed.
+        var error = MakeError("OrderError",
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], Loc));
+
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "ValidateOrder",
+            [MakeParam("order", "String")],
+            TypeRef.Simple("String"),
+            TypeRef.Simple("OrderError"),
+            [], [], EmptyBlock(), null, [], Loc);
+
+        // ProcessOrders(orders) { return orders.map(o => ValidateOrder(o)); }
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "ProcessOrders",
+            [MakeParam("orders", "String")],
+            TypeRef.Simple("String"),
+            null, // Missing rejects — should still be detected through the lambda
+            [], [],
+            new Block([
+                new ReturnStatement(
+                    new CallExpr(
+                        new MemberAccessExpr(
+                            new IdentifierExpr("orders", Loc),
+                            "map",
+                            Loc),
+                        [new LambdaExpr("o",
+                            new CallExpr(
+                                new IdentifierExpr("ValidateOrder", Loc),
+                                [new IdentifierExpr("o", Loc)],
+                                Loc),
+                            Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(error, child, parent);
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection
+            && d.Message.Contains("ValidateOrder"));
+    }
+
+    [Fact]
     public void Function_CallsNonRejecter_NoErrors()
     {
         var child = new FunctionDecl(
@@ -639,5 +686,107 @@ public class TypeCheckerTests
         Assert.DoesNotContain(diagnostics, d =>
             d.Code == DiagnosticCodes.UnhandledRejection
             || d.Code == DiagnosticCodes.IncompatibleRejection);
+    }
+
+    [Fact]
+    public void Function_LambdaBodyMatchHandlesRejecter_NoUnhandledDiagnostic()
+    {
+        // When a rejecter is the subject of a `match` inside a lambda body,
+        // FindMatchSubjectCallTargets must recognize it as "handled" so no
+        // spurious UnhandledRejection fires.
+        var error = MakeError("OrderError",
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], Loc));
+
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "ValidateOrder",
+            [MakeParam("order", "String")],
+            TypeRef.Simple("String"),
+            TypeRef.Simple("OrderError"),
+            [], [], EmptyBlock(), null, [], Loc);
+
+        // ProcessOrders(orders) { return orders.map(o => match ValidateOrder(o) { _ => "" }); }
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "ProcessOrders",
+            [MakeParam("orders", "String")],
+            TypeRef.Simple("String"),
+            null,
+            [], [],
+            new Block([
+                new ReturnStatement(
+                    new CallExpr(
+                        new MemberAccessExpr(
+                            new IdentifierExpr("orders", Loc),
+                            "map",
+                            Loc),
+                        [new LambdaExpr("o",
+                            new MatchExpr(
+                                new CallExpr(
+                                    new IdentifierExpr("ValidateOrder", Loc),
+                                    [new IdentifierExpr("o", Loc)],
+                                    Loc),
+                                [new MatchArm(
+                                    new IdentifierExpr("_", Loc),
+                                    null,
+                                    new LiteralExpr(LiteralKind.String, "", Loc),
+                                    Loc)],
+                                Loc),
+                            Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(error, child, parent);
+        Assert.DoesNotContain(diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection);
+    }
+
+    [Fact]
+    public void Function_LambdaBodyWithExpression_ValidatesFieldNames()
+    {
+        // A with-expression inside a lambda body must be reachable by
+        // CheckWithExpressionsInNode so invalid field names produce
+        // InvalidFieldAccess diagnostics.
+        var shape = MakeShape("Order",
+            MakeField("Total", "Decimal"));
+
+        // pure Fn(orders: List<Order>): List<Order> {
+        //   return orders.map(o => Order { Total: 0.0 } with { BogusField: 1 });
+        // }
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "Fn",
+            [MakeParam("orders", "String")],
+            TypeRef.Simple("String"),
+            null,
+            [], [],
+            new Block([
+                new ReturnStatement(
+                    new CallExpr(
+                        new MemberAccessExpr(
+                            new IdentifierExpr("orders", Loc),
+                            "map",
+                            Loc),
+                        [new LambdaExpr("o",
+                            new WithExpr(
+                                new ConstructExpr(
+                                    TypeRef.Simple("Order"),
+                                    [new FieldAssignment(["Total"],
+                                        new LiteralExpr(LiteralKind.Decimal, "0.0", Loc),
+                                        Loc)],
+                                    Loc),
+                                [new FieldAssignment(["BogusField"],
+                                    new LiteralExpr(LiteralKind.Integer, "1", Loc),
+                                    Loc)],
+                                Loc),
+                            Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(shape, parent);
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.InvalidFieldAccess
+            && d.Message.Contains("BogusField"));
     }
 }
