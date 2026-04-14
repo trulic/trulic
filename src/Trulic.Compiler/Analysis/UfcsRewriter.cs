@@ -36,17 +36,251 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, ShapeDecl> shapesByName)
     {
-        if (decl is not FunctionDecl func || func.Body is null)
-            return decl;
+        return decl switch
+        {
+            FunctionDecl func => RewriteFunctionDecl(func, functionsByName, shapesByName),
+            ShapeDecl shape => RewriteShapeDecl(shape, functionsByName, shapesByName),
+            ProjectionDecl projection => RewriteProjectionDecl(projection, functionsByName, shapesByName),
+            TypeAliasDecl alias => RewriteTypeAliasDecl(alias, functionsByName, shapesByName),
+            _ => decl,
+        };
+    }
 
-        var scope = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-        foreach (var param in func.Params)
+    private static Dictionary<string, TypeRef> NewScope() =>
+        new(StringComparer.Ordinal);
+
+    private static Dictionary<string, TypeRef> CopyScope(IReadOnlyDictionary<string, TypeRef> scope)
+    {
+        var copy = new Dictionary<string, TypeRef>(scope.Count, StringComparer.Ordinal);
+        foreach (var kv in scope)
+            copy[kv.Key] = kv.Value;
+        return copy;
+    }
+
+    private static Dictionary<string, TypeRef> ScopeFromParams(IEnumerable<ParamDecl> parameters)
+    {
+        var scope = NewScope();
+        foreach (var param in parameters)
             scope[param.Name] = param.Type;
+        return scope;
+    }
+
+    private static FunctionDecl RewriteFunctionDecl(
+        FunctionDecl func,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, ShapeDecl> shapesByName)
+    {
+        var paramScope = ScopeFromParams(func.Params);
+
+        var body = func.Body is null
+            ? null
+            : RewriteBlock(func.Body, new Dictionary<string, TypeRef>(paramScope, StringComparer.Ordinal), functionsByName, shapesByName);
+
+        var verifyBlocks = func.VerifyBlocks
+            .Select(vb => RewriteVerifyBlock(vb, functionsByName, shapesByName))
+            .ToList();
 
         return func with
         {
-            Body = RewriteBlock(func.Body, scope, functionsByName, shapesByName),
+            Body = body,
+            VerifyBlocks = verifyBlocks,
         };
+    }
+
+    private static VerifyBlock RewriteVerifyBlock(
+        VerifyBlock block,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, ShapeDecl> shapesByName)
+    {
+        var assertions = block.Assertions
+            .Select(a => RewriteVerifyAssertion(a, functionsByName, shapesByName))
+            .ToList();
+        return block with { Assertions = assertions };
+    }
+
+    private static VerifyAssertion RewriteVerifyAssertion(
+        VerifyAssertion assertion,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, ShapeDecl> shapesByName)
+    {
+        // Verify assertion inputs and expectations have no named scope —
+        // they're standalone expressions. UFCS lowering still applies when
+        // the receiver type is statically resolvable (e.g. nested CallExpr,
+        // ConstructExpr, qualified example reference).
+        var emptyScope = NewScope();
+        var inputs = assertion.Inputs
+            .Select(i => RewriteExpr(i, emptyScope, functionsByName, shapesByName))
+            .ToList();
+        var expected = RewriteVerifyExpectation(assertion.Expected, functionsByName, shapesByName);
+        return assertion with { Inputs = inputs, Expected = expected };
+    }
+
+    private static VerifyExpectation RewriteVerifyExpectation(
+        VerifyExpectation expected,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, ShapeDecl> shapesByName)
+    {
+        var emptyScope = NewScope();
+        return expected with
+        {
+            EqualityValue = expected.EqualityValue is null
+                ? null
+                : RewriteExpr(expected.EqualityValue, emptyScope, functionsByName, shapesByName),
+            PatternFields = expected.PatternFields?
+                .Select(f => (FieldAssignment)RewriteExpr(f, emptyScope, functionsByName, shapesByName))
+                .ToList(),
+            RejectsValue = expected.RejectsValue is null
+                ? null
+                : RewriteExpr(expected.RejectsValue, emptyScope, functionsByName, shapesByName),
+            EmitsValues = expected.EmitsValues?
+                .Select(e => RewriteExpr(e, emptyScope, functionsByName, shapesByName))
+                .ToList(),
+        };
+    }
+
+    private static ShapeDecl RewriteShapeDecl(
+        ShapeDecl shape,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, ShapeDecl> shapesByName)
+    {
+        // Shape checks and transition arrow checks reference fields by bare
+        // name (e.g. `check amount == Total ...`), so the field set forms
+        // the implicit scope.
+        var fieldScope = NewScope();
+        foreach (var field in shape.Fields)
+            fieldScope[field.Name] = field.Type;
+
+        var checks = shape.Checks
+            .Select(c => RewriteCheckClause(c, fieldScope, functionsByName, shapesByName))
+            .ToList();
+
+        var examples = shape.Examples
+            .Select(e => RewriteExampleBlock(e, functionsByName, shapesByName))
+            .ToList();
+
+        var transitions = shape.Transitions is null
+            ? null
+            : RewriteTransitionsBlock(shape.Transitions, fieldScope, functionsByName, shapesByName);
+
+        return shape with
+        {
+            Checks = checks,
+            Examples = examples,
+            Transitions = transitions,
+        };
+    }
+
+    private static CheckClause RewriteCheckClause(
+        CheckClause check,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, ShapeDecl> shapesByName)
+    {
+        var localScope = CopyScope(scope);
+        return check with
+        {
+            Condition = RewriteExpr(check.Condition, localScope, functionsByName, shapesByName),
+            RejectsExpr = RewriteExpr(check.RejectsExpr, localScope, functionsByName, shapesByName),
+        };
+    }
+
+    private static ExampleBlock RewriteExampleBlock(
+        ExampleBlock example,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, ShapeDecl> shapesByName)
+    {
+        var emptyScope = NewScope();
+        var assignments = example.Assignments
+            .Select(a => (FieldAssignment)RewriteExpr(a, emptyScope, functionsByName, shapesByName))
+            .ToList();
+        return example with { Assignments = assignments };
+    }
+
+    private static TransitionsBlock RewriteTransitionsBlock(
+        TransitionsBlock transitions,
+        IReadOnlyDictionary<string, TypeRef> shapeFieldScope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, ShapeDecl> shapesByName)
+    {
+        var entries = transitions.Entries
+            .Select(e => RewriteTransitionEntry(e, shapeFieldScope, functionsByName, shapesByName))
+            .ToList();
+        return transitions with { Entries = entries };
+    }
+
+    private static TransitionEntry RewriteTransitionEntry(
+        TransitionEntry entry,
+        IReadOnlyDictionary<string, TypeRef> shapeFieldScope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, ShapeDecl> shapesByName)
+    {
+        var scope = CopyScope(shapeFieldScope);
+        foreach (var param in entry.Params)
+            scope[param.Name] = param.Type;
+
+        var arrows = entry.Arrows
+            .Select(a => RewriteTransitionArrow(a, scope, functionsByName, shapesByName))
+            .ToList();
+
+        return entry with { Arrows = arrows };
+    }
+
+    private static TransitionArrow RewriteTransitionArrow(
+        TransitionArrow arrow,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, ShapeDecl> shapesByName)
+    {
+        var checks = arrow.Checks
+            .Select(c => RewriteCheckClause(c, scope, functionsByName, shapesByName))
+            .ToList();
+
+        var withUpdates = arrow.WithUpdates
+            .Select(w => (FieldAssignment)RewriteExpr(w, CopyScope(scope), functionsByName, shapesByName))
+            .ToList();
+
+        return arrow with { Checks = checks, WithUpdates = withUpdates };
+    }
+
+    private static ProjectionDecl RewriteProjectionDecl(
+        ProjectionDecl projection,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, ShapeDecl> shapesByName)
+    {
+        var initBlock = RewriteBlock(projection.InitBlock, NewScope(), functionsByName, shapesByName);
+        var handlers = projection.Handlers
+            .Select(h => RewriteWhenHandler(h, functionsByName, shapesByName))
+            .ToList();
+        return projection with { InitBlock = initBlock, Handlers = handlers };
+    }
+
+    private static WhenHandler RewriteWhenHandler(
+        WhenHandler handler,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, ShapeDecl> shapesByName)
+    {
+        // Best-effort: bind the handler's event payload to a TypeRef whose
+        // name matches the event variant. UFCS calls on the binding only
+        // lower if a pure function exists with that exact receiver type;
+        // otherwise the call passes through unchanged (correct fallback).
+        var scope = NewScope();
+        scope[handler.BindingName] = TypeRef.Simple(handler.EventVariantName);
+        return handler with
+        {
+            Body = RewriteBlock(handler.Body, scope, functionsByName, shapesByName),
+        };
+    }
+
+    private static TypeAliasDecl RewriteTypeAliasDecl(
+        TypeAliasDecl alias,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, ShapeDecl> shapesByName)
+    {
+        var emptyScope = NewScope();
+        var checks = alias.Checks
+            .Select(c => RewriteCheckClause(c, emptyScope, functionsByName, shapesByName))
+            .ToList();
+        return alias with { Checks = checks };
     }
 
     private static Block RewriteBlock(
@@ -95,10 +329,10 @@ internal static class UfcsRewriter
                 return ifs with
                 {
                     Condition = RewriteExpr(ifs.Condition, scope, functionsByName, shapesByName),
-                    ThenBlock = RewriteBlock(ifs.ThenBlock, new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal), functionsByName, shapesByName),
+                    ThenBlock = RewriteBlock(ifs.ThenBlock, CopyScope(scope), functionsByName, shapesByName),
                     ElseBlock = ifs.ElseBlock is null
                         ? null
-                        : RewriteBlock(ifs.ElseBlock, new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal), functionsByName, shapesByName),
+                        : RewriteBlock(ifs.ElseBlock, CopyScope(scope), functionsByName, shapesByName),
                 };
             default:
                 return statement;
@@ -207,7 +441,7 @@ internal static class UfcsRewriter
                 };
             case LambdaExpr lambda:
             {
-                var nestedScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
+                var nestedScope = CopyScope(scope);
                 nestedScope[lambda.Parameter] = UnknownLambdaParameterType;
                 return lambda with { Body = RewriteExpr(lambda.Body, nestedScope, functionsByName, shapesByName) };
             }

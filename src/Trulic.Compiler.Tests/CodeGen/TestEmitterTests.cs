@@ -84,6 +84,36 @@ public class TestEmitterTests
     }
 
     [Fact]
+    public void VerifyBlock_WithUfcsCallInExpectation_LowersToFunctionCall()
+    {
+        // Regression: UfcsRewriter only walked FunctionDecl.Body, so UFCS
+        // calls inside verify expectations leaked into the generated test
+        // as raw member-access syntax that wouldn't match the static
+        // function defined in the module.
+        var code = EmitTests("""
+            module Test.V
+
+            shape Box {
+              Value: Integer
+            }
+
+            pure MakeBox(n: Integer): Box { return Box { Value: n }; }
+            pure Unwrap(b: Box): Integer { return b.Value; }
+
+            pure Identity(n: Integer): Integer
+              verify "ufcs in expectation" {
+                (5) == MakeBox(5).Unwrap()
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.Contains("Unwrap(MakeBox(5))", code);
+        Assert.DoesNotContain("MakeBox(5).Unwrap()", code);
+    }
+
+    [Fact]
     public void FunctionWithNoVerifyBlocks_NoTestOutput()
     {
         var code = EmitTests("""
