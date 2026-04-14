@@ -132,6 +132,14 @@ public static class CommonParsers
     };
 
     /// <summary>
+    /// Expectations surfaced in parse errors when <see cref="MemberName"/> rejects
+    /// a token. Used to produce targeted diagnostics like
+    /// <c>expected Identifier near 'Map'</c> instead of a generic
+    /// <c>expected valid token</c>.
+    /// </summary>
+    private static readonly string[] MemberNameExpectations = new[] { "Identifier" };
+
+    /// <summary>
     /// Parses a member name after a dot: accepts regular identifiers, type identifiers
     /// (e.g. <c>OrderStatus</c> in <c>order.OrderStatus</c>), and whitelisted keyword
     /// tokens that serve as intrinsic method names (e.g. <c>map</c>, <c>some</c>).
@@ -144,7 +152,7 @@ public static class CommonParsers
         {
             var next = input.ConsumeToken();
             if (!next.HasValue)
-                return TokenListParserResult.Empty<TokenKind, string>(input);
+                return TokenListParserResult.Empty<TokenKind, string>(input, MemberNameExpectations);
             var original = ParseContext.GetOriginalBySpan(next.Value);
             var kind = next.Value.Kind;
             if (kind == TokenKind.Identifier || kind == TokenKind.TypeIdentifier)
@@ -152,7 +160,7 @@ public static class CommonParsers
             if (IntrinsicMemberKeywordKinds.Contains(kind) &&
                 original.Value.Length > 0 && char.IsLower(original.Value[0]))
                 return TokenListParserResult.Value(original.Value, next.Location, next.Remainder);
-            return TokenListParserResult.Empty<TokenKind, string>(input);
+            return TokenListParserResult.Empty<TokenKind, string>(input, MemberNameExpectations);
         };
 
     /// Parses a type name which can be a TypeIdentifier or one of the

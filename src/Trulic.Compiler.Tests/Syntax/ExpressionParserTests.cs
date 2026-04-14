@@ -585,8 +585,10 @@ public class ExpressionParserTests
         // `Map` is the type keyword (uppercase lexeme of the same TokenKind as `map`).
         // The member-name parser must reject it because codegen only rewrites
         // lowercase intrinsic suffixes, so accepting `.Map(...)` would silently
-        // produce uncompilable C#.
+        // produce uncompilable C#. The error message should surface the
+        // targeted expectation from MemberName, not a generic "valid token".
         var ex = Assert.Throws<ParseException>(() => ParseExpr("items.Map(x => x)"));
         Assert.Contains("Map", ex.Message);
+        Assert.Contains("Identifier", ex.Message);
     }
 }
