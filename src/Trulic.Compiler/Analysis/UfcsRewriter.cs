@@ -5,7 +5,7 @@ namespace Trulic.Compiler.Analysis;
 
 internal static class UfcsRewriter
 {
-    private static readonly TypeRef UnknownLambdaParameterType = TypeRef.Simple("__lambda_parameter");
+    private static readonly TypeRef UnknownLambdaParameterType = TypeRef.Simple("UnknownLambdaParam");
 
     public static ModuleDecl RewriteModule(ModuleDecl module)
     {
@@ -219,7 +219,7 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, ShapeDecl> shapesByName,
         out AstNode rewritten)
     {
-        rewritten = default!;
+        rewritten = memberAccess;
 
         if (ExpressionEmitter.IsReservedMemberCallName(memberAccess.MemberName))
             return false;
