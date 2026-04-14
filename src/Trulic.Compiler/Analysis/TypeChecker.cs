@@ -323,6 +323,13 @@ public sealed class TypeChecker
                 foreach (var arm in matchExpr.Arms)
                     CheckWithExpressionsInNode(arm.Body);
                 break;
+            case CallExpr call:
+                foreach (var arg in call.Arguments)
+                    CheckWithExpressionsInNode(arg);
+                break;
+            case LambdaExpr lambda:
+                CheckWithExpressionsInNode(lambda.Body);
+                break;
         }
     }
 
@@ -477,10 +484,24 @@ public sealed class TypeChecker
                 // The subject call itself is "handled"
                 if (match.Subject is CallExpr call && call.Target is IdentifierExpr id)
                     yield return id.Name;
-                // Also walk match arms for nested match-subject calls
+                // Walk the match subject expression tree for nested match-subject
+                // calls (e.g. inside `match outer(inner(...)) { ... }`).
+                foreach (var target in FindMatchSubjectCallTargets(match.Subject))
+                    yield return target;
                 foreach (var arm in match.Arms)
                     foreach (var target in FindMatchSubjectCallTargets(arm.Body))
                         yield return target;
+                break;
+            case CallExpr callExpr:
+                // Don't yield the call target itself — only match-subject calls
+                // are "handled". Just traverse arguments to find nested matches.
+                foreach (var arg in callExpr.Arguments)
+                    foreach (var target in FindMatchSubjectCallTargets(arg))
+                        yield return target;
+                break;
+            case LambdaExpr lambda:
+                foreach (var target in FindMatchSubjectCallTargets(lambda.Body))
+                    yield return target;
                 break;
         }
     }
