@@ -18,6 +18,7 @@ public static class CSharpEmitter
     public static IEnumerable<(string HintName, string SourceText)> Emit(
         ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null)
     {
+        module = UfcsRewriter.RewriteModule(module);
         var ns = module.Name.Replace(".", ".");
 
         // Collect all declarations by type

@@ -138,4 +138,71 @@ public class CodeGenExecutionTests
 
         Assert.Equal(TrulicList.Of(11, 21, 31), result);
     }
+
+    // -----------------------------------------------------------------
+    // UFCS — verify the rewrite produces runnable C#, not just
+    // compilable C#. The `CodeGenCompilationTests` suite only checks
+    // that emitted code compiles; these cases pin down argument order
+    // and that the rewrite fires inside nested AST positions.
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void Ufcs_SingleArgument_PassesReceiverAsFirstArg()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Ufcs
+            pure Double(n: Integer): Integer { return n * 2; }
+            pure Run(x: Integer): Integer {
+              return x.Double();
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Ufcs", "Run");
+        var result = (int)method.Invoke(null, [21])!;
+
+        Assert.Equal(42, result);
+    }
+
+    [Fact]
+    public void Ufcs_ExtraArgument_PreservesArgumentOrder()
+    {
+        // Receiver must become the *first* argument; the explicit `(y)`
+        // argument must follow. Swapping them would still compile but
+        // produce the wrong answer for non-commutative functions.
+        var asm = CompileToAssembly("""
+            module Test.Ufcs
+            pure Subtract(a: Integer, b: Integer): Integer { return a - b; }
+            pure Run(x: Integer, y: Integer): Integer {
+              return x.Subtract(y);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Ufcs", "Run");
+        var result = (int)method.Invoke(null, [10, 3])!;
+
+        Assert.Equal(7, result);
+    }
+
+    [Fact]
+    public void Ufcs_InsideConstructExpr_RunsCorrectly()
+    {
+        // Regression guard for the ConstructExpr traversal gap: the
+        // rewriter must descend into `Box { Value: i.Triple() }` so
+        // that the emitted C# constructs the shape with the transformed
+        // value, not with a literal method call on an int.
+        var asm = CompileToAssembly("""
+            module Test.Ufcs
+            shape Box { Value: Integer }
+            pure Triple(n: Integer): Integer { return n * 3; }
+            pure Make(i: Integer): Box {
+              return Box { Value: i.Triple() };
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Ufcs", "Make");
+        var box = method.Invoke(null, [4])!;
+        var value = (int)box.GetType().GetProperty("Value")!.GetValue(box)!;
+
+        Assert.Equal(12, value);
+    }
 }

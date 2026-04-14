@@ -214,6 +214,90 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
+    public void UfcsCall_EmitsFunctionCallWithReceiverAsFirstArgument()
+    {
+        var source = """
+            module Test.Expr
+
+            shape Order {
+              Id: String
+            }
+
+            shape User {
+              Id: String
+            }
+
+            pure Submit(order: Order, user: User): Order {
+              return order;
+            }
+
+            pure Process(order: Order, user: User): Order {
+              return order.Submit(user);
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("return Submit(order, user);", code);
+        Assert.DoesNotContain("order.Submit(user)", code);
+    }
+
+    [Fact]
+    public void UfcsCall_OnLetBoundResultOfZeroArgFunction_IsRewritten()
+    {
+        // Regression: zero-arg pure functions used to be filtered out of the
+        // type-inference lookup, so a `let` bound to their result had no type
+        // in scope and a downstream UFCS call leaked into the emitted C#.
+        var source = """
+            module Test.Expr
+
+            shape Order {
+              Total: Integer
+            }
+
+            pure MakeOrder(): Order { return Order { Total: 5 }; }
+            pure GetTotal(o: Order): Integer { return o.Total; }
+
+            pure Run(): Integer {
+              let o = MakeOrder();
+              return o.GetTotal();
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("GetTotal(o)", code);
+        Assert.DoesNotContain("o.GetTotal()", code);
+    }
+
+    [Fact]
+    public void UfcsCall_InsideConstructExpr_IsRewritten()
+    {
+        // Regression: the UFCS rewriter walks expressions but must also
+        // descend into `ConstructExpr` field assignments, otherwise
+        // `Shape { Field: x.Method() }` leaks a raw member-access call into
+        // the emitted C#, which then fails to compile.
+        var source = """
+            module Test.Expr
+
+            shape Order {
+              Total: Integer
+            }
+
+            pure Double(n: Integer): Integer { return n * 2; }
+
+            pure Create(i: Integer): Order {
+              return Order { Total: i.Double() };
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("Double(i)", code);
+        Assert.DoesNotContain("i.Double()", code);
+    }
+
+    [Fact]
     public void WithExpression_EmitsWithBlock()
     {
         var source = """

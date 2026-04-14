@@ -287,6 +287,26 @@ public class CodeGenCompilationTests
         Assert.Empty(outputs);
     }
 
+    [Fact]
+    public void UfcsPureFunction_EmittedCode_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Ufcs
+
+            shape Order {
+              Total: Integer
+            }
+
+            pure GetTotal(order: Order): Integer {
+              return order.Total;
+            }
+
+            pure Process(order: Order): Integer {
+              return order.GetTotal();
+            }
+            """);
+    }
+
     // =========================================================================
     // v0.4: Stdlib compilation
     // =========================================================================

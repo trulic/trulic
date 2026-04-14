@@ -205,7 +205,7 @@ public static class CompletionProvider
         if (module is null)
             return;
 
-        string? typeName = null;
+        TypeRef? receiverType = null;
 
         var enclosingFunc = DeclarationFinder.FindEnclosingFunction(module, line, column);
         if (enclosingFunc is not null)
@@ -215,13 +215,13 @@ public static class CompletionProvider
             {
                 if (param.Name == identBeforeDot.Value)
                 {
-                    typeName = param.Type.Name;
+                    receiverType = param.Type;
                     break;
                 }
             }
 
             // Walk let bindings in the function body before the cursor
-            if (typeName is null && enclosingFunc.Body is not null)
+            if (receiverType is null && enclosingFunc.Body is not null)
             {
                 foreach (var stmt in enclosingFunc.Body.Statements)
                 {
@@ -231,7 +231,7 @@ public static class CompletionProvider
                         && (let.Location.Line < line
                             || (let.Location.Line == line && let.Location.Column < column)))
                     {
-                        typeName = let.TypeAnnotation.Name;
+                        receiverType = let.TypeAnnotation;
                         break;
                     }
                 }
@@ -248,13 +248,31 @@ public static class CompletionProvider
         }
 
         // Resolve shape fields
-        if (typeName is not null)
+        if (receiverType is not null)
         {
-            var shapeEntry = symbolTable.ResolveType(typeName);
+            var shapeEntry = symbolTable.ResolveType(receiverType.Name);
             if (shapeEntry?.Declaration is ShapeDecl shape)
             {
                 foreach (var field in shape.Fields)
                     completions.Add(new CompletionItem(field.Name, CompletionItemKind.Field));
+            }
+
+            foreach (var entry in symbolTable.AllFunctions)
+            {
+                // UFCS lowering matches the full TypeRef (including generic
+                // type arguments), so completions must do the same — otherwise
+                // a function taking `List<Integer>` would be suggested for a
+                // `List<String>` receiver and lowering would later refuse it.
+                // Reserved intrinsic names are also skipped so completion
+                // doesn't suggest a call the rewriter would refuse to lower.
+                if (entry.Declaration is FunctionDecl function &&
+                    function.Kind == FunctionKind.Pure &&
+                    function.Params.Count > 0 &&
+                    !IntrinsicMemberCalls.IsReserved(entry.Name) &&
+                    TypeRef.StructurallyEquals(function.Params[0].Type, receiverType))
+                {
+                    completions.Add(new CompletionItem(entry.Name, CompletionItemKind.Function, entry.ModuleName));
+                }
             }
         }
     }

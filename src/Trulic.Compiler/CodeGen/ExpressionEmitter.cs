@@ -212,6 +212,11 @@ public static class ExpressionEmitter
         _ => name
     };
 
+    // The canonical list of reserved intrinsic member-call names lives in
+    // Analysis (IntrinsicMemberCalls) so the UfcsRewriter can consult it
+    // without taking a dependency on CodeGen. Codegen's intrinsic dispatch
+    // is driven by the maps below; the set is kept in sync by convention.
+
     /// <summary>Methods that map directly to TrulicList/TrulicMap native methods.</summary>
     private static readonly Dictionary<string, string> NativeMethodMap = new()
     {

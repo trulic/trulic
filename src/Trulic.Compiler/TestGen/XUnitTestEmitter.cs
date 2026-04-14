@@ -1,4 +1,5 @@
 using System.Text;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 
@@ -12,6 +13,7 @@ public static class XUnitTestEmitter
 {
     public static IEnumerable<(string HintName, string SourceText)> Emit(ModuleDecl module)
     {
+        module = UfcsRewriter.RewriteModule(module);
         var ns = module.Name.Replace(".", "_");
         var functions = module.Declarations.OfType<FunctionDecl>()
             .Where(f => f.VerifyBlocks.Count > 0);
