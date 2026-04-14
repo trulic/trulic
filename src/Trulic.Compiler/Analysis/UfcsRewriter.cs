@@ -1,5 +1,4 @@
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -466,7 +465,7 @@ internal static class UfcsRewriter
     {
         rewritten = memberAccess;
 
-        if (ExpressionEmitter.IsReservedMemberCallName(memberAccess.MemberName))
+        if (IntrinsicMemberCalls.IsReserved(memberAccess.MemberName))
             return false;
 
         if (!functionsByName.TryGetValue(memberAccess.MemberName, out var function) ||

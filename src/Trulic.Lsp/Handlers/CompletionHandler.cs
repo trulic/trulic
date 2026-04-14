@@ -263,9 +263,12 @@ public static class CompletionProvider
                 // type arguments), so completions must do the same — otherwise
                 // a function taking `List<Integer>` would be suggested for a
                 // `List<String>` receiver and lowering would later refuse it.
+                // Reserved intrinsic names are also skipped so completion
+                // doesn't suggest a call the rewriter would refuse to lower.
                 if (entry.Declaration is FunctionDecl function &&
                     function.Kind == FunctionKind.Pure &&
                     function.Params.Count > 0 &&
+                    !IntrinsicMemberCalls.IsReserved(entry.Name) &&
                     TypeRef.StructurallyEquals(function.Params[0].Type, receiverType))
                 {
                     completions.Add(new CompletionItem(entry.Name, CompletionItemKind.Function, entry.ModuleName));

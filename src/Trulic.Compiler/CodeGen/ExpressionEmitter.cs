@@ -212,22 +212,10 @@ public static class ExpressionEmitter
         _ => name
     };
 
-    internal static bool IsReservedMemberCallName(string name) =>
-        ReservedMemberCallNames.Contains(name);
-
-    // Names that EmitCall handles as intrinsic member-style calls. The UFCS
-    // rewriter consults this set to avoid lowering user-defined functions that
-    // would collide with an intrinsic. Anything *not* in this set must either
-    // also be added to one of the maps above (and EmitCall) or stay out —
-    // otherwise UFCS rewriting is blocked and codegen emits a raw member-call
-    // on a primitive that won't compile.
-    private static readonly HashSet<string> ReservedMemberCallNames = new(StringComparer.Ordinal)
-    {
-        "add", "contains", "containsKey", "get", "set",
-        "map", "filter", "sort",
-        "fold", "reduce", "any", "exists", "some", "all", "forall", "every",
-        "head", "firstOrNone",
-    };
+    // The canonical list of reserved intrinsic member-call names lives in
+    // Analysis (IntrinsicMemberCalls) so the UfcsRewriter can consult it
+    // without taking a dependency on CodeGen. Codegen's intrinsic dispatch
+    // is driven by the maps below; the set is kept in sync by convention.
 
     /// <summary>Methods that map directly to TrulicList/TrulicMap native methods.</summary>
     private static readonly Dictionary<string, string> NativeMethodMap = new()
