@@ -9,9 +9,13 @@ internal static class UfcsRewriter
 
     public static ModuleDecl RewriteModule(ModuleDecl module)
     {
+        // Include zero-arg pure functions: they can never be UFCS *targets*
+        // (TryRewriteUfcsCall enforces Params.Count > 0), but TryResolveExprType
+        // needs to know their return types so a `let x = ZeroArgFn()` binding
+        // can resolve, allowing a downstream `x.OtherFn()` UFCS call to lower.
         var functionsByName = module.Declarations
             .OfType<FunctionDecl>()
-            .Where(f => f.Kind == FunctionKind.Pure && f.Params.Count > 0)
+            .Where(f => f.Kind == FunctionKind.Pure)
             .GroupBy(f => f.Name, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 

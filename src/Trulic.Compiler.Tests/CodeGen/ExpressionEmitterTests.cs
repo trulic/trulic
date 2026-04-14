@@ -243,6 +243,34 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
+    public void UfcsCall_OnLetBoundResultOfZeroArgFunction_IsRewritten()
+    {
+        // Regression: zero-arg pure functions used to be filtered out of the
+        // type-inference lookup, so a `let` bound to their result had no type
+        // in scope and a downstream UFCS call leaked into the emitted C#.
+        var source = """
+            module Test.Expr
+
+            shape Order {
+              Total: Integer
+            }
+
+            pure MakeOrder(): Order { return Order { Total: 5 }; }
+            pure GetTotal(o: Order): Integer { return o.Total; }
+
+            pure Run(): Integer {
+              let o = MakeOrder();
+              return o.GetTotal();
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("GetTotal(o)", code);
+        Assert.DoesNotContain("o.GetTotal()", code);
+    }
+
+    [Fact]
     public void UfcsCall_InsideConstructExpr_IsRewritten()
     {
         // Regression: the UFCS rewriter walks expressions but must also
