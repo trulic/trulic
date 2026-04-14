@@ -610,6 +610,53 @@ public class TypeCheckerTests
     }
 
     [Fact]
+    public void Function_CallInsideLambdaBody_IsStillAnalyzedForRejection()
+    {
+        // The parent calls ValidateOrder (a rejecter) inside a lambda body
+        // passed to `.map(...)`. The call-graph walker must traverse through
+        // LambdaExpr.Body or the UnhandledRejection diagnostic will be missed.
+        var error = MakeError("OrderError",
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], Loc));
+
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "ValidateOrder",
+            [MakeParam("order", "String")],
+            TypeRef.Simple("String"),
+            TypeRef.Simple("OrderError"),
+            [], [], EmptyBlock(), null, [], Loc);
+
+        // ProcessOrders(orders) { return orders.map(o => ValidateOrder(o)); }
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "ProcessOrders",
+            [MakeParam("orders", "String")],
+            TypeRef.Simple("String"),
+            null, // Missing rejects — should still be detected through the lambda
+            [], [],
+            new Block([
+                new ReturnStatement(
+                    new CallExpr(
+                        new MemberAccessExpr(
+                            new IdentifierExpr("orders", Loc),
+                            "map",
+                            Loc),
+                        [new LambdaExpr("o",
+                            new CallExpr(
+                                new IdentifierExpr("ValidateOrder", Loc),
+                                [new IdentifierExpr("o", Loc)],
+                                Loc),
+                            Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(error, child, parent);
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection
+            && d.Message.Contains("ValidateOrder"));
+    }
+
+    [Fact]
     public void Function_CallsNonRejecter_NoErrors()
     {
         var child = new FunctionDecl(

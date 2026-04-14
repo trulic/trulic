@@ -419,6 +419,26 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
+    public void Lambda_ParameterConflictsWithCSharpKeyword_IsEscapedEverywhere()
+    {
+        // Lambda parameter name `params` collides with a C# reserved keyword.
+        // Both the parameter declaration and the reference inside the body
+        // must be emitted as `@params` for the generated C# to compile.
+        var source = """
+            module Test.Expr
+            pure Fn(items: List<Integer>): List<Integer>
+            {
+              return items.map(params => params + 1);
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("@params =>", code);
+        Assert.Contains("(@params + 1)", code);
+    }
+
+    [Fact]
     public void ReturnStatement_InRejectsFunction_WrapsInResultOk()
     {
         var source = """

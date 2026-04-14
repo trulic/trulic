@@ -195,7 +195,7 @@ public static class ExpressionEmitter
         "None" => "default",
         "true" => "true",
         "false" => "false",
-        _ => id.Name
+        _ => CommonEmitter.EscapeCSharpIdentifier(id.Name)
     };
 
     private static string EmitBinary(BinaryExpr bin)

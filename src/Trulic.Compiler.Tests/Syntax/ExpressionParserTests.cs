@@ -536,4 +536,57 @@ public class ExpressionParserTests
         var pattern = Assert.IsType<IdentifierExpr>(arm.Pattern);
         Assert.Equal("x", pattern.Name);
     }
+
+    [Fact]
+    public void Lambda_NestedLambdas_ParseInCallArg()
+    {
+        var call = Assert.IsType<CallExpr>(ParseExpr("items.fold(0, a => b => a + b)"));
+        Assert.Equal(2, call.Arguments.Count);
+        var outer = Assert.IsType<LambdaExpr>(call.Arguments[1]);
+        Assert.Equal("a", outer.Parameter);
+        var inner = Assert.IsType<LambdaExpr>(outer.Body);
+        Assert.Equal("b", inner.Parameter);
+        Assert.IsType<BinaryExpr>(inner.Body);
+    }
+
+    [Fact]
+    public void Lambda_UnderscoreDiscardParameter_Parses()
+    {
+        var call = Assert.IsType<CallExpr>(ParseExpr("items.map(_ => 0)"));
+        var lambda = Assert.IsType<LambdaExpr>(call.Arguments[0]);
+        Assert.Equal("_", lambda.Parameter);
+    }
+
+    [Fact]
+    public void Lambda_UppercaseParameter_Parses()
+    {
+        // AnyName accepts TypeIdentifier so users who choose an uppercase lambda
+        // parameter name are not rejected at parse time.
+        var call = Assert.IsType<CallExpr>(ParseExpr("items.map(X => X + 1)"));
+        var lambda = Assert.IsType<LambdaExpr>(call.Arguments[0]);
+        Assert.Equal("X", lambda.Parameter);
+    }
+
+    // -----------------------------------------------------------------------
+    // Member access — intrinsic keyword lexemes restricted to lowercase
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void MemberAccess_LowercaseIntrinsicKeyword_Parses()
+    {
+        var call = Assert.IsType<CallExpr>(ParseExpr("items.map(x => x)"));
+        var member = Assert.IsType<MemberAccessExpr>(call.Target);
+        Assert.Equal("map", member.MemberName);
+    }
+
+    [Fact]
+    public void MemberAccess_UppercaseIntrinsicKeyword_Fails()
+    {
+        // `Map` is the type keyword (uppercase lexeme of the same TokenKind as `map`).
+        // The member-name parser must reject it because codegen only rewrites
+        // lowercase intrinsic suffixes, so accepting `.Map(...)` would silently
+        // produce uncompilable C#.
+        var ex = Assert.Throws<ParseException>(() => ParseExpr("items.Map(x => x)"));
+        Assert.Contains("Map", ex.Message);
+    }
 }
