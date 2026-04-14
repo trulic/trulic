@@ -109,6 +109,33 @@ public class EndToEndTests
         Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
     }
 
+    [Fact]
+    public void FullPipeline_UfcsPureFunction_LowersToRegularCall()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Ufcs
+
+            shape Order {
+              Total: Integer
+            }
+
+            pure GetTotal(order: Order): Integer {
+              return order.Total;
+            }
+
+            pure Process(order: Order): Integer {
+              return order.GetTotal();
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+        Assert.Contains("return GetTotal(order);", code);
+        Assert.DoesNotContain("order.GetTotal()", code);
+    }
+
     // =========================================================================
     // Shared.trulic: verify parsed structure
     // =========================================================================
