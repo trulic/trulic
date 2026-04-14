@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text;
 using Trulic.Compiler.Ast;
 
@@ -29,12 +30,16 @@ public static class FunctionEmitter
             returnType = $"({returnType} Result, IReadOnlyList<{emitsType}> Events)";
         }
 
-        // Build parameter list
+        // Build parameter list; add 'this' to first param of eligible pure/contextual functions
         var parameters = new List<string>();
+        var isFirstParam = true;
         foreach (var p in decl.Params)
         {
             var paramType = CommonEmitter.ResolveType(p.Type);
-            parameters.Add($"{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
+            var thisPrefix = isFirstParam && decl.Kind != FunctionKind.Extern && IsEligibleForThisModifier(paramType)
+                ? "this " : "";
+            parameters.Add($"{thisPrefix}{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
+            isFirstParam = false;
         }
 
         // Contextual functions get capability parameters as nullable optionals
@@ -80,10 +85,14 @@ public static class FunctionEmitter
         }
 
         var parameters = new List<string>();
+        var isFirstParam = true;
         foreach (var p in decl.Params)
         {
             var paramType = CommonEmitter.ResolveType(p.Type);
-            parameters.Add($"{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
+            var thisPrefix = isFirstParam && decl.Kind != FunctionKind.Extern && IsEligibleForThisModifier(paramType)
+                ? "this " : "";
+            parameters.Add($"{thisPrefix}{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
+            isFirstParam = false;
         }
 
         if (decl.Kind == FunctionKind.Contextual)
@@ -160,4 +169,17 @@ public static class FunctionEmitter
         "Seed" => "long",
         _ => "object"
     };
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="resolvedCSharpType"/> is eligible
+    /// as an extension-method receiver (i.e. not a C# primitive or built-in type).
+    /// </summary>
+    private static bool IsEligibleForThisModifier(string resolvedCSharpType) =>
+        !IneligibleThisTypes.Contains(resolvedCSharpType);
+
+    private static readonly ImmutableHashSet<string> IneligibleThisTypes =
+        ImmutableHashSet.Create(StringComparer.Ordinal,
+            "int", "decimal", "string", "bool",
+            "Guid", "DateTimeOffset", "DateOnly", "TimeOnly",
+            "void", "byte[]");
 }

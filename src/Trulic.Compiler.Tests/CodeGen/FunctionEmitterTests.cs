@@ -358,4 +358,73 @@ public class FunctionEmitterTests
         Assert.Contains("DateTimeOffset? moment = null", code);
         Assert.Contains("long? seed = null", code);
     }
+
+    // =========================================================================
+    // 'this' modifier — extension-method emission
+    // =========================================================================
+
+    [Fact]
+    public void PureFunction_WithShapeFirstParam_EmitsThisModifier()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            pure GetTotal(order: Order): Integer {
+              return order.Total;
+            }
+            """);
+
+        Assert.Contains("this Order order", code);
+    }
+
+    [Fact]
+    public void PureFunction_WithPrimitiveFirstParam_NoThisModifier()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            pure Add(a: Integer, b: Integer): Integer {
+              return a + b;
+            }
+            """);
+
+        Assert.DoesNotContain("this int", code);
+    }
+
+    [Fact]
+    public void ContextualFunction_WithShapeFirstParam_EmitsThisModifier()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            contextual Process(order: Order): Integer
+              using [Moment]
+            {
+              return order.Total;
+            }
+            """);
+
+        Assert.Contains("this Order order", code);
+    }
+
+    [Fact]
+    public void ExternFunction_FirstParam_NoThisModifier()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            extern GetOrder(order: Order): Order
+            """);
+
+        Assert.DoesNotContain("this Order", code);
+    }
+
+    [Fact]
+    public void EmitStandalone_WithShapeFirstParam_EmitsThisModifier()
+    {
+        var code = EmitStandalone("""
+            module Test.F
+            pure GetTotal(order: Order): Integer {
+              return order.Total;
+            }
+            """);
+
+        Assert.Contains("this Order order", code);
+    }
 }

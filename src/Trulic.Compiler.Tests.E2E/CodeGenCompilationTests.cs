@@ -449,4 +449,60 @@ public class CodeGenCompilationTests
             }
             """);
     }
+
+    [Fact]
+    public void ExtensionMethod_DualCallable_Compiles()
+    {
+        // Verify that the generated code can be called both as a static method
+        // (XFunctions.Fn(obj)) and as an extension method (obj.Fn()).
+        const string trulicSource = """
+            module Test.Ext
+
+            shape Order {
+              Total: Integer
+            }
+
+            pure GetTotal(order: Order): Integer {
+              return order.Total;
+            }
+            """;
+
+        var module = TrulicParser.Parse(trulicSource);
+        var emitted = CSharpEmitter.Emit(module).ToList();
+
+        Assert.NotEmpty(emitted);
+
+        // Host file that exercises both calling conventions
+        const string hostSource = """
+            using Test.Ext;
+
+            var order = new Order(42);
+            int r1 = ExtFunctions.GetTotal(order);
+            int r2 = order.GetTotal();
+            """;
+
+        var allTrees = emitted
+            .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .Append(CSharpSyntaxTree.ParseText(hostSource, path: "Host.cs"))
+            .ToList();
+
+        var compilation = CSharpCompilation.Create(
+            "TestAssembly",
+            allTrees,
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication));
+
+        var diagnostics = compilation.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        if (diagnostics.Count > 0)
+        {
+            var errors = string.Join(Environment.NewLine,
+                diagnostics.Select(d => $"  {d.Location}: {d.GetMessage()}"));
+            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
+                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
+            Assert.Fail($"Dual-callable extension method test failed:\n{errors}\n\nGenerated sources:\n{sources}");
+        }
+    }
 }
