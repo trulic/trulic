@@ -214,6 +214,35 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
+    public void UfcsCall_EmitsFunctionCallWithReceiverAsFirstArgument()
+    {
+        var source = """
+            module Test.Expr
+
+            shape Order {
+              Id: String
+            }
+
+            shape User {
+              Id: String
+            }
+
+            pure Submit(order: Order, user: User): Order {
+              return order;
+            }
+
+            pure Process(order: Order, user: User): Order {
+              return order.Submit(user);
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("return Submit(order, user);", code);
+        Assert.DoesNotContain("order.Submit(user)", code);
+    }
+
+    [Fact]
     public void WithExpression_EmitsWithBlock()
     {
         var source = """

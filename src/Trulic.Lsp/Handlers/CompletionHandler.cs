@@ -256,6 +256,17 @@ public static class CompletionProvider
                 foreach (var field in shape.Fields)
                     completions.Add(new CompletionItem(field.Name, CompletionItemKind.Field));
             }
+
+            foreach (var entry in symbolTable.AllFunctions)
+            {
+                if (entry.Declaration is FunctionDecl function &&
+                    function.Kind == FunctionKind.Pure &&
+                    function.Params.Count > 0 &&
+                    string.Equals(function.Params[0].Type.Name, typeName, StringComparison.Ordinal))
+                {
+                    completions.Add(new CompletionItem(entry.Name, CompletionItemKind.Function, entry.ModuleName));
+                }
+            }
         }
     }
 

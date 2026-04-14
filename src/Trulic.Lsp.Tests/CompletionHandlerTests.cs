@@ -106,6 +106,7 @@ public class CompletionHandlerTests
         Assert.Contains(completions, c => c.Label == "Id" && c.Kind == CompKind.Field);
         Assert.Contains(completions, c => c.Label == "Status" && c.Kind == CompKind.Field);
         Assert.Contains(completions, c => c.Label == "Total" && c.Kind == CompKind.Field);
+        Assert.Contains(completions, c => c.Label == "CalculateTotal" && c.Kind == CompKind.Function);
     }
 
     [Fact]

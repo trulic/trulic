@@ -63,22 +63,26 @@ public sealed class SemanticAnalyzer
                 diagnostics.Add(table.Diagnostics[i]);
         }
 
+        var rewrittenModules = modules
+            .Select(UfcsRewriter.RewriteModule)
+            .ToList();
+
         // Phase 3: type checking
-        foreach (var module in modules)
+        foreach (var module in rewrittenModules)
         {
             var checker = new TypeChecker(tables[module.Name]);
             diagnostics.AddRange(checker.Check(module));
         }
 
         // Phase 4: contract validation
-        foreach (var module in modules)
+        foreach (var module in rewrittenModules)
         {
             var validator = new ContractValidator(tables[module.Name]);
             diagnostics.AddRange(validator.Validate(module));
         }
 
         // Phase 5: transition exhaustiveness
-        foreach (var module in modules)
+        foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
@@ -89,7 +93,7 @@ public sealed class SemanticAnalyzer
         }
 
         // Phase 6: decision table exhaustiveness and reachability
-        foreach (var module in modules)
+        foreach (var module in rewrittenModules)
         {
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
             {
@@ -98,7 +102,7 @@ public sealed class SemanticAnalyzer
         }
 
         // Phase 7: transition graph analysis (v0.4)
-        foreach (var module in modules)
+        foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
@@ -109,14 +113,14 @@ public sealed class SemanticAnalyzer
         }
 
         // Phase 8: taint analysis (v0.4)
-        foreach (var module in modules)
+        foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
             diagnostics.AddRange(TaintAnalyzer.Analyze(module, table));
         }
 
         // Phase 9: projection when-handler exhaustiveness
-        foreach (var module in modules)
+        foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
             foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
@@ -124,7 +128,7 @@ public sealed class SemanticAnalyzer
         }
 
         // Phase 10: match expression exhaustiveness
-        foreach (var module in modules)
+        foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
             foreach (var func in module.Declarations.OfType<FunctionDecl>())

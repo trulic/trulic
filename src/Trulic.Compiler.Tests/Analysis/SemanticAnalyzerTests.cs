@@ -164,6 +164,36 @@ public class SemanticAnalyzerTests
             d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
     }
 
+    [Fact]
+    public void UfcsCall_ParticipatesInRejectionAnalysis()
+    {
+        var module = ParseModule("""
+            module Test.Domain
+
+            error OrderError {
+              Invalid
+            }
+
+            shape Order {
+              Id: String
+            }
+
+            pure Submit(order: Order): Order
+              rejects OrderError
+            {
+              reject OrderError.Invalid;
+            }
+
+            pure Process(order: Order): Order {
+              return order.Submit();
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.UnhandledRejection);
+    }
+
     // =========================================================================
     // Multiple modules with no cross-references
     // =========================================================================
