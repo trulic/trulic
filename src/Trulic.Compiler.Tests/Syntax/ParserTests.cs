@@ -1185,6 +1185,30 @@ pure Greet(user: User): String
     }
 
     [Fact]
+    public void ForbiddenTransition_FlatLocation_StartsAtForbiddenKeyword()
+    {
+        var module = Parse("""
+            module Test.Forbidden
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                forbidden Active => Draft
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var forbidden = shape.Transitions!.Forbidden[0];
+        Assert.Equal(11, forbidden.Location.Line);
+        Assert.Equal(5, forbidden.Location.Column);
+    }
+
+    [Fact]
     public void ForbiddenBlock_Parses()
     {
         var module = Parse("""
