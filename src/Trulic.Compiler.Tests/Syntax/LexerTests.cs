@@ -20,6 +20,7 @@ public class LexerTests
     [InlineData("as", TokenKind.As)]
     [InlineData("type", TokenKind.Type)]
     [InlineData("shape", TokenKind.Shape)]
+    [InlineData("entity", TokenKind.Entity)]
     [InlineData("union", TokenKind.Union)]
     [InlineData("trait", TokenKind.Trait)]
     [InlineData("error", TokenKind.Error)]

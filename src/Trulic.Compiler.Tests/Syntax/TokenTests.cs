@@ -33,7 +33,7 @@ public class TokenTests
     {
         var lowercaseKeywords = new[]
         {
-            "module", "import", "as", "type", "shape", "union", "trait", "error",
+            "module", "import", "as", "type", "shape", "entity", "union", "trait", "error",
             "pure", "contextual", "verify", "example", "tag", "projection",
             "transitions", "check", "rejects", "return", "reject", "emit", "emits",
             "match", "if", "else", "let", "table", "with", "using", "because",

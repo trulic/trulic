@@ -259,6 +259,133 @@ shape LineItem {
     }
 
     // -----------------------------------------------------------------------
+    // Entity
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Entity_ConventionalId_Parses()
+    {
+        var module = Parse(@"
+module Test.Entities
+
+entity Order {
+  Id: Uuid
+  Status: String
+}
+");
+        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        Assert.Equal("Order", decl.Name);
+        Assert.Equal(2, decl.Fields.Count);
+        Assert.Null(decl.ExplicitIdentityFields);
+    }
+
+    [Fact]
+    public void Entity_ExplicitSingleIdentity_Parses()
+    {
+        var module = Parse(@"
+module Test.Entities
+
+entity Customer(Email) {
+  Email: Email
+  Name: String
+}
+");
+        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        Assert.Equal("Customer", decl.Name);
+        Assert.NotNull(decl.ExplicitIdentityFields);
+        Assert.Equal(["Email"], decl.ExplicitIdentityFields);
+    }
+
+    [Fact]
+    public void Entity_ExplicitCompositeIdentity_Parses()
+    {
+        var module = Parse(@"
+module Test.Entities
+
+entity Enrollment(StudentId, CourseId) {
+  StudentId: Uuid
+  CourseId: Uuid
+  Grade: Option<String>
+}
+");
+        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        Assert.Equal(["StudentId", "CourseId"], decl.ExplicitIdentityFields);
+        Assert.Equal(3, decl.Fields.Count);
+    }
+
+    [Fact]
+    public void Entity_WithTrait_Parses()
+    {
+        var module = Parse(@"
+module Test.Entities
+
+entity Order : Billable {
+  Id: Uuid
+  Total: Money
+}
+");
+        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        Assert.Single(decl.TraitImpls);
+        Assert.Equal("Billable", decl.TraitImpls[0].Name);
+        Assert.Null(decl.ExplicitIdentityFields);
+    }
+
+    [Fact]
+    public void Entity_WithExample_Parses()
+    {
+        var module = Parse(@"
+module Test.Entities
+
+entity Order {
+  Id: Uuid
+  Status: String
+
+  example Draft {
+    Id: ""11111111-1111-1111-1111-111111111111""
+    Status: ""Draft""
+  }
+}
+");
+        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        Assert.Single(decl.Examples);
+        Assert.Equal("Draft", decl.Examples[0].Name);
+    }
+
+    [Fact]
+    public void Entity_WithGenericTypeParam_Parses()
+    {
+        var module = Parse(@"
+module Test.Entities
+
+entity Page<T> {
+  PageId: Uuid
+  Items: List<T>
+}
+");
+        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        Assert.Equal("Page", decl.Name);
+        Assert.Single(decl.TypeParams);
+        Assert.Equal("T", decl.TypeParams[0]);
+    }
+
+    [Fact]
+    public void Entity_ExplicitIdentityWithTrait_Parses()
+    {
+        var module = Parse(@"
+module Test.Entities
+
+entity Customer(Email) : Auditable {
+  Email: Email
+  Name: String
+}
+");
+        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        Assert.Equal(["Email"], decl.ExplicitIdentityFields);
+        Assert.Single(decl.TraitImpls);
+        Assert.Equal("Auditable", decl.TraitImpls[0].Name);
+    }
+
+    // -----------------------------------------------------------------------
     // Pure function
     // -----------------------------------------------------------------------
 

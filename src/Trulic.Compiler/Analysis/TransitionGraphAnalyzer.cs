@@ -13,17 +13,29 @@ public static class TransitionGraphAnalyzer
     /// Analyze the transition graph of a shape for structural issues.
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
-        ShapeDecl shape, SymbolTable symbols)
+        ShapeDecl shape, SymbolTable symbols) =>
+        AnalyzeCore(shape.Name, shape.Fields, shape.Transitions, symbols);
+
+    /// <summary>
+    /// Analyze the transition graph of an entity for structural issues.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> Analyze(
+        EntityDecl entity, SymbolTable symbols) =>
+        AnalyzeCore(entity.Name, entity.Fields, entity.Transitions, symbols);
+
+    private static List<Diagnostic> AnalyzeCore(
+        string declarationName,
+        IReadOnlyList<FieldDecl> fields,
+        TransitionsBlock? transitions,
+        SymbolTable symbols)
     {
         var diagnostics = new List<Diagnostic>();
 
-        if (shape.Transitions is null)
+        if (transitions is null)
             return diagnostics;
 
-        var transitions = shape.Transitions;
-
         // Find the field type for the transition target
-        var targetField = shape.Fields
+        var targetField = fields
             .FirstOrDefault(f => f.Name == transitions.TargetField);
         if (targetField is null)
             return diagnostics;
@@ -67,10 +79,10 @@ public static class TransitionGraphAnalyzer
         CheckForbiddenPaths(transitions, graph, diagnostics);
 
         // Check unreachable states: variants never targeted by any arrow
-        CheckUnreachableStates(allVariants, targetedVariants, transitions, shape, diagnostics);
+        CheckUnreachableStates(allVariants, targetedVariants, transitions, declarationName, diagnostics);
 
         // Check dead-end states: non-terminal states with no outgoing transitions
-        CheckDeadEndStates(allVariants, graph, transitions, shape, diagnostics);
+        CheckDeadEndStates(allVariants, graph, transitions, declarationName, diagnostics);
 
         // Check transitive forbidden paths
         CheckTransitiveForbiddenPaths(transitions, graph, diagnostics);
@@ -107,7 +119,7 @@ public static class TransitionGraphAnalyzer
         HashSet<string> allVariants,
         HashSet<string> targetedVariants,
         TransitionsBlock transitions,
-        ShapeDecl shape,
+        string declarationName,
         List<Diagnostic> diagnostics)
     {
         // Variants that are source-only (never a target) could be initial states
@@ -125,7 +137,7 @@ public static class TransitionGraphAnalyzer
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UnreachableState,
-                    $"State '{variant}' in shape '{shape.Name}' is unreachable: never entered by any transition",
+                    $"State '{variant}' in shape '{declarationName}' is unreachable: never entered by any transition",
                     DiagnosticSeverity.Warning,
                     transitions.Location));
             }
@@ -136,7 +148,7 @@ public static class TransitionGraphAnalyzer
         HashSet<string> allVariants,
         Dictionary<string, HashSet<string>> graph,
         TransitionsBlock transitions,
-        ShapeDecl shape,
+        string declarationName,
         List<Diagnostic> diagnostics)
     {
         // A state is a dead end if it has incoming transitions but no outgoing ones
@@ -176,7 +188,7 @@ public static class TransitionGraphAnalyzer
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DeadEndState,
-                    $"State '{variant}' in shape '{shape.Name}' is a dead end: entered but has no outgoing transitions",
+                    $"State '{variant}' in shape '{declarationName}' is a dead end: entered but has no outgoing transitions",
                     DiagnosticSeverity.Warning,
                     transitions.Location));
             }

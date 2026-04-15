@@ -11,6 +11,29 @@ rationale {
 }
 
 // -----------------------------------------------------------------------------
+// Entity identity resolution examples
+// -----------------------------------------------------------------------------
+
+// Convention: field named "{EntityName}Id" — no explicit clause needed
+entity Product {
+  ProductId: Uuid
+  Name: String
+}
+
+// Explicit: non-conventional identity field
+entity Customer(Email) {
+  Email: Email
+  Name: String
+}
+
+// Explicit: composite key — conventions cannot infer this
+entity Enrollment(StudentId, CourseId) {
+  StudentId: Uuid
+  CourseId: Uuid
+  Grade: Option<String>
+}
+
+// -----------------------------------------------------------------------------
 // Generic Envelopes
 // -----------------------------------------------------------------------------
 
@@ -24,16 +47,6 @@ shape Page<T> {
 shape ApiResult<T> {
   Data: Option<T>
   Message: String
-}
-
-shape Product {
-  Sku: Sku
-  Name: String
-
-  example Widget {
-    Sku: "WIDGET-001"
-    Name: "Widget"
-  }
 }
 
 // -----------------------------------------------------------------------------
@@ -77,7 +90,7 @@ contextual CreateAuditStamp(userId: UserId): String
 
 pure FirstPage(products: List<Product>): Page<Product>
   verify "First page envelope" {
-    ([Product.Widget]) is {
+    ([Product]) is {
       PageNumber: 1,
       PageSize: 50,
       TotalCount: 1,

@@ -95,6 +95,13 @@ public static class DocumentationJsonEmitter
             WriteShape(w, s);
         w.WriteEndArray();
 
+        // Entities
+        var entities = module.Declarations.OfType<EntityDecl>().ToList();
+        w.WriteStartArray("entities");
+        foreach (var e in entities)
+            WriteEntity(w, e);
+        w.WriteEndArray();
+
         // Functions
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         w.WriteStartArray("functions");
@@ -196,6 +203,66 @@ public static class DocumentationJsonEmitter
         // Transition graph
         if (shape.Transitions is not null)
             WriteTransitionGraph(w, shape.Transitions);
+        else
+            w.WriteNull("transitionGraph");
+
+        w.WriteEndObject();
+    }
+
+    private static void WriteEntity(Utf8JsonWriter w, EntityDecl entity)
+    {
+        w.WriteStartObject();
+        w.WriteString("name", entity.Name);
+
+        // Identity fields
+        var identityFields = entity.ExplicitIdentityFields;
+        if (identityFields is null)
+        {
+            var entityBase = entity.Name.Contains('<') ? entity.Name[..entity.Name.IndexOf('<')] : entity.Name;
+            var candidates = entity.Fields
+                .Where(f => string.Equals(f.Name, "Id", StringComparison.Ordinal)
+                         || string.Equals(f.Name, entityBase + "Id", StringComparison.Ordinal))
+                .Select(f => f.Name)
+                .ToList();
+            identityFields = candidates.Count == 1 ? candidates : Array.Empty<string>();
+        }
+
+        w.WriteStartArray("identityFields");
+        foreach (var id in identityFields)
+            w.WriteStringValue(id);
+        w.WriteEndArray();
+
+        // Fields
+        w.WriteStartArray("fields");
+        foreach (var f in entity.Fields)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", f.Name);
+            w.WriteString("type", f.Type.Name);
+            if (f.Tags.Count > 0)
+            {
+                w.WriteStartArray("tags");
+                foreach (var t in f.Tags)
+                    w.WriteStringValue(t.Name);
+                w.WriteEndArray();
+            }
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+
+        // Examples
+        w.WriteStartArray("examples");
+        foreach (var ex in entity.Examples)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", ex.Name);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+
+        // Transition graph
+        if (entity.Transitions is not null)
+            WriteTransitionGraph(w, entity.Transitions);
         else
             w.WriteNull("transitionGraph");
 

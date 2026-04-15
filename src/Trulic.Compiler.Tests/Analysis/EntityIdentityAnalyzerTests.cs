@@ -1,0 +1,298 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// Unit tests for the EntityIdentityAnalyzer — identity resolution algorithm,
+/// happy paths, and all error paths.
+/// </summary>
+public class EntityIdentityAnalyzerTests
+{
+    private static SourceLocation Loc => new(1, 1);
+
+    private static FieldDecl Field(string name, string type, int line = 1) =>
+        new(name, TypeRef.Simple(type), [], null, null, new SourceLocation(line, 1));
+
+    private static FieldDecl OptionField(string name, string inner, int line = 1) =>
+        new(name, new TypeRef("Option", [TypeRef.Simple(inner)], new SourceLocation(line, 1)), [], null, null, new SourceLocation(line, 1));
+
+    private static FieldDecl ListField(string name, string inner, int line = 1) =>
+        new(name, new TypeRef("List", [TypeRef.Simple(inner)], new SourceLocation(line, 1)), [], null, null, new SourceLocation(line, 1));
+
+    private static EntityDecl Entity(string name, IReadOnlyList<string>? explicitIdentity, params FieldDecl[] fields) =>
+        new(name, [], [], fields, [], null, [], [], [], explicitIdentity, null, Loc);
+
+    private static ModuleDecl Module(params EntityDecl[] entities) =>
+        new("Test", [], entities, null, Loc);
+
+    // =========================================================================
+    // Happy path — conventional "Id"
+    // =========================================================================
+
+    [Fact]
+    public void ConventionalId_ResolvesToId()
+    {
+        var entity = Entity("Order", null, Field("Id", "Uuid"), Field("Status", "String"));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+
+        Assert.Empty(diagnostics);
+        Assert.True(resolved.ContainsKey("Order"));
+        Assert.Equal(["Id"], resolved["Order"]);
+    }
+
+    [Fact]
+    public void ConventionalEntityNameId_ResolvesToEntityNameId()
+    {
+        var entity = Entity("Product", null, Field("ProductId", "Uuid"), Field("Name", "String"));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(["ProductId"], resolved["Product"]);
+    }
+
+    [Fact]
+    public void ExplicitSingleField_UsedDirectly()
+    {
+        var entity = Entity("Customer", ["Email"], Field("Email", "Email"), Field("Name", "String"));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(["Email"], resolved["Customer"]);
+    }
+
+    [Fact]
+    public void ExplicitCompositeKey_UsedDirectly()
+    {
+        var entity = Entity("Enrollment", ["StudentId", "CourseId"],
+            Field("StudentId", "Uuid"),
+            Field("CourseId", "Uuid"),
+            Field("Grade", "String"));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(["StudentId", "CourseId"], resolved["Enrollment"]);
+    }
+
+    [Fact]
+    public void ExplicitClause_SameAsConvention_IsValid()
+    {
+        // Explicit clause selecting a conventionally-named field is always allowed.
+        var entity = Entity("Order", ["Id"], Field("Id", "Uuid"), Field("Status", "String"));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(["Id"], resolved["Order"]);
+    }
+
+    [Fact]
+    public void GenericEntity_StripTypeParams_UsesBaseName()
+    {
+        // entity Page<T> — convention uses "Page" not "Page<T>"
+        var entity = new EntityDecl("Page", ["T"], [], [Field("PageId", "Uuid")], [], null, [], [], [], null, null, Loc);
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(["PageId"], resolved["Page"]);
+    }
+
+    // =========================================================================
+    // Error: ambiguous convention
+    // =========================================================================
+
+    [Fact]
+    public void AmbiguousConvention_EmitsTRULIC2031()
+    {
+        var entity = Entity("Order", null, Field("Id", "Uuid"), Field("OrderId", "Uuid"));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        var diag = diagnostics[0];
+        Assert.Equal(DiagnosticCodes.EntityAmbiguousIdentity, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("Order", diag.Message);
+        Assert.Contains("Id", diag.Message);
+        Assert.Contains("OrderId", diag.Message);
+    }
+
+    // =========================================================================
+    // Error: no identity field
+    // =========================================================================
+
+    [Fact]
+    public void NoIdentityField_EmitsTRULIC2032()
+    {
+        var entity = Entity("Product", null, Field("Name", "String"), Field("Price", "Decimal"));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        var diag = diagnostics[0];
+        Assert.Equal(DiagnosticCodes.EntityNoIdentityField, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("Product", diag.Message);
+        Assert.Contains("Id", diag.Message);
+        Assert.Contains("ProductId", diag.Message);
+    }
+
+    // =========================================================================
+    // Error: explicit field not found in body
+    // =========================================================================
+
+    [Fact]
+    public void ExplicitFieldNotFound_EmitsTRULIC2033()
+    {
+        var entity = Entity("Customer", ["UserId"], Field("Email", "Email"), Field("Name", "String"));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        var diag = diagnostics[0];
+        Assert.Equal(DiagnosticCodes.EntityIdentityFieldNotFound, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("Customer", diag.Message);
+        Assert.Contains("UserId", diag.Message);
+    }
+
+    [Fact]
+    public void ExplicitCompositePartiallyMissing_ReportsEachMissing()
+    {
+        var entity = Entity("Enrollment", ["StudentId", "CourseId"],
+            Field("StudentId", "Uuid")
+            // CourseId is missing
+        );
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.EntityIdentityFieldNotFound &&
+            d.Message.Contains("CourseId"));
+    }
+
+    // =========================================================================
+    // Error: optional identity field
+    // =========================================================================
+
+    [Fact]
+    public void OptionalIdentityField_EmitsTRULIC2034()
+    {
+        var entity = Entity("Order", null, OptionField("Id", "Uuid", 2));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        var diag = diagnostics[0];
+        Assert.Equal(DiagnosticCodes.EntityOptionalIdentityField, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("Order", diag.Message);
+        Assert.Contains("Id", diag.Message);
+        Assert.Equal(2, diag.Location.Line);
+    }
+
+    [Fact]
+    public void ExplicitOptionalIdentityField_EmitsTRULIC2034()
+    {
+        var entity = Entity("Customer", ["Email"], OptionField("Email", "Email", 3));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.EntityOptionalIdentityField, diagnostics[0].Code);
+        Assert.Equal(3, diagnostics[0].Location.Line);
+    }
+
+    // =========================================================================
+    // Error: collection identity field
+    // =========================================================================
+
+    [Fact]
+    public void CollectionIdentityField_List_EmitsTRULIC2035()
+    {
+        var entity = Entity("Order", null, ListField("Id", "Uuid", 4));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        var diag = diagnostics[0];
+        Assert.Equal(DiagnosticCodes.EntityCollectionIdentityField, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("Order", diag.Message);
+        Assert.Contains("Id", diag.Message);
+        Assert.Equal(4, diag.Location.Line);
+    }
+
+    [Fact]
+    public void CollectionIdentityField_Map_EmitsTRULIC2035()
+    {
+        var id = new FieldDecl("Id",
+            new TypeRef("Map", [TypeRef.Simple("String"), TypeRef.Simple("Uuid")], Loc),
+            [], null, null, new SourceLocation(5, 1));
+        var entity = Entity("Order", null, id);
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.EntityCollectionIdentityField, diagnostics[0].Code);
+    }
+
+    // =========================================================================
+    // Multiple entities — each analyzed independently
+    // =========================================================================
+
+    [Fact]
+    public void MultipleEntities_EachAnalyzedIndependently()
+    {
+        var order = Entity("Order", null, Field("Id", "Uuid"));
+        var product = Entity("Product", null, Field("Name", "String")); // no identity → error
+        var module = Module(order, product);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+
+        Assert.True(resolved.ContainsKey("Order"));
+        Assert.False(resolved.ContainsKey("Product"));
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.EntityNoIdentityField);
+    }
+
+    // =========================================================================
+    // Convention case-sensitivity
+    // =========================================================================
+
+    [Theory]
+    [InlineData("ID")]
+    [InlineData("id")]
+    [InlineData("Identifier")]
+    [InlineData("ValidId")]      // substring — does not match convention for entity "Order"
+    [InlineData("HybridId")]    // "HybridId" does NOT match "OrderId"
+    public void NonConventionalFieldName_ProducesNoIdentityError(string fieldName)
+    {
+        var entity = Entity("Order", null, Field(fieldName, "Uuid"));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.EntityNoIdentityField);
+    }
+}

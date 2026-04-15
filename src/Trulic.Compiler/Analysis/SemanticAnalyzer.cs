@@ -90,6 +90,11 @@ public sealed class SemanticAnalyzer
                 if (shape.Transitions is not null)
                     diagnostics.AddRange(TransitionAnalyzer.CheckExhaustiveness(shape, table));
             }
+            foreach (var entity in module.Declarations.OfType<EntityDecl>())
+            {
+                if (entity.Transitions is not null)
+                    diagnostics.AddRange(TransitionAnalyzer.CheckExhaustiveness(entity, table));
+            }
         }
 
         // Phase 6: decision table exhaustiveness and reachability
@@ -109,6 +114,11 @@ public sealed class SemanticAnalyzer
             {
                 if (shape.Transitions is not null)
                     diagnostics.AddRange(TransitionGraphAnalyzer.Analyze(shape, table));
+            }
+            foreach (var entity in module.Declarations.OfType<EntityDecl>())
+            {
+                if (entity.Transitions is not null)
+                    diagnostics.AddRange(TransitionGraphAnalyzer.Analyze(entity, table));
             }
         }
 
@@ -133,6 +143,12 @@ public sealed class SemanticAnalyzer
             var table = tables[module.Name];
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
                 diagnostics.AddRange(TransitionAnalyzer.CheckMatchExhaustiveness(func, table));
+        }
+
+        // Phase 11: entity identity resolution
+        foreach (var module in rewrittenModules)
+        {
+            diagnostics.AddRange(EntityIdentityAnalyzer.Analyze(module, out _));
         }
 
         // Return the symbol table for the first module in input order

@@ -32,6 +32,9 @@ public sealed class TypeChecker
                 case ShapeDecl s:
                     CheckShape(s);
                     break;
+                case EntityDecl en:
+                    CheckEntity(en);
+                    break;
                 case UnionDecl u:
                     CheckUnion(u);
                     break;
@@ -80,6 +83,7 @@ public sealed class TypeChecker
             var expectedArity = resolved.Declaration switch
             {
                 ShapeDecl s => s.TypeParams.Count,
+                EntityDecl en => en.TypeParams.Count,
                 UnionDecl u => u.TypeParams.Count,
                 _ => 0
             };
@@ -144,6 +148,47 @@ public sealed class TypeChecker
             _typeParamsInScope.Remove(tp);
     }
 
+    // -----------------------------------------------------------------------
+    // Entity
+    // -----------------------------------------------------------------------
+
+    private void CheckEntity(EntityDecl entity)
+    {
+        foreach (var tp in entity.TypeParams)
+            _typeParamsInScope.Add(tp);
+
+        foreach (var field in entity.Fields)
+            CheckTypeRef(field.Type);
+
+        foreach (var traitRef in entity.TraitImpls)
+        {
+            CheckTypeRef(traitRef);
+            var resolved = _symbols.ResolveType(traitRef.Name);
+            if (resolved?.Declaration is TraitDecl trait)
+                CheckEntityTraitConformance(entity, trait);
+        }
+
+        var fieldNames = new HashSet<string>(entity.Fields.Select(f => f.Name));
+        foreach (var example in entity.Examples)
+        {
+            foreach (var assignment in example.Assignments)
+            {
+                var rootField = assignment.Path[0];
+                if (!fieldNames.Contains(rootField))
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.InvalidFieldAccess,
+                        $"Example '{example.Name}' assigns unknown field '{rootField}' on entity '{entity.Name}'",
+                        DiagnosticSeverity.Error,
+                        assignment.Location));
+                }
+            }
+        }
+
+        foreach (var tp in entity.TypeParams)
+            _typeParamsInScope.Remove(tp);
+    }
+
     private void CheckTraitConformance(ShapeDecl shape, TraitDecl trait)
     {
         var shapeFields = shape.Fields.ToDictionary(f => f.Name, f => f.Type);
@@ -205,6 +250,66 @@ public sealed class TypeChecker
                     $"Shape '{shape.Name}' is missing trait field '{required.Name}' required by '{trait.Name}'",
                     DiagnosticSeverity.Error,
                     shape.Location));
+            }
+        }
+    }
+
+    private void CheckEntityTraitConformance(EntityDecl entity, TraitDecl trait)
+    {
+        var entityFields = entity.Fields.ToDictionary(f => f.Name, f => f.Type);
+
+        var implementBlock = entity.ImplementBlocks.FirstOrDefault(b => b.TraitName == trait.Name);
+        var aliasMap = new Dictionary<string, IReadOnlyList<string>>();
+        if (implementBlock is not null)
+        {
+            foreach (var mapping in implementBlock.Mappings)
+            {
+                if (aliasMap.ContainsKey(mapping.TraitField))
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.InvalidTraitFieldAlias,
+                        $"Implement block for trait '{trait.Name}' on entity '{entity.Name}' contains duplicate mapping for trait field '{mapping.TraitField}'",
+                        DiagnosticSeverity.Error,
+                        mapping.Location));
+                }
+                else
+                {
+                    aliasMap[mapping.TraitField] = mapping.SourcePath;
+                }
+            }
+        }
+
+        foreach (var required in trait.Fields)
+        {
+            if (entityFields.TryGetValue(required.Name, out var actual))
+            {
+                if (actual.Name != required.Type.Name)
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.TraitNotSatisfied,
+                        $"Entity '{entity.Name}' field '{required.Name}' has type '{actual.Name}' but trait '{trait.Name}' requires '{required.Type.Name}'",
+                        DiagnosticSeverity.Error,
+                        entity.Location));
+                }
+            }
+            else if (aliasMap.TryGetValue(required.Name, out var sourcePath))
+            {
+                if (!entityFields.ContainsKey(sourcePath[0]))
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.InvalidTraitFieldAlias,
+                        $"Implement block for '{trait.Name}' maps '{required.Name}' to '{string.Join(".", sourcePath)}', but field '{sourcePath[0]}' does not exist on entity '{entity.Name}'",
+                        DiagnosticSeverity.Error,
+                        implementBlock!.Mappings.First(m => m.TraitField == required.Name).Location));
+                }
+            }
+            else
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.TraitNotSatisfied,
+                    $"Entity '{entity.Name}' is missing trait field '{required.Name}' required by '{trait.Name}'",
+                    DiagnosticSeverity.Error,
+                    entity.Location));
             }
         }
     }
@@ -349,9 +454,15 @@ public sealed class TypeChecker
 
             // Also validate root fields of indexed assignments
             var resolved = _symbols.ResolveType(construct.Type.Name);
-            if (resolved?.Declaration is ShapeDecl shape)
+            var declFields = resolved?.Declaration switch
             {
-                var fieldNames = new HashSet<string>(shape.Fields.Select(f => f.Name));
+                ShapeDecl s => s.Fields,
+                EntityDecl e => e.Fields,
+                _ => null
+            };
+            if (declFields is not null)
+            {
+                var fieldNames = new HashSet<string>(declFields.Select(f => f.Name));
                 foreach (var indexed in withExpr.Assignments.OfType<IndexedFieldAssignment>())
                 {
                     var rootField = indexed.Segments[0].FieldName;
@@ -359,7 +470,7 @@ public sealed class TypeChecker
                     {
                         _diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.InvalidFieldAccess,
-                            $"Field '{rootField}' does not exist on shape '{construct.Type.Name}'",
+                            $"Field '{rootField}' does not exist on '{construct.Type.Name}'",
                             DiagnosticSeverity.Error,
                             indexed.Location));
                     }
@@ -371,9 +482,15 @@ public sealed class TypeChecker
     private void ValidateFieldAssignmentsAgainstShape(string typeName, IReadOnlyList<FieldAssignment> assignments, SourceLocation location)
     {
         var resolved = _symbols.ResolveType(typeName);
-        if (resolved?.Declaration is ShapeDecl shape)
+        var declFields = resolved?.Declaration switch
         {
-            var fieldNames = new HashSet<string>(shape.Fields.Select(f => f.Name));
+            ShapeDecl s => s.Fields,
+            EntityDecl e => e.Fields,
+            _ => null
+        };
+        if (declFields is not null)
+        {
+            var fieldNames = new HashSet<string>(declFields.Select(f => f.Name));
             foreach (var assignment in assignments)
             {
                 var rootField = assignment.Path[0];
@@ -381,7 +498,7 @@ public sealed class TypeChecker
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.InvalidFieldAccess,
-                        $"Field '{rootField}' does not exist on shape '{typeName}'",
+                        $"Field '{rootField}' does not exist on '{typeName}'",
                         DiagnosticSeverity.Error,
                         assignment.Location));
                 }

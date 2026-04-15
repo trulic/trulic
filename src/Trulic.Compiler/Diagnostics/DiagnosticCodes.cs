@@ -69,4 +69,11 @@ public static class DiagnosticCodes
 
     // v0.5 — Match expression exhaustiveness
     public const string NonExhaustiveMatch = "TRULIC2030";
+
+    // Entity identity (TRULIC2031–TRULIC2035)
+    public const string EntityAmbiguousIdentity = "TRULIC2031";
+    public const string EntityNoIdentityField = "TRULIC2032";
+    public const string EntityIdentityFieldNotFound = "TRULIC2033";
+    public const string EntityOptionalIdentityField = "TRULIC2034";
+    public const string EntityCollectionIdentityField = "TRULIC2035";
 }

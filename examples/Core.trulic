@@ -75,7 +75,7 @@ shape LineItem {
   }
 }
 
-shape Order : Billable {
+entity Order : Billable {
   Id: Uuid
   CustomerEmail: Email
   Status: OrderStatus

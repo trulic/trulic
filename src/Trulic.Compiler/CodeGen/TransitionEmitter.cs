@@ -13,21 +13,33 @@ public static class TransitionEmitter
     /// Emits transition methods for a shape's transitions block.
     /// These are generated as static methods that take the shape and return a Result.
     /// </summary>
-    public static string Emit(ShapeDecl shape)
+    public static string Emit(ShapeDecl shape) =>
+        EmitCore(shape.Name, shape.Fields, shape.Transitions);
+
+    /// <summary>
+    /// Emits transition methods for an entity's transitions block.
+    /// </summary>
+    public static string Emit(EntityDecl entity) =>
+        EmitCore(entity.Name, entity.Fields, entity.Transitions);
+
+    private static string EmitCore(
+        string declName,
+        IReadOnlyList<FieldDecl> fields,
+        TransitionsBlock? transitions)
     {
-        if (shape.Transitions is null) return "";
+        if (transitions is null) return "";
 
         var sb = new StringBuilder();
-        var trans = shape.Transitions;
+        var trans = transitions;
         var statusField = trans.TargetField;
 
         // Derive the union type from the status field's declared type
-        var statusFieldType = shape.Fields
+        var statusFieldType = fields
             .FirstOrDefault(f => f.Name == statusField)?.Type.Name ?? statusField;
 
         foreach (var entry in trans.Entries)
         {
-            EmitTransitionMethod(sb, shape.Name, statusField, statusFieldType, entry, trans.Capabilities);
+            EmitTransitionMethod(sb, declName, statusField, statusFieldType, entry, trans.Capabilities);
         }
 
         return sb.ToString();
@@ -62,7 +74,10 @@ public static class TransitionEmitter
 
         foreach (var arrow in entry.Arrows)
         {
-            var target = ExpressionEmitter.Emit(arrow.TargetVariant);
+            // Qualify the target variant with the union type so the generated
+            // C# can resolve it (e.g. OrderStatus.Confirmed, not just Confirmed).
+            var targetExpr = ExpressionEmitter.Emit(arrow.TargetVariant);
+            var target = $"{statusUnionType}.{targetExpr}";
 
             // Build with-expression updates
             var updates = new List<string> { $"{statusField} = {target}" };

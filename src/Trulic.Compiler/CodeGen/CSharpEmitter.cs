@@ -29,6 +29,7 @@ public static class CSharpEmitter
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
+        var entities = module.Declarations.OfType<EntityDecl>().ToList();
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
         var tags = module.Declarations.OfType<TagDecl>().ToList();
@@ -66,6 +67,28 @@ public static class CSharpEmitter
         {
             var sb = new StringBuilder();
             sb.Append(ShapeEmitter.Emit(decl, traits));
+
+            // Append transition methods if present
+            if (decl.Transitions is not null)
+            {
+                sb.AppendLine();
+                sb.AppendLine($"public static class {decl.Name}Transitions");
+                sb.AppendLine("{");
+                sb.Append(TransitionEmitter.Emit(decl));
+                sb.AppendLine("}");
+            }
+
+            yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, sb.ToString()));
+        }
+
+        // Emit entities with identity-based equality
+        foreach (var decl in entities)
+        {
+            // Resolve identity fields (use convention if no explicit clause)
+            var identityFields = ResolveEntityIdentity(decl);
+
+            var sb = new StringBuilder();
+            sb.Append(EntityEmitter.Emit(decl, identityFields, traits));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -126,5 +149,28 @@ public static class CSharpEmitter
             var body = TagEmitter.Emit(decl);
             yield return ($"{decl.Name}Attribute.g.cs", CommonEmitter.WrapInNamespace(ns, body));
         }
+    }
+
+    /// <summary>
+    /// Resolve identity fields for an entity for code generation purposes.
+    /// Falls back to convention if no explicit clause; returns the field name(s) or an empty list
+    /// if resolution fails (semantic analysis will have already reported the error).
+    /// </summary>
+    private static IReadOnlyList<string> ResolveEntityIdentity(EntityDecl decl)
+    {
+        if (decl.ExplicitIdentityFields is not null)
+            return decl.ExplicitIdentityFields;
+
+        var entityBase = decl.Name.Contains('<')
+            ? decl.Name[..decl.Name.IndexOf('<')]
+            : decl.Name;
+
+        var candidates = decl.Fields
+            .Where(f => string.Equals(f.Name, "Id", StringComparison.Ordinal)
+                     || string.Equals(f.Name, entityBase + "Id", StringComparison.Ordinal))
+            .Select(f => f.Name)
+            .ToList();
+
+        return candidates.Count == 1 ? candidates : Array.Empty<string>();
     }
 }

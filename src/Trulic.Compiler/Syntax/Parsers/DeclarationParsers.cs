@@ -262,6 +262,51 @@ public static class DeclarationParsers
             doc,
             loc);
 
+    // -------------------------------------------------------------------------
+    // Identity clause: (Field1, Field2, ...)
+    // -------------------------------------------------------------------------
+
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<string>> IdentityClause = Parse.Ref(() => IdentityClauseImpl);
+    private static TokenListParser<TokenKind, IReadOnlyList<string>> IdentityClauseImpl =>
+        from _lp in Tok(TokenKind.LParen)
+        from fields in CommonParsers.TypeIdentifier.AtLeastOnceDelimitedBy(Tok(TokenKind.Comma))
+        from _rp in Tok(TokenKind.RParen)
+        select (IReadOnlyList<string>)fields.ToList();
+
+    // -------------------------------------------------------------------------
+    // Entity declaration
+    // -------------------------------------------------------------------------
+
+    public static readonly TokenListParser<TokenKind, AstNode> EntityDecl = Parse.Ref(() => EntityDeclImpl);
+    private static TokenListParser<TokenKind, AstNode> EntityDeclImpl =>
+        from doc in DocComments
+        from tags in CommonParsers.TagApplication.Before(SkipNewlines).Many()
+        from loc in CurrentPos
+        from _entity in Tok(TokenKind.Entity)
+        from name in CommonParsers.TypeIdentifier
+        from typeParams in TypeParamList.Optional()
+        from identity in IdentityClause.Optional()
+        from traits in TraitImplList.Optional()
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from members in ShapeMember.SeparatedAndOptionallyTerminated(MemberSep)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        let memberList = members.ToList()
+        select (AstNode)new Ast.EntityDecl(
+            name,
+            typeParams.HasValue ? typeParams.Value : Array.Empty<string>(),
+            traits.HasValue ? traits.Value : Array.Empty<TypeRef>(),
+            memberList.OfType<FieldDecl>().ToList(),
+            memberList.OfType<CheckClause>().ToList(),
+            memberList.OfType<TransitionsBlock>().FirstOrDefault(),
+            memberList.OfType<ExampleBlock>().ToList(),
+            tags.ToList(),
+            memberList.OfType<Ast.ImplementBlock>().ToList(),
+            identity.HasValue ? identity.Value : null,
+            doc,
+            loc);
+
     private static readonly TokenListParser<TokenKind, IReadOnlyList<TypeRef>> TraitImplList = Parse.Ref(() => TraitImplListImpl);
     private static TokenListParser<TokenKind, IReadOnlyList<TypeRef>> TraitImplListImpl =>
         from _colon in Tok(TokenKind.Colon)
@@ -756,6 +801,7 @@ public static class DeclarationParsers
             .Or(TraitDecl.Try())
             .Or(UnionDecl.Try())
             .Or(ErrorDecl.Try())
+            .Or(EntityDecl.Try())
             .Or(ShapeDecl.Try())
             .Or(FunctionDecl.Try())
             .Or(TagDecl.Try())

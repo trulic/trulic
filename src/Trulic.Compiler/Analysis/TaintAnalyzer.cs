@@ -40,6 +40,19 @@ public static class TaintAnalyzer
             if (fieldTags.Count > 0)
                 shapeFieldTags[shape.Name] = fieldTags;
         }
+        foreach (var entity in module.Declarations.OfType<EntityDecl>())
+        {
+            var fieldTags = new Dictionary<string, HashSet<string>>();
+            foreach (var field in entity.Fields)
+            {
+                if (field.Tags.Count > 0)
+                {
+                    fieldTags[field.Name] = new HashSet<string>(field.Tags.Select(t => t.Name));
+                }
+            }
+            if (fieldTags.Count > 0)
+                shapeFieldTags[entity.Name] = fieldTags;
+        }
 
         // Analyze each function
         foreach (var func in module.Declarations.OfType<FunctionDecl>())

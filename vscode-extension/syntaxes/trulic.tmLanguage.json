@@ -51,6 +51,9 @@
       "include": "#shapeDefs"
     },
     {
+      "include": "#entityDefs"
+    },
+    {
       "include": "#unionDefs"
     },
     {
@@ -784,6 +787,88 @@
         }
       ]
     },
+    "entityDefs": {
+      "name": "meta.entity.trulic",
+      "begin": "\\b(entity)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:<([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*)>)?(?:\\s*(\\()([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*)(\\)))?(?:\\s*(:)\\s*([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*))?\\s*(\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.entity.trulic"
+        },
+        "2": {
+          "name": "entity.name.class.trulic"
+        },
+        "3": {
+          "name": "variable.parameter.type.trulic"
+        },
+        "4": {
+          "name": "punctuation.section.group.begin.trulic"
+        },
+        "5": {
+          "name": "variable.other.identity.trulic"
+        },
+        "6": {
+          "name": "punctuation.section.group.end.trulic"
+        },
+        "7": {
+          "name": "punctuation.separator.inheritance.trulic"
+        },
+        "8": {
+          "name": "entity.name.type.trulic"
+        },
+        "9": {
+          "name": "punctuation.section.block.begin.trulic"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#annotations"
+        },
+        {
+          "include": "#block"
+        },
+        {
+          "include": "#examples"
+        },
+        {
+          "include": "#transitions"
+        },
+        {
+          "include": "#implementBlock"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "name": "variable.other.field.trulic",
+          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*"
+        },
+        {
+          "name": "punctuation.section.block.begin.trulic",
+          "match": "\\{"
+        }
+      ]
+    },
     "unionDefs": {
       "name": "meta.union.trulic",
       "begin": "\\b(union)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:<([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*)>)?\\s*(\\{)",
@@ -1089,6 +1174,10 @@
         {
           "name": "storage.type.tag.trulic",
           "match": "\\b(tag)\\b"
+        },
+        {
+          "name": "storage.type.entity.trulic",
+          "match": "\\b(entity)\\b"
         },
         {
           "name": "keyword.control.trulic",

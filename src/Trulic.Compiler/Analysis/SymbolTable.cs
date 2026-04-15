@@ -55,6 +55,9 @@ public sealed class SymbolTable
                 case ShapeDecl s:
                     RegisterType(s.Name, s, module.Name);
                     break;
+                case EntityDecl en:
+                    RegisterType(en.Name, en, module.Name);
+                    break;
                 case UnionDecl u:
                     RegisterType(u.Name, u, module.Name);
                     break;
