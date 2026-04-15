@@ -177,4 +177,50 @@ public class EntityEmitterTests
         Assert.Contains("IBillable", code);
         Assert.Contains("Equals(Order? other)", code);
     }
+
+    [Fact]
+    public void Entity_GenericWithExample_EmitsGenericStaticProperty()
+    {
+        var code = EmitEntity("""
+            module Test.E
+            entity Page<T> {
+              Id: Uuid
+              Items: List<T>
+
+              example Empty {
+                Id: "00000000-0000-0000-0000-000000000000"
+                Items: []
+              }
+            }
+            """);
+
+        // Generic entities must emit the parameterized type name so the
+        // static readonly member compiles inside the `Page<T>` record.
+        Assert.Contains("static readonly Page<T> Empty", code);
+    }
+
+    [Fact]
+    public void Entity_CompositeKeyOverEightFields_UsesHashAccumulator()
+    {
+        var code = EmitEntity("""
+            module Test.E
+            entity BigKey(F1, F2, F3, F4, F5, F6, F7, F8, F9) {
+              F1: Integer
+              F2: Integer
+              F3: Integer
+              F4: Integer
+              F5: Integer
+              F6: Integer
+              F7: Integer
+              F8: Integer
+              F9: Integer
+            }
+            """);
+
+        // HashCode.Combine has overloads only up to 8 arguments, so
+        // composite keys with more than 8 identity fields must fall back
+        // to a HashCode accumulator.
+        Assert.Contains("var hash = new HashCode();", code);
+        Assert.Contains("hash.ToHashCode()", code);
+    }
 }

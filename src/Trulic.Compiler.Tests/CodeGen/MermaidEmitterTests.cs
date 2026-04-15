@@ -14,6 +14,14 @@ public class MermaidEmitterTests
         return (shape, union);
     }
 
+    private static (EntityDecl Entity, UnionDecl Union) ParseEntityAndUnion(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var entity = module.Declarations.OfType<EntityDecl>().First(e => e.Transitions is not null);
+        var union = module.Declarations.OfType<UnionDecl>().First();
+        return (entity, union);
+    }
+
     // =========================================================================
     // Basic Mermaid output
     // =========================================================================
@@ -185,5 +193,32 @@ public class MermaidEmitterTests
         var mermaid = MermaidEmitter.Emit(shape, union);
         Assert.Contains("Draft --> Cancelled", mermaid);
         Assert.Contains("Review --> Cancelled", mermaid);
+    }
+
+    [Fact]
+    public void EntityTransition_EmitsMermaidStateDiagram()
+    {
+        var (entity, union) = ParseEntityAndUnion("""
+            module Test.Mermaid
+
+            union Status {
+              Draft
+              Active
+            }
+
+            entity Order {
+              Id: Uuid
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+              }
+            }
+            """);
+
+        var mermaid = MermaidEmitter.Emit(entity, union);
+        Assert.Contains("stateDiagram-v2", mermaid);
+        Assert.Contains("Draft --> Active", mermaid);
     }
 }
