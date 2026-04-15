@@ -124,15 +124,7 @@ public static class DocumentationJsonEmitter
     private static void WriteDoc(Utf8JsonWriter w, DocComment? doc)
     {
         if (doc is null) return;
-        w.WriteString("docs", NormalizeDoc(doc.Text));
-    }
-
-    /// <summary>Normalizes a multi-line doc comment to a single cleaned string.</summary>
-    private static string NormalizeDoc(string text)
-    {
-        var lines = text.Replace("\r\n", "\n").Split('\n');
-        var trimmed = lines.Select(l => l.TrimStart()).ToList();
-        return string.Join("\n", trimmed).Trim();
+        w.WriteString("docs", DocCommentNormalizer.Normalize(doc.Text));
     }
 
     private static void WriteTrait(Utf8JsonWriter w, TraitDecl trait)

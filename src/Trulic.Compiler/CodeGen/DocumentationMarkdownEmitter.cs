@@ -209,8 +209,7 @@ public static class DocumentationMarkdownEmitter
     private static void WriteDoc(StringBuilder sb, DocComment? doc)
     {
         if (doc is null) return;
-        var text = doc.Text.Replace("\r\n", "\n");
-        var cleaned = string.Join("\n", text.Split('\n').Select(l => l.TrimStart())).Trim();
+        var cleaned = DocCommentNormalizer.Normalize(doc.Text);
         if (cleaned.Length == 0) return;
         sb.Append(cleaned).Append("\n\n");
     }
