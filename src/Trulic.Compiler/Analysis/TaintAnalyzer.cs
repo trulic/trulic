@@ -27,16 +27,16 @@ public static class TaintAnalyzer
 
         // Collect field tags for both shapes and entities. The tag/field structure
         // is identical between the two, so we walk them through a single helper.
-        var shapeFieldTags = new Dictionary<string, Dictionary<string, HashSet<string>>>();
+        var declFieldTags = new Dictionary<string, Dictionary<string, HashSet<string>>>();
         foreach (var shape in module.Declarations.OfType<ShapeDecl>())
-            CollectFieldTags(shape.Name, shape.Fields, shapeFieldTags);
+            CollectFieldTags(shape.Name, shape.Fields, declFieldTags);
         foreach (var entity in module.Declarations.OfType<EntityDecl>())
-            CollectFieldTags(entity.Name, entity.Fields, shapeFieldTags);
+            CollectFieldTags(entity.Name, entity.Fields, declFieldTags);
 
         // Analyze each function
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
-            AnalyzeFunction(func, tagDecls, shapeFieldTags, symbols, diagnostics);
+            AnalyzeFunction(func, tagDecls, declFieldTags, symbols, diagnostics);
         }
 
         return diagnostics;
@@ -64,7 +64,7 @@ public static class TaintAnalyzer
     private static void AnalyzeFunction(
         FunctionDecl func,
         Dictionary<string, TagDecl> tagDecls,
-        Dictionary<string, Dictionary<string, HashSet<string>>> shapeFieldTags,
+        Dictionary<string, Dictionary<string, HashSet<string>>> declFieldTags,
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
@@ -83,7 +83,7 @@ public static class TaintAnalyzer
 
         // TODO: Use output tags for declassification checks once return-type tag
         // annotations are supported in the parser. Currently a no-op placeholder.
-        _ = InferOutputTags(func, inputTags, tagDecls, shapeFieldTags);
+        _ = InferOutputTags(func, inputTags, tagDecls, declFieldTags);
 
         // Check blocking: if any input tag blocks a capability used by the function
         CheckBlockingViolations(func, inputTags, tagDecls, diagnostics);
@@ -91,7 +91,7 @@ public static class TaintAnalyzer
         // Check tag propagation in construct expressions
         if (func.Body is not null)
         {
-            CheckConstructPropagation(func.Body, inputTags, tagDecls, shapeFieldTags, func, diagnostics);
+            CheckConstructPropagation(func.Body, inputTags, tagDecls, declFieldTags, func, diagnostics);
         }
     }
 
@@ -99,12 +99,12 @@ public static class TaintAnalyzer
         FunctionDecl func,
         HashSet<string> inputTags,
         Dictionary<string, TagDecl> tagDecls,
-        Dictionary<string, Dictionary<string, HashSet<string>>> shapeFieldTags)
+        Dictionary<string, Dictionary<string, HashSet<string>>> declFieldTags)
     {
         // Currently only inputTags are used; others are kept for future return-type analysis.
         _ = func;
         _ = tagDecls;
-        _ = shapeFieldTags;
+        _ = declFieldTags;
 
         // Output tags = propagating input tags, minus any explicitly declassified
         // Declassification happens when the return type has explicit tag annotations
@@ -148,7 +148,7 @@ public static class TaintAnalyzer
         AstNode node,
         HashSet<string> taintedTags,
         Dictionary<string, TagDecl> tagDecls,
-        Dictionary<string, Dictionary<string, HashSet<string>>> shapeFieldTags,
+        Dictionary<string, Dictionary<string, HashSet<string>>> declFieldTags,
         FunctionDecl func,
         List<Diagnostic> diagnostics)
     {
@@ -158,28 +158,28 @@ public static class TaintAnalyzer
         {
             case Block block:
                 foreach (var stmt in block.Statements)
-                    CheckConstructPropagation(stmt, taintedTags, tagDecls, shapeFieldTags, func, diagnostics);
+                    CheckConstructPropagation(stmt, taintedTags, tagDecls, declFieldTags, func, diagnostics);
                 if (block.TrailingExpr is not null)
-                    CheckConstructPropagation(block.TrailingExpr, taintedTags, tagDecls, shapeFieldTags, func, diagnostics);
+                    CheckConstructPropagation(block.TrailingExpr, taintedTags, tagDecls, declFieldTags, func, diagnostics);
                 break;
 
             case ReturnStatement ret:
-                CheckConstructPropagation(ret.Value, taintedTags, tagDecls, shapeFieldTags, func, diagnostics);
+                CheckConstructPropagation(ret.Value, taintedTags, tagDecls, declFieldTags, func, diagnostics);
                 break;
 
             case LetStatement let:
-                CheckConstructPropagation(let.Value, taintedTags, tagDecls, shapeFieldTags, func, diagnostics);
+                CheckConstructPropagation(let.Value, taintedTags, tagDecls, declFieldTags, func, diagnostics);
                 break;
 
             case IfStatement ifs:
-                CheckConstructPropagation(ifs.ThenBlock, taintedTags, tagDecls, shapeFieldTags, func, diagnostics);
+                CheckConstructPropagation(ifs.ThenBlock, taintedTags, tagDecls, declFieldTags, func, diagnostics);
                 if (ifs.ElseBlock is not null)
-                    CheckConstructPropagation(ifs.ElseBlock, taintedTags, tagDecls, shapeFieldTags, func, diagnostics);
+                    CheckConstructPropagation(ifs.ElseBlock, taintedTags, tagDecls, declFieldTags, func, diagnostics);
                 break;
 
             case ConstructExpr construct:
                 // Check if we're constructing a type and assigning tainted values to non-tainted fields
-                CheckConstructAssignments(construct, taintedTags, tagDecls, shapeFieldTags, func, diagnostics);
+                CheckConstructAssignments(construct, taintedTags, tagDecls, declFieldTags, func, diagnostics);
                 break;
 
             // TODO: RejectStatement, EmitStatement, and ExprStatement are intentionally
@@ -192,14 +192,14 @@ public static class TaintAnalyzer
         ConstructExpr construct,
         HashSet<string> paramTaintedTags,
         Dictionary<string, TagDecl> tagDecls,
-        Dictionary<string, Dictionary<string, HashSet<string>>> shapeFieldTags,
+        Dictionary<string, Dictionary<string, HashSet<string>>> declFieldTags,
         FunctionDecl func,
         List<Diagnostic> diagnostics)
     {
         var targetTypeName = construct.Type.Name;
 
         // Check if the target shape has field-level tag annotations
-        shapeFieldTags.TryGetValue(targetTypeName, out var targetFieldTags);
+        declFieldTags.TryGetValue(targetTypeName, out var targetFieldTags);
 
         foreach (var assignment in construct.Assignments)
         {
@@ -208,7 +208,7 @@ public static class TaintAnalyzer
 
             // Infer tags on the value being assigned
             var valueTags = InferExpressionTags(
-                assignment.Value, paramTaintedTags, tagDecls, shapeFieldTags, func);
+                assignment.Value, paramTaintedTags, tagDecls, declFieldTags, func);
             if (valueTags.Count == 0) continue;
 
             // If the target field doesn't have the same propagating tags, this is a violation
@@ -239,7 +239,7 @@ public static class TaintAnalyzer
         AstNode expr,
         HashSet<string> paramTaintedTags,
         Dictionary<string, TagDecl> tagDecls,
-        Dictionary<string, Dictionary<string, HashSet<string>>> shapeFieldTags,
+        Dictionary<string, Dictionary<string, HashSet<string>>> declFieldTags,
         FunctionDecl func)
     {
         var tags = new HashSet<string>();
@@ -266,7 +266,7 @@ public static class TaintAnalyzer
                     if (targetParam is not null)
                     {
                         var typeName = targetParam.Type.Name;
-                        if (shapeFieldTags.TryGetValue(typeName, out var fieldTags) &&
+                        if (declFieldTags.TryGetValue(typeName, out var fieldTags) &&
                             fieldTags.TryGetValue(member.MemberName, out var fieldTagSet))
                         {
                             foreach (var tag in fieldTagSet)
@@ -276,13 +276,13 @@ public static class TaintAnalyzer
                     }
                 }
                 // Also inherit parameter-level taint
-                tags.UnionWith(InferExpressionTags(member.Object, paramTaintedTags, tagDecls, shapeFieldTags, func));
+                tags.UnionWith(InferExpressionTags(member.Object, paramTaintedTags, tagDecls, declFieldTags, func));
                 break;
 
             case CallExpr call:
                 // Calls propagate taint from their arguments
                 foreach (var arg in call.Arguments)
-                    tags.UnionWith(InferExpressionTags(arg, paramTaintedTags, tagDecls, shapeFieldTags, func));
+                    tags.UnionWith(InferExpressionTags(arg, paramTaintedTags, tagDecls, declFieldTags, func));
                 break;
 
             default:
