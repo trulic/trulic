@@ -548,6 +548,20 @@ internal static class UfcsRewriter
             }
             case CallExpr call when call.Target is IdentifierExpr id && functionsByName.TryGetValue(id.Name, out var function):
                 return function.ReturnType;
+            case CallExpr call when call.Target is QualifiedIdentifierExpr qid:
+            {
+                // Qualified function call (e.g. Shared.Clamp(...)) parses to
+                // CallExpr(QualifiedIdentifierExpr). Resolve via the joined
+                // alias-qualified name first, then fall back to the bare name
+                // for the common case where only the unqualified key is in
+                // functionsByName.
+                var qualifiedName = string.Join(".", qid.Parts);
+                if (functionsByName.TryGetValue(qualifiedName, out var qFunction))
+                    return qFunction.ReturnType;
+                if (functionsByName.TryGetValue(qid.Parts[^1], out var lastPartFunction))
+                    return lastPartFunction.ReturnType;
+                return null;
+            }
             case IfExpr ifExpr:
             {
                 var thenType = TryResolveExprType(ifExpr.ThenBranch, scope, functionsByName, shapesByName);
