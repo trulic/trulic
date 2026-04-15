@@ -124,9 +124,10 @@ public static class EntityIdentityAnalyzer
 
             if (string.Equals(typeName, "Option", StringComparison.Ordinal))
             {
+                var inner = field.Type.TypeArgs.Count > 0 ? field.Type.TypeArgs[0].Name : "?";
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.EntityOptionalIdentityField,
-                    $"entity '{decl.Name}' identity field '{name}' must be non-optional; found 'Option<{(field.Type.TypeArgs.Count > 0 ? field.Type.TypeArgs[0].Name : "?")}>",
+                    $"entity '{decl.Name}' identity field '{name}' must be non-optional; found 'Option<{inner}>'",
                     DiagnosticSeverity.Error,
                     field.Location));
                 ok = false;
@@ -150,5 +151,34 @@ public static class EntityIdentityAnalyzer
     {
         var idx = name.IndexOf('<');
         return idx >= 0 ? name[..idx] : name;
+    }
+
+    /// <summary>
+    /// Resolve identity fields for code generation without producing diagnostics.
+    /// Applies the same algorithm as <see cref="ResolveIdentity"/>: explicit clause first,
+    /// then convention (<c>Id</c> or <c>{EntityName}Id</c>). Returns an empty list when
+    /// resolution is impossible (no identity field, ambiguous convention, etc.) —
+    /// in that case the semantic analyzer will have already reported the error and
+    /// code generation should omit identity-dependent output (e.g., equality overrides).
+    /// This is the single source of truth for identity resolution across the pipeline.
+    /// </summary>
+    public static IReadOnlyList<string> ResolveForCodeGen(EntityDecl decl)
+    {
+        if (decl.ExplicitIdentityFields is not null)
+        {
+            var fieldNames = new HashSet<string>(decl.Fields.Select(f => f.Name), StringComparer.Ordinal);
+            return decl.ExplicitIdentityFields.All(fieldNames.Contains)
+                ? decl.ExplicitIdentityFields
+                : Array.Empty<string>();
+        }
+
+        var entityNameBase = StripTypeParams(decl.Name);
+        var candidates = decl.Fields
+            .Where(f => string.Equals(f.Name, "Id", StringComparison.Ordinal)
+                     || string.Equals(f.Name, entityNameBase + "Id", StringComparison.Ordinal))
+            .Select(f => f.Name)
+            .ToList();
+
+        return candidates.Count == 1 ? candidates : Array.Empty<string>();
     }
 }

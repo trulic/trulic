@@ -100,11 +100,11 @@ public static class CSharpEmitter
         // Emit entities with identity-based equality
         foreach (var decl in entities)
         {
-            // Resolve identity fields (use convention if no explicit clause)
-            var identityFields = ResolveEntityIdentity(decl);
+            // Resolve identity fields via the shared analyzer helper (single source of truth)
+            var identityFields = EntityIdentityAnalyzer.ResolveForCodeGen(decl);
 
             var sb = new StringBuilder();
-            sb.Append(EntityEmitter.Emit(decl, identityFields, traits));
+            sb.Append(EntityEmitter.Emit(decl, identityFields, traits, tagLookup));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -167,26 +167,4 @@ public static class CSharpEmitter
         }
     }
 
-    /// <summary>
-    /// Resolve identity fields for an entity for code generation purposes.
-    /// Falls back to convention if no explicit clause; returns the field name(s) or an empty list
-    /// if resolution fails (semantic analysis will have already reported the error).
-    /// </summary>
-    private static IReadOnlyList<string> ResolveEntityIdentity(EntityDecl decl)
-    {
-        if (decl.ExplicitIdentityFields is not null)
-            return decl.ExplicitIdentityFields;
-
-        var entityBase = decl.Name.Contains('<')
-            ? decl.Name[..decl.Name.IndexOf('<')]
-            : decl.Name;
-
-        var candidates = decl.Fields
-            .Where(f => string.Equals(f.Name, "Id", StringComparison.Ordinal)
-                     || string.Equals(f.Name, entityBase + "Id", StringComparison.Ordinal))
-            .Select(f => f.Name)
-            .ToList();
-
-        return candidates.Count == 1 ? candidates : Array.Empty<string>();
-    }
 }

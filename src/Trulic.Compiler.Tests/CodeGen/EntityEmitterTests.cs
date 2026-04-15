@@ -119,7 +119,10 @@ public class EntityEmitterTests
             }
             """);
 
-        Assert.Contains("HashCode.Combine(StudentId, CourseId)", code);
+        // GetHashCode combines identity fields via EqualityComparer for null-safety
+        Assert.Contains("HashCode.Combine(", code);
+        Assert.Contains("GetHashCode(StudentId!)", code);
+        Assert.Contains("GetHashCode(CourseId!)", code);
     }
 
     [Fact]

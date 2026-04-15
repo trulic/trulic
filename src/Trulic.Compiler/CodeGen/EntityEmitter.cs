@@ -14,7 +14,8 @@ public static class EntityEmitter
     public static string Emit(
         EntityDecl decl,
         IReadOnlyList<string> identityFields,
-        IReadOnlyList<TraitDecl>? traits = null)
+        IReadOnlyList<TraitDecl>? traits = null,
+        IReadOnlyDictionary<string, TagDecl>? tagDecls = null)
     {
         var sb = new StringBuilder();
         var name = decl.Name;
@@ -26,7 +27,7 @@ public static class EntityEmitter
         var paramList = string.Join(",\n    ",
             decl.Fields.Select(f =>
             {
-                var tagAttrs = EmitTagAttributes(f.Tags);
+                var tagAttrs = CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls);
                 return $"{tagAttrs}{CommonEmitter.ResolveType(f.Type)} {f.Name}";
             }));
 
@@ -44,8 +45,14 @@ public static class EntityEmitter
         // Explicit interface implementations for aliased trait fields
         EmitAliasedTraitFields(sb, decl, traits);
 
-        // Identity-based equality overrides
-        EmitEquality(sb, name, typeParamStr, identityFields, decl.Fields);
+        // Identity-based equality overrides — skipped when identity resolution failed
+        // (semantic analysis will have already reported a diagnostic). Falling back to
+        // the record's default structural equality keeps the emitted C# compilable even
+        // for invalid entities, so the user sees the semantic error, not a codegen crash.
+        if (identityFields.Count > 0)
+        {
+            EmitEquality(sb, name, typeParamStr, identityFields, decl.Fields);
+        }
 
         // Validate method
         if (decl.Checks.Count > 0)
@@ -53,10 +60,12 @@ public static class EntityEmitter
             EmitValidateMethod(sb, decl);
         }
 
-        // Example static properties
+        // Example static properties. Emit with the full parameterized name
+        // (e.g. Page<T>, not Page) so examples on generic entities compile.
+        var exampleTypeName = $"{name}{typeParamStr}";
         foreach (var example in decl.Examples)
         {
-            EmitExample(sb, name, example);
+            EmitExample(sb, exampleTypeName, example);
         }
 
         sb.AppendLine("}");
@@ -84,16 +93,34 @@ public static class EntityEmitter
         sb.AppendLine($"        return {string.Join(" && ", conditions)};");
         sb.AppendLine("    }");
 
-        // GetHashCode based on identity field(s)
+        // GetHashCode based on identity field(s). Route every field through
+        // EqualityComparer<T>.Default.GetHashCode so null references hash to 0
+        // instead of throwing, matching the Equals implementation above.
+        // HashCode.Combine has overloads up to 8 arguments, so composite keys with
+        // more than 8 identity fields use HashCode.Add via a HashCode builder.
         sb.AppendLine("    public override int GetHashCode()");
         sb.AppendLine("    {");
         if (identityFields.Count == 1)
         {
-            sb.AppendLine($"        return {identityFields[0]}.GetHashCode();");
+            var field = identityFields[0];
+            var fieldType = ResolveFieldType(field, allFields);
+            sb.AppendLine($"        return EqualityComparer<{fieldType}>.Default.GetHashCode({field}!);");
+        }
+        else if (identityFields.Count <= 8)
+        {
+            var hashArgs = identityFields
+                .Select(f => $"EqualityComparer<{ResolveFieldType(f, allFields)}>.Default.GetHashCode({f}!)");
+            sb.AppendLine($"        return HashCode.Combine({string.Join(", ", hashArgs)});");
         }
         else
         {
-            sb.AppendLine($"        return HashCode.Combine({string.Join(", ", identityFields)});");
+            sb.AppendLine("        var hash = new HashCode();");
+            foreach (var f in identityFields)
+            {
+                var fieldType = ResolveFieldType(f, allFields);
+                sb.AppendLine($"        hash.Add(EqualityComparer<{fieldType}>.Default.GetHashCode({f}!));");
+            }
+            sb.AppendLine("        return hash.ToHashCode();");
         }
         sb.AppendLine("    }");
         sb.AppendLine();
@@ -163,16 +190,4 @@ public static class EntityEmitter
         sb.AppendLine();
     }
 
-    private static string EmitTagAttributes(IReadOnlyList<TagApplication> tags)
-    {
-        if (tags.Count == 0) return "";
-        var attrs = tags.Select(t =>
-        {
-            if (t.Args.Count == 0) return $"[{t.Name}]";
-            var args = string.Join(", ", t.Args.Select(a =>
-                $"{string.Join(".", a.Path)} = {ExpressionEmitter.Emit(a.Value)}"));
-            return $"[{t.Name}({args})]";
-        });
-        return string.Join(" ", attrs) + " ";
-    }
 }

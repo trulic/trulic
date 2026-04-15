@@ -214,18 +214,8 @@ public static class DocumentationJsonEmitter
         w.WriteStartObject();
         w.WriteString("name", entity.Name);
 
-        // Identity fields
-        var identityFields = entity.ExplicitIdentityFields;
-        if (identityFields is null)
-        {
-            var entityBase = entity.Name.Contains('<') ? entity.Name[..entity.Name.IndexOf('<')] : entity.Name;
-            var candidates = entity.Fields
-                .Where(f => string.Equals(f.Name, "Id", StringComparison.Ordinal)
-                         || string.Equals(f.Name, entityBase + "Id", StringComparison.Ordinal))
-                .Select(f => f.Name)
-                .ToList();
-            identityFields = candidates.Count == 1 ? candidates : Array.Empty<string>();
-        }
+        // Identity fields — delegate to the shared analyzer helper (single source of truth)
+        var identityFields = EntityIdentityAnalyzer.ResolveForCodeGen(entity);
 
         w.WriteStartArray("identityFields");
         foreach (var id in identityFields)

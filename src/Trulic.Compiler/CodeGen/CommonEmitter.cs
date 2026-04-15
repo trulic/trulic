@@ -139,4 +139,44 @@ public static class CommonEmitter
     /// <summary>Converts first character to uppercase for type/property names.</summary>
     public static string ToPascalCase(string name) =>
         string.IsNullOrEmpty(name) ? name : char.ToUpperInvariant(name[0]) + name[1..];
+
+    /// <summary>
+    /// Emits C# attribute syntax for a list of Trulic tags applied to a field.
+    /// Produces a unified <c>[property: TrulicTag("Name", Propagates=..., Blocks=...)]</c>
+    /// attribute (for runtime governance inspection) plus a per-tag attribute instance
+    /// for typed construction. Used by both shape and entity emitters so tagged fields
+    /// carry identical metadata regardless of whether the host type is a shape or entity.
+    /// </summary>
+    public static string EmitFieldTagAttributes(
+        IReadOnlyList<TagApplication> tags,
+        IReadOnlyDictionary<string, TagDecl>? tagDecls = null)
+    {
+        if (tags.Count == 0) return "";
+        var parts = new List<string>();
+        foreach (var t in tags)
+        {
+            var trulicArgs = new List<string> { $"\"{t.Name}\"" };
+            if (tagDecls != null && tagDecls.TryGetValue(t.Name, out var decl))
+            {
+                if (decl.Propagates)
+                    trulicArgs.Add("Propagates = true");
+                if (decl.Blocks.Count > 0)
+                {
+                    var blocksLiteral = string.Join(", ", decl.Blocks.Select(b => $"\"{b}\""));
+                    trulicArgs.Add($"Blocks = new[] {{ {blocksLiteral} }}");
+                }
+            }
+            parts.Add($"[property: TrulicTag({string.Join(", ", trulicArgs)})]");
+
+            if (t.Args.Count == 0)
+                parts.Add($"[{t.Name}]");
+            else
+            {
+                var args = string.Join(", ", t.Args.Select(a =>
+                    $"{string.Join(".", a.Path)} = {ExpressionEmitter.Emit(a.Value)}"));
+                parts.Add($"[{t.Name}({args})]");
+            }
+        }
+        return string.Join(" ", parts) + " ";
+    }
 }
