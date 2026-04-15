@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Trulic.Cli.Commands;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
@@ -346,7 +345,7 @@ public class DocumentationGenerationTests
         var dir = NewTempDir();
         try
         {
-            var manifest = Path.Combine(dir, ".trulic-docs-manifest");
+            var manifest = Path.Combine(dir, DocumentationManifest.FileName);
             var paths = new HashSet<string>(StringComparer.Ordinal)
             {
                 Path.Combine(dir, "docs.json"),
@@ -354,7 +353,7 @@ public class DocumentationGenerationTests
                 Path.Combine(dir, "Examples.Core.Order.mmd"),
             };
 
-            CompileDocsCommand.WriteManifest(manifest, dir, paths);
+            DocumentationManifest.Write(manifest, dir, paths);
             Assert.True(File.Exists(manifest));
 
             // The on-disk manifest must contain relative paths (no leading
@@ -365,7 +364,7 @@ public class DocumentationGenerationTests
 
             // Reading the manifest back must re-resolve the relative entries
             // against the output directory and recover the absolute paths.
-            var read = CompileDocsCommand.ReadManifest(manifest, dir);
+            var read = DocumentationManifest.Read(manifest, dir);
             Assert.Equal(paths.Count, read.Count);
             foreach (var p in paths)
                 Assert.Contains(Path.GetFullPath(p), read);
@@ -377,7 +376,7 @@ public class DocumentationGenerationTests
     }
 
     [Fact]
-    public void CleanupStaleFiles_DeletesFilesInManifestButNotInCurrentRun()
+    public void CleanupStale_DeletesFilesInManifestButNotInCurrentRun()
     {
         var dir = NewTempDir();
         try
@@ -403,9 +402,10 @@ public class DocumentationGenerationTests
                 Path.GetFullPath(currentMd),
             };
 
-            var deleted = CompileDocsCommand.CleanupStaleFiles(dir, previousManifest, currentPaths, verbose: false);
+            var result = DocumentationManifest.CleanupStale(previousManifest, currentPaths);
 
-            Assert.Equal(2, deleted);
+            Assert.Equal(2, result.DeletedPaths.Count);
+            Assert.Empty(result.Errors);
             Assert.False(File.Exists(staleMd));
             Assert.False(File.Exists(staleMmd));
             Assert.True(File.Exists(currentMd));
@@ -417,7 +417,7 @@ public class DocumentationGenerationTests
     }
 
     [Fact]
-    public void CleanupStaleFiles_LeavesUserAuthoredFilesUntouched()
+    public void CleanupStale_LeavesUserAuthoredFilesUntouched()
     {
         // The critical property flagged by review: a hand-authored README.md
         // (or any other file the user drops into the output directory) must
@@ -445,9 +445,9 @@ public class DocumentationGenerationTests
             // The current run writes nothing (e.g. all modules were removed).
             var currentPaths = new HashSet<string>(StringComparer.Ordinal);
 
-            var deleted = CompileDocsCommand.CleanupStaleFiles(dir, previousManifest, currentPaths, verbose: false);
+            var result = DocumentationManifest.CleanupStale(previousManifest, currentPaths);
 
-            Assert.Equal(1, deleted);
+            Assert.Single(result.DeletedPaths);
             Assert.False(File.Exists(generatedMd));   // our file is cleaned up
             Assert.True(File.Exists(userReadme));     // user's files survive
             Assert.True(File.Exists(userNotes));
@@ -460,14 +460,14 @@ public class DocumentationGenerationTests
     }
 
     [Fact]
-    public void CleanupStaleFiles_NoPriorManifest_DeletesNothing()
+    public void CleanupStale_NoPriorManifest_DeletesNothing()
     {
         // First run: no manifest on disk → nothing is eligible for deletion.
         var dir = NewTempDir();
         try
         {
-            var manifestPath = Path.Combine(dir, ".trulic-docs-manifest");
-            var previousManifest = CompileDocsCommand.ReadManifest(manifestPath, dir);
+            var manifestPath = Path.Combine(dir, DocumentationManifest.FileName);
+            var previousManifest = DocumentationManifest.Read(manifestPath, dir);
             Assert.Empty(previousManifest);
 
             // Pre-existing user content must never be touched on first run.
@@ -475,9 +475,10 @@ public class DocumentationGenerationTests
             File.WriteAllText(readme, "# hand-authored");
 
             var currentPaths = new HashSet<string>(StringComparer.Ordinal);
-            var deleted = CompileDocsCommand.CleanupStaleFiles(dir, previousManifest, currentPaths, verbose: false);
+            var result = DocumentationManifest.CleanupStale(previousManifest, currentPaths);
 
-            Assert.Equal(0, deleted);
+            Assert.Empty(result.DeletedPaths);
+            Assert.Empty(result.Errors);
             Assert.True(File.Exists(readme));
         }
         finally

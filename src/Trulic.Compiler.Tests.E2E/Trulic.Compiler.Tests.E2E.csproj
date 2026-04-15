@@ -17,9 +17,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
-    <!-- Referenced so DocumentationGenerationTests can exercise the CLI's
-         manifest-based stale-cleanup helpers directly. -->
-    <ProjectReference Include="..\Trulic.Cli\Trulic.Cli.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />

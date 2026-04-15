@@ -137,8 +137,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         // (README.md, notes, etc.) are never tracked and therefore never
         // deleted. Paths are stored absolute and compared ordinally.
         var writtenPaths = new HashSet<string>(StringComparer.Ordinal);
-        var manifestPath = Path.Combine(settings.OutputDir, ".trulic-docs-manifest");
-        var previousManifest = ReadManifest(manifestPath, settings.OutputDir);
+        var manifestPath = Path.Combine(settings.OutputDir, DocumentationManifest.FileName);
+        var previousManifest = DocumentationManifest.Read(manifestPath, settings.OutputDir);
 
         // Phase 3 — JSON (single file containing all modules; matches DocumentationJsonEmitter contract)
         var artifactCount = 0;
@@ -201,17 +201,24 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         }
 
         // Phase 6 — Stale output cleanup (manifest-based, loss-safe).
-        // Only files recorded in the previous run's manifest are eligible for
-        // deletion. Any file the user places in the output directory that was
-        // never emitted by this command stays untouched — even `.md` files
-        // like a hand-authored README.md.
-        var staleCount = CleanupStaleFiles(settings.OutputDir, previousManifest, writtenPaths, settings.Verbose);
+        // Delegated to DocumentationManifest (in Trulic.Compiler) so the
+        // logic has no Spectre.Console dependency and stays unit-testable
+        // without pulling the CLI into the coverage surface.
+        var cleanup = DocumentationManifest.CleanupStale(previousManifest, writtenPaths);
+        foreach (var deleted in cleanup.DeletedPaths)
+        {
+            if (settings.Verbose)
+                AnsiConsole.MarkupLine($"  [yellow]removed stale[/] {Markup.Escape(Path.GetFileName(deleted))}");
+        }
+        foreach (var (path, error) in cleanup.Errors)
+        {
+            AnsiConsole.MarkupLine($"  [red]could not delete stale[/] {Markup.Escape(Path.GetFileName(path))}: {Markup.Escape(error)}");
+        }
+        var staleCount = cleanup.DeletedPaths.Count;
 
         // Always refresh the manifest, even if nothing was stale, so a future
-        // run can diff against an accurate baseline. Paths are stored relative
-        // to the output directory so the manifest can be committed alongside
-        // `docs/generated/` without leaking absolute checkout paths.
-        WriteManifest(manifestPath, settings.OutputDir, writtenPaths);
+        // run can diff against an accurate baseline.
+        DocumentationManifest.Write(manifestPath, settings.OutputDir, writtenPaths);
 
         sw.Stop();
 
@@ -249,96 +256,4 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         AnsiConsole.MarkupLine($"  [{color}]{prefix} {diag.Code}[/] {location}: {Markup.Escape(diag.Message)}");
     }
 
-    /// <summary>
-    /// Reads the manifest from a previous run and returns the recorded
-    /// file paths resolved relative to <paramref name="outputDir"/>. Returns
-    /// an empty set if the manifest doesn't exist or can't be read — treat
-    /// those cases as "no prior state, nothing to clean up". Paths in the
-    /// manifest file are stored relative to the output directory so the
-    /// manifest can be committed alongside <c>docs/generated/</c> without
-    /// leaking absolute checkout paths.
-    /// </summary>
-    internal static HashSet<string> ReadManifest(string manifestPath, string outputDir)
-    {
-        var result = new HashSet<string>(StringComparer.Ordinal);
-        if (!File.Exists(manifestPath))
-            return result;
-        try
-        {
-            foreach (var line in File.ReadAllLines(manifestPath))
-            {
-                var trimmed = line.Trim();
-                if (trimmed.Length == 0) continue;
-                var resolved = Path.IsPathRooted(trimmed)
-                    ? trimmed
-                    : Path.Combine(outputDir, trimmed);
-                result.Add(Path.GetFullPath(resolved));
-            }
-        }
-        catch (IOException)
-        {
-            // Corrupt / unreadable manifest — silently fall back to no prior
-            // state. Worst case is a stale file remains until the next run.
-        }
-        return result;
-    }
-
-    /// <summary>
-    /// Writes the current run's written-paths set to disk so the next run
-    /// knows what to diff against. Paths are stored relative to
-    /// <paramref name="outputDir"/> and sorted ordinally for stable output.
-    /// </summary>
-    internal static void WriteManifest(string manifestPath, string outputDir, IEnumerable<string> writtenPaths)
-    {
-        var baseDir = Path.GetFullPath(outputDir);
-        var sorted = writtenPaths
-            .Select(p => ToRelative(baseDir, Path.GetFullPath(p)))
-            .OrderBy(p => p, StringComparer.Ordinal)
-            .ToList();
-        File.WriteAllLines(manifestPath, sorted);
-    }
-
-    /// <summary>
-    /// Returns <paramref name="fullPath"/> rewritten relative to
-    /// <paramref name="baseDir"/>, always using forward slashes so the
-    /// resulting manifest lines are identical on Windows and Unix.
-    /// </summary>
-    private static string ToRelative(string baseDir, string fullPath)
-    {
-        var relative = Path.GetRelativePath(baseDir, fullPath);
-        return relative.Replace(Path.DirectorySeparatorChar, '/');
-    }
-
-    /// <summary>
-    /// Deletes every path that appeared in the previous manifest but was not
-    /// written during the current run. Returns the number of files deleted.
-    /// Exposed as <c>internal</c> so tests can exercise the cleanup logic
-    /// without constructing a full <see cref="CommandContext"/>.
-    /// </summary>
-    internal static int CleanupStaleFiles(
-        string outputDir,
-        HashSet<string> previousManifest,
-        HashSet<string> currentWrittenPaths,
-        bool verbose)
-    {
-        _ = outputDir; // Reserved for future sandbox checks ensuring stale paths live under the output dir.
-        var staleCount = 0;
-        foreach (var path in previousManifest)
-        {
-            if (currentWrittenPaths.Contains(path)) continue;
-            if (!File.Exists(path)) continue;
-            try
-            {
-                File.Delete(path);
-                staleCount++;
-                if (verbose)
-                    AnsiConsole.MarkupLine($"  [yellow]removed stale[/] {Markup.Escape(Path.GetFileName(path))}");
-            }
-            catch (IOException ex)
-            {
-                AnsiConsole.MarkupLine($"  [red]could not delete stale[/] {Markup.Escape(Path.GetFileName(path))}: {Markup.Escape(ex.Message)}");
-            }
-        }
-        return staleCount;
-    }
 }
