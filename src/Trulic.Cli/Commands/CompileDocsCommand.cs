@@ -14,8 +14,9 @@ namespace Trulic.Cli.Commands;
 /// <c>trulic compile docs</c> — renders living documentation artifacts for every
 /// <c>.trulic</c> file under <c>--input</c>. Output format is selected via
 /// <c>--format</c> (<c>json</c>, <c>markdown</c>, or <c>all</c>; default
-/// <c>all</c>) and Mermaid state diagrams are controlled by
-/// <c>--include-mermaid</c> (enabled by default).
+/// <c>all</c>). Mermaid state diagrams are embedded inline in the Markdown
+/// output; pass <c>--include-mermaid</c> to additionally emit standalone
+/// <c>.mmd</c> files alongside the primary format(s).
 /// </summary>
 public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 {
@@ -34,8 +35,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         public string Format { get; init; } = "all";
 
         [CommandOption("--include-mermaid")]
-        [Description("Also emit .mmd state diagrams alongside the primary format(s) (default: on)")]
-        public bool IncludeMermaid { get; init; } = true;
+        [Description("Also emit standalone .mmd state diagrams alongside the primary format(s)")]
+        public bool IncludeMermaid { get; init; }
 
         [CommandOption("--deterministic")]
         [Description("Emit reproducible output: omit `generatedAt` from docs.json so regeneration produces identical bytes")]

@@ -16,7 +16,7 @@ public static class DocumentationMarkdownEmitter
     /// module name, rationale, tags, types, traits, unions, errors, shapes,
     /// entities, and functions — each surfacing its doc comment when present.
     /// </summary>
-    public static string Emit(ModuleDecl module, UnionDecl[]? statusUnions = null)
+    public static string Emit(ModuleDecl module)
     {
         var sb = new StringBuilder();
         sb.Append("# Module: ").Append(module.Name).Append("\n\n");
@@ -58,8 +58,6 @@ public static class DocumentationMarkdownEmitter
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         if (functions.Count > 0)
             WriteFunctionsSection(sb, functions);
-
-        _ = statusUnions; // Reserved: allow callers to pass a cross-module status index for transition labelling.
 
         return sb.ToString();
     }
@@ -146,7 +144,7 @@ public static class DocumentationMarkdownEmitter
             if (s.Examples.Count > 0)
                 WriteExamplesLine(sb, s.Examples);
             if (s.Transitions is not null)
-                WriteTransitionDiagram(sb, s.Transitions, ResolveStatusUnion(s.Transitions, unionsInModule));
+                WriteTransitionDiagram(sb, s.Transitions, unionsInModule.FirstOrDefault());
         }
     }
 
@@ -169,7 +167,7 @@ public static class DocumentationMarkdownEmitter
             if (e.Examples.Count > 0)
                 WriteExamplesLine(sb, e.Examples);
             if (e.Transitions is not null)
-                WriteTransitionDiagram(sb, e.Transitions, ResolveStatusUnion(e.Transitions, unionsInModule));
+                WriteTransitionDiagram(sb, e.Transitions, unionsInModule.FirstOrDefault());
         }
     }
 
@@ -284,27 +282,25 @@ public static class DocumentationMarkdownEmitter
 
         sb.Append("**State transitions:**\n\n");
         sb.Append("```mermaid\n").Append(mermaid);
-        if (mermaid.Length == 0 || mermaid[mermaid.Length - 1] != '\n') sb.Append('\n');
+        // Guaranteed non-whitespace by the IsNullOrWhiteSpace check above; just
+        // ensure the closing fence sits on its own line.
+        if (mermaid[mermaid.Length - 1] != '\n') sb.Append('\n');
         sb.Append("```\n\n");
     }
 
-    private static UnionDecl? ResolveStatusUnion(TransitionsBlock transitions, List<UnionDecl> unions)
-    {
-        // Best-effort: find the union whose variants cover the transition sources.
-        // TODO(#166): replace this with a real cross-module symbol lookup.
-        var targetField = transitions.TargetField;
-        _ = targetField;
-        return unions.FirstOrDefault();
-    }
-
+    /// <summary>
+    /// Produces a single-line summary of a doc comment for use in Markdown table cells.
+    /// Normalizes leading whitespace via the shared helper, then flattens any
+    /// internal newlines into spaces and collapses runs of whitespace.
+    /// </summary>
     private static string SummarizeDoc(DocComment doc)
     {
-        var text = doc.Text.Replace("\r\n", " ").Replace('\n', ' ');
-        text = text.Trim();
+        var normalized = DocCommentNormalizer.Normalize(doc.Text);
+        var flattened = normalized.Replace('\n', ' ');
         // Collapse runs of whitespace
-        while (text.Contains("  "))
-            text = text.Replace("  ", " ");
-        return text;
+        while (flattened.Contains("  "))
+            flattened = flattened.Replace("  ", " ");
+        return flattened;
     }
 
     private static string EscapeCell(string s) =>
