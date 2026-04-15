@@ -36,22 +36,32 @@ internal static class UfcsRewriter
         {
             // Fallback for code-gen and test-emitter call sites that have module
             // declarations available but no symbol table.
-            var moduleByName = allModules
-                .ToDictionary(m => m.Name, StringComparer.Ordinal);
+            // First-wins so duplicate module names don't throw — duplicate-module
+            // diagnostics elsewhere handle the error case.
+            var moduleByName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+            foreach (var candidateModule in allModules)
+            {
+                if (!moduleByName.ContainsKey(candidateModule.Name))
+                    moduleByName[candidateModule.Name] = candidateModule;
+            }
+
             foreach (var import in module.Imports)
             {
                 if (!moduleByName.TryGetValue(import.ModulePath, out var sourceModule))
                     continue;
 
-                var candidates = sourceModule.Declarations
-                    .OfType<FunctionDecl>()
-                    .Where(f => f.Kind == FunctionKind.Pure);
+                // Hoist the imported-name set out of the per-function filter so
+                // it isn't re-evaluated for every pure function in the source.
+                var importedNames = import.TypeList.Count > 0
+                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                    : null;
 
-                if (import.TypeList.Count > 0)
-                    candidates = candidates.Where(f => import.TypeList.Contains(f.Name));
-
-                foreach (var func in candidates)
+                foreach (var func in sourceModule.Declarations.OfType<FunctionDecl>())
                 {
+                    if (func.Kind != FunctionKind.Pure)
+                        continue;
+                    if (importedNames is not null && !importedNames.Contains(func.Name))
+                        continue;
                     if (!functionsByName.ContainsKey(func.Name))
                         functionsByName[func.Name] = func;
                 }
