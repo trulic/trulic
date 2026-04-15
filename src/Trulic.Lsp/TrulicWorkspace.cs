@@ -118,8 +118,8 @@ public sealed class TrulicWorkspace
 
                     if (import.TypeList.Count == 0)
                     {
-                        table.AddImportedTypes(alias, import.TypeList, sourceTable);
-                        table.AddImportedFunctions(alias, import.TypeList, sourceTable);
+                        table.AddImportedTypes(alias, [], sourceTable);
+                        table.AddImportedFunctions(alias, [], sourceTable);
                     }
                     else
                     {

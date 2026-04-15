@@ -47,8 +47,8 @@ public sealed class SemanticAnalyzer
                     if (import.TypeList.Count == 0)
                     {
                         // Import all types and all functions from the source module
-                        table.AddImportedTypes(alias, import.TypeList, sourceTable);
-                        table.AddImportedFunctions(alias, import.TypeList, sourceTable);
+                        table.AddImportedTypes(alias, [], sourceTable);
+                        table.AddImportedFunctions(alias, [], sourceTable);
                     }
                     else
                     {
