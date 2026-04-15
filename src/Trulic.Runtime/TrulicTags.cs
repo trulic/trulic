@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 
 namespace Trulic.Runtime;
@@ -23,11 +24,7 @@ public static class TrulicTags
         var prop = obj.GetType().GetProperty(propertyName);
         if (prop is null) return false;
 
-        var attrs = (TrulicTagAttribute[])prop.GetCustomAttributes(typeof(TrulicTagAttribute), false);
-        foreach (var attr in attrs)
-            if (attr.Name == tagName) return true;
-
-        return false;
+        return prop.GetCustomAttributes<TrulicTagAttribute>(false).Any(a => a.Name == tagName);
     }
 
     /// <summary>
@@ -42,6 +39,6 @@ public static class TrulicTags
         var prop = obj.GetType().GetProperty(propertyName);
         if (prop is null) return Array.Empty<TrulicTagAttribute>();
 
-        return (TrulicTagAttribute[])prop.GetCustomAttributes(typeof(TrulicTagAttribute), false);
+        return prop.GetCustomAttributes<TrulicTagAttribute>(false).ToArray();
     }
 }
