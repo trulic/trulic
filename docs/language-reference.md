@@ -716,18 +716,48 @@ shape Order {
 5. **Unified Capabilities**: The `using [...]` clause allows transitions to access capabilities (like `Moment` or `CauseId`) without polluting the function signature with infrastructure arguments, keeping the domain API clean.
 6. **Immutable Updates**: The `with { ... }` clause specifies additional field updates that occur during the transition.
 7. **Validation**: Use `check ... rejects` clauses to add business rule validation to transitions.
+8. **Forbidden Paths**: Use `forbidden` declarations to explicitly ban state transitions at compile time.
 
-**Tooling Behavior (Proposed):**
+**Tooling Behavior:**
 
 - **Graph Verification**: Tooling analyzes the transition graph to detect:
-  - **Unreachable States**: Variants in the Union that are never entered.
-  - **Dead Ends**: Non-terminal states with no outgoing transitions.
+  - **Unreachable States** (`TRULIC2021`): Variants in the Union that are never entered.
+  - **Dead Ends** (`TRULIC2022`): Non-terminal states with no outgoing transitions.
+  - **Forbidden Violations** (`TRULIC2020`): A `forbidden` path that is directly allowed by an existing transition.
+  - **Transitive Forbidden Paths** (`TRULIC2026`): A path reachable through intermediate allowed transitions that violates a `forbidden` constraint.
 - **Deterministic Binding**: Tooling binds every transition arrow to the explicitly declared field after verifying that the source/target variants belong to that field's Union type.
-- **Documentation**: Tooling emits **Mermaid.js** state diagrams alongside the generated documentation, ensuring the "visual truth" always matches the logic.
-- **Host Mapping (Proposed)**:
+- **Documentation**: Tooling emits **Mermaid.js** state diagrams alongside the generated documentation, ensuring the "visual truth" always matches the logic. Forbidden paths are rendered as dashed red edges.
+- **Host Mapping**:
   - Host integrations can expose transition helpers (e.g., `Order.Submit(order, user)`).
   - Guards check the current state before applying transitions.
   - Capability inputs are supplied by the host when required.
+
+**Forbidden Transition Paths:**
+
+The `forbidden` declaration makes compliance constraints explicit and compiler-enforced. It documents paths that must never be allowed — even indirectly — and prevents AI or developer shortcuts from accidentally enabling them.
+
+Two syntactic forms are supported:
+
+```trulic
+transitions on Status {
+  // Flat form: single forbidden path
+  forbidden Shipped => Draft because "Audit trail violation"
+
+  // Block form: group multiple forbidden paths
+  forbidden {
+    Shipped => Draft because "Audit trail violation"
+    Cancelled => Paid because "Payment cannot process on cancelled orders"
+  }
+}
+```
+
+The `because` clause is optional but strongly recommended — it documents the compliance rationale directly in the source, making generated documentation self-explanatory.
+
+**Semantics:**
+
+- If a `forbidden` path is also reachable via a direct allowed transition, the compiler emits `TRULIC2020` (error).
+- If a `forbidden` path is reachable transitively through a chain of allowed transitions, the compiler emits `TRULIC2026` (warning).
+- Multiple source states can be specified: `forbidden [Shipped, Cancelled] => Draft because "Terminal states"`.
 
 **Host Usage (Illustrative):**
 
@@ -757,6 +787,7 @@ public Result<Order, Error> ProcessPayment(Order currentOrder, Money amount)
 3. **Automatic Documentation**: State diagrams are generated automatically and stay synchronized with code.
 4. **Reduced Boilerplate**: No need to write repetitive state validation logic in every transition function.
 5. **Graph Analysis**: Tooling can detect unreachable states, dead ends, and other state machine issues.
+6. **Hard Guardrails**: `forbidden` paths act as hard constraints — subsequent changes that accidentally enable banned paths fail the compiler.
 
 For a complete example, see `examples/Core.trulic`.
 

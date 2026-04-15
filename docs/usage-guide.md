@@ -262,7 +262,10 @@ shape Order {
         with { Audit.UpdatedAt: Some(Moment) }
     }
 
-    forbidden Draft => Shipped because "Cannot ship from draft"
+    forbidden {
+      Draft => Shipped because "Cannot ship from draft"
+      Cancelled => Confirmed because "Dead orders cannot be reactivated"
+    }
   }
 }
 ```
@@ -271,7 +274,7 @@ shape Order {
 - `[Draft, Confirmed]` allows multiple source states
 - `check` validates preconditions before the transition occurs
 - `with` applies field updates atomically with the state change
-- `forbidden` produces a compile-time guarantee that a transition is never generated
+- `forbidden` produces a compile-time guarantee that a transition path is never allowed — either as a flat `forbidden A => B` or grouped in a `forbidden { ... }` block
 - `using` declares capabilities available to all transitions in the block
 
 ## 9. Decision Tables & Rounding

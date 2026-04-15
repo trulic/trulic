@@ -867,6 +867,21 @@ import Examples.Shared { }
             """);
     }
 
+    [Fact]
+    public void ForbiddenBlock_EmptyBraces_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            union Status { Draft Active }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                forbidden { }
+              }
+            }
+            """);
+    }
+
     // =========================================================================
     // Check statement — not allowed in function body
     // =========================================================================
