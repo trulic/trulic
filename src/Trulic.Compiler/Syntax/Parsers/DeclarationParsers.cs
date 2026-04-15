@@ -157,7 +157,9 @@ public static class DeclarationParsers
         from name in CommonParsers.TypeIdentifier
         from typeParams in TypeParamList.Optional()
         from _lb in Tok(TokenKind.LBrace)
-        from _nl in SkipNonCode
+        // SkipNewlines (not SkipNonCode): preserve leading DocComment tokens so the
+        // first variant's doc comment is attached, not swallowed as whitespace.
+        from _nl in SkipNewlines
         from firstVariant in DocSkipVariant
         from moreVariants in MemberSep.IgnoreThen(DocSkipVariant).Try().Many()
         from _sep in MemberSep.Try().Optional()
@@ -170,21 +172,17 @@ public static class DeclarationParsers
             doc,
             loc);
 
-    /// <summary>Union variant that skips leading doc comments.</summary>
+    /// <summary>Union variant preceded by optional doc comments.</summary>
     private static readonly TokenListParser<TokenKind, UnionVariant> DocSkipVariant = Parse.Ref(() =>
-        from _doc in DocComments
-        from v in UnionVariant
-        select v);
-
-    private static readonly TokenListParser<TokenKind, UnionVariant> UnionVariant = Parse.Ref(() => UnionVariantImpl);
-    private static TokenListParser<TokenKind, UnionVariant> UnionVariantImpl =>
+        from doc in DocComments
         from loc in CurrentPos
         from name in CommonParsers.TypeIdentifier
         from fields in VariantFields.Optional()
         select new UnionVariant(
             name,
             fields.HasValue ? fields.Value : Array.Empty<FieldDecl>(),
-            loc);
+            doc,
+            loc));
 
     private static readonly TokenListParser<TokenKind, IReadOnlyList<FieldDecl>> VariantFields = Parse.Ref(() => VariantFieldsImpl);
     private static TokenListParser<TokenKind, IReadOnlyList<FieldDecl>> VariantFieldsImpl =>
@@ -212,7 +210,9 @@ public static class DeclarationParsers
         from _error in Tok(TokenKind.Error)
         from name in CommonParsers.TypeIdentifier
         from _lb in Tok(TokenKind.LBrace)
-        from _nl in SkipNonCode
+        // SkipNewlines (not SkipNonCode): preserve leading DocComment tokens so the
+        // first variant's doc comment is attached, not swallowed as whitespace.
+        from _nl in SkipNewlines
         from firstVariant in DocSkipVariant
         from moreVariants in MemberSep.IgnoreThen(DocSkipVariant).Try().Many()
         from _sep in MemberSep.Try().Optional()

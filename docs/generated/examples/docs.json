@@ -1,0 +1,911 @@
+{
+  "version": "0.4",
+  "modules": [
+    {
+      "name": "Examples.AdvancedPatterns",
+      "rationale": "This file keeps common advanced patterns in one place : contextual capabilities , generic envelopes , and small binary payload handling .",
+      "tags": [],
+      "types": [
+        {
+          "name": "UserId",
+          "baseType": "String"
+        }
+      ],
+      "traits": [],
+      "unions": [],
+      "errors": [],
+      "shapes": [
+        {
+          "name": "Page",
+          "fields": [
+            {
+              "name": "Items",
+              "type": "List<T>"
+            },
+            {
+              "name": "PageNumber",
+              "type": "Integer"
+            },
+            {
+              "name": "PageSize",
+              "type": "Integer"
+            },
+            {
+              "name": "TotalCount",
+              "type": "Integer"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        },
+        {
+          "name": "ApiResult",
+          "fields": [
+            {
+              "name": "Data",
+              "type": "Option<T>"
+            },
+            {
+              "name": "Message",
+              "type": "String"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        },
+        {
+          "name": "Attachment",
+          "fields": [
+            {
+              "name": "Name",
+              "type": "String"
+            },
+            {
+              "name": "Content",
+              "type": "Bytes"
+            }
+          ],
+          "examples": [
+            {
+              "name": "Tiny"
+            }
+          ],
+          "transitionGraph": null
+        }
+      ],
+      "entities": [
+        {
+          "name": "Product",
+          "identityFields": [
+            "ProductId"
+          ],
+          "fields": [
+            {
+              "name": "ProductId",
+              "type": "Uuid"
+            },
+            {
+              "name": "Name",
+              "type": "String"
+            }
+          ],
+          "examples": [
+            {
+              "name": "Widget"
+            }
+          ],
+          "transitionGraph": null
+        },
+        {
+          "name": "Customer",
+          "identityFields": [
+            "Email"
+          ],
+          "fields": [
+            {
+              "name": "Email",
+              "type": "Email"
+            },
+            {
+              "name": "Name",
+              "type": "String"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        },
+        {
+          "name": "Enrollment",
+          "identityFields": [
+            "StudentId",
+            "CourseId"
+          ],
+          "fields": [
+            {
+              "name": "StudentId",
+              "type": "Uuid"
+            },
+            {
+              "name": "CourseId",
+              "type": "Uuid"
+            },
+            {
+              "name": "Grade",
+              "type": "Option<String>"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        }
+      ],
+      "functions": [
+        {
+          "name": "AttachmentSize",
+          "kind": "pure",
+          "returns": "Integer",
+          "verifications": [
+            {
+              "name": "Attachment size",
+              "assertions": 1
+            }
+          ]
+        },
+        {
+          "name": "CreateAuditStamp",
+          "kind": "contextual",
+          "returns": "String",
+          "verifications": [
+            {
+              "name": "Audit stamp",
+              "assertions": 1
+            }
+          ]
+        },
+        {
+          "name": "FirstPage",
+          "kind": "pure",
+          "returns": "Page<Product>",
+          "verifications": [
+            {
+              "name": "First page envelope",
+              "assertions": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Examples.Core",
+      "rationale": "This file groups core Trulic modeling patterns in one place : traits , constrained types , attached examples , declarative state transitions , decision - table logic , deep path immutable updates , and division / rounding strategies . The goal is clarity over coverage : this is intentionally concise , not an exhaustive catalog .",
+      "tags": [],
+      "types": [],
+      "traits": [
+        {
+          "name": "Billable",
+          "docs": "Any entity with a monetary total that can be priced.",
+          "fields": [
+            {
+              "name": "Total",
+              "type": "Money"
+            }
+          ]
+        }
+      ],
+      "unions": [
+        {
+          "name": "OrderStatus",
+          "variants": [
+            {
+              "name": "Draft"
+            },
+            {
+              "name": "Confirmed"
+            },
+            {
+              "name": "Paid"
+            },
+            {
+              "name": "Shipped"
+            },
+            {
+              "name": "Cancelled",
+              "fields": [
+                {
+                  "name": "Reason",
+                  "type": "String"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "name": "OrderError",
+          "variants": [
+            {
+              "name": "InvalidStateTransition",
+              "fields": [
+                {
+                  "name": "From",
+                  "type": "String"
+                },
+                {
+                  "name": "To",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "InvalidPayment",
+              "fields": [
+                {
+                  "name": "Expected",
+                  "type": "Money"
+                },
+                {
+                  "name": "Received",
+                  "type": "Money"
+                }
+              ]
+            },
+            {
+              "name": "TooManyItems",
+              "fields": [
+                {
+                  "name": "Current",
+                  "type": "Integer"
+                },
+                {
+                  "name": "Max",
+                  "type": "Integer"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "shapes": [
+        {
+          "name": "Flags",
+          "fields": [
+            {
+              "name": "Priority",
+              "type": "Boolean"
+            },
+            {
+              "name": "GiftWrap",
+              "type": "Boolean"
+            }
+          ],
+          "examples": [
+            {
+              "name": "Default"
+            }
+          ],
+          "transitionGraph": null
+        },
+        {
+          "name": "Audit",
+          "fields": [
+            {
+              "name": "CreatedAt",
+              "type": "DateTime"
+            },
+            {
+              "name": "UpdatedAt",
+              "type": "Option<DateTime>"
+            }
+          ],
+          "examples": [
+            {
+              "name": "Initial"
+            }
+          ],
+          "transitionGraph": null
+        },
+        {
+          "name": "LineItem",
+          "fields": [
+            {
+              "name": "Sku",
+              "type": "Sku"
+            },
+            {
+              "name": "Quantity",
+              "type": "Quantity"
+            },
+            {
+              "name": "UnitPrice",
+              "type": "Money"
+            }
+          ],
+          "examples": [
+            {
+              "name": "Standard"
+            }
+          ],
+          "transitionGraph": null
+        }
+      ],
+      "entities": [
+        {
+          "name": "Order",
+          "traits": [
+            "Billable"
+          ],
+          "identityFields": [
+            "Id"
+          ],
+          "fields": [
+            {
+              "name": "Id",
+              "type": "Uuid"
+            },
+            {
+              "name": "CustomerEmail",
+              "type": "Email"
+            },
+            {
+              "name": "Status",
+              "type": "OrderStatus"
+            },
+            {
+              "name": "Items",
+              "type": "List<LineItem>"
+            },
+            {
+              "name": "Total",
+              "type": "Money"
+            },
+            {
+              "name": "Flags",
+              "type": "Flags"
+            },
+            {
+              "name": "Audit",
+              "type": "Audit"
+            }
+          ],
+          "examples": [
+            {
+              "name": "Draft"
+            }
+          ],
+          "transitionGraph": {
+            "transitions": [
+              {
+                "from": "Draft",
+                "to": "Confirmed",
+                "name": "Confirm"
+              },
+              {
+                "from": "Confirmed",
+                "to": "Paid",
+                "name": "Pay"
+              },
+              {
+                "from": "Paid",
+                "to": "Shipped",
+                "name": "Ship"
+              },
+              {
+                "from": "Draft",
+                "to": "Unknown",
+                "name": "Cancel"
+              },
+              {
+                "from": "Confirmed",
+                "to": "Unknown",
+                "name": "Cancel"
+              },
+              {
+                "from": "Paid",
+                "to": "Unknown",
+                "name": "Cancel"
+              }
+            ],
+            "forbidden": [
+              {
+                "from": "Shipped",
+                "to": "Draft",
+                "reason": "Audit trail violation: shipped orders cannot be reverted"
+              },
+              {
+                "from": "Cancelled",
+                "to": "Paid",
+                "reason": "Payment cannot process on cancelled orders"
+              }
+            ]
+          }
+        }
+      ],
+      "functions": [
+        {
+          "name": "AddItem",
+          "kind": "pure",
+          "returns": "Order",
+          "verifications": [
+            {
+              "name": "Add Item",
+              "assertions": 1
+            }
+          ]
+        },
+        {
+          "name": "MarkPriority",
+          "kind": "pure",
+          "returns": "Order",
+          "verifications": [
+            {
+              "name": "Mark Priority via Deep Path",
+              "assertions": 1
+            }
+          ]
+        },
+        {
+          "name": "ApplyDiscount",
+          "kind": "pure",
+          "returns": "Money",
+          "verifications": [
+            {
+              "name": "10% off an Order",
+              "assertions": 1
+            }
+          ]
+        },
+        {
+          "name": "SplitEvenly",
+          "kind": "pure",
+          "returns": "Money",
+          "verifications": [
+            {
+              "name": "Exact division",
+              "assertions": 1
+            }
+          ]
+        },
+        {
+          "name": "CompletionRatio",
+          "docs": "Calculates completion percentage as a decimal ratio.\nNote: Integer/Integer division returns Decimal (0.25 = 1/4).",
+          "kind": "pure",
+          "returns": "Decimal",
+          "verifications": [
+            {
+              "name": "Integer division returns Decimal",
+              "assertions": 1
+            }
+          ]
+        },
+        {
+          "name": "PageCount",
+          "kind": "pure",
+          "returns": "Integer",
+          "verifications": [
+            {
+              "name": "Decorated division with Ceiling",
+              "assertions": 2
+            }
+          ]
+        },
+        {
+          "name": "SplitBill",
+          "kind": "pure",
+          "returns": "Money",
+          "verifications": [
+            {
+              "name": "Decorated division with HalfUp",
+              "assertions": 1
+            }
+          ]
+        },
+        {
+          "name": "ShippingFee",
+          "kind": "pure",
+          "returns": "Money",
+          "verifications": [
+            {
+              "name": "Shipping Fee Grid",
+              "assertions": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Examples.EventsAndProjections",
+      "rationale": "This file groups event emission and projection patterns in one compact , end - to - end example . It demonstrates write - side events and read - side aggregation without attempting exhaustive coverage .",
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "OrderStatus",
+          "variants": [
+            {
+              "name": "Draft"
+            },
+            {
+              "name": "Submitted"
+            },
+            {
+              "name": "Paid"
+            }
+          ]
+        },
+        {
+          "name": "OrderEvent",
+          "variants": [
+            {
+              "name": "OrderSubmitted",
+              "fields": [
+                {
+                  "name": "OrderId",
+                  "type": "Uuid"
+                },
+                {
+                  "name": "CustomerId",
+                  "type": "Uuid"
+                },
+                {
+                  "name": "At",
+                  "type": "DateTime"
+                }
+              ]
+            },
+            {
+              "name": "PaymentCaptured",
+              "fields": [
+                {
+                  "name": "OrderId",
+                  "type": "Uuid"
+                },
+                {
+                  "name": "Amount",
+                  "type": "Money"
+                },
+                {
+                  "name": "At",
+                  "type": "DateTime"
+                }
+              ]
+            },
+            {
+              "name": "InventoryReserved",
+              "fields": [
+                {
+                  "name": "Sku",
+                  "type": "String"
+                },
+                {
+                  "name": "Quantity",
+                  "type": "Quantity"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "name": "OrderError",
+          "variants": [
+            {
+              "name": "InvalidStateTransition",
+              "fields": [
+                {
+                  "name": "From",
+                  "type": "String"
+                },
+                {
+                  "name": "To",
+                  "type": "String"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "shapes": [
+        {
+          "name": "Order",
+          "fields": [
+            {
+              "name": "Id",
+              "type": "Uuid"
+            },
+            {
+              "name": "CustomerId",
+              "type": "Uuid"
+            },
+            {
+              "name": "Status",
+              "type": "OrderStatus"
+            },
+            {
+              "name": "Total",
+              "type": "Money"
+            }
+          ],
+          "examples": [
+            {
+              "name": "Draft"
+            }
+          ],
+          "transitionGraph": null
+        },
+        {
+          "name": "CustomerDashboard",
+          "fields": [
+            {
+              "name": "CustomerId",
+              "type": "Uuid"
+            },
+            {
+              "name": "OrdersSubmitted",
+              "type": "Integer"
+            },
+            {
+              "name": "TotalPaid",
+              "type": "Money"
+            },
+            {
+              "name": "LastActivityAt",
+              "type": "Option<DateTime>"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        }
+      ],
+      "entities": [],
+      "functions": [
+        {
+          "name": "SubmitOrder",
+          "kind": "contextual",
+          "returns": "Order",
+          "verifications": [
+            {
+              "name": "Submit emits OrderSubmitted",
+              "assertions": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Examples.FunctionImports",
+      "rationale": "Demonstrates cross - module function imports and the two call forms available after importing : direct call and UFCS ( Uniform Function Call Syntax ) , which allows calling a function as if it were a method on its first argument .",
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "BoundedValue",
+          "docs": "Restricts a raw integer to a valid range using UFCS syntax.",
+          "kind": "pure",
+          "returns": "Integer",
+          "verifications": [
+            {
+              "name": "below range is clamped up",
+              "assertions": 1
+            },
+            {
+              "name": "above range is clamped down",
+              "assertions": 1
+            },
+            {
+              "name": "value in range is unchanged",
+              "assertions": 1
+            }
+          ]
+        },
+        {
+          "name": "BoundedValueQualified",
+          "docs": "Same semantics using the qualified call form (module alias prefix).",
+          "kind": "pure",
+          "returns": "Integer",
+          "verifications": [
+            {
+              "name": "qualified call below range",
+              "assertions": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Examples.Governance",
+      "rationale": "This file groups typed tags , governance metadata , and safe boundary transformations . It keeps a small set of representative patterns .",
+      "tags": [
+        {
+          "name": "PII",
+          "propagates": true
+        },
+        {
+          "name": "Secret",
+          "propagates": true,
+          "blocks": [
+            "Logging"
+          ]
+        },
+        {
+          "name": "Public",
+          "propagates": false
+        },
+        {
+          "name": "DataOwner",
+          "propagates": false
+        }
+      ],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "errors": [
+        {
+          "name": "SecurityError",
+          "variants": [
+            {
+              "name": "InvalidOperation",
+              "fields": [
+                {
+                  "name": "Message",
+                  "type": "String"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "shapes": [
+        {
+          "name": "User",
+          "fields": [
+            {
+              "name": "Id",
+              "type": "Uuid"
+            },
+            {
+              "name": "Email",
+              "type": "Email",
+              "tags": [
+                "PII"
+              ]
+            },
+            {
+              "name": "FullName",
+              "type": "String",
+              "tags": [
+                "PII"
+              ]
+            },
+            {
+              "name": "PasswordHash",
+              "type": "String",
+              "tags": [
+                "Secret"
+              ]
+            }
+          ],
+          "examples": [
+            {
+              "name": "Standard"
+            }
+          ],
+          "transitionGraph": null
+        },
+        {
+          "name": "PublicProfile",
+          "fields": [
+            {
+              "name": "Id",
+              "type": "Uuid"
+            },
+            {
+              "name": "DisplayName",
+              "type": "String",
+              "tags": [
+                "Public"
+              ]
+            },
+            {
+              "name": "EmailDomain",
+              "type": "String",
+              "tags": [
+                "Public"
+              ]
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        }
+      ],
+      "entities": [],
+      "functions": [
+        {
+          "name": "ExtractEmailDomain",
+          "kind": "pure",
+          "returns": "String",
+          "verifications": [
+            {
+              "name": "Extract domain keeps PII tag",
+              "assertions": 1
+            }
+          ]
+        },
+        {
+          "name": "SanitizeForPublic",
+          "kind": "pure",
+          "returns": "PublicProfile",
+          "verifications": [
+            {
+              "name": "Sanitize profile",
+              "assertions": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Examples.Shared",
+      "rationale": "Shared aliases used across examples to demonstrate module imports and avoid repeating core primitives in every file .",
+      "tags": [],
+      "types": [
+        {
+          "name": "Money",
+          "baseType": "Decimal"
+        },
+        {
+          "name": "Quantity",
+          "baseType": "Integer"
+        },
+        {
+          "name": "Sku",
+          "baseType": "String"
+        },
+        {
+          "name": "Email",
+          "baseType": "String"
+        },
+        {
+          "name": "ZipCode",
+          "baseType": "String"
+        },
+        {
+          "name": "Rate",
+          "baseType": "Decimal"
+        }
+      ],
+      "traits": [],
+      "unions": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Clamp",
+          "kind": "pure",
+          "returns": "Integer",
+          "verifications": [
+            {
+              "name": "below minimum is clamped up",
+              "assertions": 1
+            },
+            {
+              "name": "above maximum is clamped down",
+              "assertions": 1
+            },
+            {
+              "name": "value in range is unchanged",
+              "assertions": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

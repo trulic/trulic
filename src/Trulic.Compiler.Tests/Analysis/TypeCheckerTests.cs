@@ -197,7 +197,7 @@ public class TypeCheckerTests
     public void Function_RejectsErrorDecl_NoTypeMismatch()
     {
         var error = MakeError("ProcessError",
-            new UnionVariant("Invalid", [MakeField("Reason", "String")], Loc));
+            new UnionVariant("Invalid", [MakeField("Reason", "String")], null, Loc));
         var func = MakeFunction("Process", TypeRef.Simple("String"),
             rejects: TypeRef.Simple("ProcessError"));
 
@@ -305,7 +305,7 @@ public class TypeCheckerTests
     public void Projection_ReferencingValidUnion_NoErrors()
     {
         var union = MakeUnion("OrderEvent",
-            new UnionVariant("Created", [MakeField("Id", "Uuid")], Loc));
+            new UnionVariant("Created", [MakeField("Id", "Uuid")], null, Loc));
         var projection = new ProjectionDecl(
             "OrderView", TypeRef.Simple("OrderEvent"),
             EmptyBlock(),
@@ -438,7 +438,7 @@ public class TypeCheckerTests
     {
         var genericUnion = new UnionDecl(
             "AsyncState", ["T"],
-            [new UnionVariant("Idle", [], Loc), new UnionVariant("Loading", [], Loc)],
+            [new UnionVariant("Idle", [], null, Loc), new UnionVariant("Loading", [], null, Loc)],
             null, Loc);
 
         var consumer = MakeShape("View",
@@ -456,7 +456,7 @@ public class TypeCheckerTests
     public void Function_CallsRejecter_WithoutRejectsContract_ProducesTRULIC2027()
     {
         var error = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], Loc));
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
 
         var child = new FunctionDecl(
             FunctionKind.Pure, "ValidateOrder",
@@ -493,7 +493,7 @@ public class TypeCheckerTests
     public void Function_CallsRejecter_WithSameRejectsType_NoErrors()
     {
         var error = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], Loc));
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
 
         var child = new FunctionDecl(
             FunctionKind.Pure, "ValidateOrder",
@@ -528,9 +528,9 @@ public class TypeCheckerTests
     public void Function_CallsRejecter_WithDifferentRejectsType_ProducesTRULIC2028()
     {
         var errorA = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], Loc));
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
         var errorB = MakeError("PaymentError",
-            new UnionVariant("Declined", [MakeField("Msg", "String")], Loc));
+            new UnionVariant("Declined", [MakeField("Msg", "String")], null, Loc));
 
         var child = new FunctionDecl(
             FunctionKind.Pure, "ChargePayment",
@@ -566,9 +566,9 @@ public class TypeCheckerTests
     public void Function_CallsRejecter_InMatchSubject_NoErrors()
     {
         var errorA = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], Loc));
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
         var errorB = MakeError("PaymentError",
-            new UnionVariant("Declined", [MakeField("Msg", "String")], Loc));
+            new UnionVariant("Declined", [MakeField("Msg", "String")], null, Loc));
 
         var child = new FunctionDecl(
             FunctionKind.Pure, "ChargePayment",
@@ -616,7 +616,7 @@ public class TypeCheckerTests
         // passed to `.map(...)`. The call-graph walker must traverse through
         // LambdaExpr.Body or the UnhandledRejection diagnostic will be missed.
         var error = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], Loc));
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
 
         var child = new FunctionDecl(
             FunctionKind.Pure, "ValidateOrder",
@@ -695,7 +695,7 @@ public class TypeCheckerTests
         // FindMatchSubjectCallTargets must recognize it as "handled" so no
         // spurious UnhandledRejection fires.
         var error = MakeError("OrderError",
-            new UnionVariant("TooMany", [MakeField("Msg", "String")], Loc));
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
 
         var child = new FunctionDecl(
             FunctionKind.Pure, "ValidateOrder",

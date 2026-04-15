@@ -191,7 +191,7 @@ public class IntentInferrerTests
         new("OrderEvent",
             [],
             [new UnionVariant("Created",
-                [new FieldDecl("Id", TypeRef.Simple("String"), [], null, null, Loc)], Loc)],
+                [new FieldDecl("Id", TypeRef.Simple("String"), [], null, null, Loc)], null, Loc)],
             null, Loc);
 
     private static ModuleDecl MakeModuleWith(Block callerBody)

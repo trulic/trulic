@@ -96,6 +96,7 @@ public record UnionDecl(
 public record UnionVariant(
     string Name,
     IReadOnlyList<FieldDecl> Fields,
+    DocComment? Doc,
     SourceLocation Location
 ) : AstNode(Location);
 

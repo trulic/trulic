@@ -21,10 +21,19 @@ public static class DocumentationJsonEmitter
     /// <summary>
     /// Emit JSON documentation for the given modules.
     /// </summary>
+    /// <param name="modules">Modules to render.</param>
+    /// <param name="result">Analysis result (reserved for diagnostics/graph proofs in future versions).</param>
+    /// <param name="timestamp">Explicit timestamp for the <c>generatedAt</c> field, or <c>null</c> to use <see cref="DateTimeOffset.UtcNow"/>.</param>
+    /// <param name="omitTimestamp">
+    /// When <c>true</c>, the <c>generatedAt</c> field is not written at all. Callers that
+    /// commit the artifact to source control (e.g., <c>docs/generated/</c>) should set this
+    /// so regeneration produces byte-identical output.
+    /// </param>
     public static string Emit(
         IReadOnlyList<ModuleDecl> modules,
         AnalysisResult result,
-        DateTimeOffset? timestamp = null)
+        DateTimeOffset? timestamp = null,
+        bool omitTimestamp = false)
     {
         _ = result; // Reserved for future use (e.g., diagnostics/graph proofs in documentation JSON)
         var ts = timestamp ?? DateTimeOffset.UtcNow;
@@ -34,7 +43,8 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartObject();
             w.WriteString("version", "0.4");
-            w.WriteString("generatedAt", ts.ToString("O"));
+            if (!omitTimestamp)
+                w.WriteString("generatedAt", ts.ToString("O"));
 
             w.WriteStartArray("modules");
             foreach (var module in modules)
@@ -69,9 +79,17 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartObject();
             w.WriteString("name", t.Name);
-            w.WriteString("baseType", t.BaseType.Name);
+            WriteDoc(w, t.Doc);
+            w.WriteString("baseType", t.BaseType.Format());
             w.WriteEndObject();
         }
+        w.WriteEndArray();
+
+        // Traits
+        var traits = module.Declarations.OfType<TraitDecl>().ToList();
+        w.WriteStartArray("traits");
+        foreach (var t in traits)
+            WriteTrait(w, t);
         w.WriteEndArray();
 
         // Unions
@@ -112,6 +130,31 @@ public static class DocumentationJsonEmitter
         w.WriteEndObject();
     }
 
+    /// <summary>
+    /// Writes a <c>docs</c> string property when a <see cref="DocComment"/> is present
+    /// and its normalized text is non-empty. Emitting <c>"docs": ""</c> is avoided so the
+    /// JSON artifact stays honest about which nodes actually carry documentation.
+    /// </summary>
+    private static void WriteDoc(Utf8JsonWriter w, DocComment? doc)
+    {
+        if (doc is null) return;
+        var cleaned = DocCommentNormalizer.Normalize(doc.Text);
+        if (cleaned.Length == 0) return;
+        w.WriteString("docs", cleaned);
+    }
+
+    private static void WriteTrait(Utf8JsonWriter w, TraitDecl trait)
+    {
+        w.WriteStartObject();
+        w.WriteString("name", trait.Name);
+        WriteDoc(w, trait.Doc);
+        w.WriteStartArray("fields");
+        foreach (var f in trait.Fields)
+            WriteField(w, f);
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
     private static void WriteTag(Utf8JsonWriter w, TagDecl tag)
     {
         w.WriteStartObject();
@@ -134,16 +177,12 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartObject();
             w.WriteString("name", v.Name);
+            WriteDoc(w, v.Doc);
             if (v.Fields.Count > 0)
             {
                 w.WriteStartArray("fields");
                 foreach (var f in v.Fields)
-                {
-                    w.WriteStartObject();
-                    w.WriteString("name", f.Name);
-                    w.WriteString("type", f.Type.Name);
-                    w.WriteEndObject();
-                }
+                    WriteField(w, f);
                 w.WriteEndArray();
             }
             w.WriteEndObject();
@@ -151,10 +190,31 @@ public static class DocumentationJsonEmitter
         w.WriteEndArray();
     }
 
+    /// <summary>
+    /// Writes a field object including name, type, optional docs, and tag list.
+    /// Shared between shapes, entities, traits, and union/error variants.
+    /// </summary>
+    private static void WriteField(Utf8JsonWriter w, FieldDecl field)
+    {
+        w.WriteStartObject();
+        w.WriteString("name", field.Name);
+        w.WriteString("type", field.Type.Format());
+        WriteDoc(w, field.Doc);
+        if (field.Tags.Count > 0)
+        {
+            w.WriteStartArray("tags");
+            foreach (var t in field.Tags)
+                w.WriteStringValue(t.Name);
+            w.WriteEndArray();
+        }
+        w.WriteEndObject();
+    }
+
     private static void WriteUnion(Utf8JsonWriter w, UnionDecl union)
     {
         w.WriteStartObject();
         w.WriteString("name", union.Name);
+        WriteDoc(w, union.Doc);
         WriteVariants(w, union.Variants);
         w.WriteEndObject();
     }
@@ -163,6 +223,7 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", error.Name);
+        WriteDoc(w, error.Doc);
         WriteVariants(w, error.Variants);
         w.WriteEndObject();
     }
@@ -171,23 +232,20 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", shape.Name);
+        WriteDoc(w, shape.Doc);
+
+        if (shape.TraitImpls.Count > 0)
+        {
+            w.WriteStartArray("traits");
+            foreach (var t in shape.TraitImpls)
+                w.WriteStringValue(t.Format());
+            w.WriteEndArray();
+        }
 
         // Fields
         w.WriteStartArray("fields");
         foreach (var f in shape.Fields)
-        {
-            w.WriteStartObject();
-            w.WriteString("name", f.Name);
-            w.WriteString("type", f.Type.Name);
-            if (f.Tags.Count > 0)
-            {
-                w.WriteStartArray("tags");
-                foreach (var t in f.Tags)
-                    w.WriteStringValue(t.Name);
-                w.WriteEndArray();
-            }
-            w.WriteEndObject();
-        }
+            WriteField(w, f);
         w.WriteEndArray();
 
         // Examples
@@ -213,6 +271,15 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", entity.Name);
+        WriteDoc(w, entity.Doc);
+
+        if (entity.TraitImpls.Count > 0)
+        {
+            w.WriteStartArray("traits");
+            foreach (var t in entity.TraitImpls)
+                w.WriteStringValue(t.Format());
+            w.WriteEndArray();
+        }
 
         // Identity fields — delegate to the shared analyzer helper (single source of truth)
         var identityFields = EntityIdentityAnalyzer.ResolveForCodeGen(entity);
@@ -225,19 +292,7 @@ public static class DocumentationJsonEmitter
         // Fields
         w.WriteStartArray("fields");
         foreach (var f in entity.Fields)
-        {
-            w.WriteStartObject();
-            w.WriteString("name", f.Name);
-            w.WriteString("type", f.Type.Name);
-            if (f.Tags.Count > 0)
-            {
-                w.WriteStartArray("tags");
-                foreach (var t in f.Tags)
-                    w.WriteStringValue(t.Name);
-                w.WriteEndArray();
-            }
-            w.WriteEndObject();
-        }
+            WriteField(w, f);
         w.WriteEndArray();
 
         // Examples
@@ -310,8 +365,9 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", func.Name);
+        WriteDoc(w, func.Doc);
         w.WriteString("kind", func.Kind.ToString().ToLowerInvariant());
-        w.WriteString("returns", func.ReturnType.Name);
+        w.WriteString("returns", func.ReturnType.Format());
 
         // Fulfills from function and verify blocks
         var allFulfills = func.Fulfills.Concat(func.VerifyBlocks.SelectMany(v => v.Fulfills)).Distinct().ToList();

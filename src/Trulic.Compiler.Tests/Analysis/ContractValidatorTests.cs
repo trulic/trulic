@@ -19,7 +19,7 @@ public class ContractValidatorTests
 
     private static ErrorDecl MakeError(string name, params string[] variantNames) =>
         new(name, variantNames.Select(v =>
-            new UnionVariant(v, [MakeField("Reason", "String")], Loc)).ToArray(), null, Loc);
+            new UnionVariant(v, [MakeField("Reason", "String")], null, Loc)).ToArray(), null, Loc);
 
     private static FunctionDecl MakeFunction(
         string name,
