@@ -42,11 +42,7 @@ public sealed class SemanticAnalyzer
             {
                 if (tables.TryGetValue(import.ModulePath, out var sourceTable))
                 {
-                    var alias = import.Alias ?? import.ModulePath.Split('.').Last();
-                    table.AddImportedTypes(
-                        alias,
-                        import.TypeList,
-                        sourceTable);
+                    table.ImportFrom(sourceTable, import);
                 }
                 else
                 {
@@ -64,7 +60,7 @@ public sealed class SemanticAnalyzer
         }
 
         var rewrittenModules = modules
-            .Select(UfcsRewriter.RewriteModule)
+            .Select(m => UfcsRewriter.RewriteModule(m, tables[m.Name]))
             .ToList();
 
         // Phase 3: type checking

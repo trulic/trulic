@@ -22,3 +22,23 @@ type ZipCode: String
 
 type Rate: Decimal
   check value >= 0.0 && value <= 1.0 rejects InvalidRate("Rate must be between 0.0 and 1.0")
+
+pure Clamp(value: Integer, min: Integer, max: Integer): Integer
+  verify "below minimum is clamped up" {
+    (0, 10, 100) == 10
+  }
+  verify "above maximum is clamped down" {
+    (200, 0, 100) == 100
+  }
+  verify "value in range is unchanged" {
+    (50, 0, 100) == 50
+  }
+{
+  if (value < min) {
+    return min;
+  }
+  if (value > max) {
+    return max;
+  }
+  return value;
+}

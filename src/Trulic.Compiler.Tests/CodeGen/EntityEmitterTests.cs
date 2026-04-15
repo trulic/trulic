@@ -102,8 +102,8 @@ public class EntityEmitterTests
             }
             """);
 
-        Assert.Contains("IEquatable<Customer>", code);
         // Equality should reference Email, not Name
+        Assert.Contains("Equals(Customer? other)", code);
         Assert.Contains("Email", code);
     }
 
@@ -123,7 +123,7 @@ public class EntityEmitterTests
     }
 
     [Fact]
-    public void Entity_EmitsEqualityOperators()
+    public void Entity_EmitsEqualityOverrides()
     {
         var code = EmitEntity("""
             module Test.E
@@ -132,8 +132,8 @@ public class EntityEmitterTests
             }
             """);
 
-        Assert.Contains("operator ==", code);
-        Assert.Contains("operator !=", code);
+        Assert.Contains("Equals(Order? other)", code);
+        Assert.Contains("GetHashCode", code);
     }
 
     [Fact]
@@ -172,6 +172,6 @@ public class EntityEmitterTests
             """);
 
         Assert.Contains("IBillable", code);
-        Assert.Contains("IEquatable<Order>", code);
+        Assert.Contains("Equals(Order? other)", code);
     }
 }

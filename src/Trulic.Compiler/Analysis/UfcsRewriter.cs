@@ -6,7 +6,28 @@ internal static class UfcsRewriter
 {
     private static readonly TypeRef UnknownLambdaParameterType = TypeRef.Simple("UnknownLambdaParam");
 
-    public static ModuleDecl RewriteModule(ModuleDecl module)
+    /// <summary>
+    /// Build a reusable module-name lookup with first-wins semantics so duplicate
+    /// module names don't throw. Orchestrators that emit per-module should call
+    /// this once and pass the result to <see cref="RewriteModule"/> via
+    /// <c>moduleLookup</c> to avoid rebuilding on every call.
+    /// </summary>
+    public static IReadOnlyDictionary<string, ModuleDecl> BuildModuleLookup(IReadOnlyList<ModuleDecl> modules)
+    {
+        var lookup = new Dictionary<string, ModuleDecl>(modules.Count, StringComparer.Ordinal);
+        foreach (var m in modules)
+        {
+            if (!lookup.ContainsKey(m.Name))
+                lookup[m.Name] = m;
+        }
+        return lookup;
+    }
+
+    public static ModuleDecl RewriteModule(
+        ModuleDecl module,
+        SymbolTable? symbols = null,
+        IReadOnlyList<ModuleDecl>? allModules = null,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null)
     {
         // Include zero-arg pure functions: they can never be UFCS *targets*
         // (TryRewriteUfcsCall enforces Params.Count > 0), but TryResolveExprType
@@ -17,6 +38,53 @@ internal static class UfcsRewriter
             .Where(f => f.Kind == FunctionKind.Pure)
             .GroupBy(f => f.Name, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        // Supplement with imported pure functions from the symbol table so that
+        // UFCS works on functions imported from other modules (semantic analysis path).
+        if (symbols is not null)
+        {
+            foreach (var entry in symbols.AllFunctions)
+            {
+                if (entry.Declaration is FunctionDecl importedFunc &&
+                    importedFunc.Kind == FunctionKind.Pure &&
+                    !functionsByName.ContainsKey(entry.Name))
+                {
+                    functionsByName[entry.Name] = importedFunc;
+                }
+            }
+        }
+        else if (moduleLookup is not null || allModules is not null)
+        {
+            // Fallback for code-gen and test-emitter call sites that have module
+            // declarations available but no symbol table.
+            // Prefer a precomputed lookup (orchestrators should pass one to avoid
+            // O(N²) when emitting per module). If only `allModules` is supplied,
+            // build a first-wins map so duplicate module names don't throw —
+            // duplicate-module diagnostics elsewhere handle the error case.
+            var moduleByName = moduleLookup ?? BuildModuleLookup(allModules!);
+
+            foreach (var import in module.Imports)
+            {
+                if (!moduleByName.TryGetValue(import.ModulePath, out var sourceModule))
+                    continue;
+
+                // Hoist the imported-name set out of the per-function filter so
+                // it isn't re-evaluated for every pure function in the source.
+                var importedNames = import.TypeList.Count > 0
+                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                    : null;
+
+                foreach (var func in sourceModule.Declarations.OfType<FunctionDecl>())
+                {
+                    if (func.Kind != FunctionKind.Pure)
+                        continue;
+                    if (importedNames is not null && !importedNames.Contains(func.Name))
+                        continue;
+                    if (!functionsByName.ContainsKey(func.Name))
+                        functionsByName[func.Name] = func;
+                }
+            }
+        }
 
         // Build a combined field-lookup from both shapes and entities for member-access resolution.
         var typeFieldsByName = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
@@ -540,6 +608,20 @@ internal static class UfcsRewriter
             }
             case CallExpr call when call.Target is IdentifierExpr id && functionsByName.TryGetValue(id.Name, out var function):
                 return function.ReturnType;
+            case CallExpr call when call.Target is QualifiedIdentifierExpr qid:
+            {
+                // Qualified function call (e.g. Shared.Clamp(...)) parses to
+                // CallExpr(QualifiedIdentifierExpr). Resolve via the joined
+                // alias-qualified name first, then fall back to the bare name
+                // for the common case where only the unqualified key is in
+                // functionsByName.
+                var qualifiedName = string.Join(".", qid.Parts);
+                if (functionsByName.TryGetValue(qualifiedName, out var qFunction))
+                    return qFunction.ReturnType;
+                if (functionsByName.TryGetValue(qid.Parts[^1], out var lastPartFunction))
+                    return lastPartFunction.ReturnType;
+                return null;
+            }
             case IfExpr ifExpr:
             {
                 var thenType = TryResolveExprType(ifExpr.ThenBranch, scope, functionsByName, typeFieldsByName);

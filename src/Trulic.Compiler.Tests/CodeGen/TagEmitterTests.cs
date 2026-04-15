@@ -67,6 +67,41 @@ public class TagEmitterTests
     }
 
     [Fact]
+    public void TagWithBlocks_GeneratesBlocksProperty()
+    {
+        var code = EmitTag("""
+            module Test.Tags
+            tag Secret propagates blocks [Logging]
+            """);
+
+        Assert.Contains("public string[] Blocks", code);
+        Assert.Contains("\"Logging\"", code);
+    }
+
+    [Fact]
+    public void TagWithMultipleBlocks_GeneratesAllChannelNames()
+    {
+        var code = EmitTag("""
+            module Test.Tags
+            tag Restricted propagates blocks [Logging, Audit]
+            """);
+
+        Assert.Contains("\"Logging\"", code);
+        Assert.Contains("\"Audit\"", code);
+    }
+
+    [Fact]
+    public void TagWithoutBlocks_NoBlocksProperty()
+    {
+        var code = EmitTag("""
+            module Test.Tags
+            tag PII propagates
+            """);
+
+        Assert.DoesNotContain("Blocks", code);
+    }
+
+    [Fact]
     public void SimpleTag_DefaultAttributeTargets()
     {
         var code = EmitTag("""
