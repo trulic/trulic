@@ -197,18 +197,36 @@ public static class DocumentationJsonEmitter
 
     /// <summary>
     /// Writes a <c>projection</c> declaration. Emits the projection name, the
-    /// event union it handles, and the list of <c>when</c> handlers (each
-    /// with the event variant name, binding name, and a statement count for
-    /// the body). The init and handler bodies themselves are not serialized —
-    /// that would require a full block-to-source formatter that is out of
-    /// scope for this slice.
+    /// event union it handles, the initial state as a list of
+    /// <c>{ path, value }</c> assignments, and the list of <c>when</c>
+    /// handlers (event variant name, binding name, and a statement count for
+    /// the body). The handler bodies themselves are not serialized — that
+    /// would require a full block-to-source formatter that is out of scope
+    /// for this slice.
     /// </summary>
     private static void WriteProjection(Utf8JsonWriter w, ProjectionDecl projection)
     {
         w.WriteStartObject();
         w.WriteString("name", projection.Name);
         w.WriteString("handles", projection.EventUnion.Format());
-        w.WriteNumber("initStatements", projection.InitBlock.Statements.Count);
+
+        // The parser models `init { ... }` as a Block whose Statements list
+        // is always empty and whose TrailingExpr is a synthetic
+        // `_Init` ConstructExpr carrying the field assignments. Pull those
+        // through so downstream consumers see the real initial state.
+        w.WriteStartArray("init");
+        if (projection.InitBlock.TrailingExpr is ConstructExpr initCtor)
+        {
+            foreach (var assignment in initCtor.Assignments)
+            {
+                w.WriteStartObject();
+                w.WriteString("path", string.Join(".", assignment.Path));
+                w.WriteString("value", TrulicExpressionFormatter.Format(assignment.Value));
+                w.WriteEndObject();
+            }
+        }
+        w.WriteEndArray();
+
         w.WriteStartArray("handlers");
         foreach (var h in projection.Handlers)
         {

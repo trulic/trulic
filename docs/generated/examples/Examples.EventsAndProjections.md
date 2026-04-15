@@ -71,6 +71,15 @@ Total: 120.00
 
 Handles: `OrderEvent`
 
+**Initial state:**
+
+```trulic
+CustomerId: Uuid.Empty
+OrdersSubmitted: 0
+TotalPaid: 0.00
+LastActivityAt: None
+```
+
 | Event | Binding | Statements |
 |-------|---------|:----------:|
 | `OrderSubmitted` | `evt` | 1 |

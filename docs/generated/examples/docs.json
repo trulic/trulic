@@ -896,7 +896,24 @@
         {
           "name": "CustomerDashboard",
           "handles": "OrderEvent",
-          "initStatements": 0,
+          "init": [
+            {
+              "path": "CustomerId",
+              "value": "Uuid.Empty"
+            },
+            {
+              "path": "OrdersSubmitted",
+              "value": "0"
+            },
+            {
+              "path": "TotalPaid",
+              "value": "0.00"
+            },
+            {
+              "path": "LastActivityAt",
+              "value": "None"
+            }
+          ],
           "handlers": [
             {
               "event": "OrderSubmitted",

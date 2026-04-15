@@ -244,6 +244,24 @@ public static class DocumentationMarkdownEmitter
             sb.Append("### `").Append(p.Name).Append("`\n\n");
             sb.Append("Handles: `").Append(p.EventUnion.Format()).Append("`\n\n");
 
+            // Initial state: the parser encodes `init { ... }` as a
+            // `ConstructExpr` on the block's `TrailingExpr`. Render the
+            // assignments as a fenced trulic block so readers can see the
+            // starting values.
+            if (p.InitBlock.TrailingExpr is ConstructExpr initCtor && initCtor.Assignments.Count > 0)
+            {
+                sb.Append("**Initial state:**\n\n");
+                sb.Append("```trulic\n");
+                foreach (var assignment in initCtor.Assignments)
+                {
+                    sb.Append(string.Join(".", assignment.Path))
+                      .Append(": ")
+                      .Append(TrulicExpressionFormatter.Format(assignment.Value))
+                      .Append('\n');
+                }
+                sb.Append("```\n\n");
+            }
+
             if (p.Handlers.Count == 0)
                 continue;
 
@@ -305,9 +323,10 @@ public static class DocumentationMarkdownEmitter
     }
 
     /// <summary>
-    /// Renders every <c>example</c> block as a labelled fenced-trulic block
-    /// containing the field assignments. Falls back to a single-line summary
-    /// if the example has no assignments.
+    /// Renders every <c>example</c> block. A header line labels the example
+    /// (with an optional description). Examples that carry field assignments
+    /// render them as a fenced <c>trulic</c> block; examples without any
+    /// assignments emit only the header line (no placeholder is inserted).
     /// </summary>
     private static void WriteExamplesSection(StringBuilder sb, IReadOnlyList<ExampleBlock> examples)
     {

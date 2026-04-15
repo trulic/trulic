@@ -701,6 +701,41 @@ public class DocumentationJsonEmitterTests
         Assert.Equal("evt", handlers[0].GetProperty("binding").GetString());
     }
 
+    [Fact]
+    public void Projection_InitBlock_EmitsAssignmentsFromConstructExpr()
+    {
+        // Regression for the Codex P1 on the previous revision: the parser
+        // encodes `init { ... }` as a Block with empty Statements and a
+        // ConstructExpr TrailingExpr. A naive `Statements.Count` always
+        // reported 0. The fixed emitter should surface the real assignments.
+        var json = EmitJson("""
+            module Test.InitFields
+
+            union Evt { A(Id: Uuid) }
+            shape State { Count: Integer, Total: Decimal }
+
+            projection State handles Evt {
+              init {
+                Count: 0,
+                Total: 0.00,
+              }
+
+              when A(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+            }
+            """);
+        var doc = ParseJson(json);
+        var proj = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("projections")[0];
+        var init = proj.GetProperty("init");
+        Assert.Equal(2, init.GetArrayLength());
+        Assert.Equal("Count", init[0].GetProperty("path").GetString());
+        Assert.Equal("0", init[0].GetProperty("value").GetString());
+        Assert.Equal("Total", init[1].GetProperty("path").GetString());
+        Assert.Equal("0.00", init[1].GetProperty("value").GetString());
+    }
+
     // =========================================================================
     // #181 — typed tag parameters
     // =========================================================================
@@ -806,6 +841,59 @@ public class DocumentationJsonEmitterTests
               check !(value > 10) rejects InvalidThing("nope")
             """);
         Assert.Equal("!(value > 10)", condition);
+    }
+
+    // =========================================================================
+    // TrulicExpressionFormatter — string literal escaping
+    // Regression: embedded quotes/backslashes/newlines previously corrupted
+    // the emitted expression text.
+    // =========================================================================
+
+    [Fact]
+    public void StringLiteral_WithEmbeddedQuote_IsReEscapedInOutput()
+    {
+        // The lexer stores the string token value unescaped ("a\"b" becomes
+        // the 3-char sequence a " b). The formatter must escape it back
+        // before re-wrapping, otherwise the output is unbalanced.
+        var json = EmitJson("""
+            module Test.StringEscape
+
+            shape Note {
+              Msg: String
+              example Quoted {
+                Msg: "a\"b"
+              }
+            }
+            """);
+        var doc = ParseJson(json);
+        var example = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("shapes")[0].GetProperty("examples")[0];
+        var value = example.GetProperty("assignments")[0].GetProperty("value").GetString();
+        // Parser unescaped the source `"a\"b"` into the three-character value `a"b`;
+        // the formatter must re-escape the inner quote so the output stays
+        // valid Trulic source.
+        Assert.Equal("\"a\\\"b\"", value);
+    }
+
+    [Fact]
+    public void StringLiteral_WithEmbeddedBackslash_IsReEscapedInOutput()
+    {
+        var json = EmitJson("""
+            module Test.BackslashEscape
+
+            shape Note {
+              Msg: String
+              example Slash {
+                Msg: "a\\b"
+              }
+            }
+            """);
+        var doc = ParseJson(json);
+        var value = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("shapes")[0].GetProperty("examples")[0]
+            .GetProperty("assignments")[0].GetProperty("value").GetString();
+        // Source `"a\\b"` → parser value `a\b` → formatter value `"a\\b"`.
+        Assert.Equal("\"a\\\\b\"", value);
     }
 
     // =========================================================================

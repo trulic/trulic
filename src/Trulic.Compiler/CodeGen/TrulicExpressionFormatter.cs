@@ -101,7 +101,12 @@ internal static class TrulicExpressionFormatter
 
     private static string FormatLiteral(LiteralExpr lit) => lit.Kind switch
     {
-        LiteralKind.String => $"\"{lit.RawValue}\"",
+        // The lexer stores string token values with escape sequences already
+        // unescaped — embedded quotes, backslashes, tabs, and newlines become
+        // their raw characters. We have to re-escape them before re-wrapping
+        // in quotes; otherwise a value like `a"b` would emit `"a"b"` which
+        // is invalid Trulic source.
+        LiteralKind.String => $"\"{CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"",
         LiteralKind.None => "None",
         // Integer, Decimal, Boolean, HexByte render as their raw source form.
         _ => lit.RawValue,
