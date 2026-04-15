@@ -76,8 +76,10 @@ public static class TransitionEmitter
         {
             // Qualify the target variant with the union type so the generated
             // C# can resolve it (e.g. OrderStatus.Confirmed, not just Confirmed).
-            var targetExpr = ExpressionEmitter.Emit(arrow.TargetVariant);
-            var target = $"{statusUnionType}.{targetExpr}";
+            // If the target is already qualified (QualifiedIdentifierExpr) or is a call
+            // on a qualified target, emit it as-is to avoid producing invalid names like
+            // OrderStatus.OrderStatus.Confirmed.
+            var target = QualifyTargetVariant(arrow.TargetVariant, statusUnionType);
 
             // Build with-expression updates
             var updates = new List<string> { $"{statusField} = {target}" };
@@ -121,6 +123,26 @@ public static class TransitionEmitter
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();
+    }
+
+    /// <summary>
+    /// Qualifies a transition target variant with its union type only when needed.
+    /// Plain identifiers (<c>Confirmed</c>) become <c>OrderStatus.Confirmed</c>. Call expressions
+    /// with a plain identifier target (<c>Cancelled(reason)</c>) become
+    /// <c>OrderStatus.Cancelled(reason)</c>. Already-qualified expressions
+    /// (<c>OrderStatus.Confirmed</c>, <c>OrderStatus.Cancelled(reason)</c>) are emitted as-is.
+    /// </summary>
+    private static string QualifyTargetVariant(AstNode targetVariant, string statusUnionType)
+    {
+        return targetVariant switch
+        {
+            IdentifierExpr id => $"{statusUnionType}.{id.Name}",
+            CallExpr { Target: IdentifierExpr id } call =>
+                $"{statusUnionType}.{id.Name}({string.Join(", ", call.Arguments.Select(ExpressionEmitter.Emit))})",
+            // Already qualified (QualifiedIdentifierExpr, CallExpr on a qualified target,
+            // MemberAccessExpr, etc.) — emit verbatim.
+            _ => ExpressionEmitter.Emit(targetVariant)
+        };
     }
 
     private static string MapCapabilityType(string capability) => capability switch
