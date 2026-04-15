@@ -19,6 +19,10 @@ app.Configure(config =>
         compile.AddCommand<CompileCheckCommand>("check")
             .WithDescription("Parse and analyze without emitting code")
             .WithExample("compile", "check", "--input", "./domain");
+
+        compile.AddCommand<CompileDocsCommand>("docs")
+            .WithDescription("Render living documentation (JSON + Markdown + Mermaid) from .trulic sources")
+            .WithExample("compile", "docs", "--input", "./domain", "--output", "./docs-out");
     });
 
     config.AddCommand<InitCommand>("init")

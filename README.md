@@ -168,6 +168,7 @@ This keeps the language small, honest, and suitable for long-lived domain cores.
 | [Language Reference](docs/language-reference.md) | Full syntax, type system, functions, verification, events, and tags |
 | [Design Philosophy](docs/design-philosophy.md) | Core philosophy and design principles |
 | [Architecture & Tooling](docs/architecture.md) | Compiler pipeline, interoperability, and host integration |
+| [Generated Docs](docs/generated/README.md) | Living documentation rendered from `examples/` and `stdlib/` |
 | [Roadmap](ROADMAP.md) | Prioritized backlog and future directions |
 | [Contributing](CONTRIBUTING.md) | Build from source, run tests, project structure |
 | [VS Code Extension](vscode-extension/README.md) | Syntax highlighting for `.trulic` files |

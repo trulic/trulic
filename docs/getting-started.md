@@ -140,6 +140,9 @@ trulic compile run --input ./domain --output ./Generated
 # Parse and analyze without emitting code
 trulic compile check --input ./domain
 
+# Render living documentation (JSON + Markdown + Mermaid state diagrams)
+trulic compile docs --input ./domain --output ./docs-out
+
 # Initialize a new project
 trulic init
 ```

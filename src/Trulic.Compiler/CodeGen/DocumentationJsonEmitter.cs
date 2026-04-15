@@ -69,9 +69,17 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartObject();
             w.WriteString("name", t.Name);
+            WriteDoc(w, t.Doc);
             w.WriteString("baseType", t.BaseType.Name);
             w.WriteEndObject();
         }
+        w.WriteEndArray();
+
+        // Traits
+        var traits = module.Declarations.OfType<TraitDecl>().ToList();
+        w.WriteStartArray("traits");
+        foreach (var t in traits)
+            WriteTrait(w, t);
         w.WriteEndArray();
 
         // Unions
@@ -112,6 +120,33 @@ public static class DocumentationJsonEmitter
         w.WriteEndObject();
     }
 
+    /// <summary>Writes a "docs" string property when a DocComment is present (skipped otherwise).</summary>
+    private static void WriteDoc(Utf8JsonWriter w, DocComment? doc)
+    {
+        if (doc is null) return;
+        w.WriteString("docs", NormalizeDoc(doc.Text));
+    }
+
+    /// <summary>Normalizes a multi-line doc comment to a single cleaned string.</summary>
+    private static string NormalizeDoc(string text)
+    {
+        var lines = text.Replace("\r\n", "\n").Split('\n');
+        var trimmed = lines.Select(l => l.TrimStart()).ToList();
+        return string.Join("\n", trimmed).Trim();
+    }
+
+    private static void WriteTrait(Utf8JsonWriter w, TraitDecl trait)
+    {
+        w.WriteStartObject();
+        w.WriteString("name", trait.Name);
+        WriteDoc(w, trait.Doc);
+        w.WriteStartArray("fields");
+        foreach (var f in trait.Fields)
+            WriteField(w, f);
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
     private static void WriteTag(Utf8JsonWriter w, TagDecl tag)
     {
         w.WriteStartObject();
@@ -134,16 +169,12 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartObject();
             w.WriteString("name", v.Name);
+            WriteDoc(w, v.Doc);
             if (v.Fields.Count > 0)
             {
                 w.WriteStartArray("fields");
                 foreach (var f in v.Fields)
-                {
-                    w.WriteStartObject();
-                    w.WriteString("name", f.Name);
-                    w.WriteString("type", f.Type.Name);
-                    w.WriteEndObject();
-                }
+                    WriteField(w, f);
                 w.WriteEndArray();
             }
             w.WriteEndObject();
@@ -151,10 +182,31 @@ public static class DocumentationJsonEmitter
         w.WriteEndArray();
     }
 
+    /// <summary>
+    /// Writes a field object including name, type, optional docs, and tag list.
+    /// Shared between shapes, entities, traits, and union/error variants.
+    /// </summary>
+    private static void WriteField(Utf8JsonWriter w, FieldDecl field)
+    {
+        w.WriteStartObject();
+        w.WriteString("name", field.Name);
+        w.WriteString("type", field.Type.Name);
+        WriteDoc(w, field.Doc);
+        if (field.Tags.Count > 0)
+        {
+            w.WriteStartArray("tags");
+            foreach (var t in field.Tags)
+                w.WriteStringValue(t.Name);
+            w.WriteEndArray();
+        }
+        w.WriteEndObject();
+    }
+
     private static void WriteUnion(Utf8JsonWriter w, UnionDecl union)
     {
         w.WriteStartObject();
         w.WriteString("name", union.Name);
+        WriteDoc(w, union.Doc);
         WriteVariants(w, union.Variants);
         w.WriteEndObject();
     }
@@ -163,6 +215,7 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", error.Name);
+        WriteDoc(w, error.Doc);
         WriteVariants(w, error.Variants);
         w.WriteEndObject();
     }
@@ -171,23 +224,20 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", shape.Name);
+        WriteDoc(w, shape.Doc);
+
+        if (shape.TraitImpls.Count > 0)
+        {
+            w.WriteStartArray("traits");
+            foreach (var t in shape.TraitImpls)
+                w.WriteStringValue(t.Name);
+            w.WriteEndArray();
+        }
 
         // Fields
         w.WriteStartArray("fields");
         foreach (var f in shape.Fields)
-        {
-            w.WriteStartObject();
-            w.WriteString("name", f.Name);
-            w.WriteString("type", f.Type.Name);
-            if (f.Tags.Count > 0)
-            {
-                w.WriteStartArray("tags");
-                foreach (var t in f.Tags)
-                    w.WriteStringValue(t.Name);
-                w.WriteEndArray();
-            }
-            w.WriteEndObject();
-        }
+            WriteField(w, f);
         w.WriteEndArray();
 
         // Examples
@@ -213,6 +263,15 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", entity.Name);
+        WriteDoc(w, entity.Doc);
+
+        if (entity.TraitImpls.Count > 0)
+        {
+            w.WriteStartArray("traits");
+            foreach (var t in entity.TraitImpls)
+                w.WriteStringValue(t.Name);
+            w.WriteEndArray();
+        }
 
         // Identity fields — delegate to the shared analyzer helper (single source of truth)
         var identityFields = EntityIdentityAnalyzer.ResolveForCodeGen(entity);
@@ -225,19 +284,7 @@ public static class DocumentationJsonEmitter
         // Fields
         w.WriteStartArray("fields");
         foreach (var f in entity.Fields)
-        {
-            w.WriteStartObject();
-            w.WriteString("name", f.Name);
-            w.WriteString("type", f.Type.Name);
-            if (f.Tags.Count > 0)
-            {
-                w.WriteStartArray("tags");
-                foreach (var t in f.Tags)
-                    w.WriteStringValue(t.Name);
-                w.WriteEndArray();
-            }
-            w.WriteEndObject();
-        }
+            WriteField(w, f);
         w.WriteEndArray();
 
         // Examples
@@ -310,6 +357,7 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", func.Name);
+        WriteDoc(w, func.Doc);
         w.WriteString("kind", func.Kind.ToString().ToLowerInvariant());
         w.WriteString("returns", func.ReturnType.Name);
 

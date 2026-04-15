@@ -309,4 +309,111 @@ public class DocumentationJsonEmitterTests
         Assert.True(shape.TryGetProperty("examples", out var examples));
         Assert.True(examples.GetArrayLength() > 0);
     }
+
+    // =========================================================================
+    // #159/#160/#161 — doc comment coverage and trait emission
+    // =========================================================================
+
+    [Fact]
+    public void Shape_FieldDocs_ArePresent()
+    {
+        var json = EmitJson("""
+            module Test.FieldDocs
+
+            /// A cart line item.
+            shape LineItem {
+              /// Stock keeping unit
+              Sku: String
+              /// Ordered quantity
+              Quantity: Integer
+            }
+            """);
+        var doc = ParseJson(json);
+        var shape = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0];
+        Assert.Equal("A cart line item.", shape.GetProperty("docs").GetString());
+        var fields = shape.GetProperty("fields");
+        Assert.Equal("Stock keeping unit", fields[0].GetProperty("docs").GetString());
+        Assert.Equal("Ordered quantity", fields[1].GetProperty("docs").GetString());
+    }
+
+    [Fact]
+    public void Union_VariantDocs_ArePresent()
+    {
+        var json = EmitJson("""
+            module Test.VariantDocs
+
+            /// All possible order statuses.
+            union OrderStatus {
+              /// Customer is still editing
+              Draft
+              /// Order has been confirmed
+              Confirmed
+            }
+            """);
+        var doc = ParseJson(json);
+        var union = doc.RootElement.GetProperty("modules")[0].GetProperty("unions")[0];
+        Assert.Equal("All possible order statuses.", union.GetProperty("docs").GetString());
+        var variants = union.GetProperty("variants");
+        Assert.Equal("Customer is still editing", variants[0].GetProperty("docs").GetString());
+        Assert.Equal("Order has been confirmed", variants[1].GetProperty("docs").GetString());
+    }
+
+    [Fact]
+    public void Traits_AreEmittedWithDocsAndFields()
+    {
+        var json = EmitJson("""
+            module Test.Traits
+
+            /// Anything that can be priced.
+            trait Billable {
+              Total: Decimal
+            }
+            """);
+        var doc = ParseJson(json);
+        var module = doc.RootElement.GetProperty("modules")[0];
+        Assert.True(module.TryGetProperty("traits", out var traits));
+        Assert.Equal(1, traits.GetArrayLength());
+        var billable = traits[0];
+        Assert.Equal("Billable", billable.GetProperty("name").GetString());
+        Assert.Equal("Anything that can be priced.", billable.GetProperty("docs").GetString());
+        Assert.Equal(1, billable.GetProperty("fields").GetArrayLength());
+    }
+
+    [Fact]
+    public void Shape_ImplementingTrait_ListsTraitRef()
+    {
+        var json = EmitJson("""
+            module Test.TraitImpl
+
+            trait Billable {
+              Total: Decimal
+            }
+
+            shape LineItem : Billable {
+              Total: Decimal
+            }
+            """);
+        var doc = ParseJson(json);
+        var shape = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0];
+        Assert.True(shape.TryGetProperty("traits", out var traits));
+        Assert.Equal("Billable", traits[0].GetString());
+    }
+
+    [Fact]
+    public void Function_Docs_ArePresent()
+    {
+        var json = EmitJson("""
+            module Test.FuncDocs
+
+            /// Doubles its input.
+            pure Double(n: Integer): Integer
+              verify "simple" { (2) == 4 }
+            {
+              return n + n;
+            }
+            """);
+        var doc = ParseJson(json);
+        var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+        Assert.Equal("Doubles its input.", func.GetProperty("docs").GetString());
+    }
 }

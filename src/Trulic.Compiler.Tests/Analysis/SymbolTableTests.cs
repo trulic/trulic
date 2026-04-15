@@ -52,7 +52,7 @@ public class SymbolTableTests
     public void RegisterUnion_ResolveType_ReturnsEntry()
     {
         var table = new SymbolTable("Test");
-        var union = MakeUnion("Status", new UnionVariant("Active", [], Loc));
+        var union = MakeUnion("Status", new UnionVariant("Active", [], null, Loc));
         var module = MakeModule("Test", union);
 
         table.Register(module);
