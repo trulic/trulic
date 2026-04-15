@@ -80,9 +80,50 @@ public sealed class SymbolTable
         }
     }
 
-    /// <summary>Add types imported from another module's symbol table.</summary>
-    public void AddImportedTypes(string alias, IReadOnlyList<string> typeNames, SymbolTable sourceModule)
+    /// <summary>
+    /// Resolve an <see cref="ImportDecl"/> against a source module's table:
+    /// partitions the import list into types and functions, registers each,
+    /// and reports any unresolved names — all using the import statement's
+    /// own <see cref="SourceLocation"/> so diagnostics point at the import.
+    /// </summary>
+    public void ImportFrom(SymbolTable sourceModule, ImportDecl import)
     {
+        var alias = import.Alias ?? import.ModulePath.Split('.').Last();
+
+        if (import.TypeList.Count == 0)
+        {
+            AddImportedTypes(alias, [], sourceModule, import.Location);
+            AddImportedFunctions(alias, [], sourceModule, import.Location);
+            return;
+        }
+
+        var typeNames = new List<string>();
+        var funcNames = new List<string>();
+        foreach (var name in import.TypeList)
+        {
+            if (sourceModule.ResolveType(name) != null)
+                typeNames.Add(name);
+            else if (sourceModule.ResolveFunction(name) != null)
+                funcNames.Add(name);
+            else
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UnresolvedImport,
+                    $"'{name}' not found in module '{sourceModule.ModuleName}'",
+                    DiagnosticSeverity.Error,
+                    import.Location));
+        }
+
+        if (typeNames.Count > 0)
+            AddImportedTypes(alias, typeNames, sourceModule, import.Location);
+        if (funcNames.Count > 0)
+            AddImportedFunctions(alias, funcNames, sourceModule, import.Location);
+    }
+
+    /// <summary>Add types imported from another module's symbol table.</summary>
+    public void AddImportedTypes(string alias, IReadOnlyList<string> typeNames, SymbolTable sourceModule, SourceLocation? importLocation = null)
+    {
+        var location = importLocation ?? new SourceLocation(0, 0);
+
         // Empty type list means import all types declared by the source module itself
         var names = typeNames.Count > 0
             ? typeNames
@@ -101,7 +142,7 @@ public sealed class SymbolTable
                     DiagnosticCodes.UnresolvedImport,
                     $"Type '{name}' not found in module '{sourceModule.ModuleName}'",
                     DiagnosticSeverity.Error,
-                    new SourceLocation(0, 0)));
+                    location));
                 continue;
             }
 
@@ -111,7 +152,7 @@ public sealed class SymbolTable
                     DiagnosticCodes.DuplicateDeclaration,
                     $"Imported type '{name}' conflicts with an existing declaration",
                     DiagnosticSeverity.Error,
-                    new SourceLocation(0, 0)));
+                    location));
                 continue;
             }
 
@@ -125,11 +166,67 @@ public sealed class SymbolTable
                     DiagnosticCodes.DuplicateDeclaration,
                     $"Imported type with qualified name '{qualifiedName}' conflicts with an existing declaration",
                     DiagnosticSeverity.Error,
-                    new SourceLocation(0, 0)));
+                    location));
             }
             else
             {
                 _types[qualifiedName] = resolved;
+            }
+        }
+    }
+
+    /// <summary>Add functions imported from another module's symbol table.</summary>
+    public void AddImportedFunctions(string alias, IReadOnlyList<string> functionNames, SymbolTable sourceModule, SourceLocation? importLocation = null)
+    {
+        var location = importLocation ?? new SourceLocation(0, 0);
+
+        // Empty function list means import all functions declared by the source module itself
+        var names = functionNames.Count > 0
+            ? functionNames
+            : sourceModule.AllFunctions
+                .Where(e => e.ModuleName == sourceModule.ModuleName)
+                .Select(e => e.Name)
+                .Distinct()
+                .ToList();
+
+        foreach (var name in names)
+        {
+            var resolved = sourceModule.ResolveFunction(name);
+            if (resolved is null)
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UnresolvedImport,
+                    $"Function '{name}' not found in module '{sourceModule.ModuleName}'",
+                    DiagnosticSeverity.Error,
+                    location));
+                continue;
+            }
+
+            if (_functions.ContainsKey(name))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"Imported function '{name}' conflicts with an existing declaration",
+                    DiagnosticSeverity.Error,
+                    location));
+                continue;
+            }
+
+            _functions[name] = resolved;
+
+            // Register alias-qualified name for disambiguation (e.g., Shared.FormatDate)
+            var qualifiedName = $"{alias}.{name}";
+            if (_functions.ContainsKey(qualifiedName))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"Imported function with qualified name '{qualifiedName}' conflicts with an existing declaration",
+                    DiagnosticSeverity.Error,
+                    location));
+            }
+            else
+            {
+                _functions[qualifiedName] = resolved;
             }
         }
     }

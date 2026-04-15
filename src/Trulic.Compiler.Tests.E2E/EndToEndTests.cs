@@ -136,6 +136,43 @@ public class EndToEndTests
         Assert.DoesNotContain("order.GetTotal()", code);
     }
 
+    [Fact]
+    public void FullPipeline_CrossModuleUfcs_LowersToRegularCall()
+    {
+        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
+        var module = TrulicParser.Parse(LoadExample("FunctionImports.trulic"));
+
+        var result = SemanticAnalyzer.Analyze([shared, module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+
+        // Pass allModules so CSharpEmitter can resolve imported functions for UFCS lowering
+        var code = string.Join("\n", CSharpEmitter.Emit(module, [shared, module]).Select(o => o.SourceText));
+
+        // UFCS: raw.Clamp(lo, hi) → Clamp(raw, lo, hi)
+        Assert.Contains("Clamp(raw, lo, hi)", code);
+        Assert.DoesNotContain("raw.Clamp(lo, hi)", code);
+    }
+
+    [Fact]
+    public void FullPipeline_FunctionImports_ProducesOutput()
+    {
+        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
+        var module = TrulicParser.Parse(LoadExample("FunctionImports.trulic"));
+
+        var result = SemanticAnalyzer.Analyze([shared, module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+        Assert.NotEmpty(CSharpEmitter.Emit(module, [shared, module]).ToList());
+    }
+
+    [Fact]
+    public void ExampleFile_FunctionImports_ParsesSuccessfully()
+    {
+        var source = LoadExample("FunctionImports.trulic");
+        var module = TrulicParser.Parse(source);
+        Assert.Equal("Examples.FunctionImports", module.Name);
+        Assert.NotEmpty(module.Declarations);
+    }
+
     // =========================================================================
     // Shared.trulic: verify parsed structure
     // =========================================================================
