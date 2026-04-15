@@ -310,8 +310,8 @@ public static class DeclarationParsers
 
     public static readonly TokenListParser<TokenKind, TransitionsBlock> TransitionsBlock = Parse.Ref(() => TransitionsBlockImpl);
 
-    // Helper to hold either a TransitionEntry or one-or-more ForbiddenTransitionEntries
-    // (flat: `forbidden A => B` produces a single-item list; block: `forbidden { ... }` produces many)
+    // Helper to hold either a TransitionEntry or a list of ForbiddenTransitionEntries.
+    // Both flat `forbidden A => B` and block `forbidden { A => B \n C => D }` map to the list field.
     private sealed record TransitionsBlockMember(TransitionEntry? Entry, IReadOnlyList<Ast.ForbiddenTransitionEntry>? ForbiddenEntries);
 
     private static readonly TokenListParser<TokenKind, string> BecauseReason =

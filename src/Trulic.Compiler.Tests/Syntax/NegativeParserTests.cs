@@ -870,7 +870,7 @@ import Examples.Shared { }
     [Fact]
     public void ForbiddenBlock_EmptyBraces_Fails()
     {
-        AssertParseFailure("""
+        var diags = AssertParseFailureWithDiagnostics("""
             module Test.Bad
             union Status { Draft Active }
             shape Order {
@@ -880,6 +880,7 @@ import Examples.Shared { }
               }
             }
             """);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.UnexpectedToken);
     }
 
     // =========================================================================
