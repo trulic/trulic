@@ -18,6 +18,11 @@ rationale {
 entity Product {
   ProductId: Uuid
   Name: String
+
+  example Widget {
+    ProductId: "11111111-1111-1111-1111-111111111111"
+    Name: "Widget"
+  }
 }
 
 // Explicit: non-conventional identity field
@@ -90,7 +95,7 @@ contextual CreateAuditStamp(userId: UserId): String
 
 pure FirstPage(products: List<Product>): Page<Product>
   verify "First page envelope" {
-    ([Product]) is {
+    ([Product.Widget]) is {
       PageNumber: 1,
       PageSize: 50,
       TotalCount: 1,
