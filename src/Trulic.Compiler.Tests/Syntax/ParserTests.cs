@@ -1184,6 +1184,133 @@ pure Greet(user: User): String
         Assert.Null(shape.Transitions.Forbidden[0].Because);
     }
 
+    [Fact]
+    public void ForbiddenTransition_FlatLocation_StartsAtForbiddenKeyword()
+    {
+        var module = Parse("""
+            module Test.Forbidden
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                forbidden Active => Draft
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var forbidden = shape.Transitions!.Forbidden[0];
+        Assert.Equal(11, forbidden.Location.Line);
+        Assert.Equal(5, forbidden.Location.Column);
+    }
+
+    [Fact]
+    public void ForbiddenBlock_Parses()
+    {
+        var module = Parse("""
+            module Test.Forbidden
+
+            union Status {
+              Draft
+              Active
+              Shipped
+              Cancelled
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+                forbidden {
+                  Shipped => Draft because "Audit trail violation"
+                  Cancelled => Active because "Cannot reactivate cancelled"
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        Assert.NotNull(shape.Transitions);
+        Assert.Equal(2, shape.Transitions.Forbidden.Count);
+        Assert.Equal("Shipped", shape.Transitions.Forbidden[0].SourceVariants[0]);
+        Assert.Equal("Draft", shape.Transitions.Forbidden[0].TargetVariant);
+        Assert.Equal("Audit trail violation", shape.Transitions.Forbidden[0].Because);
+        Assert.Equal("Cancelled", shape.Transitions.Forbidden[1].SourceVariants[0]);
+        Assert.Equal("Active", shape.Transitions.Forbidden[1].TargetVariant);
+        Assert.Equal("Cannot reactivate cancelled", shape.Transitions.Forbidden[1].Because);
+    }
+
+    [Fact]
+    public void ForbiddenBlock_MultipleSources_Parses()
+    {
+        var module = Parse("""
+            module Test.Forbidden
+
+            union Status {
+              Draft
+              Active
+              Shipped
+              Cancelled
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+                forbidden {
+                  [Shipped, Cancelled] => Draft because "Terminal states"
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        Assert.Single(shape.Transitions!.Forbidden);
+        var forbidden = shape.Transitions.Forbidden[0];
+        Assert.Equal(2, forbidden.SourceVariants.Count);
+        Assert.Contains("Shipped", forbidden.SourceVariants);
+        Assert.Contains("Cancelled", forbidden.SourceVariants);
+        Assert.Equal("Draft", forbidden.TargetVariant);
+    }
+
+    [Fact]
+    public void ForbiddenBlock_AndFlat_Mixed_Parses()
+    {
+        var module = Parse("""
+            module Test.Forbidden
+
+            union Status {
+              Draft
+              Active
+              Shipped
+              Cancelled
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+                forbidden Shipped => Draft because "No revert"
+                forbidden {
+                  Cancelled => Active because "Dead order"
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        Assert.Equal(2, shape.Transitions!.Forbidden.Count);
+        Assert.Equal("Shipped", shape.Transitions.Forbidden[0].SourceVariants[0]);
+        Assert.Equal("Cancelled", shape.Transitions.Forbidden[1].SourceVariants[0]);
+    }
+
     // -----------------------------------------------------------------------
     // v0.4: Fulfills on functions and transitions
     // -----------------------------------------------------------------------

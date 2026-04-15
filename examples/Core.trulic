@@ -107,6 +107,11 @@ shape Order : Billable {
       [Draft, Confirmed, Paid] => Cancelled(reason)
         with { Audit.UpdatedAt: Some(Moment) }
     }
+
+    forbidden {
+      Shipped => Draft because "Audit trail violation: shipped orders cannot be reverted"
+      Cancelled => Paid because "Payment cannot process on cancelled orders"
+    }
   }
 
   example Draft {

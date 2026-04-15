@@ -310,31 +310,58 @@ public static class DeclarationParsers
 
     public static readonly TokenListParser<TokenKind, TransitionsBlock> TransitionsBlock = Parse.Ref(() => TransitionsBlockImpl);
 
-    // Helper to hold either a TransitionEntry or a ForbiddenTransitionEntry
-    private sealed record TransitionsBlockMember(TransitionEntry? Entry, Ast.ForbiddenTransitionEntry? Forbidden);
-
-    private static readonly TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenMember =
-        Parse.Ref(() => ForbiddenMemberImpl);
-    private static TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenMemberImpl =>
-        from loc in CurrentPos
-        from _kw in Tok(TokenKind.Forbidden)
-        from sources in TransitionSources
-        from _arrow in Tok(TokenKind.Arrow)
-        from target in CommonParsers.TypeIdentifier
-        from because in BecauseReason.Try().Optional()
-        select new TransitionsBlockMember(null,
-            new Ast.ForbiddenTransitionEntry(sources, target, because.HasValue ? because.Value : null, loc));
+    // Helper to hold either a TransitionEntry or a list of ForbiddenTransitionEntries.
+    // Both flat `forbidden A => B` and block `forbidden { A => B \n C => D }` map to the list field.
+    private sealed record TransitionsBlockMember(TransitionEntry? Entry, IReadOnlyList<Ast.ForbiddenTransitionEntry>? ForbiddenEntries);
 
     private static readonly TokenListParser<TokenKind, string> BecauseReason =
         from _kw in Tok(TokenKind.Because)
         from reason in TokValue(TokenKind.StringLiteral)
         select reason;
 
+    // A single `sources => target [because "..."]` entry used inside the block form
+    private static readonly TokenListParser<TokenKind, Ast.ForbiddenTransitionEntry> ForbiddenEntry =
+        Parse.Ref(() => ForbiddenEntryImpl);
+    private static TokenListParser<TokenKind, Ast.ForbiddenTransitionEntry> ForbiddenEntryImpl =>
+        from loc in CurrentPos
+        from entry in ForbiddenEntryAt(loc)
+        select entry;
+
+    private static TokenListParser<TokenKind, Ast.ForbiddenTransitionEntry> ForbiddenEntryAt(SourceLocation loc) =>
+        from sources in TransitionSources
+        from _arrow in Tok(TokenKind.Arrow)
+        from target in CommonParsers.TypeIdentifier
+        from because in BecauseReason.Try().Optional()
+        select new Ast.ForbiddenTransitionEntry(sources, target, because.HasValue ? because.Value : null, loc);
+
+    // Block form: `forbidden { A => B because "..." \n C => D }` — groups multiple forbidden entries
+    private static readonly TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenBlockMember =
+        Parse.Ref(() => ForbiddenBlockMemberImpl);
+    private static TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenBlockMemberImpl =>
+        from _kw in Tok(TokenKind.Forbidden)
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from first in ForbiddenEntry
+        from more in MemberSep.IgnoreThen(ForbiddenEntry).Try().Many()
+        from _trailingSep in MemberSep.Try().Optional()
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select new TransitionsBlockMember(null, [first, .. more]);
+
+    // Flat form: `forbidden A => B [because "..."]`
+    private static readonly TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenFlatMember =
+        Parse.Ref(() => ForbiddenFlatMemberImpl);
+    private static TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenFlatMemberImpl =>
+        from loc in CurrentPos
+        from _kw in Tok(TokenKind.Forbidden)
+        from entry in ForbiddenEntryAt(loc)
+        select new TransitionsBlockMember(null, new[] { entry });
+
     private static readonly TokenListParser<TokenKind, TransitionsBlockMember> EntryMember =
         Parse.Ref(() => TransitionEntry.Select(e => new TransitionsBlockMember(e, null)));
 
     private static readonly TokenListParser<TokenKind, TransitionsBlockMember> TransitionsMember =
-        Parse.Ref(() => ForbiddenMember.Try().Or(EntryMember));
+        Parse.Ref(() => ForbiddenBlockMember.Try().Or(ForbiddenFlatMember.Try()).Or(EntryMember));
 
     private static TokenListParser<TokenKind, TransitionsBlock> TransitionsBlockImpl =>
         from loc in CurrentPos
@@ -352,7 +379,7 @@ public static class DeclarationParsers
             fieldName,
             caps.HasValue ? caps.Value : Array.Empty<string>(),
             memberList.Where(m => m.Entry is not null).Select(m => m.Entry!).ToList(),
-            memberList.Where(m => m.Forbidden is not null).Select(m => m.Forbidden!).ToList(),
+            memberList.Where(m => m.ForbiddenEntries is not null).SelectMany(m => m.ForbiddenEntries!).ToList(),
             loc);
 
     private static readonly TokenListParser<TokenKind, TransitionEntry> TransitionEntry = Parse.Ref(() => TransitionEntryImpl);

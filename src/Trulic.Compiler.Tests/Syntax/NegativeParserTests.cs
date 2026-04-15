@@ -867,6 +867,22 @@ import Examples.Shared { }
             """);
     }
 
+    [Fact]
+    public void ForbiddenBlock_EmptyBraces_Fails()
+    {
+        var diags = AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+            union Status { Draft Active }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                forbidden { }
+              }
+            }
+            """);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.UnexpectedToken);
+    }
+
     // =========================================================================
     // Check statement — not allowed in function body
     // =========================================================================
