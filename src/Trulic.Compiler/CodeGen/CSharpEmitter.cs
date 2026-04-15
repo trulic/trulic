@@ -62,10 +62,14 @@ public static class CSharpEmitter
         }
 
         // Emit shapes
+        var tagLookup = (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
+            .SelectMany(m => m.Declarations.OfType<TagDecl>())
+            .GroupBy(t => t.Name)
+            .ToDictionary(g => g.Key, g => g.First());
         foreach (var decl in shapes)
         {
             var sb = new StringBuilder();
-            sb.Append(ShapeEmitter.Emit(decl, traits));
+            sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup));
 
             // Append transition methods if present
             if (decl.Transitions is not null)

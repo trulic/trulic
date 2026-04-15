@@ -8,7 +8,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class ShapeEmitter
 {
-    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null)
+    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null)
     {
         var sb = new StringBuilder();
         var name = decl.Name;
@@ -20,7 +20,7 @@ public static class ShapeEmitter
         var paramList = string.Join(",\n    ",
             decl.Fields.Select(f =>
             {
-                var tagAttrs = EmitTagAttributes(f.Tags);
+                var tagAttrs = EmitTagAttributes(f.Tags, tagDecls);
                 return $"{tagAttrs}{CommonEmitter.ResolveType(f.Type)} {f.Name}";
             }));
 
@@ -112,16 +112,36 @@ public static class ShapeEmitter
         sb.AppendLine();
     }
 
-    private static string EmitTagAttributes(IReadOnlyList<TagApplication> tags)
+    private static string EmitTagAttributes(IReadOnlyList<TagApplication> tags, IReadOnlyDictionary<string, TagDecl>? tagDecls = null)
     {
         if (tags.Count == 0) return "";
-        var attrs = tags.Select(t =>
+        var parts = new List<string>();
+        foreach (var t in tags)
         {
-            if (t.Args.Count == 0) return $"[{t.Name}]";
-            var args = string.Join(", ", t.Args.Select(a =>
-                $"{string.Join(".", a.Path)} = {ExpressionEmitter.Emit(a.Value)}"));
-            return $"[{t.Name}({args})]";
-        });
-        return string.Join(" ", attrs) + " ";
+            // Unified TrulicTag attribute (carries governance metadata at runtime)
+            var trulicArgs = new List<string> { $"\"{t.Name}\"" };
+            if (tagDecls != null && tagDecls.TryGetValue(t.Name, out var decl))
+            {
+                if (decl.Propagates)
+                    trulicArgs.Add("Propagates = true");
+                if (decl.Blocks.Count > 0)
+                {
+                    var blocksLiteral = string.Join(", ", decl.Blocks.Select(b => $"\"{b}\""));
+                    trulicArgs.Add($"Blocks = new[] {{ {blocksLiteral} }}");
+                }
+            }
+            parts.Add($"[property: TrulicTag({string.Join(", ", trulicArgs)})]");
+
+            // Per-tag attribute (supports custom fields and typed construction)
+            if (t.Args.Count == 0)
+                parts.Add($"[{t.Name}]");
+            else
+            {
+                var args = string.Join(", ", t.Args.Select(a =>
+                    $"{string.Join(".", a.Path)} = {ExpressionEmitter.Emit(a.Value)}"));
+                parts.Add($"[{t.Name}({args})]");
+            }
+        }
+        return string.Join(" ", parts) + " ";
     }
 }
