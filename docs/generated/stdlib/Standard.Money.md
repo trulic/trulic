@@ -1,0 +1,46 @@
+# Module: Standard.Money
+
+## Rationale
+
+> Currency - safe monetary operations prevent accidental cross - currency arithmetic . All operations enforce currency matching at the domain level .
+
+## Errors
+
+### `MoneyError`
+
+- **`CurrencyMismatch`(Expected: String, Actual: String)**
+- **`NegativeAmount`(Amount: Decimal)**
+
+## Shapes
+
+### `MoneyValue`
+
+| Field | Type | Tags | Description |
+|-------|------|------|-------------|
+| `Amount` | `Decimal` | — | — |
+| `Currency` | `String` | — | — |
+
+**Examples:** `TenUsd`, `FiveEur`
+
+## Functions
+
+### `pure Add(a: MoneyValue, b: MoneyValue): MoneyValue`
+
+**Verified behaviors:**
+
+- Same currency adds (1 assertion)
+- Different currency rejects (1 assertion)
+
+### `pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue`
+
+**Verified behaviors:**
+
+- Same currency subtracts (1 assertion)
+- Different currency rejects (1 assertion)
+
+### `pure Multiply(money: MoneyValue, factor: Decimal): MoneyValue`
+
+**Verified behaviors:**
+
+- Multiply by 2 (1 assertion)
+
