@@ -103,31 +103,70 @@ public sealed class TypeChecker
     }
 
     // -----------------------------------------------------------------------
-    // Shape
+    // Shape / Entity
+    //
+    // Shape and Entity declarations share all structural checks (field types,
+    // trait conformance, example field existence). The only difference is the
+    // kind label used in diagnostics ("shape" vs "entity"). We dispatch both
+    // through CheckStructureDeclaration so there is a single implementation of
+    // the rules and diagnostic messages stay consistent.
     // -----------------------------------------------------------------------
 
-    private void CheckShape(ShapeDecl shape)
+    private void CheckShape(ShapeDecl shape) =>
+        CheckStructureDeclaration(
+            kind: "shape",
+            capitalizedKind: "Shape",
+            name: shape.Name,
+            location: shape.Location,
+            typeParams: shape.TypeParams,
+            fields: shape.Fields,
+            traitImpls: shape.TraitImpls,
+            examples: shape.Examples,
+            implementBlocks: shape.ImplementBlocks);
+
+    private void CheckEntity(EntityDecl entity) =>
+        CheckStructureDeclaration(
+            kind: "entity",
+            capitalizedKind: "Entity",
+            name: entity.Name,
+            location: entity.Location,
+            typeParams: entity.TypeParams,
+            fields: entity.Fields,
+            traitImpls: entity.TraitImpls,
+            examples: entity.Examples,
+            implementBlocks: entity.ImplementBlocks);
+
+    private void CheckStructureDeclaration(
+        string kind,
+        string capitalizedKind,
+        string name,
+        SourceLocation location,
+        IReadOnlyList<string> typeParams,
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<TypeRef> traitImpls,
+        IReadOnlyList<ExampleBlock> examples,
+        IReadOnlyList<ImplementBlock> implementBlocks)
     {
         // Register generic type params for this scope
-        foreach (var tp in shape.TypeParams)
+        foreach (var tp in typeParams)
             _typeParamsInScope.Add(tp);
 
         // Check field types
-        foreach (var field in shape.Fields)
+        foreach (var field in fields)
             CheckTypeRef(field.Type);
 
         // Trait conformance
-        foreach (var traitRef in shape.TraitImpls)
+        foreach (var traitRef in traitImpls)
         {
             CheckTypeRef(traitRef);
             var resolved = _symbols.ResolveType(traitRef.Name);
             if (resolved?.Declaration is TraitDecl trait)
-                CheckTraitConformance(shape, trait);
+                CheckTraitConformance(kind, capitalizedKind, name, location, fields, implementBlocks, trait);
         }
 
-        // Examples: field names must match shape fields
-        var fieldNames = new HashSet<string>(shape.Fields.Select(f => f.Name));
-        foreach (var example in shape.Examples)
+        // Examples: field names must exist on the declaration
+        var fieldNames = new HashSet<string>(fields.Select(f => f.Name));
+        foreach (var example in examples)
         {
             foreach (var assignment in example.Assignments)
             {
@@ -136,7 +175,7 @@ public sealed class TypeChecker
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.InvalidFieldAccess,
-                        $"Example '{example.Name}' assigns unknown field '{rootField}' on shape '{shape.Name}'",
+                        $"Example '{example.Name}' assigns unknown field '{rootField}' on {kind} '{name}'",
                         DiagnosticSeverity.Error,
                         assignment.Location));
                 }
@@ -144,57 +183,23 @@ public sealed class TypeChecker
         }
 
         // Clean up type params
-        foreach (var tp in shape.TypeParams)
+        foreach (var tp in typeParams)
             _typeParamsInScope.Remove(tp);
     }
 
-    // -----------------------------------------------------------------------
-    // Entity
-    // -----------------------------------------------------------------------
-
-    private void CheckEntity(EntityDecl entity)
+    private void CheckTraitConformance(
+        string kind,
+        string capitalizedKind,
+        string declName,
+        SourceLocation declLocation,
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<ImplementBlock> implementBlocks,
+        TraitDecl trait)
     {
-        foreach (var tp in entity.TypeParams)
-            _typeParamsInScope.Add(tp);
+        var fieldTypes = fields.ToDictionary(f => f.Name, f => f.Type);
 
-        foreach (var field in entity.Fields)
-            CheckTypeRef(field.Type);
-
-        foreach (var traitRef in entity.TraitImpls)
-        {
-            CheckTypeRef(traitRef);
-            var resolved = _symbols.ResolveType(traitRef.Name);
-            if (resolved?.Declaration is TraitDecl trait)
-                CheckEntityTraitConformance(entity, trait);
-        }
-
-        var fieldNames = new HashSet<string>(entity.Fields.Select(f => f.Name));
-        foreach (var example in entity.Examples)
-        {
-            foreach (var assignment in example.Assignments)
-            {
-                var rootField = assignment.Path[0];
-                if (!fieldNames.Contains(rootField))
-                {
-                    _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.InvalidFieldAccess,
-                        $"Example '{example.Name}' assigns unknown field '{rootField}' on entity '{entity.Name}'",
-                        DiagnosticSeverity.Error,
-                        assignment.Location));
-                }
-            }
-        }
-
-        foreach (var tp in entity.TypeParams)
-            _typeParamsInScope.Remove(tp);
-    }
-
-    private void CheckTraitConformance(ShapeDecl shape, TraitDecl trait)
-    {
-        var shapeFields = shape.Fields.ToDictionary(f => f.Name, f => f.Type);
-
-        // Check for implement block that maps trait fields to shape fields
-        var implementBlock = shape.ImplementBlocks.FirstOrDefault(b => b.TraitName == trait.Name);
+        // Check for implement block that maps trait fields to declaration fields
+        var implementBlock = implementBlocks.FirstOrDefault(b => b.TraitName == trait.Name);
         var aliasMap = new Dictionary<string, IReadOnlyList<string>>();
         if (implementBlock is not null)
         {
@@ -204,7 +209,7 @@ public sealed class TypeChecker
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.InvalidTraitFieldAlias,
-                        $"Implement block for trait '{trait.Name}' on shape '{shape.Name}' contains duplicate mapping for trait field '{mapping.TraitField}'",
+                        $"Implement block for trait '{trait.Name}' on {kind} '{declName}' contains duplicate mapping for trait field '{mapping.TraitField}'",
                         DiagnosticSeverity.Error,
                         mapping.Location));
                 }
@@ -218,26 +223,25 @@ public sealed class TypeChecker
         foreach (var required in trait.Fields)
         {
             // Direct field match
-            if (shapeFields.TryGetValue(required.Name, out var actual))
+            if (fieldTypes.TryGetValue(required.Name, out var actual))
             {
                 if (actual.Name != required.Type.Name)
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.TraitNotSatisfied,
-                        $"Shape '{shape.Name}' field '{required.Name}' has type '{actual.Name}' but trait '{trait.Name}' requires '{required.Type.Name}'",
+                        $"{capitalizedKind} '{declName}' field '{required.Name}' has type '{actual.Name}' but trait '{trait.Name}' requires '{required.Type.Name}'",
                         DiagnosticSeverity.Error,
-                        shape.Location));
+                        declLocation));
                 }
             }
             // Alias mapping via implement block
             else if (aliasMap.TryGetValue(required.Name, out var sourcePath))
             {
-                // Verify the source path root exists on the shape
-                if (!shapeFields.ContainsKey(sourcePath[0]))
+                if (!fieldTypes.ContainsKey(sourcePath[0]))
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.InvalidTraitFieldAlias,
-                        $"Implement block for '{trait.Name}' maps '{required.Name}' to '{string.Join(".", sourcePath)}', but field '{sourcePath[0]}' does not exist on shape '{shape.Name}'",
+                        $"Implement block for '{trait.Name}' maps '{required.Name}' to '{string.Join(".", sourcePath)}', but field '{sourcePath[0]}' does not exist on {kind} '{declName}'",
                         DiagnosticSeverity.Error,
                         implementBlock!.Mappings.First(m => m.TraitField == required.Name).Location));
                 }
@@ -247,69 +251,9 @@ public sealed class TypeChecker
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TraitNotSatisfied,
-                    $"Shape '{shape.Name}' is missing trait field '{required.Name}' required by '{trait.Name}'",
+                    $"{capitalizedKind} '{declName}' is missing trait field '{required.Name}' required by '{trait.Name}'",
                     DiagnosticSeverity.Error,
-                    shape.Location));
-            }
-        }
-    }
-
-    private void CheckEntityTraitConformance(EntityDecl entity, TraitDecl trait)
-    {
-        var entityFields = entity.Fields.ToDictionary(f => f.Name, f => f.Type);
-
-        var implementBlock = entity.ImplementBlocks.FirstOrDefault(b => b.TraitName == trait.Name);
-        var aliasMap = new Dictionary<string, IReadOnlyList<string>>();
-        if (implementBlock is not null)
-        {
-            foreach (var mapping in implementBlock.Mappings)
-            {
-                if (aliasMap.ContainsKey(mapping.TraitField))
-                {
-                    _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.InvalidTraitFieldAlias,
-                        $"Implement block for trait '{trait.Name}' on entity '{entity.Name}' contains duplicate mapping for trait field '{mapping.TraitField}'",
-                        DiagnosticSeverity.Error,
-                        mapping.Location));
-                }
-                else
-                {
-                    aliasMap[mapping.TraitField] = mapping.SourcePath;
-                }
-            }
-        }
-
-        foreach (var required in trait.Fields)
-        {
-            if (entityFields.TryGetValue(required.Name, out var actual))
-            {
-                if (actual.Name != required.Type.Name)
-                {
-                    _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.TraitNotSatisfied,
-                        $"Entity '{entity.Name}' field '{required.Name}' has type '{actual.Name}' but trait '{trait.Name}' requires '{required.Type.Name}'",
-                        DiagnosticSeverity.Error,
-                        entity.Location));
-                }
-            }
-            else if (aliasMap.TryGetValue(required.Name, out var sourcePath))
-            {
-                if (!entityFields.ContainsKey(sourcePath[0]))
-                {
-                    _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.InvalidTraitFieldAlias,
-                        $"Implement block for '{trait.Name}' maps '{required.Name}' to '{string.Join(".", sourcePath)}', but field '{sourcePath[0]}' does not exist on entity '{entity.Name}'",
-                        DiagnosticSeverity.Error,
-                        implementBlock!.Mappings.First(m => m.TraitField == required.Name).Location));
-                }
-            }
-            else
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.TraitNotSatisfied,
-                    $"Entity '{entity.Name}' is missing trait field '{required.Name}' required by '{trait.Name}'",
-                    DiagnosticSeverity.Error,
-                    entity.Location));
+                    declLocation));
             }
         }
     }

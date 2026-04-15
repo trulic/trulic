@@ -25,34 +25,13 @@ public static class TaintAnalyzer
         foreach (var decl in module.Declarations.OfType<TagDecl>())
             tagDecls[decl.Name] = decl;
 
-        // Collect shape field tags
+        // Collect field tags for both shapes and entities. The tag/field structure
+        // is identical between the two, so we walk them through a single helper.
         var shapeFieldTags = new Dictionary<string, Dictionary<string, HashSet<string>>>();
         foreach (var shape in module.Declarations.OfType<ShapeDecl>())
-        {
-            var fieldTags = new Dictionary<string, HashSet<string>>();
-            foreach (var field in shape.Fields)
-            {
-                if (field.Tags.Count > 0)
-                {
-                    fieldTags[field.Name] = new HashSet<string>(field.Tags.Select(t => t.Name));
-                }
-            }
-            if (fieldTags.Count > 0)
-                shapeFieldTags[shape.Name] = fieldTags;
-        }
+            CollectFieldTags(shape.Name, shape.Fields, shapeFieldTags);
         foreach (var entity in module.Declarations.OfType<EntityDecl>())
-        {
-            var fieldTags = new Dictionary<string, HashSet<string>>();
-            foreach (var field in entity.Fields)
-            {
-                if (field.Tags.Count > 0)
-                {
-                    fieldTags[field.Name] = new HashSet<string>(field.Tags.Select(t => t.Name));
-                }
-            }
-            if (fieldTags.Count > 0)
-                shapeFieldTags[entity.Name] = fieldTags;
-        }
+            CollectFieldTags(entity.Name, entity.Fields, shapeFieldTags);
 
         // Analyze each function
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
@@ -61,6 +40,25 @@ public static class TaintAnalyzer
         }
 
         return diagnostics;
+    }
+
+    /// <summary>
+    /// Collect tagged fields from a shape or entity into the shared field-tag map.
+    /// Extracted to avoid duplicating the collection logic between ShapeDecl and EntityDecl.
+    /// </summary>
+    private static void CollectFieldTags(
+        string declName,
+        IReadOnlyList<FieldDecl> fields,
+        Dictionary<string, Dictionary<string, HashSet<string>>> destination)
+    {
+        var fieldTags = new Dictionary<string, HashSet<string>>();
+        foreach (var field in fields)
+        {
+            if (field.Tags.Count > 0)
+                fieldTags[field.Name] = new HashSet<string>(field.Tags.Select(t => t.Name));
+        }
+        if (fieldTags.Count > 0)
+            destination[declName] = fieldTags;
     }
 
     private static void AnalyzeFunction(
