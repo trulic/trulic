@@ -119,10 +119,40 @@ public class EntityEmitterTests
             }
             """);
 
-        // GetHashCode combines identity fields via EqualityComparer for null-safety
-        Assert.Contains("HashCode.Combine(", code);
-        Assert.Contains("GetHashCode(StudentId!)", code);
-        Assert.Contains("GetHashCode(CourseId!)", code);
+        // HashCode.Combine hashes its inputs internally (null-safe), so we
+        // pass identity fields directly rather than pre-hashing them.
+        Assert.Contains("HashCode.Combine(StudentId, CourseId)", code);
+        // Equals still uses EqualityComparer for null-safe structural equality.
+        // (Uuid resolves to Guid in emitted C#.)
+        Assert.Contains("EqualityComparer<Guid>.Default.Equals(StudentId, other.StudentId)", code);
+        Assert.Contains("EqualityComparer<Guid>.Default.Equals(CourseId, other.CourseId)", code);
+    }
+
+    [Fact]
+    public void Entity_CompositeKey_DoesNotDoubleHash()
+    {
+        // Regression: previously wrapped each field in
+        // EqualityComparer<T>.Default.GetHashCode(f!) before passing to
+        // HashCode.Combine/Add, which double-hashes because HashCode already
+        // applies value?.GetHashCode() ?? 0 internally.
+        var code = EmitEntity("""
+            module Test.E
+            entity BigKey(F1, F2, F3, F4, F5, F6, F7, F8, F9) {
+              F1: Integer
+              F2: Integer
+              F3: Integer
+              F4: Integer
+              F5: Integer
+              F6: Integer
+              F7: Integer
+              F8: Integer
+              F9: Integer
+            }
+            """);
+
+        Assert.DoesNotContain("GetHashCode(F1!)", code);
+        Assert.Contains("hash.Add(F1);", code);
+        Assert.Contains("hash.Add(F9);", code);
     }
 
     [Fact]

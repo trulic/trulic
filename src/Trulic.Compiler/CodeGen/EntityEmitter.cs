@@ -93,9 +93,12 @@ public static class EntityEmitter
         sb.AppendLine($"        return {string.Join(" && ", conditions)};");
         sb.AppendLine("    }");
 
-        // GetHashCode based on identity field(s). Route every field through
-        // EqualityComparer<T>.Default.GetHashCode so null references hash to 0
-        // instead of throwing, matching the Equals implementation above.
+        // GetHashCode based on identity field(s). HashCode.Combine and HashCode.Add
+        // already hash their inputs via value?.GetHashCode() ?? 0, so passing the
+        // field directly is both null-safe and avoids double-hashing. The single-
+        // field branch cannot use HashCode.Combine (which adds diffusion overhead
+        // for one value), so it routes through EqualityComparer<T>.Default to stay
+        // null-safe and consistent with the Equals implementation above.
         // HashCode.Combine has overloads up to 8 arguments, so composite keys with
         // more than 8 identity fields use HashCode.Add via a HashCode builder.
         sb.AppendLine("    public override int GetHashCode()");
@@ -108,17 +111,14 @@ public static class EntityEmitter
         }
         else if (identityFields.Count <= 8)
         {
-            var hashArgs = identityFields
-                .Select(f => $"EqualityComparer<{ResolveFieldType(f, allFields)}>.Default.GetHashCode({f}!)");
-            sb.AppendLine($"        return HashCode.Combine({string.Join(", ", hashArgs)});");
+            sb.AppendLine($"        return HashCode.Combine({string.Join(", ", identityFields)});");
         }
         else
         {
             sb.AppendLine("        var hash = new HashCode();");
             foreach (var f in identityFields)
             {
-                var fieldType = ResolveFieldType(f, allFields);
-                sb.AppendLine($"        hash.Add(EqualityComparer<{fieldType}>.Default.GetHashCode({f}!));");
+                sb.AppendLine($"        hash.Add({f});");
             }
             sb.AppendLine("        return hash.ToHashCode();");
         }
