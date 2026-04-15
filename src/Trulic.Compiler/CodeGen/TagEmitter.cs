@@ -35,7 +35,7 @@ public static class TagEmitter
             {
                 var blocksLiteral = string.Join(", ", decl.Blocks.Select(b => $"\"{b}\""));
                 sb.AppendLine();
-                sb.AppendLine($"    public string[] Blocks => [{blocksLiteral}];");
+                sb.AppendLine($"    public string[] Blocks => new[] {{ {blocksLiteral} }};");
             }
             sb.AppendLine("}");
         }
@@ -48,7 +48,7 @@ public static class TagEmitter
             if (decl.Blocks.Count > 0)
             {
                 var blocksLiteral = string.Join(", ", decl.Blocks.Select(b => $"\"{b}\""));
-                sb.AppendLine($"    public string[] Blocks => [{blocksLiteral}];");
+                sb.AppendLine($"    public string[] Blocks => new[] {{ {blocksLiteral} }};");
             }
             sb.AppendLine("}");
         }

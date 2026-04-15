@@ -6,7 +6,7 @@ namespace Trulic.Runtime;
 /// Applied to generated properties to carry Trulic tag metadata at runtime.
 /// Enables reflection-based governance checks and compliance tooling.
 /// </summary>
-[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, AllowMultiple = true)]
+[AttributeUsage(AttributeTargets.Property, AllowMultiple = true)]
 public sealed class TrulicTagAttribute : Attribute
 {
     /// <param name="name">The tag name as declared in the Trulic source.</param>

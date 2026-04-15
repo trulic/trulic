@@ -62,6 +62,7 @@ public static class CSharpEmitter
         }
 
         // Emit shapes
+        // Build a tag lookup from all visible modules (first declaration wins for duplicate names)
         var tagLookup = (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
             .SelectMany(m => m.Declarations.OfType<TagDecl>())
             .GroupBy(t => t.Name)
