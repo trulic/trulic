@@ -51,7 +51,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
     {
         if (!Directory.Exists(settings.InputDir))
         {
-            AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{settings.InputDir}[/]");
+            AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{Markup.Escape(settings.InputDir)}[/]");
             return 1;
         }
 
@@ -73,7 +73,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         if (!emitJson && !emitMarkdown)
         {
-            AnsiConsole.MarkupLine($"[red]Error:[/] Unknown --format '{settings.Format}'. Expected one of: json, markdown, all.");
+            AnsiConsole.MarkupLine($"[red]Error:[/] Unknown --format '{Markup.Escape(settings.Format)}'. Expected one of: json, markdown, all.");
             return 1;
         }
 
@@ -87,18 +87,22 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             var source = File.ReadAllText(filePath);
             var (module, diagnostics) = TrulicParser.TryParse(source);
 
+            var fileName = Path.GetFileName(filePath);
+
             if (module is not null)
             {
                 parsedModules.Add(module);
                 if (settings.Verbose)
-                    AnsiConsole.MarkupLine($"  [green]\u2713[/] {Path.GetFileName(filePath)}");
+                    // File names may contain '[' / ']', which Spectre would
+                    // treat as markup. Always escape before interpolating.
+                    AnsiConsole.MarkupLine($"  [green]\u2713[/] {Markup.Escape(fileName)}");
             }
             else
             {
                 hasErrors = true;
-                AnsiConsole.MarkupLine($"  [red]\u2717[/] {Path.GetFileName(filePath)}");
+                AnsiConsole.MarkupLine($"  [red]\u2717[/] {Markup.Escape(fileName)}");
                 foreach (var diag in diagnostics)
-                    RenderDiagnostic(diag, Path.GetFileName(filePath));
+                    RenderDiagnostic(diag, fileName);
             }
         }
 
@@ -206,8 +210,11 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             _ => ("blue", "INF")
         };
 
+        // File names and diagnostic messages can legally contain characters
+        // that Spectre.Console treats as markup (`[`, `]`). Escape both before
+        // interpolating into the MarkupLine template.
         var location = fileName is not null
-            ? $"{fileName}({diag.Location.Line},{diag.Location.Column})"
+            ? $"{Markup.Escape(fileName)}({diag.Location.Line},{diag.Location.Column})"
             : $"({diag.Location.Line},{diag.Location.Column})";
 
         AnsiConsole.MarkupLine($"  [{color}]{prefix} {diag.Code}[/] {location}: {Markup.Escape(diag.Message)}");

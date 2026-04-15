@@ -291,16 +291,33 @@ public static class DocumentationMarkdownEmitter
     /// <summary>
     /// Produces a single-line summary of a doc comment for use in Markdown table cells.
     /// Normalizes leading whitespace via the shared helper, then flattens any
-    /// internal newlines into spaces and collapses runs of whitespace.
+    /// internal whitespace into single spaces in a single linear pass.
     /// </summary>
     private static string SummarizeDoc(DocComment doc)
     {
         var normalized = DocCommentNormalizer.Normalize(doc.Text);
-        var flattened = normalized.Replace('\n', ' ');
-        // Collapse runs of whitespace
-        while (flattened.Contains("  "))
-            flattened = flattened.Replace("  ", " ");
-        return flattened;
+        if (normalized.Length == 0) return normalized;
+
+        var sb = new StringBuilder(normalized.Length);
+        var previousWasWhitespace = false;
+
+        foreach (var ch in normalized)
+        {
+            if (char.IsWhiteSpace(ch))
+            {
+                if (!previousWasWhitespace)
+                {
+                    sb.Append(' ');
+                    previousWasWhitespace = true;
+                }
+                continue;
+            }
+
+            sb.Append(ch);
+            previousWasWhitespace = false;
+        }
+
+        return sb.ToString();
     }
 
     private static string EscapeCell(string s) =>
