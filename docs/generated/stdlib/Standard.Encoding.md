@@ -22,7 +22,7 @@ Errors that can occur during encoding/decoding operations.
 Converts bytes to hexadecimal string (lowercase).
 Used for checksums, binary data display, and debugging.
 
-### `extern FromHex(text: String): Result`
+### `extern FromHex(text: String): Result<Bytes, EncodingError>`
 
 Converts hexadecimal string to bytes.
 Accepts both lowercase and uppercase hex.
@@ -33,7 +33,7 @@ Returns error for invalid hex characters or odd-length strings.
 Converts bytes to Base64 string.
 Uses standard Base64 alphabet with padding.
 
-### `extern FromBase64(text: String): Result`
+### `extern FromBase64(text: String): Result<Bytes, EncodingError>`
 
 Converts Base64 string to bytes.
 Accepts standard Base64 with or without padding.
@@ -44,7 +44,7 @@ Returns error for invalid Base64 characters.
 Converts string to UTF-8 bytes.
 All valid Unicode strings can be encoded.
 
-### `extern FromUtf8(data: Bytes): Result`
+### `extern FromUtf8(data: Bytes): Result<String, EncodingError>`
 
 Converts UTF-8 bytes to string.
 Returns error for invalid UTF-8 byte sequences.

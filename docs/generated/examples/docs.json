@@ -1,6 +1,5 @@
 {
   "version": "0.4",
-  "generatedAt": "2026-04-15T11:57:16.3338115+00:00",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -21,7 +20,7 @@
           "fields": [
             {
               "name": "Items",
-              "type": "List"
+              "type": "List<T>"
             },
             {
               "name": "PageNumber",
@@ -44,7 +43,7 @@
           "fields": [
             {
               "name": "Data",
-              "type": "Option"
+              "type": "Option<T>"
             },
             {
               "name": "Message",
@@ -132,7 +131,7 @@
             },
             {
               "name": "Grade",
-              "type": "Option"
+              "type": "Option<String>"
             }
           ],
           "examples": [],
@@ -165,7 +164,7 @@
         {
           "name": "FirstPage",
           "kind": "pure",
-          "returns": "Page",
+          "returns": "Page<Product>",
           "verifications": [
             {
               "name": "First page envelope",
@@ -295,7 +294,7 @@
             },
             {
               "name": "UpdatedAt",
-              "type": "Option"
+              "type": "Option<DateTime>"
             }
           ],
           "examples": [
@@ -353,7 +352,7 @@
             },
             {
               "name": "Items",
-              "type": "List"
+              "type": "List<LineItem>"
             },
             {
               "name": "Total",
@@ -652,7 +651,7 @@
             },
             {
               "name": "LastActivityAt",
-              "type": "Option"
+              "type": "Option<DateTime>"
             }
           ],
           "examples": [],
@@ -668,6 +667,51 @@
           "verifications": [
             {
               "name": "Submit emits OrderSubmitted",
+              "assertions": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Examples.FunctionImports",
+      "rationale": "Demonstrates cross - module function imports and the two call forms available after importing : direct call and UFCS ( Uniform Function Call Syntax ) , which allows calling a function as if it were a method on its first argument .",
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "BoundedValue",
+          "docs": "Restricts a raw integer to a valid range using UFCS syntax.",
+          "kind": "pure",
+          "returns": "Integer",
+          "verifications": [
+            {
+              "name": "below range is clamped up",
+              "assertions": 1
+            },
+            {
+              "name": "above range is clamped down",
+              "assertions": 1
+            },
+            {
+              "name": "value in range is unchanged",
+              "assertions": 1
+            }
+          ]
+        },
+        {
+          "name": "BoundedValueQualified",
+          "docs": "Same semantics using the qualified call form (module alias prefix).",
+          "kind": "pure",
+          "returns": "Integer",
+          "verifications": [
+            {
+              "name": "qualified call below range",
               "assertions": 1
             }
           ]
@@ -857,51 +901,6 @@
             },
             {
               "name": "value in range is unchanged",
-              "assertions": 1
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "Examples.FunctionImports",
-      "rationale": "Demonstrates cross - module function imports and the two call forms available after importing : direct call and UFCS ( Uniform Function Call Syntax ) , which allows calling a function as if it were a method on its first argument .",
-      "tags": [],
-      "types": [],
-      "traits": [],
-      "unions": [],
-      "errors": [],
-      "shapes": [],
-      "entities": [],
-      "functions": [
-        {
-          "name": "BoundedValue",
-          "docs": "Restricts a raw integer to a valid range using UFCS syntax.",
-          "kind": "pure",
-          "returns": "Integer",
-          "verifications": [
-            {
-              "name": "below range is clamped up",
-              "assertions": 1
-            },
-            {
-              "name": "above range is clamped down",
-              "assertions": 1
-            },
-            {
-              "name": "value in range is unchanged",
-              "assertions": 1
-            }
-          ]
-        },
-        {
-          "name": "BoundedValueQualified",
-          "docs": "Same semantics using the qualified call form (module alias prefix).",
-          "kind": "pure",
-          "returns": "Integer",
-          "verifications": [
-            {
-              "name": "qualified call below range",
               "assertions": 1
             }
           ]

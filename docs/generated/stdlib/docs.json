@@ -1,6 +1,5 @@
 {
   "version": "0.4",
-  "generatedAt": "2026-04-15T11:57:23.2509621+00:00",
   "modules": [
     {
       "name": "Standard.Encoding",
@@ -79,7 +78,7 @@
           "name": "FromHex",
           "docs": "Converts hexadecimal string to bytes.\nAccepts both lowercase and uppercase hex.\nReturns error for invalid hex characters or odd-length strings.",
           "kind": "extern",
-          "returns": "Result",
+          "returns": "Result<Bytes, EncodingError>",
           "verifications": []
         },
         {
@@ -93,7 +92,7 @@
           "name": "FromBase64",
           "docs": "Converts Base64 string to bytes.\nAccepts standard Base64 with or without padding.\nReturns error for invalid Base64 characters.",
           "kind": "extern",
-          "returns": "Result",
+          "returns": "Result<Bytes, EncodingError>",
           "verifications": []
         },
         {
@@ -107,7 +106,7 @@
           "name": "FromUtf8",
           "docs": "Converts UTF-8 bytes to string.\nReturns error for invalid UTF-8 byte sequences.",
           "kind": "extern",
-          "returns": "Result",
+          "returns": "Result<String, EncodingError>",
           "verifications": []
         }
       ]

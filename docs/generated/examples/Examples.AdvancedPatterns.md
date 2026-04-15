@@ -18,7 +18,7 @@
 
 | Field | Type | Tags | Description |
 |-------|------|------|-------------|
-| `Items` | `List` | — | — |
+| `Items` | `List<T>` | — | — |
 | `PageNumber` | `Integer` | — | — |
 | `PageSize` | `Integer` | — | — |
 | `TotalCount` | `Integer` | — | — |
@@ -27,7 +27,7 @@
 
 | Field | Type | Tags | Description |
 |-------|------|------|-------------|
-| `Data` | `Option` | — | — |
+| `Data` | `Option<T>` | — | — |
 | `Message` | `String` | — | — |
 
 ### `Attachment`
@@ -69,7 +69,7 @@
 |-------|------|------|-------------|
 | `StudentId` | `Uuid` | — | — |
 | `CourseId` | `Uuid` | — | — |
-| `Grade` | `Option` | — | — |
+| `Grade` | `Option<String>` | — | — |
 
 ## Functions
 
@@ -85,7 +85,7 @@
 
 - Audit stamp (1 assertion)
 
-### `pure FirstPage(products: List): Page`
+### `pure FirstPage(products: List<Product>): Page<Product>`
 
 **Verified behaviors:**
 

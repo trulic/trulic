@@ -39,4 +39,20 @@ public record TypeRef(
 
         return true;
     }
+
+    /// <summary>
+    /// Renders this <see cref="TypeRef"/> in Trulic-native syntax, including any
+    /// generic arguments. Examples: <c>Integer</c>, <c>Option&lt;DateTime&gt;</c>,
+    /// <c>Result&lt;Order, OrderError&gt;</c>, <c>List&lt;Map&lt;String, Integer&gt;&gt;</c>.
+    /// Used by the documentation emitters so the artifact preserves the full
+    /// parameterized type shape instead of truncating to the base name.
+    /// </summary>
+    public string Format()
+    {
+        if (TypeArgs.Count == 0)
+            return Name;
+
+        var args = string.Join(", ", TypeArgs.Select(a => a.Format()));
+        return $"{Name}<{args}>";
+    }
 }

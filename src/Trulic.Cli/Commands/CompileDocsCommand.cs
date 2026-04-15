@@ -11,9 +11,11 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Cli.Commands;
 
 /// <summary>
-/// <c>trulic compile docs</c> — renders the living documentation artifact for every
-/// .trulic file under --input. JSON is always emitted; Markdown and Mermaid state
-/// diagrams are opt-in via --format and --include-mermaid.
+/// <c>trulic compile docs</c> — renders living documentation artifacts for every
+/// <c>.trulic</c> file under <c>--input</c>. Output format is selected via
+/// <c>--format</c> (<c>json</c>, <c>markdown</c>, or <c>all</c>; default
+/// <c>all</c>) and Mermaid state diagrams are controlled by
+/// <c>--include-mermaid</c> (enabled by default).
 /// </summary>
 public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 {
@@ -35,6 +37,10 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         [Description("Also emit .mmd state diagrams alongside the primary format(s) (default: on)")]
         public bool IncludeMermaid { get; init; } = true;
 
+        [CommandOption("--deterministic")]
+        [Description("Emit reproducible output: omit `generatedAt` from docs.json so regeneration produces identical bytes")]
+        public bool Deterministic { get; init; }
+
         [CommandOption("-v|--verbose")]
         [Description("Show detailed output")]
         public bool Verbose { get; init; }
@@ -48,7 +54,11 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             return 1;
         }
 
+        // Ordinal sort: filesystem enumeration order is not guaranteed across
+        // platforms, which would otherwise produce noisy diffs in committed
+        // docs/generated/ output when files are reordered on disk.
         var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
+        Array.Sort(files, StringComparer.Ordinal);
         if (files.Length == 0)
         {
             AnsiConsole.MarkupLine("[yellow]No .trulic files found.[/]");
@@ -118,7 +128,10 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         var artifactCount = 0;
         if (emitJson)
         {
-            var json = DocumentationJsonEmitter.Emit(parsedModules, result);
+            var json = DocumentationJsonEmitter.Emit(
+                parsedModules,
+                result,
+                omitTimestamp: settings.Deterministic);
             var jsonPath = Path.Combine(settings.OutputDir, "docs.json");
             File.WriteAllText(jsonPath, json);
             artifactCount++;

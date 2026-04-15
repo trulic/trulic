@@ -416,4 +416,122 @@ public class DocumentationJsonEmitterTests
         var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
         Assert.Equal("Doubles its input.", func.GetProperty("docs").GetString());
     }
+
+    // =========================================================================
+    // #175 — generic type arguments preserved in emitted JSON
+    // =========================================================================
+
+    [Fact]
+    public void Field_WithGenericType_PreservesTypeArguments()
+    {
+        var json = EmitJson("""
+            module Test.Generics
+
+            shape Audit {
+              CreatedAt: DateTime
+              UpdatedAt: Option<DateTime>
+            }
+            """);
+        var doc = ParseJson(json);
+        var fields = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0].GetProperty("fields");
+        Assert.Equal("DateTime", fields[0].GetProperty("type").GetString());
+        Assert.Equal("Option<DateTime>", fields[1].GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public void Field_WithNestedGenerics_PreservesFullShape()
+    {
+        var json = EmitJson("""
+            module Test.NestedGenerics
+
+            shape Index {
+              Buckets: List<Map<String, Integer>>
+            }
+            """);
+        var doc = ParseJson(json);
+        var field = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("shapes")[0].GetProperty("fields")[0];
+        Assert.Equal("List<Map<String, Integer>>", field.GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public void Function_WithGenericReturnType_PreservesTypeArguments()
+    {
+        var json = EmitJson("""
+            module Test.GenericReturn
+
+            pure FindOne(id: Integer): Option<String>
+              verify "miss" { (0) == None }
+            {
+              return None;
+            }
+            """);
+        var doc = ParseJson(json);
+        var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+        Assert.Equal("Option<String>", func.GetProperty("returns").GetString());
+    }
+
+    [Fact]
+    public void VariantField_WithGenericType_PreservesTypeArguments()
+    {
+        var json = EmitJson("""
+            module Test.VariantGenerics
+
+            union Maybe {
+              Present(Items: List<Integer>)
+              Absent
+            }
+            """);
+        var doc = ParseJson(json);
+        var fields = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("unions")[0].GetProperty("variants")[0].GetProperty("fields");
+        Assert.Equal("List<Integer>", fields[0].GetProperty("type").GetString());
+    }
+
+    // =========================================================================
+    // Empty doc comments are not written as "docs": ""
+    // =========================================================================
+
+    [Fact]
+    public void EmptyDocComment_DoesNotEmitDocsProperty()
+    {
+        // `///` followed by whitespace is parsed as a DocComment with empty/whitespace text.
+        var json = EmitJson("""
+            module Test.EmptyDoc
+
+            ///
+            shape Placeholder {
+              Value: Integer
+            }
+            """);
+        var doc = ParseJson(json);
+        var shape = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0];
+        Assert.False(shape.TryGetProperty("docs", out _), "Empty doc comments must not produce an empty 'docs' string");
+    }
+
+    // =========================================================================
+    // Deterministic emission for committed docs/generated/ artifacts
+    // =========================================================================
+
+    [Fact]
+    public void OmitTimestamp_RemovesGeneratedAtField()
+    {
+        var module = TrulicParser.Parse("module Test.Stable");
+        var result = SemanticAnalyzer.Analyze([module]);
+        var json = DocumentationJsonEmitter.Emit([module], result, omitTimestamp: true);
+
+        var doc = ParseJson(json);
+        Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
+        Assert.Equal("0.4", doc.RootElement.GetProperty("version").GetString());
+    }
+
+    [Fact]
+    public void OmitTimestamp_ProducesByteIdenticalOutput()
+    {
+        var module = TrulicParser.Parse("module Test.Stable");
+        var result = SemanticAnalyzer.Analyze([module]);
+        var first = DocumentationJsonEmitter.Emit([module], result, omitTimestamp: true);
+        var second = DocumentationJsonEmitter.Emit([module], result, omitTimestamp: true);
+        Assert.Equal(first, second);
+    }
 }

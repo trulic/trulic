@@ -127,4 +127,26 @@ public class DocumentationMarkdownEmitterTests
         Assert.Contains("```mermaid", md);
         Assert.Contains("stateDiagram-v2", md);
     }
+
+    [Fact]
+    public void GenericTypes_RenderWithTypeArguments()
+    {
+        var md = EmitMarkdown("""
+            module Test.GenericRender
+
+            shape Audit {
+              UpdatedAt: Option<DateTime>
+              Events: List<Map<String, Integer>>
+            }
+
+            pure FindOne(id: Integer): Option<String>
+              verify "miss" { (0) == None }
+            {
+              return None;
+            }
+            """);
+        Assert.Contains("| `UpdatedAt` | `Option<DateTime>` |", md);
+        Assert.Contains("| `Events` | `List<Map<String, Integer>>` |", md);
+        Assert.Contains("): Option<String>`", md);
+    }
 }

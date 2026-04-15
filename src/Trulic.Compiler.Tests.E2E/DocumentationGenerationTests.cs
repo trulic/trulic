@@ -26,6 +26,9 @@ public class DocumentationGenerationTests
 
     private static IEnumerable<ModuleDecl> LoadAll(string dir) =>
         Directory.EnumerateFiles(dir, "*.trulic", SearchOption.AllDirectories)
+            // Ordinal sort: filesystem order is platform-dependent, and downstream
+            // artifacts (JSON, Markdown) depend on module ordering.
+            .OrderBy(path => path, StringComparer.Ordinal)
             .Select(path => TrulicParser.Parse(File.ReadAllText(path)));
 
     // =========================================================================

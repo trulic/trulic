@@ -21,10 +21,19 @@ public static class DocumentationJsonEmitter
     /// <summary>
     /// Emit JSON documentation for the given modules.
     /// </summary>
+    /// <param name="modules">Modules to render.</param>
+    /// <param name="result">Analysis result (reserved for diagnostics/graph proofs in future versions).</param>
+    /// <param name="timestamp">Explicit timestamp for the <c>generatedAt</c> field, or <c>null</c> to use <see cref="DateTimeOffset.UtcNow"/>.</param>
+    /// <param name="omitTimestamp">
+    /// When <c>true</c>, the <c>generatedAt</c> field is not written at all. Callers that
+    /// commit the artifact to source control (e.g., <c>docs/generated/</c>) should set this
+    /// so regeneration produces byte-identical output.
+    /// </param>
     public static string Emit(
         IReadOnlyList<ModuleDecl> modules,
         AnalysisResult result,
-        DateTimeOffset? timestamp = null)
+        DateTimeOffset? timestamp = null,
+        bool omitTimestamp = false)
     {
         _ = result; // Reserved for future use (e.g., diagnostics/graph proofs in documentation JSON)
         var ts = timestamp ?? DateTimeOffset.UtcNow;
@@ -34,7 +43,8 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartObject();
             w.WriteString("version", "0.4");
-            w.WriteString("generatedAt", ts.ToString("O"));
+            if (!omitTimestamp)
+                w.WriteString("generatedAt", ts.ToString("O"));
 
             w.WriteStartArray("modules");
             foreach (var module in modules)
@@ -70,7 +80,7 @@ public static class DocumentationJsonEmitter
             w.WriteStartObject();
             w.WriteString("name", t.Name);
             WriteDoc(w, t.Doc);
-            w.WriteString("baseType", t.BaseType.Name);
+            w.WriteString("baseType", t.BaseType.Format());
             w.WriteEndObject();
         }
         w.WriteEndArray();
@@ -120,11 +130,17 @@ public static class DocumentationJsonEmitter
         w.WriteEndObject();
     }
 
-    /// <summary>Writes a "docs" string property when a DocComment is present (skipped otherwise).</summary>
+    /// <summary>
+    /// Writes a <c>docs</c> string property when a <see cref="DocComment"/> is present
+    /// and its normalized text is non-empty. Emitting <c>"docs": ""</c> is avoided so the
+    /// JSON artifact stays honest about which nodes actually carry documentation.
+    /// </summary>
     private static void WriteDoc(Utf8JsonWriter w, DocComment? doc)
     {
         if (doc is null) return;
-        w.WriteString("docs", DocCommentNormalizer.Normalize(doc.Text));
+        var cleaned = DocCommentNormalizer.Normalize(doc.Text);
+        if (cleaned.Length == 0) return;
+        w.WriteString("docs", cleaned);
     }
 
     private static void WriteTrait(Utf8JsonWriter w, TraitDecl trait)
@@ -182,7 +198,7 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", field.Name);
-        w.WriteString("type", field.Type.Name);
+        w.WriteString("type", field.Type.Format());
         WriteDoc(w, field.Doc);
         if (field.Tags.Count > 0)
         {
@@ -222,7 +238,7 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartArray("traits");
             foreach (var t in shape.TraitImpls)
-                w.WriteStringValue(t.Name);
+                w.WriteStringValue(t.Format());
             w.WriteEndArray();
         }
 
@@ -261,7 +277,7 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartArray("traits");
             foreach (var t in entity.TraitImpls)
-                w.WriteStringValue(t.Name);
+                w.WriteStringValue(t.Format());
             w.WriteEndArray();
         }
 
@@ -351,7 +367,7 @@ public static class DocumentationJsonEmitter
         w.WriteString("name", func.Name);
         WriteDoc(w, func.Doc);
         w.WriteString("kind", func.Kind.ToString().ToLowerInvariant());
-        w.WriteString("returns", func.ReturnType.Name);
+        w.WriteString("returns", func.ReturnType.Format());
 
         // Fulfills from function and verify blocks
         var allFulfills = func.Fulfills.Concat(func.VerifyBlocks.SelectMany(v => v.Fulfills)).Distinct().ToList();

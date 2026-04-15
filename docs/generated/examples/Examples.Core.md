@@ -48,7 +48,7 @@ Any entity with a monetary total that can be priced.
 | Field | Type | Tags | Description |
 |-------|------|------|-------------|
 | `CreatedAt` | `DateTime` | — | — |
-| `UpdatedAt` | `Option` | — | — |
+| `UpdatedAt` | `Option<DateTime>` | — | — |
 
 **Examples:** `Initial`
 
@@ -75,7 +75,7 @@ Any entity with a monetary total that can be priced.
 | `Id` | `Uuid` | — | — |
 | `CustomerEmail` | `Email` | — | — |
 | `Status` | `OrderStatus` | — | — |
-| `Items` | `List` | — | — |
+| `Items` | `List<LineItem>` | — | — |
 | `Total` | `Money` | — | — |
 | `Flags` | `Flags` | — | — |
 | `Audit` | `Audit` | — | — |

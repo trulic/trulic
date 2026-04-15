@@ -26,11 +26,15 @@ From the repo root:
 
 ```bash
 dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj -- \
-  compile docs --input ./examples --output ./docs/generated/examples
+  compile docs --input ./examples --output ./docs/generated/examples --deterministic
 
 dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj -- \
-  compile docs --input ./stdlib --output ./docs/generated/stdlib
+  compile docs --input ./stdlib --output ./docs/generated/stdlib --deterministic
 ```
+
+`--deterministic` omits the `generatedAt` timestamp from `docs.json` so
+rerunning the command produces byte-identical output unless a source file
+actually changed. This makes review diffs clean and lets CI enforce drift.
 
 If you change a `.trulic` source file under `examples/` or `stdlib/`, rerun the
 commands above and commit the diff so the rendered docs stay in lockstep with

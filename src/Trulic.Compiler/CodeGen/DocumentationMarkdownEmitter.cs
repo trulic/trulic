@@ -90,7 +90,7 @@ public static class DocumentationMarkdownEmitter
         {
             sb.Append("### `").Append(t.Name).Append("`\n\n");
             WriteDoc(sb, t.Doc);
-            sb.Append("**Base type:** `").Append(t.BaseType.Name).Append("`\n\n");
+            sb.Append("**Base type:** `").Append(t.BaseType.Format()).Append("`\n\n");
             if (t.Checks.Count > 0)
             {
                 sb.Append("**Checks:** ").Append(t.Checks.Count).Append("\n\n");
@@ -140,7 +140,7 @@ public static class DocumentationMarkdownEmitter
             sb.Append("### `").Append(s.Name).Append("`\n\n");
             WriteDoc(sb, s.Doc);
             if (s.TraitImpls.Count > 0)
-                sb.Append("**Implements:** ").Append(string.Join(", ", s.TraitImpls.Select(t => $"`{t.Name}`"))).Append("\n\n");
+                sb.Append("**Implements:** ").Append(string.Join(", ", s.TraitImpls.Select(t => $"`{t.Format()}`"))).Append("\n\n");
             if (s.Fields.Count > 0)
                 WriteFieldsTable(sb, s.Fields);
             if (s.Examples.Count > 0)
@@ -158,7 +158,7 @@ public static class DocumentationMarkdownEmitter
             sb.Append("### `").Append(e.Name).Append("`\n\n");
             WriteDoc(sb, e.Doc);
             if (e.TraitImpls.Count > 0)
-                sb.Append("**Implements:** ").Append(string.Join(", ", e.TraitImpls.Select(t => $"`{t.Name}`"))).Append("\n\n");
+                sb.Append("**Implements:** ").Append(string.Join(", ", e.TraitImpls.Select(t => $"`{t.Format()}`"))).Append("\n\n");
 
             var identity = EntityIdentityAnalyzer.ResolveForCodeGen(e);
             if (identity.Count > 0)
@@ -178,9 +178,9 @@ public static class DocumentationMarkdownEmitter
         sb.Append("## Functions\n\n");
         foreach (var f in functions)
         {
-            var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {p.Type.Name}"));
+            var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {p.Type.Format()}"));
             sb.Append("### `").Append(f.Kind.ToString().ToLowerInvariant()).Append(' ')
-              .Append(f.Name).Append('(').Append(paramList).Append("): ").Append(f.ReturnType.Name).Append("`\n\n");
+              .Append(f.Name).Append('(').Append(paramList).Append("): ").Append(f.ReturnType.Format()).Append("`\n\n");
 
             WriteDoc(sb, f.Doc);
 
@@ -222,7 +222,7 @@ public static class DocumentationMarkdownEmitter
         {
             var tagList = f.Tags.Count == 0 ? "—" : string.Join(" ", f.Tags.Select(t => $"`@{t.Name}`"));
             var desc = f.Doc is null ? "—" : EscapeCell(SummarizeDoc(f.Doc));
-            sb.Append("| `").Append(f.Name).Append("` | `").Append(f.Type.Name).Append("` | ")
+            sb.Append("| `").Append(f.Name).Append("` | `").Append(f.Type.Format()).Append("` | ")
               .Append(tagList).Append(" | ").Append(desc).Append(" |\n");
         }
         sb.Append('\n');
@@ -235,7 +235,7 @@ public static class DocumentationMarkdownEmitter
             sb.Append("- **`").Append(v.Name).Append('`');
             if (v.Fields.Count > 0)
             {
-                sb.Append('(').Append(string.Join(", ", v.Fields.Select(f => $"{f.Name}: {f.Type.Name}"))).Append(')');
+                sb.Append('(').Append(string.Join(", ", v.Fields.Select(f => $"{f.Name}: {f.Type.Format()}"))).Append(')');
             }
             sb.Append("**");
             if (v.Doc is not null)

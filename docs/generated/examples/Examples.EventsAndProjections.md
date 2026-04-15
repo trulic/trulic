@@ -44,7 +44,7 @@
 | `CustomerId` | `Uuid` | — | — |
 | `OrdersSubmitted` | `Integer` | — | — |
 | `TotalPaid` | `Money` | — | — |
-| `LastActivityAt` | `Option` | — | — |
+| `LastActivityAt` | `Option<DateTime>` | — | — |
 
 ## Functions
 
