@@ -30,29 +30,7 @@ public static class FunctionEmitter
             returnType = $"({returnType} Result, IReadOnlyList<{emitsType}> Events)";
         }
 
-        // Build parameter list; add 'this' to first param of eligible pure/contextual functions
-        var parameters = new List<string>();
-        var isFirstParam = true;
-        foreach (var p in decl.Params)
-        {
-            var paramType = CommonEmitter.ResolveType(p.Type);
-            var thisPrefix = isFirstParam && decl.Kind != FunctionKind.Extern && IsEligibleForThisModifier(paramType)
-                ? "this " : "";
-            parameters.Add($"{thisPrefix}{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
-            isFirstParam = false;
-        }
-
-        // Contextual functions get capability parameters as nullable optionals
-        if (decl.Kind == FunctionKind.Contextual)
-        {
-            foreach (var cap in decl.Capabilities)
-            {
-                var capType = MapCapabilityType(cap);
-                parameters.Add($"{capType}? {CommonEmitter.ToCamelCase(cap)} = null");
-            }
-        }
-
-        var paramStr = string.Join(", ", parameters);
+        var paramStr = string.Join(", ", BuildParameterList(decl));
 
         sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
         sb.AppendLine($"    public static {returnType} {decl.Name}({paramStr})");
@@ -84,27 +62,7 @@ public static class FunctionEmitter
             returnType = $"({returnType} Result, IReadOnlyList<{emitsType}> Events)";
         }
 
-        var parameters = new List<string>();
-        var isFirstParam = true;
-        foreach (var p in decl.Params)
-        {
-            var paramType = CommonEmitter.ResolveType(p.Type);
-            var thisPrefix = isFirstParam && decl.Kind != FunctionKind.Extern && IsEligibleForThisModifier(paramType)
-                ? "this " : "";
-            parameters.Add($"{thisPrefix}{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
-            isFirstParam = false;
-        }
-
-        if (decl.Kind == FunctionKind.Contextual)
-        {
-            foreach (var cap in decl.Capabilities)
-            {
-                var capType = MapCapabilityType(cap);
-                parameters.Add($"{capType}? {CommonEmitter.ToCamelCase(cap)} = null");
-            }
-        }
-
-        var paramStr = string.Join(", ", parameters);
+        var paramStr = string.Join(", ", BuildParameterList(decl));
 
         sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
         sb.AppendLine($"public static {returnType} {decl.Name}({paramStr})");
@@ -114,6 +72,39 @@ public static class FunctionEmitter
 
         sb.AppendLine("}");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Builds the C# parameter list for a function declaration, prefixing the
+    /// first parameter with <c>this</c> when it is eligible for extension-method
+    /// receiver emission, and appending nullable-optional capability params for
+    /// contextual functions.
+    /// </summary>
+    private static List<string> BuildParameterList(FunctionDecl decl)
+    {
+        var parameters = new List<string>();
+        var canHaveThis = decl.Kind != FunctionKind.Extern;
+        var isFirstParam = true;
+        foreach (var p in decl.Params)
+        {
+            var paramType = CommonEmitter.ResolveType(p.Type);
+            var thisPrefix = isFirstParam && canHaveThis && IsEligibleForThisModifier(paramType)
+                ? "this " : "";
+            parameters.Add($"{thisPrefix}{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
+            isFirstParam = false;
+        }
+
+        // Contextual functions get capability parameters as nullable optionals
+        if (decl.Kind == FunctionKind.Contextual)
+        {
+            foreach (var cap in decl.Capabilities)
+            {
+                var capType = MapCapabilityType(cap);
+                parameters.Add($"{capType}? {CommonEmitter.ToCamelCase(cap)} = null");
+            }
+        }
+
+        return parameters;
     }
 
     private static void EmitFunctionBody(StringBuilder sb, FunctionDecl decl,
