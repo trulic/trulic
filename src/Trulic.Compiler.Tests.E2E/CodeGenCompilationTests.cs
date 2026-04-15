@@ -580,4 +580,108 @@ public class CodeGenCompilationTests
             Assert.Fail($"Contextual dual-callable test failed:\n{errors}\n\nGenerated sources:\n{sources}");
         }
     }
+
+    // =========================================================================
+    // Entity declarations — identity-based equality
+    // =========================================================================
+
+    [Fact]
+    public void Entity_ConventionalId_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Entities
+
+            union OrderStatus {
+              Draft
+              Confirmed
+              Paid
+            }
+
+            entity Order {
+              Id: Uuid
+              Status: OrderStatus
+            }
+            """);
+    }
+
+    [Fact]
+    public void Entity_ConventionalEntityNameId_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Entities
+
+            entity User {
+              UserId: Uuid
+              Email: String
+            }
+            """);
+    }
+
+    [Fact]
+    public void Entity_ExplicitSingleIdentity_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Entities
+
+            entity Customer(Email) {
+              Email: String
+              Name: String
+            }
+            """);
+    }
+
+    [Fact]
+    public void Entity_ExplicitCompositeKey_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Entities
+
+            entity Enrollment(StudentId, CourseId) {
+              StudentId: Uuid
+              CourseId: Uuid
+              Grade: Option<String>
+            }
+            """);
+    }
+
+    [Fact]
+    public void Entity_WithTrait_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Entities
+
+            trait Billable {
+              Total: Decimal
+            }
+
+            entity Order : Billable {
+              Id: Uuid
+              Total: Decimal
+            }
+            """);
+    }
+
+    [Fact]
+    public void Entity_WithTransitions_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Entities
+
+            union OrderStatus {
+              Draft
+              Confirmed
+            }
+
+            entity Order {
+              Id: Uuid
+              Status: OrderStatus
+
+              transitions on Status {
+                Confirm() {
+                  Draft => Confirmed
+                }
+              }
+            }
+            """);
+    }
 }

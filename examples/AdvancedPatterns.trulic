@@ -11,6 +11,34 @@ rationale {
 }
 
 // -----------------------------------------------------------------------------
+// Entity identity resolution examples
+// -----------------------------------------------------------------------------
+
+// Convention: field named "{EntityName}Id" — no explicit clause needed
+entity Product {
+  ProductId: Uuid
+  Name: String
+
+  example Widget {
+    ProductId: "11111111-1111-1111-1111-111111111111"
+    Name: "Widget"
+  }
+}
+
+// Explicit: non-conventional identity field
+entity Customer(Email) {
+  Email: Email
+  Name: String
+}
+
+// Explicit: composite key — conventions cannot infer this
+entity Enrollment(StudentId, CourseId) {
+  StudentId: Uuid
+  CourseId: Uuid
+  Grade: Option<String>
+}
+
+// -----------------------------------------------------------------------------
 // Generic Envelopes
 // -----------------------------------------------------------------------------
 
@@ -24,16 +52,6 @@ shape Page<T> {
 shape ApiResult<T> {
   Data: Option<T>
   Message: String
-}
-
-shape Product {
-  Sku: Sku
-  Name: String
-
-  example Widget {
-    Sku: "WIDGET-001"
-    Name: "Widget"
-  }
 }
 
 // -----------------------------------------------------------------------------

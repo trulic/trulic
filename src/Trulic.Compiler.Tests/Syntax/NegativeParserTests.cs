@@ -905,4 +905,36 @@ import Examples.Shared { }
             }
             """);
     }
+
+    // =========================================================================
+    // Entity — malformed declarations
+    // =========================================================================
+
+    [Fact]
+    public void Entity_WithoutBody_Fails()
+    {
+        AssertParseFailure("module Test.Neg\nentity Order");
+    }
+
+    [Fact]
+    public void Entity_EmptyIdentityClause_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Neg
+            entity Order() {
+              Id: Uuid
+            }
+            """);
+    }
+
+    [Fact]
+    public void Entity_IdentityClauseWithoutFieldName_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Neg
+            entity Order(,) {
+              Id: Uuid
+            }
+            """);
+    }
 }

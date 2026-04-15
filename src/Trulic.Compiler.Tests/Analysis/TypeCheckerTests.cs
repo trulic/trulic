@@ -789,4 +789,54 @@ public class TypeCheckerTests
             d.Code == DiagnosticCodes.InvalidFieldAccess
             && d.Message.Contains("BogusField"));
     }
+
+    // =========================================================================
+    // Duplicate field names (TRULIC2036)
+    // =========================================================================
+
+    [Fact]
+    public void Shape_WithDuplicateFieldName_ProducesTRULIC2036()
+    {
+        var diagnostics = CheckModule(
+            MakeShape("Order",
+                MakeField("Total", "Decimal"),
+                MakeField("Total", "Integer")));
+
+        var dup = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.DuplicateFieldName);
+        Assert.Contains("Shape", dup.Message);
+        Assert.Contains("'Order'", dup.Message);
+        Assert.Contains("'Total'", dup.Message);
+    }
+
+    [Fact]
+    public void Entity_WithDuplicateFieldName_ProducesTRULIC2036()
+    {
+        var entity = new EntityDecl(
+            "Product", [], [],
+            [MakeField("Id", "Uuid"), MakeField("Id", "String")],
+            [], null, [], [], [], null, null, Loc);
+
+        var diagnostics = CheckModule(entity);
+
+        var dup = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.DuplicateFieldName);
+        Assert.Contains("Entity", dup.Message);
+        Assert.Contains("'Product'", dup.Message);
+        Assert.Contains("'Id'", dup.Message);
+    }
+
+    [Fact]
+    public void Shape_WithDuplicateFieldName_DoesNotCrashTraitConformance()
+    {
+        // Regression: fields.ToDictionary used to throw on duplicate names,
+        // terminating semantic analysis instead of reporting diagnostics.
+        var trait = MakeTrait("Identifiable", MakeField("Id", "Uuid"));
+        var shape = MakeShapeWithTraits("Order",
+            [TypeRef.Simple("Identifiable")],
+            MakeField("Id", "Uuid"),
+            MakeField("Id", "String"));
+
+        var diagnostics = CheckModule(trait, shape);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.DuplicateFieldName);
+    }
 }

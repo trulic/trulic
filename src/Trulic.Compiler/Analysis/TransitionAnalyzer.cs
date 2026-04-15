@@ -10,17 +10,27 @@ namespace Trulic.Compiler.Analysis;
 public static class TransitionAnalyzer
 {
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        ShapeDecl shape, SymbolTable symbols)
+        ShapeDecl shape, SymbolTable symbols) =>
+        CheckExhaustivenessCore("shape", shape.Name, shape.Fields, shape.Transitions, symbols);
+
+    public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
+        EntityDecl entity, SymbolTable symbols) =>
+        CheckExhaustivenessCore("entity", entity.Name, entity.Fields, entity.Transitions, symbols);
+
+    private static List<Diagnostic> CheckExhaustivenessCore(
+        string declKind,
+        string declName,
+        IReadOnlyList<FieldDecl> fields,
+        TransitionsBlock? transitions,
+        SymbolTable symbols)
     {
         var diagnostics = new List<Diagnostic>();
 
-        if (shape.Transitions is null)
+        if (transitions is null)
             return diagnostics;
 
-        var transitions = shape.Transitions;
-
         // Find the field type for the transition target
-        var targetField = shape.Fields
+        var targetField = fields
             .FirstOrDefault(f => f.Name == transitions.TargetField);
 
         if (targetField is null)
@@ -53,7 +63,7 @@ public static class TransitionAnalyzer
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TransitionNotExhaustive,
-                    $"Transition on '{transitions.TargetField}' in shape '{shape.Name}' does not cover variant '{variant}'",
+                    $"Transition on '{transitions.TargetField}' in {declKind} '{declName}' does not cover variant '{variant}'",
                     DiagnosticSeverity.Warning,
                     transitions.Location));
             }

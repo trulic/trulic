@@ -40,6 +40,7 @@ public static class CSharpEmitter
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
+        var entities = module.Declarations.OfType<EntityDecl>().ToList();
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
         var tags = module.Declarations.OfType<TagDecl>().ToList();
@@ -82,6 +83,28 @@ public static class CSharpEmitter
         {
             var sb = new StringBuilder();
             sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup));
+
+            // Append transition methods if present
+            if (decl.Transitions is not null)
+            {
+                sb.AppendLine();
+                sb.AppendLine($"public static class {decl.Name}Transitions");
+                sb.AppendLine("{");
+                sb.Append(TransitionEmitter.Emit(decl));
+                sb.AppendLine("}");
+            }
+
+            yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, sb.ToString()));
+        }
+
+        // Emit entities with identity-based equality
+        foreach (var decl in entities)
+        {
+            // Resolve identity fields via the shared analyzer helper (single source of truth)
+            var identityFields = EntityIdentityAnalyzer.ResolveForCodeGen(decl);
+
+            var sb = new StringBuilder();
+            sb.Append(EntityEmitter.Emit(decl, identityFields, traits, tagLookup));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -143,4 +166,5 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}Attribute.g.cs", CommonEmitter.WrapInNamespace(ns, body));
         }
     }
+
 }

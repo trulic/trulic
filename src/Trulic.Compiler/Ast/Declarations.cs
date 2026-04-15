@@ -60,8 +60,30 @@ public record ShapeDecl(
 ) : AstNode(Location);
 
 // ---------------------------------------------------------------------------
-// Union / Error
+// Entity
 // ---------------------------------------------------------------------------
+
+/// <summary>
+/// A shape that has identity. Equality and hashing are based on the identity field(s).
+/// The optional <see cref="ExplicitIdentityFields"/> clause lists the identity fields explicitly.
+/// When absent the compiler resolves identity by convention (field named "Id" or "{EntityName}Id").
+/// </summary>
+public record EntityDecl(
+    string Name,
+    IReadOnlyList<string> TypeParams,
+    IReadOnlyList<TypeRef> TraitImpls,
+    IReadOnlyList<FieldDecl> Fields,
+    IReadOnlyList<CheckClause> Checks,
+    TransitionsBlock? Transitions,
+    IReadOnlyList<ExampleBlock> Examples,
+    IReadOnlyList<TagApplication> Tags,
+    IReadOnlyList<ImplementBlock> ImplementBlocks,
+    IReadOnlyList<string>? ExplicitIdentityFields,
+    DocComment? Doc,
+    SourceLocation Location
+) : AstNode(Location);
+
+
 
 public record UnionDecl(
     string Name,
