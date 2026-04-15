@@ -134,6 +134,60 @@ public sealed class SymbolTable
         }
     }
 
+    /// <summary>Add functions imported from another module's symbol table.</summary>
+    public void AddImportedFunctions(string alias, IReadOnlyList<string> functionNames, SymbolTable sourceModule)
+    {
+        // Empty function list means import all functions declared by the source module itself
+        var names = functionNames.Count > 0
+            ? functionNames
+            : sourceModule.AllFunctions
+                .Where(e => e.ModuleName == sourceModule.ModuleName)
+                .Select(e => e.Name)
+                .Distinct()
+                .ToList();
+
+        foreach (var name in names)
+        {
+            var resolved = sourceModule.ResolveFunction(name);
+            if (resolved is null)
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UnresolvedImport,
+                    $"Function '{name}' not found in module '{sourceModule.ModuleName}'",
+                    DiagnosticSeverity.Error,
+                    new SourceLocation(0, 0)));
+                continue;
+            }
+
+            if (_functions.ContainsKey(name))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"Imported function '{name}' conflicts with an existing declaration",
+                    DiagnosticSeverity.Error,
+                    new SourceLocation(0, 0)));
+                continue;
+            }
+
+            _functions[name] = resolved;
+
+            // Register alias-qualified name for disambiguation (e.g., Shared.FormatDate)
+            var qualifiedName = $"{alias}.{name}";
+            if (_functions.ContainsKey(qualifiedName))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"Imported function with qualified name '{qualifiedName}' conflicts with an existing declaration",
+                    DiagnosticSeverity.Error,
+                    new SourceLocation(0, 0)));
+            }
+            else
+            {
+                _functions[qualifiedName] = resolved;
+            }
+        }
+    }
+
     /// <summary>Resolve a type name. Returns null when not found.
     /// Set <paramref name="includeErrorTypes"/> to true when resolving in a rejects context.</summary>
     public SymbolEntry? ResolveType(string name, bool includeErrorTypes = false)

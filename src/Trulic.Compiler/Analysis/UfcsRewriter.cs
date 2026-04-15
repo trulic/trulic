@@ -6,7 +6,7 @@ internal static class UfcsRewriter
 {
     private static readonly TypeRef UnknownLambdaParameterType = TypeRef.Simple("UnknownLambdaParam");
 
-    public static ModuleDecl RewriteModule(ModuleDecl module)
+    public static ModuleDecl RewriteModule(ModuleDecl module, SymbolTable? symbols = null, IReadOnlyList<ModuleDecl>? allModules = null)
     {
         // Include zero-arg pure functions: they can never be UFCS *targets*
         // (TryRewriteUfcsCall enforces Params.Count > 0), but TryResolveExprType
@@ -17,6 +17,46 @@ internal static class UfcsRewriter
             .Where(f => f.Kind == FunctionKind.Pure)
             .GroupBy(f => f.Name, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        // Supplement with imported pure functions from the symbol table so that
+        // UFCS works on functions imported from other modules (semantic analysis path).
+        if (symbols is not null)
+        {
+            foreach (var entry in symbols.AllFunctions)
+            {
+                if (entry.Declaration is FunctionDecl importedFunc &&
+                    importedFunc.Kind == FunctionKind.Pure &&
+                    !functionsByName.ContainsKey(entry.Name))
+                {
+                    functionsByName[entry.Name] = importedFunc;
+                }
+            }
+        }
+        else if (allModules is not null)
+        {
+            // Fallback for code-gen and test-emitter call sites that have module
+            // declarations available but no symbol table.
+            var moduleByName = allModules
+                .ToDictionary(m => m.Name, StringComparer.Ordinal);
+            foreach (var import in module.Imports)
+            {
+                if (!moduleByName.TryGetValue(import.ModulePath, out var sourceModule))
+                    continue;
+
+                var candidates = sourceModule.Declarations
+                    .OfType<FunctionDecl>()
+                    .Where(f => f.Kind == FunctionKind.Pure);
+
+                if (import.TypeList.Count > 0)
+                    candidates = candidates.Where(f => import.TypeList.Contains(f.Name));
+
+                foreach (var func in candidates)
+                {
+                    if (!functionsByName.ContainsKey(func.Name))
+                        functionsByName[func.Name] = func;
+                }
+            }
+        }
 
         var shapesByName = module.Declarations
             .OfType<ShapeDecl>()

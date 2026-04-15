@@ -255,8 +255,82 @@ public class SymbolTableTests
     }
 
     // =========================================================================
-    // AllTypes / AllFunctions
+    // AddImportedFunctions
     // =========================================================================
+
+    [Fact]
+    public void AddImportedFunctions_ImportsFunctionFromOtherModule()
+    {
+        var sourceTable = new SymbolTable("Source");
+        var func = MakeFunction("Compute");
+        sourceTable.Register(MakeModule("Source", func));
+
+        var targetTable = new SymbolTable("Target");
+        targetTable.AddImportedFunctions("Source", ["Compute"], sourceTable);
+
+        var entry = targetTable.ResolveFunction("Compute");
+        Assert.NotNull(entry);
+        Assert.Equal("Compute", entry.Name);
+        Assert.Same(func, entry.Declaration);
+    }
+
+    [Fact]
+    public void AddImportedFunctions_EmptyListImportsAllFunctions()
+    {
+        var sourceTable = new SymbolTable("Source");
+        sourceTable.Register(MakeModule("Source", MakeFunction("Foo"), MakeFunction("Bar")));
+
+        var targetTable = new SymbolTable("Target");
+        targetTable.AddImportedFunctions("Source", Array.Empty<string>(), sourceTable);
+
+        Assert.NotNull(targetTable.ResolveFunction("Foo"));
+        Assert.NotNull(targetTable.ResolveFunction("Bar"));
+    }
+
+    [Fact]
+    public void AddImportedFunctions_SupportsQualifiedAccess()
+    {
+        var sourceTable = new SymbolTable("Helpers");
+        var func = MakeFunction("FormatDate");
+        sourceTable.Register(MakeModule("Helpers", func));
+
+        var targetTable = new SymbolTable("Target");
+        targetTable.AddImportedFunctions("Helpers", ["FormatDate"], sourceTable);
+
+        // Unqualified access still works
+        var entry = targetTable.ResolveFunction("FormatDate");
+        Assert.NotNull(entry);
+
+        // Qualified access via alias
+        var qualified = targetTable.ResolveFunction("Helpers.FormatDate");
+        Assert.NotNull(qualified);
+        Assert.Same(entry.Declaration, qualified.Declaration);
+    }
+
+    [Fact]
+    public void ImportNonExistentFunction_ProducesTRULIC2009()
+    {
+        var sourceTable = new SymbolTable("Source");
+        var targetTable = new SymbolTable("Target");
+
+        targetTable.AddImportedFunctions("Source", ["GhostFn"], sourceTable);
+
+        Assert.Contains(targetTable.Diagnostics, d => d.Code == DiagnosticCodes.UnresolvedImport);
+    }
+
+    [Fact]
+    public void ImportConflictingFunction_ProducesTRULIC2003()
+    {
+        var sourceTable = new SymbolTable("Source");
+        sourceTable.Register(MakeModule("Source", MakeFunction("Process")));
+
+        var targetTable = new SymbolTable("Target");
+        targetTable.Register(MakeModule("Target", MakeFunction("Process")));
+
+        targetTable.AddImportedFunctions("Source", ["Process"], sourceTable);
+
+        Assert.Contains(targetTable.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+    }
 
     [Fact]
     public void AllTypes_ReturnsAllRegisteredTypes()

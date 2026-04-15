@@ -115,10 +115,28 @@ public sealed class TrulicWorkspace
                 if (tables.TryGetValue(import.ModulePath, out var sourceTable))
                 {
                     var alias = import.Alias ?? import.ModulePath.Split('.').Last();
-                    table.AddImportedTypes(
-                        alias,
-                        import.TypeList,
-                        sourceTable);
+
+                    if (import.TypeList.Count == 0)
+                    {
+                        table.AddImportedTypes(alias, import.TypeList, sourceTable);
+                        table.AddImportedFunctions(alias, import.TypeList, sourceTable);
+                    }
+                    else
+                    {
+                        var typeNames = new List<string>();
+                        var funcNames = new List<string>();
+                        foreach (var name in import.TypeList)
+                        {
+                            if (sourceTable.ResolveType(name) != null)
+                                typeNames.Add(name);
+                            else if (sourceTable.ResolveFunction(name) != null)
+                                funcNames.Add(name);
+                        }
+                        if (typeNames.Count > 0)
+                            table.AddImportedTypes(alias, typeNames, sourceTable);
+                        if (funcNames.Count > 0)
+                            table.AddImportedFunctions(alias, funcNames, sourceTable);
+                    }
                 }
             }
         }

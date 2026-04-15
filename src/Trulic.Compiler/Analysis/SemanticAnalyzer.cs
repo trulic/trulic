@@ -43,10 +43,37 @@ public sealed class SemanticAnalyzer
                 if (tables.TryGetValue(import.ModulePath, out var sourceTable))
                 {
                     var alias = import.Alias ?? import.ModulePath.Split('.').Last();
-                    table.AddImportedTypes(
-                        alias,
-                        import.TypeList,
-                        sourceTable);
+
+                    if (import.TypeList.Count == 0)
+                    {
+                        // Import all types and all functions from the source module
+                        table.AddImportedTypes(alias, import.TypeList, sourceTable);
+                        table.AddImportedFunctions(alias, import.TypeList, sourceTable);
+                    }
+                    else
+                    {
+                        // Partition: resolve each name as type or function
+                        var typeNames = new List<string>();
+                        var funcNames = new List<string>();
+                        foreach (var name in import.TypeList)
+                        {
+                            if (sourceTable.ResolveType(name) != null)
+                                typeNames.Add(name);
+                            else if (sourceTable.ResolveFunction(name) != null)
+                                funcNames.Add(name);
+                            else
+                                diagnostics.Add(new Diagnostic(
+                                    DiagnosticCodes.UnresolvedImport,
+                                    $"'{name}' not found in module '{sourceTable.ModuleName}'",
+                                    DiagnosticSeverity.Error,
+                                    import.Location));
+                        }
+
+                        if (typeNames.Count > 0)
+                            table.AddImportedTypes(alias, typeNames, sourceTable);
+                        if (funcNames.Count > 0)
+                            table.AddImportedFunctions(alias, funcNames, sourceTable);
+                    }
                 }
                 else
                 {
@@ -64,7 +91,7 @@ public sealed class SemanticAnalyzer
         }
 
         var rewrittenModules = modules
-            .Select(UfcsRewriter.RewriteModule)
+            .Select(m => UfcsRewriter.RewriteModule(m, tables[m.Name]))
             .ToList();
 
         // Phase 3: type checking
