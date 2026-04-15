@@ -46,7 +46,11 @@ public static class EntityIdentityAnalyzer
     internal static IReadOnlyList<string>? ResolveIdentity(
         EntityDecl decl, List<Diagnostic> diagnostics)
     {
-        var fieldNames = decl.Fields.ToDictionary(f => f.Name, f => f, StringComparer.Ordinal);
+        // Group-first so a duplicate field name (reported separately by the type
+        // checker) doesn't crash identity resolution.
+        var fieldNames = decl.Fields
+            .GroupBy(f => f.Name, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
         // Step 1: explicit clause
         if (decl.ExplicitIdentityFields is not null)

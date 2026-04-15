@@ -295,4 +295,28 @@ public class EntityIdentityAnalyzerTests
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.EntityNoIdentityField);
     }
+
+    // =========================================================================
+    // Robustness — duplicate field names must not crash the analyzer
+    // =========================================================================
+
+    [Fact]
+    public void DuplicateFieldNames_ExplicitIdentity_DoesNotCrash()
+    {
+        // Regression: Analyze used to call decl.Fields.ToDictionary(...) which
+        // throws on duplicate keys and terminated semantic analysis. The type
+        // checker reports duplicates separately; this pass must not crash.
+        var entity = Entity("Customer", ["Email"],
+            Field("Email", "Email"),
+            Field("Email", "String"),
+            Field("Name", "String"));
+        var module = Module(entity);
+
+        // Must not throw ArgumentException.
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+
+        // Explicit identity should still resolve to the first-declared Email.
+        Assert.Equal(["Email"], resolved["Customer"]);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.EntityIdentityFieldNotFound);
+    }
 }

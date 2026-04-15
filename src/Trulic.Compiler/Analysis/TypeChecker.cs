@@ -151,6 +151,21 @@ public sealed class TypeChecker
         foreach (var tp in typeParams)
             _typeParamsInScope.Add(tp);
 
+        // Duplicate field names — report once per repeated name, keeping the first
+        // occurrence so downstream analysis still has a stable field to reference.
+        var seenFields = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var field in fields)
+        {
+            if (!seenFields.Add(field.Name))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateFieldName,
+                    $"{capitalizedKind} '{name}' declares duplicate field '{field.Name}'",
+                    DiagnosticSeverity.Error,
+                    field.Location));
+            }
+        }
+
         // Check field types
         foreach (var field in fields)
             CheckTypeRef(field.Type);
@@ -196,7 +211,11 @@ public sealed class TypeChecker
         IReadOnlyList<ImplementBlock> implementBlocks,
         TraitDecl trait)
     {
-        var fieldTypes = fields.ToDictionary(f => f.Name, f => f.Type);
+        // Group-first so a duplicate field name (already reported by
+        // CheckStructureDeclaration) doesn't crash the trait-conformance check.
+        var fieldTypes = fields
+            .GroupBy(f => f.Name, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First().Type, StringComparer.Ordinal);
 
         // Check for implement block that maps trait fields to declaration fields
         var implementBlock = implementBlocks.FirstOrDefault(b => b.TraitName == trait.Name);

@@ -76,4 +76,7 @@ public static class DiagnosticCodes
     public const string EntityIdentityFieldNotFound = "TRULIC2033";
     public const string EntityOptionalIdentityField = "TRULIC2034";
     public const string EntityCollectionIdentityField = "TRULIC2035";
+
+    // Duplicate field names on shapes/entities
+    public const string DuplicateFieldName = "TRULIC2036";
 }
