@@ -56,7 +56,7 @@ public static class EntityEmitter
         // Example static properties
         foreach (var example in decl.Examples)
         {
-            EmitExample(sb, name, example);
+            EmitExample(sb, $"{name}{typeParamStr}", example);
         }
 
         sb.AppendLine("}");
@@ -70,6 +70,9 @@ public static class EntityEmitter
         IReadOnlyList<string> identityFields,
         IReadOnlyList<FieldDecl> allFields)
     {
+        if (identityFields.Count == 0)
+            return;
+
         var fullName = $"{name}{typeParamStr}";
 
         // Override record's virtual Equals(T?) for identity-based equality
@@ -89,11 +92,19 @@ public static class EntityEmitter
         sb.AppendLine("    {");
         if (identityFields.Count == 1)
         {
-            sb.AppendLine($"        return {identityFields[0]}.GetHashCode();");
+            var typeName = ResolveFieldType(identityFields[0], allFields);
+            sb.AppendLine($"        return EqualityComparer<{typeName}>.Default.GetHashCode({identityFields[0]});");
+        }
+        else if (identityFields.Count <= 8)
+        {
+            sb.AppendLine($"        return HashCode.Combine({string.Join(", ", identityFields)});");
         }
         else
         {
-            sb.AppendLine($"        return HashCode.Combine({string.Join(", ", identityFields)});");
+            sb.AppendLine("        var hash = new HashCode();");
+            foreach (var field in identityFields)
+                sb.AppendLine($"        hash.Add({field});");
+            sb.AppendLine("        return hash.ToHashCode();");
         }
         sb.AppendLine("    }");
         sb.AppendLine();

@@ -456,8 +456,6 @@ public class EndToEndTests
         var result = SemanticAnalyzer.Analyze([shared, module]);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
 
-        // Order is now an entity; find a shape with transitions for the Mermaid test
-        // or find an entity with transitions
         var entityWithTransitions = module.Declarations.OfType<EntityDecl>()
             .FirstOrDefault(e => e.Transitions is not null);
         var shapeWithTransitions = module.Declarations.OfType<ShapeDecl>()
@@ -470,9 +468,8 @@ public class EndToEndTests
         var union = module.Declarations.OfType<UnionDecl>().First();
         if (entityWithTransitions is not null)
         {
-            // Use a shape wrapper to call MermaidEmitter: Order is an entity in v0.5+
-            // Verify we can find a union and the entity is in the module
-            Assert.NotNull(union);
+            var mermaid = CodeGen.MermaidEmitter.Emit(entityWithTransitions, union);
+            Assert.False(string.IsNullOrEmpty(mermaid));
         }
         else
         {

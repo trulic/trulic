@@ -156,6 +156,25 @@ public class EntityEmitterTests
     }
 
     [Fact]
+    public void Entity_GenericWithExample_EmitsGenericStaticProperty()
+    {
+        var code = EmitEntity("""
+            module Test.E
+            entity Page<T> {
+              Id: Uuid
+              Item: T
+
+              example Empty {
+                Id: "11111111-1111-1111-1111-111111111111"
+                Item: default(T)
+              }
+            }
+            """);
+
+        Assert.Contains("static readonly Page<T> Empty", code);
+    }
+
+    [Fact]
     public void Entity_WithTrait_ImplementsInterface()
     {
         var code = EmitEntity("""
@@ -173,5 +192,27 @@ public class EntityEmitterTests
 
         Assert.Contains("IBillable", code);
         Assert.Contains("Equals(Order? other)", code);
+    }
+
+    [Fact]
+    public void Entity_CompositeKeyOverEightFields_UsesHashAccumulator()
+    {
+        var code = EmitEntity("""
+            module Test.E
+            entity BigEntity(F1, F2, F3, F4, F5, F6, F7, F8, F9) {
+              F1: Int
+              F2: Int
+              F3: Int
+              F4: Int
+              F5: Int
+              F6: Int
+              F7: Int
+              F8: Int
+              F9: Int
+            }
+            """);
+
+        Assert.Contains("var hash = new HashCode();", code);
+        Assert.Contains("hash.ToHashCode()", code);
     }
 }
