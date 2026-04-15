@@ -86,10 +86,12 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             if (hasErrors)
                 return;
 
-            // Emit domain C# code
+            // Emit domain C# code. Precompute the module lookup once so the
+            // per-module Emit calls don't rebuild it (avoids O(N²) cost).
+            var moduleLookup = CSharpEmitter.BuildModuleLookup(parsedModules);
             foreach (var module in parsedModules)
             {
-                foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, parsedModules))
+                foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, parsedModules, moduleLookup))
                 {
                     spc.AddSource(hintName, sourceText);
                 }

@@ -128,9 +128,12 @@ public sealed class CompileRunCommand : Command<CompileRunCommand.Settings>
 
         Directory.CreateDirectory(settings.OutputDir);
 
+        // Precompute the module lookup once so the per-module Emit calls don't
+        // rebuild it (avoids O(N²) cost over the full module set).
+        var moduleLookup = CSharpEmitter.BuildModuleLookup(parsedModules);
         foreach (var module in parsedModules)
         {
-            foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, parsedModules))
+            foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, parsedModules, moduleLookup))
             {
                 var path = Path.Combine(settings.OutputDir, hintName);
                 File.WriteAllText(path, sourceText);

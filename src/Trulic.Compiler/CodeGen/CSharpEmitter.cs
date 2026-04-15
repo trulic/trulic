@@ -15,10 +15,21 @@ public static class CSharpEmitter
     /// Generates C# source files from a parsed Trulic module.
     /// Returns (HintName, SourceText) pairs suitable for source generation or file output.
     /// </summary>
+    /// <summary>
+    /// Build a reusable module-name lookup that orchestrators can pass to
+    /// <see cref="Emit"/> via <c>moduleLookup</c>. Computing this once and
+    /// reusing it across per-module Emit calls avoids the O(N²) cost of
+    /// rebuilding the lookup on every invocation.
+    /// </summary>
+    public static IReadOnlyDictionary<string, ModuleDecl> BuildModuleLookup(IReadOnlyList<ModuleDecl> modules)
+        => UfcsRewriter.BuildModuleLookup(modules);
+
     public static IEnumerable<(string HintName, string SourceText)> Emit(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null)
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules = null,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null)
     {
-        module = UfcsRewriter.RewriteModule(module, allModules: allModules);
+        module = UfcsRewriter.RewriteModule(module, allModules: allModules, moduleLookup: moduleLookup);
         var ns = module.Name.Replace(".", ".");
 
         // Collect all declarations by type

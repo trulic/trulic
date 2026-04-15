@@ -6,7 +6,28 @@ internal static class UfcsRewriter
 {
     private static readonly TypeRef UnknownLambdaParameterType = TypeRef.Simple("UnknownLambdaParam");
 
-    public static ModuleDecl RewriteModule(ModuleDecl module, SymbolTable? symbols = null, IReadOnlyList<ModuleDecl>? allModules = null)
+    /// <summary>
+    /// Build a reusable module-name lookup with first-wins semantics so duplicate
+    /// module names don't throw. Orchestrators that emit per-module should call
+    /// this once and pass the result to <see cref="RewriteModule"/> via
+    /// <c>moduleLookup</c> to avoid rebuilding on every call.
+    /// </summary>
+    public static IReadOnlyDictionary<string, ModuleDecl> BuildModuleLookup(IReadOnlyList<ModuleDecl> modules)
+    {
+        var lookup = new Dictionary<string, ModuleDecl>(modules.Count, StringComparer.Ordinal);
+        foreach (var m in modules)
+        {
+            if (!lookup.ContainsKey(m.Name))
+                lookup[m.Name] = m;
+        }
+        return lookup;
+    }
+
+    public static ModuleDecl RewriteModule(
+        ModuleDecl module,
+        SymbolTable? symbols = null,
+        IReadOnlyList<ModuleDecl>? allModules = null,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null)
     {
         // Include zero-arg pure functions: they can never be UFCS *targets*
         // (TryRewriteUfcsCall enforces Params.Count > 0), but TryResolveExprType
@@ -32,18 +53,15 @@ internal static class UfcsRewriter
                 }
             }
         }
-        else if (allModules is not null)
+        else if (moduleLookup is not null || allModules is not null)
         {
             // Fallback for code-gen and test-emitter call sites that have module
             // declarations available but no symbol table.
-            // First-wins so duplicate module names don't throw — duplicate-module
-            // diagnostics elsewhere handle the error case.
-            var moduleByName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
-            foreach (var candidateModule in allModules)
-            {
-                if (!moduleByName.ContainsKey(candidateModule.Name))
-                    moduleByName[candidateModule.Name] = candidateModule;
-            }
+            // Prefer a precomputed lookup (orchestrators should pass one to avoid
+            // O(N²) when emitting per module). If only `allModules` is supplied,
+            // build a first-wins map so duplicate module names don't throw —
+            // duplicate-module diagnostics elsewhere handle the error case.
+            var moduleByName = moduleLookup ?? BuildModuleLookup(allModules!);
 
             foreach (var import in module.Imports)
             {
