@@ -129,6 +129,12 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         Directory.CreateDirectory(settings.OutputDir);
 
+        // Track every file we write this run so we can clean up stale outputs
+        // from a previous regeneration (e.g. when a module was renamed or
+        // deleted). Keys are absolute paths compared ordinally so the cleanup
+        // phase can diff against what's currently on disk.
+        var writtenPaths = new HashSet<string>(StringComparer.Ordinal);
+
         // Phase 3 — JSON (single file containing all modules; matches DocumentationJsonEmitter contract)
         var artifactCount = 0;
         if (emitJson)
@@ -139,6 +145,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 omitTimestamp: settings.Deterministic);
             var jsonPath = Path.Combine(settings.OutputDir, "docs.json");
             File.WriteAllText(jsonPath, json);
+            writtenPaths.Add(Path.GetFullPath(jsonPath));
             artifactCount++;
         }
 
@@ -150,6 +157,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 var md = DocumentationMarkdownEmitter.Emit(module);
                 var mdPath = Path.Combine(settings.OutputDir, module.Name + ".md");
                 File.WriteAllText(mdPath, md);
+                writtenPaths.Add(Path.GetFullPath(mdPath));
                 artifactCount++;
             }
         }
@@ -170,6 +178,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                     if (string.IsNullOrWhiteSpace(mermaid)) continue;
                     var path = Path.Combine(settings.OutputDir, $"{module.Name}.{shape.Name}.mmd");
                     File.WriteAllText(path, mermaid);
+                    writtenPaths.Add(Path.GetFullPath(path));
                     artifactCount++;
                 }
 
@@ -180,7 +189,43 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                     if (string.IsNullOrWhiteSpace(mermaid)) continue;
                     var path = Path.Combine(settings.OutputDir, $"{module.Name}.{entity.Name}.mmd");
                     File.WriteAllText(path, mermaid);
+                    writtenPaths.Add(Path.GetFullPath(path));
                     artifactCount++;
+                }
+            }
+        }
+
+        // Phase 6 — Stale output cleanup
+        // Only delete files matching the doc emitter's own filename patterns
+        // (`docs.json`, `*.md`, `*.mmd`). User-added files with other
+        // extensions are never touched. This is conservative enough that the
+        // output directory can coexist with a hand-written README.md alongside
+        // the generated files (as long as the README isn't named after a
+        // module).
+        var staleCount = 0;
+        if (Directory.Exists(settings.OutputDir))
+        {
+            var managedExtensions = new[] { "*.md", "*.mmd" };
+            var existing = new List<string>();
+            var jsonOnDisk = Path.Combine(settings.OutputDir, "docs.json");
+            if (File.Exists(jsonOnDisk))
+                existing.Add(jsonOnDisk);
+            foreach (var pattern in managedExtensions)
+                existing.AddRange(Directory.GetFiles(settings.OutputDir, pattern, SearchOption.TopDirectoryOnly));
+
+            foreach (var path in existing)
+            {
+                if (writtenPaths.Contains(Path.GetFullPath(path))) continue;
+                try
+                {
+                    File.Delete(path);
+                    staleCount++;
+                    if (settings.Verbose)
+                        AnsiConsole.MarkupLine($"  [yellow]removed stale[/] {Markup.Escape(Path.GetFileName(path))}");
+                }
+                catch (IOException ex)
+                {
+                    AnsiConsole.MarkupLine($"  [red]could not delete stale[/] {Markup.Escape(Path.GetFileName(path))}: {Markup.Escape(ex.Message)}");
                 }
             }
         }
@@ -193,6 +238,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         table.AddRow("Source files", $"{files.Length}");
         table.AddRow("Modules parsed", $"{parsedModules.Count}");
         table.AddRow("Artifacts written", $"{artifactCount}");
+        table.AddRow("Stale files removed", $"{staleCount}");
         table.AddRow("Output directory", settings.OutputDir);
         table.AddRow("Time", $"{sw.ElapsedMilliseconds}ms");
 

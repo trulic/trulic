@@ -42,12 +42,7 @@ public static class MermaidEmitter
         {
             foreach (var arrow in entry.Arrows)
             {
-                var targetName = arrow.TargetVariant switch
-                {
-                    IdentifierExpr id => id.Name,
-                    QualifiedIdentifierExpr qid => qid.Parts[qid.Parts.Count - 1],
-                    _ => "Unknown"
-                };
+                var targetName = CommonEmitter.ResolveVariantName(arrow.TargetVariant);
 
                 foreach (var source in arrow.SourceVariants)
                 {

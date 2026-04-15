@@ -85,6 +85,25 @@ public static class CommonEmitter
         return result;
     }
 
+    /// <summary>
+    /// Resolves a transition target expression to its variant name.
+    /// Handles bare identifiers (<c>Active</c>), qualified identifiers
+    /// (<c>OrderStatus.Active</c>), and constructor calls
+    /// (<c>Cancelled(reason)</c> or <c>OrderStatus.Cancelled(reason)</c>)
+    /// by unwrapping the <see cref="CallExpr"/> and recursing on its target.
+    /// Returns <c>"Unknown"</c> for shapes the emitters cannot render.
+    /// Used by both <see cref="MermaidEmitter"/> and
+    /// <see cref="DocumentationJsonEmitter"/> so their target resolution stays
+    /// consistent.
+    /// </summary>
+    public static string ResolveVariantName(AstNode? target) => target switch
+    {
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr qid when qid.Parts.Count > 0 => qid.Parts[qid.Parts.Count - 1],
+        CallExpr call => ResolveVariantName(call.Target),
+        _ => "Unknown",
+    };
+
     /// <summary>Converts a Trulic operator to C#.</summary>
     public static string MapOperator(string op) => op switch
     {

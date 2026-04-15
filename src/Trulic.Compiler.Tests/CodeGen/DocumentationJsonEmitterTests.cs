@@ -534,4 +534,230 @@ public class DocumentationJsonEmitterTests
         var second = DocumentationJsonEmitter.Emit([module], result, omitTimestamp: true);
         Assert.Equal(first, second);
     }
+
+    // =========================================================================
+    // #180 — type alias check clauses + rejects target
+    // =========================================================================
+
+    [Fact]
+    public void TypeAlias_WithCheck_EmitsFormattedConditionAndRejects()
+    {
+        var json = EmitJson("""
+            module Test.TypeChecks
+
+            type Money: Decimal
+              check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
+            """);
+        var doc = ParseJson(json);
+        var type = doc.RootElement.GetProperty("modules")[0].GetProperty("types")[0];
+        Assert.Equal("Money", type.GetProperty("name").GetString());
+        Assert.True(type.TryGetProperty("checks", out var checks));
+        Assert.Equal(1, checks.GetArrayLength());
+        var check = checks[0];
+        Assert.Equal("value >= 0.0", check.GetProperty("condition").GetString());
+        Assert.Contains("InvalidMoney", check.GetProperty("rejects").GetString());
+    }
+
+    // =========================================================================
+    // #176 — example block field assignments
+    // =========================================================================
+
+    [Fact]
+    public void ExampleBlock_EmitsAssignmentsWithPathAndValue()
+    {
+        var json = EmitJson("""
+            module Test.Examples
+
+            shape LineItem {
+              Sku: String
+              Quantity: Integer
+
+              example Standard {
+                Sku: "WIDGET-001"
+                Quantity: 2
+              }
+            }
+            """);
+        var doc = ParseJson(json);
+        var example = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("shapes")[0].GetProperty("examples")[0];
+        Assert.Equal("Standard", example.GetProperty("name").GetString());
+        Assert.True(example.TryGetProperty("assignments", out var assignments));
+        Assert.Equal(2, assignments.GetArrayLength());
+        Assert.Equal("Sku", assignments[0].GetProperty("path").GetString());
+        Assert.Equal("\"WIDGET-001\"", assignments[0].GetProperty("value").GetString());
+        Assert.Equal("Quantity", assignments[1].GetProperty("path").GetString());
+        Assert.Equal("2", assignments[1].GetProperty("value").GetString());
+    }
+
+    // =========================================================================
+    // #179 — function params, rejects, capabilities
+    // =========================================================================
+
+    [Fact]
+    public void Function_EmitsParamsWithTypes()
+    {
+        var json = EmitJson("""
+            module Test.FuncParams
+
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer
+              verify "identity" { (5, 0, 10) == 5 }
+            {
+              return value;
+            }
+            """);
+        var doc = ParseJson(json);
+        var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+        var parameters = func.GetProperty("params");
+        Assert.Equal(3, parameters.GetArrayLength());
+        Assert.Equal("value", parameters[0].GetProperty("name").GetString());
+        Assert.Equal("Integer", parameters[0].GetProperty("type").GetString());
+        Assert.Equal("max", parameters[2].GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public void Function_WithRejectsAndCapabilities_EmitsBoth()
+    {
+        var json = EmitJson("""
+            module Test.FuncRejects
+
+            error OrderError {
+              Invalid(Reason: String)
+            }
+
+            shape Order {
+              Id: Uuid
+            }
+
+            contextual SubmitOrder(order: Order): Order
+              rejects OrderError
+              using [Moment]
+              verify "placeholder" { (Order.Sample) == Order.Sample }
+            {
+              return order;
+            }
+
+            shape OrderSample {
+              Id: Uuid
+              example Sample {
+                Id: "00000000-0000-0000-0000-000000000000"
+              }
+            }
+            """);
+        var doc = ParseJson(json);
+        var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+        Assert.Equal("SubmitOrder", func.GetProperty("name").GetString());
+        Assert.Equal("contextual", func.GetProperty("kind").GetString());
+        Assert.Equal("OrderError", func.GetProperty("rejects").GetString());
+        var capabilities = func.GetProperty("capabilities");
+        Assert.Equal(1, capabilities.GetArrayLength());
+        Assert.Equal("Moment", capabilities[0].GetString());
+    }
+
+    // =========================================================================
+    // #178 — projections
+    // =========================================================================
+
+    [Fact]
+    public void Projection_EmitsNameHandlesAndHandlers()
+    {
+        var json = EmitJson("""
+            module Test.Projection
+
+            union OrderEvent {
+              Submitted(Id: Uuid)
+              Paid(Id: Uuid, Amount: Decimal)
+            }
+
+            shape Dashboard {
+              Count: Integer
+              Total: Decimal
+            }
+
+            projection Dashboard handles OrderEvent {
+              init {
+                Count: 0,
+                Total: 0.00,
+              }
+
+              when Submitted(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+
+              when Paid(evt) {
+                return state with { Total: state.Total + evt.Amount };
+              }
+            }
+            """);
+        var doc = ParseJson(json);
+        var projections = doc.RootElement.GetProperty("modules")[0].GetProperty("projections");
+        Assert.Equal(1, projections.GetArrayLength());
+        var proj = projections[0];
+        Assert.Equal("Dashboard", proj.GetProperty("name").GetString());
+        Assert.Equal("OrderEvent", proj.GetProperty("handles").GetString());
+        var handlers = proj.GetProperty("handlers");
+        Assert.Equal(2, handlers.GetArrayLength());
+        Assert.Equal("Submitted", handlers[0].GetProperty("event").GetString());
+        Assert.Equal("evt", handlers[0].GetProperty("binding").GetString());
+    }
+
+    // =========================================================================
+    // #181 — typed tag parameters
+    // =========================================================================
+
+    [Fact]
+    public void TagDecl_WithFields_EmitsTypedParameters()
+    {
+        var json = EmitJson("""
+            module Test.TypedTag
+
+            tag Owner {
+              Name: String
+              Team: String
+            }
+            """);
+        var doc = ParseJson(json);
+        var tag = doc.RootElement.GetProperty("modules")[0].GetProperty("tags")[0];
+        Assert.Equal("Owner", tag.GetProperty("name").GetString());
+        var fields = tag.GetProperty("fields");
+        Assert.Equal(2, fields.GetArrayLength());
+        Assert.Equal("Name", fields[0].GetProperty("name").GetString());
+        Assert.Equal("String", fields[0].GetProperty("type").GetString());
+        Assert.Equal("Team", fields[1].GetProperty("name").GetString());
+    }
+
+    // =========================================================================
+    // #173 — parameterized variant targets resolve to their constructor name
+    // =========================================================================
+
+    [Fact]
+    public void Transition_ParameterizedVariantTarget_ResolvesName()
+    {
+        var json = EmitJson("""
+            module Test.ParamVariant
+
+            union Status {
+              Active
+              Cancelled(Reason: String)
+            }
+
+            shape Task {
+              Status: Status
+              transitions on Status {
+                Cancel(reason: String) {
+                  Active => Cancelled("abandoned")
+                }
+              }
+            }
+            """);
+        var doc = ParseJson(json);
+        var shape = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0];
+        var graph = shape.GetProperty("transitionGraph");
+        var transitions = graph.GetProperty("transitions");
+        Assert.Equal(1, transitions.GetArrayLength());
+        var transition = transitions[0];
+        Assert.Equal("Active", transition.GetProperty("from").GetString());
+        // Before the fix: "Unknown". After: the constructor name unwraps to "Cancelled".
+        Assert.Equal("Cancelled", transition.GetProperty("to").GetString());
+    }
 }

@@ -1,0 +1,84 @@
+using System.Text;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.CodeGen;
+
+/// <summary>
+/// Renders a Trulic AST expression back to source-like text for the
+/// documentation emitters. This is a best-effort, lossy-but-readable
+/// formatter: it covers the common shapes that appear in <c>check</c>
+/// clauses, <c>example</c> block assignments, and simple value expressions.
+/// Complex nodes (<c>match</c>, <c>if</c>, <c>table</c>, lambdas, rounded
+/// division) fall through to a bracketed placeholder so the emitter output
+/// is still valid Markdown/JSON and the reader can see that something was
+/// elided.
+/// </summary>
+internal static class TrulicExpressionFormatter
+{
+    public static string Format(AstNode? node) => node switch
+    {
+        null => "",
+        LiteralExpr lit => FormatLiteral(lit),
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr qid => string.Join(".", qid.Parts),
+        BinaryExpr bin => $"{Format(bin.Left)} {bin.Operator} {Format(bin.Right)}",
+        UnaryExpr un => $"{un.Operator}{Format(un.Operand)}",
+        CallExpr call => FormatCall(call),
+        MemberAccessExpr ma => $"{Format(ma.Object)}.{ma.MemberName}",
+        IndexExpr idx => $"{Format(idx.Collection)}[{Format(idx.Index)}]",
+        WithExpr with => FormatWith(with),
+        ConstructExpr ctor => FormatConstruct(ctor),
+        SomeExpr some => $"Some({Format(some.Value)})",
+        NoneExpr => "None",
+        ListExpr list => $"[{string.Join(", ", list.Elements.Select(Format))}]",
+        FieldAssignment fa => $"{string.Join(".", fa.Path)}: {Format(fa.Value)}",
+        IndexedFieldAssignment ifa => FormatIndexedFieldAssignment(ifa),
+        _ => $"<{node.GetType().Name}>",
+    };
+
+    private static string FormatLiteral(LiteralExpr lit) => lit.Kind switch
+    {
+        LiteralKind.String => $"\"{lit.RawValue}\"",
+        LiteralKind.None => "None",
+        // Integer, Decimal, Boolean, HexByte render as their raw source form.
+        _ => lit.RawValue,
+    };
+
+    private static string FormatCall(CallExpr call)
+    {
+        var target = Format(call.Target);
+        var args = string.Join(", ", call.Arguments.Select(Format));
+        return $"{target}({args})";
+    }
+
+    private static string FormatWith(WithExpr with)
+    {
+        var baseText = Format(with.Base);
+        var assignments = string.Join(", ", with.Assignments.Select(Format));
+        return $"{baseText} with {{ {assignments} }}";
+    }
+
+    private static string FormatConstruct(ConstructExpr ctor)
+    {
+        var typeName = ctor.Type.Format();
+        if (ctor.Assignments.Count == 0)
+            return $"{typeName} {{}}";
+        var assignments = string.Join(", ", ctor.Assignments.Select(a => Format(a)));
+        return $"{typeName} {{ {assignments} }}";
+    }
+
+    private static string FormatIndexedFieldAssignment(IndexedFieldAssignment ifa)
+    {
+        var sb = new StringBuilder();
+        for (var i = 0; i < ifa.Segments.Count; i++)
+        {
+            if (i > 0) sb.Append('.');
+            var seg = ifa.Segments[i];
+            sb.Append(seg.FieldName);
+            if (seg.Index is not null)
+                sb.Append('[').Append(Format(seg.Index)).Append(']');
+        }
+        sb.Append(": ").Append(Format(ifa.Value));
+        return sb.ToString();
+    }
+}

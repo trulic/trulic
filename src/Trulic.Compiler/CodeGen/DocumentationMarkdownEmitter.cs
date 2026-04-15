@@ -59,6 +59,10 @@ public static class DocumentationMarkdownEmitter
         if (functions.Count > 0)
             WriteFunctionsSection(sb, functions);
 
+        var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
+        if (projections.Count > 0)
+            WriteProjectionsSection(sb, projections);
+
         return sb.ToString();
     }
 
@@ -69,14 +73,18 @@ public static class DocumentationMarkdownEmitter
     private static void WriteTagsSection(StringBuilder sb, List<TagDecl> tags)
     {
         sb.Append("## Tags\n\n");
-        sb.Append("| Tag | Propagates | Blocks |\n");
-        sb.Append("|-----|:---------:|--------|\n");
+        sb.Append("| Tag | Propagates | Blocks | Parameters |\n");
+        sb.Append("|-----|:---------:|--------|------------|\n");
         foreach (var t in tags)
         {
             var blocks = t.Blocks.Count == 0 ? "—" : string.Join(", ", t.Blocks);
+            var parameters = t.Fields.Count == 0
+                ? "—"
+                : string.Join(", ", t.Fields.Select(f => $"`{f.Name}: {f.Type.Format()}`"));
             sb.Append("| `@").Append(t.Name).Append("` | ")
               .Append(t.Propagates ? "yes" : "no").Append(" | ")
-              .Append(blocks).Append(" |\n");
+              .Append(blocks).Append(" | ")
+              .Append(parameters).Append(" |\n");
         }
         sb.Append('\n');
     }
@@ -89,11 +97,31 @@ public static class DocumentationMarkdownEmitter
             sb.Append("### `").Append(t.Name).Append("`\n\n");
             WriteDoc(sb, t.Doc);
             sb.Append("**Base type:** `").Append(t.BaseType.Format()).Append("`\n\n");
+            if (t.RejectsType is not null)
+                sb.Append("**Rejects:** `").Append(t.RejectsType.Format()).Append("`\n\n");
             if (t.Checks.Count > 0)
             {
-                sb.Append("**Checks:** ").Append(t.Checks.Count).Append("\n\n");
+                sb.Append("**Constraints:**\n\n");
+                foreach (var check in t.Checks)
+                    WriteCheckClauseBullet(sb, check);
+                sb.Append('\n');
             }
         }
+    }
+
+    /// <summary>
+    /// Renders a check clause as a Markdown bullet. Format:
+    /// <c>- `condition` rejects `rejects-expr`</c> optionally followed by
+    /// <c>— &lt;because&gt;</c> when the check carries a rationale.
+    /// </summary>
+    private static void WriteCheckClauseBullet(StringBuilder sb, CheckClause check)
+    {
+        var condition = EscapeCell(TrulicExpressionFormatter.Format(check.Condition));
+        var rejects = EscapeCell(TrulicExpressionFormatter.Format(check.RejectsExpr));
+        sb.Append("- `").Append(condition).Append("` rejects `").Append(rejects).Append('`');
+        if (check.Because is not null)
+            sb.Append(" — ").Append(EscapeCell(check.Because));
+        sb.Append('\n');
     }
 
     private static void WriteTraitsSection(StringBuilder sb, List<TraitDecl> traits)
@@ -142,7 +170,7 @@ public static class DocumentationMarkdownEmitter
             if (s.Fields.Count > 0)
                 WriteFieldsTable(sb, s.Fields);
             if (s.Examples.Count > 0)
-                WriteExamplesLine(sb, s.Examples);
+                WriteExamplesSection(sb, s.Examples);
             if (s.Transitions is not null)
                 WriteTransitionDiagram(sb, s.Transitions, unionsInModule.FirstOrDefault());
         }
@@ -165,7 +193,7 @@ public static class DocumentationMarkdownEmitter
             if (e.Fields.Count > 0)
                 WriteFieldsTable(sb, e.Fields);
             if (e.Examples.Count > 0)
-                WriteExamplesLine(sb, e.Examples);
+                WriteExamplesSection(sb, e.Examples);
             if (e.Transitions is not null)
                 WriteTransitionDiagram(sb, e.Transitions, unionsInModule.FirstOrDefault());
         }
@@ -182,6 +210,14 @@ public static class DocumentationMarkdownEmitter
 
             WriteDoc(sb, f.Doc);
 
+            if (f.Rejects is not null)
+                sb.Append("**Rejects:** `").Append(f.Rejects.Format()).Append("`\n\n");
+
+            if (f.Capabilities.Count > 0)
+                sb.Append("**Uses capabilities:** ")
+                  .Append(string.Join(", ", f.Capabilities.Select(c => $"`{c}`")))
+                  .Append("\n\n");
+
             var allFulfills = f.Fulfills.Concat(f.VerifyBlocks.SelectMany(v => v.Fulfills)).Distinct().ToList();
             if (allFulfills.Count > 0)
                 sb.Append("**Fulfills:** ").Append(string.Join(", ", allFulfills.Select(x => $"`{x}`"))).Append("\n\n");
@@ -197,6 +233,29 @@ public static class DocumentationMarkdownEmitter
                 }
                 sb.Append('\n');
             }
+        }
+    }
+
+    private static void WriteProjectionsSection(StringBuilder sb, List<ProjectionDecl> projections)
+    {
+        sb.Append("## Projections\n\n");
+        foreach (var p in projections)
+        {
+            sb.Append("### `").Append(p.Name).Append("`\n\n");
+            sb.Append("Handles: `").Append(p.EventUnion.Format()).Append("`\n\n");
+
+            if (p.Handlers.Count == 0)
+                continue;
+
+            sb.Append("| Event | Binding | Statements |\n");
+            sb.Append("|-------|---------|:----------:|\n");
+            foreach (var h in p.Handlers)
+            {
+                sb.Append("| `").Append(h.EventVariantName).Append("` | `")
+                  .Append(h.BindingName).Append("` | ")
+                  .Append(h.Body.Statements.Count).Append(" |\n");
+            }
+            sb.Append('\n');
         }
     }
 
@@ -245,11 +304,33 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    private static void WriteExamplesLine(StringBuilder sb, IReadOnlyList<ExampleBlock> examples)
+    /// <summary>
+    /// Renders every <c>example</c> block as a labelled fenced-trulic block
+    /// containing the field assignments. Falls back to a single-line summary
+    /// if the example has no assignments.
+    /// </summary>
+    private static void WriteExamplesSection(StringBuilder sb, IReadOnlyList<ExampleBlock> examples)
     {
-        sb.Append("**Examples:** ")
-          .Append(string.Join(", ", examples.Select(e => $"`{e.Name}`")))
-          .Append("\n\n");
+        foreach (var ex in examples)
+        {
+            sb.Append("**Example `").Append(ex.Name).Append("`**");
+            if (ex.Description is not null)
+                sb.Append(" — ").Append(EscapeCell(ex.Description));
+            sb.Append("\n\n");
+
+            if (ex.Assignments.Count == 0)
+                continue;
+
+            sb.Append("```trulic\n");
+            foreach (var a in ex.Assignments)
+            {
+                sb.Append(string.Join(".", a.Path))
+                  .Append(": ")
+                  .Append(TrulicExpressionFormatter.Format(a.Value))
+                  .Append('\n');
+            }
+            sb.Append("```\n\n");
+        }
     }
 
     private static void WriteTransitionDiagram(StringBuilder sb, TransitionsBlock transitions, UnionDecl? statusUnion)
