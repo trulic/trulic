@@ -727,6 +727,88 @@ public class DocumentationJsonEmitterTests
     }
 
     // =========================================================================
+    // TrulicExpressionFormatter — operator precedence preservation
+    // Addresses Gemini review: parser discards parentheses, formatter must
+    // reconstruct them from the AST shape to avoid silently changing semantics.
+    // =========================================================================
+
+    private static string CheckCondition(string source)
+    {
+        var json = EmitJson(source);
+        var doc = ParseJson(json);
+        return doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("types")[0]
+            .GetProperty("checks")[0]
+            .GetProperty("condition").GetString() ?? "";
+    }
+
+    [Fact]
+    public void Precedence_LowerInsideHigher_LeftChild_Wraps()
+    {
+        // (value + 1) * 2 must NOT render as `value + 1 * 2`
+        var condition = CheckCondition("""
+            module Test.Prec1
+
+            type Thing: Integer
+              check (value + 1) * 2 > 0 rejects InvalidThing("nope")
+            """);
+        Assert.Equal("(value + 1) * 2 > 0", condition);
+    }
+
+    [Fact]
+    public void Precedence_LowerInsideHigher_RightChild_Wraps()
+    {
+        // value * (value + 1) must NOT render as `value * value + 1`
+        var condition = CheckCondition("""
+            module Test.Prec2
+
+            type Thing: Integer
+              check value * (value + 1) > 0 rejects InvalidThing("nope")
+            """);
+        Assert.Equal("value * (value + 1) > 0", condition);
+    }
+
+    [Fact]
+    public void Precedence_SamePrecedence_RightChild_WrapsForLeftAssociativity()
+    {
+        // value - (value - 1) must NOT render as `value - value - 1`
+        var condition = CheckCondition("""
+            module Test.Prec3
+
+            type Thing: Integer
+              check value - (value - 1) > 0 rejects InvalidThing("nope")
+            """);
+        Assert.Equal("value - (value - 1) > 0", condition);
+    }
+
+    [Fact]
+    public void Precedence_HigherInsideLower_NoParensAdded()
+    {
+        // `value >= 0 && value <= 10` should stay unparenthesized — the `&&`
+        // has lower precedence than the relational operators on both sides.
+        var condition = CheckCondition("""
+            module Test.Prec4
+
+            type Thing: Integer
+              check value >= 0 && value <= 10 rejects InvalidThing("nope")
+            """);
+        Assert.Equal("value >= 0 && value <= 10", condition);
+    }
+
+    [Fact]
+    public void Precedence_UnaryOverBinary_WrapsOperand()
+    {
+        // !(value > 10) must NOT collapse to !value > 10
+        var condition = CheckCondition("""
+            module Test.Prec5
+
+            type Thing: Integer
+              check !(value > 10) rejects InvalidThing("nope")
+            """);
+        Assert.Equal("!(value > 10)", condition);
+    }
+
+    // =========================================================================
     // #173 — parameterized variant targets resolve to their constructor name
     // =========================================================================
 

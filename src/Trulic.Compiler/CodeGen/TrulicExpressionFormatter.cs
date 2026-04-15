@@ -21,8 +21,8 @@ internal static class TrulicExpressionFormatter
         LiteralExpr lit => FormatLiteral(lit),
         IdentifierExpr id => id.Name,
         QualifiedIdentifierExpr qid => string.Join(".", qid.Parts),
-        BinaryExpr bin => $"{Format(bin.Left)} {bin.Operator} {Format(bin.Right)}",
-        UnaryExpr un => $"{un.Operator}{Format(un.Operand)}",
+        BinaryExpr bin => FormatBinary(bin),
+        UnaryExpr un => FormatUnary(un),
         CallExpr call => FormatCall(call),
         MemberAccessExpr ma => $"{Format(ma.Object)}.{ma.MemberName}",
         IndexExpr idx => $"{Format(idx.Collection)}[{Format(idx.Index)}]",
@@ -35,6 +35,69 @@ internal static class TrulicExpressionFormatter
         IndexedFieldAssignment ifa => FormatIndexedFieldAssignment(ifa),
         _ => $"<{node.GetType().Name}>",
     };
+
+    /// <summary>
+    /// Returns the precedence of a binary operator on a 1..6 scale matching
+    /// the C-family convention used by the Trulic parser. Higher binds
+    /// tighter. Unknown operators return <c>0</c> so they always receive
+    /// parentheses — conservative but never wrong.
+    /// </summary>
+    private static int Precedence(string op) => op switch
+    {
+        "||" or "or" => 1,
+        "&&" or "and" => 2,
+        "==" or "!=" => 3,
+        "<" or "<=" or ">" or ">=" => 4,
+        "+" or "-" => 5,
+        "*" or "/" or "%" => 6,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// Formats a binary expression, inserting parentheses around children
+    /// whose precedence would otherwise be lost. The parser discards source
+    /// parentheses, so we reconstruct them from the AST shape. Rule for the
+    /// left-associative operators Trulic supports:
+    /// <list type="bullet">
+    /// <item>Left child wraps iff its operator precedence is strictly lower.</item>
+    /// <item>Right child wraps iff its operator precedence is lower or equal
+    /// (because <c>a - b - c</c> groups left, so <c>a - (b - c)</c> needs the
+    /// paren to be distinguishable).</item>
+    /// </list>
+    /// Non-binary children are left as-is — they're already self-delimiting.
+    /// </summary>
+    private static string FormatBinary(BinaryExpr bin)
+    {
+        var parentPrec = Precedence(bin.Operator);
+        var leftText = FormatWithBinaryWrap(bin.Left, parentPrec, isRightChild: false);
+        var rightText = FormatWithBinaryWrap(bin.Right, parentPrec, isRightChild: true);
+        return $"{leftText} {bin.Operator} {rightText}";
+    }
+
+    private static string FormatWithBinaryWrap(AstNode child, int parentPrec, bool isRightChild)
+    {
+        if (child is not BinaryExpr childBin)
+            return Format(child);
+
+        var childPrec = Precedence(childBin.Operator);
+        var needsParens = isRightChild ? childPrec <= parentPrec : childPrec < parentPrec;
+        var text = FormatBinary(childBin);
+        return needsParens ? $"({text})" : text;
+    }
+
+    /// <summary>
+    /// Formats a unary expression. Wraps the operand in parentheses when it
+    /// is itself a <see cref="BinaryExpr"/>, because otherwise
+    /// <c>!(a &amp;&amp; b)</c> would collapse to <c>!a &amp;&amp; b</c> — a
+    /// completely different expression.
+    /// </summary>
+    private static string FormatUnary(UnaryExpr un)
+    {
+        var inner = Format(un.Operand);
+        if (un.Operand is BinaryExpr)
+            inner = $"({inner})";
+        return $"{un.Operator}{inner}";
+    }
 
     private static string FormatLiteral(LiteralExpr lit) => lit.Kind switch
     {
