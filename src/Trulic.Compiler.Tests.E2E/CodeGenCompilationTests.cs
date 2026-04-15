@@ -505,4 +505,79 @@ public class CodeGenCompilationTests
             Assert.Fail($"Dual-callable extension method test failed:\n{errors}\n\nGenerated sources:\n{sources}");
         }
     }
+
+    [Fact]
+    public void ContextualFunction_DualCallable_WithCapabilityInjection_Compiles()
+    {
+        // Companion to ExtensionMethod_DualCallable_Compiles: a contextual
+        // function's trailing capability params (Moment, Seed, CauseId) must
+        // remain callable from a C# host through every combination of
+        //   {static, extension} × {omitted, positional, named}
+        // capability injection. This closes the gap where the PR only
+        // string-asserted the `this` modifier for contextual functions.
+        const string trulicSource = """
+            module Test.Ctx
+
+            shape Order {
+              Total: Integer
+            }
+
+            contextual Process(order: Order): Integer
+              using [Moment, Seed]
+            {
+              return order.Total;
+            }
+            """;
+
+        var module = TrulicParser.Parse(trulicSource);
+        var emitted = CSharpEmitter.Emit(module).ToList();
+
+        Assert.NotEmpty(emitted);
+
+        const string hostSource = """
+            using System;
+            using Test.Ctx;
+
+            var order = new Order(42);
+            var now = DateTimeOffset.UtcNow;
+            long seed = 7L;
+
+            // Static form, capabilities omitted (defaults to null).
+            int r1 = CtxFunctions.Process(order);
+            // Static form, capabilities passed positionally.
+            int r2 = CtxFunctions.Process(order, now, seed);
+            // Static form, capabilities passed by name.
+            int r3 = CtxFunctions.Process(order, moment: now, seed: seed);
+            // Extension form, capabilities omitted.
+            int r4 = order.Process();
+            // Extension form, capabilities passed positionally.
+            int r5 = order.Process(now, seed);
+            // Extension form, capabilities passed by name.
+            int r6 = order.Process(moment: now, seed: seed);
+            """;
+
+        var allTrees = emitted
+            .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .Append(CSharpSyntaxTree.ParseText(hostSource, path: "Host.cs"))
+            .ToList();
+
+        var compilation = CSharpCompilation.Create(
+            "TestAssembly",
+            allTrees,
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication));
+
+        var diagnostics = compilation.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        if (diagnostics.Count > 0)
+        {
+            var errors = string.Join(Environment.NewLine,
+                diagnostics.Select(d => $"  {d.Location}: {d.GetMessage()}"));
+            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
+                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
+            Assert.Fail($"Contextual dual-callable test failed:\n{errors}\n\nGenerated sources:\n{sources}");
+        }
+    }
 }
