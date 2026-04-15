@@ -468,17 +468,18 @@ public class EndToEndTests
             "Expected at least one entity or shape with transitions in Core.trulic");
 
         var union = module.Declarations.OfType<UnionDecl>().First();
+        string mermaid;
         if (entityWithTransitions is not null)
         {
-            // Use a shape wrapper to call MermaidEmitter: Order is an entity in v0.5+
-            // Verify we can find a union and the entity is in the module
-            Assert.NotNull(union);
+            mermaid = CodeGen.MermaidEmitter.Emit(entityWithTransitions, union);
         }
         else
         {
-            var mermaid = CodeGen.MermaidEmitter.Emit(shapeWithTransitions!, union);
-            Assert.False(string.IsNullOrEmpty(mermaid));
+            mermaid = CodeGen.MermaidEmitter.Emit(shapeWithTransitions!, union);
         }
+
+        Assert.False(string.IsNullOrEmpty(mermaid));
+        Assert.Contains("stateDiagram-v2", mermaid);
     }
 
     [Fact]

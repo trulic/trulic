@@ -13,22 +13,32 @@ public static class MermaidEmitter
     /// Emit a Mermaid stateDiagram-v2 for a shape's transitions.
     /// Returns empty string if the shape has no transitions.
     /// </summary>
-    public static string Emit(ShapeDecl shape, UnionDecl statusUnion)
+    public static string Emit(ShapeDecl shape, UnionDecl statusUnion) =>
+        EmitCore(shape.Transitions, statusUnion);
+
+    /// <summary>
+    /// Emit a Mermaid stateDiagram-v2 for an entity's transitions.
+    /// Returns empty string if the entity has no transitions.
+    /// </summary>
+    public static string Emit(EntityDecl entity, UnionDecl statusUnion) =>
+        EmitCore(entity.Transitions, statusUnion);
+
+    private static string EmitCore(TransitionsBlock? transitions, UnionDecl statusUnion)
     {
         // Reserved for future validation/labeling of states against the status union.
         _ = statusUnion;
 
-        if (shape.Transitions is null)
+        if (transitions is null)
             return string.Empty;
 
-        if (shape.Transitions.Entries.Count == 0 && shape.Transitions.Forbidden.Count == 0)
+        if (transitions.Entries.Count == 0 && transitions.Forbidden.Count == 0)
             return string.Empty;
 
         var sb = new StringBuilder();
         sb.AppendLine("stateDiagram-v2");
 
         // Emit all allowed transitions
-        foreach (var entry in shape.Transitions.Entries)
+        foreach (var entry in transitions.Entries)
         {
             foreach (var arrow in entry.Arrows)
             {
@@ -49,7 +59,7 @@ public static class MermaidEmitter
 
         // Emit forbidden transitions with distinct styling
         var forbiddenIndex = 0;
-        foreach (var forbidden in shape.Transitions.Forbidden)
+        foreach (var forbidden in transitions.Forbidden)
         {
             foreach (var source in forbidden.SourceVariants)
             {
@@ -64,7 +74,7 @@ public static class MermaidEmitter
         {
             // Calculate the offset: number of allowed transition edges
             var allowedEdgeCount = 0;
-            foreach (var entry in shape.Transitions.Entries)
+            foreach (var entry in transitions.Entries)
                 foreach (var arrow in entry.Arrows)
                     allowedEdgeCount += arrow.SourceVariants.Count;
 
