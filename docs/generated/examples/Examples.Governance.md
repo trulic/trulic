@@ -6,12 +6,12 @@
 
 ## Tags
 
-| Tag | Propagates | Blocks |
-|-----|:---------:|--------|
-| `@PII` | yes | — |
-| `@Secret` | yes | Logging |
-| `@Public` | no | — |
-| `@DataOwner` | no | — |
+| Tag | Propagates | Blocks | Parameters |
+|-----|:---------:|--------|------------|
+| `@PII` | yes | — | — |
+| `@Secret` | yes | Logging | — |
+| `@Public` | no | — | — |
+| `@DataOwner` | no | — | `Team: String`, `Contact: String` |
 
 ## Errors
 
@@ -30,7 +30,14 @@
 | `FullName` | `String` | `@PII` | — |
 | `PasswordHash` | `String` | `@Secret` | — |
 
-**Examples:** `Standard`
+**Example `Standard`**
+
+```trulic
+Id: "11111111-1111-1111-1111-111111111111"
+Email: "alice@example.com"
+FullName: "Alice Smith"
+PasswordHash: "hash-123"
+```
 
 ### `PublicProfile`
 

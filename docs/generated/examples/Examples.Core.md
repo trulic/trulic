@@ -41,7 +41,12 @@ Any entity with a monetary total that can be priced.
 | `Priority` | `Boolean` | — | — |
 | `GiftWrap` | `Boolean` | — | — |
 
-**Examples:** `Default`
+**Example `Default`**
+
+```trulic
+Priority: false
+GiftWrap: false
+```
 
 ### `Audit`
 
@@ -50,7 +55,12 @@ Any entity with a monetary total that can be priced.
 | `CreatedAt` | `DateTime` | — | — |
 | `UpdatedAt` | `Option<DateTime>` | — | — |
 
-**Examples:** `Initial`
+**Example `Initial`**
+
+```trulic
+CreatedAt: "2026-01-01T00:00:00Z"
+UpdatedAt: None
+```
 
 ### `LineItem`
 
@@ -60,7 +70,13 @@ Any entity with a monetary total that can be priced.
 | `Quantity` | `Quantity` | — | — |
 | `UnitPrice` | `Money` | — | — |
 
-**Examples:** `Standard`
+**Example `Standard`**
+
+```trulic
+Sku: "WIDGET-001"
+Quantity: 2
+UnitPrice: 10.00
+```
 
 ## Entities
 
@@ -80,7 +96,17 @@ Any entity with a monetary total that can be priced.
 | `Flags` | `Flags` | — | — |
 | `Audit` | `Audit` | — | — |
 
-**Examples:** `Draft`
+**Example `Draft`**
+
+```trulic
+Id: "11111111-1111-1111-1111-111111111111"
+CustomerEmail: "customer@example.com"
+Status: OrderStatus.Draft
+Items: [LineItem.Standard]
+Total: 20.00
+Flags: Flags.Default
+Audit: Audit.Initial
+```
 
 **State transitions:**
 
@@ -89,9 +115,9 @@ stateDiagram-v2
     Draft --> Confirmed : Confirm
     Confirmed --> Paid : Pay
     Paid --> Shipped : Ship
-    Draft --> Unknown : Cancel
-    Confirmed --> Unknown : Cancel
-    Paid --> Unknown : Cancel
+    Draft --> Cancelled : Cancel
+    Confirmed --> Cancelled : Cancel
+    Paid --> Cancelled : Cancel
     Shipped --> Draft : [forbidden] Audit trail violation: shipped orders cannot be reverted
     Cancelled --> Paid : [forbidden] Payment cannot process on cancelled orders
     linkStyle 6 stroke:red,stroke-dasharray: 5 5
@@ -101,6 +127,8 @@ stateDiagram-v2
 ## Functions
 
 ### `pure AddItem(order: Order, item: LineItem): Order`
+
+**Rejects:** `OrderError`
 
 **Verified behaviors:**
 
@@ -119,6 +147,8 @@ stateDiagram-v2
 - 10% off an Order (1 assertion)
 
 ### `pure SplitEvenly(total: Money, parts: Quantity): Money`
+
+**Rejects:** `DivisionError`
 
 **Verified behaviors:**
 
