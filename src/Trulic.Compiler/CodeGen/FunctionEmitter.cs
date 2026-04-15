@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Text;
 using Trulic.Compiler.Ast;
 
@@ -165,12 +164,11 @@ public static class FunctionEmitter
     /// Returns <see langword="true"/> when <paramref name="resolvedCSharpType"/> is eligible
     /// as an extension-method receiver (i.e. not a C# primitive or built-in type).
     /// </summary>
-    private static bool IsEligibleForThisModifier(string resolvedCSharpType) =>
-        !IneligibleThisTypes.Contains(resolvedCSharpType);
-
-    private static readonly ImmutableHashSet<string> IneligibleThisTypes =
-        ImmutableHashSet.Create(StringComparer.Ordinal,
-            "int", "decimal", "string", "bool",
-            "Guid", "DateTimeOffset", "DateOnly", "TimeOnly",
-            "void", "byte[]");
+    private static bool IsEligibleForThisModifier(string resolvedCSharpType) => resolvedCSharpType switch
+    {
+        "int" or "decimal" or "string" or "bool"
+            or "Guid" or "DateTimeOffset" or "DateOnly" or "TimeOnly"
+            or "byte[]" => false,
+        _ => true
+    };
 }
