@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.5; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.6; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
-  "required": ["version", "modules", "referenceIndex"],
+  "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.5",
-      "description": "Artifact schema version. Pinned to `0.5` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.6",
+      "description": "Artifact schema version. Pinned to `0.6` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "generatedAt": {
       "type": "string",
@@ -25,6 +25,16 @@
       "type": "array",
       "items": { "$ref": "#/$defs/referenceEdge" },
       "description": "Cross-module type reference graph. Each entry names a symbol (by defining module + unqualified name) and lists the other modules that reference it. Scope: cross-module type references only; function-call references require full name resolution and are not included in this slice."
+    },
+    "requirements": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/requirement" },
+      "description": "Requirements Coverage view: one entry per unique identifier referenced by a `fulfills` annotation anywhere in the module graph. `fulfills(...)` accepts arbitrary external identifiers (e.g. `REQ-*`, `SPEC-*`, `GH-*`, `JIRA-*`) so this view is not restricted to a specific prefix. Each entry lists every function, verification, or transition that claims to fulfil it."
+    },
+    "tagGovernance": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/tagGovernanceEntry" },
+      "description": "Tag Governance view: one entry per tag name the module graph mentions (declared or applied), combining the declaration(s), every application site, and the functions a propagating tag flows through. Tags that are applied but never declared still appear with an empty `declaredIn` so drift is visible."
     }
   },
   "$defs": {
@@ -364,6 +374,80 @@
           "items": { "type": "string" },
           "description": "Sorted, distinct list of modules that reference the symbol. The symbol's defining module is excluded."
         }
+      }
+    },
+    "requirement": {
+      "type": "object",
+      "required": ["id", "fulfilledBy"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "description": "External identifier exactly as declared via `fulfills` (e.g. `REQ-001`, `SPEC-101`, `GH-42`, `JIRA-XYZ`)." },
+        "fulfilledBy": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/requirementAnchor" },
+          "description": "Every site that carries a `fulfills(\"<id>\")` annotation for this identifier. Sorted deterministically."
+        }
+      }
+    },
+    "requirementAnchor": {
+      "type": "object",
+      "required": ["module", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "module": { "type": "string", "description": "Module containing the fulfilling site." },
+        "kind": { "type": "string", "enum": ["function", "verification", "transition"], "description": "Which annotation-bearing AST node surfaced this requirement." },
+        "function": { "type": "string", "description": "Function name. Present for `function` and `verification` kinds; absent for `transition` (which lives on a shape/entity instead)." },
+        "verification": { "type": "string", "description": "Verify-block name. Present only when `kind` is `verification`." },
+        "shape": { "type": "string", "description": "Shape or entity name. Present only when `kind` is `transition`." },
+        "transition": { "type": "string", "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`." }
+      }
+    },
+    "tagGovernanceEntry": {
+      "type": "object",
+      "required": ["name", "declaredIn", "appliedTo", "propagatesThrough"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "Tag name as written in source (without the `@` prefix)." },
+        "declaredIn": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/tagDeclaration" },
+          "description": "Every `tag <name> { ... }` declaration site for this tag. Usually a single entry; multi-module repos may declare the same tag in more than one module. Empty when the tag is applied but never declared."
+        },
+        "appliedTo": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/tagApplicationSite" },
+          "description": "Every site that applies this tag (`@<name>` on a field, param, shape, entity, or verification assertion)."
+        },
+        "propagatesThrough": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Fully-qualified `Module.Function` names whose parameters carry this tag, when the tag's declaration opts into `propagates`. These are the functions the tag flows through under TaintAnalyzer's input-to-output propagation model."
+        }
+      }
+    },
+    "tagDeclaration": {
+      "type": "object",
+      "required": ["module", "propagates", "blocks"],
+      "additionalProperties": false,
+      "properties": {
+        "module": { "type": "string", "description": "Module that declares the tag." },
+        "propagates": { "type": "boolean", "description": "Whether the tag propagates from tagged inputs to outputs." },
+        "blocks": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Capabilities this tag forbids at call sites. Sorted ordinally."
+        }
+      }
+    },
+    "tagApplicationSite": {
+      "type": "object",
+      "required": ["module", "target", "owner"],
+      "additionalProperties": false,
+      "properties": {
+        "module": { "type": "string", "description": "Module containing the application site." },
+        "target": { "type": "string", "enum": ["field", "param", "shape", "entity", "assertion"], "description": "Which AST node carried the `@<tag>` application." },
+        "owner": { "type": "string", "description": "Shape/entity/function name the target lives on." },
+        "field": { "type": "string", "description": "Field name (when `target` is `field`), parameter name (when `target` is `param`), or verify-block name (when `target` is `assertion`). Absent when `target` is `shape` or `entity`." }
       }
     }
   }

@@ -8,13 +8,13 @@ namespace Trulic.Compiler.CodeGen;
 
 /// <summary>
 /// Emits structured JSON documentation from analyzed modules.
-/// v0.5: adds per-module <c>imports</c> and a top-level
-/// <c>referenceIndex</c> so renderers can navigate cross-module type
-/// usage without re-parsing source.
+/// v0.6: adds top-level <c>requirements</c> and <c>tagGovernance</c>
+/// views so renderers can produce Requirements Coverage and Tag
+/// Governance pages without traversing the per-module bodies.
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.5";
+    internal const string ArtifactVersion = "0.6";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -56,6 +56,8 @@ public static class DocumentationJsonEmitter
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
+            WriteRequirements(w, modules);
+            WriteTagGovernance(w, modules);
 
             w.WriteEndObject();
         }
@@ -82,6 +84,93 @@ public static class DocumentationJsonEmitter
             foreach (var referrer in edge.ReferencedBy)
                 w.WriteStringValue(referrer);
             w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>Writes the top-level <c>requirements</c> array: one
+    /// entry per unique <c>REQ-*</c> identifier referenced by a
+    /// <c>fulfills</c> annotation anywhere in the module graph. Each
+    /// entry lists every function, verification, or transition that
+    /// claims to fulfil it. Sorted deterministically so the
+    /// <c>--deterministic</c> CLI path stays byte-stable.</summary>
+    private static void WriteRequirements(Utf8JsonWriter w, IReadOnlyList<ModuleDecl> modules)
+    {
+        var entries = GovernanceViews.BuildRequirements(modules);
+        w.WriteStartArray("requirements");
+        foreach (var entry in entries)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", entry.Id);
+            w.WriteStartArray("fulfilledBy");
+            foreach (var anchor in entry.FulfilledBy)
+            {
+                w.WriteStartObject();
+                w.WriteString("module", anchor.Module);
+                w.WriteString("kind", anchor.Kind);
+                if (anchor.Function.Length > 0)
+                    w.WriteString("function", anchor.Function);
+                if (anchor.Verification is not null)
+                    w.WriteString("verification", anchor.Verification);
+                if (anchor.Shape is not null)
+                    w.WriteString("shape", anchor.Shape);
+                if (anchor.Transition is not null)
+                    w.WriteString("transition", anchor.Transition);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>Writes the top-level <c>tagGovernance</c> array: one
+    /// entry per tag name the module graph mentions, combining the
+    /// tag's declaration (may be absent — tags applied without
+    /// declaration are still surfaced so drift is visible), every
+    /// application site, and the functions a propagating tag flows
+    /// through.</summary>
+    private static void WriteTagGovernance(Utf8JsonWriter w, IReadOnlyList<ModuleDecl> modules)
+    {
+        var entries = GovernanceViews.BuildTagGovernance(modules);
+        w.WriteStartArray("tagGovernance");
+        foreach (var entry in entries)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", entry.Name);
+
+            w.WriteStartArray("declaredIn");
+            foreach (var d in entry.DeclaredIn)
+            {
+                w.WriteStartObject();
+                w.WriteString("module", d.Module);
+                w.WriteBoolean("propagates", d.Propagates);
+                w.WriteStartArray("blocks");
+                foreach (var b in d.Blocks) w.WriteStringValue(b);
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+
+            w.WriteStartArray("appliedTo");
+            foreach (var s in entry.AppliedTo)
+            {
+                w.WriteStartObject();
+                w.WriteString("module", s.Module);
+                w.WriteString("target", s.Target);
+                w.WriteString("owner", s.Owner);
+                if (s.Field is not null)
+                    w.WriteString("field", s.Field);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+
+            w.WriteStartArray("propagatesThrough");
+            foreach (var fn in entry.PropagatesThrough)
+                w.WriteStringValue(fn);
+            w.WriteEndArray();
+
             w.WriteEndObject();
         }
         w.WriteEndArray();
