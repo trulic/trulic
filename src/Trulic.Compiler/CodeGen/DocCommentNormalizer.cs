@@ -4,13 +4,13 @@ namespace Trulic.Compiler.CodeGen;
 /// Shared normalization for <c>///</c> doc-comment text. Used by both the
 /// JSON and Markdown documentation emitters so their output stays in lockstep.
 /// </summary>
-public static class DocCommentNormalizer
+internal static class DocCommentNormalizer
 {
     /// <summary>
     /// Normalizes a multi-line doc comment into a single cleaned string:
     /// CRLF converted to LF, common leading-whitespace prefix removed from
     /// every line (preserving relative indentation), and leading/trailing
-    /// whitespace on the whole block trimmed.
+    /// blank lines trimmed.
     /// </summary>
     public static string Normalize(string text)
     {
@@ -27,7 +27,13 @@ public static class DocCommentNormalizer
         }
 
         var strip = prefix?.Length ?? 0;
-        return string.Join("\n", lines.Select(l => l.Length >= strip ? l[strip..] : string.Empty)).Trim();
+        var processed = lines.Select(l => l.Length >= strip ? l[strip..] : string.Empty).ToArray();
+
+        // Trim only leading/trailing blank lines; preserve all whitespace within content.
+        var first = Array.FindIndex(processed, l => !string.IsNullOrWhiteSpace(l));
+        var last = Array.FindLastIndex(processed, l => !string.IsNullOrWhiteSpace(l));
+
+        return first == -1 ? string.Empty : string.Join("\n", processed.Skip(first).Take(last - first + 1)).TrimEnd();
     }
 
     private static string LeadingWhitespace(string s)

@@ -7,7 +7,8 @@ public class DocCommentNormalizerTests
     [Fact]
     public void Normalize_SingleLine_StripsTrailingWhitespace()
     {
-        Assert.Equal("A simple doc.", DocCommentNormalizer.Normalize("A simple doc."));
+        var input = "A simple doc.   \t";
+        Assert.Equal("A simple doc.", DocCommentNormalizer.Normalize(input));
     }
 
     [Fact]
@@ -100,6 +101,18 @@ public class DocCommentNormalizerTests
     {
         Assert.Equal(string.Empty, DocCommentNormalizer.Normalize("   "));
         Assert.Equal(string.Empty, DocCommentNormalizer.Normalize("\t\t"));
+    }
+
+    [Fact]
+    public void Normalize_IndentedFirstLine_PreservesRelativeIndent()
+    {
+        // If the first non-blank content line has MORE indentation than the common
+        // prefix, it must not be further stripped by a trailing Trim() on the result.
+        var input = "\n    IndentedFirst.\n  LessIndented.";
+        var result = DocCommentNormalizer.Normalize(input);
+
+        // Common prefix is "  " (2 spaces); relative indentation of first line must survive.
+        Assert.Equal("  IndentedFirst.\nLessIndented.", result);
     }
 
     [Fact]
