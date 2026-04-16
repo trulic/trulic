@@ -104,19 +104,29 @@ internal static class GovernanceViews
     internal static IReadOnlyList<TagEntry> BuildTagGovernance(
         IReadOnlyList<ModuleDecl> modules)
     {
+        // Pre-pass: build the set of propagating tag names. We need
+        // this set complete before walking parameter tags, because a
+        // tag declared in a later module can still propagate through a
+        // function in an earlier module — the order of `modules` is
+        // not significant. The pre-pass is cheap (one pass over
+        // top-level TagDecl nodes) and lets the main pass collect
+        // declarations, applications, and propagation sites in a
+        // single sweep without a second walk over the module graph.
+        var propagates = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var module in modules)
+            foreach (var tag in module.Declarations.OfType<TagDecl>())
+                if (tag.Propagates)
+                    propagates.Add(tag.Name);
+
         var declarations = new Dictionary<string, List<TagDeclaration>>(StringComparer.Ordinal);
         var applications = new Dictionary<string, List<TagApplicationSite>>(StringComparer.Ordinal);
-        var propagates = new HashSet<string>(StringComparer.Ordinal);
+        var propagatesThrough = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
 
         foreach (var module in modules)
         {
             foreach (var tag in module.Declarations.OfType<TagDecl>())
-            {
                 declarations.GetOrAdd(tag.Name).Add(
                     new TagDeclaration(module.Name, tag.Propagates, tag.Blocks.OrderBy(b => b, StringComparer.Ordinal).ToList()));
-                if (tag.Propagates)
-                    propagates.Add(tag.Name);
-            }
 
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
                 CollectShapeOrEntityTagApplications(applications, module.Name, shape.Name, "shape", shape.Tags, shape.Fields);
@@ -126,9 +136,28 @@ internal static class GovernanceViews
 
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
             {
+                // `Module.Function` is loop-invariant w.r.t. the
+                // param/tag loops below, so build it once per function
+                // rather than once per (param, tag) pair.
+                var qualifiedName = $"{module.Name}.{func.Name}";
+
                 foreach (var param in func.Params)
+                {
                     foreach (var ta in param.Tags)
-                        applications.GetOrAdd(ta.Name).Add(new TagApplicationSite(module.Name, "param", func.Name, param.Name));
+                    {
+                        applications.GetOrAdd(ta.Name).Add(
+                            new TagApplicationSite(module.Name, "param", func.Name, param.Name));
+                        if (propagates.Contains(ta.Name))
+                        {
+                            if (!propagatesThrough.TryGetValue(ta.Name, out var set))
+                            {
+                                set = new SortedSet<string>(StringComparer.Ordinal);
+                                propagatesThrough[ta.Name] = set;
+                            }
+                            set.Add(qualifiedName);
+                        }
+                    }
+                }
 
                 foreach (var vb in func.VerifyBlocks)
                     foreach (var a in vb.Assertions)
@@ -137,27 +166,6 @@ internal static class GovernanceViews
                                 applications.GetOrAdd(ta.Name).Add(
                                     new TagApplicationSite(module.Name, "assertion", func.Name, vb.Name));
             }
-        }
-
-        // Compute which *functions* a propagating tag flows through: a
-        // function whose params carry a propagating tag is a propagation
-        // site. This matches TaintAnalyzer's input-to-output flow model
-        // without re-running the analyzer.
-        var propagatesThrough = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
-        foreach (var module in modules)
-        {
-            foreach (var func in module.Declarations.OfType<FunctionDecl>())
-            foreach (var param in func.Params)
-            foreach (var ta in param.Tags)
-                if (propagates.Contains(ta.Name))
-                {
-                    if (!propagatesThrough.TryGetValue(ta.Name, out var set))
-                    {
-                        set = new SortedSet<string>(StringComparer.Ordinal);
-                        propagatesThrough[ta.Name] = set;
-                    }
-                    set.Add($"{module.Name}.{func.Name}");
-                }
         }
 
         var allNames = declarations.Keys
