@@ -110,13 +110,15 @@ public static class MermaidEmitter
         var forbiddenIndex = 0;
         foreach (var forbidden in transitions.Forbidden)
         {
+            // Validate the target once per forbidden entry — not inside the
+            // inner source loop, which would report the same target repeatedly.
+            if (validate)
+                ValidateState(forbidden.TargetVariant, "target", statusUnion.Name, forbidden.Location, diagnostics);
+
             foreach (var source in forbidden.SourceVariants)
             {
                 if (validate)
-                {
                     ValidateState(source, "source", statusUnion.Name, forbidden.Location, diagnostics);
-                    ValidateState(forbidden.TargetVariant, "target", statusUnion.Name, forbidden.Location, diagnostics);
-                }
 
                 var label = forbidden.Because ?? "forbidden";
                 sb.AppendLine($"    {source} --> {forbidden.TargetVariant} : [forbidden] {label}");

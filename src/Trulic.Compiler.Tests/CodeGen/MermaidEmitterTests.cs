@@ -288,6 +288,43 @@ public class MermaidEmitterTests
     }
 
     [Fact]
+    public void ForbiddenTransitionWithUnknownTarget_ReportsTargetOnce()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Mermaid
+
+            union Status {
+              Draft
+              Active
+              Shipped
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+                Ship() {
+                  Active => Shipped
+                }
+                forbidden [Draft, Active, Shipped] => Deleted because "Terminal"
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
+        var union = module.Declarations.OfType<UnionDecl>().First();
+        var result = MermaidEmitter.Emit(shape, union);
+
+        // The unknown target 'Deleted' has three sources — validation must fire
+        // once per forbidden entry, not once per source.
+        var targetDiagnostics = result.Diagnostics
+            .Where(d => d.Message.Contains("Deleted"))
+            .ToList();
+        Assert.Single(targetDiagnostics);
+    }
+
+    [Fact]
     public void ValidTransitions_ProduceNoDiagnostics()
     {
         var (shape, union) = ParseShapeAndUnion("""
