@@ -169,6 +169,8 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("**Implements:** ").Append(string.Join(", ", s.TraitImpls.Select(t => $"`{t.Format()}`"))).Append("\n\n");
             if (s.Fields.Count > 0)
                 WriteFieldsTable(sb, s.Fields);
+            if (s.Checks.Count > 0)
+                WriteInvariantsSection(sb, s.Checks);
             if (s.Examples.Count > 0)
                 WriteExamplesSection(sb, s.Examples);
             if (s.Transitions is not null)
@@ -192,11 +194,27 @@ public static class DocumentationMarkdownEmitter
 
             if (e.Fields.Count > 0)
                 WriteFieldsTable(sb, e.Fields);
+            if (e.Checks.Count > 0)
+                WriteInvariantsSection(sb, e.Checks);
             if (e.Examples.Count > 0)
                 WriteExamplesSection(sb, e.Examples);
             if (e.Transitions is not null)
                 WriteTransitionDiagram(sb, e.Transitions, unionsInModule.FirstOrDefault());
         }
+    }
+
+    /// <summary>
+    /// Renders a shape or entity's <c>check</c> clauses as a
+    /// <c>**Invariants:**</c> bullet list. Mirrors the type-alias
+    /// <c>**Constraints:**</c> list; named differently because shapes declare
+    /// invariants over composed state rather than simple value constraints.
+    /// </summary>
+    private static void WriteInvariantsSection(StringBuilder sb, IReadOnlyList<CheckClause> checks)
+    {
+        sb.Append("**Invariants:**\n\n");
+        foreach (var check in checks)
+            WriteCheckClauseBullet(sb, check);
+        sb.Append('\n');
     }
 
     private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions)
@@ -227,9 +245,17 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("**Verified behaviors:**\n\n");
                 foreach (var v in f.VerifyBlocks)
                 {
-                    sb.Append("- ").Append(v.Name)
-                      .Append(" (").Append(v.Assertions.Count)
-                      .Append(v.Assertions.Count == 1 ? " assertion" : " assertions").Append(")\n");
+                    sb.Append("- **").Append(v.Name).Append("**");
+                    if (v.Fulfills.Count > 0)
+                    {
+                        sb.Append(" — fulfills ")
+                          .Append(string.Join(", ", v.Fulfills.Select(x => $"`{x}`")));
+                    }
+                    sb.Append('\n');
+                    foreach (var assertion in v.Assertions)
+                    {
+                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
+                    }
                 }
                 sb.Append('\n');
             }
@@ -301,7 +327,9 @@ public static class DocumentationMarkdownEmitter
         sb.Append("|-------|------|------|-------------|\n");
         foreach (var f in fields)
         {
-            var tagList = f.Tags.Count == 0 ? "—" : string.Join(" ", f.Tags.Select(t => $"`@{t.Name}`"));
+            var tagList = f.Tags.Count == 0
+                ? "—"
+                : string.Join(" ", f.Tags.Select(t => $"`{TrulicExpressionFormatter.FormatTag(t)}`"));
             var desc = f.Doc is null ? "—" : EscapeCell(SummarizeDoc(f.Doc));
             sb.Append("| `").Append(f.Name).Append("` | `").Append(f.Type.Format()).Append("` | ")
               .Append(tagList).Append(" | ").Append(desc).Append(" |\n");
@@ -428,4 +456,19 @@ public static class DocumentationMarkdownEmitter
 
     private static string EscapeCell(string s) =>
         s.Replace("|", "\\|");
+
+    /// <summary>
+    /// Renders a <see cref="VerifyAssertion"/> as a single-line Markdown
+    /// bullet body. The expectation rendering comes from the shared
+    /// <see cref="VerifyExpectationFormatter"/>; this method adds the
+    /// Markdown-specific escaping (backtick-wrapping inputs, escaping `|`
+    /// so table cells survive).
+    /// </summary>
+    private static string FormatVerifyAssertion(VerifyAssertion assertion)
+    {
+        var inputs = string.Join(", ", assertion.Inputs.Select(TrulicExpressionFormatter.Format));
+        var inputBlock = assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
+        var expected = VerifyExpectationFormatter.Format(assertion.Expected);
+        return $"`{EscapeCell(inputBlock)}` {EscapeCell(expected)}";
+    }
 }

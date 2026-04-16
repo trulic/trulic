@@ -2,7 +2,9 @@
 
 ## Rationale
 
-> This file groups event emission and projection patterns in one compact , end - to - end example . It demonstrates write - side events and read - side aggregation without attempting exhaustive coverage .
+> This file groups event emission and projection patterns in one compact,
+> end-to-end example. It demonstrates write-side events and read-side
+> aggregation without attempting exhaustive coverage.
 
 ## Unions
 
@@ -63,7 +65,8 @@ Total: 120.00
 
 **Verified behaviors:**
 
-- Submit emits OrderSubmitted (1 assertion)
+- **Submit emits OrderSubmitted**
+  - `(Order.Draft, moment: "2026-01-20T12:00:00Z")` == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]
 
 ## Projections
 

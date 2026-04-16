@@ -1,3 +1,4 @@
+using System.Text;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
@@ -84,6 +85,87 @@ public static class CommonEmitter
         result += $"{indent}/// </summary>\n";
         return result;
     }
+
+    /// <summary>
+    /// Emits an XML doc comment for a function, combining its <c>///</c>
+    /// summary (if any) with a <c>&lt;remarks&gt;</c> block that lists every
+    /// verify-block assertion as a bullet item. This is the "Verified
+    /// Behavior" injection the language reference describes at §2.2.3 — it
+    /// surfaces the domain tests alongside the signature in IDE IntelliSense
+    /// so consumers see what the function is asserted to do, not just its
+    /// shape.
+    /// </summary>
+    public static string EmitFunctionXmlDoc(
+        DocComment? doc,
+        IReadOnlyList<VerifyBlock> verifyBlocks,
+        string indent = "")
+    {
+        var sb = new StringBuilder();
+
+        if (doc is not null)
+        {
+            // `<summary>` bodies are XML, so any `<`, `>`, or `&` in the
+            // source doc comment (e.g. `List<T>`, `A & B`) has to be escaped
+            // or the generated C# XML doc becomes invalid and breaks the
+            // host compilation.
+            sb.AppendLine($"{indent}/// <summary>");
+            foreach (var line in doc.Text.Split('\n'))
+                sb.AppendLine($"{indent}/// {EscapeXmlText(line.Trim())}");
+            sb.AppendLine($"{indent}/// </summary>");
+        }
+
+        if (verifyBlocks.Count == 0)
+            return sb.ToString();
+
+        sb.AppendLine($"{indent}/// <remarks>");
+        sb.AppendLine($"{indent}/// <para><strong>Verified behavior:</strong></para>");
+        sb.AppendLine($"{indent}/// <list type=\"bullet\">");
+        foreach (var block in verifyBlocks)
+        {
+            if (block.Assertions.Count == 0)
+            {
+                sb.AppendLine($"{indent}///   <item><description>{EscapeXmlText(block.Name)}</description></item>");
+                continue;
+            }
+            foreach (var assertion in block.Assertions)
+            {
+                var body = $"{EscapeXmlText(block.Name)}: {EscapeXmlText(FormatVerifyAssertionForDoc(assertion))}";
+                sb.AppendLine($"{indent}///   <item><description>{body}</description></item>");
+            }
+        }
+        sb.AppendLine($"{indent}/// </list>");
+        sb.AppendLine($"{indent}/// </remarks>");
+
+        return sb.ToString();
+    }
+
+    private static string FormatVerifyAssertionForDoc(VerifyAssertion assertion)
+    {
+        var inputs = string.Join(", ", assertion.Inputs.Select(TrulicExpressionFormatter.Format));
+        var inputBlock = assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
+        // Shared formatter keeps the XML `<remarks>` bullets and the
+        // committed Markdown renderings in lockstep without creating a
+        // Markdown→XML code dependency.
+        return $"{inputBlock} {VerifyExpectationFormatter.Format(assertion.Expected)}";
+    }
+
+    /// <summary>
+    /// Escapes a string for safe inclusion inside an XML text node (e.g. a
+    /// <c>&lt;description&gt;</c> body). Delegates to
+    /// <see cref="System.Security.SecurityElement.Escape"/>: it covers
+    /// <c>&amp;</c>, <c>&lt;</c>, <c>&gt;</c>, <c>"</c>, and <c>'</c>
+    /// identically to a hand-written escape, and is the canonical helper
+    /// for this job in the BCL.
+    /// <para>
+    /// XML escape is intentionally non-idempotent: a source <c>&amp;amp;</c>
+    /// re-escapes to <c>&amp;amp;amp;</c> because the runtime representation
+    /// is the five-character string <c>&amp; a m p ;</c>. That's correct
+    /// round-trip behavior — the escape collapses when the XML doc is
+    /// parsed by a consumer.
+    /// </para>
+    /// </summary>
+    private static string EscapeXmlText(string text) =>
+        System.Security.SecurityElement.Escape(text);
 
     /// <summary>
     /// Resolves a transition target expression to its variant name.

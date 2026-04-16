@@ -2,7 +2,8 @@
 
 ## Rationale
 
-> Currency - safe monetary operations prevent accidental cross - currency arithmetic . All operations enforce currency matching at the domain level .
+> Currency-safe monetary operations prevent accidental cross-currency
+> arithmetic. All operations enforce currency matching at the domain level.
 
 ## Errors
 
@@ -42,8 +43,10 @@ Currency: "EUR"
 
 **Verified behaviors:**
 
-- Same currency adds (1 assertion)
-- Different currency rejects (1 assertion)
+- **Same currency adds**
+  - `(MoneyValue.TenUsd, MoneyValue.TenUsd)` is { Amount: 20.00, Currency: "USD" }
+- **Different currency rejects**
+  - `(MoneyValue.TenUsd, MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch("USD", "EUR")
 
 ### `pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue`
 
@@ -51,12 +54,15 @@ Currency: "EUR"
 
 **Verified behaviors:**
 
-- Same currency subtracts (1 assertion)
-- Different currency rejects (1 assertion)
+- **Same currency subtracts**
+  - `(MoneyValue.TenUsd, MoneyValue.TenUsd)` is { Amount: 0.00, Currency: "USD" }
+- **Different currency rejects**
+  - `(MoneyValue.TenUsd, MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch("USD", "EUR")
 
 ### `pure Multiply(money: MoneyValue, factor: Decimal): MoneyValue`
 
 **Verified behaviors:**
 
-- Multiply by 2 (1 assertion)
+- **Multiply by 2**
+  - `(MoneyValue.TenUsd, 2)` is { Amount: 20.00, Currency: "USD" }
 

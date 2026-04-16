@@ -3,7 +3,7 @@
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
-      "rationale": "This file keeps common advanced patterns in one place : contextual capabilities , generic envelopes , and small binary payload handling .",
+      "rationale": "This file keeps common advanced patterns in one place: contextual\ncapabilities, generic envelopes, and small binary payload handling.",
       "tags": [],
       "types": [
         {
@@ -178,7 +178,17 @@
           "verifications": [
             {
               "name": "Attachment size",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "Attachment.Tiny"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "2"
+                  }
+                }
+              ]
             }
           ]
         },
@@ -199,7 +209,19 @@
           "verifications": [
             {
               "name": "Audit stamp",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"user-1\"",
+                    "moment: \"2026-02-01T10:00:00Z\"",
+                    "causeId: \"10000000-0000-0000-0000-000000000001\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"user-1\""
+                  }
+                }
+              ]
             }
           ]
         },
@@ -216,7 +238,30 @@
           "verifications": [
             {
               "name": "First page envelope",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "[Product.Widget]"
+                  ],
+                  "expected": {
+                    "kind": "pattern",
+                    "fields": [
+                      {
+                        "path": "PageNumber",
+                        "value": "1"
+                      },
+                      {
+                        "path": "PageSize",
+                        "value": "50"
+                      },
+                      {
+                        "path": "TotalCount",
+                        "value": "1"
+                      }
+                    ]
+                  }
+                }
+              ]
             }
           ]
         }
@@ -225,7 +270,7 @@
     },
     {
       "name": "Examples.Core",
-      "rationale": "This file groups core Trulic modeling patterns in one place : traits , constrained types , attached examples , declarative state transitions , decision - table logic , deep path immutable updates , and division / rounding strategies . The goal is clarity over coverage : this is intentionally concise , not an exhaustive catalog .",
+      "rationale": "This file groups core Trulic modeling patterns in one place:\ntraits, constrained types, attached examples, declarative state\ntransitions, decision-table logic, deep path immutable updates,\nand division/rounding strategies.\n\nThe goal is clarity over coverage: this is intentionally concise,\nnot an exhaustive catalog.",
       "tags": [],
       "types": [],
       "traits": [
@@ -495,7 +540,14 @@
               {
                 "from": "Confirmed",
                 "to": "Paid",
-                "name": "Pay"
+                "name": "Pay",
+                "checks": [
+                  {
+                    "condition": "amount == Total",
+                    "rejects": "OrderError.InvalidPayment(Total, amount)",
+                    "because": "Payment must exactly match the order total to prevent partial settlements"
+                  }
+                ]
               },
               {
                 "from": "Paid",
@@ -552,7 +604,27 @@
           "verifications": [
             {
               "name": "Add Item",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "Order.Draft",
+                    "LineItem.Standard"
+                  ],
+                  "expected": {
+                    "kind": "pattern",
+                    "fields": [
+                      {
+                        "path": "Items.length",
+                        "value": "2"
+                      },
+                      {
+                        "path": "Total",
+                        "value": "40.00"
+                      }
+                    ]
+                  }
+                }
+              ]
             }
           ]
         },
@@ -569,7 +641,26 @@
           "verifications": [
             {
               "name": "Mark Priority via Deep Path",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "Order.Draft"
+                  ],
+                  "expected": {
+                    "kind": "pattern",
+                    "fields": [
+                      {
+                        "path": "Flags.Priority",
+                        "value": "true"
+                      },
+                      {
+                        "path": "Flags.GiftWrap",
+                        "value": "false"
+                      }
+                    ]
+                  }
+                }
+              ]
             }
           ]
         },
@@ -590,7 +681,18 @@
           "verifications": [
             {
               "name": "10% off an Order",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "Order.Draft",
+                    "0.10"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "18.00"
+                  }
+                }
+              ]
             }
           ]
         },
@@ -612,7 +714,18 @@
           "verifications": [
             {
               "name": "Exact division",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "20.00",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "10.00"
+                  }
+                }
+              ]
             }
           ]
         },
@@ -634,7 +747,18 @@
           "verifications": [
             {
               "name": "Integer division returns Decimal",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "1",
+                    "4"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0.25"
+                  }
+                }
+              ]
             }
           ]
         },
@@ -655,7 +779,28 @@
           "verifications": [
             {
               "name": "Decorated division with Ceiling",
-              "assertions": 2
+              "assertions": [
+                {
+                  "inputs": [
+                    "105",
+                    "10"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "11"
+                  }
+                },
+                {
+                  "inputs": [
+                    "100",
+                    "10"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "10"
+                  }
+                }
+              ]
             }
           ]
         },
@@ -676,7 +821,18 @@
           "verifications": [
             {
               "name": "Decorated division with HalfUp",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "10.00",
+                    "3"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "3.33"
+                  }
+                }
+              ]
             }
           ]
         },
@@ -697,7 +853,48 @@
           "verifications": [
             {
               "name": "Shipping Fee Grid",
-              "assertions": 4
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"90210\"",
+                    "20.00"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "15.00"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"10001\"",
+                    "120.00"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0.00"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"10001\"",
+                    "30.00"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "8.00"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"30301\"",
+                    "30.00"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "10.00"
+                  }
+                }
+              ]
             }
           ]
         }
@@ -706,7 +903,7 @@
     },
     {
       "name": "Examples.EventsAndProjections",
-      "rationale": "This file groups event emission and projection patterns in one compact , end - to - end example . It demonstrates write - side events and read - side aggregation without attempting exhaustive coverage .",
+      "rationale": "This file groups event emission and projection patterns in one compact,\nend-to-end example. It demonstrates write-side events and read-side\naggregation without attempting exhaustive coverage.",
       "tags": [],
       "types": [],
       "traits": [],
@@ -887,7 +1084,21 @@
           "verifications": [
             {
               "name": "Submit emits OrderSubmitted",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "Order.Draft",
+                    "moment: \"2026-01-20T12:00:00Z\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Order.Draft with { Status: OrderStatus.Submitted }",
+                    "emits": [
+                      "OrderEvent.OrderSubmitted { OrderId: \"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\", CustomerId: \"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb\", At: \"2026-01-20T12:00:00Z\" }"
+                    ]
+                  }
+                }
+              ]
             }
           ]
         }
@@ -936,7 +1147,7 @@
     },
     {
       "name": "Examples.FunctionImports",
-      "rationale": "Demonstrates cross - module function imports and the two call forms available after importing : direct call and UFCS ( Uniform Function Call Syntax ) , which allows calling a function as if it were a method on its first argument .",
+      "rationale": "Demonstrates cross-module function imports and the two call forms\navailable after importing: direct call and UFCS (Uniform Function Call\nSyntax), which allows calling a function as if it were a method on its\nfirst argument.",
       "tags": [],
       "types": [],
       "traits": [],
@@ -967,15 +1178,51 @@
           "verifications": [
             {
               "name": "below range is clamped up",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "0",
+                    "10",
+                    "100"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "10"
+                  }
+                }
+              ]
             },
             {
               "name": "above range is clamped down",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "200",
+                    "0",
+                    "100"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "100"
+                  }
+                }
+              ]
             },
             {
               "name": "value in range is unchanged",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "50",
+                    "0",
+                    "100"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "50"
+                  }
+                }
+              ]
             }
           ]
         },
@@ -1001,7 +1248,19 @@
           "verifications": [
             {
               "name": "qualified call below range",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "0",
+                    "10",
+                    "100"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "10"
+                  }
+                }
+              ]
             }
           ]
         }
@@ -1010,7 +1269,7 @@
     },
     {
       "name": "Examples.Governance",
-      "rationale": "This file groups typed tags , governance metadata , and safe boundary transformations . It keeps a small set of representative patterns .",
+      "rationale": "This file groups typed tags, governance metadata, and safe boundary\ntransformations. It keeps a small set of representative patterns.",
       "tags": [
         {
           "name": "PII",
@@ -1160,7 +1419,20 @@
           "verifications": [
             {
               "name": "Extract domain keeps PII tag",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"alice@example.com\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"example.com\"",
+                    "taggedWith": [
+                      "@PII"
+                    ]
+                  }
+                }
+              ]
             }
           ]
         },
@@ -1177,7 +1449,26 @@
           "verifications": [
             {
               "name": "Sanitize profile",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "User.Standard"
+                  ],
+                  "expected": {
+                    "kind": "pattern",
+                    "fields": [
+                      {
+                        "path": "DisplayName",
+                        "value": "\"Alice Smith\""
+                      },
+                      {
+                        "path": "EmailDomain",
+                        "value": "\"example.com\""
+                      }
+                    ]
+                  }
+                }
+              ]
             }
           ]
         }
@@ -1186,7 +1477,7 @@
     },
     {
       "name": "Examples.Shared",
-      "rationale": "Shared aliases used across examples to demonstrate module imports and avoid repeating core primitives in every file .",
+      "rationale": "Shared aliases used across examples to demonstrate module imports\nand avoid repeating core primitives in every file.",
       "tags": [],
       "types": [
         {
@@ -1277,15 +1568,51 @@
           "verifications": [
             {
               "name": "below minimum is clamped up",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "0",
+                    "10",
+                    "100"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "10"
+                  }
+                }
+              ]
             },
             {
               "name": "above maximum is clamped down",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "200",
+                    "0",
+                    "100"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "100"
+                  }
+                }
+              ]
             },
             {
               "name": "value in range is unchanged",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "50",
+                    "0",
+                    "100"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "50"
+                  }
+                }
+              ]
             }
           ]
         }

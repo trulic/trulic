@@ -974,4 +974,419 @@ public class DocumentationJsonEmitterTests
         // Before the fix: "Unknown". After: the constructor name unwraps to "Cancelled".
         Assert.Equal("Cancelled", transition.GetProperty("to").GetString());
     }
+
+    // =========================================================================
+    // #172 — rationale raw-text preservation
+    // =========================================================================
+
+    [Fact]
+    public void Rationale_WithPunctuation_RoundTripsVerbatim()
+    {
+        // Regression: the previous parser space-joined tokens, producing
+        // " , " around commas and spaces before hyphens / colons. The lexer
+        // now captures the block body verbatim so punctuation spacing is
+        // preserved exactly.
+        var json = EmitJson("""
+            module Test.RationaleRaw
+
+            rationale {
+              Shared aliases used across examples, avoiding repetition —
+              end-to-end documentation of data/flow relationships.
+            }
+            """);
+        var doc = ParseJson(json);
+        var rationale = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("rationale").GetString();
+        Assert.NotNull(rationale);
+        Assert.Contains("examples, avoiding repetition", rationale);
+        Assert.Contains("end-to-end", rationale);
+        Assert.Contains("data/flow", rationale);
+        Assert.DoesNotContain(" , ", rationale);
+        Assert.DoesNotContain(" - ", rationale);
+    }
+
+    [Fact]
+    public void Rationale_MultiLine_PreservesCommonDedent()
+    {
+        // Indented source text should render with its common leading-
+        // whitespace prefix stripped (so the rendered rationale is left-
+        // justified) but internal relative indentation preserved if any
+        // line is deeper than the common prefix.
+        var json = EmitJson("""
+            module Test.RationaleDedent
+
+            rationale {
+              Line one.
+              Line two.
+            }
+            """);
+        var doc = ParseJson(json);
+        var rationale = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("rationale").GetString();
+        Assert.Equal("Line one.\nLine two.", rationale);
+    }
+
+    // =========================================================================
+    // #163 — shape/entity top-level checks + transition arrow checks
+    // =========================================================================
+
+    [Fact]
+    public void ShapeInvariant_WithBecause_AppearsInChecksArray()
+    {
+        var json = EmitJson("""
+            module Test.ShapeInvariant
+
+            shape Order {
+              Total: Decimal
+              check Total >= 0.0 rejects InvalidOrder("negative") because "orders can't be negative"
+            }
+            """);
+        var doc = ParseJson(json);
+        var shape = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0];
+        Assert.True(shape.TryGetProperty("checks", out var checks));
+        Assert.Equal(1, checks.GetArrayLength());
+        var check = checks[0];
+        Assert.Contains(">= 0.0", check.GetProperty("condition").GetString());
+        Assert.Contains("InvalidOrder", check.GetProperty("rejects").GetString());
+        Assert.Equal("orders can't be negative", check.GetProperty("because").GetString());
+    }
+
+    // =========================================================================
+    // #162 — full verification content
+    // =========================================================================
+
+    [Fact]
+    public void Verifications_EqualityAssertion_EmitsFullContent()
+    {
+        var json = EmitJson("""
+            module Test.VerifyEq
+
+            pure Double(n: Integer): Integer
+              verify "positive path" {
+                (2) == 4
+                (3) == 6
+              }
+            {
+              return n + n;
+            }
+            """);
+        var doc = ParseJson(json);
+        var assertions = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0]
+            .GetProperty("verifications")[0]
+            .GetProperty("assertions");
+        Assert.Equal(2, assertions.GetArrayLength());
+
+        var first = assertions[0];
+        var firstInputs = first.GetProperty("inputs");
+        Assert.Equal(1, firstInputs.GetArrayLength());
+        Assert.Equal("2", firstInputs[0].GetString());
+        Assert.Equal("equality", first.GetProperty("expected").GetProperty("kind").GetString());
+        Assert.Equal("4", first.GetProperty("expected").GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public void Verifications_PatternAssertion_EmitsPatternFields()
+    {
+        // The `is { ... }` shape-match expectation is used across the
+        // examples (e.g. `Order.Draft is { Flags.Priority: true }`). Ensure
+        // the pattern fields round-trip as `{ path, value }` pairs.
+        var json = EmitJson("""
+            module Test.VerifyPattern
+
+            shape State {
+              Count: Integer
+              Name: String
+
+              example Zero {
+                Count: 0
+                Name: ""
+              }
+            }
+
+            pure Identity(s: State): State
+              verify "is match" {
+                (State.Zero) is { Count: 0, Name: "" }
+              }
+            {
+              return s;
+            }
+            """);
+        var doc = ParseJson(json);
+        var expected = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0]
+            .GetProperty("verifications")[0]
+            .GetProperty("assertions")[0]
+            .GetProperty("expected");
+        Assert.Equal("pattern", expected.GetProperty("kind").GetString());
+        var fields = expected.GetProperty("fields");
+        Assert.Equal(2, fields.GetArrayLength());
+        Assert.Equal("Count", fields[0].GetProperty("path").GetString());
+        Assert.Equal("0", fields[0].GetProperty("value").GetString());
+        Assert.Equal("Name", fields[1].GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public void Verifications_RejectsAssertion_EmitsRejectsValue()
+    {
+        var json = EmitJson("""
+            module Test.VerifyRejects
+
+            error BadInput {
+              Invalid(Reason: String)
+            }
+
+            pure Check(n: Integer): Integer
+              rejects BadInput
+              verify "rejects path" {
+                (-1) rejects BadInput.Invalid("negative")
+              }
+            {
+              return n;
+            }
+            """);
+        var doc = ParseJson(json);
+        var expected = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0]
+            .GetProperty("verifications")[0]
+            .GetProperty("assertions")[0]
+            .GetProperty("expected");
+        Assert.Equal("rejects", expected.GetProperty("kind").GetString());
+        Assert.Contains("BadInput.Invalid", expected.GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public void Verifications_NoBlocks_EmitsEmptyArray()
+    {
+        // Covers the function-without-verify branch in the XML doc emitter
+        // and the JSON path that skips the verifications loop body.
+        var json = EmitJson("""
+            module Test.NoVerify
+
+            pure Plain(n: Integer): Integer {
+              return n;
+            }
+            """);
+        var doc = ParseJson(json);
+        var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+        Assert.True(func.TryGetProperty("verifications", out var verifications));
+        Assert.Equal(0, verifications.GetArrayLength());
+    }
+
+    // =========================================================================
+    // Verify expectation sidecars — emits / taggedWith
+    // Regression coverage for the `expected.kind` primary + sidecar design:
+    // compound forms like `== value emits [...]` and `is value tagged with
+    // @Tag` must surface both halves in the JSON artifact instead of
+    // dropping the sidecar.
+    // =========================================================================
+
+    [Fact]
+    public void Verifications_EmitsSidecar_IsPreservedAlongsideEqualityKind()
+    {
+        // `== value emits [...]` sets both EqualityValue and EmitsValues on
+        // the same VerifyExpectation. The emitter must pick equality as
+        // the primary `kind` and still emit the `emits` sidecar so consumers
+        // see the event list the verify block declares.
+        var json = EmitJson("""
+            module Test.EmitsSidecar
+
+            union Evt {
+              Ticked(Count: Integer)
+            }
+
+            shape State {
+              Count: Integer
+              example Zero {
+                Count: 0
+              }
+            }
+
+            contextual Tick(state: State): State
+              verify "emits" {
+                (State.Zero)
+                  == State.Zero with { Count: 1 }
+                  emits [Evt.Ticked(1)]
+              }
+            {
+              return state;
+            }
+            """);
+        var doc = ParseJson(json);
+
+        var expectation = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0]
+            .GetProperty("verifications")[0]
+            .GetProperty("assertions")[0]
+            .GetProperty("expected");
+
+        Assert.Equal("equality", expectation.GetProperty("kind").GetString());
+        Assert.True(expectation.TryGetProperty("emits", out var emits),
+            "expected equality assertion to carry an `emits` sidecar for `== x emits [...]`");
+        Assert.Equal(1, emits.GetArrayLength());
+        Assert.Contains("Ticked", emits[0].GetString());
+    }
+
+    [Fact]
+    public void Verifications_TaggedWithSidecar_AppearsOnIsValueTaggedForm()
+    {
+        // `is value tagged [@Tag]` parses as EqualityValue + TaggedWith.
+        // The sidecar must round-trip even though the primary kind is
+        // equality. Uses the shared TagApplication formatter so a plain tag
+        // serializes as `@Name`.
+        var json = EmitJson("""
+            module Test.TaggedSidecar
+
+            tag Owner propagates
+
+            shape Doc {
+              Body: String
+              example Sample {
+                Body: "hi"
+              }
+            }
+
+            pure Classify(d: Doc): Doc
+              verify "tag propagates" {
+                (Doc.Sample) is Doc.Sample tagged [@Owner]
+              }
+            {
+              return d;
+            }
+            """);
+        var doc = ParseJson(json);
+        var expectation = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0]
+            .GetProperty("verifications")[0]
+            .GetProperty("assertions")[0]
+            .GetProperty("expected");
+
+        Assert.Equal("equality", expectation.GetProperty("kind").GetString());
+        Assert.True(expectation.TryGetProperty("taggedWith", out var taggedWith));
+        Assert.Equal(1, taggedWith.GetArrayLength());
+        Assert.Equal("@Owner", taggedWith[0].GetString());
+    }
+
+    [Fact]
+    public void Verifications_TaggedWithSidecar_PreservesTagArguments()
+    {
+        // Regression for the Codex comment: `@Owner(Team: "Platform")` on a
+        // verify-tagged expectation must round-trip with the argument list
+        // intact. The shared TrulicExpressionFormatter.FormatTag helper
+        // renders the full `@Name(Field: value, ...)` form.
+        var json = EmitJson("""
+            module Test.TaggedArgs
+
+            tag Owner {
+              Team: String
+            }
+
+            shape Doc {
+              Body: String
+              example Sample {
+                Body: "hi"
+              }
+            }
+
+            pure Classify(d: Doc): Doc
+              verify "parameterized tag" {
+                (Doc.Sample) is Doc.Sample tagged [@Owner(Team: "Platform")]
+              }
+            {
+              return d;
+            }
+            """);
+        var doc = ParseJson(json);
+        var taggedWith = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0]
+            .GetProperty("verifications")[0]
+            .GetProperty("assertions")[0]
+            .GetProperty("expected")
+            .GetProperty("taggedWith");
+
+        Assert.Equal(1, taggedWith.GetArrayLength());
+        // Full `@Name(arg)` rendering — args must not be dropped.
+        Assert.Equal("@Owner(Team: \"Platform\")", taggedWith[0].GetString());
+    }
+
+    // =========================================================================
+    // Rationale lexing — comments between `rationale` and `{` must be skipped
+    // so users can annotate the block in-source.
+    // =========================================================================
+
+    [Fact]
+    public void Rationale_WithInterveningBlockComment_StillParses()
+    {
+        // The main lexer treats `/* */` as whitespace. The rationale
+        // pre-`{` scan must do the same so `rationale /* note */ { ... }`
+        // still reaches the raw-text capture instead of falling back to
+        // normal tokenization.
+        var json = EmitJson("""
+            module Test.RationaleComment
+
+            rationale /* aside */ {
+              Body text with punctuation.
+            }
+            """);
+        var doc = ParseJson(json);
+        var rationale = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("rationale").GetString();
+        Assert.Equal("Body text with punctuation.", rationale);
+    }
+
+    [Fact]
+    public void Rationale_WithInterveningLineComment_StillParses()
+    {
+        var json = EmitJson("""
+            module Test.RationaleLineComment
+
+            rationale
+              // explanatory aside
+              {
+                Body text.
+              }
+            """);
+        var doc = ParseJson(json);
+        var rationale = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("rationale").GetString();
+        Assert.Equal("Body text.", rationale);
+    }
+
+    // =========================================================================
+    // XML escaping in C# remarks — regression for doc comments that contain
+    // characters XML treats as markup (`<`, `>`, `&`).
+    // =========================================================================
+
+    [Fact]
+    public void XmlSummary_EscapesAngleBracketsAndAmpersandsInDocText()
+    {
+        // Covers the EmitFunctionXmlDoc summary-escape path. The doc text
+        // carries `List<T>` which, if emitted verbatim, would break the
+        // host C# compile. After escaping, the host XML parser accepts the
+        // output.
+        const string source = """
+            module Test.XmlEscape
+
+            /// Returns a List<T> of all even numbers &amp; shared state.
+            pure Evens(xs: List<Integer>): List<Integer>
+              verify "empty" { (List.Empty) == List.Empty }
+            {
+              return xs;
+            }
+            """;
+
+        var module = TrulicParser.Parse(source);
+        // Use CommonEmitter directly so we test the XML-doc path without
+        // depending on the full C# code-gen pipeline.
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var xml = Trulic.Compiler.CodeGen.CommonEmitter.EmitFunctionXmlDoc(
+            func.Doc, func.VerifyBlocks, indent: "    ");
+
+        Assert.DoesNotContain("List<T>", xml);
+        Assert.Contains("List&lt;T&gt;", xml);
+        // `&amp;` is already an escape sequence in the source, but it still
+        // contains a `&` that must re-escape to `&amp;amp;` in the output
+        // (XML escaping is not idempotent on purpose — we always escape).
+        Assert.Contains("&amp;amp;", xml);
+    }
 }

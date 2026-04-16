@@ -2,7 +2,13 @@
 
 ## Rationale
 
-> This file groups core Trulic modeling patterns in one place : traits , constrained types , attached examples , declarative state transitions , decision - table logic , deep path immutable updates , and division / rounding strategies . The goal is clarity over coverage : this is intentionally concise , not an exhaustive catalog .
+> This file groups core Trulic modeling patterns in one place:
+> traits, constrained types, attached examples, declarative state
+> transitions, decision-table logic, deep path immutable updates,
+> and division/rounding strategies.
+> 
+> The goal is clarity over coverage: this is intentionally concise,
+> not an exhaustive catalog.
 
 ## Traits
 
@@ -132,19 +138,22 @@ stateDiagram-v2
 
 **Verified behaviors:**
 
-- Add Item (1 assertion)
+- **Add Item**
+  - `(Order.Draft, LineItem.Standard)` is { Items.length: 2, Total: 40.00 }
 
 ### `pure MarkPriority(order: Order): Order`
 
 **Verified behaviors:**
 
-- Mark Priority via Deep Path (1 assertion)
+- **Mark Priority via Deep Path**
+  - `Order.Draft` is { Flags.Priority: true, Flags.GiftWrap: false }
 
 ### `pure ApplyDiscount(item: Billable, rate: Rate): Money`
 
 **Verified behaviors:**
 
-- 10% off an Order (1 assertion)
+- **10% off an Order**
+  - `(Order.Draft, 0.10)` == 18.00
 
 ### `pure SplitEvenly(total: Money, parts: Quantity): Money`
 
@@ -152,7 +161,8 @@ stateDiagram-v2
 
 **Verified behaviors:**
 
-- Exact division (1 assertion)
+- **Exact division**
+  - `(20.00, 2)` == 10.00
 
 ### `pure CompletionRatio(done: Quantity, planned: Quantity): Decimal`
 
@@ -161,23 +171,31 @@ Note: Integer/Integer division returns Decimal (0.25 = 1/4).
 
 **Verified behaviors:**
 
-- Integer division returns Decimal (1 assertion)
+- **Integer division returns Decimal**
+  - `(1, 4)` == 0.25
 
 ### `pure PageCount(totalItems: Quantity, itemsPerPage: Quantity): Integer`
 
 **Verified behaviors:**
 
-- Decorated division with Ceiling (2 assertions)
+- **Decorated division with Ceiling**
+  - `(105, 10)` == 11
+  - `(100, 10)` == 10
 
 ### `pure SplitBill(totalBill: Money, guestCount: Quantity): Money`
 
 **Verified behaviors:**
 
-- Decorated division with HalfUp (1 assertion)
+- **Decorated division with HalfUp**
+  - `(10.00, 3)` == 3.33
 
 ### `pure ShippingFee(zip: ZipCode, subtotal: Money): Money`
 
 **Verified behaviors:**
 
-- Shipping Fee Grid (4 assertions)
+- **Shipping Fee Grid**
+  - `("90210", 20.00)` == 15.00
+  - `("10001", 120.00)` == 0.00
+  - `("10001", 30.00)` == 8.00
+  - `("30301", 30.00)` == 10.00
 

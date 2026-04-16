@@ -66,20 +66,46 @@ public static class DeclarationParsers
         from loc in CurrentPos
         from _rat in Tok(TokenKind.Rationale)
         from _lb in Tok(TokenKind.LBrace)
-        from content in RationaleContent
+        from content in TokValue(TokenKind.RationaleText)
         from _rb in Tok(TokenKind.RBrace)
-        select new RationaleBlock(content.Trim(), loc);
+        select new RationaleBlock(NormalizeRationale(content), loc);
 
     /// <summary>
-    /// Collects all tokens between { } as rationale text.
-    /// Stops when RBrace is found (via lookahead).
+    /// Normalizes a raw rationale body captured verbatim by the lexer:
+    /// converts CRLF to LF, computes the common leading-whitespace prefix of
+    /// non-blank lines, strips that prefix (so indented source like
+    /// <c>rationale {\n  Shared aliases used ...\n}</c> renders as
+    /// <c>Shared aliases used ...</c>), and trims outer whitespace.
+    /// Internal punctuation, hyphens, and multi-line structure round-trip
+    /// exactly (trulic/trulic#172).
     /// </summary>
-    private static readonly TokenListParser<TokenKind, string> RationaleContent =
-        TokMatching(k => k != TokenKind.RBrace).Many()
-            .Select(tokens =>
-                string.Join(" ", tokens
-                    .Where(t => t.Kind != TokenKind.Newline)
-                    .Select(t => t.Value)));
+    private static string NormalizeRationale(string text)
+    {
+        // Normalize line endings to LF before splitting. Handle CRLF first
+        // so a Windows-style manifest doesn't leave empty lines behind, then
+        // convert any remaining lone CR (old-Mac-style, or partial text from
+        // tools that only emit `\r` as a line break). The lexer already
+        // treats lone `\r` as a newline in other contexts, so the rationale
+        // text preserved by the lexer should be normalized the same way.
+        var lines = text.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
+
+        // Find the common leading-whitespace prefix across non-blank lines.
+        int? commonIndent = null;
+        foreach (var line in lines)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            int indent = 0;
+            while (indent < line.Length && (line[indent] == ' ' || line[indent] == '\t'))
+                indent++;
+            commonIndent = commonIndent.HasValue ? Math.Min(commonIndent.Value, indent) : indent;
+        }
+
+        var strip = commonIndent ?? 0;
+        var joined = string.Join(
+            "\n",
+            lines.Select(l => l.Length >= strip ? l.Substring(strip) : l));
+        return joined.Trim();
+    }
 
     // -------------------------------------------------------------------------
     // Type alias: type Name: Base check condition rejects Error

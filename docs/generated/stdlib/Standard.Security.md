@@ -2,7 +2,10 @@
 
 ## Rationale
 
-> Security operations require deterministic , pure implementations for data integrity , password handling , and legacy system interoperability . All randomness ( salts , nonces ) must be provided by the caller to maintain purity and testability .
+> Security operations require deterministic, pure implementations for 
+> data integrity, password handling, and legacy system interoperability.
+> All randomness (salts, nonces) must be provided by the caller to 
+> maintain purity and testability.
 
 ## Unions
 
