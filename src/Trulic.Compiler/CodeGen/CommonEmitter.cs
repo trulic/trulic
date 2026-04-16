@@ -149,10 +149,23 @@ public static class CommonEmitter
         return $"{inputBlock} {VerifyExpectationFormatter.Format(assertion.Expected)}";
     }
 
+    /// <summary>
+    /// Escapes a string for safe inclusion inside an XML text node (e.g. a
+    /// <c>&lt;description&gt;</c> body). Delegates to
+    /// <see cref="System.Security.SecurityElement.Escape"/>: it covers
+    /// <c>&amp;</c>, <c>&lt;</c>, <c>&gt;</c>, <c>"</c>, and <c>'</c>
+    /// identically to a hand-written escape, and is the canonical helper
+    /// for this job in the BCL.
+    /// <para>
+    /// XML escape is intentionally non-idempotent: a source <c>&amp;amp;</c>
+    /// re-escapes to <c>&amp;amp;amp;</c> because the runtime representation
+    /// is the five-character string <c>&amp; a m p ;</c>. That's correct
+    /// round-trip behavior — the escape collapses when the XML doc is
+    /// parsed by a consumer.
+    /// </para>
+    /// </summary>
     private static string EscapeXmlText(string text) =>
-        text.Replace("&", "&amp;")
-            .Replace("<", "&lt;")
-            .Replace(">", "&gt;");
+        System.Security.SecurityElement.Escape(text);
 
     /// <summary>
     /// Resolves a transition target expression to its variant name.
