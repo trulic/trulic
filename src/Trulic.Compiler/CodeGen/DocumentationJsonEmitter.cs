@@ -76,13 +76,7 @@ public static class DocumentationJsonEmitter
         var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
         w.WriteStartArray("types");
         foreach (var t in types)
-        {
-            w.WriteStartObject();
-            w.WriteString("name", t.Name);
-            WriteDoc(w, t.Doc);
-            w.WriteString("baseType", t.BaseType.Format());
-            w.WriteEndObject();
-        }
+            WriteTypeAlias(w, t);
         w.WriteEndArray();
 
         // Traits
@@ -127,6 +121,13 @@ public static class DocumentationJsonEmitter
             WriteFunction(w, f);
         w.WriteEndArray();
 
+        // Projections (read-side state computed from event streams)
+        var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
+        w.WriteStartArray("projections");
+        foreach (var p in projections)
+            WriteProjection(w, p);
+        w.WriteEndArray();
+
         w.WriteEndObject();
     }
 
@@ -155,6 +156,123 @@ public static class DocumentationJsonEmitter
         w.WriteEndObject();
     }
 
+    /// <summary>
+    /// Writes a type alias entry including its constraint checks and rejection
+    /// target. Each check is serialized as <c>{ condition, rejects, because? }</c>
+    /// so renderers can show the real constraint instead of a bare count.
+    /// </summary>
+    private static void WriteTypeAlias(Utf8JsonWriter w, TypeAliasDecl t)
+    {
+        w.WriteStartObject();
+        w.WriteString("name", t.Name);
+        WriteDoc(w, t.Doc);
+        w.WriteString("baseType", t.BaseType.Format());
+        if (t.RejectsType is not null)
+            w.WriteString("rejects", t.RejectsType.Format());
+        if (t.Checks.Count > 0)
+        {
+            w.WriteStartArray("checks");
+            foreach (var check in t.Checks)
+                WriteCheckClause(w, check);
+            w.WriteEndArray();
+        }
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Writes a check clause object: the formatted condition expression, the
+    /// rejection expression, and (when present) the <c>because</c> rationale
+    /// string. Shared between type alias checks and (future) shape/entity
+    /// checks.
+    /// </summary>
+    private static void WriteCheckClause(Utf8JsonWriter w, CheckClause check)
+    {
+        w.WriteStartObject();
+        w.WriteString("condition", TrulicExpressionFormatter.Format(check.Condition));
+        w.WriteString("rejects", TrulicExpressionFormatter.Format(check.RejectsExpr));
+        if (check.Because is not null)
+            w.WriteString("because", check.Because);
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Writes a <c>projection</c> declaration. Emits the projection name, the
+    /// event union it handles, the initial state as a list of
+    /// <c>{ path, value }</c> assignments, and the list of <c>when</c>
+    /// handlers (event variant name, binding name, and a statement count for
+    /// the body). The handler bodies themselves are not serialized — that
+    /// would require a full block-to-source formatter that is out of scope
+    /// for this slice.
+    /// </summary>
+    private static void WriteProjection(Utf8JsonWriter w, ProjectionDecl projection)
+    {
+        w.WriteStartObject();
+        w.WriteString("name", projection.Name);
+        w.WriteString("handles", projection.EventUnion.Format());
+
+        // The parser models `init { ... }` as a Block whose Statements list
+        // is always empty and whose TrailingExpr is a synthetic
+        // `_Init` ConstructExpr carrying the field assignments. Pull those
+        // through so downstream consumers see the real initial state.
+        w.WriteStartArray("init");
+        if (projection.InitBlock.TrailingExpr is ConstructExpr initCtor)
+        {
+            foreach (var assignment in initCtor.Assignments)
+            {
+                w.WriteStartObject();
+                w.WriteString("path", string.Join(".", assignment.Path));
+                w.WriteString("value", TrulicExpressionFormatter.Format(assignment.Value));
+                w.WriteEndObject();
+            }
+        }
+        w.WriteEndArray();
+
+        w.WriteStartArray("handlers");
+        foreach (var h in projection.Handlers)
+        {
+            w.WriteStartObject();
+            w.WriteString("event", h.EventVariantName);
+            w.WriteString("binding", h.BindingName);
+            // A Block can carry a non-null TrailingExpr (implicit return). A
+            // handler whose body is just `return state with { ... }` would
+            // have one trailing expression and zero statements, so counting
+            // only Statements.Count would report 0 for meaningful handlers.
+            // Include the trailing expression so the count reflects the
+            // real size of the handler body.
+            w.WriteNumber("statements", h.Body.Statements.Count + (h.Body.TrailingExpr is not null ? 1 : 0));
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Writes an <c>example</c> block including its field assignments so
+    /// renderers can show the real fixture values, not just the example name.
+    /// Each assignment becomes a <c>{ path, value }</c> pair using the shared
+    /// expression formatter.
+    /// </summary>
+    private static void WriteExample(Utf8JsonWriter w, ExampleBlock ex)
+    {
+        w.WriteStartObject();
+        w.WriteString("name", ex.Name);
+        if (ex.Description is not null)
+            w.WriteString("description", ex.Description);
+        if (ex.Assignments.Count > 0)
+        {
+            w.WriteStartArray("assignments");
+            foreach (var a in ex.Assignments)
+            {
+                w.WriteStartObject();
+                w.WriteString("path", string.Join(".", a.Path));
+                w.WriteString("value", TrulicExpressionFormatter.Format(a.Value));
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+        w.WriteEndObject();
+    }
+
     private static void WriteTag(Utf8JsonWriter w, TagDecl tag)
     {
         w.WriteStartObject();
@@ -165,6 +283,16 @@ public static class DocumentationJsonEmitter
             w.WriteStartArray("blocks");
             foreach (var b in tag.Blocks)
                 w.WriteStringValue(b);
+            w.WriteEndArray();
+        }
+        if (tag.Fields.Count > 0)
+        {
+            // Typed tag parameters (e.g. `tag Owner(Name: String)`) share the
+            // same field-object shape as shape/entity/trait fields so renderers
+            // can treat them uniformly.
+            w.WriteStartArray("fields");
+            foreach (var f in tag.Fields)
+                WriteField(w, f);
             w.WriteEndArray();
         }
         w.WriteEndObject();
@@ -251,11 +379,7 @@ public static class DocumentationJsonEmitter
         // Examples
         w.WriteStartArray("examples");
         foreach (var ex in shape.Examples)
-        {
-            w.WriteStartObject();
-            w.WriteString("name", ex.Name);
-            w.WriteEndObject();
-        }
+            WriteExample(w, ex);
         w.WriteEndArray();
 
         // Transition graph
@@ -298,11 +422,7 @@ public static class DocumentationJsonEmitter
         // Examples
         w.WriteStartArray("examples");
         foreach (var ex in entity.Examples)
-        {
-            w.WriteStartObject();
-            w.WriteString("name", ex.Name);
-            w.WriteEndObject();
-        }
+            WriteExample(w, ex);
         w.WriteEndArray();
 
         // Transition graph
@@ -324,12 +444,7 @@ public static class DocumentationJsonEmitter
         {
             foreach (var arrow in entry.Arrows)
             {
-                var target = arrow.TargetVariant switch
-                {
-                    IdentifierExpr id => id.Name,
-                    QualifiedIdentifierExpr qid => qid.Parts[qid.Parts.Count - 1],
-                    _ => "Unknown"
-                };
+                var target = CommonEmitter.ResolveVariantName(arrow.TargetVariant);
                 foreach (var source in arrow.SourceVariants)
                 {
                     w.WriteStartObject();
@@ -368,6 +483,37 @@ public static class DocumentationJsonEmitter
         WriteDoc(w, func.Doc);
         w.WriteString("kind", func.Kind.ToString().ToLowerInvariant());
         w.WriteString("returns", func.ReturnType.Format());
+
+        // Parameters
+        w.WriteStartArray("params");
+        foreach (var p in func.Params)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", p.Name);
+            w.WriteString("type", p.Type.Format());
+            if (p.Tags.Count > 0)
+            {
+                w.WriteStartArray("tags");
+                foreach (var t in p.Tags)
+                    w.WriteStringValue(t.Name);
+                w.WriteEndArray();
+            }
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+
+        // Rejection target (for functions that can reject domain errors)
+        if (func.Rejects is not null)
+            w.WriteString("rejects", func.Rejects.Format());
+
+        // Ambient capabilities required by contextual functions
+        if (func.Capabilities.Count > 0)
+        {
+            w.WriteStartArray("capabilities");
+            foreach (var cap in func.Capabilities)
+                w.WriteStringValue(cap);
+            w.WriteEndArray();
+        }
 
         // Fulfills from function and verify blocks
         var allFulfills = func.Fulfills.Concat(func.VerifyBlocks.SelectMany(v => v.Fulfills)).Distinct().ToList();

@@ -149,4 +149,126 @@ public class DocumentationMarkdownEmitterTests
         Assert.Contains("| `Events` | `List<Map<String, Integer>>` |", md);
         Assert.Contains("): Option<String>`", md);
     }
+
+    [Fact]
+    public void TypeAliasChecks_RenderAsConstraintBullets()
+    {
+        var md = EmitMarkdown("""
+            module Test.Constraints
+
+            type Money: Decimal
+              check value >= 0.0 rejects InvalidMoney("must be non-negative")
+            """);
+        Assert.Contains("**Constraints:**", md);
+        Assert.Contains("`value >= 0.0` rejects `InvalidMoney(\"must be non-negative\")`", md);
+        // Regression against the old "**Checks:** 1" placeholder — the real
+        // condition must be rendered, not just the count.
+        Assert.DoesNotContain("**Checks:** 1", md);
+    }
+
+    [Fact]
+    public void ExampleBlock_RendersFieldAssignmentsAsFencedBlock()
+    {
+        var md = EmitMarkdown("""
+            module Test.Examples
+
+            shape LineItem {
+              Sku: String
+              Quantity: Integer
+
+              example Standard {
+                Sku: "WIDGET-001"
+                Quantity: 2
+              }
+            }
+            """);
+        Assert.Contains("**Example `Standard`**", md);
+        Assert.Contains("```trulic", md);
+        Assert.Contains("Sku: \"WIDGET-001\"", md);
+        Assert.Contains("Quantity: 2", md);
+    }
+
+    [Fact]
+    public void Function_WithRejectsAndCapabilities_RendersBothLines()
+    {
+        var md = EmitMarkdown("""
+            module Test.FuncClauses
+
+            error OrderError {
+              Invalid(Reason: String)
+            }
+
+            shape Order { Id: Uuid }
+
+            contextual SubmitOrder(order: Order): Order
+              rejects OrderError
+              using [Moment]
+              verify "stub" { (Order.Sample) == Order.Sample }
+            {
+              return order;
+            }
+
+            shape OrderSample {
+              Id: Uuid
+              example Sample {
+                Id: "00000000-0000-0000-0000-000000000000"
+              }
+            }
+            """);
+        Assert.Contains("**Rejects:** `OrderError`", md);
+        Assert.Contains("**Uses capabilities:** `Moment`", md);
+    }
+
+    [Fact]
+    public void ProjectionSection_RendersHandlerTable()
+    {
+        var md = EmitMarkdown("""
+            module Test.Proj
+
+            union Evt {
+              A(Id: Uuid)
+              B(Id: Uuid)
+            }
+
+            shape State { Count: Integer }
+
+            projection State handles Evt {
+              init {
+                Count: 0,
+              }
+
+              when A(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+
+              when B(evt) {
+                return state with { Count: state.Count - 1 };
+              }
+            }
+            """);
+        Assert.Contains("## Projections", md);
+        Assert.Contains("### `State`", md);
+        Assert.Contains("Handles: `Evt`", md);
+        Assert.Contains("| Event | Binding | Body size |", md);
+        Assert.Contains("| `A` | `evt` |", md);
+        Assert.Contains("| `B` | `evt` |", md);
+    }
+
+    [Fact]
+    public void TypedTag_RendersParametersColumn()
+    {
+        var md = EmitMarkdown("""
+            module Test.Tags
+
+            tag Plain
+            tag Owner {
+              Name: String
+              Team: String
+            }
+            """);
+        Assert.Contains("| Tag | Propagates | Blocks | Parameters |", md);
+        Assert.Contains("| `@Owner` |", md);
+        Assert.Contains("`Name: String`", md);
+        Assert.Contains("`Team: String`", md);
+    }
 }

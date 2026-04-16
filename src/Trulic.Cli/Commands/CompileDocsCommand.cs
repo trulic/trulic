@@ -129,6 +129,21 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         Directory.CreateDirectory(settings.OutputDir);
 
+        // Track every file we write this run. At the end, we compare this
+        // against the manifest from the previous run so we can delete files
+        // that were emitted before but are no longer produced (e.g. a module
+        // was renamed or deleted). Crucially, we only delete files recorded
+        // in a prior manifest — files the user places in the output directory
+        // (README.md, notes, etc.) are never tracked and therefore never
+        // deleted. Paths are stored absolute and compared via the
+        // platform-aware comparer exposed by DocumentationManifest so matches
+        // between this run's writtenPaths and the previous manifest work
+        // reliably on Windows / macOS (case-insensitive) and Linux
+        // (case-sensitive).
+        var writtenPaths = new HashSet<string>(DocumentationManifest.PathComparer);
+        var manifestPath = Path.Combine(settings.OutputDir, DocumentationManifest.FileName);
+        var previousManifest = DocumentationManifest.Read(manifestPath, settings.OutputDir);
+
         // Phase 3 — JSON (single file containing all modules; matches DocumentationJsonEmitter contract)
         var artifactCount = 0;
         if (emitJson)
@@ -139,6 +154,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 omitTimestamp: settings.Deterministic);
             var jsonPath = Path.Combine(settings.OutputDir, "docs.json");
             File.WriteAllText(jsonPath, json);
+            writtenPaths.Add(Path.GetFullPath(jsonPath));
             artifactCount++;
         }
 
@@ -150,6 +166,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 var md = DocumentationMarkdownEmitter.Emit(module);
                 var mdPath = Path.Combine(settings.OutputDir, module.Name + ".md");
                 File.WriteAllText(mdPath, md);
+                writtenPaths.Add(Path.GetFullPath(mdPath));
                 artifactCount++;
             }
         }
@@ -170,6 +187,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                     if (string.IsNullOrWhiteSpace(mermaid)) continue;
                     var path = Path.Combine(settings.OutputDir, $"{module.Name}.{shape.Name}.mmd");
                     File.WriteAllText(path, mermaid);
+                    writtenPaths.Add(Path.GetFullPath(path));
                     artifactCount++;
                 }
 
@@ -180,10 +198,31 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                     if (string.IsNullOrWhiteSpace(mermaid)) continue;
                     var path = Path.Combine(settings.OutputDir, $"{module.Name}.{entity.Name}.mmd");
                     File.WriteAllText(path, mermaid);
+                    writtenPaths.Add(Path.GetFullPath(path));
                     artifactCount++;
                 }
             }
         }
+
+        // Phase 6 — Stale output cleanup (manifest-based, loss-safe).
+        // Delegated to DocumentationManifest (in Trulic.Compiler) so the
+        // logic has no Spectre.Console dependency and stays unit-testable
+        // without pulling the CLI into the coverage surface.
+        var cleanup = DocumentationManifest.CleanupStale(previousManifest, writtenPaths);
+        foreach (var deleted in cleanup.DeletedPaths)
+        {
+            if (settings.Verbose)
+                AnsiConsole.MarkupLine($"  [yellow]removed stale[/] {Markup.Escape(Path.GetFileName(deleted))}");
+        }
+        foreach (var (path, error) in cleanup.Errors)
+        {
+            AnsiConsole.MarkupLine($"  [red]could not delete stale[/] {Markup.Escape(Path.GetFileName(path))}: {Markup.Escape(error)}");
+        }
+        var staleCount = cleanup.DeletedPaths.Count;
+
+        // Always refresh the manifest, even if nothing was stale, so a future
+        // run can diff against an accurate baseline.
+        DocumentationManifest.Write(manifestPath, settings.OutputDir, writtenPaths);
 
         sw.Stop();
 
@@ -193,6 +232,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         table.AddRow("Source files", $"{files.Length}");
         table.AddRow("Modules parsed", $"{parsedModules.Count}");
         table.AddRow("Artifacts written", $"{artifactCount}");
+        table.AddRow("Stale files removed", $"{staleCount}");
         table.AddRow("Output directory", settings.OutputDir);
         table.AddRow("Time", $"{sw.ElapsedMilliseconds}ms");
 
@@ -219,4 +259,5 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         AnsiConsole.MarkupLine($"  [{color}]{prefix} {diag.Code}[/] {location}: {Markup.Escape(diag.Message)}");
     }
+
 }

@@ -20,11 +20,25 @@
 | `Amount` | `Decimal` | — | — |
 | `Currency` | `String` | — | — |
 
-**Examples:** `TenUsd`, `FiveEur`
+**Example `TenUsd`**
+
+```trulic
+Amount: 10.00
+Currency: "USD"
+```
+
+**Example `FiveEur`**
+
+```trulic
+Amount: 5.00
+Currency: "EUR"
+```
 
 ## Functions
 
 ### `pure Add(a: MoneyValue, b: MoneyValue): MoneyValue`
+
+**Rejects:** `MoneyError`
 
 **Verified behaviors:**
 
@@ -32,6 +46,8 @@
 - Different currency rejects (1 assertion)
 
 ### `pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue`
+
+**Rejects:** `MoneyError`
 
 **Verified behaviors:**
 

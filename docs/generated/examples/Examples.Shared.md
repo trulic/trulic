@@ -10,37 +10,49 @@
 
 **Base type:** `Decimal`
 
-**Checks:** 1
+**Constraints:**
+
+- `value >= 0.0` rejects `InvalidMoney("Money cannot be negative")`
 
 ### `Quantity`
 
 **Base type:** `Integer`
 
-**Checks:** 1
+**Constraints:**
+
+- `value > 0` rejects `InvalidQuantity("Quantity must be positive")`
 
 ### `Sku`
 
 **Base type:** `String`
 
-**Checks:** 1
+**Constraints:**
+
+- `value.length > 0` rejects `InvalidSku("SKU cannot be empty")`
 
 ### `Email`
 
 **Base type:** `String`
 
-**Checks:** 1
+**Constraints:**
+
+- `value.contains("@")` rejects `InvalidEmail("Invalid email format")`
 
 ### `ZipCode`
 
 **Base type:** `String`
 
-**Checks:** 1
+**Constraints:**
+
+- `value.length == 5` rejects `InvalidZipCode("ZipCode must be 5 characters")`
 
 ### `Rate`
 
 **Base type:** `Decimal`
 
-**Checks:** 1
+**Constraints:**
+
+- `value >= 0.0 && value <= 1.0` rejects `InvalidRate("Rate must be between 0.0 and 1.0")`
 
 ## Functions
 

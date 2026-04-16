@@ -35,7 +35,14 @@
 | `Status` | `OrderStatus` | — | — |
 | `Total` | `Money` | — | — |
 
-**Examples:** `Draft`
+**Example `Draft`**
+
+```trulic
+Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+Status: OrderStatus.Draft
+Total: 120.00
+```
 
 ### `CustomerDashboard`
 
@@ -50,7 +57,32 @@
 
 ### `contextual SubmitOrder(order: Order): Order`
 
+**Rejects:** `OrderError`
+
+**Uses capabilities:** `Moment`
+
 **Verified behaviors:**
 
 - Submit emits OrderSubmitted (1 assertion)
+
+## Projections
+
+### `CustomerDashboard`
+
+Handles: `OrderEvent`
+
+**Initial state:**
+
+```trulic
+CustomerId: Uuid.Empty
+OrdersSubmitted: 0
+TotalPaid: 0.00
+LastActivityAt: None
+```
+
+| Event | Binding | Body size |
+|-------|---------|:---------:|
+| `OrderSubmitted` | `evt` | 1 |
+| `PaymentCaptured` | `evt` | 1 |
+| `InventoryReserved` | `evt` | 1 |
 

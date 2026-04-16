@@ -236,4 +236,400 @@ public class DocumentationGenerationTests
         Assert.Contains("Bad input", md);
         Assert.Contains("double-check", md);
     }
+
+    // =========================================================================
+    // #178 — projections in examples/EventsAndProjections.trulic
+    // =========================================================================
+
+    [Fact]
+    public void Core_CustomerDashboardProjection_SurfacesInJsonAndMarkdown()
+    {
+        var shared = Load(ExamplesDir, "Shared.trulic");
+        var events = Load(ExamplesDir, "EventsAndProjections.trulic");
+        var modules = new[] { shared, events };
+        var result = SemanticAnalyzer.Analyze(modules);
+
+        // JSON: projections array is non-empty and names the handlers.
+        var json = DocumentationJsonEmitter.Emit(modules, result);
+        var doc = JsonDocument.Parse(json);
+        var eventsModule = doc.RootElement.GetProperty("modules").EnumerateArray()
+            .First(m => m.GetProperty("name").GetString() == "Examples.EventsAndProjections");
+        var projections = eventsModule.GetProperty("projections");
+        Assert.Equal(1, projections.GetArrayLength());
+        var dashboard = projections[0];
+        Assert.Equal("CustomerDashboard", dashboard.GetProperty("name").GetString());
+        Assert.Equal("OrderEvent", dashboard.GetProperty("handles").GetString());
+        var handlers = dashboard.GetProperty("handlers");
+        Assert.Equal(3, handlers.GetArrayLength());
+
+        // Markdown: rendered section with the handler table.
+        var md = DocumentationMarkdownEmitter.Emit(events);
+        Assert.Contains("## Projections", md);
+        Assert.Contains("### `CustomerDashboard`", md);
+        Assert.Contains("Handles: `OrderEvent`", md);
+        Assert.Contains("| `OrderSubmitted` |", md);
+        Assert.Contains("| `PaymentCaptured` |", md);
+        Assert.Contains("| `InventoryReserved` |", md);
+    }
+
+    // =========================================================================
+    // #180 — type alias constraints rendered with real expressions
+    // =========================================================================
+
+    [Fact]
+    public void Shared_Money_ConstraintsVisibleInBothJsonAndMarkdown()
+    {
+        var shared = Load(ExamplesDir, "Shared.trulic");
+        var result = SemanticAnalyzer.Analyze([shared]);
+
+        var json = DocumentationJsonEmitter.Emit([shared], result);
+        var doc = JsonDocument.Parse(json);
+        var money = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("types").EnumerateArray()
+            .First(t => t.GetProperty("name").GetString() == "Money");
+        var checks = money.GetProperty("checks");
+        Assert.Equal(1, checks.GetArrayLength());
+        Assert.Contains("value", checks[0].GetProperty("condition").GetString());
+        Assert.Contains("InvalidMoney", checks[0].GetProperty("rejects").GetString());
+
+        var md = DocumentationMarkdownEmitter.Emit(shared);
+        Assert.Contains("### `Money`", md);
+        Assert.Contains("**Constraints:**", md);
+        Assert.Contains("rejects `InvalidMoney", md);
+    }
+
+    // =========================================================================
+    // #179 — function rejects + capabilities visible for contextual functions
+    // =========================================================================
+
+    [Fact]
+    public void SubmitOrder_RejectsAndCapabilities_RoundTrip()
+    {
+        var shared = Load(ExamplesDir, "Shared.trulic");
+        var events = Load(ExamplesDir, "EventsAndProjections.trulic");
+        var result = SemanticAnalyzer.Analyze(new[] { shared, events });
+
+        var json = DocumentationJsonEmitter.Emit(new[] { shared, events }, result);
+        var doc = JsonDocument.Parse(json);
+        var eventsModule = doc.RootElement.GetProperty("modules").EnumerateArray()
+            .First(m => m.GetProperty("name").GetString() == "Examples.EventsAndProjections");
+        var submit = eventsModule.GetProperty("functions").EnumerateArray()
+            .First(f => f.GetProperty("name").GetString() == "SubmitOrder");
+
+        Assert.Equal("contextual", submit.GetProperty("kind").GetString());
+        Assert.Equal("OrderError", submit.GetProperty("rejects").GetString());
+        var capabilities = submit.GetProperty("capabilities");
+        Assert.Equal(1, capabilities.GetArrayLength());
+        Assert.Equal("Moment", capabilities[0].GetString());
+
+        // params array is populated
+        var parameters = submit.GetProperty("params");
+        Assert.Equal(1, parameters.GetArrayLength());
+        Assert.Equal("order", parameters[0].GetProperty("name").GetString());
+    }
+
+    // =========================================================================
+    // #183 — stale output cleanup via the manifest-based helpers
+    // =========================================================================
+
+    private static string NewTempDir()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-docs-cleanup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    [Fact]
+    public void ManifestRoundTrip_StoresRelativePathsAndResolvesThem()
+    {
+        var dir = NewTempDir();
+        try
+        {
+            var manifest = Path.Combine(dir, DocumentationManifest.FileName);
+            var paths = new HashSet<string>(StringComparer.Ordinal)
+            {
+                Path.Combine(dir, "docs.json"),
+                Path.Combine(dir, "Examples.Core.md"),
+                Path.Combine(dir, "Examples.Core.Order.mmd"),
+            };
+
+            DocumentationManifest.Write(manifest, dir, paths);
+            Assert.True(File.Exists(manifest));
+
+            // The on-disk manifest must contain relative paths (no leading
+            // slash or drive letter), so it can be committed alongside
+            // `docs/generated/` without leaking developer checkout paths.
+            var lines = File.ReadAllLines(manifest);
+            Assert.All(lines, line => Assert.False(Path.IsPathRooted(line), $"expected relative path, got {line}"));
+
+            // Reading the manifest back must re-resolve the relative entries
+            // against the output directory and recover the absolute paths.
+            var read = DocumentationManifest.Read(manifest, dir);
+            Assert.Equal(paths.Count, read.Count);
+            foreach (var p in paths)
+                Assert.Contains(Path.GetFullPath(p), read);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CleanupStale_DeletesFilesInManifestButNotInCurrentRun()
+    {
+        var dir = NewTempDir();
+        try
+        {
+            // Previous run wrote these two files, which are now on disk.
+            var staleMd = Path.Combine(dir, "Examples.Deleted.md");
+            var staleMmd = Path.Combine(dir, "Examples.Deleted.Order.mmd");
+            File.WriteAllText(staleMd, "# stale");
+            File.WriteAllText(staleMmd, "stateDiagram-v2");
+
+            // Current run wrote only this one.
+            var currentMd = Path.Combine(dir, "Examples.Kept.md");
+            File.WriteAllText(currentMd, "# kept");
+
+            var previousManifest = new HashSet<string>(StringComparer.Ordinal)
+            {
+                Path.GetFullPath(staleMd),
+                Path.GetFullPath(staleMmd),
+                Path.GetFullPath(currentMd),
+            };
+            var currentPaths = new HashSet<string>(StringComparer.Ordinal)
+            {
+                Path.GetFullPath(currentMd),
+            };
+
+            var result = DocumentationManifest.CleanupStale(previousManifest, currentPaths);
+
+            Assert.Equal(2, result.DeletedPaths.Count);
+            Assert.Empty(result.Errors);
+            Assert.False(File.Exists(staleMd));
+            Assert.False(File.Exists(staleMmd));
+            Assert.True(File.Exists(currentMd));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CleanupStale_LeavesUserAuthoredFilesUntouched()
+    {
+        // The critical property flagged by review: a hand-authored README.md
+        // (or any other file the user drops into the output directory) must
+        // never be deleted, even though it shares the `.md` extension with
+        // generated output. The manifest is the single source of truth for
+        // what the cleanup phase is allowed to remove.
+        var dir = NewTempDir();
+        try
+        {
+            var userReadme = Path.Combine(dir, "README.md");
+            var userNotes = Path.Combine(dir, "notes.md");
+            var userUnrelated = Path.Combine(dir, "diagrams.mmd");
+            File.WriteAllText(userReadme, "# project readme");
+            File.WriteAllText(userNotes, "# scratch notes");
+            File.WriteAllText(userUnrelated, "stateDiagram-v2");
+
+            // A previous run only wrote a single generated file.
+            var generatedMd = Path.Combine(dir, "Examples.Core.md");
+            File.WriteAllText(generatedMd, "# generated");
+
+            var previousManifest = new HashSet<string>(StringComparer.Ordinal)
+            {
+                Path.GetFullPath(generatedMd),
+            };
+            // The current run writes nothing (e.g. all modules were removed).
+            var currentPaths = new HashSet<string>(StringComparer.Ordinal);
+
+            var result = DocumentationManifest.CleanupStale(previousManifest, currentPaths);
+
+            Assert.Single(result.DeletedPaths);
+            Assert.False(File.Exists(generatedMd));   // our file is cleaned up
+            Assert.True(File.Exists(userReadme));     // user's files survive
+            Assert.True(File.Exists(userNotes));
+            Assert.True(File.Exists(userUnrelated));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CleanupStale_NoPriorManifest_DeletesNothing()
+    {
+        // First run: no manifest on disk → nothing is eligible for deletion.
+        var dir = NewTempDir();
+        try
+        {
+            var manifestPath = Path.Combine(dir, DocumentationManifest.FileName);
+            var previousManifest = DocumentationManifest.Read(manifestPath, dir);
+            Assert.Empty(previousManifest);
+
+            // Pre-existing user content must never be touched on first run.
+            var readme = Path.Combine(dir, "README.md");
+            File.WriteAllText(readme, "# hand-authored");
+
+            var currentPaths = new HashSet<string>(StringComparer.Ordinal);
+            var result = DocumentationManifest.CleanupStale(previousManifest, currentPaths);
+
+            Assert.Empty(result.DeletedPaths);
+            Assert.Empty(result.Errors);
+            Assert.True(File.Exists(readme));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    // =========================================================================
+    // Security regression: manifests cannot point outside the output
+    // directory. A crafted or corrupted manifest file must never trick
+    // `CleanupStale` into deleting arbitrary files on disk.
+    // =========================================================================
+
+    [Fact]
+    public void Read_SilentlyRejectsTraversalAndAbsolutePathEntries()
+    {
+        // Layout:
+        //   <tempRoot>/outside.md    — must NOT end up in the manifest
+        //   <tempRoot>/docs/         — the "output directory"
+        //     .trulic-docs-manifest  — crafted with three malicious entries
+        //
+        // All three entries are crafted to escape the output dir; Read()
+        // must skip them so they never reach CleanupStale().
+        var tempRoot = NewTempDir();
+        try
+        {
+            var dir = Path.Combine(tempRoot, "docs");
+            Directory.CreateDirectory(dir);
+
+            var outside = Path.Combine(tempRoot, "outside.md");
+            File.WriteAllText(outside, "# must survive");
+
+            var manifest = Path.Combine(dir, DocumentationManifest.FileName);
+            File.WriteAllLines(manifest, new[]
+            {
+                "../outside.md",                    // traversal attempt
+                Path.GetFullPath(outside),          // absolute-path injection
+                "valid.md",                         // the only benign entry
+            });
+
+            var read = DocumentationManifest.Read(manifest, dir);
+
+            // Only `valid.md` should have made it through the sandbox check.
+            Assert.Single(read);
+            Assert.Contains(Path.GetFullPath(Path.Combine(dir, "valid.md")), read);
+            Assert.DoesNotContain(Path.GetFullPath(outside), read);
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CleanupStale_WithSandboxedRead_CannotDeleteOutsideOutputDir()
+    {
+        // End-to-end security check: seed a malicious manifest that points at
+        // a sibling file, then run Read + CleanupStale and verify the sibling
+        // is untouched.
+        var tempRoot = NewTempDir();
+        try
+        {
+            var dir = Path.Combine(tempRoot, "docs");
+            Directory.CreateDirectory(dir);
+
+            var siblingTarget = Path.Combine(tempRoot, "secret.md");
+            File.WriteAllText(siblingTarget, "# do not delete");
+
+            var manifest = Path.Combine(dir, DocumentationManifest.FileName);
+            File.WriteAllLines(manifest, new[] { Path.GetFullPath(siblingTarget) });
+
+            var previous = DocumentationManifest.Read(manifest, dir);
+            var currentPaths = new HashSet<string>(StringComparer.Ordinal);
+            var result = DocumentationManifest.CleanupStale(previous, currentPaths);
+
+            Assert.Empty(result.DeletedPaths);
+            Assert.True(File.Exists(siblingTarget),
+                "A manifest entry outside the output directory must be sandboxed, " +
+                "not passed through to CleanupStale.");
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Read_SkipsMalformedEntriesAndKeepsValidOnes()
+    {
+        // Defensive against per-line failures during path resolution
+        // (`ArgumentException` from invalid path characters,
+        // `NotSupportedException` from unsupported formats,
+        // `PathTooLongException` from oversize entries). A single bad line
+        // must not crash `Read()` — the surrounding valid entries must
+        // still come through so cleanup can proceed.
+        var dir = NewTempDir();
+        try
+        {
+            var manifest = Path.Combine(dir, DocumentationManifest.FileName);
+            // The NUL character is universally rejected by `Path.Combine`
+            // / `Path.GetFullPath` (ArgumentException). Surround it with
+            // two well-formed entries to assert we keep going.
+            var malformed = "bad" + (char)0 + "entry.md";
+            File.WriteAllLines(manifest, new[]
+            {
+                "before.md",
+                malformed,
+                "after.md",
+            });
+
+            var read = DocumentationManifest.Read(manifest, dir);
+
+            // The two well-formed entries must round-trip; the malformed
+            // line is silently skipped without aborting the read.
+            Assert.Contains(Path.GetFullPath(Path.Combine(dir, "before.md")), read);
+            Assert.Contains(Path.GetFullPath(Path.Combine(dir, "after.md")), read);
+            Assert.Equal(2, read.Count);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Write_ThrowsWhenAskedToSerializePathOutsideOutputDir()
+    {
+        // Programmer-error guard: the CLI only ever tracks files it wrote
+        // under its own output directory, so `Write` must reject any path
+        // that would escape the base. Without this guard, a bug in the
+        // caller could leak absolute checkout paths into the manifest.
+        var tempRoot = NewTempDir();
+        try
+        {
+            var dir = Path.Combine(tempRoot, "docs");
+            Directory.CreateDirectory(dir);
+            var manifest = Path.Combine(dir, DocumentationManifest.FileName);
+
+            var outsidePath = Path.Combine(tempRoot, "outside.md");
+            var bogusPaths = new HashSet<string>(StringComparer.Ordinal)
+            {
+                Path.GetFullPath(outsidePath),
+            };
+
+            Assert.Throws<ArgumentException>(() =>
+                DocumentationManifest.Write(manifest, dir, bogusPaths));
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
 }

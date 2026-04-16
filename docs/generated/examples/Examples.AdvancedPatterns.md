@@ -10,7 +10,9 @@
 
 **Base type:** `String`
 
-**Checks:** 1
+**Constraints:**
+
+- `value.length > 0` rejects `InvalidUserId("User ID cannot be empty")`
 
 ## Shapes
 
@@ -37,7 +39,12 @@
 | `Name` | `String` | — | — |
 | `Content` | `Bytes` | — | — |
 
-**Examples:** `Tiny`
+**Example `Tiny`**
+
+```trulic
+Name: "hello.bin"
+Content: [0x48, 0x69]
+```
 
 ## Entities
 
@@ -50,7 +57,12 @@
 | `ProductId` | `Uuid` | — | — |
 | `Name` | `String` | — | — |
 
-**Examples:** `Widget`
+**Example `Widget`**
+
+```trulic
+ProductId: "11111111-1111-1111-1111-111111111111"
+Name: "Widget"
+```
 
 ### `Customer`
 
@@ -80,6 +92,8 @@
 - Attachment size (1 assertion)
 
 ### `contextual CreateAuditStamp(userId: UserId): String`
+
+**Uses capabilities:** `Moment`, `CauseId`
 
 **Verified behaviors:**
 
