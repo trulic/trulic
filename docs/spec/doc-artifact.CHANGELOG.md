@@ -14,7 +14,26 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.4 — 2026-04 (current)
+## 0.5 — 2026-04 (current)
+
+Adds cross-module navigation metadata so renderers can build a linked
+site without re-parsing source.
+
+- New top-level `referenceIndex[]` — one entry per cross-module type
+  reference with fields `module`, `name`, and `referencedBy[]`.
+  Deterministically ordered by `(module, name)`. Scope: cross-module
+  **type** references only; function-call references would require full
+  name resolution to distinguish a module prefix from a union-variant
+  accessor (`OrderStatus.Draft`) and are deliberately deferred.
+- New per-module `imports[]` array — each entry carries `module`, an
+  optional `alias` (emitted only when the import explicitly declared
+  one), and an optional `symbols[]` list (emitted only for selective
+  imports like `import Foo.Bar { A, B }`).
+- Both new arrays are always emitted; empty arrays stand in for "no
+  cross-module references" / "no imports" so consumers can iterate
+  unconditionally.
+
+## 0.4 — 2026-04
 
 First locked version. Covers every construct emitted by the current
 compiler. Top-level shape:

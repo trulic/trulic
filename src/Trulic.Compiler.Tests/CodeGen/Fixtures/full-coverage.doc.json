@@ -1,9 +1,10 @@
 {
-  "version": "0.4",
+  "version": "0.5",
   "modules": [
     {
       "name": "Test.FullCoverage",
       "rationale": "Full-coverage fixture for the documentation pipeline.\nEvery construct declared below should round-trip through the emitter\nwith its docs, fields, and verify assertions intact.",
+      "imports": [],
       "tags": [
         {
           "name": "Public",
@@ -335,5 +336,6 @@
         }
       ]
     }
-  ]
+  ],
+  "referenceIndex": []
 }

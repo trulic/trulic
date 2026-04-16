@@ -35,7 +35,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.4", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.5", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -522,7 +522,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.4", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.5", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -1388,5 +1388,149 @@ public class DocumentationJsonEmitterTests
         // contains a `&` that must re-escape to `&amp;amp;` in the output
         // (XML escaping is not idempotent on purpose — we always escape).
         Assert.Contains("&amp;amp;", xml);
+    }
+
+    // =========================================================================
+    // Cross-module graph — issue #166
+    // =========================================================================
+
+    [Fact]
+    public void Imports_EmittedPerModule_WithAliasAndSymbols()
+    {
+        var json = EmitJson("""
+            module Examples.Core
+            import Examples.Shared
+            import Other.Utils as U
+            import Foo.Bar { Alpha, Beta }
+            """);
+        var doc = ParseJson(json);
+        var imports = doc.RootElement.GetProperty("modules")[0].GetProperty("imports");
+
+        Assert.Equal(3, imports.GetArrayLength());
+
+        Assert.Equal("Examples.Shared", imports[0].GetProperty("module").GetString());
+        Assert.False(imports[0].TryGetProperty("alias", out _));
+        Assert.False(imports[0].TryGetProperty("symbols", out _));
+
+        Assert.Equal("Other.Utils", imports[1].GetProperty("module").GetString());
+        Assert.Equal("U", imports[1].GetProperty("alias").GetString());
+
+        Assert.Equal("Foo.Bar", imports[2].GetProperty("module").GetString());
+        var symbols = imports[2].GetProperty("symbols");
+        Assert.Equal(2, symbols.GetArrayLength());
+        Assert.Equal("Alpha", symbols[0].GetString());
+        Assert.Equal("Beta", symbols[1].GetString());
+    }
+
+    [Fact]
+    public void Imports_EmptyArray_WhenModuleHasNoImports()
+    {
+        var json = EmitJson("module Test.Empty");
+        var doc = ParseJson(json);
+        var imports = doc.RootElement.GetProperty("modules")[0].GetProperty("imports");
+        Assert.Equal(0, imports.GetArrayLength());
+    }
+
+    [Fact]
+    public void ReferenceIndex_EmittedAsTopLevelArray_EvenWhenEmpty()
+    {
+        var json = EmitJson("module Test.Empty");
+        var doc = ParseJson(json);
+        var index = doc.RootElement.GetProperty("referenceIndex");
+        Assert.Equal(0, index.GetArrayLength());
+    }
+
+    [Fact]
+    public void ReferenceIndex_ResolvesCrossModuleTypeReferences()
+    {
+        // Two-module chain: Core references a type defined in Shared.
+        // The index should surface one edge:
+        // Shared.Tier → referenced by Core.
+        var json = EmitJson(
+            """
+            module Demo.Shared
+            union Tier {
+              Free
+              Pro
+            }
+            """,
+            """
+            module Demo.Core
+            import Demo.Shared
+
+            shape Customer {
+              Level: Tier
+            }
+            """);
+        var doc = ParseJson(json);
+        var index = doc.RootElement.GetProperty("referenceIndex");
+        Assert.Equal(1, index.GetArrayLength());
+
+        var edge = index[0];
+        Assert.Equal("Demo.Shared", edge.GetProperty("module").GetString());
+        Assert.Equal("Tier", edge.GetProperty("name").GetString());
+        var referrers = edge.GetProperty("referencedBy");
+        Assert.Equal(1, referrers.GetArrayLength());
+        Assert.Equal("Demo.Core", referrers[0].GetString());
+    }
+
+    [Fact]
+    public void ReferenceIndex_IntraModuleReferences_NotSurfaced()
+    {
+        // A field referencing a type defined in the same module is not a
+        // cross-module edge and should not appear in the index — the
+        // feature's whole point is navigating *between* modules.
+        var json = EmitJson("""
+            module Demo.Solo
+
+            union Tier {
+              Free
+              Pro
+            }
+
+            shape Customer {
+              Level: Tier
+            }
+            """);
+        var doc = ParseJson(json);
+        var index = doc.RootElement.GetProperty("referenceIndex");
+        Assert.Equal(0, index.GetArrayLength());
+    }
+
+    [Fact]
+    public void ReferenceIndex_DeduplicatesAndSortsReferrers()
+    {
+        // If one module refers to the same imported type from multiple
+        // declarations, it should appear in `referencedBy` only once.
+        // Across modules, the referrer list must be sorted so the
+        // artifact is byte-stable for `--deterministic` runs.
+        var json = EmitJson(
+            """
+            module Demo.Shared
+            union Tier {
+              Free
+            }
+            """,
+            """
+            module Demo.Zeta
+            import Demo.Shared
+            shape A { Lvl: Tier }
+            shape B { Lvl: Tier }
+            """,
+            """
+            module Demo.Alpha
+            import Demo.Shared
+            shape C { Lvl: Tier }
+            """);
+        var doc = ParseJson(json);
+        var index = doc.RootElement.GetProperty("referenceIndex");
+        Assert.Equal(1, index.GetArrayLength());
+
+        var referrers = index[0].GetProperty("referencedBy");
+        Assert.Equal(2, referrers.GetArrayLength());
+        // Ordinal-sorted: Alpha before Zeta, each module appearing once
+        // even though Zeta references Tier twice.
+        Assert.Equal("Demo.Alpha", referrers[0].GetString());
+        Assert.Equal("Demo.Zeta", referrers[1].GetString());
     }
 }

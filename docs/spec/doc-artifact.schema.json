@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.4; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.5; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
-  "required": ["version", "modules"],
+  "required": ["version", "modules", "referenceIndex"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.4",
-      "description": "Artifact schema version. Pinned to `0.4` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.5",
+      "description": "Artifact schema version. Pinned to `0.5` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "generatedAt": {
       "type": "string",
@@ -20,18 +20,28 @@
     "modules": {
       "type": "array",
       "items": { "$ref": "#/$defs/module" }
+    },
+    "referenceIndex": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/referenceEdge" },
+      "description": "Cross-module type reference graph. Each entry names a symbol (by defining module + unqualified name) and lists the other modules that reference it. Scope: cross-module type references only; function-call references require full name resolution and are not included in this slice."
     }
   },
   "$defs": {
     "module": {
       "type": "object",
-      "required": ["name", "tags", "types", "traits", "unions", "errors", "shapes", "entities", "functions", "projections"],
+      "required": ["name", "imports", "tags", "types", "traits", "unions", "errors", "shapes", "entities", "functions", "projections"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string", "description": "Fully-qualified module name (e.g. `Examples.Core`)." },
         "rationale": {
           "type": "string",
           "description": "Raw `rationale { ... }` body text, with common-prefix dedent applied. Absent when the module declares no rationale block."
+        },
+        "imports": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/import" },
+          "description": "Modules imported by this module. Always present (empty array when the module has no imports) so consumers can iterate unconditionally."
         },
         "tags": { "type": "array", "items": { "$ref": "#/$defs/tag" } },
         "types": { "type": "array", "items": { "$ref": "#/$defs/typeAlias" } },
@@ -325,6 +335,34 @@
               }
             }
           }
+        }
+      }
+    },
+    "import": {
+      "type": "object",
+      "required": ["module"],
+      "additionalProperties": false,
+      "properties": {
+        "module": { "type": "string", "description": "Dotted path of the imported module (e.g. `Examples.Shared`)." },
+        "alias": { "type": "string", "description": "Explicit alias declared via `import Foo.Bar as Baz`. Omitted when the import did not declare an alias; consumers can default it to the last segment of `module`." },
+        "symbols": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Specific symbols imported via `import Foo.Bar { A, B }`. Omitted for a full module import."
+        }
+      }
+    },
+    "referenceEdge": {
+      "type": "object",
+      "required": ["module", "name", "referencedBy"],
+      "additionalProperties": false,
+      "properties": {
+        "module": { "type": "string", "description": "Module that defines the referenced symbol." },
+        "name": { "type": "string", "description": "Unqualified symbol name (matches the `name` field on types, shapes, entities, unions, errors, traits, and aliases elsewhere in the artifact)." },
+        "referencedBy": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Sorted, distinct list of modules that reference the symbol. The symbol's defining module is excluded."
         }
       }
     }
