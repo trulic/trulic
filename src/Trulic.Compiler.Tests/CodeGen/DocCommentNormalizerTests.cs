@@ -1,0 +1,97 @@
+using Trulic.Compiler.CodeGen;
+
+namespace Trulic.Compiler.Tests.CodeGen;
+
+public class DocCommentNormalizerTests
+{
+    [Fact]
+    public void Normalize_SingleLine_StripsTrailingWhitespace()
+    {
+        Assert.Equal("A simple doc.", DocCommentNormalizer.Normalize("A simple doc."));
+    }
+
+    [Fact]
+    public void Normalize_FlatMultiLine_NoIndentation()
+    {
+        // All lines share zero indentation — result is unchanged (modulo trim).
+        var input = "First line.\nSecond line.\nThird line.";
+        var expected = "First line.\nSecond line.\nThird line.";
+        Assert.Equal(expected, DocCommentNormalizer.Normalize(input));
+    }
+
+    [Fact]
+    public void Normalize_CodeBlock_PreservesRelativeIndentation()
+    {
+        // Simulates lexer output for:
+        //   /// Computes the fee.
+        //   ///
+        //   ///     Example:
+        //   ///         fee = base + (items * 2.50)
+        //   ///
+        //   /// Note: see ShippingFeeBatch.
+        var input = "Computes the fee.\n\n    Example:\n        fee = base + (items * 2.50)\n\nNote: see ShippingFeeBatch.";
+        var result = DocCommentNormalizer.Normalize(input);
+
+        // Common prefix is "" (min indent is 0), so nothing is stripped.
+        // Relative indentation of the code block must be preserved.
+        Assert.Contains("    Example:", result);
+        Assert.Contains("        fee = base + (items * 2.50)", result);
+        Assert.StartsWith("Computes the fee.", result);
+        Assert.EndsWith("Note: see ShippingFeeBatch.", result);
+    }
+
+    [Fact]
+    public void Normalize_NestedList_PreservesIndent()
+    {
+        // Simulates lexer output where all lines start at column 0 but
+        // nested items carry extra spaces.
+        var input = "Items:\n  - Alpha\n    - Sub-alpha\n  - Beta";
+        var result = DocCommentNormalizer.Normalize(input);
+
+        Assert.Equal("Items:\n  - Alpha\n    - Sub-alpha\n  - Beta", result);
+    }
+
+    [Fact]
+    public void Normalize_UniformIndent_StripsCommonPrefixOnly()
+    {
+        // Every non-empty line has at least two leading spaces.
+        // The common prefix (two spaces) is stripped; extra indentation stays.
+        var input = "  First.\n  Second.\n    Indented.";
+        var result = DocCommentNormalizer.Normalize(input);
+
+        Assert.Equal("First.\nSecond.\n  Indented.", result);
+    }
+
+    [Fact]
+    public void Normalize_EmptyLinesIgnoredForPrefix()
+    {
+        // Blank lines are skipped when computing the common prefix.
+        var input = "  Header.\n\n    Body.";
+        var result = DocCommentNormalizer.Normalize(input);
+
+        Assert.Equal("Header.\n\n  Body.", result);
+    }
+
+    [Fact]
+    public void Normalize_CrlfConvertedToLf()
+    {
+        var input = "Line one.\r\nLine two.";
+        var result = DocCommentNormalizer.Normalize(input);
+
+        Assert.DoesNotContain("\r", result);
+        Assert.Equal("Line one.\nLine two.", result);
+    }
+
+    [Fact]
+    public void Normalize_LeadingAndTrailingBlankLines_Trimmed()
+    {
+        var input = "\n\nBody.\n\n";
+        Assert.Equal("Body.", DocCommentNormalizer.Normalize(input));
+    }
+
+    [Fact]
+    public void Normalize_EmptyString_ReturnsEmpty()
+    {
+        Assert.Equal(string.Empty, DocCommentNormalizer.Normalize(string.Empty));
+    }
+}
