@@ -8,10 +8,14 @@ namespace Trulic.Compiler.CodeGen;
 
 /// <summary>
 /// Emits structured JSON documentation from analyzed modules.
-/// v0.4: living documentation for governance tools.
+/// v0.5: adds per-module <c>imports</c> and a top-level
+/// <c>referenceIndex</c> so renderers can navigate cross-module type
+/// usage without re-parsing source.
 /// </summary>
 public static class DocumentationJsonEmitter
 {
+    internal const string ArtifactVersion = "0.5";
+
     private static readonly JsonWriterOptions WriterOptions = new()
     {
         Indented = true,
@@ -22,7 +26,7 @@ public static class DocumentationJsonEmitter
     /// Emit JSON documentation for the given modules.
     /// </summary>
     /// <param name="modules">Modules to render.</param>
-    /// <param name="result">Analysis result (reserved for diagnostics/graph proofs in future versions).</param>
+    /// <param name="result">Analysis result. Accepted for API stability; the cross-module reference index is derived from the module ASTs directly because <c>SemanticAnalyzer.Analyze</c> returns only the first module's symbol table, which would make edge resolution order-dependent.</param>
     /// <param name="timestamp">Explicit timestamp for the <c>generatedAt</c> field, or <c>null</c> to use <see cref="DateTimeOffset.UtcNow"/>.</param>
     /// <param name="omitTimestamp">
     /// When <c>true</c>, the <c>generatedAt</c> field is not written at all. Callers that
@@ -35,14 +39,14 @@ public static class DocumentationJsonEmitter
         DateTimeOffset? timestamp = null,
         bool omitTimestamp = false)
     {
-        _ = result; // Reserved for future use (e.g., diagnostics/graph proofs in documentation JSON)
+        _ = result;
         var ts = timestamp ?? DateTimeOffset.UtcNow;
 
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream, WriterOptions))
         {
             w.WriteStartObject();
-            w.WriteString("version", "0.4");
+            w.WriteString("version", ArtifactVersion);
             if (!omitTimestamp)
                 w.WriteString("generatedAt", ts.ToString("O"));
 
@@ -51,10 +55,36 @@ public static class DocumentationJsonEmitter
                 WriteModule(w, module);
             w.WriteEndArray();
 
+            WriteReferenceIndex(w, modules);
+
             w.WriteEndObject();
         }
 
         return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
+    }
+
+    /// <summary>Writes the <c>referenceIndex</c> array: one entry per
+    /// cross-module type reference, ordered by <c>(module, name)</c>.
+    /// Always emitted (empty array when no cross-module references exist)
+    /// so the top-level shape is predictable for consumers.</summary>
+    private static void WriteReferenceIndex(
+        Utf8JsonWriter w,
+        IReadOnlyList<ModuleDecl> modules)
+    {
+        var edges = CrossModuleGraph.Build(modules);
+        w.WriteStartArray("referenceIndex");
+        foreach (var edge in edges)
+        {
+            w.WriteStartObject();
+            w.WriteString("module", edge.Module);
+            w.WriteString("name", edge.Name);
+            w.WriteStartArray("referencedBy");
+            foreach (var referrer in edge.ReferencedBy)
+                w.WriteStringValue(referrer);
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
     }
 
     private static void WriteModule(Utf8JsonWriter w, ModuleDecl module)
@@ -64,6 +94,15 @@ public static class DocumentationJsonEmitter
 
         if (module.Rationale is not null)
             w.WriteString("rationale", module.Rationale.Text.Trim());
+
+        // Imports — always emitted (empty array when a module has none) so
+        // the shape stays predictable for consumers. `alias` is only
+        // included when the module declaration specified one; `symbols` is
+        // only included for selective imports (`import Foo.Bar { Type, Fn }`).
+        w.WriteStartArray("imports");
+        foreach (var import in module.Imports)
+            WriteImport(w, import);
+        w.WriteEndArray();
 
         // Tags
         var tags = module.Declarations.OfType<TagDecl>().ToList();
@@ -128,6 +167,28 @@ public static class DocumentationJsonEmitter
             WriteProjection(w, p);
         w.WriteEndArray();
 
+        w.WriteEndObject();
+    }
+
+    /// <summary>Writes one <c>imports[]</c> entry. <c>alias</c> is
+    /// emitted only when the import explicitly declared one (via
+    /// <c>import Foo.Bar as Baz</c>); downstream consumers can default
+    /// the alias to the last path segment of <c>module</c> themselves.
+    /// <c>symbols</c> is emitted only for selective imports so a full
+    /// <c>import Foo.Bar</c> stays compact.</summary>
+    private static void WriteImport(Utf8JsonWriter w, ImportDecl import)
+    {
+        w.WriteStartObject();
+        w.WriteString("module", import.ModulePath);
+        if (import.Alias is not null)
+            w.WriteString("alias", import.Alias);
+        if (import.TypeList.Count > 0)
+        {
+            w.WriteStartArray("symbols");
+            foreach (var s in import.TypeList)
+                w.WriteStringValue(s);
+            w.WriteEndArray();
+        }
         w.WriteEndObject();
     }
 

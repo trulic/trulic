@@ -1,9 +1,14 @@
 {
-  "version": "0.4",
+  "version": "0.5",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
       "rationale": "This file keeps common advanced patterns in one place: contextual\ncapabilities, generic envelopes, and small binary payload handling.",
+      "imports": [
+        {
+          "module": "Examples.Shared"
+        }
+      ],
       "tags": [],
       "types": [
         {
@@ -271,6 +276,11 @@
     {
       "name": "Examples.Core",
       "rationale": "This file groups core Trulic modeling patterns in one place:\ntraits, constrained types, attached examples, declarative state\ntransitions, decision-table logic, deep path immutable updates,\nand division/rounding strategies.\n\nThe goal is clarity over coverage: this is intentionally concise,\nnot an exhaustive catalog.",
+      "imports": [
+        {
+          "module": "Examples.Shared"
+        }
+      ],
       "tags": [],
       "types": [],
       "traits": [
@@ -904,6 +914,11 @@
     {
       "name": "Examples.EventsAndProjections",
       "rationale": "This file groups event emission and projection patterns in one compact,\nend-to-end example. It demonstrates write-side events and read-side\naggregation without attempting exhaustive coverage.",
+      "imports": [
+        {
+          "module": "Examples.Shared"
+        }
+      ],
       "tags": [],
       "types": [],
       "traits": [],
@@ -1148,6 +1163,15 @@
     {
       "name": "Examples.FunctionImports",
       "rationale": "Demonstrates cross-module function imports and the two call forms\navailable after importing: direct call and UFCS (Uniform Function Call\nSyntax), which allows calling a function as if it were a method on its\nfirst argument.",
+      "imports": [
+        {
+          "module": "Examples.Shared",
+          "alias": "Shared",
+          "symbols": [
+            "Clamp"
+          ]
+        }
+      ],
       "tags": [],
       "types": [],
       "traits": [],
@@ -1270,6 +1294,11 @@
     {
       "name": "Examples.Governance",
       "rationale": "This file groups typed tags, governance metadata, and safe boundary\ntransformations. It keeps a small set of representative patterns.",
+      "imports": [
+        {
+          "module": "Examples.Shared"
+        }
+      ],
       "tags": [
         {
           "name": "PII",
@@ -1478,6 +1507,7 @@
     {
       "name": "Examples.Shared",
       "rationale": "Shared aliases used across examples to demonstrate module imports\nand avoid repeating core primitives in every file.",
+      "imports": [],
       "tags": [],
       "types": [
         {
@@ -1618,6 +1648,75 @@
         }
       ],
       "projections": []
+    }
+  ],
+  "referenceIndex": [
+    {
+      "module": "Examples.EventsAndProjections",
+      "name": "Order",
+      "referencedBy": [
+        "Examples.Core"
+      ]
+    },
+    {
+      "module": "Examples.EventsAndProjections",
+      "name": "OrderError",
+      "referencedBy": [
+        "Examples.Core"
+      ]
+    },
+    {
+      "module": "Examples.EventsAndProjections",
+      "name": "OrderStatus",
+      "referencedBy": [
+        "Examples.Core"
+      ]
+    },
+    {
+      "module": "Examples.Shared",
+      "name": "Email",
+      "referencedBy": [
+        "Examples.AdvancedPatterns",
+        "Examples.Core",
+        "Examples.Governance"
+      ]
+    },
+    {
+      "module": "Examples.Shared",
+      "name": "Money",
+      "referencedBy": [
+        "Examples.Core",
+        "Examples.EventsAndProjections"
+      ]
+    },
+    {
+      "module": "Examples.Shared",
+      "name": "Quantity",
+      "referencedBy": [
+        "Examples.Core",
+        "Examples.EventsAndProjections"
+      ]
+    },
+    {
+      "module": "Examples.Shared",
+      "name": "Rate",
+      "referencedBy": [
+        "Examples.Core"
+      ]
+    },
+    {
+      "module": "Examples.Shared",
+      "name": "Sku",
+      "referencedBy": [
+        "Examples.Core"
+      ]
+    },
+    {
+      "module": "Examples.Shared",
+      "name": "ZipCode",
+      "referencedBy": [
+        "Examples.Core"
+      ]
     }
   ]
 }
