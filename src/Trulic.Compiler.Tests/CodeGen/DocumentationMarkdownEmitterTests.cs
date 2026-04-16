@@ -249,7 +249,7 @@ public class DocumentationMarkdownEmitterTests
         Assert.Contains("## Projections", md);
         Assert.Contains("### `State`", md);
         Assert.Contains("Handles: `Evt`", md);
-        Assert.Contains("| Event | Binding | Statements |", md);
+        Assert.Contains("| Event | Binding | Body size |", md);
         Assert.Contains("| `A` | `evt` |", md);
         Assert.Contains("| `B` | `evt` |", md);
     }

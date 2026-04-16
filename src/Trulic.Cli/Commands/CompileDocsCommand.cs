@@ -136,7 +136,11 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         // in a prior manifest — files the user places in the output directory
         // (README.md, notes, etc.) are never tracked and therefore never
         // deleted. Paths are stored absolute and compared ordinally.
-        var writtenPaths = new HashSet<string>(StringComparer.Ordinal);
+        // Paths are compared using the platform-aware comparer exposed by
+        // DocumentationManifest so matches between this run's writtenPaths
+        // and the previous manifest work reliably on Windows
+        // (case-insensitive) and Unix (case-sensitive).
+        var writtenPaths = new HashSet<string>(DocumentationManifest.PathComparer);
         var manifestPath = Path.Combine(settings.OutputDir, DocumentationManifest.FileName);
         var previousManifest = DocumentationManifest.Read(manifestPath, settings.OutputDir);
 

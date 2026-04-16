@@ -233,7 +233,13 @@ public static class DocumentationJsonEmitter
             w.WriteStartObject();
             w.WriteString("event", h.EventVariantName);
             w.WriteString("binding", h.BindingName);
-            w.WriteNumber("statements", h.Body.Statements.Count);
+            // A Block can carry a non-null TrailingExpr (implicit return). A
+            // handler whose body is just `return state with { ... }` would
+            // have one trailing expression and zero statements, so counting
+            // only Statements.Count would report 0 for meaningful handlers.
+            // Include the trailing expression so the count reflects the
+            // real size of the handler body.
+            w.WriteNumber("statements", h.Body.Statements.Count + (h.Body.TrailingExpr is not null ? 1 : 0));
             w.WriteEndObject();
         }
         w.WriteEndArray();

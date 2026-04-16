@@ -80,8 +80,8 @@ TotalPaid: 0.00
 LastActivityAt: None
 ```
 
-| Event | Binding | Statements |
-|-------|---------|:----------:|
+| Event | Binding | Body size |
+|-------|---------|:---------:|
 | `OrderSubmitted` | `evt` | 1 |
 | `PaymentCaptured` | `evt` | 1 |
 | `InventoryReserved` | `evt` | 1 |
