@@ -41,6 +41,12 @@ public class DocArtifactSchemaTests
         var result = schema.Evaluate(node, new EvaluationOptions
         {
             OutputFormat = OutputFormat.List,
+            // `format` keywords are annotation-only by default in
+            // JSON Schema 2020-12. Turn on validation so the
+            // `format: "date-time"` constraint on `generatedAt` is
+            // actually enforced — otherwise a malformed timestamp
+            // would silently pass.
+            RequireFormatValidation = true,
         });
 
         if (result.IsValid) return;

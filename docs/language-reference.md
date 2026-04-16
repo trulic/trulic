@@ -356,18 +356,13 @@ pure CalculateTierDiscount(
 /// Guest users are capped at 5% to prevent promotional abuse.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <strong>Verified behavior:</strong>
+/// <para><strong>Verified behavior:</strong></para>
 /// <list type="bullet">
-///   <item><description>Tier Discounts: Guest tier discount (5%)</description></item>
-///   <item><description>Tier Discounts: Standard tier discount (10%)</description></item>
-///   <item><description>Tier Discounts: Premium tier discount (15%)</description></item>
+///   <item><description>Tier Discounts: CustomerTier.Guest == 5.0</description></item>
+///   <item><description>Tier Discounts: CustomerTier.Standard == 10.0</description></item>
+///   <item><description>Tier Discounts: CustomerTier.Premium("2023-01-01") == 15.0</description></item>
 /// </list>
-/// </para>
 /// </remarks>
-/// <param name="tier">Customer tier for discount calculation</param>
-/// <param name="orderAmount">Order amount to calculate discount for</param>
-/// <returns>Discount percentage (0-100)</returns>
 public static decimal CalculateTierDiscount(
     CustomerTier tier,
     decimal orderAmount)
@@ -375,6 +370,8 @@ public static decimal CalculateTierDiscount(
   // Implementation...
 }
 ```
+
+Each `<item><description>` is formatted as `"{verify-block-name}: {assertion}"`, where the assertion mirrors the source `verify` arms (`(inputs) == value`, `(inputs) is { ... }`, `(inputs) rejects ...`).
 
 **IntelliSense Benefits:**
 
@@ -386,37 +383,7 @@ When a developer hovers over `CalculateTierDiscount` in their IDE, they see:
 
 **Combining with Manual Remarks:**
 
-If the developer adds their own remarks in the `///` comments, the verification list is appended:
-
-```trulic
-/// Calculates the discount rate based on customer tier.
-///
-/// We prioritize long-term retention over one-time acquisition.
-/// This policy drives our tiered discount structure.
-pure CalculateTierDiscount(tier: CustomerTier, amount: Decimal): Decimal
-```
-
-Generates:
-
-```csharp
-/// <summary>
-/// Calculates the discount rate based on customer tier.
-/// </summary>
-/// <remarks>
-/// <para>We prioritize long-term retention over one-time acquisition.</para>
-/// <para>This policy drives our tiered discount structure.</para>
-/// <para>
-/// <strong>Verified behavior:</strong>
-/// <list type="bullet">
-///   <item><description>Discount Pricing: Guest discount cap: Guest users receive maximum 5% discount</description></item>
-///   <item><description>Discount Pricing: Standard tier benefits: Standard customers receive 10% discount</description></item>
-/// </list>
-/// </para>
-/// </remarks>
-public static decimal CalculateTierDiscount(
-    CustomerTier tier,
-    decimal orderAmount)
-```
+The summary text from `///` comments is XML-escaped and emitted verbatim into `<summary>` — embedded XML tags (`<para>`, `<remarks>`, etc.) inside `///` are not interpreted. The verified-behavior list is always emitted into a separate, generator-owned `<remarks>` block. Merging additional author-supplied `<remarks>` paragraphs with the verified-behavior list is not currently supported.
 
 **Configuration:**
 

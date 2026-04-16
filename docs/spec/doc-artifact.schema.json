@@ -109,7 +109,7 @@
     },
     "shape": {
       "type": "object",
-      "required": ["name", "fields", "examples"],
+      "required": ["name", "fields", "examples", "transitionGraph"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
@@ -128,7 +128,7 @@
     },
     "entity": {
       "type": "object",
-      "required": ["name", "identityFields", "fields", "examples"],
+      "required": ["name", "identityFields", "fields", "examples", "transitionGraph"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
