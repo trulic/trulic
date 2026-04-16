@@ -197,16 +197,16 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             foreach (var module in parsedModules)
             {
                 var unions = module.Declarations.OfType<UnionDecl>().ToList();
-                var fallbackUnion = unions.FirstOrDefault()
-                    ?? new UnionDecl("__unknown__", Array.Empty<string>(), Array.Empty<UnionVariant>(), null, module.Location);
 
                 foreach (var shape in module.Declarations.OfType<ShapeDecl>())
                 {
                     if (shape.Transitions is null) continue;
-                    var mermaid = MermaidEmitter.Emit(shape, fallbackUnion).Diagram;
-                    if (string.IsNullOrWhiteSpace(mermaid)) continue;
+                    var statusUnion = MermaidEmitter.ResolveStatusUnion(shape.Transitions, shape.Fields, unions);
+                    var mermaid = MermaidEmitter.Emit(shape, statusUnion);
+                    foreach (var diag in mermaid.Diagnostics) RenderDiagnostic(diag);
+                    if (string.IsNullOrWhiteSpace(mermaid.Diagram)) continue;
                     var path = Path.Combine(settings.OutputDir, $"{module.Name}.{shape.Name}.mmd");
-                    File.WriteAllText(path, mermaid);
+                    File.WriteAllText(path, mermaid.Diagram);
                     writtenPaths.Add(Path.GetFullPath(path));
                     artifactCount++;
                 }
@@ -214,10 +214,12 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 foreach (var entity in module.Declarations.OfType<EntityDecl>())
                 {
                     if (entity.Transitions is null) continue;
-                    var mermaid = MermaidEmitter.Emit(entity, fallbackUnion).Diagram;
-                    if (string.IsNullOrWhiteSpace(mermaid)) continue;
+                    var statusUnion = MermaidEmitter.ResolveStatusUnion(entity.Transitions, entity.Fields, unions);
+                    var mermaid = MermaidEmitter.Emit(entity, statusUnion);
+                    foreach (var diag in mermaid.Diagnostics) RenderDiagnostic(diag);
+                    if (string.IsNullOrWhiteSpace(mermaid.Diagram)) continue;
                     var path = Path.Combine(settings.OutputDir, $"{module.Name}.{entity.Name}.mmd");
-                    File.WriteAllText(path, mermaid);
+                    File.WriteAllText(path, mermaid.Diagram);
                     writtenPaths.Add(Path.GetFullPath(path));
                     artifactCount++;
                 }
