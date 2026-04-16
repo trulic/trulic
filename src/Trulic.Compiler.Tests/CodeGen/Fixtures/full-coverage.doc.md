@@ -118,6 +118,10 @@ Items: [LineItem.Standard]
 
 ```mermaid
 stateDiagram-v2
+    state Draft
+    state Confirmed
+    state Paid
+    state Cancelled
     Draft --> Confirmed : Confirm
     Confirmed --> Paid : Pay
     Paid --> Draft : [forbidden] Payment cannot be undone

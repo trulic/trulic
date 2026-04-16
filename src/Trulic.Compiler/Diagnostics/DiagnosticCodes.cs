@@ -79,4 +79,7 @@ public static class DiagnosticCodes
 
     // Duplicate field names on shapes/entities
     public const string DuplicateFieldName = "TRULIC2036";
+
+    // Mermaid diagram state validation
+    public const string UnknownTransitionState = "TRULIC2037";
 }
