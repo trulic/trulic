@@ -165,7 +165,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         {
             foreach (var module in parsedModules)
             {
-                var md = DocumentationMarkdownEmitter.Emit(module);
+                var md = DocumentationMarkdownEmitter.Emit(module, out var mdDiagnostics);
+                foreach (var diag in mdDiagnostics) RenderDiagnostic(diag);
                 var mdPath = Path.Combine(settings.OutputDir, module.Name + ".md");
                 File.WriteAllText(mdPath, md);
                 writtenPaths.Add(Path.GetFullPath(mdPath));

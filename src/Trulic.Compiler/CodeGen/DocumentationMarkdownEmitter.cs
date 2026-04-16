@@ -1,6 +1,7 @@
 using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -148,7 +149,23 @@ public static class DocumentationMarkdownEmitter
     /// module name, rationale, tags, types, traits, unions, errors, shapes,
     /// entities, and functions — each surfacing its doc comment when present.
     /// </summary>
-    public static string Emit(ModuleDecl module)
+    public static string Emit(ModuleDecl module) =>
+        Emit(module, out _);
+
+    /// <summary>
+    /// Render a module to Markdown and surface any diagnostics collected by
+    /// sub-emitters (e.g. <see cref="MermaidEmitter"/> transition-state
+    /// validation warnings).
+    /// </summary>
+    public static string Emit(ModuleDecl module, out IReadOnlyList<Diagnostic> diagnostics)
+    {
+        var collected = new List<Diagnostic>();
+        var result = EmitCore(module, collected);
+        diagnostics = collected;
+        return result;
+    }
+
+    private static string EmitCore(ModuleDecl module, List<Diagnostic> diagnostics)
     {
         var sb = new StringBuilder();
         sb.Append("# Module: ").Append(module.Name).Append("\n\n");
@@ -181,11 +198,11 @@ public static class DocumentationMarkdownEmitter
 
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         if (shapes.Count > 0)
-            WriteShapesSection(sb, shapes, unions);
+            WriteShapesSection(sb, shapes, unions, diagnostics);
 
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
         if (entities.Count > 0)
-            WriteEntitiesSection(sb, entities, unions);
+            WriteEntitiesSection(sb, entities, unions, diagnostics);
 
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         if (functions.Count > 0)
@@ -290,7 +307,7 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteShapesSection(StringBuilder sb, List<ShapeDecl> shapes, List<UnionDecl> unionsInModule)
+    private static void WriteShapesSection(StringBuilder sb, List<ShapeDecl> shapes, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics)
     {
         sb.Append("## Shapes\n\n");
         foreach (var s in shapes)
@@ -306,11 +323,11 @@ public static class DocumentationMarkdownEmitter
             if (s.Examples.Count > 0)
                 WriteExamplesSection(sb, s.Examples);
             if (s.Transitions is not null)
-                WriteTransitionDiagram(sb, s.Transitions, unionsInModule.FirstOrDefault());
+                WriteTransitionDiagram(sb, s.Transitions, s.Fields, unionsInModule, diagnostics);
         }
     }
 
-    private static void WriteEntitiesSection(StringBuilder sb, List<EntityDecl> entities, List<UnionDecl> unionsInModule)
+    private static void WriteEntitiesSection(StringBuilder sb, List<EntityDecl> entities, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics)
     {
         sb.Append("## Entities\n\n");
         foreach (var e in entities)
@@ -331,7 +348,7 @@ public static class DocumentationMarkdownEmitter
             if (e.Examples.Count > 0)
                 WriteExamplesSection(sb, e.Examples);
             if (e.Transitions is not null)
-                WriteTransitionDiagram(sb, e.Transitions, unionsInModule.FirstOrDefault());
+                WriteTransitionDiagram(sb, e.Transitions, e.Fields, unionsInModule, diagnostics);
         }
     }
 
@@ -518,17 +535,19 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteTransitionDiagram(StringBuilder sb, TransitionsBlock transitions, UnionDecl? statusUnion)
+    private static void WriteTransitionDiagram(
+        StringBuilder sb,
+        TransitionsBlock transitions,
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<UnionDecl> unionsInModule,
+        List<Diagnostic> diagnostics)
     {
         if (transitions.Entries.Count == 0 && transitions.Forbidden.Count == 0)
             return;
 
-        // If we don't have the real status union, synthesize a trivial placeholder
-        // so MermaidEmitter can run — its reference is currently only reserved.
-        var unionForDiagram = statusUnion
-            ?? new UnionDecl("__unknown__", Array.Empty<string>(), Array.Empty<UnionVariant>(), null, transitions.Location);
+        var statusUnion = MermaidEmitter.ResolveStatusUnion(transitions, fields, unionsInModule);
 
-        var mermaid = MermaidEmitter.Emit(
+        var result = MermaidEmitter.Emit(
             new ShapeDecl(
                 "__diagram__",
                 Array.Empty<string>(),
@@ -541,8 +560,11 @@ public static class DocumentationMarkdownEmitter
                 Array.Empty<ImplementBlock>(),
                 null,
                 transitions.Location),
-            unionForDiagram).Diagram;
+            statusUnion);
 
+        diagnostics.AddRange(result.Diagnostics);
+
+        var mermaid = result.Diagram;
         if (string.IsNullOrWhiteSpace(mermaid))
             return;
 
