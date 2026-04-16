@@ -27,10 +27,6 @@ public sealed class CompileRunCommand : Command<CompileRunCommand.Settings>
         [Description("Directory for generated xUnit test files")]
         public string? TestsDir { get; init; }
 
-        [CommandOption("--no-tests")]
-        [Description("Skip test generation")]
-        public bool NoTests { get; init; }
-
         [CommandOption("--no-emit")]
         [Description("Run analysis but skip code generation")]
         public bool NoEmit { get; init; }
@@ -142,19 +138,16 @@ public sealed class CompileRunCommand : Command<CompileRunCommand.Settings>
         }
 
         // Phase 4: Emit tests
-        if (!settings.NoTests)
-        {
-            var testsDir = settings.TestsDir ?? Path.Combine(settings.OutputDir, "Tests");
-            Directory.CreateDirectory(testsDir);
+        var testsDir = settings.TestsDir ?? Path.Combine(settings.OutputDir, "Tests");
+        Directory.CreateDirectory(testsDir);
 
-            foreach (var module in parsedModules)
+        foreach (var module in parsedModules)
+        {
+            foreach (var (hintName, sourceText) in XUnitTestEmitter.Emit(module))
             {
-                foreach (var (hintName, sourceText) in XUnitTestEmitter.Emit(module))
-                {
-                    var path = Path.Combine(testsDir, hintName);
-                    File.WriteAllText(path, sourceText);
-                    testCount++;
-                }
+                var path = Path.Combine(testsDir, hintName);
+                File.WriteAllText(path, sourceText);
+                testCount++;
             }
         }
 
