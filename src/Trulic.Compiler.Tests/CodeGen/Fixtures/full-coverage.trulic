@@ -1,0 +1,165 @@
+module Test.FullCoverage
+
+// Fixture that exercises every language construct the documentation
+// emitters know how to serialize. Paired with `full-coverage.doc.json`
+// and `full-coverage.doc.md` as a golden snapshot — any structural
+// change in the emitter shows up as a diff in those files.
+
+rationale {
+  Full-coverage fixture for the documentation pipeline.
+  Every construct declared below should round-trip through the emitter
+  with its docs, fields, and verify assertions intact.
+}
+
+// -----------------------------------------------------------------------------
+// Tags — plain, propagating-with-blocks, and typed
+// -----------------------------------------------------------------------------
+
+tag Public
+tag PII propagates blocks [Logging]
+
+tag Owner {
+  Team: String
+}
+
+// -----------------------------------------------------------------------------
+// Type aliases with constraints and `because`
+// -----------------------------------------------------------------------------
+
+/// Non-negative monetary amount.
+type Money: Decimal
+  check value >= 0.0 rejects InvalidMoney("must be non-negative") because "orders can't be negative"
+
+type Quantity: Integer
+  check value > 0 rejects InvalidQuantity("must be positive")
+
+// -----------------------------------------------------------------------------
+// Traits
+// -----------------------------------------------------------------------------
+
+/// Anything priceable carries a monetary total.
+trait Billable {
+  Total: Money
+}
+
+// -----------------------------------------------------------------------------
+// Unions and errors with per-variant docs
+// -----------------------------------------------------------------------------
+
+/// Possible lifecycle states of an order.
+union OrderStatus {
+  /// Customer is still editing.
+  Draft
+  /// Order has been confirmed but not yet paid.
+  Confirmed
+  Paid
+  Cancelled(Reason: String)
+}
+
+error OrderError {
+  /// Tried to move between states the lifecycle forbids.
+  InvalidStateTransition(From: String, To: String)
+  InvalidAmount(Expected: Money, Received: Money)
+}
+
+// -----------------------------------------------------------------------------
+// Shapes — with docs, tags, examples
+// -----------------------------------------------------------------------------
+
+/// A line item in a cart.
+shape LineItem {
+  /// Stock keeping unit
+  Sku: String
+  Quantity: Quantity
+
+  example Standard {
+    Sku: "WIDGET-001"
+    Quantity: 2
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Entity with identity, trait impl, transitions (including forbidden)
+// -----------------------------------------------------------------------------
+
+entity Order : Billable {
+  Id: Uuid
+  Status: OrderStatus
+  Total: Money
+  Items: List<LineItem>
+
+  transitions on Status {
+    Confirm() {
+      Draft => Confirmed
+    }
+    Pay() {
+      Confirmed => Paid
+    }
+
+    forbidden {
+      Paid => Draft because "Payment cannot be undone"
+    }
+  }
+
+  example Draft {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Status: OrderStatus.Draft
+    Total: 20.00
+    Items: [LineItem.Standard]
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Functions — pure with verify, plus a contextual emitter
+// -----------------------------------------------------------------------------
+
+/// Returns whether an order can still be cancelled.
+pure CanCancel(status: OrderStatus): Boolean
+  fulfills("SPEC-CANCEL-001")
+  verify "Draft and Confirmed are cancellable" {
+    (OrderStatus.Draft) == true
+    (OrderStatus.Paid) == false
+  }
+{
+  match status {
+    Draft => return true
+    Confirmed => return true
+    _ => return false
+  };
+}
+
+union OrderEvent {
+  OrderPlaced(OrderId: Uuid)
+}
+
+/// Submits a draft order, emitting a tracking event.
+contextual SubmitOrder(order: Order): Order
+  rejects OrderError
+  using [Moment]
+{
+  match order.Status {
+    Draft => {
+      emit OrderEvent.OrderPlaced(order.Id);
+      return order with { Status: OrderStatus.Confirmed };
+    }
+    _ => reject OrderError.InvalidStateTransition("NonDraft", "Confirmed")
+  };
+}
+
+// -----------------------------------------------------------------------------
+// Projection — read-side state computed from events
+// -----------------------------------------------------------------------------
+
+shape OrderCount {
+  Total: Integer
+}
+
+projection OrderCount handles OrderEvent {
+  init {
+    Total: 0,
+  }
+
+  when OrderPlaced(evt) {
+    return state with { Total: state.Total + 1 };
+  }
+}

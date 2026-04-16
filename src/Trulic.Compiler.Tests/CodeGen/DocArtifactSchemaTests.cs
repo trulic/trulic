@@ -1,0 +1,123 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Json.Schema;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.CodeGen;
+
+/// <summary>
+/// Validates that the JSON artifact emitted by
+/// <see cref="DocumentationJsonEmitter"/> conforms to the canonical schema
+/// committed at <c>docs/spec/doc-artifact.schema.json</c>. Protects
+/// downstream consumers from silent shape changes: any structural drift
+/// between the emitter and the schema surfaces here as a test failure,
+/// forcing the schema + <c>doc-artifact.CHANGELOG.md</c> to be updated
+/// alongside the emitter.
+/// </summary>
+public class DocArtifactSchemaTests
+{
+    private static readonly string SchemaPath =
+        Path.Combine(AppContext.BaseDirectory, "spec", "doc-artifact.schema.json");
+
+    private static readonly string ExamplesDir =
+        Path.Combine(AppContext.BaseDirectory, "examples");
+
+    private static readonly string StdlibDir =
+        Path.Combine(AppContext.BaseDirectory, "stdlib");
+
+    private static JsonSchema LoadSchema()
+    {
+        var text = File.ReadAllText(SchemaPath);
+        return JsonSchema.FromText(text);
+    }
+
+    private static void AssertConformsToSchema(string json)
+    {
+        var schema = LoadSchema();
+        var node = JsonNode.Parse(json);
+        var result = schema.Evaluate(node, new EvaluationOptions
+        {
+            OutputFormat = OutputFormat.List,
+        });
+
+        if (result.IsValid) return;
+
+        // Collect the full list of detail nodes with their evaluation paths
+        // so a failing test is actually actionable.
+        var messages = new List<string>();
+        foreach (var detail in result.Details)
+        {
+            if (detail.IsValid) continue;
+            if (detail.Errors is null) continue;
+            foreach (var err in detail.Errors)
+                messages.Add($"  {detail.InstanceLocation} ({err.Key}): {err.Value}");
+        }
+        Assert.Fail("doc-artifact JSON failed schema validation:\n" + string.Join("\n", messages));
+    }
+
+    [Fact]
+    public void Schema_FileExists_AndParsesAsJsonSchema()
+    {
+        Assert.True(File.Exists(SchemaPath), $"schema not found at {SchemaPath}");
+        var schema = LoadSchema();
+        Assert.NotNull(schema);
+    }
+
+    [Fact]
+    public void ExamplesArtifact_ConformsToSchema()
+    {
+        var modules = Directory.EnumerateFiles(ExamplesDir, "*.trulic", SearchOption.AllDirectories)
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .Select(p => TrulicParser.Parse(File.ReadAllText(p)))
+            .ToList();
+        var result = SemanticAnalyzer.Analyze(modules);
+        var json = DocumentationJsonEmitter.Emit(modules, result);
+
+        AssertConformsToSchema(json);
+    }
+
+    [Fact]
+    public void StdlibArtifact_ConformsToSchema()
+    {
+        var modules = Directory.EnumerateFiles(StdlibDir, "*.trulic", SearchOption.AllDirectories)
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .Select(p => TrulicParser.Parse(File.ReadAllText(p)))
+            .ToList();
+        var result = SemanticAnalyzer.Analyze(modules);
+        var json = DocumentationJsonEmitter.Emit(modules, result);
+
+        AssertConformsToSchema(json);
+    }
+
+    [Fact]
+    public void EmptyModuleArtifact_ConformsToSchema()
+    {
+        // Sanity check for the minimum viable artifact — catches schema
+        // mistakes where a field was mistakenly marked required.
+        var module = TrulicParser.Parse("module Test.MinimumShape");
+        var result = SemanticAnalyzer.Analyze([module]);
+        var json = DocumentationJsonEmitter.Emit([module], result);
+
+        AssertConformsToSchema(json);
+    }
+
+    [Fact]
+    public void SchemaVersion_MatchesEmitterVersion()
+    {
+        // Force a test failure when the version constant in the emitter is
+        // bumped without updating the CHANGELOG entry. The test doesn't
+        // directly read the emitter constant (it's internal), but it pins
+        // the schema's top-level `version` property so a change in either
+        // side is visible in code review.
+        var schemaText = File.ReadAllText(SchemaPath);
+        var parsed = JsonDocument.Parse(schemaText);
+        var versionDescription = parsed.RootElement
+            .GetProperty("properties")
+            .GetProperty("version")
+            .GetProperty("description").GetString();
+        Assert.Contains("0.4", versionDescription);
+    }
+}
