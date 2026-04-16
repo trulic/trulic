@@ -1310,6 +1310,49 @@ public class DocumentationJsonEmitterTests
     }
 
     // =========================================================================
+    // Rationale lexing — comments between `rationale` and `{` must be skipped
+    // so users can annotate the block in-source.
+    // =========================================================================
+
+    [Fact]
+    public void Rationale_WithInterveningBlockComment_StillParses()
+    {
+        // The main lexer treats `/* */` as whitespace. The rationale
+        // pre-`{` scan must do the same so `rationale /* note */ { ... }`
+        // still reaches the raw-text capture instead of falling back to
+        // normal tokenization.
+        var json = EmitJson("""
+            module Test.RationaleComment
+
+            rationale /* aside */ {
+              Body text with punctuation.
+            }
+            """);
+        var doc = ParseJson(json);
+        var rationale = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("rationale").GetString();
+        Assert.Equal("Body text with punctuation.", rationale);
+    }
+
+    [Fact]
+    public void Rationale_WithInterveningLineComment_StillParses()
+    {
+        var json = EmitJson("""
+            module Test.RationaleLineComment
+
+            rationale
+              // explanatory aside
+              {
+                Body text.
+              }
+            """);
+        var doc = ParseJson(json);
+        var rationale = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("rationale").GetString();
+        Assert.Equal("Body text.", rationale);
+    }
+
+    // =========================================================================
     // XML escaping in C# remarks — regression for doc comments that contain
     // characters XML treats as markup (`<`, `>`, `&`).
     // =========================================================================

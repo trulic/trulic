@@ -18,13 +18,26 @@ internal static class VerifyExpectationFormatter
     /// <summary>
     /// Builds a single-line source-like rendering of an expectation,
     /// preserving compound forms like <c>== value emits [...]</c> and
-    /// <c>is value tagged with @Tag</c> as written in the source.
+    /// <c>is value tagged [@Tag]</c> exactly as they were written.
+    /// <para>
+    /// The AST doesn't record which keyword was used (`==` vs `is`) for an
+    /// equality-style expectation; the parser forks into two productions and
+    /// both populate <see cref="VerifyExpectation.EqualityValue"/>. We
+    /// reconstruct the keyword from the sidecars: when
+    /// <see cref="VerifyExpectation.TaggedWith"/> is non-null the source
+    /// form was `is value tagged [...]`, otherwise it was `== value`.
+    /// </para>
     /// </summary>
     public static string Format(VerifyExpectation expected)
     {
         string primary;
         if (expected.EqualityValue is not null)
-            primary = "== " + TrulicExpressionFormatter.Format(expected.EqualityValue);
+        {
+            // `is value tagged [...]` leaves both EqualityValue and
+            // TaggedWith set. The `==` form never sets TaggedWith.
+            var keyword = expected.TaggedWith is not null ? "is" : "==";
+            primary = $"{keyword} {TrulicExpressionFormatter.Format(expected.EqualityValue)}";
+        }
         else if (expected.PatternFields is not null)
             primary = "is { " +
                 string.Join(", ",
@@ -42,8 +55,9 @@ internal static class VerifyExpectationFormatter
                 string.Join(", ", expected.EmitsValues.Select(TrulicExpressionFormatter.Format))
                 + "]");
         if (expected.TaggedWith is not null)
-            parts.Add("tagged with " +
-                string.Join(", ", expected.TaggedWith.Select(TrulicExpressionFormatter.FormatTag)));
+            parts.Add("tagged [" +
+                string.Join(", ", expected.TaggedWith.Select(TrulicExpressionFormatter.FormatTag))
+                + "]");
         return string.Join(" ", parts);
     }
 }

@@ -364,7 +364,10 @@ public static class Lexer
         int savedLine = line;
         int savedCol = col;
 
-        // 1. Skip whitespace (spaces, tabs, CR/LF) between `rationale` and `{`.
+        // 1. Skip trivia (whitespace plus line/block comments) between
+        //    `rationale` and `{`. The main lexer skips `//` and `/* */`
+        //    like whitespace, so keep the rationale pre-scan consistent:
+        //    `rationale /* note */ { ... }` must still work.
         while (pos < source.Length)
         {
             char c = source[pos];
@@ -376,6 +379,48 @@ public static class Lexer
             else if (c == '\r' || c == '\n')
             {
                 AdvanceNewline(source, ref pos, ref line, ref col);
+            }
+            else if (c == '/' && pos + 1 < source.Length && source[pos + 1] == '/')
+            {
+                // Line comment: run to the next CR/LF (which the outer
+                // loop will then consume).
+                pos += 2;
+                col += 2;
+                while (pos < source.Length && source[pos] != '\n' && source[pos] != '\r')
+                {
+                    pos++;
+                    col++;
+                }
+            }
+            else if (c == '/' && pos + 1 < source.Length && source[pos + 1] == '*')
+            {
+                // Block comment: run to the matching `*/`.
+                pos += 2;
+                col += 2;
+                while (pos + 1 < source.Length && !(source[pos] == '*' && source[pos + 1] == '/'))
+                {
+                    if (source[pos] == '\r' || source[pos] == '\n')
+                        AdvanceNewline(source, ref pos, ref line, ref col);
+                    else
+                    {
+                        pos++;
+                        col++;
+                    }
+                }
+                if (pos + 1 < source.Length)
+                {
+                    pos += 2; // consume the closing `*/`
+                    col += 2;
+                }
+                else
+                {
+                    // Unterminated block comment — restore and let the main
+                    // lexer surface its own diagnostic.
+                    pos = savedPos;
+                    line = savedLine;
+                    col = savedCol;
+                    return;
+                }
             }
             else
             {

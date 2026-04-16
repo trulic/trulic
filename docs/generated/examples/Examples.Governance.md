@@ -55,7 +55,7 @@ PasswordHash: "hash-123"
 **Verified behaviors:**
 
 - **Extract domain keeps PII tag**
-  - `"alice@example.com"` == "example.com" tagged with @PII
+  - `"alice@example.com"` is "example.com" tagged [@PII]
 
 ### `pure SanitizeForPublic(user: User): PublicProfile`
 
