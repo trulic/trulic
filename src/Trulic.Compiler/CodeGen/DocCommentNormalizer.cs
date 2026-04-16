@@ -27,7 +27,7 @@ public static class DocCommentNormalizer
         }
 
         var strip = prefix?.Length ?? 0;
-        return string.Join("\n", lines.Select(l => l.Length >= strip ? l[strip..] : l)).Trim();
+        return string.Join("\n", lines.Select(l => l.Length >= strip ? l[strip..] : string.Empty)).Trim();
     }
 
     private static string LeadingWhitespace(string s)

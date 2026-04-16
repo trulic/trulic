@@ -94,4 +94,22 @@ public class DocCommentNormalizerTests
     {
         Assert.Equal(string.Empty, DocCommentNormalizer.Normalize(string.Empty));
     }
+
+    [Fact]
+    public void Normalize_WhitespaceOnlyInput_ReturnsEmpty()
+    {
+        Assert.Equal(string.Empty, DocCommentNormalizer.Normalize("   "));
+        Assert.Equal(string.Empty, DocCommentNormalizer.Normalize("\t\t"));
+    }
+
+    [Fact]
+    public void Normalize_ShortWhitespaceLine_BecomesEmpty()
+    {
+        // Middle line is " " (1 space), common prefix is "  " (2 spaces).
+        // The short whitespace line should be cleared, not left as " ".
+        var input = "  Line 1.\n \n  Line 2.";
+        var result = DocCommentNormalizer.Normalize(input);
+
+        Assert.Equal("Line 1.\n\nLine 2.", result);
+    }
 }
