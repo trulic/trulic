@@ -114,10 +114,9 @@ public class DocArtifactSchemaTests
         // side is visible in code review.
         var schemaText = File.ReadAllText(SchemaPath);
         var parsed = JsonDocument.Parse(schemaText);
-        var versionDescription = parsed.RootElement
+        var version = parsed.RootElement
             .GetProperty("properties")
-            .GetProperty("version")
-            .GetProperty("description").GetString();
-        Assert.Contains("0.4", versionDescription);
+            .GetProperty("version");
+        Assert.Equal("0.4", version.GetProperty("const").GetString());
     }
 }

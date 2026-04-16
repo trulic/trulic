@@ -30,6 +30,13 @@ public class DocArtifactGoldenTests
     private static readonly string FixturesDir =
         Path.Combine(AppContext.BaseDirectory, "CodeGen", "Fixtures");
 
+    // Project-relative path from the repo root to the checked-in
+    // fixtures. Hoisted to a constant so a future rename of the test
+    // project surfaces as a single-line diff instead of a silent regen
+    // failure.
+    private const string ProjectRelativeFixturesPath =
+        "src/Trulic.Compiler.Tests/CodeGen/Fixtures";
+
     // When UPDATE_GOLDENS=1 is set we write back to the source-controlled
     // Fixtures directory so the developer sees the diff. AppContext.BaseDirectory
     // points to the test bin directory, which receives copies — not suitable
@@ -51,8 +58,10 @@ public class DocArtifactGoldenTests
             var docs = Path.Combine(dir.FullName, "docs");
             if (Directory.Exists(src) && Directory.Exists(docs))
             {
-                return Path.Combine(src,
-                    "Trulic.Compiler.Tests", "CodeGen", "Fixtures");
+                return Path.Combine(
+                    dir.FullName,
+                    ProjectRelativeFixturesPath
+                        .Replace('/', Path.DirectorySeparatorChar));
             }
             dir = dir.Parent;
         }
@@ -102,7 +111,13 @@ public class DocArtifactGoldenTests
             $"Golden file missing: {binGolden}. " +
             "Run the tests with UPDATE_GOLDENS=1 to create it.");
 
-        var expected = File.ReadAllText(binGolden);
+        // Normalize CRLF → LF on read. Git checkouts on Windows with
+        // core.autocrlf=true expand committed LF to CRLF; the emitters
+        // always produce LF, so the raw bytes on disk would diverge
+        // from what `actual` contains despite the content being
+        // logically identical. Normalize on read to keep the assertion
+        // platform-agnostic.
+        var expected = File.ReadAllText(binGolden).Replace("\r\n", "\n");
         if (expected != actual)
         {
             Assert.Fail(

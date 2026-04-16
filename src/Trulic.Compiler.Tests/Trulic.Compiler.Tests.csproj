@@ -25,9 +25,12 @@
        tests can reach them via AppContext.BaseDirectory. -->
   <ItemGroup>
     <Content Include="../../docs/spec/*.json" LinkBase="spec" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="CodeGen/Fixtures/full-coverage.trulic" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="CodeGen/Fixtures/full-coverage.doc.json" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.json')" />
-    <Content Include="CodeGen/Fixtures/full-coverage.doc.md" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.md')" />
+    <!-- No LinkBase: files already live under CodeGen/Fixtures/ inside
+         the project, and the test reads from that same relative path
+         under AppContext.BaseDirectory. -->
+    <Content Include="CodeGen/Fixtures/full-coverage.trulic" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="CodeGen/Fixtures/full-coverage.doc.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.json')" />
+    <Content Include="CodeGen/Fixtures/full-coverage.doc.md" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.md')" />
     <Content Include="../../examples/**/*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../stdlib/**/*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
