@@ -11,28 +11,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class CodeGenCompilationTests
 {
-    private static readonly MetadataReference[] SharedReferences = BuildSharedReferences();
-
-    private static MetadataReference[] BuildSharedReferences()
-    {
-        var runtimeDir = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
-        var dlls = new[]
-        {
-            typeof(object).Assembly.Location,
-            Path.Combine(runtimeDir, "System.Runtime.dll"),
-            Path.Combine(runtimeDir, "System.Collections.dll"),
-            Path.Combine(runtimeDir, "System.Collections.Immutable.dll"),
-            Path.Combine(runtimeDir, "System.Linq.dll"),
-            Path.Combine(runtimeDir, "System.Console.dll"),
-            Path.Combine(runtimeDir, "netstandard.dll"),
-            typeof(Trulic.Runtime.Result).Assembly.Location,
-        };
-        return dlls
-            .Where(File.Exists)
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
-            .ToArray();
-    }
-
     private static void AssertEmittedCodeCompiles(string trulicSource)
     {
         var module = TrulicParser.Parse(trulicSource);
@@ -47,7 +25,7 @@ public class CodeGenCompilationTests
         var compilation = CSharpCompilation.Create(
             "TestAssembly",
             syntaxTrees,
-            SharedReferences,
+            RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         var diagnostics = compilation.GetDiagnostics()
@@ -309,6 +287,26 @@ public class CodeGenCompilationTests
         Assert.Empty(outputs);
     }
 
+    [Fact]
+    public void UfcsPureFunction_EmittedCode_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Ufcs
+
+            shape Order {
+              Total: Integer
+            }
+
+            pure GetTotal(order: Order): Integer {
+              return order.Total;
+            }
+
+            pure Process(order: Order): Integer {
+              return order.GetTotal();
+            }
+            """);
+    }
+
     // =========================================================================
     // v0.4: Stdlib compilation
     // =========================================================================
@@ -393,6 +391,296 @@ public class CodeGenCompilationTests
               rejects CalcError
             {
               return Compute(x);
+            }
+            """);
+    }
+
+    // -----------------------------------------------------------------
+    // Lambda expressions — verify the emitted C# actually compiles
+    // for the collection-intrinsic forms introduced in PR #142.
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void Lambda_InMap_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Lambda
+            pure Transform(items: List<Integer>): List<Integer>
+            {
+              return items.map(x => x + 1);
+            }
+            """);
+    }
+
+    [Fact]
+    public void Lambda_InFilter_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Lambda
+            pure Positives(items: List<Integer>): List<Integer>
+            {
+              return items.filter(x => x > 0);
+            }
+            """);
+    }
+
+    [Fact]
+    public void Lambda_UnderscoreDiscardParameter_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Lambda
+            pure Zeros(items: List<Integer>): List<Integer>
+            {
+              return items.map(_ => 0);
+            }
+            """);
+    }
+
+    [Fact]
+    public void Lambda_ParameterCollidesWithCSharpKeyword_Compiles()
+    {
+        // `params` is a C# reserved keyword; the emitter must produce
+        // `@params => (@params + 1)` for this to compile at all.
+        AssertEmittedCodeCompiles("""
+            module Test.Lambda
+            pure Shift(items: List<Integer>): List<Integer>
+            {
+              return items.map(params => params + 1);
+            }
+            """);
+    }
+
+    [Fact]
+    public void ExtensionMethod_DualCallable_Compiles()
+    {
+        // Verify that the generated code can be called both as a static method
+        // (XFunctions.Fn(obj)) and as an extension method (obj.Fn()).
+        const string trulicSource = """
+            module Test.Ext
+
+            shape Order {
+              Total: Integer
+            }
+
+            pure GetTotal(order: Order): Integer {
+              return order.Total;
+            }
+            """;
+
+        var module = TrulicParser.Parse(trulicSource);
+        var emitted = CSharpEmitter.Emit(module).ToList();
+
+        Assert.NotEmpty(emitted);
+
+        // Host file that exercises both calling conventions
+        const string hostSource = """
+            using Test.Ext;
+
+            var order = new Order(42);
+            int r1 = ExtFunctions.GetTotal(order);
+            int r2 = order.GetTotal();
+            """;
+
+        var allTrees = emitted
+            .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .Append(CSharpSyntaxTree.ParseText(hostSource, path: "Host.cs"))
+            .ToList();
+
+        var compilation = CSharpCompilation.Create(
+            "TestAssembly",
+            allTrees,
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication));
+
+        var diagnostics = compilation.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        if (diagnostics.Count > 0)
+        {
+            var errors = string.Join(Environment.NewLine,
+                diagnostics.Select(d => $"  {d.Location}: {d.GetMessage()}"));
+            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
+                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
+            Assert.Fail($"Dual-callable extension method test failed:\n{errors}\n\nGenerated sources:\n{sources}");
+        }
+    }
+
+    [Fact]
+    public void ContextualFunction_DualCallable_WithCapabilityInjection_Compiles()
+    {
+        // Companion to ExtensionMethod_DualCallable_Compiles: a contextual
+        // function's trailing capability params (Moment, Seed, CauseId) must
+        // remain callable from a C# host through every combination of
+        //   {static, extension} × {omitted, positional, named}
+        // capability injection. This closes the gap where the PR only
+        // string-asserted the `this` modifier for contextual functions.
+        const string trulicSource = """
+            module Test.Ctx
+
+            shape Order {
+              Total: Integer
+            }
+
+            contextual Process(order: Order): Integer
+              using [Moment, Seed]
+            {
+              return order.Total;
+            }
+            """;
+
+        var module = TrulicParser.Parse(trulicSource);
+        var emitted = CSharpEmitter.Emit(module).ToList();
+
+        Assert.NotEmpty(emitted);
+
+        const string hostSource = """
+            using System;
+            using Test.Ctx;
+
+            var order = new Order(42);
+            var now = DateTimeOffset.UtcNow;
+            long seed = 7L;
+
+            // Static form, capabilities omitted (defaults to null).
+            int r1 = CtxFunctions.Process(order);
+            // Static form, capabilities passed positionally.
+            int r2 = CtxFunctions.Process(order, now, seed);
+            // Static form, capabilities passed by name.
+            int r3 = CtxFunctions.Process(order, moment: now, seed: seed);
+            // Extension form, capabilities omitted.
+            int r4 = order.Process();
+            // Extension form, capabilities passed positionally.
+            int r5 = order.Process(now, seed);
+            // Extension form, capabilities passed by name.
+            int r6 = order.Process(moment: now, seed: seed);
+            """;
+
+        var allTrees = emitted
+            .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .Append(CSharpSyntaxTree.ParseText(hostSource, path: "Host.cs"))
+            .ToList();
+
+        var compilation = CSharpCompilation.Create(
+            "TestAssembly",
+            allTrees,
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication));
+
+        var diagnostics = compilation.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        if (diagnostics.Count > 0)
+        {
+            var errors = string.Join(Environment.NewLine,
+                diagnostics.Select(d => $"  {d.Location}: {d.GetMessage()}"));
+            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
+                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
+            Assert.Fail($"Contextual dual-callable test failed:\n{errors}\n\nGenerated sources:\n{sources}");
+        }
+    }
+
+    // =========================================================================
+    // Entity declarations — identity-based equality
+    // =========================================================================
+
+    [Fact]
+    public void Entity_ConventionalId_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Entities
+
+            union OrderStatus {
+              Draft
+              Confirmed
+              Paid
+            }
+
+            entity Order {
+              Id: Uuid
+              Status: OrderStatus
+            }
+            """);
+    }
+
+    [Fact]
+    public void Entity_ConventionalEntityNameId_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Entities
+
+            entity User {
+              UserId: Uuid
+              Email: String
+            }
+            """);
+    }
+
+    [Fact]
+    public void Entity_ExplicitSingleIdentity_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Entities
+
+            entity Customer(Email) {
+              Email: String
+              Name: String
+            }
+            """);
+    }
+
+    [Fact]
+    public void Entity_ExplicitCompositeKey_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Entities
+
+            entity Enrollment(StudentId, CourseId) {
+              StudentId: Uuid
+              CourseId: Uuid
+              Grade: Option<String>
+            }
+            """);
+    }
+
+    [Fact]
+    public void Entity_WithTrait_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Entities
+
+            trait Billable {
+              Total: Decimal
+            }
+
+            entity Order : Billable {
+              Id: Uuid
+              Total: Decimal
+            }
+            """);
+    }
+
+    [Fact]
+    public void Entity_WithTransitions_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Entities
+
+            union OrderStatus {
+              Draft
+              Confirmed
+            }
+
+            entity Order {
+              Id: Uuid
+              Status: OrderStatus
+
+              transitions on Status {
+                Confirm() {
+                  Draft => Confirmed
+                }
+              }
             }
             """);
     }

@@ -1,0 +1,474 @@
+using System.Text;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.CodeGen;
+
+/// <summary>
+/// Emits human-readable Markdown documentation for a module.
+/// Sibling to <see cref="DocumentationJsonEmitter"/>: the JSON is the machine
+/// contract, this is the committable rendering.
+/// </summary>
+public static class DocumentationMarkdownEmitter
+{
+    /// <summary>
+    /// Render a module to Markdown. The output is self-contained: it lists the
+    /// module name, rationale, tags, types, traits, unions, errors, shapes,
+    /// entities, and functions — each surfacing its doc comment when present.
+    /// </summary>
+    public static string Emit(ModuleDecl module)
+    {
+        var sb = new StringBuilder();
+        sb.Append("# Module: ").Append(module.Name).Append("\n\n");
+
+        if (module.Rationale is not null)
+        {
+            sb.Append("## Rationale\n\n");
+            sb.Append("> ").Append(module.Rationale.Text.Trim().Replace("\n", "\n> ")).Append("\n\n");
+        }
+
+        var tags = module.Declarations.OfType<TagDecl>().ToList();
+        if (tags.Count > 0)
+            WriteTagsSection(sb, tags);
+
+        var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
+        if (types.Count > 0)
+            WriteTypesSection(sb, types);
+
+        var traits = module.Declarations.OfType<TraitDecl>().ToList();
+        if (traits.Count > 0)
+            WriteTraitsSection(sb, traits);
+
+        var unions = module.Declarations.OfType<UnionDecl>().ToList();
+        if (unions.Count > 0)
+            WriteUnionsSection(sb, unions);
+
+        var errors = module.Declarations.OfType<ErrorDecl>().ToList();
+        if (errors.Count > 0)
+            WriteErrorsSection(sb, errors);
+
+        var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
+        if (shapes.Count > 0)
+            WriteShapesSection(sb, shapes, unions);
+
+        var entities = module.Declarations.OfType<EntityDecl>().ToList();
+        if (entities.Count > 0)
+            WriteEntitiesSection(sb, entities, unions);
+
+        var functions = module.Declarations.OfType<FunctionDecl>().ToList();
+        if (functions.Count > 0)
+            WriteFunctionsSection(sb, functions);
+
+        var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
+        if (projections.Count > 0)
+            WriteProjectionsSection(sb, projections);
+
+        return sb.ToString();
+    }
+
+    // -------------------------------------------------------------------------
+    // Sections
+    // -------------------------------------------------------------------------
+
+    private static void WriteTagsSection(StringBuilder sb, List<TagDecl> tags)
+    {
+        sb.Append("## Tags\n\n");
+        sb.Append("| Tag | Propagates | Blocks | Parameters |\n");
+        sb.Append("|-----|:---------:|--------|------------|\n");
+        foreach (var t in tags)
+        {
+            var blocks = t.Blocks.Count == 0 ? "—" : string.Join(", ", t.Blocks);
+            var parameters = t.Fields.Count == 0
+                ? "—"
+                : string.Join(", ", t.Fields.Select(f => $"`{f.Name}: {f.Type.Format()}`"));
+            sb.Append("| `@").Append(t.Name).Append("` | ")
+              .Append(t.Propagates ? "yes" : "no").Append(" | ")
+              .Append(blocks).Append(" | ")
+              .Append(parameters).Append(" |\n");
+        }
+        sb.Append('\n');
+    }
+
+    private static void WriteTypesSection(StringBuilder sb, List<TypeAliasDecl> types)
+    {
+        sb.Append("## Types\n\n");
+        foreach (var t in types)
+        {
+            sb.Append("### `").Append(t.Name).Append("`\n\n");
+            WriteDoc(sb, t.Doc);
+            sb.Append("**Base type:** `").Append(t.BaseType.Format()).Append("`\n\n");
+            if (t.RejectsType is not null)
+                sb.Append("**Rejects:** `").Append(t.RejectsType.Format()).Append("`\n\n");
+            if (t.Checks.Count > 0)
+            {
+                sb.Append("**Constraints:**\n\n");
+                foreach (var check in t.Checks)
+                    WriteCheckClauseBullet(sb, check);
+                sb.Append('\n');
+            }
+        }
+    }
+
+    /// <summary>
+    /// Renders a check clause as a Markdown bullet. Format:
+    /// <c>- `condition` rejects `rejects-expr`</c> optionally followed by
+    /// <c>— &lt;because&gt;</c> when the check carries a rationale.
+    /// </summary>
+    private static void WriteCheckClauseBullet(StringBuilder sb, CheckClause check)
+    {
+        var condition = EscapeCell(TrulicExpressionFormatter.Format(check.Condition));
+        var rejects = EscapeCell(TrulicExpressionFormatter.Format(check.RejectsExpr));
+        sb.Append("- `").Append(condition).Append("` rejects `").Append(rejects).Append('`');
+        if (check.Because is not null)
+            sb.Append(" — ").Append(EscapeCell(check.Because));
+        sb.Append('\n');
+    }
+
+    private static void WriteTraitsSection(StringBuilder sb, List<TraitDecl> traits)
+    {
+        sb.Append("## Traits\n\n");
+        foreach (var t in traits)
+        {
+            sb.Append("### `").Append(t.Name).Append("`\n\n");
+            WriteDoc(sb, t.Doc);
+            if (t.Fields.Count > 0)
+                WriteFieldsTable(sb, t.Fields);
+        }
+    }
+
+    private static void WriteUnionsSection(StringBuilder sb, List<UnionDecl> unions)
+    {
+        sb.Append("## Unions\n\n");
+        foreach (var u in unions)
+        {
+            sb.Append("### `").Append(u.Name).Append("`\n\n");
+            WriteDoc(sb, u.Doc);
+            WriteVariantList(sb, u.Variants);
+        }
+    }
+
+    private static void WriteErrorsSection(StringBuilder sb, List<ErrorDecl> errors)
+    {
+        sb.Append("## Errors\n\n");
+        foreach (var e in errors)
+        {
+            sb.Append("### `").Append(e.Name).Append("`\n\n");
+            WriteDoc(sb, e.Doc);
+            WriteVariantList(sb, e.Variants);
+        }
+    }
+
+    private static void WriteShapesSection(StringBuilder sb, List<ShapeDecl> shapes, List<UnionDecl> unionsInModule)
+    {
+        sb.Append("## Shapes\n\n");
+        foreach (var s in shapes)
+        {
+            sb.Append("### `").Append(s.Name).Append("`\n\n");
+            WriteDoc(sb, s.Doc);
+            if (s.TraitImpls.Count > 0)
+                sb.Append("**Implements:** ").Append(string.Join(", ", s.TraitImpls.Select(t => $"`{t.Format()}`"))).Append("\n\n");
+            if (s.Fields.Count > 0)
+                WriteFieldsTable(sb, s.Fields);
+            if (s.Checks.Count > 0)
+                WriteInvariantsSection(sb, s.Checks);
+            if (s.Examples.Count > 0)
+                WriteExamplesSection(sb, s.Examples);
+            if (s.Transitions is not null)
+                WriteTransitionDiagram(sb, s.Transitions, unionsInModule.FirstOrDefault());
+        }
+    }
+
+    private static void WriteEntitiesSection(StringBuilder sb, List<EntityDecl> entities, List<UnionDecl> unionsInModule)
+    {
+        sb.Append("## Entities\n\n");
+        foreach (var e in entities)
+        {
+            sb.Append("### `").Append(e.Name).Append("`\n\n");
+            WriteDoc(sb, e.Doc);
+            if (e.TraitImpls.Count > 0)
+                sb.Append("**Implements:** ").Append(string.Join(", ", e.TraitImpls.Select(t => $"`{t.Format()}`"))).Append("\n\n");
+
+            var identity = EntityIdentityAnalyzer.ResolveForCodeGen(e);
+            if (identity.Count > 0)
+                sb.Append("**Identity:** ").Append(string.Join(", ", identity.Select(id => $"`{id}`"))).Append("\n\n");
+
+            if (e.Fields.Count > 0)
+                WriteFieldsTable(sb, e.Fields);
+            if (e.Checks.Count > 0)
+                WriteInvariantsSection(sb, e.Checks);
+            if (e.Examples.Count > 0)
+                WriteExamplesSection(sb, e.Examples);
+            if (e.Transitions is not null)
+                WriteTransitionDiagram(sb, e.Transitions, unionsInModule.FirstOrDefault());
+        }
+    }
+
+    /// <summary>
+    /// Renders a shape or entity's <c>check</c> clauses as a
+    /// <c>**Invariants:**</c> bullet list. Mirrors the type-alias
+    /// <c>**Constraints:**</c> list; named differently because shapes declare
+    /// invariants over composed state rather than simple value constraints.
+    /// </summary>
+    private static void WriteInvariantsSection(StringBuilder sb, IReadOnlyList<CheckClause> checks)
+    {
+        sb.Append("**Invariants:**\n\n");
+        foreach (var check in checks)
+            WriteCheckClauseBullet(sb, check);
+        sb.Append('\n');
+    }
+
+    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions)
+    {
+        sb.Append("## Functions\n\n");
+        foreach (var f in functions)
+        {
+            var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {p.Type.Format()}"));
+            sb.Append("### `").Append(f.Kind.ToString().ToLowerInvariant()).Append(' ')
+              .Append(f.Name).Append('(').Append(paramList).Append("): ").Append(f.ReturnType.Format()).Append("`\n\n");
+
+            WriteDoc(sb, f.Doc);
+
+            if (f.Rejects is not null)
+                sb.Append("**Rejects:** `").Append(f.Rejects.Format()).Append("`\n\n");
+
+            if (f.Capabilities.Count > 0)
+                sb.Append("**Uses capabilities:** ")
+                  .Append(string.Join(", ", f.Capabilities.Select(c => $"`{c}`")))
+                  .Append("\n\n");
+
+            var allFulfills = f.Fulfills.Concat(f.VerifyBlocks.SelectMany(v => v.Fulfills)).Distinct().ToList();
+            if (allFulfills.Count > 0)
+                sb.Append("**Fulfills:** ").Append(string.Join(", ", allFulfills.Select(x => $"`{x}`"))).Append("\n\n");
+
+            if (f.VerifyBlocks.Count > 0)
+            {
+                sb.Append("**Verified behaviors:**\n\n");
+                foreach (var v in f.VerifyBlocks)
+                {
+                    sb.Append("- **").Append(v.Name).Append("**");
+                    if (v.Fulfills.Count > 0)
+                    {
+                        sb.Append(" — fulfills ")
+                          .Append(string.Join(", ", v.Fulfills.Select(x => $"`{x}`")));
+                    }
+                    sb.Append('\n');
+                    foreach (var assertion in v.Assertions)
+                    {
+                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
+                    }
+                }
+                sb.Append('\n');
+            }
+        }
+    }
+
+    private static void WriteProjectionsSection(StringBuilder sb, List<ProjectionDecl> projections)
+    {
+        sb.Append("## Projections\n\n");
+        foreach (var p in projections)
+        {
+            sb.Append("### `").Append(p.Name).Append("`\n\n");
+            sb.Append("Handles: `").Append(p.EventUnion.Format()).Append("`\n\n");
+
+            // Initial state: the parser encodes `init { ... }` as a
+            // `ConstructExpr` on the block's `TrailingExpr`. Render the
+            // assignments as a fenced trulic block so readers can see the
+            // starting values.
+            if (p.InitBlock.TrailingExpr is ConstructExpr initCtor && initCtor.Assignments.Count > 0)
+            {
+                sb.Append("**Initial state:**\n\n");
+                sb.Append("```trulic\n");
+                foreach (var assignment in initCtor.Assignments)
+                {
+                    sb.Append(string.Join(".", assignment.Path))
+                      .Append(": ")
+                      .Append(TrulicExpressionFormatter.Format(assignment.Value))
+                      .Append('\n');
+                }
+                sb.Append("```\n\n");
+            }
+
+            if (p.Handlers.Count == 0)
+                continue;
+
+            sb.Append("| Event | Binding | Body size |\n");
+            sb.Append("|-------|---------|:---------:|\n");
+            foreach (var h in p.Handlers)
+            {
+                // A Block can carry a non-null TrailingExpr (implicit return),
+                // so the displayed body size combines both statements and
+                // any trailing expression — a handler whose body is just
+                // `return state with { ... }` has one trailing expression
+                // and zero statements, and should show as 1, not 0.
+                var bodySize = h.Body.Statements.Count + (h.Body.TrailingExpr is not null ? 1 : 0);
+                sb.Append("| `").Append(h.EventVariantName).Append("` | `")
+                  .Append(h.BindingName).Append("` | ")
+                  .Append(bodySize).Append(" |\n");
+            }
+            sb.Append('\n');
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private static void WriteDoc(StringBuilder sb, DocComment? doc)
+    {
+        if (doc is null) return;
+        var cleaned = DocCommentNormalizer.Normalize(doc.Text);
+        if (cleaned.Length == 0) return;
+        sb.Append(cleaned).Append("\n\n");
+    }
+
+    private static void WriteFieldsTable(StringBuilder sb, IReadOnlyList<FieldDecl> fields)
+    {
+        sb.Append("| Field | Type | Tags | Description |\n");
+        sb.Append("|-------|------|------|-------------|\n");
+        foreach (var f in fields)
+        {
+            var tagList = f.Tags.Count == 0
+                ? "—"
+                : string.Join(" ", f.Tags.Select(t => $"`{TrulicExpressionFormatter.FormatTag(t)}`"));
+            var desc = f.Doc is null ? "—" : EscapeCell(SummarizeDoc(f.Doc));
+            sb.Append("| `").Append(f.Name).Append("` | `").Append(f.Type.Format()).Append("` | ")
+              .Append(tagList).Append(" | ").Append(desc).Append(" |\n");
+        }
+        sb.Append('\n');
+    }
+
+    private static void WriteVariantList(StringBuilder sb, IReadOnlyList<UnionVariant> variants)
+    {
+        foreach (var v in variants)
+        {
+            sb.Append("- **`").Append(v.Name).Append('`');
+            if (v.Fields.Count > 0)
+            {
+                sb.Append('(').Append(string.Join(", ", v.Fields.Select(f => $"{f.Name}: {f.Type.Format()}"))).Append(')');
+            }
+            sb.Append("**");
+            if (v.Doc is not null)
+            {
+                sb.Append(" — ").Append(EscapeCell(SummarizeDoc(v.Doc)));
+            }
+            sb.Append('\n');
+        }
+        sb.Append('\n');
+    }
+
+    /// <summary>
+    /// Renders every <c>example</c> block. A header line labels the example
+    /// (with an optional description). Examples that carry field assignments
+    /// render them as a fenced <c>trulic</c> block; examples without any
+    /// assignments emit only the header line (no placeholder is inserted).
+    /// </summary>
+    private static void WriteExamplesSection(StringBuilder sb, IReadOnlyList<ExampleBlock> examples)
+    {
+        foreach (var ex in examples)
+        {
+            sb.Append("**Example `").Append(ex.Name).Append("`**");
+            if (ex.Description is not null)
+                sb.Append(" — ").Append(EscapeCell(ex.Description));
+            sb.Append("\n\n");
+
+            if (ex.Assignments.Count == 0)
+                continue;
+
+            sb.Append("```trulic\n");
+            foreach (var a in ex.Assignments)
+            {
+                sb.Append(string.Join(".", a.Path))
+                  .Append(": ")
+                  .Append(TrulicExpressionFormatter.Format(a.Value))
+                  .Append('\n');
+            }
+            sb.Append("```\n\n");
+        }
+    }
+
+    private static void WriteTransitionDiagram(StringBuilder sb, TransitionsBlock transitions, UnionDecl? statusUnion)
+    {
+        if (transitions.Entries.Count == 0 && transitions.Forbidden.Count == 0)
+            return;
+
+        // If we don't have the real status union, synthesize a trivial placeholder
+        // so MermaidEmitter can run — its reference is currently only reserved.
+        var unionForDiagram = statusUnion
+            ?? new UnionDecl("__unknown__", Array.Empty<string>(), Array.Empty<UnionVariant>(), null, transitions.Location);
+
+        var mermaid = MermaidEmitter.Emit(
+            new ShapeDecl(
+                "__diagram__",
+                Array.Empty<string>(),
+                Array.Empty<TypeRef>(),
+                Array.Empty<FieldDecl>(),
+                Array.Empty<CheckClause>(),
+                transitions,
+                Array.Empty<ExampleBlock>(),
+                Array.Empty<TagApplication>(),
+                Array.Empty<ImplementBlock>(),
+                null,
+                transitions.Location),
+            unionForDiagram);
+
+        if (string.IsNullOrWhiteSpace(mermaid))
+            return;
+
+        sb.Append("**State transitions:**\n\n");
+        sb.Append("```mermaid\n").Append(mermaid);
+        // Guaranteed non-whitespace by the IsNullOrWhiteSpace check above; just
+        // ensure the closing fence sits on its own line.
+        if (mermaid[mermaid.Length - 1] != '\n') sb.Append('\n');
+        sb.Append("```\n\n");
+    }
+
+    /// <summary>
+    /// Produces a single-line summary of a doc comment for use in Markdown table cells.
+    /// Normalizes leading whitespace via the shared helper, then flattens any
+    /// internal whitespace into single spaces in a single linear pass.
+    /// </summary>
+    private static string SummarizeDoc(DocComment doc)
+    {
+        var normalized = DocCommentNormalizer.Normalize(doc.Text);
+        if (normalized.Length == 0) return normalized;
+
+        var sb = new StringBuilder(normalized.Length);
+        var previousWasWhitespace = false;
+
+        foreach (var ch in normalized)
+        {
+            if (char.IsWhiteSpace(ch))
+            {
+                if (!previousWasWhitespace)
+                {
+                    sb.Append(' ');
+                    previousWasWhitespace = true;
+                }
+                continue;
+            }
+
+            sb.Append(ch);
+            previousWasWhitespace = false;
+        }
+
+        return sb.ToString();
+    }
+
+    private static string EscapeCell(string s) =>
+        s.Replace("|", "\\|");
+
+    /// <summary>
+    /// Renders a <see cref="VerifyAssertion"/> as a single-line Markdown
+    /// bullet body. The expectation rendering comes from the shared
+    /// <see cref="VerifyExpectationFormatter"/>; this method adds the
+    /// Markdown-specific escaping (backtick-wrapping inputs, escaping `|`
+    /// so table cells survive).
+    /// </summary>
+    private static string FormatVerifyAssertion(VerifyAssertion assertion)
+    {
+        var inputs = string.Join(", ", assertion.Inputs.Select(TrulicExpressionFormatter.Format));
+        var inputBlock = assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
+        var expected = VerifyExpectationFormatter.Format(assertion.Expected);
+        return $"`{EscapeCell(inputBlock)}` {EscapeCell(expected)}";
+    }
+}

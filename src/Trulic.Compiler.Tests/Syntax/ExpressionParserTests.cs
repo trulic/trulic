@@ -500,4 +500,95 @@ public class ExpressionParserTests
         var ident = Assert.IsType<IdentifierExpr>(ParseExpr("totalAmount"));
         Assert.Equal("totalAmount", ident.Name);
     }
+
+    // -----------------------------------------------------------------------
+    // Lambda expressions
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Lambda_InMapCall_ParsesLambdaExpr()
+    {
+        var call = Assert.IsType<CallExpr>(ParseExpr("items.map(x => x + 1)"));
+        Assert.Single(call.Arguments);
+        var lambda = Assert.IsType<LambdaExpr>(call.Arguments[0]);
+        Assert.Equal("x", lambda.Parameter);
+        var body = Assert.IsType<BinaryExpr>(lambda.Body);
+        Assert.Equal("+", body.Operator);
+    }
+
+    [Fact]
+    public void Lambda_InFilterCall_ParsesAsArgument()
+    {
+        var call = Assert.IsType<CallExpr>(ParseExpr("items.filter(x => x > 0)"));
+        Assert.Single(call.Arguments);
+        var lambda = Assert.IsType<LambdaExpr>(call.Arguments[0]);
+        Assert.Equal("x", lambda.Parameter);
+    }
+
+    [Fact]
+    public void Lambda_DoesNotConflictWithMatchArm()
+    {
+        // Match arms use `=>` as a structural delimiter — ensure the parser
+        // does not misinterpret `pattern => body` as a lambda expression
+        var match = Assert.IsType<MatchExpr>(ParseExpr("match y { x => 1 }"));
+        Assert.Single(match.Arms);
+        var arm = match.Arms[0];
+        var pattern = Assert.IsType<IdentifierExpr>(arm.Pattern);
+        Assert.Equal("x", pattern.Name);
+    }
+
+    [Fact]
+    public void Lambda_NestedLambdas_ParseInCallArg()
+    {
+        var call = Assert.IsType<CallExpr>(ParseExpr("items.fold(0, a => b => a + b)"));
+        Assert.Equal(2, call.Arguments.Count);
+        var outer = Assert.IsType<LambdaExpr>(call.Arguments[1]);
+        Assert.Equal("a", outer.Parameter);
+        var inner = Assert.IsType<LambdaExpr>(outer.Body);
+        Assert.Equal("b", inner.Parameter);
+        Assert.IsType<BinaryExpr>(inner.Body);
+    }
+
+    [Fact]
+    public void Lambda_UnderscoreDiscardParameter_Parses()
+    {
+        var call = Assert.IsType<CallExpr>(ParseExpr("items.map(_ => 0)"));
+        var lambda = Assert.IsType<LambdaExpr>(call.Arguments[0]);
+        Assert.Equal("_", lambda.Parameter);
+    }
+
+    [Fact]
+    public void Lambda_UppercaseParameter_Parses()
+    {
+        // AnyName accepts TypeIdentifier so users who choose an uppercase lambda
+        // parameter name are not rejected at parse time.
+        var call = Assert.IsType<CallExpr>(ParseExpr("items.map(X => X + 1)"));
+        var lambda = Assert.IsType<LambdaExpr>(call.Arguments[0]);
+        Assert.Equal("X", lambda.Parameter);
+    }
+
+    // -----------------------------------------------------------------------
+    // Member access — intrinsic keyword lexemes restricted to lowercase
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void MemberAccess_LowercaseIntrinsicKeyword_Parses()
+    {
+        var call = Assert.IsType<CallExpr>(ParseExpr("items.map(x => x)"));
+        var member = Assert.IsType<MemberAccessExpr>(call.Target);
+        Assert.Equal("map", member.MemberName);
+    }
+
+    [Fact]
+    public void MemberAccess_UppercaseIntrinsicKeyword_Fails()
+    {
+        // `Map` is the type keyword (uppercase lexeme of the same TokenKind as `map`).
+        // The member-name parser must reject it because codegen only rewrites
+        // lowercase intrinsic suffixes, so accepting `.Map(...)` would silently
+        // produce uncompilable C#. The error message should surface the
+        // targeted expectation from MemberName, not a generic "valid token".
+        var ex = Assert.Throws<ParseException>(() => ParseExpr("items.Map(x => x)"));
+        Assert.Contains("Map", ex.Message);
+        Assert.Contains("Identifier", ex.Message);
+    }
 }

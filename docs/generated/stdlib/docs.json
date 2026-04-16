@@ -1,0 +1,785 @@
+{
+  "version": "0.4",
+  "modules": [
+    {
+      "name": "Standard.Encoding",
+      "rationale": "Safe, explicit conversion between Bytes and String formats prevents\nencoding confusion bugs and \"String as Bytes\" anti-patterns.\nAll conversions are pure and deterministic.",
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "errors": [
+        {
+          "name": "EncodingError",
+          "docs": "Errors that can occur during encoding/decoding operations.",
+          "variants": [
+            {
+              "name": "InvalidHexCharacter",
+              "docs": "Invalid hexadecimal character encountered",
+              "fields": [
+                {
+                  "name": "Position",
+                  "type": "Integer"
+                },
+                {
+                  "name": "Character",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "InvalidHexLength",
+              "docs": "Hexadecimal string has odd length (must be even)",
+              "fields": [
+                {
+                  "name": "Length",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "InvalidBase64Character",
+              "docs": "Invalid Base64 character encountered",
+              "fields": [
+                {
+                  "name": "Position",
+                  "type": "Integer"
+                },
+                {
+                  "name": "Character",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "InvalidUtf8Sequence",
+              "docs": "Invalid UTF-8 byte sequence",
+              "fields": [
+                {
+                  "name": "Position",
+                  "type": "Integer"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "ToHex",
+          "docs": "Converts bytes to hexadecimal string (lowercase).\nUsed for checksums, binary data display, and debugging.",
+          "kind": "extern",
+          "returns": "String",
+          "params": [
+            {
+              "name": "data",
+              "type": "Bytes"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "FromHex",
+          "docs": "Converts hexadecimal string to bytes.\nAccepts both lowercase and uppercase hex.\nReturns error for invalid hex characters or odd-length strings.",
+          "kind": "extern",
+          "returns": "Result<Bytes, EncodingError>",
+          "params": [
+            {
+              "name": "text",
+              "type": "String"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "ToBase64",
+          "docs": "Converts bytes to Base64 string.\nUses standard Base64 alphabet with padding.",
+          "kind": "extern",
+          "returns": "String",
+          "params": [
+            {
+              "name": "data",
+              "type": "Bytes"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "FromBase64",
+          "docs": "Converts Base64 string to bytes.\nAccepts standard Base64 with or without padding.\nReturns error for invalid Base64 characters.",
+          "kind": "extern",
+          "returns": "Result<Bytes, EncodingError>",
+          "params": [
+            {
+              "name": "text",
+              "type": "String"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "ToUtf8",
+          "docs": "Converts string to UTF-8 bytes.\nAll valid Unicode strings can be encoded.",
+          "kind": "extern",
+          "returns": "Bytes",
+          "params": [
+            {
+              "name": "text",
+              "type": "String"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "FromUtf8",
+          "docs": "Converts UTF-8 bytes to string.\nReturns error for invalid UTF-8 byte sequences.",
+          "kind": "extern",
+          "returns": "Result<String, EncodingError>",
+          "params": [
+            {
+              "name": "data",
+              "type": "Bytes"
+            }
+          ],
+          "verifications": []
+        }
+      ],
+      "projections": []
+    },
+    {
+      "name": "Standard.Money",
+      "rationale": "Currency-safe monetary operations prevent accidental cross-currency\narithmetic. All operations enforce currency matching at the domain level.",
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "errors": [
+        {
+          "name": "MoneyError",
+          "variants": [
+            {
+              "name": "CurrencyMismatch",
+              "fields": [
+                {
+                  "name": "Expected",
+                  "type": "String"
+                },
+                {
+                  "name": "Actual",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "NegativeAmount",
+              "fields": [
+                {
+                  "name": "Amount",
+                  "type": "Decimal"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "shapes": [
+        {
+          "name": "MoneyValue",
+          "fields": [
+            {
+              "name": "Amount",
+              "type": "Decimal"
+            },
+            {
+              "name": "Currency",
+              "type": "String"
+            }
+          ],
+          "examples": [
+            {
+              "name": "TenUsd",
+              "assignments": [
+                {
+                  "path": "Amount",
+                  "value": "10.00"
+                },
+                {
+                  "path": "Currency",
+                  "value": "\"USD\""
+                }
+              ]
+            },
+            {
+              "name": "FiveEur",
+              "assignments": [
+                {
+                  "path": "Amount",
+                  "value": "5.00"
+                },
+                {
+                  "path": "Currency",
+                  "value": "\"EUR\""
+                }
+              ]
+            }
+          ],
+          "transitionGraph": null
+        }
+      ],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Add",
+          "kind": "pure",
+          "returns": "MoneyValue",
+          "params": [
+            {
+              "name": "a",
+              "type": "MoneyValue"
+            },
+            {
+              "name": "b",
+              "type": "MoneyValue"
+            }
+          ],
+          "rejects": "MoneyError",
+          "verifications": [
+            {
+              "name": "Same currency adds",
+              "assertions": [
+                {
+                  "inputs": [
+                    "MoneyValue.TenUsd",
+                    "MoneyValue.TenUsd"
+                  ],
+                  "expected": {
+                    "kind": "pattern",
+                    "fields": [
+                      {
+                        "path": "Amount",
+                        "value": "20.00"
+                      },
+                      {
+                        "path": "Currency",
+                        "value": "\"USD\""
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Different currency rejects",
+              "assertions": [
+                {
+                  "inputs": [
+                    "MoneyValue.TenUsd",
+                    "MoneyValue.FiveEur"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "MoneyError.CurrencyMismatch(\"USD\", \"EUR\")"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Subtract",
+          "kind": "pure",
+          "returns": "MoneyValue",
+          "params": [
+            {
+              "name": "a",
+              "type": "MoneyValue"
+            },
+            {
+              "name": "b",
+              "type": "MoneyValue"
+            }
+          ],
+          "rejects": "MoneyError",
+          "verifications": [
+            {
+              "name": "Same currency subtracts",
+              "assertions": [
+                {
+                  "inputs": [
+                    "MoneyValue.TenUsd",
+                    "MoneyValue.TenUsd"
+                  ],
+                  "expected": {
+                    "kind": "pattern",
+                    "fields": [
+                      {
+                        "path": "Amount",
+                        "value": "0.00"
+                      },
+                      {
+                        "path": "Currency",
+                        "value": "\"USD\""
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Different currency rejects",
+              "assertions": [
+                {
+                  "inputs": [
+                    "MoneyValue.TenUsd",
+                    "MoneyValue.FiveEur"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "MoneyError.CurrencyMismatch(\"USD\", \"EUR\")"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Multiply",
+          "kind": "pure",
+          "returns": "MoneyValue",
+          "params": [
+            {
+              "name": "money",
+              "type": "MoneyValue"
+            },
+            {
+              "name": "factor",
+              "type": "Decimal"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Multiply by 2",
+              "assertions": [
+                {
+                  "inputs": [
+                    "MoneyValue.TenUsd",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "pattern",
+                    "fields": [
+                      {
+                        "path": "Amount",
+                        "value": "20.00"
+                      },
+                      {
+                        "path": "Currency",
+                        "value": "\"USD\""
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
+      "name": "Standard.Security",
+      "rationale": "Security operations require deterministic, pure implementations for \ndata integrity, password handling, and legacy system interoperability.\nAll randomness (salts, nonces) must be provided by the caller to \nmaintain purity and testability.",
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "HashAlgorithm",
+          "docs": "Hash algorithm for password derivation functions.",
+          "variants": [
+            {
+              "name": "SHA256"
+            },
+            {
+              "name": "SHA512"
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Sha256",
+          "docs": "Computes SHA-256 hash of the input data.\nUsed for data integrity, checksums, and PII masking.",
+          "kind": "extern",
+          "returns": "Bytes",
+          "params": [
+            {
+              "name": "data",
+              "type": "Bytes"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "Sha512",
+          "docs": "Computes SHA-512 hash of the input data.\nUsed for enhanced security requirements.",
+          "kind": "extern",
+          "returns": "Bytes",
+          "params": [
+            {
+              "name": "data",
+              "type": "Bytes"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "HmacSha256",
+          "docs": "Computes HMAC-SHA256 using the provided key and data.\nUsed for message authentication and API key generation.",
+          "kind": "extern",
+          "returns": "Bytes",
+          "params": [
+            {
+              "name": "key",
+              "type": "Bytes"
+            },
+            {
+              "name": "data",
+              "type": "Bytes"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "HmacSha512",
+          "docs": "Computes HMAC-SHA512 using the provided key and data.\nUsed for enhanced message authentication.",
+          "kind": "extern",
+          "returns": "Bytes",
+          "params": [
+            {
+              "name": "key",
+              "type": "Bytes"
+            },
+            {
+              "name": "data",
+              "type": "Bytes"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "Argon2id",
+          "docs": "Derives a password hash using Argon2id (modern default).\nReturns PHC string format for storage.\nSalt must be at least 8 bytes (16 bytes recommended).\nWork factors are automatically clamped during test execution.",
+          "kind": "extern",
+          "returns": "String",
+          "params": [
+            {
+              "name": "password",
+              "type": "String"
+            },
+            {
+              "name": "salt",
+              "type": "Bytes"
+            },
+            {
+              "name": "iterations",
+              "type": "Integer"
+            },
+            {
+              "name": "memory",
+              "type": "Integer"
+            },
+            {
+              "name": "parallelism",
+              "type": "Integer"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "BCrypt",
+          "docs": "Derives a password hash using BCrypt (legacy support).\nReturns PHC string format for storage.\nSalt must be exactly 16 bytes.\nWork factor is automatically clamped during test execution.",
+          "kind": "extern",
+          "returns": "String",
+          "params": [
+            {
+              "name": "password",
+              "type": "String"
+            },
+            {
+              "name": "salt",
+              "type": "Bytes"
+            },
+            {
+              "name": "workFactor",
+              "type": "Integer"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "Pbkdf2",
+          "docs": "Derives a password hash using PBKDF2 (FIPS-compliant).\nReturns PHC string format for storage.\nSalt must be at least 8 bytes (16 bytes recommended).\nIterations are automatically clamped during test execution.",
+          "kind": "extern",
+          "returns": "String",
+          "params": [
+            {
+              "name": "password",
+              "type": "String"
+            },
+            {
+              "name": "salt",
+              "type": "Bytes"
+            },
+            {
+              "name": "iterations",
+              "type": "Integer"
+            },
+            {
+              "name": "hashAlgorithm",
+              "type": "HashAlgorithm"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "Verify",
+          "docs": "Verifies a password against a stored hash.\nSupports all PHC formats (Argon2id, BCrypt, PBKDF2).",
+          "kind": "extern",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "hash",
+              "type": "String"
+            },
+            {
+              "name": "password",
+              "type": "String"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "Argon2idBytes",
+          "docs": "Derives a password hash using Argon2id returning raw bytes.\nFor applications that need the raw hash bytes for custom encoding or storage formats.\nSalt must be at least 8 bytes (16 bytes recommended).",
+          "kind": "extern",
+          "returns": "Bytes",
+          "params": [
+            {
+              "name": "password",
+              "type": "String"
+            },
+            {
+              "name": "salt",
+              "type": "Bytes"
+            },
+            {
+              "name": "iterations",
+              "type": "Integer"
+            },
+            {
+              "name": "memory",
+              "type": "Integer"
+            },
+            {
+              "name": "parallelism",
+              "type": "Integer"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "BCryptBytes",
+          "docs": "Derives a password hash using BCrypt returning raw bytes.\nFor applications that need the raw hash bytes for custom encoding or storage formats.\nSalt must be exactly 16 bytes.",
+          "kind": "extern",
+          "returns": "Bytes",
+          "params": [
+            {
+              "name": "password",
+              "type": "String"
+            },
+            {
+              "name": "salt",
+              "type": "Bytes"
+            },
+            {
+              "name": "workFactor",
+              "type": "Integer"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "Pbkdf2Bytes",
+          "docs": "Derives a password hash using PBKDF2 returning raw bytes.\nFor applications that need the raw hash bytes for custom encoding or storage formats.\nSalt must be at least 8 bytes (16 bytes recommended).",
+          "kind": "extern",
+          "returns": "Bytes",
+          "params": [
+            {
+              "name": "password",
+              "type": "String"
+            },
+            {
+              "name": "salt",
+              "type": "Bytes"
+            },
+            {
+              "name": "iterations",
+              "type": "Integer"
+            },
+            {
+              "name": "hashAlgorithm",
+              "type": "HashAlgorithm"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "VerifyArgon2idBytes",
+          "docs": "Verifies an Argon2id password hash against stored bytes.",
+          "kind": "extern",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "storedHash",
+              "type": "Bytes"
+            },
+            {
+              "name": "password",
+              "type": "String"
+            },
+            {
+              "name": "salt",
+              "type": "Bytes"
+            },
+            {
+              "name": "iterations",
+              "type": "Integer"
+            },
+            {
+              "name": "memory",
+              "type": "Integer"
+            },
+            {
+              "name": "parallelism",
+              "type": "Integer"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "VerifyBCryptBytes",
+          "docs": "Verifies a BCrypt password hash against stored bytes.",
+          "kind": "extern",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "storedHash",
+              "type": "Bytes"
+            },
+            {
+              "name": "password",
+              "type": "String"
+            },
+            {
+              "name": "salt",
+              "type": "Bytes"
+            },
+            {
+              "name": "workFactor",
+              "type": "Integer"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "VerifyPbkdf2Bytes",
+          "docs": "Verifies a PBKDF2 password hash against stored bytes.",
+          "kind": "extern",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "storedHash",
+              "type": "Bytes"
+            },
+            {
+              "name": "password",
+              "type": "String"
+            },
+            {
+              "name": "salt",
+              "type": "Bytes"
+            },
+            {
+              "name": "iterations",
+              "type": "Integer"
+            },
+            {
+              "name": "hashAlgorithm",
+              "type": "HashAlgorithm"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "MurmurHash3",
+          "docs": "Computes MurmurHash3 (32-bit) for fast bucketing and sharding.\nNot cryptographically secure - use for performance-critical scenarios.",
+          "kind": "extern",
+          "returns": "Integer",
+          "params": [
+            {
+              "name": "data",
+              "type": "Bytes"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "Crc32",
+          "docs": "Computes CRC32 checksum for data integrity checks.\nNot cryptographically secure - use for error detection only.",
+          "kind": "extern",
+          "returns": "Integer",
+          "params": [
+            {
+              "name": "data",
+              "type": "Bytes"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "Md5",
+          "docs": "Computes MD5 hash (INSECURE - legacy systems only).\nDO NOT use for new systems. Retained only for legacy integration.",
+          "kind": "extern",
+          "returns": "Bytes",
+          "params": [
+            {
+              "name": "data",
+              "type": "Bytes"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "Sha1",
+          "docs": "Computes SHA-1 hash (INSECURE - legacy systems only).\nDO NOT use for new systems. Retained only for legacy integration.",
+          "kind": "extern",
+          "returns": "Bytes",
+          "params": [
+            {
+              "name": "data",
+              "type": "Bytes"
+            }
+          ],
+          "verifications": []
+        }
+      ],
+      "projections": []
+    }
+  ]
+}

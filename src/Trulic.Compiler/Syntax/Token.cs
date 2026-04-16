@@ -8,6 +8,7 @@ public enum TokenKind
     As,
     Type,
     Shape,
+    Entity,
     Union,
     Trait,
     Error,
@@ -120,6 +121,12 @@ public enum TokenKind
     // Special
     Newline,
     Eof,
+
+    // Raw text captured by the lexer for blocks whose contents are opaque to
+    // the rest of the grammar (currently just the body of a `rationale { ... }`).
+    // Preserves the original source text verbatim so re-tokenization can't
+    // corrupt whitespace or punctuation spacing (trulic/trulic#172).
+    RationaleText,
 }
 
 public sealed record Token(TokenKind Kind, string Value, int Line, int Column)
@@ -132,6 +139,7 @@ public sealed record Token(TokenKind Kind, string Value, int Line, int Column)
         ["as"] = TokenKind.As,
         ["type"] = TokenKind.Type,
         ["shape"] = TokenKind.Shape,
+        ["entity"] = TokenKind.Entity,
         ["union"] = TokenKind.Union,
         ["trait"] = TokenKind.Trait,
         ["error"] = TokenKind.Error,

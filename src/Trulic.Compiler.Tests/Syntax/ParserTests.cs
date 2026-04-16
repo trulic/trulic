@@ -259,6 +259,133 @@ shape LineItem {
     }
 
     // -----------------------------------------------------------------------
+    // Entity
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Entity_ConventionalId_Parses()
+    {
+        var module = Parse(@"
+module Test.Entities
+
+entity Order {
+  Id: Uuid
+  Status: String
+}
+");
+        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        Assert.Equal("Order", decl.Name);
+        Assert.Equal(2, decl.Fields.Count);
+        Assert.Null(decl.ExplicitIdentityFields);
+    }
+
+    [Fact]
+    public void Entity_ExplicitSingleIdentity_Parses()
+    {
+        var module = Parse(@"
+module Test.Entities
+
+entity Customer(Email) {
+  Email: Email
+  Name: String
+}
+");
+        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        Assert.Equal("Customer", decl.Name);
+        Assert.NotNull(decl.ExplicitIdentityFields);
+        Assert.Equal(["Email"], decl.ExplicitIdentityFields);
+    }
+
+    [Fact]
+    public void Entity_ExplicitCompositeIdentity_Parses()
+    {
+        var module = Parse(@"
+module Test.Entities
+
+entity Enrollment(StudentId, CourseId) {
+  StudentId: Uuid
+  CourseId: Uuid
+  Grade: Option<String>
+}
+");
+        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        Assert.Equal(["StudentId", "CourseId"], decl.ExplicitIdentityFields);
+        Assert.Equal(3, decl.Fields.Count);
+    }
+
+    [Fact]
+    public void Entity_WithTrait_Parses()
+    {
+        var module = Parse(@"
+module Test.Entities
+
+entity Order : Billable {
+  Id: Uuid
+  Total: Money
+}
+");
+        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        Assert.Single(decl.TraitImpls);
+        Assert.Equal("Billable", decl.TraitImpls[0].Name);
+        Assert.Null(decl.ExplicitIdentityFields);
+    }
+
+    [Fact]
+    public void Entity_WithExample_Parses()
+    {
+        var module = Parse(@"
+module Test.Entities
+
+entity Order {
+  Id: Uuid
+  Status: String
+
+  example Draft {
+    Id: ""11111111-1111-1111-1111-111111111111""
+    Status: ""Draft""
+  }
+}
+");
+        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        Assert.Single(decl.Examples);
+        Assert.Equal("Draft", decl.Examples[0].Name);
+    }
+
+    [Fact]
+    public void Entity_WithGenericTypeParam_Parses()
+    {
+        var module = Parse(@"
+module Test.Entities
+
+entity Page<T> {
+  PageId: Uuid
+  Items: List<T>
+}
+");
+        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        Assert.Equal("Page", decl.Name);
+        Assert.Single(decl.TypeParams);
+        Assert.Equal("T", decl.TypeParams[0]);
+    }
+
+    [Fact]
+    public void Entity_ExplicitIdentityWithTrait_Parses()
+    {
+        var module = Parse(@"
+module Test.Entities
+
+entity Customer(Email) : Auditable {
+  Email: Email
+  Name: String
+}
+");
+        var decl = module.Declarations.OfType<EntityDecl>().Single();
+        Assert.Equal(["Email"], decl.ExplicitIdentityFields);
+        Assert.Single(decl.TraitImpls);
+        Assert.Equal("Auditable", decl.TraitImpls[0].Name);
+    }
+
+    // -----------------------------------------------------------------------
     // Pure function
     // -----------------------------------------------------------------------
 
@@ -1182,6 +1309,133 @@ pure Greet(user: User): String
         var shape = module.Declarations.OfType<ShapeDecl>().Single();
         Assert.Single(shape.Transitions!.Forbidden);
         Assert.Null(shape.Transitions.Forbidden[0].Because);
+    }
+
+    [Fact]
+    public void ForbiddenTransition_FlatLocation_StartsAtForbiddenKeyword()
+    {
+        var module = Parse("""
+            module Test.Forbidden
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                forbidden Active => Draft
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var forbidden = shape.Transitions!.Forbidden[0];
+        Assert.Equal(11, forbidden.Location.Line);
+        Assert.Equal(5, forbidden.Location.Column);
+    }
+
+    [Fact]
+    public void ForbiddenBlock_Parses()
+    {
+        var module = Parse("""
+            module Test.Forbidden
+
+            union Status {
+              Draft
+              Active
+              Shipped
+              Cancelled
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+                forbidden {
+                  Shipped => Draft because "Audit trail violation"
+                  Cancelled => Active because "Cannot reactivate cancelled"
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        Assert.NotNull(shape.Transitions);
+        Assert.Equal(2, shape.Transitions.Forbidden.Count);
+        Assert.Equal("Shipped", shape.Transitions.Forbidden[0].SourceVariants[0]);
+        Assert.Equal("Draft", shape.Transitions.Forbidden[0].TargetVariant);
+        Assert.Equal("Audit trail violation", shape.Transitions.Forbidden[0].Because);
+        Assert.Equal("Cancelled", shape.Transitions.Forbidden[1].SourceVariants[0]);
+        Assert.Equal("Active", shape.Transitions.Forbidden[1].TargetVariant);
+        Assert.Equal("Cannot reactivate cancelled", shape.Transitions.Forbidden[1].Because);
+    }
+
+    [Fact]
+    public void ForbiddenBlock_MultipleSources_Parses()
+    {
+        var module = Parse("""
+            module Test.Forbidden
+
+            union Status {
+              Draft
+              Active
+              Shipped
+              Cancelled
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+                forbidden {
+                  [Shipped, Cancelled] => Draft because "Terminal states"
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        Assert.Single(shape.Transitions!.Forbidden);
+        var forbidden = shape.Transitions.Forbidden[0];
+        Assert.Equal(2, forbidden.SourceVariants.Count);
+        Assert.Contains("Shipped", forbidden.SourceVariants);
+        Assert.Contains("Cancelled", forbidden.SourceVariants);
+        Assert.Equal("Draft", forbidden.TargetVariant);
+    }
+
+    [Fact]
+    public void ForbiddenBlock_AndFlat_Mixed_Parses()
+    {
+        var module = Parse("""
+            module Test.Forbidden
+
+            union Status {
+              Draft
+              Active
+              Shipped
+              Cancelled
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+                forbidden Shipped => Draft because "No revert"
+                forbidden {
+                  Cancelled => Active because "Dead order"
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        Assert.Equal(2, shape.Transitions!.Forbidden.Count);
+        Assert.Equal("Shipped", shape.Transitions.Forbidden[0].SourceVariants[0]);
+        Assert.Equal("Cancelled", shape.Transitions.Forbidden[1].SourceVariants[0]);
     }
 
     // -----------------------------------------------------------------------

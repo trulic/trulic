@@ -13,21 +13,33 @@ public static class TransitionEmitter
     /// Emits transition methods for a shape's transitions block.
     /// These are generated as static methods that take the shape and return a Result.
     /// </summary>
-    public static string Emit(ShapeDecl shape)
+    public static string Emit(ShapeDecl shape) =>
+        EmitCore(shape.Name, shape.Fields, shape.Transitions);
+
+    /// <summary>
+    /// Emits transition methods for an entity's transitions block.
+    /// </summary>
+    public static string Emit(EntityDecl entity) =>
+        EmitCore(entity.Name, entity.Fields, entity.Transitions);
+
+    private static string EmitCore(
+        string declName,
+        IReadOnlyList<FieldDecl> fields,
+        TransitionsBlock? transitions)
     {
-        if (shape.Transitions is null) return "";
+        if (transitions is null) return "";
 
         var sb = new StringBuilder();
-        var trans = shape.Transitions;
+        var trans = transitions;
         var statusField = trans.TargetField;
 
         // Derive the union type from the status field's declared type
-        var statusFieldType = shape.Fields
+        var statusFieldType = fields
             .FirstOrDefault(f => f.Name == statusField)?.Type.Name ?? statusField;
 
         foreach (var entry in trans.Entries)
         {
-            EmitTransitionMethod(sb, shape.Name, statusField, statusFieldType, entry, trans.Capabilities);
+            EmitTransitionMethod(sb, declName, statusField, statusFieldType, entry, trans.Capabilities);
         }
 
         return sb.ToString();
@@ -62,7 +74,12 @@ public static class TransitionEmitter
 
         foreach (var arrow in entry.Arrows)
         {
-            var target = ExpressionEmitter.Emit(arrow.TargetVariant);
+            // Qualify the target variant with the union type so the generated
+            // C# can resolve it (e.g. OrderStatus.Confirmed, not just Confirmed).
+            // If the target is already qualified (QualifiedIdentifierExpr) or is a call
+            // on a qualified target, emit it as-is to avoid producing invalid names like
+            // OrderStatus.OrderStatus.Confirmed.
+            var target = QualifyTargetVariant(arrow.TargetVariant, statusUnionType);
 
             // Build with-expression updates
             var updates = new List<string> { $"{statusField} = {target}" };
@@ -106,6 +123,26 @@ public static class TransitionEmitter
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();
+    }
+
+    /// <summary>
+    /// Qualifies a transition target variant with its union type only when needed.
+    /// Plain identifiers (<c>Confirmed</c>) become <c>OrderStatus.Confirmed</c>. Call expressions
+    /// with a plain identifier target (<c>Cancelled(reason)</c>) become
+    /// <c>OrderStatus.Cancelled(reason)</c>. Already-qualified expressions
+    /// (<c>OrderStatus.Confirmed</c>, <c>OrderStatus.Cancelled(reason)</c>) are emitted as-is.
+    /// </summary>
+    private static string QualifyTargetVariant(AstNode targetVariant, string statusUnionType)
+    {
+        return targetVariant switch
+        {
+            IdentifierExpr id => $"{statusUnionType}.{id.Name}",
+            CallExpr { Target: IdentifierExpr id } call =>
+                $"{statusUnionType}.{id.Name}({string.Join(", ", call.Arguments.Select(ExpressionEmitter.Emit))})",
+            // Already qualified (QualifiedIdentifierExpr, CallExpr on a qualified target,
+            // MemberAccessExpr, etc.) — emit verbatim.
+            _ => ExpressionEmitter.Emit(targetVariant)
+        };
     }
 
     private static string MapCapabilityType(string capability) => capability switch

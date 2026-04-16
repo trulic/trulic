@@ -109,6 +109,70 @@ public class EndToEndTests
         Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
     }
 
+    [Fact]
+    public void FullPipeline_UfcsPureFunction_LowersToRegularCall()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Ufcs
+
+            shape Order {
+              Total: Integer
+            }
+
+            pure GetTotal(order: Order): Integer {
+              return order.Total;
+            }
+
+            pure Process(order: Order): Integer {
+              return order.GetTotal();
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+        Assert.Contains("return GetTotal(order);", code);
+        Assert.DoesNotContain("order.GetTotal()", code);
+    }
+
+    [Fact]
+    public void FullPipeline_CrossModuleUfcs_LowersToRegularCall()
+    {
+        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
+        var module = TrulicParser.Parse(LoadExample("FunctionImports.trulic"));
+
+        var result = SemanticAnalyzer.Analyze([shared, module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+
+        // Pass allModules so CSharpEmitter can resolve imported functions for UFCS lowering
+        var code = string.Join("\n", CSharpEmitter.Emit(module, [shared, module]).Select(o => o.SourceText));
+
+        // UFCS: raw.Clamp(lo, hi) → Clamp(raw, lo, hi)
+        Assert.Contains("Clamp(raw, lo, hi)", code);
+        Assert.DoesNotContain("raw.Clamp(lo, hi)", code);
+    }
+
+    [Fact]
+    public void FullPipeline_FunctionImports_ProducesOutput()
+    {
+        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
+        var module = TrulicParser.Parse(LoadExample("FunctionImports.trulic"));
+
+        var result = SemanticAnalyzer.Analyze([shared, module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+        Assert.NotEmpty(CSharpEmitter.Emit(module, [shared, module]).ToList());
+    }
+
+    [Fact]
+    public void ExampleFile_FunctionImports_ParsesSuccessfully()
+    {
+        var source = LoadExample("FunctionImports.trulic");
+        var module = TrulicParser.Parse(source);
+        Assert.Equal("Examples.FunctionImports", module.Name);
+        Assert.NotEmpty(module.Declarations);
+    }
+
     // =========================================================================
     // Shared.trulic: verify parsed structure
     // =========================================================================
@@ -143,7 +207,8 @@ public class EndToEndTests
     public void Core_OrderShapeWithFourTransitions()
     {
         var module = TrulicParser.Parse(LoadExample("Core.trulic"));
-        var order = module.Declarations.OfType<ShapeDecl>().Single(s => s.Name == "Order");
+        // Order is now an entity declaration (EntityDecl) in v0.5+
+        var order = module.Declarations.OfType<EntityDecl>().Single(e => e.Name == "Order");
         Assert.NotNull(order.Transitions);
         Assert.Equal(
             new[] { "Confirm", "Pay", "Ship", "Cancel" },
@@ -391,14 +456,30 @@ public class EndToEndTests
         var result = SemanticAnalyzer.Analyze([shared, module]);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
 
-        // Find a shape with transitions and its union type
-        var shape = module.Declarations.OfType<ShapeDecl>()
+        // Order is now an entity; find a shape with transitions for the Mermaid test
+        // or find an entity with transitions
+        var entityWithTransitions = module.Declarations.OfType<EntityDecl>()
+            .FirstOrDefault(e => e.Transitions is not null);
+        var shapeWithTransitions = module.Declarations.OfType<ShapeDecl>()
             .FirstOrDefault(s => s.Transitions is not null);
-        Assert.NotNull(shape);
+
+        // The module should have at least one entity with transitions (Order)
+        Assert.True(entityWithTransitions is not null || shapeWithTransitions is not null,
+            "Expected at least one entity or shape with transitions in Core.trulic");
 
         var union = module.Declarations.OfType<UnionDecl>().First();
-        var mermaid = CodeGen.MermaidEmitter.Emit(shape, union);
+        string mermaid;
+        if (entityWithTransitions is not null)
+        {
+            mermaid = CodeGen.MermaidEmitter.Emit(entityWithTransitions, union);
+        }
+        else
+        {
+            mermaid = CodeGen.MermaidEmitter.Emit(shapeWithTransitions!, union);
+        }
+
         Assert.False(string.IsNullOrEmpty(mermaid));
+        Assert.Contains("stateDiagram-v2", mermaid);
     }
 
     [Fact]
@@ -415,5 +496,162 @@ public class EndToEndTests
         // Should be valid JSON
         var doc = System.Text.Json.JsonDocument.Parse(json);
         Assert.True(doc.RootElement.TryGetProperty("modules", out _));
+    }
+
+    // =========================================================================
+    // Entity pipeline tests
+    // =========================================================================
+
+    [Fact]
+    public void Entity_ConventionalId_FullPipeline()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Entities
+
+            union OrderStatus {
+              Draft
+              Confirmed
+              Paid
+            }
+
+            entity Order {
+              Id: Uuid
+              Status: OrderStatus
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+
+        var outputs = CSharpEmitter.Emit(module).ToList();
+        Assert.NotEmpty(outputs);
+        // EntityDecl should produce an output file
+        Assert.Contains(outputs, o => o.HintName.Contains("Order"));
+    }
+
+    [Fact]
+    public void Entity_ConventionalEntityNameId_FullPipeline()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Entities
+
+            entity User {
+              UserId: Uuid
+              Email: String
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+        Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
+    }
+
+    [Fact]
+    public void Entity_ExplicitSingleIdentity_FullPipeline()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Entities
+
+            entity Customer(Email) {
+              Email: String
+              Name: String
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+        Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
+    }
+
+    [Fact]
+    public void Entity_ExplicitCompositeKey_FullPipeline()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Entities
+
+            entity Enrollment(StudentId, CourseId) {
+              StudentId: Uuid
+              CourseId: Uuid
+              Grade: Option<String>
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+        Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
+    }
+
+    [Fact]
+    public void Entity_NoIdentityField_ProducesError()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Entities
+
+            entity Product {
+              Name: String
+              Price: Decimal
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.Contains(result.Diagnostics,
+            d => d.Severity == Diagnostics.DiagnosticSeverity.Error
+              && d.Code == "TRULIC2032");
+    }
+
+    [Fact]
+    public void Entity_AmbiguousConvention_ProducesError()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Entities
+
+            entity Order {
+              Id: Uuid
+              OrderId: Uuid
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.Contains(result.Diagnostics,
+            d => d.Severity == Diagnostics.DiagnosticSeverity.Error
+              && d.Code == "TRULIC2031");
+    }
+
+    [Fact]
+    public void Entity_JsonDoc_IncludesEntitySection()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Entities
+
+            entity Order {
+              Id: Uuid
+              Status: String
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        var json = CodeGen.DocumentationJsonEmitter.Emit([module], result);
+
+        var doc = System.Text.Json.JsonDocument.Parse(json);
+        var modules = doc.RootElement.GetProperty("modules");
+        var first = modules[0];
+        Assert.True(first.TryGetProperty("entities", out var entities));
+        Assert.True(entities.GetArrayLength() > 0);
+
+        var order = entities[0];
+        Assert.Equal("Order", order.GetProperty("name").GetString());
+        var identityFields = order.GetProperty("identityFields");
+        Assert.Equal(1, identityFields.GetArrayLength());
+        Assert.Equal("Id", identityFields[0].GetString());
+    }
+
+    [Fact]
+    public void FullPipeline_AdvancedPatterns_WithEntities_ProducesOutput()
+    {
+        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
+        var module = TrulicParser.Parse(LoadExample("AdvancedPatterns.trulic"));
+        var result = SemanticAnalyzer.Analyze([shared, module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+        Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
     }
 }

@@ -10,6 +10,7 @@ This guide walks through Trulic's features in the order you will typically use t
 - [2. Constrained Types](#2-constrained-types)
 - [3. Unions](#3-unions)
 - [4. Shapes](#4-shapes)
+- [4a. Entities](#4a-entities)
 - [5. Errors](#5-errors)
 - [6. Pure Functions](#6-pure-functions)
 - [7. Verification Blocks](#7-verification-blocks)
@@ -144,9 +145,45 @@ Deep path updates reach into nested structures:
 order with { Flags.Priority: true }
 ```
 
-## 5. Errors
+## 4a. Entities
 
-Errors are specialized unions for domain failures. They follow the same structure as unions but signal intent: these represent expected business rejections, not bugs.
+An `entity` is a shape with **identity**: two instances are equal when their identity fields match, regardless of other field values. Use `entity` for aggregates and consistency boundaries; use `shape` for value objects.
+
+**Conventional identity** — the compiler infers the identity field automatically when it is named `Id` or `{EntityName}Id`:
+
+```trulic
+entity Order {
+  Id: Uuid            // Convention: "Id" → identity
+  Status: OrderStatus
+  Total: Money
+}
+
+entity User {
+  UserId: Uuid        // Convention: "{EntityName}Id" → identity
+  Email: Email
+}
+```
+
+**Explicit identity** — use a parenthesized clause for non-conventional names or composite keys:
+
+```trulic
+// Non-conventional name
+entity Customer(Email) {
+  Email: Email
+  Name: String
+}
+
+// Composite key
+entity Enrollment(StudentId, CourseId) {
+  StudentId: Uuid
+  CourseId: Uuid
+  Grade: Option<String>
+}
+```
+
+Identity fields must be non-optional and not a collection type. All other syntax (traits, checks, transitions, examples) works exactly as with `shape`.
+
+## 5. Errors
 
 ```trulic
 error OrderError {
@@ -262,7 +299,10 @@ shape Order {
         with { Audit.UpdatedAt: Some(Moment) }
     }
 
-    forbidden Draft => Shipped because "Cannot ship from draft"
+    forbidden {
+      Draft => Shipped because "Cannot ship from draft"
+      Cancelled => Confirmed because "Dead orders cannot be reactivated"
+    }
   }
 }
 ```
@@ -271,7 +311,7 @@ shape Order {
 - `[Draft, Confirmed]` allows multiple source states
 - `check` validates preconditions before the transition occurs
 - `with` applies field updates atomically with the state change
-- `forbidden` produces a compile-time guarantee that a transition is never generated
+- `forbidden` produces a compile-time guarantee that a transition path is never allowed — either as a flat `forbidden A => B` or grouped in a `forbidden { ... }` block
 - `using` declares capabilities available to all transitions in the block
 
 ## 9. Decision Tables & Rounding

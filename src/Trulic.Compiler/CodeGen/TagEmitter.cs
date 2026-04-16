@@ -4,8 +4,7 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>
-/// Emits tag declarations as C# Attribute classes.
-/// V0.1: metadata-only attributes with no runtime behavior.
+/// Emits tag declarations as C# Attribute classes with full governance metadata.
 /// </summary>
 public static class TagEmitter
 {
@@ -13,9 +12,8 @@ public static class TagEmitter
     {
         var sb = new StringBuilder();
         var name = decl.Name;
-        var attrTargets = BuildAttributeTargets(decl.Blocks);
 
-        sb.AppendLine($"[AttributeUsage({attrTargets}, AllowMultiple = false)]");
+        sb.AppendLine("[AttributeUsage(AttributeTargets.Property | AttributeTargets.Class, AllowMultiple = false)]");
 
         if (decl.Fields.Count > 0)
         {
@@ -33,6 +31,12 @@ public static class TagEmitter
                 sb.AppendLine();
                 sb.AppendLine("    public bool Propagates => true;");
             }
+            if (decl.Blocks.Count > 0)
+            {
+                var blocksLiteral = string.Join(", ", decl.Blocks.Select(b => $"\"{b}\""));
+                sb.AppendLine();
+                sb.AppendLine($"    public string[] Blocks => new[] {{ {blocksLiteral} }};");
+            }
             sb.AppendLine("}");
         }
         else
@@ -41,25 +45,14 @@ public static class TagEmitter
             sb.AppendLine("{");
             if (decl.Propagates)
                 sb.AppendLine("    public bool Propagates => true;");
+            if (decl.Blocks.Count > 0)
+            {
+                var blocksLiteral = string.Join(", ", decl.Blocks.Select(b => $"\"{b}\""));
+                sb.AppendLine($"    public string[] Blocks => new[] {{ {blocksLiteral} }};");
+            }
             sb.AppendLine("}");
         }
 
         return sb.ToString();
-    }
-
-    private static string BuildAttributeTargets(IReadOnlyList<string> blocks)
-    {
-        if (blocks.Count == 0)
-            return "AttributeTargets.Property | AttributeTargets.Class";
-
-        var targets = blocks.Select(b => b.ToLowerInvariant() switch
-        {
-            "shape" or "shapes" => "AttributeTargets.Class",
-            "field" or "fields" => "AttributeTargets.Property",
-            "function" or "functions" => "AttributeTargets.Method",
-            _ => "AttributeTargets.All"
-        }).Distinct();
-
-        return string.Join(" | ", targets);
     }
 }

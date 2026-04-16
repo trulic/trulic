@@ -11,7 +11,9 @@ public class ShapeEmitterTests
         var module = TrulicParser.Parse(source);
         var decl = module.Declarations.OfType<ShapeDecl>().First();
         var traits = module.Declarations.OfType<TraitDecl>().ToList();
-        return ShapeEmitter.Emit(decl, traits);
+        var tagDecls = module.Declarations.OfType<TagDecl>()
+            .ToDictionary(t => t.Name);
+        return ShapeEmitter.Emit(decl, traits, tagDecls);
     }
 
     [Fact]
@@ -192,5 +194,69 @@ public class ShapeEmitterTests
 
         Assert.Contains("IReadOnlyList<string> Validate()", code);
         Assert.Contains("errors.Add", code);
+    }
+
+    [Fact]
+    public void ShapeWithTaggedField_EmitsTrulicTagAttribute()
+    {
+        var code = EmitShape("""
+            module Test.S
+
+            tag PII propagates
+
+            shape User {
+              @PII Email: String
+            }
+            """);
+
+        Assert.Contains("[property: TrulicTag(\"PII\", Propagates = true)]", code);
+        Assert.Contains("[PII]", code);
+    }
+
+    [Fact]
+    public void ShapeWithTagWithBlocks_EmitsTrulicTagWithBlocksArray()
+    {
+        var code = EmitShape("""
+            module Test.S
+
+            tag Secret propagates blocks [Logging]
+
+            shape User {
+              @Secret PasswordHash: String
+            }
+            """);
+
+        Assert.Contains("[property: TrulicTag(\"Secret\", Propagates = true, Blocks = new[] { \"Logging\" })]", code);
+    }
+
+    [Fact]
+    public void ShapeWithUnknownTag_EmitsTrulicTagWithNameOnly()
+    {
+        var code = EmitShape("""
+            module Test.S
+
+            shape User {
+              @External Email: String
+            }
+            """);
+
+        Assert.Contains("[property: TrulicTag(\"External\")]", code);
+    }
+
+    [Fact]
+    public void ShapeWithTagWithoutPropagates_EmitsTrulicTagWithNameOnly()
+    {
+        var code = EmitShape("""
+            module Test.S
+
+            tag Public
+
+            shape Product {
+              @Public Name: String
+            }
+            """);
+
+        Assert.Contains("[property: TrulicTag(\"Public\")]", code);
+        Assert.DoesNotContain("Propagates", code);
     }
 }

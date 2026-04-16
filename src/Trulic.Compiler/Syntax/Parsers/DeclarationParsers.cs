@@ -66,20 +66,46 @@ public static class DeclarationParsers
         from loc in CurrentPos
         from _rat in Tok(TokenKind.Rationale)
         from _lb in Tok(TokenKind.LBrace)
-        from content in RationaleContent
+        from content in TokValue(TokenKind.RationaleText)
         from _rb in Tok(TokenKind.RBrace)
-        select new RationaleBlock(content.Trim(), loc);
+        select new RationaleBlock(NormalizeRationale(content), loc);
 
     /// <summary>
-    /// Collects all tokens between { } as rationale text.
-    /// Stops when RBrace is found (via lookahead).
+    /// Normalizes a raw rationale body captured verbatim by the lexer:
+    /// converts CRLF to LF, computes the common leading-whitespace prefix of
+    /// non-blank lines, strips that prefix (so indented source like
+    /// <c>rationale {\n  Shared aliases used ...\n}</c> renders as
+    /// <c>Shared aliases used ...</c>), and trims outer whitespace.
+    /// Internal punctuation, hyphens, and multi-line structure round-trip
+    /// exactly (trulic/trulic#172).
     /// </summary>
-    private static readonly TokenListParser<TokenKind, string> RationaleContent =
-        TokMatching(k => k != TokenKind.RBrace).Many()
-            .Select(tokens =>
-                string.Join(" ", tokens
-                    .Where(t => t.Kind != TokenKind.Newline)
-                    .Select(t => t.Value)));
+    private static string NormalizeRationale(string text)
+    {
+        // Normalize line endings to LF before splitting. Handle CRLF first
+        // so a Windows-style manifest doesn't leave empty lines behind, then
+        // convert any remaining lone CR (old-Mac-style, or partial text from
+        // tools that only emit `\r` as a line break). The lexer already
+        // treats lone `\r` as a newline in other contexts, so the rationale
+        // text preserved by the lexer should be normalized the same way.
+        var lines = text.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
+
+        // Find the common leading-whitespace prefix across non-blank lines.
+        int? commonIndent = null;
+        foreach (var line in lines)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            int indent = 0;
+            while (indent < line.Length && (line[indent] == ' ' || line[indent] == '\t'))
+                indent++;
+            commonIndent = commonIndent.HasValue ? Math.Min(commonIndent.Value, indent) : indent;
+        }
+
+        var strip = commonIndent ?? 0;
+        var joined = string.Join(
+            "\n",
+            lines.Select(l => l.Length >= strip ? l.Substring(strip) : l));
+        return joined.Trim();
+    }
 
     // -------------------------------------------------------------------------
     // Type alias: type Name: Base check condition rejects Error
@@ -157,7 +183,9 @@ public static class DeclarationParsers
         from name in CommonParsers.TypeIdentifier
         from typeParams in TypeParamList.Optional()
         from _lb in Tok(TokenKind.LBrace)
-        from _nl in SkipNonCode
+        // SkipNewlines (not SkipNonCode): preserve leading DocComment tokens so the
+        // first variant's doc comment is attached, not swallowed as whitespace.
+        from _nl in SkipNewlines
         from firstVariant in DocSkipVariant
         from moreVariants in MemberSep.IgnoreThen(DocSkipVariant).Try().Many()
         from _sep in MemberSep.Try().Optional()
@@ -170,21 +198,17 @@ public static class DeclarationParsers
             doc,
             loc);
 
-    /// <summary>Union variant that skips leading doc comments.</summary>
+    /// <summary>Union variant preceded by optional doc comments.</summary>
     private static readonly TokenListParser<TokenKind, UnionVariant> DocSkipVariant = Parse.Ref(() =>
-        from _doc in DocComments
-        from v in UnionVariant
-        select v);
-
-    private static readonly TokenListParser<TokenKind, UnionVariant> UnionVariant = Parse.Ref(() => UnionVariantImpl);
-    private static TokenListParser<TokenKind, UnionVariant> UnionVariantImpl =>
+        from doc in DocComments
         from loc in CurrentPos
         from name in CommonParsers.TypeIdentifier
         from fields in VariantFields.Optional()
         select new UnionVariant(
             name,
             fields.HasValue ? fields.Value : Array.Empty<FieldDecl>(),
-            loc);
+            doc,
+            loc));
 
     private static readonly TokenListParser<TokenKind, IReadOnlyList<FieldDecl>> VariantFields = Parse.Ref(() => VariantFieldsImpl);
     private static TokenListParser<TokenKind, IReadOnlyList<FieldDecl>> VariantFieldsImpl =>
@@ -212,7 +236,9 @@ public static class DeclarationParsers
         from _error in Tok(TokenKind.Error)
         from name in CommonParsers.TypeIdentifier
         from _lb in Tok(TokenKind.LBrace)
-        from _nl in SkipNonCode
+        // SkipNewlines (not SkipNonCode): preserve leading DocComment tokens so the
+        // first variant's doc comment is attached, not swallowed as whitespace.
+        from _nl in SkipNewlines
         from firstVariant in DocSkipVariant
         from moreVariants in MemberSep.IgnoreThen(DocSkipVariant).Try().Many()
         from _sep in MemberSep.Try().Optional()
@@ -259,6 +285,51 @@ public static class DeclarationParsers
             memberList.OfType<ExampleBlock>().ToList(),
             tags.ToList(),
             memberList.OfType<Ast.ImplementBlock>().ToList(),
+            doc,
+            loc);
+
+    // -------------------------------------------------------------------------
+    // Identity clause: (Field1, Field2, ...)
+    // -------------------------------------------------------------------------
+
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<string>> IdentityClause = Parse.Ref(() => IdentityClauseImpl);
+    private static TokenListParser<TokenKind, IReadOnlyList<string>> IdentityClauseImpl =>
+        from _lp in Tok(TokenKind.LParen)
+        from fields in CommonParsers.TypeIdentifier.AtLeastOnceDelimitedBy(Tok(TokenKind.Comma))
+        from _rp in Tok(TokenKind.RParen)
+        select (IReadOnlyList<string>)fields.ToList();
+
+    // -------------------------------------------------------------------------
+    // Entity declaration
+    // -------------------------------------------------------------------------
+
+    public static readonly TokenListParser<TokenKind, AstNode> EntityDecl = Parse.Ref(() => EntityDeclImpl);
+    private static TokenListParser<TokenKind, AstNode> EntityDeclImpl =>
+        from doc in DocComments
+        from tags in CommonParsers.TagApplication.Before(SkipNewlines).Many()
+        from loc in CurrentPos
+        from _entity in Tok(TokenKind.Entity)
+        from name in CommonParsers.TypeIdentifier
+        from typeParams in TypeParamList.Optional()
+        from identity in IdentityClause.Optional()
+        from traits in TraitImplList.Optional()
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from members in ShapeMember.SeparatedAndOptionallyTerminated(MemberSep)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        let memberList = members.ToList()
+        select (AstNode)new Ast.EntityDecl(
+            name,
+            typeParams.HasValue ? typeParams.Value : Array.Empty<string>(),
+            traits.HasValue ? traits.Value : Array.Empty<TypeRef>(),
+            memberList.OfType<FieldDecl>().ToList(),
+            memberList.OfType<CheckClause>().ToList(),
+            memberList.OfType<TransitionsBlock>().FirstOrDefault(),
+            memberList.OfType<ExampleBlock>().ToList(),
+            tags.ToList(),
+            memberList.OfType<Ast.ImplementBlock>().ToList(),
+            identity.HasValue ? identity.Value : null,
             doc,
             loc);
 
@@ -310,31 +381,58 @@ public static class DeclarationParsers
 
     public static readonly TokenListParser<TokenKind, TransitionsBlock> TransitionsBlock = Parse.Ref(() => TransitionsBlockImpl);
 
-    // Helper to hold either a TransitionEntry or a ForbiddenTransitionEntry
-    private sealed record TransitionsBlockMember(TransitionEntry? Entry, Ast.ForbiddenTransitionEntry? Forbidden);
-
-    private static readonly TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenMember =
-        Parse.Ref(() => ForbiddenMemberImpl);
-    private static TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenMemberImpl =>
-        from loc in CurrentPos
-        from _kw in Tok(TokenKind.Forbidden)
-        from sources in TransitionSources
-        from _arrow in Tok(TokenKind.Arrow)
-        from target in CommonParsers.TypeIdentifier
-        from because in BecauseReason.Try().Optional()
-        select new TransitionsBlockMember(null,
-            new Ast.ForbiddenTransitionEntry(sources, target, because.HasValue ? because.Value : null, loc));
+    // Helper to hold either a TransitionEntry or a list of ForbiddenTransitionEntries.
+    // Both flat `forbidden A => B` and block `forbidden { A => B \n C => D }` map to the list field.
+    private sealed record TransitionsBlockMember(TransitionEntry? Entry, IReadOnlyList<Ast.ForbiddenTransitionEntry>? ForbiddenEntries);
 
     private static readonly TokenListParser<TokenKind, string> BecauseReason =
         from _kw in Tok(TokenKind.Because)
         from reason in TokValue(TokenKind.StringLiteral)
         select reason;
 
+    // A single `sources => target [because "..."]` entry used inside the block form
+    private static readonly TokenListParser<TokenKind, Ast.ForbiddenTransitionEntry> ForbiddenEntry =
+        Parse.Ref(() => ForbiddenEntryImpl);
+    private static TokenListParser<TokenKind, Ast.ForbiddenTransitionEntry> ForbiddenEntryImpl =>
+        from loc in CurrentPos
+        from entry in ForbiddenEntryAt(loc)
+        select entry;
+
+    private static TokenListParser<TokenKind, Ast.ForbiddenTransitionEntry> ForbiddenEntryAt(SourceLocation loc) =>
+        from sources in TransitionSources
+        from _arrow in Tok(TokenKind.Arrow)
+        from target in CommonParsers.TypeIdentifier
+        from because in BecauseReason.Try().Optional()
+        select new Ast.ForbiddenTransitionEntry(sources, target, because.HasValue ? because.Value : null, loc);
+
+    // Block form: `forbidden { A => B because "..." \n C => D }` — groups multiple forbidden entries
+    private static readonly TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenBlockMember =
+        Parse.Ref(() => ForbiddenBlockMemberImpl);
+    private static TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenBlockMemberImpl =>
+        from _kw in Tok(TokenKind.Forbidden)
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from first in ForbiddenEntry
+        from more in MemberSep.IgnoreThen(ForbiddenEntry).Try().Many()
+        from _trailingSep in MemberSep.Try().Optional()
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select new TransitionsBlockMember(null, [first, .. more]);
+
+    // Flat form: `forbidden A => B [because "..."]`
+    private static readonly TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenFlatMember =
+        Parse.Ref(() => ForbiddenFlatMemberImpl);
+    private static TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenFlatMemberImpl =>
+        from loc in CurrentPos
+        from _kw in Tok(TokenKind.Forbidden)
+        from entry in ForbiddenEntryAt(loc)
+        select new TransitionsBlockMember(null, new[] { entry });
+
     private static readonly TokenListParser<TokenKind, TransitionsBlockMember> EntryMember =
         Parse.Ref(() => TransitionEntry.Select(e => new TransitionsBlockMember(e, null)));
 
     private static readonly TokenListParser<TokenKind, TransitionsBlockMember> TransitionsMember =
-        Parse.Ref(() => ForbiddenMember.Try().Or(EntryMember));
+        Parse.Ref(() => ForbiddenBlockMember.Try().Or(ForbiddenFlatMember.Try()).Or(EntryMember));
 
     private static TokenListParser<TokenKind, TransitionsBlock> TransitionsBlockImpl =>
         from loc in CurrentPos
@@ -352,7 +450,7 @@ public static class DeclarationParsers
             fieldName,
             caps.HasValue ? caps.Value : Array.Empty<string>(),
             memberList.Where(m => m.Entry is not null).Select(m => m.Entry!).ToList(),
-            memberList.Where(m => m.Forbidden is not null).Select(m => m.Forbidden!).ToList(),
+            memberList.Where(m => m.ForbiddenEntries is not null).SelectMany(m => m.ForbiddenEntries!).ToList(),
             loc);
 
     private static readonly TokenListParser<TokenKind, TransitionEntry> TransitionEntry = Parse.Ref(() => TransitionEntryImpl);
@@ -756,6 +854,7 @@ public static class DeclarationParsers
             .Or(TraitDecl.Try())
             .Or(UnionDecl.Try())
             .Or(ErrorDecl.Try())
+            .Or(EntityDecl.Try())
             .Or(ShapeDecl.Try())
             .Or(FunctionDecl.Try())
             .Or(TagDecl.Try())

@@ -8,7 +8,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class ShapeEmitter
 {
-    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null)
+    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null)
     {
         var sb = new StringBuilder();
         var name = decl.Name;
@@ -20,7 +20,7 @@ public static class ShapeEmitter
         var paramList = string.Join(",\n    ",
             decl.Fields.Select(f =>
             {
-                var tagAttrs = EmitTagAttributes(f.Tags);
+                var tagAttrs = CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls);
                 return $"{tagAttrs}{CommonEmitter.ResolveType(f.Type)} {f.Name}";
             }));
 
@@ -112,16 +112,4 @@ public static class ShapeEmitter
         sb.AppendLine();
     }
 
-    private static string EmitTagAttributes(IReadOnlyList<TagApplication> tags)
-    {
-        if (tags.Count == 0) return "";
-        var attrs = tags.Select(t =>
-        {
-            if (t.Args.Count == 0) return $"[{t.Name}]";
-            var args = string.Join(", ", t.Args.Select(a =>
-                $"{string.Join(".", a.Path)} = {ExpressionEmitter.Emit(a.Value)}"));
-            return $"[{t.Name}({args})]";
-        });
-        return string.Join(" ", attrs) + " ";
-    }
 }

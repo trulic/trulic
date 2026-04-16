@@ -1,0 +1,66 @@
+# Module: Examples.Governance
+
+## Rationale
+
+> This file groups typed tags, governance metadata, and safe boundary
+> transformations. It keeps a small set of representative patterns.
+
+## Tags
+
+| Tag | Propagates | Blocks | Parameters |
+|-----|:---------:|--------|------------|
+| `@PII` | yes | — | — |
+| `@Secret` | yes | Logging | — |
+| `@Public` | no | — | — |
+| `@DataOwner` | no | — | `Team: String`, `Contact: String` |
+
+## Errors
+
+### `SecurityError`
+
+- **`InvalidOperation`(Message: String)**
+
+## Shapes
+
+### `User`
+
+| Field | Type | Tags | Description |
+|-------|------|------|-------------|
+| `Id` | `Uuid` | — | — |
+| `Email` | `Email` | `@PII` | — |
+| `FullName` | `String` | `@PII` | — |
+| `PasswordHash` | `String` | `@Secret` | — |
+
+**Example `Standard`**
+
+```trulic
+Id: "11111111-1111-1111-1111-111111111111"
+Email: "alice@example.com"
+FullName: "Alice Smith"
+PasswordHash: "hash-123"
+```
+
+### `PublicProfile`
+
+| Field | Type | Tags | Description |
+|-------|------|------|-------------|
+| `Id` | `Uuid` | — | — |
+| `DisplayName` | `String` | `@Public` | — |
+| `EmailDomain` | `String` | `@Public` | — |
+
+## Functions
+
+### `pure ExtractEmailDomain(email: Email): String`
+
+**Verified behaviors:**
+
+- **Extract domain keeps PII tag**
+  - `"alice@example.com"` is "example.com" tagged [@PII]
+
+### `pure SanitizeForPublic(user: User): PublicProfile`
+
+**Verified behaviors:**
+
+- **Sanitize profile**
+  - `User.Standard` is { DisplayName: "Alice Smith", EmailDomain: "example.com" }
+

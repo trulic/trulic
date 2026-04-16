@@ -358,4 +358,102 @@ public class FunctionEmitterTests
         Assert.Contains("DateTimeOffset? moment = null", code);
         Assert.Contains("long? seed = null", code);
     }
+
+    // =========================================================================
+    // 'this' modifier — extension-method emission
+    // =========================================================================
+
+    [Fact]
+    public void PureFunction_WithShapeFirstParam_EmitsThisModifier()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            pure GetTotal(order: Order): Integer {
+              return order.Total;
+            }
+            """);
+
+        Assert.Contains("this Order order", code);
+    }
+
+    [Fact]
+    public void PureFunction_WithPrimitiveFirstParam_NoThisModifier()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            pure Add(a: Integer, b: Integer): Integer {
+              return a + b;
+            }
+            """);
+
+        Assert.DoesNotContain("this int", code);
+    }
+
+    [Fact]
+    public void ContextualFunction_WithShapeFirstParam_EmitsThisModifier()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            contextual Process(order: Order): Integer
+              using [Moment]
+            {
+              return order.Total;
+            }
+            """);
+
+        Assert.Contains("this Order order", code);
+    }
+
+    [Fact]
+    public void ContextualFunction_ShapeFirstParamWithCapabilities_EmitsThisAndTrailingCapabilityParams()
+    {
+        // A contextual function with a shape first param AND declared
+        // capabilities must emit BOTH the `this` receiver modifier
+        // and the trailing nullable-optional capability params — and in
+        // that order — so C# hosts can dot-call the method while still
+        // injecting `moment`/`seed`.
+        var code = EmitFunction("""
+            module Test.F
+            contextual Process(order: Order): Integer
+              using [Moment, Seed]
+            {
+              return order.Total;
+            }
+            """);
+
+        Assert.Contains("this Order order", code);
+        Assert.Contains("DateTimeOffset? moment = null", code);
+        Assert.Contains("long? seed = null", code);
+
+        // Receiver must come before any capability param in the signature.
+        var thisIndex = code.IndexOf("this Order order", StringComparison.Ordinal);
+        var momentIndex = code.IndexOf("DateTimeOffset? moment", StringComparison.Ordinal);
+        Assert.True(
+            thisIndex >= 0 && momentIndex >= 0 && thisIndex < momentIndex,
+            $"Expected `this` receiver before capability param; got thisIndex={thisIndex}, momentIndex={momentIndex}");
+    }
+
+    [Fact]
+    public void ExternFunction_FirstParam_NoThisModifier()
+    {
+        var code = EmitFunction("""
+            module Test.F
+            extern GetOrder(order: Order): Order
+            """);
+
+        Assert.DoesNotContain("this Order", code);
+    }
+
+    [Fact]
+    public void EmitStandalone_WithShapeFirstParam_EmitsThisModifier()
+    {
+        var code = EmitStandalone("""
+            module Test.F
+            pure GetTotal(order: Order): Integer {
+              return order.Total;
+            }
+            """);
+
+        Assert.Contains("this Order order", code);
+    }
 }

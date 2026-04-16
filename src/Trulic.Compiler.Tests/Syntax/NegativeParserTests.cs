@@ -867,6 +867,22 @@ import Examples.Shared { }
             """);
     }
 
+    [Fact]
+    public void ForbiddenBlock_EmptyBraces_Fails()
+    {
+        var diags = AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+            union Status { Draft Active }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                forbidden { }
+              }
+            }
+            """);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.UnexpectedToken);
+    }
+
     // =========================================================================
     // Check statement — not allowed in function body
     // =========================================================================
@@ -886,6 +902,38 @@ import Examples.Shared { }
             {
               check a > 0 rejects E.Bad("negative");
               return a;
+            }
+            """);
+    }
+
+    // =========================================================================
+    // Entity — malformed declarations
+    // =========================================================================
+
+    [Fact]
+    public void Entity_WithoutBody_Fails()
+    {
+        AssertParseFailure("module Test.Neg\nentity Order");
+    }
+
+    [Fact]
+    public void Entity_EmptyIdentityClause_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Neg
+            entity Order() {
+              Id: Uuid
+            }
+            """);
+    }
+
+    [Fact]
+    public void Entity_IdentityClauseWithoutFieldName_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Neg
+            entity Order(,) {
+              Id: Uuid
             }
             """);
     }

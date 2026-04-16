@@ -114,11 +114,7 @@ public sealed class TrulicWorkspace
             {
                 if (tables.TryGetValue(import.ModulePath, out var sourceTable))
                 {
-                    var alias = import.Alias ?? import.ModulePath.Split('.').Last();
-                    table.AddImportedTypes(
-                        alias,
-                        import.TypeList,
-                        sourceTable);
+                    table.ImportFrom(sourceTable, import);
                 }
             }
         }

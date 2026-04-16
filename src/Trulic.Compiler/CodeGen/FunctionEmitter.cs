@@ -29,27 +29,9 @@ public static class FunctionEmitter
             returnType = $"({returnType} Result, IReadOnlyList<{emitsType}> Events)";
         }
 
-        // Build parameter list
-        var parameters = new List<string>();
-        foreach (var p in decl.Params)
-        {
-            var paramType = CommonEmitter.ResolveType(p.Type);
-            parameters.Add($"{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
-        }
+        var paramStr = string.Join(", ", BuildParameterList(decl));
 
-        // Contextual functions get capability parameters as nullable optionals
-        if (decl.Kind == FunctionKind.Contextual)
-        {
-            foreach (var cap in decl.Capabilities)
-            {
-                var capType = MapCapabilityType(cap);
-                parameters.Add($"{capType}? {CommonEmitter.ToCamelCase(cap)} = null");
-            }
-        }
-
-        var paramStr = string.Join(", ", parameters);
-
-        sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
+        sb.Append(CommonEmitter.EmitFunctionXmlDoc(decl.Doc, decl.VerifyBlocks, indent: "    "));
         sb.AppendLine($"    public static {returnType} {decl.Name}({paramStr})");
         sb.AppendLine("    {");
 
@@ -79,13 +61,39 @@ public static class FunctionEmitter
             returnType = $"({returnType} Result, IReadOnlyList<{emitsType}> Events)";
         }
 
+        var paramStr = string.Join(", ", BuildParameterList(decl));
+
+        sb.Append(CommonEmitter.EmitFunctionXmlDoc(decl.Doc, decl.VerifyBlocks));
+        sb.AppendLine($"public static {returnType} {decl.Name}({paramStr})");
+        sb.AppendLine("{");
+
+        EmitFunctionBody(sb, decl, "    ", emitsType: emitsType);
+
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Builds the C# parameter list for a function declaration, prefixing the
+    /// first parameter with <c>this</c> when it is eligible for extension-method
+    /// receiver emission, and appending nullable-optional capability params for
+    /// contextual functions.
+    /// </summary>
+    private static List<string> BuildParameterList(FunctionDecl decl)
+    {
         var parameters = new List<string>();
+        var canHaveThis = decl.Kind != FunctionKind.Extern;
+        var isFirstParam = true;
         foreach (var p in decl.Params)
         {
             var paramType = CommonEmitter.ResolveType(p.Type);
-            parameters.Add($"{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
+            var thisPrefix = isFirstParam && canHaveThis && IsEligibleForThisModifier(paramType)
+                ? "this " : "";
+            parameters.Add($"{thisPrefix}{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
+            isFirstParam = false;
         }
 
+        // Contextual functions get capability parameters as nullable optionals
         if (decl.Kind == FunctionKind.Contextual)
         {
             foreach (var cap in decl.Capabilities)
@@ -95,16 +103,7 @@ public static class FunctionEmitter
             }
         }
 
-        var paramStr = string.Join(", ", parameters);
-
-        sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
-        sb.AppendLine($"public static {returnType} {decl.Name}({paramStr})");
-        sb.AppendLine("{");
-
-        EmitFunctionBody(sb, decl, "    ", emitsType: emitsType);
-
-        sb.AppendLine("}");
-        return sb.ToString();
+        return parameters;
     }
 
     private static void EmitFunctionBody(StringBuilder sb, FunctionDecl decl,
@@ -159,5 +158,17 @@ public static class FunctionEmitter
         "CauseId" => "Guid",
         "Seed" => "long",
         _ => "object"
+    };
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="resolvedCSharpType"/> is eligible
+    /// as an extension-method receiver (i.e. not a C# primitive or built-in type).
+    /// </summary>
+    private static bool IsEligibleForThisModifier(string resolvedCSharpType) => resolvedCSharpType switch
+    {
+        "int" or "decimal" or "string" or "bool"
+            or "Guid" or "DateTimeOffset" or "DateOnly" or "TimeOnly"
+            or "byte[]" => false,
+        _ => true
     };
 }

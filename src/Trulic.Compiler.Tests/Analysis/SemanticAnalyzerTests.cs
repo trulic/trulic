@@ -164,6 +164,36 @@ public class SemanticAnalyzerTests
             d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
     }
 
+    [Fact]
+    public void UfcsCall_ParticipatesInRejectionAnalysis()
+    {
+        var module = ParseModule("""
+            module Test.Domain
+
+            error OrderError {
+              Invalid
+            }
+
+            shape Order {
+              Id: String
+            }
+
+            pure Submit(order: Order): Order
+              rejects OrderError
+            {
+              reject OrderError.Invalid;
+            }
+
+            pure Process(order: Order): Order {
+              return order.Submit();
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.UnhandledRejection);
+    }
+
     // =========================================================================
     // Multiple modules with no cross-references
     // =========================================================================
@@ -428,4 +458,86 @@ public class SemanticAnalyzerTests
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
+    // =========================================================================
+    // Cross-module function import
+    // =========================================================================
+
+    [Fact]
+    public void TwoModulesWithFunctionImport_ImportsResolved_NoErrors()
+    {
+        var helpers = ParseModule("""
+            module Helpers.Math
+
+            pure Double(x: Integer): Integer {
+              return x + x;
+            }
+            """);
+
+        var consumer = ParseModule("""
+            module App.Domain
+
+            import Helpers.Math as Math { Double }
+
+            pure Quadruple(x: Integer): Integer {
+              return Double(x) + Double(x);
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([helpers, consumer]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void ImportMixedTypesAndFunctions_NoErrors()
+    {
+        var shared = ParseModule("""
+            module Shared.Lib
+
+            shape Money {
+              Amount: Decimal
+            }
+
+            pure Format(x: Integer): String {
+              return "value";
+            }
+            """);
+
+        var consumer = ParseModule("""
+            module App.Domain
+
+            import Shared.Lib as Lib { Money, Format }
+
+            shape Invoice {
+              Total: Money
+            }
+
+            pure Describe(x: Integer): String {
+              return Format(x);
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([shared, consumer]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void ImportUnknownName_ProducesTRULIC2009()
+    {
+        var helpers = ParseModule("""
+            module Helpers.Math
+
+            pure Double(x: Integer): Integer {
+              return x + x;
+            }
+            """);
+
+        var consumer = ParseModule("""
+            module App.Domain
+
+            import Helpers.Math as Math { GhostFn }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([helpers, consumer]);
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.UnresolvedImport);
+    }
 }

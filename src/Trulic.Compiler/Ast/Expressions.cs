@@ -175,6 +175,17 @@ public record ListExpr(
 ) : AstNode(Location);
 
 // ---------------------------------------------------------------------------
+// Lambda expression
+// ---------------------------------------------------------------------------
+
+/// <summary>Lambda expression: <c>param =&gt; body</c>.</summary>
+public record LambdaExpr(
+    string Parameter,
+    AstNode Body,
+    SourceLocation Location
+) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
 // Division with rounding
 // ---------------------------------------------------------------------------
 

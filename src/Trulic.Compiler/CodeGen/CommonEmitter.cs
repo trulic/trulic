@@ -1,3 +1,4 @@
+using System.Text;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
@@ -85,6 +86,106 @@ public static class CommonEmitter
         return result;
     }
 
+    /// <summary>
+    /// Emits an XML doc comment for a function, combining its <c>///</c>
+    /// summary (if any) with a <c>&lt;remarks&gt;</c> block that lists every
+    /// verify-block assertion as a bullet item. This is the "Verified
+    /// Behavior" injection the language reference describes at §2.2.3 — it
+    /// surfaces the domain tests alongside the signature in IDE IntelliSense
+    /// so consumers see what the function is asserted to do, not just its
+    /// shape.
+    /// </summary>
+    public static string EmitFunctionXmlDoc(
+        DocComment? doc,
+        IReadOnlyList<VerifyBlock> verifyBlocks,
+        string indent = "")
+    {
+        var sb = new StringBuilder();
+
+        if (doc is not null)
+        {
+            // `<summary>` bodies are XML, so any `<`, `>`, or `&` in the
+            // source doc comment (e.g. `List<T>`, `A & B`) has to be escaped
+            // or the generated C# XML doc becomes invalid and breaks the
+            // host compilation.
+            sb.AppendLine($"{indent}/// <summary>");
+            foreach (var line in doc.Text.Split('\n'))
+                sb.AppendLine($"{indent}/// {EscapeXmlText(line.Trim())}");
+            sb.AppendLine($"{indent}/// </summary>");
+        }
+
+        if (verifyBlocks.Count == 0)
+            return sb.ToString();
+
+        sb.AppendLine($"{indent}/// <remarks>");
+        sb.AppendLine($"{indent}/// <para><strong>Verified behavior:</strong></para>");
+        sb.AppendLine($"{indent}/// <list type=\"bullet\">");
+        foreach (var block in verifyBlocks)
+        {
+            if (block.Assertions.Count == 0)
+            {
+                sb.AppendLine($"{indent}///   <item><description>{EscapeXmlText(block.Name)}</description></item>");
+                continue;
+            }
+            foreach (var assertion in block.Assertions)
+            {
+                var body = $"{EscapeXmlText(block.Name)}: {EscapeXmlText(FormatVerifyAssertionForDoc(assertion))}";
+                sb.AppendLine($"{indent}///   <item><description>{body}</description></item>");
+            }
+        }
+        sb.AppendLine($"{indent}/// </list>");
+        sb.AppendLine($"{indent}/// </remarks>");
+
+        return sb.ToString();
+    }
+
+    private static string FormatVerifyAssertionForDoc(VerifyAssertion assertion)
+    {
+        var inputs = string.Join(", ", assertion.Inputs.Select(TrulicExpressionFormatter.Format));
+        var inputBlock = assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
+        // Shared formatter keeps the XML `<remarks>` bullets and the
+        // committed Markdown renderings in lockstep without creating a
+        // Markdown→XML code dependency.
+        return $"{inputBlock} {VerifyExpectationFormatter.Format(assertion.Expected)}";
+    }
+
+    /// <summary>
+    /// Escapes a string for safe inclusion inside an XML text node (e.g. a
+    /// <c>&lt;description&gt;</c> body). Delegates to
+    /// <see cref="System.Security.SecurityElement.Escape"/>: it covers
+    /// <c>&amp;</c>, <c>&lt;</c>, <c>&gt;</c>, <c>"</c>, and <c>'</c>
+    /// identically to a hand-written escape, and is the canonical helper
+    /// for this job in the BCL.
+    /// <para>
+    /// XML escape is intentionally non-idempotent: a source <c>&amp;amp;</c>
+    /// re-escapes to <c>&amp;amp;amp;</c> because the runtime representation
+    /// is the five-character string <c>&amp; a m p ;</c>. That's correct
+    /// round-trip behavior — the escape collapses when the XML doc is
+    /// parsed by a consumer.
+    /// </para>
+    /// </summary>
+    private static string EscapeXmlText(string text) =>
+        System.Security.SecurityElement.Escape(text);
+
+    /// <summary>
+    /// Resolves a transition target expression to its variant name.
+    /// Handles bare identifiers (<c>Active</c>), qualified identifiers
+    /// (<c>OrderStatus.Active</c>), and constructor calls
+    /// (<c>Cancelled(reason)</c> or <c>OrderStatus.Cancelled(reason)</c>)
+    /// by unwrapping the <see cref="CallExpr"/> and recursing on its target.
+    /// Returns <c>"Unknown"</c> for shapes the emitters cannot render.
+    /// Used by both <see cref="MermaidEmitter"/> and
+    /// <see cref="DocumentationJsonEmitter"/> so their target resolution stays
+    /// consistent.
+    /// </summary>
+    public static string ResolveVariantName(AstNode? target) => target switch
+    {
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr qid when qid.Parts.Count > 0 => qid.Parts[qid.Parts.Count - 1],
+        CallExpr call => ResolveVariantName(call.Target),
+        _ => "Unknown",
+    };
+
     /// <summary>Converts a Trulic operator to C#.</summary>
     public static string MapOperator(string op) => op switch
     {
@@ -105,6 +206,33 @@ public static class CommonEmitter
         _ => op
     };
 
+    /// <summary>
+    /// C# reserved and contextual keywords that must be prefixed with <c>@</c> when
+    /// used as identifiers (e.g. lambda parameters). Includes contextual keywords
+    /// like <c>async</c>, <c>await</c>, <c>var</c>, and <c>yield</c> that are
+    /// significant in certain C# syntax positions.
+    /// </summary>
+    private static readonly HashSet<string> CSharpKeywords = new()
+    {
+        // Reserved keywords
+        "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char",
+        "checked", "class", "const", "continue", "decimal", "default", "delegate",
+        "do", "double", "else", "enum", "event", "explicit", "extern", "false",
+        "finally", "fixed", "float", "for", "foreach", "goto", "if", "implicit",
+        "in", "int", "interface", "internal", "is", "lock", "long", "namespace",
+        "new", "null", "object", "operator", "out", "override", "params", "private",
+        "protected", "public", "readonly", "ref", "return", "sbyte", "sealed",
+        "short", "sizeof", "stackalloc", "static", "string", "struct", "switch",
+        "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked",
+        "unsafe", "ushort", "using", "virtual", "void", "volatile", "while",
+        // Contextual keywords significant in lambda/expression contexts
+        "async", "await", "dynamic", "nameof", "var", "yield",
+    };
+
+    /// <summary>Escapes an identifier with <c>@</c> if it conflicts with a C# keyword.</summary>
+    public static string EscapeCSharpIdentifier(string name) =>
+        CSharpKeywords.Contains(name) ? $"@{name}" : name;
+
     /// <summary>Converts first character to lowercase for parameter names.</summary>
     public static string ToCamelCase(string name) =>
         string.IsNullOrEmpty(name) ? name : char.ToLowerInvariant(name[0]) + name[1..];
@@ -112,4 +240,44 @@ public static class CommonEmitter
     /// <summary>Converts first character to uppercase for type/property names.</summary>
     public static string ToPascalCase(string name) =>
         string.IsNullOrEmpty(name) ? name : char.ToUpperInvariant(name[0]) + name[1..];
+
+    /// <summary>
+    /// Emits C# attribute syntax for a list of Trulic tags applied to a field.
+    /// Produces a unified <c>[property: TrulicTag("Name", Propagates=..., Blocks=...)]</c>
+    /// attribute (for runtime governance inspection) plus a per-tag attribute instance
+    /// for typed construction. Used by both shape and entity emitters so tagged fields
+    /// carry identical metadata regardless of whether the host type is a shape or entity.
+    /// </summary>
+    public static string EmitFieldTagAttributes(
+        IReadOnlyList<TagApplication> tags,
+        IReadOnlyDictionary<string, TagDecl>? tagDecls = null)
+    {
+        if (tags.Count == 0) return "";
+        var parts = new List<string>();
+        foreach (var t in tags)
+        {
+            var trulicArgs = new List<string> { $"\"{t.Name}\"" };
+            if (tagDecls != null && tagDecls.TryGetValue(t.Name, out var decl))
+            {
+                if (decl.Propagates)
+                    trulicArgs.Add("Propagates = true");
+                if (decl.Blocks.Count > 0)
+                {
+                    var blocksLiteral = string.Join(", ", decl.Blocks.Select(b => $"\"{b}\""));
+                    trulicArgs.Add($"Blocks = new[] {{ {blocksLiteral} }}");
+                }
+            }
+            parts.Add($"[property: TrulicTag({string.Join(", ", trulicArgs)})]");
+
+            if (t.Args.Count == 0)
+                parts.Add($"[{t.Name}]");
+            else
+            {
+                var args = string.Join(", ", t.Args.Select(a =>
+                    $"{string.Join(".", a.Path)} = {ExpressionEmitter.Emit(a.Value)}"));
+                parts.Add($"[{t.Name}({args})]");
+            }
+        }
+        return string.Join(" ", parts) + " ";
+    }
 }
