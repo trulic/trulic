@@ -20,13 +20,16 @@ Adds derived governance views so renderers can produce Requirements
 Coverage and Tag Governance pages without traversing the per-module
 bodies themselves.
 
-- New top-level `requirements[]` — one entry per unique `REQ-*`
-  identifier referenced by a `fulfills` annotation. Each entry's
-  `fulfilledBy[]` lists every site that claims to fulfil it: `kind:
-  "function"` (function-level `fulfills`), `kind: "verification"`
-  (per-verify-block `fulfills`), and `kind: "transition"` (arrows in
-  a shape or entity `transitions` block). Sorted deterministically by
-  `(module, kind, function, verification|shape, transition)`.
+- New top-level `requirements[]` — one entry per unique identifier
+  referenced by a `fulfills` annotation anywhere in the module graph.
+  `fulfills(...)` accepts arbitrary external ids (e.g. `REQ-*`,
+  `SPEC-*`, `GH-*`, `JIRA-*`), so the view is not restricted to a
+  specific prefix. Each entry's `fulfilledBy[]` lists every site that
+  claims to fulfil it: `kind: "function"` (function-level
+  `fulfills`), `kind: "verification"` (per-verify-block `fulfills`),
+  and `kind: "transition"` (arrows in a shape or entity `transitions`
+  block). Sorted deterministically by `(module, kind, function,
+  verification|shape, transition)`.
 - New top-level `tagGovernance[]` — one entry per tag name the graph
   mentions. Combines: every `declaredIn[]` site (with its
   `propagates` flag and `blocks[]` capability list), every

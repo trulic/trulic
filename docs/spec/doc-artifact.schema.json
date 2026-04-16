@@ -29,7 +29,7 @@
     "requirements": {
       "type": "array",
       "items": { "$ref": "#/$defs/requirement" },
-      "description": "Requirements Coverage view: one entry per unique `REQ-*` identifier referenced by a `fulfills` annotation anywhere in the module graph. Each entry lists every function, verification, or transition that claims to fulfil it."
+      "description": "Requirements Coverage view: one entry per unique identifier referenced by a `fulfills` annotation anywhere in the module graph. `fulfills(...)` accepts arbitrary external identifiers (e.g. `REQ-*`, `SPEC-*`, `GH-*`, `JIRA-*`) so this view is not restricted to a specific prefix. Each entry lists every function, verification, or transition that claims to fulfil it."
     },
     "tagGovernance": {
       "type": "array",
@@ -381,11 +381,11 @@
       "required": ["id", "fulfilledBy"],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string", "description": "Requirement identifier exactly as declared via `fulfills` (e.g. `REQ-001`)." },
+        "id": { "type": "string", "description": "External identifier exactly as declared via `fulfills` (e.g. `REQ-001`, `SPEC-101`, `GH-42`, `JIRA-XYZ`)." },
         "fulfilledBy": {
           "type": "array",
           "items": { "$ref": "#/$defs/requirementAnchor" },
-          "description": "Every site that carries a `fulfills: \"<id>\"` annotation for this requirement. Sorted deterministically."
+          "description": "Every site that carries a `fulfills(\"<id>\")` annotation for this identifier. Sorted deterministically."
         }
       }
     },

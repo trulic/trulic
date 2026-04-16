@@ -4,7 +4,7 @@ Every tag mentioned by the repo, with its declaration(s), application sites, and
 
 ## @DataOwner
 
-**Declared in:** 
+**Declared in:**
 - `Examples.Governance`
 
 **Applied to:**
@@ -14,7 +14,7 @@ Every tag mentioned by the repo, with its declaration(s), application sites, and
 
 ## @PII
 
-**Declared in:** 
+**Declared in:**
 - `Examples.Governance` — propagates
 
 **Applied to:**
@@ -28,7 +28,7 @@ Every tag mentioned by the repo, with its declaration(s), application sites, and
 
 ## @Public
 
-**Declared in:** 
+**Declared in:**
 - `Examples.Governance`
 
 **Applied to:**
@@ -39,7 +39,7 @@ Every tag mentioned by the repo, with its declaration(s), application sites, and
 
 ## @Secret
 
-**Declared in:** 
+**Declared in:**
 - `Examples.Governance` — propagates — blocks [Logging]
 
 **Applied to:**

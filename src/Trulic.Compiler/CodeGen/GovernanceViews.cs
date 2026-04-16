@@ -4,17 +4,18 @@ namespace Trulic.Compiler.CodeGen;
 
 /// <summary>
 /// Builds repo-wide governance views from the module ASTs: a Requirements
-/// Coverage index (who fulfils each <c>REQ-*</c>) and a Tag Governance
-/// index (where each tag is declared and applied). Both views are
-/// emitted as top-level arrays on the doc artifact so renderers can
-/// surface them as dedicated pages without re-parsing source or
+/// Coverage index (who fulfils each referenced external identifier) and a
+/// Tag Governance index (where each tag is declared and applied). Both
+/// views are emitted as top-level arrays on the doc artifact so renderers
+/// can surface them as dedicated pages without re-parsing source or
 /// re-running semantic analysis.
 /// </summary>
 internal static class GovernanceViews
 {
-    /// <summary>One requirement and the complete list of places that
-    /// claim to fulfil it. <see cref="Anchor"/> values are sorted and
-    /// deduplicated so the emitted JSON is byte-stable across runs.</summary>
+    /// <summary>One requirement (or other external identifier) and the
+    /// complete list of places that claim to fulfil it.
+    /// <see cref="Anchor"/> values are sorted and deduplicated so the
+    /// emitted JSON is byte-stable across runs.</summary>
     internal sealed record RequirementEntry(
         string Id,
         IReadOnlyList<Anchor> FulfilledBy);
@@ -53,7 +54,7 @@ internal static class GovernanceViews
         string Module,
         string Target,
         string Owner,           // shape/entity/function name the target belongs to
-        string? Field);         // field or param name when Target is field/param; null otherwise
+        string? Field);         // field name for field, param name for param, verify-block name for assertion; null for shape/entity
 
     /// <summary>
     /// Build the requirements coverage view. Every <c>fulfills</c>

@@ -26,9 +26,10 @@ public static class DocumentationMarkdownEmitter
 
         var sb = new StringBuilder();
         sb.Append("# Requirements Coverage\n\n");
-        sb.Append("Every `fulfills(\"REQ-...\")` annotation in the repo, grouped by ");
-        sb.Append("requirement id. Anchors point at the fulfilling function, ");
-        sb.Append("verification, or transition arrow.\n\n");
+        sb.Append("Every `fulfills(\"<id>\")` annotation in the repo, grouped by ");
+        sb.Append("reference id (e.g. `REQ-*`, `SPEC-*`, `GH-*`, `JIRA-*`). ");
+        sb.Append("Anchors point at the fulfilling function, verification, or ");
+        sb.Append("transition arrow.\n\n");
 
         foreach (var req in requirements)
         {
@@ -83,10 +84,10 @@ public static class DocumentationMarkdownEmitter
         {
             sb.Append("## @").Append(entry.Name).Append("\n\n");
 
-            sb.Append("**Declared in:** ");
+            sb.Append("**Declared in:**");
             if (entry.DeclaredIn.Count == 0)
             {
-                sb.Append("_none_ — this tag is applied but not declared in any module.\n\n");
+                sb.Append(" _none_ — this tag is applied but not declared in any module.\n\n");
             }
             else
             {
