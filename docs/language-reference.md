@@ -321,6 +321,13 @@ Rationale blocks are **not** included in executable host artifacts. They are pre
 
 Every declared verify assertion is emitted. The emitter does not filter the list by pass / fail — a failing verify surfaces as a test failure, not a silent omission from the XML doc.
 
+The same `<remarks>` layout (a labelled `<para>` followed by a `<list type="bullet">`) is reused for non-function constructs:
+
+- **`type` aliases** carry a **Constraints** section with one bullet per `check ... rejects ... because ...`.
+- **`union` / `error` declarations** carry a **Variants** section listing each variant's signature and per-variant `///` doc; each generated inner record also gets its own `<summary>` so hovering on the variant type surfaces the variant-level doc.
+- **`shape` declarations** carry **Constraints** and **Examples** sections.
+- **`entity` declarations** carry an inline **Identity** field, **Constraints**, **Examples**, and a **Transitions** section that lists each named transition and any `forbidden` arrow with its `because` rationale.
+
 **Mechanism:**
 
 The C# emitter (`CommonEmitter.EmitFunctionXmlDoc`) walks every function's `verify` blocks and emits a `<remarks>` section with each assertion as an `<item>` under a "Verified behavior" list. The function's `///` summary is preserved above the remarks.

@@ -14,7 +14,7 @@ public static class TypeEmitter
         var baseType = CommonEmitter.ResolveType(decl.BaseType);
         var name = decl.Name;
 
-        sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
+        sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl)));
         sb.AppendLine($"public readonly record struct {name}(");
         sb.AppendLine($"    {baseType} Value) : IComparable<{name}>");
         sb.AppendLine("{");
@@ -47,6 +47,17 @@ public static class TypeEmitter
         sb.AppendLine("}");
         return sb.ToString();
     }
+
+    /// <summary>Build the <c>&lt;remarks&gt;</c> sections for a type alias.
+    /// Surfaces every <c>check ... rejects ... because ...</c> so the
+    /// constraint and its rationale show up in IDE tooltips, not only in the
+    /// documentation JSON.</summary>
+    private static IReadOnlyList<RemarksSection> BuildRemarks(TypeAliasDecl decl) =>
+    [
+        new RemarksBulletSection(
+            "Constraints",
+            [.. decl.Checks.Select(c => new RemarkBullet(null, CommonEmitter.FormatCheckClauseForDoc(c)))]),
+    ];
 
     private static void EmitCreateMethod(StringBuilder sb, TypeAliasDecl decl, string name, string baseType)
     {

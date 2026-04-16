@@ -37,7 +37,7 @@ public static class EntityEmitter
             ? $" : {string.Join(", ", baseTypes)}"
             : "";
 
-        sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
+        sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl, identityFields)));
         sb.AppendLine($"public sealed record {name}{typeParamStr}(");
         sb.AppendLine($"    {paramList}){baseClause}");
         sb.AppendLine("{");
@@ -70,6 +70,55 @@ public static class EntityEmitter
 
         sb.AppendLine("}");
         return sb.ToString();
+    }
+
+    /// <summary>Build the <c>&lt;remarks&gt;</c> sections for an entity:
+    /// the identity field(s) (inline), constraint checks, named examples,
+    /// and a one-line summary per declared (and forbidden) transition. The
+    /// transition summary uses unicode arrows so the IDE renders them
+    /// readably without needing Mermaid support.</summary>
+    private static List<RemarksSection> BuildRemarks(
+        EntityDecl decl,
+        IReadOnlyList<string> identityFields)
+    {
+        var sections = new List<RemarksSection>();
+        if (identityFields.Count > 0)
+        {
+            sections.Add(new RemarksInlineSection(
+                "Identity",
+                string.Join(", ", identityFields)));
+        }
+        sections.Add(new RemarksBulletSection(
+            "Constraints",
+            [.. decl.Checks.Select(c => new RemarkBullet(null, CommonEmitter.FormatCheckClauseForDoc(c)))]));
+        sections.Add(new RemarksBulletSection(
+            "Examples",
+            [.. decl.Examples.Select(e => new RemarkBullet(e.Name, e.Description ?? ""))]));
+        if (decl.Transitions is not null)
+        {
+            var bullets = new List<RemarkBullet>();
+            foreach (var entry in decl.Transitions.Entries)
+            {
+                foreach (var arrow in entry.Arrows)
+                {
+                    var sources = string.Join(" | ", arrow.SourceVariants);
+                    var target = CommonEmitter.ResolveVariantName(arrow.TargetVariant);
+                    bullets.Add(new RemarkBullet(
+                        $"{entry.Name}()",
+                        $"{sources} → {target}"));
+                }
+            }
+            foreach (var forbidden in decl.Transitions.Forbidden)
+            {
+                var sources = string.Join(" | ", forbidden.SourceVariants);
+                var head = $"forbidden: {sources} → {forbidden.TargetVariant}";
+                bullets.Add(new RemarkBullet(
+                    null,
+                    forbidden.Because is null ? head : $"{head} — {forbidden.Because}"));
+            }
+            sections.Add(new RemarksBulletSection("Transitions", bullets));
+        }
+        return sections;
     }
 
     private static void EmitEquality(

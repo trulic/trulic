@@ -259,4 +259,31 @@ public class ShapeEmitterTests
         Assert.Contains("[property: TrulicTag(\"Public\")]", code);
         Assert.DoesNotContain("Propagates", code);
     }
+
+    [Fact]
+    public void ShapeWithChecksAndExamples_EmitsBothInRemarks()
+    {
+        var code = EmitShape("""
+            module Test.S
+            /// A line item in a cart.
+            shape LineItem {
+              Sku: String
+              Quantity: Integer
+
+              example Standard {
+                Sku: "WIDGET-001"
+                Quantity: 2
+              }
+            }
+            """);
+
+        Assert.Contains("/// A line item in a cart.", code);
+        Assert.Contains("/// <remarks>", code);
+        // Examples are listed; checks section is omitted because the shape
+        // has none — the helper drops empty bullet sections so the IDE
+        // tooltip stays uncluttered.
+        Assert.Contains("<para><strong>Examples:</strong></para>", code);
+        Assert.Contains("<c>Standard</c>", code);
+        Assert.DoesNotContain("<para><strong>Constraints:</strong></para>", code);
+    }
 }

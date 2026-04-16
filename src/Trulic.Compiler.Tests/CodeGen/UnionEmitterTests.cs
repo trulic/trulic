@@ -117,4 +117,38 @@ public class UnionEmitterTests
         Assert.Contains("Guid CustomerId", code);
         Assert.Contains("DateTimeOffset At", code);
     }
+
+    [Fact]
+    public void UnionWithVariantDocs_EmitsVariantsRemarks_AndPerVariantSummary()
+    {
+        // Variant docs should reach the IDE in two places: a Variants
+        // bullet list on the parent <remarks>, and an individual <summary>
+        // on each generated inner record so hovering on the variant type
+        // also shows its doc.
+        var code = EmitUnion("""
+            module Test.U
+            /// Possible lifecycle states of an order.
+            union OrderStatus {
+              /// Customer is still editing.
+              Draft
+              /// Order has been confirmed but not yet paid.
+              Confirmed
+              Paid
+              Cancelled(Reason: String)
+            }
+            """);
+
+        // Parent type sees the full variant list with per-variant docs.
+        Assert.Contains("/// <summary>", code);
+        Assert.Contains("/// Possible lifecycle states of an order.", code);
+        Assert.Contains("<para><strong>Variants:</strong></para>", code);
+        Assert.Contains("<c>Draft</c> — Customer is still editing.", code);
+        Assert.Contains("<c>Confirmed</c> — Order has been confirmed but not yet paid.", code);
+        Assert.Contains("<c>Paid</c>", code);
+        Assert.Contains("<c>Cancelled(Reason: string)</c>", code);
+
+        // Inner record also carries its variant doc as its own <summary>.
+        Assert.Contains("    /// Customer is still editing.", code);
+        Assert.Contains("    public sealed record Draft_()", code);
+    }
 }
