@@ -204,11 +204,12 @@ Verifications focus on **meaningful domain outcomes**, not exhaustive execution 
 
 ### 6. Always-Up-to-Date Documentation
 
-Trulic can generate **product-owner-friendly documentation** directly from the same source that produces host-language artifacts.
+Trulic generates **product-owner-friendly documentation** directly from the same source that produces host-language artifacts.
 
 - **Always Current**: Documentation is derived from the tooling semantic model (types, rules, functions, and verification blocks), so it stays in lockstep with the logic.
 - **Verification-Driven Specs**: Verifications are emitted as readable specifications, alongside the domain rules they assert.
 - **No Failing Docs**: If a verification fails during execution, the build fails—so published docs are inherently consistent with verified behavior.
-- **Structured for Tooling**: Documentation is emitted as a canonical JSON artifact (intended for downstream tooling to render into Markdown/HTML or other formats).
-- **Co-Located with Output**: The JSON documentation is emitted next to the host-language artifacts.
+- **Two Delivery Channels**: Documentation is delivered through two surfaces, both produced from the same semantic model:
+  - **IDE Integration**: XML doc comments emitted into generated C# for IntelliSense. Functions carry a `<remarks>` block listing their verified behaviors.
+  - **Static Artifacts**: JSON and Markdown produced by `trulic compile docs`. The JSON shape is locked to a versioned schema (`docs/spec/doc-artifact.schema.json`) for stable downstream consumption.
 
