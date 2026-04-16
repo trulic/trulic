@@ -1,3 +1,4 @@
+using System.Text;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
@@ -99,39 +100,39 @@ public static class CommonEmitter
         IReadOnlyList<VerifyBlock> verifyBlocks,
         string indent = "")
     {
-        var result = "";
+        var sb = new StringBuilder();
 
         if (doc is not null)
         {
-            result += $"{indent}/// <summary>\n";
+            sb.AppendLine($"{indent}/// <summary>");
             foreach (var line in doc.Text.Split('\n'))
-                result += $"{indent}/// {line.Trim()}\n";
-            result += $"{indent}/// </summary>\n";
+                sb.AppendLine($"{indent}/// {line.Trim()}");
+            sb.AppendLine($"{indent}/// </summary>");
         }
 
         if (verifyBlocks.Count == 0)
-            return result;
+            return sb.ToString();
 
-        result += $"{indent}/// <remarks>\n";
-        result += $"{indent}/// <para><strong>Verified behavior:</strong></para>\n";
-        result += $"{indent}/// <list type=\"bullet\">\n";
+        sb.AppendLine($"{indent}/// <remarks>");
+        sb.AppendLine($"{indent}/// <para><strong>Verified behavior:</strong></para>");
+        sb.AppendLine($"{indent}/// <list type=\"bullet\">");
         foreach (var block in verifyBlocks)
         {
             if (block.Assertions.Count == 0)
             {
-                result += $"{indent}///   <item><description>{EscapeXmlText(block.Name)}</description></item>\n";
+                sb.AppendLine($"{indent}///   <item><description>{EscapeXmlText(block.Name)}</description></item>");
                 continue;
             }
             foreach (var assertion in block.Assertions)
             {
                 var body = $"{EscapeXmlText(block.Name)}: {EscapeXmlText(FormatVerifyAssertionForDoc(assertion))}";
-                result += $"{indent}///   <item><description>{body}</description></item>\n";
+                sb.AppendLine($"{indent}///   <item><description>{body}</description></item>");
             }
         }
-        result += $"{indent}/// </list>\n";
-        result += $"{indent}/// </remarks>\n";
+        sb.AppendLine($"{indent}/// </list>");
+        sb.AppendLine($"{indent}/// </remarks>");
 
-        return result;
+        return sb.ToString();
     }
 
     private static string FormatVerifyAssertionForDoc(VerifyAssertion assertion)

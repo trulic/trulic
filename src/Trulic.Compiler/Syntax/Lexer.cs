@@ -373,19 +373,9 @@ public static class Lexer
                 pos++;
                 col++;
             }
-            else if (c == '\r')
+            else if (c == '\r' || c == '\n')
             {
-                if (pos + 1 < source.Length && source[pos + 1] == '\n')
-                    pos++;
-                pos++;
-                line++;
-                col = 1;
-            }
-            else if (c == '\n')
-            {
-                pos++;
-                line++;
-                col = 1;
+                AdvanceNewline(source, ref pos, ref line, ref col);
             }
             else
             {
@@ -431,19 +421,9 @@ public static class Lexer
                 pos++;
                 col++;
             }
-            else if (c == '\r')
+            else if (c == '\r' || c == '\n')
             {
-                if (pos + 1 < source.Length && source[pos + 1] == '\n')
-                    pos++;
-                pos++;
-                line++;
-                col = 1;
-            }
-            else if (c == '\n')
-            {
-                pos++;
-                line++;
-                col = 1;
+                AdvanceNewline(source, ref pos, ref line, ref col);
             }
             else
             {
@@ -468,5 +448,29 @@ public static class Lexer
         tokens.Add(new Token(TokenKind.RBrace, "}", line, col));
         pos++; // consume `}`
         col++;
+    }
+
+    /// <summary>
+    /// Advances past a CR, LF, or CRLF sequence at <paramref name="pos"/>
+    /// and updates <paramref name="line"/> / <paramref name="col"/> to
+    /// match. Assumes the caller has already confirmed the current
+    /// character is <c>'\r'</c> or <c>'\n'</c>. Centralizes the CR/LF/CRLF
+    /// handling so the two raw-scan loops in
+    /// <see cref="TryLexRationaleBody"/> stay in sync.
+    /// </summary>
+    private static void AdvanceNewline(string source, ref int pos, ref int line, ref int col)
+    {
+        if (source[pos] == '\r')
+        {
+            if (pos + 1 < source.Length && source[pos + 1] == '\n')
+                pos++;
+            pos++;
+        }
+        else
+        {
+            pos++;
+        }
+        line++;
+        col = 1;
     }
 }
