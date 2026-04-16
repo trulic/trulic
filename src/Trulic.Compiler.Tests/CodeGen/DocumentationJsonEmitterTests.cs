@@ -1172,4 +1172,135 @@ public class DocumentationJsonEmitterTests
         Assert.True(func.TryGetProperty("verifications", out var verifications));
         Assert.Equal(0, verifications.GetArrayLength());
     }
+
+    // =========================================================================
+    // Verify expectation sidecars — emits / taggedWith
+    // Regression coverage for the `expected.kind` primary + sidecar design:
+    // compound forms like `== value emits [...]` and `is value tagged with
+    // @Tag` must surface both halves in the JSON artifact instead of
+    // dropping the sidecar.
+    // =========================================================================
+
+    [Fact]
+    public void Verifications_EmitsSidecar_IsPreservedAlongsideEqualityKind()
+    {
+        // `== value emits [...]` sets both EqualityValue and EmitsValues on
+        // the same VerifyExpectation. The emitter must pick equality as
+        // the primary `kind` and still emit the `emits` sidecar so consumers
+        // see the event list the verify block declares.
+        var json = EmitJson("""
+            module Test.EmitsSidecar
+
+            union Evt {
+              Ticked(Count: Integer)
+            }
+
+            shape State {
+              Count: Integer
+              example Zero {
+                Count: 0
+              }
+            }
+
+            contextual Tick(state: State): State
+              verify "emits" {
+                (State.Zero)
+                  == State.Zero with { Count: 1 }
+                  emits [Evt.Ticked(1)]
+              }
+            {
+              return state;
+            }
+            """);
+        var doc = ParseJson(json);
+
+        var expectation = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0]
+            .GetProperty("verifications")[0]
+            .GetProperty("assertions")[0]
+            .GetProperty("expected");
+
+        Assert.Equal("equality", expectation.GetProperty("kind").GetString());
+        Assert.True(expectation.TryGetProperty("emits", out var emits),
+            "expected equality assertion to carry an `emits` sidecar for `== x emits [...]`");
+        Assert.Equal(1, emits.GetArrayLength());
+        Assert.Contains("Ticked", emits[0].GetString());
+    }
+
+    [Fact]
+    public void Verifications_TaggedWithSidecar_AppearsOnIsValueTaggedForm()
+    {
+        // `is value tagged [@Tag]` parses as EqualityValue + TaggedWith.
+        // The sidecar must round-trip even though the primary kind is
+        // equality.
+        var json = EmitJson("""
+            module Test.TaggedSidecar
+
+            tag Owner propagates
+
+            shape Doc {
+              Body: String
+              example Sample {
+                Body: "hi"
+              }
+            }
+
+            pure Classify(d: Doc): Doc
+              verify "tag propagates" {
+                (Doc.Sample) is Doc.Sample tagged [@Owner]
+              }
+            {
+              return d;
+            }
+            """);
+        var doc = ParseJson(json);
+        var expectation = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0]
+            .GetProperty("verifications")[0]
+            .GetProperty("assertions")[0]
+            .GetProperty("expected");
+
+        Assert.Equal("equality", expectation.GetProperty("kind").GetString());
+        Assert.True(expectation.TryGetProperty("taggedWith", out var taggedWith));
+        Assert.Equal(1, taggedWith.GetArrayLength());
+        Assert.Equal("Owner", taggedWith[0].GetString());
+    }
+
+    // =========================================================================
+    // XML escaping in C# remarks — regression for doc comments that contain
+    // characters XML treats as markup (`<`, `>`, `&`).
+    // =========================================================================
+
+    [Fact]
+    public void XmlSummary_EscapesAngleBracketsAndAmpersandsInDocText()
+    {
+        // Covers the EmitFunctionXmlDoc summary-escape path. The doc text
+        // carries `List<T>` which, if emitted verbatim, would break the
+        // host C# compile. After escaping, the host XML parser accepts the
+        // output.
+        const string source = """
+            module Test.XmlEscape
+
+            /// Returns a List<T> of all even numbers &amp; shared state.
+            pure Evens(xs: List<Integer>): List<Integer>
+              verify "empty" { (List.Empty) == List.Empty }
+            {
+              return xs;
+            }
+            """;
+
+        var module = TrulicParser.Parse(source);
+        // Use CommonEmitter directly so we test the XML-doc path without
+        // depending on the full C# code-gen pipeline.
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var xml = Trulic.Compiler.CodeGen.CommonEmitter.EmitFunctionXmlDoc(
+            func.Doc, func.VerifyBlocks, indent: "    ");
+
+        Assert.DoesNotContain("List<T>", xml);
+        Assert.Contains("List&lt;T&gt;", xml);
+        // `&amp;` is already an escape sequence in the source, but it still
+        // contains a `&` that must re-escape to `&amp;amp;` in the output
+        // (XML escaping is not idempotent on purpose — we always escape).
+        Assert.Contains("&amp;amp;", xml);
+    }
 }

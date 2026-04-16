@@ -81,7 +81,13 @@ public static class DeclarationParsers
     /// </summary>
     private static string NormalizeRationale(string text)
     {
-        var lines = text.Replace("\r\n", "\n").Split('\n');
+        // Normalize line endings to LF before splitting. Handle CRLF first
+        // so a Windows-style manifest doesn't leave empty lines behind, then
+        // convert any remaining lone CR (old-Mac-style, or partial text from
+        // tools that only emit `\r` as a line break). The lexer already
+        // treats lone `\r` as a newline in other contexts, so the rationale
+        // text preserved by the lexer should be normalized the same way.
+        var lines = text.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
 
         // Find the common leading-whitespace prefix across non-blank lines.
         int? commonIndent = null;

@@ -457,49 +457,16 @@ public static class DocumentationMarkdownEmitter
 
     /// <summary>
     /// Renders a <see cref="VerifyAssertion"/> as a single-line Markdown
-    /// bullet body. Inputs are formatted via
-    /// <see cref="TrulicExpressionFormatter"/> and the expectation is
-    /// rendered with a symbol matching the source form:
-    /// <c>==</c> for equality, <c>is</c> for pattern, <c>rejects</c> for
-    /// rejection, plus optional <c>emits [...]</c> and <c>tagged with</c>
-    /// sidecars for compound forms.
+    /// bullet body. The expectation rendering comes from the shared
+    /// <see cref="VerifyExpectationFormatter"/>; this method adds the
+    /// Markdown-specific escaping (backtick-wrapping inputs, escaping `|`
+    /// so table cells survive).
     /// </summary>
     private static string FormatVerifyAssertion(VerifyAssertion assertion)
     {
         var inputs = string.Join(", ", assertion.Inputs.Select(TrulicExpressionFormatter.Format));
         var inputBlock = assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
-        return $"`{EscapeCell(inputBlock)}` {EscapeCell(FormatExpectation(assertion.Expected))}";
-    }
-
-    /// <summary>
-    /// Builds a single-line source-like rendering of an expectation that
-    /// preserves compound forms like <c>== value emits [...]</c> and
-    /// <c>is value tagged with @Tag</c> as source text.
-    /// </summary>
-    internal static string FormatExpectation(VerifyExpectation expected)
-    {
-        string primary;
-        if (expected.EqualityValue is not null)
-            primary = "== " + TrulicExpressionFormatter.Format(expected.EqualityValue);
-        else if (expected.PatternFields is not null)
-            primary = "is { " +
-                string.Join(", ",
-                    expected.PatternFields.Select(f =>
-                        $"{string.Join(".", f.Path)}: {TrulicExpressionFormatter.Format(f.Value)}"))
-                + " }";
-        else if (expected.RejectsValue is not null)
-            primary = "rejects " + TrulicExpressionFormatter.Format(expected.RejectsValue);
-        else
-            primary = "<unknown expectation>";
-
-        var parts = new List<string> { primary };
-        if (expected.EmitsValues is not null)
-            parts.Add("emits [" +
-                string.Join(", ", expected.EmitsValues.Select(TrulicExpressionFormatter.Format))
-                + "]");
-        if (expected.TaggedWith is not null)
-            parts.Add("tagged with " +
-                string.Join(", ", expected.TaggedWith.Select(t => $"@{t.Name}")));
-        return string.Join(" ", parts);
+        var expected = VerifyExpectationFormatter.Format(assertion.Expected);
+        return $"`{EscapeCell(inputBlock)}` {EscapeCell(expected)}";
     }
 }

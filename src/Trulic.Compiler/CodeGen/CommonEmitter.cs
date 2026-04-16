@@ -104,9 +104,13 @@ public static class CommonEmitter
 
         if (doc is not null)
         {
+            // `<summary>` bodies are XML, so any `<`, `>`, or `&` in the
+            // source doc comment (e.g. `List<T>`, `A & B`) has to be escaped
+            // or the generated C# XML doc becomes invalid and breaks the
+            // host compilation.
             sb.AppendLine($"{indent}/// <summary>");
             foreach (var line in doc.Text.Split('\n'))
-                sb.AppendLine($"{indent}/// {line.Trim()}");
+                sb.AppendLine($"{indent}/// {EscapeXmlText(line.Trim())}");
             sb.AppendLine($"{indent}/// </summary>");
         }
 
@@ -139,10 +143,10 @@ public static class CommonEmitter
     {
         var inputs = string.Join(", ", assertion.Inputs.Select(TrulicExpressionFormatter.Format));
         var inputBlock = assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
-        // Reuse the Markdown emitter's expectation formatter so the
-        // `Verified behavior` XML bullets match the committed Markdown
-        // rendering character-for-character.
-        return $"{inputBlock} {DocumentationMarkdownEmitter.FormatExpectation(assertion.Expected)}";
+        // Shared formatter keeps the XML `<remarks>` bullets and the
+        // committed Markdown renderings in lockstep without creating a
+        // Markdown→XML code dependency.
+        return $"{inputBlock} {VerifyExpectationFormatter.Format(assertion.Expected)}";
     }
 
     private static string EscapeXmlText(string text) =>
