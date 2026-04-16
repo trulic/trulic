@@ -26,17 +26,34 @@ public static class DocumentationManifest
     public const string FileName = ".trulic-docs-manifest";
 
     /// <summary>
-    /// String comparer that matches the host filesystem's path semantics.
-    /// Callers that compare or hash path strings (e.g. <see cref="HashSet{T}"/>)
-    /// should use this comparer so cleanup works reliably on Windows
-    /// (case-insensitive) and Unix (case-sensitive) without special-casing
-    /// at every call site.
+    /// String comparer used to hash and compare file paths for cleanup
+    /// matching. Callers that compare or hash path strings (e.g.
+    /// <see cref="HashSet{T}"/>) should use this comparer so cleanup works
+    /// reliably without special-casing at every call site.
+    /// <para>
+    /// Defaults to <see cref="StringComparer.OrdinalIgnoreCase"/> on
+    /// Windows and macOS and <see cref="StringComparer.Ordinal"/> on
+    /// other platforms. This is an approximation — real filesystem
+    /// case-sensitivity is a per-volume property (HFS+/APFS default to
+    /// case-insensitive but can be formatted otherwise; NTFS is
+    /// configurable per directory on Windows). The default errs on the
+    /// side of case-insensitive for the two platforms whose default
+    /// filesystems are typically case-insensitive, because the failure
+    /// mode of "false cleanup mismatch" (a just-emitted file is treated
+    /// as stale and deleted) is worse than "false cleanup match"
+    /// (a stale file from a case-renamed module lingers until the next
+    /// run that actually overwrites it).
+    /// </para>
     /// </summary>
-    public static StringComparer PathComparer { get; } =
+    public static StringComparer PathComparer { get; } = IsCaseInsensitivePlatform()
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
+
+    private static bool IsCaseInsensitivePlatform() =>
         System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(
             System.Runtime.InteropServices.OSPlatform.Windows)
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
+        || System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(
+            System.Runtime.InteropServices.OSPlatform.OSX);
 
     /// <summary>
     /// The outcome of a single cleanup pass.
@@ -58,22 +75,48 @@ public static class DocumentationManifest
     /// those cases are treated as "no prior state, nothing to clean up".
     /// Paths are hashed using <see cref="PathComparer"/> so lookups match
     /// the host filesystem's case sensitivity.
+    /// <para>
+    /// Defensive against tampered manifests: rooted entries (e.g.
+    /// <c>/etc/passwd</c>) and <c>../</c>-style traversal that escapes
+    /// <paramref name="outputDir"/> are silently skipped instead of being
+    /// added to the set. This ensures <see cref="CleanupStale"/> can never
+    /// delete files outside the output directory even if the manifest
+    /// file was edited by hand or corrupted.
+    /// </para>
     /// </summary>
     public static HashSet<string> Read(string manifestPath, string outputDir)
     {
         var result = new HashSet<string>(PathComparer);
         if (!File.Exists(manifestPath))
             return result;
+
+        var baseDir = Path.GetFullPath(outputDir);
+        var baseWithSep = baseDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                                  + Path.DirectorySeparatorChar;
+
         try
         {
             foreach (var line in File.ReadAllLines(manifestPath))
             {
                 var trimmed = line.Trim();
                 if (trimmed.Length == 0) continue;
-                var resolved = Path.IsPathRooted(trimmed)
-                    ? trimmed
-                    : Path.Combine(outputDir, trimmed);
-                result.Add(Path.GetFullPath(resolved));
+
+                // Rooted entries are always rejected — a well-formed manifest
+                // written by Write() only ever contains relative paths.
+                if (Path.IsPathRooted(trimmed)) continue;
+
+                var resolved = Path.GetFullPath(Path.Combine(outputDir, trimmed));
+
+                // Sandbox check: the resolved path must live under the output
+                // directory. Rejects `../README.md` and similar traversal
+                // attempts that would otherwise expand `CleanupStale`'s scope
+                // to arbitrary files.
+                var comparison = PathComparer == StringComparer.OrdinalIgnoreCase
+                    ? StringComparison.OrdinalIgnoreCase
+                    : StringComparison.Ordinal;
+                if (!resolved.StartsWith(baseWithSep, comparison)) continue;
+
+                result.Add(resolved);
             }
         }
         catch (IOException)
@@ -162,11 +205,19 @@ public static class DocumentationManifest
     /// <paramref name="baseDir"/>, always using forward slashes so the
     /// resulting manifest lines are identical on Windows and Unix.
     /// <para>
-    /// Uses <see cref="PathComparer"/> for the prefix check so Windows
-    /// casing differences (drive letter case, segment case from
-    /// <see cref="Path.GetFullPath"/>) don't cause the helper to fall back
-    /// to absolute paths and leak checkout paths into the committed
+    /// Uses <see cref="PathComparer"/> for the prefix check so Windows and
+    /// macOS casing differences (drive letter case, segment case from
+    /// <see cref="Path.GetFullPath"/>) don't cause the helper to emit
+    /// absolute paths and leak checkout paths into the committed
     /// manifest.
+    /// </para>
+    /// <para>
+    /// Throws <see cref="ArgumentException"/> when <paramref name="fullPath"/>
+    /// is not a descendant of <paramref name="baseDir"/>. This is a
+    /// programmer-error guard: the CLI only ever tracks files it wrote
+    /// under its own output directory, so an out-of-base path indicates
+    /// a bug (and previously allowed a crafted manifest to leak absolute
+    /// paths, making cleanup delete arbitrary files).
     /// </para>
     /// <para>
     /// Hand-written because <see cref="Path.GetRelativePath"/> is not
@@ -181,17 +232,14 @@ public static class DocumentationManifest
         var comparison = PathComparer == StringComparer.OrdinalIgnoreCase
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
-        string relative;
-        if (fullPath.StartsWith(normalizedBase, comparison))
+        if (!fullPath.StartsWith(normalizedBase, comparison))
         {
-            relative = fullPath.Substring(normalizedBase.Length);
+            throw new ArgumentException(
+                $"Path '{fullPath}' is outside the manifest base directory '{baseDir}'. " +
+                "The documentation CLI may only track files it writes under the output directory.",
+                nameof(fullPath));
         }
-        else
-        {
-            // Fall back to the absolute path if the caller passed something
-            // outside the output directory — still better than crashing.
-            relative = fullPath;
-        }
+        var relative = fullPath.Substring(normalizedBase.Length);
         return relative.Replace('\\', '/');
     }
 }

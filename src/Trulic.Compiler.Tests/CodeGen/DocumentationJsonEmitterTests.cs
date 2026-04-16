@@ -897,18 +897,21 @@ public class DocumentationJsonEmitterTests
     }
 
     // =========================================================================
-    // Projection handler body size includes Block.TrailingExpr
-    // Regression for Copilot comment: blocks can carry a non-null
-    // TrailingExpr (implicit return). The old counter used only
-    // Statements.Count, which would undercount a block that ends with a
-    // trailing expression. The fix counts the trailing expression too.
+    // Projection handler body size — end-to-end through the emitter
     // =========================================================================
 
     [Fact]
-    public void ProjectionHandler_BodySizeIsNonZero()
+    public void ProjectionHandler_SingleReturnStatement_ReportsSizeOne()
     {
+        // Exercises the emitter end-to-end: parse a projection whose handler
+        // body is a single explicit return, then assert the emitted count is
+        // exactly 1. Paired with the init-block test which covers the
+        // TrailingExpr-only code path (init blocks are parsed as a Block
+        // with empty Statements and a ConstructExpr on TrailingExpr), so
+        // both sides of `Statements.Count + (TrailingExpr != null ? 1 : 0)`
+        // are covered through real emitter output.
         var json = EmitJson("""
-            module Test.HandlerCount
+            module Test.HandlerBodySize
 
             union Evt {
               Tick
@@ -928,29 +931,13 @@ public class DocumentationJsonEmitterTests
               }
             }
             """);
+
         var doc = ParseJson(json);
         var handlers = doc.RootElement.GetProperty("modules")[0]
             .GetProperty("projections")[0].GetProperty("handlers");
+
         Assert.Equal(1, handlers.GetArrayLength());
-        Assert.True(handlers[0].GetProperty("statements").GetInt32() >= 1,
-            "handler with a single return statement must report body size >= 1");
-    }
-
-    [Fact]
-    public void HandlerBodySize_CountsTrailingExprAsOne()
-    {
-        // Construct a Block directly to exercise the TrailingExpr code path
-        // — the `when` handler parser puts explicit `return` into Statements,
-        // so we can't easily reach TrailingExpr-only blocks from source.
-        // This test mirrors the emitter's counting rule to guard against
-        // regression in the internal helper expression.
-        int CountBody(int statements, bool hasTrailing) =>
-            statements + (hasTrailing ? 1 : 0);
-
-        Assert.Equal(0, CountBody(0, false));
-        Assert.Equal(1, CountBody(1, false));
-        Assert.Equal(1, CountBody(0, true));   // the previously-undercounted case
-        Assert.Equal(3, CountBody(2, true));
+        Assert.Equal(1, handlers[0].GetProperty("statements").GetInt32());
     }
 
     // =========================================================================

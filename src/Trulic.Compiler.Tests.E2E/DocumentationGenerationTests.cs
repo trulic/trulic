@@ -486,4 +486,112 @@ public class DocumentationGenerationTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    // =========================================================================
+    // Security regression: manifests cannot point outside the output
+    // directory. A crafted or corrupted manifest file must never trick
+    // `CleanupStale` into deleting arbitrary files on disk.
+    // =========================================================================
+
+    [Fact]
+    public void Read_SilentlyRejectsTraversalAndAbsolutePathEntries()
+    {
+        // Layout:
+        //   <tempRoot>/outside.md    — must NOT end up in the manifest
+        //   <tempRoot>/docs/         — the "output directory"
+        //     .trulic-docs-manifest  — crafted with three malicious entries
+        //
+        // All three entries are crafted to escape the output dir; Read()
+        // must skip them so they never reach CleanupStale().
+        var tempRoot = NewTempDir();
+        try
+        {
+            var dir = Path.Combine(tempRoot, "docs");
+            Directory.CreateDirectory(dir);
+
+            var outside = Path.Combine(tempRoot, "outside.md");
+            File.WriteAllText(outside, "# must survive");
+
+            var manifest = Path.Combine(dir, DocumentationManifest.FileName);
+            File.WriteAllLines(manifest, new[]
+            {
+                "../outside.md",                    // traversal attempt
+                Path.GetFullPath(outside),          // absolute-path injection
+                "valid.md",                         // the only benign entry
+            });
+
+            var read = DocumentationManifest.Read(manifest, dir);
+
+            // Only `valid.md` should have made it through the sandbox check.
+            Assert.Single(read);
+            Assert.Contains(Path.GetFullPath(Path.Combine(dir, "valid.md")), read);
+            Assert.DoesNotContain(Path.GetFullPath(outside), read);
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CleanupStale_WithSandboxedRead_CannotDeleteOutsideOutputDir()
+    {
+        // End-to-end security check: seed a malicious manifest that points at
+        // a sibling file, then run Read + CleanupStale and verify the sibling
+        // is untouched.
+        var tempRoot = NewTempDir();
+        try
+        {
+            var dir = Path.Combine(tempRoot, "docs");
+            Directory.CreateDirectory(dir);
+
+            var siblingTarget = Path.Combine(tempRoot, "secret.md");
+            File.WriteAllText(siblingTarget, "# do not delete");
+
+            var manifest = Path.Combine(dir, DocumentationManifest.FileName);
+            File.WriteAllLines(manifest, new[] { Path.GetFullPath(siblingTarget) });
+
+            var previous = DocumentationManifest.Read(manifest, dir);
+            var currentPaths = new HashSet<string>(StringComparer.Ordinal);
+            var result = DocumentationManifest.CleanupStale(previous, currentPaths);
+
+            Assert.Empty(result.DeletedPaths);
+            Assert.True(File.Exists(siblingTarget),
+                "A manifest entry outside the output directory must be sandboxed, " +
+                "not passed through to CleanupStale.");
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Write_ThrowsWhenAskedToSerializePathOutsideOutputDir()
+    {
+        // Programmer-error guard: the CLI only ever tracks files it wrote
+        // under its own output directory, so `Write` must reject any path
+        // that would escape the base. Without this guard, a bug in the
+        // caller could leak absolute checkout paths into the manifest.
+        var tempRoot = NewTempDir();
+        try
+        {
+            var dir = Path.Combine(tempRoot, "docs");
+            Directory.CreateDirectory(dir);
+            var manifest = Path.Combine(dir, DocumentationManifest.FileName);
+
+            var outsidePath = Path.Combine(tempRoot, "outside.md");
+            var bogusPaths = new HashSet<string>(StringComparer.Ordinal)
+            {
+                Path.GetFullPath(outsidePath),
+            };
+
+            Assert.Throws<ArgumentException>(() =>
+                DocumentationManifest.Write(manifest, dir, bogusPaths));
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
 }
