@@ -170,12 +170,7 @@ public static class DocumentationJsonEmitter
         if (t.RejectsType is not null)
             w.WriteString("rejects", t.RejectsType.Format());
         if (t.Checks.Count > 0)
-        {
-            w.WriteStartArray("checks");
-            foreach (var check in t.Checks)
-                WriteCheckClause(w, check);
-            w.WriteEndArray();
-        }
+            WriteChecksArray(w, t.Checks);
         w.WriteEndObject();
     }
 
@@ -376,6 +371,13 @@ public static class DocumentationJsonEmitter
             WriteField(w, f);
         w.WriteEndArray();
 
+        // Top-level invariants (shape-wide checks). Each entry carries the
+        // formatted condition, the rejection expression, and the optional
+        // `because` rationale — mirrors the type-alias check shape so
+        // renderers can treat them uniformly.
+        if (shape.Checks.Count > 0)
+            WriteChecksArray(w, shape.Checks);
+
         // Examples
         w.WriteStartArray("examples");
         foreach (var ex in shape.Examples)
@@ -419,6 +421,11 @@ public static class DocumentationJsonEmitter
             WriteField(w, f);
         w.WriteEndArray();
 
+        // Top-level invariants (entity-wide checks). Same shape as type-alias
+        // and shape checks so downstream renderers stay uniform.
+        if (entity.Checks.Count > 0)
+            WriteChecksArray(w, entity.Checks);
+
         // Examples
         w.WriteStartArray("examples");
         foreach (var ex in entity.Examples)
@@ -432,6 +439,20 @@ public static class DocumentationJsonEmitter
             w.WriteNull("transitionGraph");
 
         w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Writes a <c>checks</c> array of <see cref="CheckClause"/> entries. Used
+    /// by type aliases, shapes, entities, and transition arrows so every place
+    /// a <c>check ... because ...</c> is declared round-trips through the
+    /// documentation pipeline with identical shape.
+    /// </summary>
+    private static void WriteChecksArray(Utf8JsonWriter w, IReadOnlyList<CheckClause> checks)
+    {
+        w.WriteStartArray("checks");
+        foreach (var check in checks)
+            WriteCheckClause(w, check);
+        w.WriteEndArray();
     }
 
     private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions)
@@ -451,6 +472,18 @@ public static class DocumentationJsonEmitter
                     w.WriteString("from", source);
                     w.WriteString("to", target);
                     w.WriteString("name", entry.Name);
+                    // Arrow-level guards carry any `because` rationale
+                    // attached to a transition check. Emit them alongside
+                    // the edge so consumers can show "why" next to "what".
+                    if (arrow.Checks.Count > 0)
+                        WriteChecksArray(w, arrow.Checks);
+                    if (arrow.Fulfills.Count > 0)
+                    {
+                        w.WriteStartArray("fulfills");
+                        foreach (var f in arrow.Fulfills)
+                            w.WriteStringValue(f);
+                        w.WriteEndArray();
+                    }
                     w.WriteEndObject();
                 }
             }
@@ -525,13 +558,19 @@ public static class DocumentationJsonEmitter
             w.WriteEndArray();
         }
 
-        // Verifications
+        // Verifications — full assertion content, not just a count.
+        // Each assertion is serialized as `{ inputs: [...], expected: {...} }`
+        // so renderers can reconstruct the "Verified Behavior" list the
+        // language reference (§2.2.3) promises.
         w.WriteStartArray("verifications");
         foreach (var v in func.VerifyBlocks)
         {
             w.WriteStartObject();
             w.WriteString("name", v.Name);
-            w.WriteNumber("assertions", v.Assertions.Count);
+            w.WriteStartArray("assertions");
+            foreach (var a in v.Assertions)
+                WriteVerifyAssertion(w, a);
+            w.WriteEndArray();
             if (v.Fulfills.Count > 0)
             {
                 w.WriteStartArray("fulfills");
@@ -542,6 +581,79 @@ public static class DocumentationJsonEmitter
             w.WriteEndObject();
         }
         w.WriteEndArray();
+
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Writes a single verify-block assertion. An assertion captures the
+    /// inputs to the verified function and exactly one of several expected
+    /// outcomes (equality value, <c>is {...}</c> pattern match,
+    /// <c>rejects</c> error, <c>emits</c> event list, or a <c>tagged with</c>
+    /// set). Inputs are formatted via <see cref="TrulicExpressionFormatter"/>
+    /// so the emitted JSON is a faithful transcription of the source.
+    /// </summary>
+    private static void WriteVerifyAssertion(Utf8JsonWriter w, VerifyAssertion assertion)
+    {
+        w.WriteStartObject();
+
+        w.WriteStartArray("inputs");
+        foreach (var input in assertion.Inputs)
+            w.WriteStringValue(TrulicExpressionFormatter.Format(input));
+        w.WriteEndArray();
+
+        w.WriteStartObject("expected");
+        var expected = assertion.Expected;
+
+        // Primary outcome kind. Compound forms like `== x emits [...]` set
+        // both EqualityValue and EmitsValues on the same expectation, so we
+        // pick the primary kind here and add sidecar fields below.
+        if (expected.EqualityValue is not null)
+        {
+            w.WriteString("kind", "equality");
+            w.WriteString("value", TrulicExpressionFormatter.Format(expected.EqualityValue));
+        }
+        else if (expected.PatternFields is not null)
+        {
+            w.WriteString("kind", "pattern");
+            w.WriteStartArray("fields");
+            foreach (var fa in expected.PatternFields)
+            {
+                w.WriteStartObject();
+                w.WriteString("path", string.Join(".", fa.Path));
+                w.WriteString("value", TrulicExpressionFormatter.Format(fa.Value));
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+        else if (expected.RejectsValue is not null)
+        {
+            w.WriteString("kind", "rejects");
+            w.WriteString("value", TrulicExpressionFormatter.Format(expected.RejectsValue));
+        }
+        else
+        {
+            w.WriteString("kind", "unknown");
+        }
+
+        // Sidecars — always checked, independent of the primary kind so
+        // `== x emits [...]` and `is x tagged [@A]` don't silently drop
+        // information.
+        if (expected.EmitsValues is not null)
+        {
+            w.WriteStartArray("emits");
+            foreach (var v in expected.EmitsValues)
+                w.WriteStringValue(TrulicExpressionFormatter.Format(v));
+            w.WriteEndArray();
+        }
+        if (expected.TaggedWith is not null)
+        {
+            w.WriteStartArray("taggedWith");
+            foreach (var t in expected.TaggedWith)
+                w.WriteStringValue(t.Name);
+            w.WriteEndArray();
+        }
+        w.WriteEndObject();
 
         w.WriteEndObject();
     }

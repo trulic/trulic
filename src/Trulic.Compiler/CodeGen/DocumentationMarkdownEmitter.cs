@@ -169,6 +169,8 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("**Implements:** ").Append(string.Join(", ", s.TraitImpls.Select(t => $"`{t.Format()}`"))).Append("\n\n");
             if (s.Fields.Count > 0)
                 WriteFieldsTable(sb, s.Fields);
+            if (s.Checks.Count > 0)
+                WriteInvariantsSection(sb, s.Checks);
             if (s.Examples.Count > 0)
                 WriteExamplesSection(sb, s.Examples);
             if (s.Transitions is not null)
@@ -192,11 +194,27 @@ public static class DocumentationMarkdownEmitter
 
             if (e.Fields.Count > 0)
                 WriteFieldsTable(sb, e.Fields);
+            if (e.Checks.Count > 0)
+                WriteInvariantsSection(sb, e.Checks);
             if (e.Examples.Count > 0)
                 WriteExamplesSection(sb, e.Examples);
             if (e.Transitions is not null)
                 WriteTransitionDiagram(sb, e.Transitions, unionsInModule.FirstOrDefault());
         }
+    }
+
+    /// <summary>
+    /// Renders a shape or entity's <c>check</c> clauses as a
+    /// <c>**Invariants:**</c> bullet list. Mirrors the type-alias
+    /// <c>**Constraints:**</c> list; named differently because shapes declare
+    /// invariants over composed state rather than simple value constraints.
+    /// </summary>
+    private static void WriteInvariantsSection(StringBuilder sb, IReadOnlyList<CheckClause> checks)
+    {
+        sb.Append("**Invariants:**\n\n");
+        foreach (var check in checks)
+            WriteCheckClauseBullet(sb, check);
+        sb.Append('\n');
     }
 
     private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions)
@@ -227,9 +245,17 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("**Verified behaviors:**\n\n");
                 foreach (var v in f.VerifyBlocks)
                 {
-                    sb.Append("- ").Append(v.Name)
-                      .Append(" (").Append(v.Assertions.Count)
-                      .Append(v.Assertions.Count == 1 ? " assertion" : " assertions").Append(")\n");
+                    sb.Append("- **").Append(v.Name).Append("**");
+                    if (v.Fulfills.Count > 0)
+                    {
+                        sb.Append(" — fulfills ")
+                          .Append(string.Join(", ", v.Fulfills.Select(x => $"`{x}`")));
+                    }
+                    sb.Append('\n');
+                    foreach (var assertion in v.Assertions)
+                    {
+                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
+                    }
                 }
                 sb.Append('\n');
             }
@@ -428,4 +454,52 @@ public static class DocumentationMarkdownEmitter
 
     private static string EscapeCell(string s) =>
         s.Replace("|", "\\|");
+
+    /// <summary>
+    /// Renders a <see cref="VerifyAssertion"/> as a single-line Markdown
+    /// bullet body. Inputs are formatted via
+    /// <see cref="TrulicExpressionFormatter"/> and the expectation is
+    /// rendered with a symbol matching the source form:
+    /// <c>==</c> for equality, <c>is</c> for pattern, <c>rejects</c> for
+    /// rejection, plus optional <c>emits [...]</c> and <c>tagged with</c>
+    /// sidecars for compound forms.
+    /// </summary>
+    private static string FormatVerifyAssertion(VerifyAssertion assertion)
+    {
+        var inputs = string.Join(", ", assertion.Inputs.Select(TrulicExpressionFormatter.Format));
+        var inputBlock = assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
+        return $"`{EscapeCell(inputBlock)}` {EscapeCell(FormatExpectation(assertion.Expected))}";
+    }
+
+    /// <summary>
+    /// Builds a single-line source-like rendering of an expectation that
+    /// preserves compound forms like <c>== value emits [...]</c> and
+    /// <c>is value tagged with @Tag</c> as source text.
+    /// </summary>
+    internal static string FormatExpectation(VerifyExpectation expected)
+    {
+        string primary;
+        if (expected.EqualityValue is not null)
+            primary = "== " + TrulicExpressionFormatter.Format(expected.EqualityValue);
+        else if (expected.PatternFields is not null)
+            primary = "is { " +
+                string.Join(", ",
+                    expected.PatternFields.Select(f =>
+                        $"{string.Join(".", f.Path)}: {TrulicExpressionFormatter.Format(f.Value)}"))
+                + " }";
+        else if (expected.RejectsValue is not null)
+            primary = "rejects " + TrulicExpressionFormatter.Format(expected.RejectsValue);
+        else
+            primary = "<unknown expectation>";
+
+        var parts = new List<string> { primary };
+        if (expected.EmitsValues is not null)
+            parts.Add("emits [" +
+                string.Join(", ", expected.EmitsValues.Select(TrulicExpressionFormatter.Format))
+                + "]");
+        if (expected.TaggedWith is not null)
+            parts.Add("tagged with " +
+                string.Join(", ", expected.TaggedWith.Select(t => $"@{t.Name}")));
+        return string.Join(" ", parts);
+    }
 }

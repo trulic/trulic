@@ -86,6 +86,70 @@ public static class CommonEmitter
     }
 
     /// <summary>
+    /// Emits an XML doc comment for a function, combining its <c>///</c>
+    /// summary (if any) with a <c>&lt;remarks&gt;</c> block that lists every
+    /// verify-block assertion as a bullet item. This is the "Verified
+    /// Behavior" injection the language reference describes at §2.2.3 — it
+    /// surfaces the domain tests alongside the signature in IDE IntelliSense
+    /// so consumers see what the function is asserted to do, not just its
+    /// shape.
+    /// </summary>
+    public static string EmitFunctionXmlDoc(
+        DocComment? doc,
+        IReadOnlyList<VerifyBlock> verifyBlocks,
+        string indent = "")
+    {
+        var result = "";
+
+        if (doc is not null)
+        {
+            result += $"{indent}/// <summary>\n";
+            foreach (var line in doc.Text.Split('\n'))
+                result += $"{indent}/// {line.Trim()}\n";
+            result += $"{indent}/// </summary>\n";
+        }
+
+        if (verifyBlocks.Count == 0)
+            return result;
+
+        result += $"{indent}/// <remarks>\n";
+        result += $"{indent}/// <para><strong>Verified behavior:</strong></para>\n";
+        result += $"{indent}/// <list type=\"bullet\">\n";
+        foreach (var block in verifyBlocks)
+        {
+            if (block.Assertions.Count == 0)
+            {
+                result += $"{indent}///   <item><description>{EscapeXmlText(block.Name)}</description></item>\n";
+                continue;
+            }
+            foreach (var assertion in block.Assertions)
+            {
+                var body = $"{EscapeXmlText(block.Name)}: {EscapeXmlText(FormatVerifyAssertionForDoc(assertion))}";
+                result += $"{indent}///   <item><description>{body}</description></item>\n";
+            }
+        }
+        result += $"{indent}/// </list>\n";
+        result += $"{indent}/// </remarks>\n";
+
+        return result;
+    }
+
+    private static string FormatVerifyAssertionForDoc(VerifyAssertion assertion)
+    {
+        var inputs = string.Join(", ", assertion.Inputs.Select(TrulicExpressionFormatter.Format));
+        var inputBlock = assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
+        // Reuse the Markdown emitter's expectation formatter so the
+        // `Verified behavior` XML bullets match the committed Markdown
+        // rendering character-for-character.
+        return $"{inputBlock} {DocumentationMarkdownEmitter.FormatExpectation(assertion.Expected)}";
+    }
+
+    private static string EscapeXmlText(string text) =>
+        text.Replace("&", "&amp;")
+            .Replace("<", "&lt;")
+            .Replace(">", "&gt;");
+
+    /// <summary>
     /// Resolves a transition target expression to its variant name.
     /// Handles bare identifiers (<c>Active</c>), qualified identifiers
     /// (<c>OrderStatus.Active</c>), and constructor calls

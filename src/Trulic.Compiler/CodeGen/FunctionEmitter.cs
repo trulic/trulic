@@ -31,7 +31,7 @@ public static class FunctionEmitter
 
         var paramStr = string.Join(", ", BuildParameterList(decl));
 
-        sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
+        sb.Append(CommonEmitter.EmitFunctionXmlDoc(decl.Doc, decl.VerifyBlocks, indent: "    "));
         sb.AppendLine($"    public static {returnType} {decl.Name}({paramStr})");
         sb.AppendLine("    {");
 
@@ -63,7 +63,7 @@ public static class FunctionEmitter
 
         var paramStr = string.Join(", ", BuildParameterList(decl));
 
-        sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
+        sb.Append(CommonEmitter.EmitFunctionXmlDoc(decl.Doc, decl.VerifyBlocks));
         sb.AppendLine($"public static {returnType} {decl.Name}({paramStr})");
         sb.AppendLine("{");
 

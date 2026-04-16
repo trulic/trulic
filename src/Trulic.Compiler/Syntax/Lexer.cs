@@ -235,6 +235,15 @@ public static class Lexer
                 if (Token.Keywords.TryGetValue(word, out var keyword))
                 {
                     tokens.Add(new Token(keyword, word, line, startCol));
+
+                    // Rationale body is opaque to the rest of the grammar —
+                    // capture its raw text so whitespace and punctuation
+                    // spacing round-trip exactly (#172). Falls through to the
+                    // normal lexer loop if the block is malformed (e.g. no
+                    // `{` follows); the downstream parser will surface the
+                    // proper diagnostic.
+                    if (keyword == TokenKind.Rationale)
+                        TryLexRationaleBody(source, ref pos, ref line, ref col, tokens);
                 }
                 else if (char.IsUpper(word[0]))
                 {
@@ -332,4 +341,132 @@ public static class Lexer
 
     private static bool IsHexDigit(char c) =>
         char.IsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+
+    /// <summary>
+    /// After the lexer emits a <see cref="TokenKind.Rationale"/> keyword, peek
+    /// forward for the opening <c>{</c> and capture the raw source text up to
+    /// the matching <c>}</c> as a single <see cref="TokenKind.RationaleText"/>
+    /// token. This bypasses normal tokenization for the body so whitespace,
+    /// punctuation spacing, hyphens, and other characters that would
+    /// otherwise be re-tokenized round-trip verbatim.
+    /// <para>
+    /// No-ops silently if the structure doesn't match (no following <c>{</c>
+    /// or unbalanced <c>}</c>) — the downstream parser's <c>LBrace</c>
+    /// requirement will surface the proper diagnostic when the next pass
+    /// runs.
+    /// </para>
+    /// </summary>
+    private static void TryLexRationaleBody(
+        string source, ref int pos, ref int line, ref int col, List<Token> tokens)
+    {
+        // Save state so we can bail on an unexpected shape.
+        int savedPos = pos;
+        int savedLine = line;
+        int savedCol = col;
+
+        // 1. Skip whitespace (spaces, tabs, CR/LF) between `rationale` and `{`.
+        while (pos < source.Length)
+        {
+            char c = source[pos];
+            if (c == ' ' || c == '\t')
+            {
+                pos++;
+                col++;
+            }
+            else if (c == '\r')
+            {
+                if (pos + 1 < source.Length && source[pos + 1] == '\n')
+                    pos++;
+                pos++;
+                line++;
+                col = 1;
+            }
+            else if (c == '\n')
+            {
+                pos++;
+                line++;
+                col = 1;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        // 2. Expect `{`. If we don't see one, restore state and let the normal
+        //    tokenizer run.
+        if (pos >= source.Length || source[pos] != '{')
+        {
+            pos = savedPos;
+            line = savedLine;
+            col = savedCol;
+            return;
+        }
+
+        int lbraceLine = line;
+        int lbraceCol = col;
+        pos++;
+        col++;
+
+        // 3. Capture raw body up to the matching `}`. Supports nested braces
+        //    so a rationale can quote a `{...}` snippet if it wants.
+        int bodyStart = pos;
+        int bodyLine = line;
+        int bodyCol = col;
+        int depth = 1;
+
+        while (pos < source.Length && depth > 0)
+        {
+            char c = source[pos];
+            if (c == '{')
+            {
+                depth++;
+                pos++;
+                col++;
+            }
+            else if (c == '}')
+            {
+                depth--;
+                if (depth == 0) break;
+                pos++;
+                col++;
+            }
+            else if (c == '\r')
+            {
+                if (pos + 1 < source.Length && source[pos + 1] == '\n')
+                    pos++;
+                pos++;
+                line++;
+                col = 1;
+            }
+            else if (c == '\n')
+            {
+                pos++;
+                line++;
+                col = 1;
+            }
+            else
+            {
+                pos++;
+                col++;
+            }
+        }
+
+        if (depth != 0)
+        {
+            // Unbalanced braces — restore and let downstream parser error.
+            pos = savedPos;
+            line = savedLine;
+            col = savedCol;
+            return;
+        }
+
+        // 4. Emit LBrace, RationaleText (with raw body), RBrace.
+        tokens.Add(new Token(TokenKind.LBrace, "{", lbraceLine, lbraceCol));
+        var body = source.Substring(bodyStart, pos - bodyStart);
+        tokens.Add(new Token(TokenKind.RationaleText, body, bodyLine, bodyCol));
+        tokens.Add(new Token(TokenKind.RBrace, "}", line, col));
+        pos++; // consume `}`
+        col++;
+    }
 }
