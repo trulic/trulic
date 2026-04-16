@@ -541,7 +541,7 @@ public static class DocumentationMarkdownEmitter
                 Array.Empty<ImplementBlock>(),
                 null,
                 transitions.Location),
-            unionForDiagram);
+            unionForDiagram).Diagram;
 
         if (string.IsNullOrWhiteSpace(mermaid))
             return;

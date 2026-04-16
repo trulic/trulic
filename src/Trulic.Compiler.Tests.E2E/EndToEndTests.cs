@@ -471,11 +471,11 @@ public class EndToEndTests
         string mermaid;
         if (entityWithTransitions is not null)
         {
-            mermaid = CodeGen.MermaidEmitter.Emit(entityWithTransitions, union);
+            mermaid = CodeGen.MermaidEmitter.Emit(entityWithTransitions, union).Diagram;
         }
         else
         {
-            mermaid = CodeGen.MermaidEmitter.Emit(shapeWithTransitions!, union);
+            mermaid = CodeGen.MermaidEmitter.Emit(shapeWithTransitions!, union).Diagram;
         }
 
         Assert.False(string.IsNullOrEmpty(mermaid));

@@ -1,5 +1,6 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.CodeGen;
@@ -46,9 +47,9 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var mermaid = MermaidEmitter.Emit(shape, union);
-        Assert.Contains("stateDiagram-v2", mermaid);
-        Assert.Contains("Draft --> Active", mermaid);
+        var result = MermaidEmitter.Emit(shape, union);
+        Assert.Contains("stateDiagram-v2", result.Diagram);
+        Assert.Contains("Draft --> Active", result.Diagram);
     }
 
     [Fact]
@@ -78,10 +79,10 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var mermaid = MermaidEmitter.Emit(shape, union);
-        Assert.Contains("Draft --> Active", mermaid);
-        Assert.Contains("Active --> Archived", mermaid);
-        Assert.Contains("Archived --> Draft", mermaid);
+        var result = MermaidEmitter.Emit(shape, union);
+        Assert.Contains("Draft --> Active", result.Diagram);
+        Assert.Contains("Active --> Archived", result.Diagram);
+        Assert.Contains("Archived --> Draft", result.Diagram);
     }
 
     [Fact]
@@ -109,11 +110,11 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var mermaid = MermaidEmitter.Emit(shape, union);
+        var result = MermaidEmitter.Emit(shape, union);
         // Forbidden transitions should be visually distinct
-        Assert.Contains("[forbidden]", mermaid);
-        Assert.Contains("linkStyle", mermaid);
-        Assert.Contains("stroke:red", mermaid);
+        Assert.Contains("[forbidden]", result.Diagram);
+        Assert.Contains("linkStyle", result.Diagram);
+        Assert.Contains("stroke:red", result.Diagram);
     }
 
     [Fact]
@@ -142,10 +143,10 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var mermaid = MermaidEmitter.Emit(shape, union);
-        Assert.Contains("Confirmed --> Paid", mermaid);
+        var result = MermaidEmitter.Emit(shape, union);
+        Assert.Contains("Confirmed --> Paid", result.Diagram);
         // Should include guard label
-        Assert.Contains("Pay", mermaid);
+        Assert.Contains("Pay", result.Diagram);
     }
 
     [Fact]
@@ -162,8 +163,8 @@ public class MermaidEmitterTests
             """);
         var shape = module.Declarations.OfType<ShapeDecl>().First();
         var union = module.Declarations.OfType<UnionDecl>().First();
-        var mermaid = MermaidEmitter.Emit(shape, union);
-        Assert.True(string.IsNullOrEmpty(mermaid));
+        var result = MermaidEmitter.Emit(shape, union);
+        Assert.True(string.IsNullOrEmpty(result.Diagram));
     }
 
     [Fact]
@@ -190,9 +191,9 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var mermaid = MermaidEmitter.Emit(shape, union);
-        Assert.Contains("Draft --> Cancelled", mermaid);
-        Assert.Contains("Review --> Cancelled", mermaid);
+        var result = MermaidEmitter.Emit(shape, union);
+        Assert.Contains("Draft --> Cancelled", result.Diagram);
+        Assert.Contains("Review --> Cancelled", result.Diagram);
     }
 
     [Fact]
@@ -217,8 +218,158 @@ public class MermaidEmitterTests
             }
             """);
 
-        var mermaid = MermaidEmitter.Emit(entity, union);
-        Assert.Contains("stateDiagram-v2", mermaid);
-        Assert.Contains("Draft --> Active", mermaid);
+        var result = MermaidEmitter.Emit(entity, union);
+        Assert.Contains("stateDiagram-v2", result.Diagram);
+        Assert.Contains("Draft --> Active", result.Diagram);
+    }
+
+    // =========================================================================
+    // State validation: unknown transition states produce diagnostics
+    // =========================================================================
+
+    [Fact]
+    public void TypoInTransitionTarget_ProducesDiagnostic()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Mermaid
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Actve
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
+        var union = module.Declarations.OfType<UnionDecl>().First();
+        var result = MermaidEmitter.Emit(shape, union);
+
+        Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnknownTransitionState, result.Diagnostics[0].Code);
+        Assert.Equal(DiagnosticSeverity.Warning, result.Diagnostics[0].Severity);
+        Assert.Contains("Actve", result.Diagnostics[0].Message);
+        Assert.Contains("Status", result.Diagnostics[0].Message);
+    }
+
+    [Fact]
+    public void TypoInTransitionSource_ProducesDiagnostic()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Mermaid
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draaft => Active
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
+        var union = module.Declarations.OfType<UnionDecl>().First();
+        var result = MermaidEmitter.Emit(shape, union);
+
+        Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnknownTransitionState, result.Diagnostics[0].Code);
+        Assert.Contains("Draaft", result.Diagnostics[0].Message);
+    }
+
+    [Fact]
+    public void ValidTransitions_ProduceNoDiagnostics()
+    {
+        var (shape, union) = ParseShapeAndUnion("""
+            module Test.Mermaid
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+              }
+            }
+            """);
+        var result = MermaidEmitter.Emit(shape, union);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    // =========================================================================
+    // Isolated nodes: unreferenced union variants appear in the diagram
+    // =========================================================================
+
+    [Fact]
+    public void UnreferencedVariant_AppearsAsIsolatedNode()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Mermaid
+
+            union Status {
+              Draft
+              Active
+              Archived
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
+        var union = module.Declarations.OfType<UnionDecl>().First();
+        var result = MermaidEmitter.Emit(shape, union);
+
+        // Archived is never referenced in transitions, but must still appear as a declared state
+        Assert.Contains("state Archived", result.Diagram);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void AllVariants_DeclaredAsStatesInDiagram()
+    {
+        var (shape, union) = ParseShapeAndUnion("""
+            module Test.Mermaid
+
+            union Status {
+              Draft
+              Active
+              Archived
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+              }
+            }
+            """);
+        var result = MermaidEmitter.Emit(shape, union);
+
+        Assert.Contains("state Draft", result.Diagram);
+        Assert.Contains("state Active", result.Diagram);
+        Assert.Contains("state Archived", result.Diagram);
     }
 }

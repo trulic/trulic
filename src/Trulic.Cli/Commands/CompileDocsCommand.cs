@@ -203,7 +203,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 foreach (var shape in module.Declarations.OfType<ShapeDecl>())
                 {
                     if (shape.Transitions is null) continue;
-                    var mermaid = MermaidEmitter.Emit(shape, fallbackUnion);
+                    var mermaid = MermaidEmitter.Emit(shape, fallbackUnion).Diagram;
                     if (string.IsNullOrWhiteSpace(mermaid)) continue;
                     var path = Path.Combine(settings.OutputDir, $"{module.Name}.{shape.Name}.mmd");
                     File.WriteAllText(path, mermaid);
@@ -214,7 +214,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 foreach (var entity in module.Declarations.OfType<EntityDecl>())
                 {
                     if (entity.Transitions is null) continue;
-                    var mermaid = MermaidEmitter.Emit(entity, fallbackUnion);
+                    var mermaid = MermaidEmitter.Emit(entity, fallbackUnion).Diagram;
                     if (string.IsNullOrWhiteSpace(mermaid)) continue;
                     var path = Path.Combine(settings.OutputDir, $"{module.Name}.{entity.Name}.mmd");
                     File.WriteAllText(path, mermaid);

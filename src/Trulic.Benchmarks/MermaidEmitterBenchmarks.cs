@@ -22,10 +22,10 @@ public class MermaidEmitterBenchmarks
     }
 
     [Benchmark(Description = "Mermaid: 5 states")]
-    public string Small() => MermaidEmitter.Emit(_smallShape, _smallUnion);
+    public string Small() => MermaidEmitter.Emit(_smallShape, _smallUnion).Diagram;
 
     [Benchmark(Description = "Mermaid: 20 states")]
-    public string Large() => MermaidEmitter.Emit(_largeShape, _largeUnion);
+    public string Large() => MermaidEmitter.Emit(_largeShape, _largeUnion).Diagram;
 
     private static (ShapeDecl, UnionDecl) ParseShapeAndUnion(int stateCount)
     {
