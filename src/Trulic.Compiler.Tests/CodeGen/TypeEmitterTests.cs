@@ -155,4 +155,36 @@ public class TypeEmitterTests
         Assert.Contains("operator >=", code);
         Assert.Contains("operator <=", code);
     }
+
+    [Fact]
+    public void AliasWithCheck_EmitsConstraintsRemarksWithBecause()
+    {
+        // The XML <remarks> on the type declaration should mirror the JSON
+        // doc artifact's `checks[]` shape: `{condition} rejects {target} —
+        // {because}`. This is the IDE-side surface for the same content.
+        var code = EmitType("""
+            module Test.T
+            /// Non-negative monetary amount.
+            type Money: Decimal
+              check value >= 0.0 rejects InvalidMoney("must be non-negative") because "orders can't be negative"
+            """);
+
+        Assert.Contains("/// <summary>", code);
+        Assert.Contains("/// Non-negative monetary amount.", code);
+        Assert.Contains("/// <remarks>", code);
+        Assert.Contains("<para><strong>Constraints:</strong></para>", code);
+        Assert.Contains("value &gt;= 0.0 rejects InvalidMoney(&quot;must be non-negative&quot;) — orders can&apos;t be negative", code);
+    }
+
+    [Fact]
+    public void AliasWithoutChecksOrDoc_EmitsNoXmlDocBlock()
+    {
+        var code = EmitType("""
+            module Test.T
+            type Quantity: Integer
+            """);
+
+        Assert.DoesNotContain("/// <summary>", code);
+        Assert.DoesNotContain("/// <remarks>", code);
+    }
 }

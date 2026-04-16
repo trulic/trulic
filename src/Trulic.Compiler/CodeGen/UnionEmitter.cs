@@ -29,16 +29,21 @@ public static class UnionEmitter
             ? $"<{string.Join(", ", typeParams)}>"
             : "";
 
-        sb.Append(CommonEmitter.EmitDocComment(doc));
+        sb.Append(CommonEmitter.EmitXmlDocWithRemarks(doc, BuildRemarks(variants)));
         sb.AppendLine($"public abstract record {name}{typeParamStr}");
         sb.AppendLine("{");
         sb.AppendLine($"    private {name}() {{ }}");
         sb.AppendLine();
 
-        // Emit variant records
+        // Emit variant records, each with its own per-variant <summary> so
+        // hovering on the inner type in the IDE surfaces the variant doc
+        // (e.g. `Draft — Customer is still editing.`). Uses the
+        // XML-escaping helper so a variant doc containing `<`, `&`, or
+        // `>` (e.g. `List<T>`) can't break the host compilation.
         foreach (var variant in variants)
         {
             var variantClassName = $"{variant.Name}_";
+            sb.Append(CommonEmitter.EmitXmlDocWithRemarks(variant.Doc, [], "    "));
             if (variant.Fields.Count > 0)
             {
                 var fields = string.Join(", ", variant.Fields.Select(f =>
@@ -72,5 +77,26 @@ public static class UnionEmitter
 
         sb.AppendLine("}");
         return sb.ToString();
+    }
+
+    /// <summary>Build the parent type's <c>&lt;remarks&gt;</c> Variants
+    /// section. Each variant becomes a bullet of the form
+    /// <c>&lt;c&gt;Name(field: T)&lt;/c&gt; — variant doc</c>, so consumers
+    /// hovering the union see the full enum at a glance.</summary>
+    private static IReadOnlyList<RemarksSection> BuildRemarks(IReadOnlyList<UnionVariant> variants) =>
+    [
+        new RemarksBulletSection(
+            "Variants",
+            [.. variants.Select(v => new RemarkBullet(
+                FormatVariantSignature(v),
+                v.Doc?.Text.Trim().Replace('\n', ' ') ?? ""))]),
+    ];
+
+    private static string FormatVariantSignature(UnionVariant variant)
+    {
+        if (variant.Fields.Count == 0) return variant.Name;
+        var fields = string.Join(", ",
+            variant.Fields.Select(f => $"{f.Name}: {CommonEmitter.ResolveType(f.Type)}"));
+        return $"{variant.Name}({fields})";
     }
 }

@@ -253,4 +253,52 @@ public class EntityEmitterTests
         Assert.Contains("var hash = new HashCode();", code);
         Assert.Contains("hash.ToHashCode()", code);
     }
+
+    [Fact]
+    public void EntityWithIdentityExamplesAndTransitions_EmitsRichRemarks()
+    {
+        var code = EmitEntity("""
+            module Test.E
+
+            union OrderStatus {
+              Draft
+              Confirmed
+              Paid
+            }
+
+            entity Order {
+              Id: Uuid
+              Status: OrderStatus
+
+              transitions on Status {
+                Confirm() {
+                  Draft => Confirmed
+                }
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                }
+                forbidden {
+                  Paid => Draft because "Payment cannot be undone"
+                }
+              }
+
+              example Empty {
+                Id: "11111111-1111-1111-1111-111111111111"
+                Status: OrderStatus.Draft
+              }
+            }
+            """);
+
+        Assert.Contains("/// <remarks>", code);
+        Assert.Contains("<para><strong>Identity:</strong> <c>Id</c></para>", code);
+        Assert.Contains("<para><strong>Examples:</strong></para>", code);
+        Assert.Contains("<c>Empty</c>", code);
+        Assert.Contains("<para><strong>Transitions:</strong></para>", code);
+        Assert.Contains("<c>Confirm()</c> — Draft → Confirmed", code);
+        // Parameterized transitions render their declared params so the
+        // IDE tooltip matches the actual method signature
+        // `TransitionEmitter` generates, not a misleading bare `Pay()`.
+        Assert.Contains("<c>Pay(amount: decimal)</c> — Confirmed → Paid", code);
+        Assert.Contains("forbidden: Paid → Draft — Payment cannot be undone", code);
+    }
 }

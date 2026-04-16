@@ -30,7 +30,7 @@ public static class ShapeEmitter
             ? $" : {string.Join(", ", baseTypes)}"
             : "";
 
-        sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
+        sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl)));
         sb.AppendLine($"public sealed record {name}{typeParamStr}(");
         sb.AppendLine($"    {paramList}){baseClause}");
         sb.AppendLine("{");
@@ -53,6 +53,20 @@ public static class ShapeEmitter
         sb.AppendLine("}");
         return sb.ToString();
     }
+
+    /// <summary>Build the <c>&lt;remarks&gt;</c> sections for a shape:
+    /// constraint checks (with their <c>because</c> rationale) and a list
+    /// of named examples. Mirrors the JSON doc artifact's content for the
+    /// shape so the IDE tooltip matches.</summary>
+    private static IReadOnlyList<RemarksSection> BuildRemarks(ShapeDecl decl) =>
+    [
+        new RemarksBulletSection(
+            "Constraints",
+            [.. decl.Checks.Select(c => new RemarkBullet(null, CommonEmitter.FormatCheckClauseForDoc(c)))]),
+        new RemarksBulletSection(
+            "Examples",
+            [.. decl.Examples.Select(e => new RemarkBullet(e.Name, e.Description ?? ""))]),
+    ];
 
     private static void EmitAliasedTraitFields(
         StringBuilder sb, ShapeDecl decl, IReadOnlyList<TraitDecl>? traits)
