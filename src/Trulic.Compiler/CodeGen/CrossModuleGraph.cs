@@ -111,10 +111,10 @@ internal static class CrossModuleGraph
                             foreach (var n in FlattenTypeRef(f.Type)) yield return n;
                     break;
                 case ShapeDecl s:
-                    foreach (var n in CollectFromFieldsAndTraits(s.Fields, s.TraitImpls)) yield return n;
+                    foreach (var n in CollectFromShapeOrEntity(s.Fields, s.TraitImpls, s.ImplementBlocks)) yield return n;
                     break;
                 case EntityDecl en:
-                    foreach (var n in CollectFromFieldsAndTraits(en.Fields, en.TraitImpls)) yield return n;
+                    foreach (var n in CollectFromShapeOrEntity(en.Fields, en.TraitImpls, en.ImplementBlocks)) yield return n;
                     break;
                 case FunctionDecl f:
                     foreach (var p in f.Params)
@@ -136,14 +136,26 @@ internal static class CrossModuleGraph
         }
     }
 
-    private static IEnumerable<string> CollectFromFieldsAndTraits(
+    /// <summary>Shared collector for the two nominal declaration kinds
+    /// (<see cref="ShapeDecl"/> / <see cref="EntityDecl"/>) that can
+    /// reference external symbols through any of: field types, a
+    /// shorthand <c>implements T1, T2</c> clause (<paramref
+    /// name="traitImpls"/>), or the long-form <c>implement Trait { ... }</c>
+    /// block (<paramref name="implementBlocks"/>). The long-form block
+    /// carries the trait name as a bare identifier already — the parser
+    /// forbids qualified paths there — so it resolves through the same
+    /// unqualified-name lookup used for every other reference.</summary>
+    private static IEnumerable<string> CollectFromShapeOrEntity(
         IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<TypeRef> traitImpls)
+        IReadOnlyList<TypeRef> traitImpls,
+        IReadOnlyList<ImplementBlock> implementBlocks)
     {
         foreach (var f in fields)
             foreach (var n in FlattenTypeRef(f.Type)) yield return n;
         foreach (var t in traitImpls)
             foreach (var n in FlattenTypeRef(t)) yield return n;
+        foreach (var b in implementBlocks)
+            yield return b.TraitName;
     }
 
     private static IEnumerable<string> FlattenTypeRef(TypeRef type)

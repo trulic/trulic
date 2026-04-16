@@ -1498,6 +1498,41 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
+    public void ReferenceIndex_ResolvesTraitsViaImplementBlocks()
+    {
+        // `implement Trait { ... }` blocks name the trait as a bare
+        // identifier that isn't captured by a TypeRef, so the graph
+        // needs its own path to collect them. Regression test for the
+        // case where a shape satisfies a cross-module trait only via
+        // the long-form implement block.
+        var json = EmitJson(
+            """
+            module Demo.Shared
+            trait Taxable {
+              Total: Decimal
+            }
+            """,
+            """
+            module Demo.Core
+            import Demo.Shared
+            shape Order {
+              Amount: Decimal
+              implement Taxable {
+                Total = Amount
+              }
+            }
+            """);
+        var doc = ParseJson(json);
+        var index = doc.RootElement.GetProperty("referenceIndex");
+        Assert.Equal(1, index.GetArrayLength());
+
+        var edge = index[0];
+        Assert.Equal("Demo.Shared", edge.GetProperty("module").GetString());
+        Assert.Equal("Taxable", edge.GetProperty("name").GetString());
+        Assert.Equal("Demo.Core", edge.GetProperty("referencedBy")[0].GetString());
+    }
+
+    [Fact]
     public void ReferenceIndex_DeduplicatesAndSortsReferrers()
     {
         // If one module refers to the same imported type from multiple
