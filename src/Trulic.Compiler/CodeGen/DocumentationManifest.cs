@@ -105,7 +105,29 @@ public static class DocumentationManifest
                 // written by Write() only ever contains relative paths.
                 if (Path.IsPathRooted(trimmed)) continue;
 
-                var resolved = Path.GetFullPath(Path.Combine(outputDir, trimmed));
+                // Per-line try/catch: a single malformed entry (invalid path
+                // characters, unsupported format, exceeds platform limits)
+                // must skip just that line and keep the surrounding valid
+                // entries usable. Without this, one bad line would crash
+                // `trulic compile docs` instead of falling back to "no prior
+                // state for that entry" as the docstring promises.
+                string resolved;
+                try
+                {
+                    resolved = Path.GetFullPath(Path.Combine(outputDir, trimmed));
+                }
+                catch (ArgumentException)
+                {
+                    continue;
+                }
+                catch (NotSupportedException)
+                {
+                    continue;
+                }
+                catch (PathTooLongException)
+                {
+                    continue;
+                }
 
                 // Sandbox check: the resolved path must live under the output
                 // directory. Rejects `../README.md` and similar traversal

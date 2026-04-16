@@ -567,6 +567,44 @@ public class DocumentationGenerationTests
     }
 
     [Fact]
+    public void Read_SkipsMalformedEntriesAndKeepsValidOnes()
+    {
+        // Defensive against per-line failures during path resolution
+        // (`ArgumentException` from invalid path characters,
+        // `NotSupportedException` from unsupported formats,
+        // `PathTooLongException` from oversize entries). A single bad line
+        // must not crash `Read()` — the surrounding valid entries must
+        // still come through so cleanup can proceed.
+        var dir = NewTempDir();
+        try
+        {
+            var manifest = Path.Combine(dir, DocumentationManifest.FileName);
+            // The NUL character is universally rejected by `Path.Combine`
+            // / `Path.GetFullPath` (ArgumentException). Surround it with
+            // two well-formed entries to assert we keep going.
+            var malformed = "bad" + (char)0 + "entry.md";
+            File.WriteAllLines(manifest, new[]
+            {
+                "before.md",
+                malformed,
+                "after.md",
+            });
+
+            var read = DocumentationManifest.Read(manifest, dir);
+
+            // The two well-formed entries must round-trip; the malformed
+            // line is silently skipped without aborting the read.
+            Assert.Contains(Path.GetFullPath(Path.Combine(dir, "before.md")), read);
+            Assert.Contains(Path.GetFullPath(Path.Combine(dir, "after.md")), read);
+            Assert.Equal(2, read.Count);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Write_ThrowsWhenAskedToSerializePathOutsideOutputDir()
     {
         // Programmer-error guard: the CLI only ever tracks files it wrote
