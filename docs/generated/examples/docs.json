@@ -1652,6 +1652,27 @@
   ],
   "referenceIndex": [
     {
+      "module": "Examples.EventsAndProjections",
+      "name": "Order",
+      "referencedBy": [
+        "Examples.Core"
+      ]
+    },
+    {
+      "module": "Examples.EventsAndProjections",
+      "name": "OrderError",
+      "referencedBy": [
+        "Examples.Core"
+      ]
+    },
+    {
+      "module": "Examples.EventsAndProjections",
+      "name": "OrderStatus",
+      "referencedBy": [
+        "Examples.Core"
+      ]
+    },
+    {
       "module": "Examples.Shared",
       "name": "Email",
       "referencedBy": [

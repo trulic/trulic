@@ -1,4 +1,3 @@
-using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
@@ -30,21 +29,29 @@ internal static class CrossModuleGraph
     /// runs, which matters for the <c>--deterministic</c> CLI path and the
     /// committed goldens.
     /// </summary>
-    internal static IReadOnlyList<ReferenceEdge> Build(
-        IReadOnlyList<ModuleDecl> modules,
-        SymbolTable symbolTable)
+    /// <remarks>
+    /// The graph is derived directly from the module ASTs rather than the
+    /// analyzer's <c>SymbolTable</c>. <c>SemanticAnalyzer.Analyze</c>
+    /// returns only the first module's symbol table (with its imports
+    /// merged in), which would make the reference index silently drop
+    /// edges whose defining module is not transitively imported by the
+    /// first module — i.e. the output would depend on module input
+    /// order. Walking the modules directly is the only way to get a
+    /// truly repo-wide view.
+    /// </remarks>
+    internal static IReadOnlyList<ReferenceEdge> Build(IReadOnlyList<ModuleDecl> modules)
     {
-        // Index every type/shape/entity/union/error/trait/alias by its
-        // unqualified name so we can resolve a bare reference back to the
-        // module that declares it. Name collisions across modules would
-        // have been flagged as diagnostics, and the built-in types can
-        // also shadow a user-declared alias of the same name — tolerate
-        // either by letting the last-registered entry win. A misordered
-        // collision still produces a valid-shaped artifact; only the
-        // edges for the collided symbol are unreliable.
+        // Repo-wide index: every declared referenceable type (aliases,
+        // traits, unions, errors, shapes, entities) mapped back to the
+        // module that declares it. Built by walking the ASTs directly so
+        // this is independent of the analyzer's per-module symbol
+        // tables. Name collisions across modules would have been flagged
+        // as diagnostics earlier in the pipeline; last-writer-wins is a
+        // tolerant fallback that still produces a valid-shaped artifact.
         var symbolToModule = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var entry in symbolTable.AllTypes)
-            symbolToModule[entry.Name] = entry.ModuleName;
+        foreach (var module in modules)
+            foreach (var name in CollectDeclaredTypeNames(module))
+                symbolToModule[name] = module.Name;
 
         // Aggregate: (defining-module, symbol-name) -> set of referencing
         // modules. HashSet to dedupe within a module and to let us sort
@@ -78,6 +85,30 @@ internal static class CrossModuleGraph
                 kv.Key.Name,
                 kv.Value.ToList()))
             .ToList();
+    }
+
+    /// <summary>Enumerate every type-name *defined* (not referenced) by
+    /// a module. Covers every kind that another module can reference
+    /// through a <see cref="TypeRef"/> or an implement-block trait name.
+    /// <see cref="ProjectionDecl"/> is omitted because a projection's
+    /// name is not a referenceable type — it's a pipeline from an event
+    /// union to a read model. <see cref="FunctionDecl"/> is omitted for
+    /// the same reason the reference side is: function-call references
+    /// need name resolution we don't do here.</summary>
+    private static IEnumerable<string> CollectDeclaredTypeNames(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case TypeAliasDecl t: yield return t.Name; break;
+                case TraitDecl tr: yield return tr.Name; break;
+                case UnionDecl u: yield return u.Name; break;
+                case ErrorDecl e: yield return e.Name; break;
+                case ShapeDecl s: yield return s.Name; break;
+                case EntityDecl en: yield return en.Name; break;
+            }
+        }
     }
 
     /// <summary>Enumerate every type-name token referenced by a module's

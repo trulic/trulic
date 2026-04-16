@@ -26,7 +26,7 @@ public static class DocumentationJsonEmitter
     /// Emit JSON documentation for the given modules.
     /// </summary>
     /// <param name="modules">Modules to render.</param>
-    /// <param name="result">Analysis result — used to resolve cross-module type references into the top-level <c>referenceIndex</c>.</param>
+    /// <param name="result">Analysis result. Accepted for API stability; the cross-module reference index is derived from the module ASTs directly because <c>SemanticAnalyzer.Analyze</c> returns only the first module's symbol table, which would make edge resolution order-dependent.</param>
     /// <param name="timestamp">Explicit timestamp for the <c>generatedAt</c> field, or <c>null</c> to use <see cref="DateTimeOffset.UtcNow"/>.</param>
     /// <param name="omitTimestamp">
     /// When <c>true</c>, the <c>generatedAt</c> field is not written at all. Callers that
@@ -39,6 +39,7 @@ public static class DocumentationJsonEmitter
         DateTimeOffset? timestamp = null,
         bool omitTimestamp = false)
     {
+        _ = result;
         var ts = timestamp ?? DateTimeOffset.UtcNow;
 
         using var stream = new MemoryStream();
@@ -54,7 +55,7 @@ public static class DocumentationJsonEmitter
                 WriteModule(w, module);
             w.WriteEndArray();
 
-            WriteReferenceIndex(w, modules, result.SymbolTable);
+            WriteReferenceIndex(w, modules);
 
             w.WriteEndObject();
         }
@@ -68,10 +69,9 @@ public static class DocumentationJsonEmitter
     /// so the top-level shape is predictable for consumers.</summary>
     private static void WriteReferenceIndex(
         Utf8JsonWriter w,
-        IReadOnlyList<ModuleDecl> modules,
-        SymbolTable symbolTable)
+        IReadOnlyList<ModuleDecl> modules)
     {
-        var edges = CrossModuleGraph.Build(modules, symbolTable);
+        var edges = CrossModuleGraph.Build(modules);
         w.WriteStartArray("referenceIndex");
         foreach (var edge in edges)
         {
@@ -98,7 +98,7 @@ public static class DocumentationJsonEmitter
         // Imports — always emitted (empty array when a module has none) so
         // the shape stays predictable for consumers. `alias` is only
         // included when the module declaration specified one; `symbols` is
-        // only included for selective imports (`import Foo.Bar [Type, Fn]`).
+        // only included for selective imports (`import Foo.Bar { Type, Fn }`).
         w.WriteStartArray("imports");
         foreach (var import in module.Imports)
             WriteImport(w, import);

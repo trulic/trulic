@@ -1498,6 +1498,45 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
+    public void ReferenceIndex_EdgesDoNotDependOnModuleOrder()
+    {
+        // Regression: `SemanticAnalyzer.Analyze` returns only the first
+        // module's symbol table, so a reference-index implementation
+        // that relied on `result.SymbolTable` would silently drop every
+        // edge whose defining module is not transitively imported by
+        // the first module in input order. Here Demo.Alpha (first) is a
+        // leaf with no imports — the *only* cross-module edges in the
+        // repo live downstream of it (Gamma → Beta). If ordering leaks
+        // into the graph, those edges disappear.
+        var json = EmitJson(
+            """
+            module Demo.Alpha
+            shape Root {
+              Value: Integer
+            }
+            """,
+            """
+            module Demo.Beta
+            union Tier { Free }
+            """,
+            """
+            module Demo.Gamma
+            import Demo.Beta
+            shape Customer {
+              Level: Tier
+            }
+            """);
+        var doc = ParseJson(json);
+        var index = doc.RootElement.GetProperty("referenceIndex");
+        Assert.Equal(1, index.GetArrayLength());
+
+        var edge = index[0];
+        Assert.Equal("Demo.Beta", edge.GetProperty("module").GetString());
+        Assert.Equal("Tier", edge.GetProperty("name").GetString());
+        Assert.Equal("Demo.Gamma", edge.GetProperty("referencedBy")[0].GetString());
+    }
+
+    [Fact]
     public void ReferenceIndex_ResolvesTraitsViaImplementBlocks()
     {
         // `implement Trait { ... }` blocks name the trait as a bare
