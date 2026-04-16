@@ -274,6 +274,9 @@ public class EntityEmitterTests
                 Confirm() {
                   Draft => Confirmed
                 }
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                }
                 forbidden {
                   Paid => Draft because "Payment cannot be undone"
                 }
@@ -292,6 +295,10 @@ public class EntityEmitterTests
         Assert.Contains("<c>Empty</c>", code);
         Assert.Contains("<para><strong>Transitions:</strong></para>", code);
         Assert.Contains("<c>Confirm()</c> — Draft → Confirmed", code);
+        // Parameterized transitions render their declared params so the
+        // IDE tooltip matches the actual method signature
+        // `TransitionEmitter` generates, not a misleading bare `Pay()`.
+        Assert.Contains("<c>Pay(amount: decimal)</c> — Confirmed → Paid", code);
         Assert.Contains("forbidden: Paid → Draft — Payment cannot be undone", code);
     }
 }

@@ -37,11 +37,13 @@ public static class UnionEmitter
 
         // Emit variant records, each with its own per-variant <summary> so
         // hovering on the inner type in the IDE surfaces the variant doc
-        // (e.g. `Draft — Customer is still editing.`).
+        // (e.g. `Draft — Customer is still editing.`). Uses the
+        // XML-escaping helper so a variant doc containing `<`, `&`, or
+        // `>` (e.g. `List<T>`) can't break the host compilation.
         foreach (var variant in variants)
         {
             var variantClassName = $"{variant.Name}_";
-            sb.Append(CommonEmitter.EmitDocComment(variant.Doc, "    "));
+            sb.Append(CommonEmitter.EmitXmlDocWithRemarks(variant.Doc, [], "    "));
             if (variant.Fields.Count > 0)
             {
                 var fields = string.Join(", ", variant.Fields.Select(f =>

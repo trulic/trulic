@@ -158,7 +158,7 @@ public static class CommonEmitter
     /// of context (constraints, examples, identity, transitions, variants) in
     /// IDE IntelliSense as functions do for their verify blocks.
     /// </summary>
-    public static string EmitXmlDocWithRemarks(
+    internal static string EmitXmlDocWithRemarks(
         DocComment? doc,
         IReadOnlyList<RemarksSection> sections,
         string indent = "")
@@ -366,13 +366,13 @@ public static class CommonEmitter
 /// Implementations cover the two visual shapes the emitters need: a single
 /// inline value (e.g. <c>Identity: Id</c>) and a labelled bullet list (e.g.
 /// <c>Constraints:</c> followed by per-check bullets).</summary>
-public abstract record RemarksSection(string Label);
+internal abstract record RemarksSection(string Label);
 
 /// <summary>A one-line section like <c>&lt;para&gt;&lt;strong&gt;Identity:&lt;/strong&gt;
 /// &lt;c&gt;Id&lt;/c&gt;&lt;/para&gt;</c>. When <see cref="ValueIsCode"/> is
 /// true the value is wrapped in <c>&lt;c&gt;…&lt;/c&gt;</c> so it renders as
 /// inline code in IDE tooltips.</summary>
-public sealed record RemarksInlineSection(
+internal sealed record RemarksInlineSection(
     string Label,
     string Value,
     bool ValueIsCode = true) : RemarksSection(Label);
@@ -382,11 +382,11 @@ public sealed record RemarksInlineSection(
 /// <c>&lt;c&gt;…&lt;/c&gt;</c> and joined with the description by an em-dash,
 /// matching the format the verified-behavior list already uses for
 /// functions.</summary>
-public sealed record RemarksBulletSection(
+internal sealed record RemarksBulletSection(
     string Label,
     IReadOnlyList<RemarkBullet> Bullets) : RemarksSection(Label);
 
 /// <summary>A single bullet inside a <see cref="RemarksBulletSection"/>.
 /// Either the code fragment or the description may be empty; both are XML-
 /// escaped before emission.</summary>
-public sealed record RemarkBullet(string? CodeFragment, string Description);
+internal sealed record RemarkBullet(string? CodeFragment, string Description);

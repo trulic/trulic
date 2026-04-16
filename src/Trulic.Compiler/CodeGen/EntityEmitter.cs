@@ -99,12 +99,22 @@ public static class EntityEmitter
             var bullets = new List<RemarkBullet>();
             foreach (var entry in decl.Transitions.Entries)
             {
+                // Render the transition signature with its declared
+                // parameters so the IDE tooltip matches the method
+                // `TransitionEmitter` actually generates — `Pay()` is
+                // misleading for a transition declared as `Pay(amount:
+                // Money)`.
+                var paramList = entry.Params.Count == 0
+                    ? ""
+                    : string.Join(", ",
+                        entry.Params.Select(p => $"{p.Name}: {CommonEmitter.ResolveType(p.Type)}"));
+                var signature = $"{entry.Name}({paramList})";
                 foreach (var arrow in entry.Arrows)
                 {
                     var sources = string.Join(" | ", arrow.SourceVariants);
                     var target = CommonEmitter.ResolveVariantName(arrow.TargetVariant);
                     bullets.Add(new RemarkBullet(
-                        $"{entry.Name}()",
+                        signature,
                         $"{sources} → {target}"));
                 }
             }
