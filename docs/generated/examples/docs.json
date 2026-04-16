@@ -1428,7 +1428,7 @@
                     "kind": "equality",
                     "value": "\"example.com\"",
                     "taggedWith": [
-                      "PII"
+                      "@PII"
                     ]
                   }
                 }

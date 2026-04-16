@@ -1232,7 +1232,8 @@ public class DocumentationJsonEmitterTests
     {
         // `is value tagged [@Tag]` parses as EqualityValue + TaggedWith.
         // The sidecar must round-trip even though the primary kind is
-        // equality.
+        // equality. Uses the shared TagApplication formatter so a plain tag
+        // serializes as `@Name`.
         var json = EmitJson("""
             module Test.TaggedSidecar
 
@@ -1263,7 +1264,49 @@ public class DocumentationJsonEmitterTests
         Assert.Equal("equality", expectation.GetProperty("kind").GetString());
         Assert.True(expectation.TryGetProperty("taggedWith", out var taggedWith));
         Assert.Equal(1, taggedWith.GetArrayLength());
-        Assert.Equal("Owner", taggedWith[0].GetString());
+        Assert.Equal("@Owner", taggedWith[0].GetString());
+    }
+
+    [Fact]
+    public void Verifications_TaggedWithSidecar_PreservesTagArguments()
+    {
+        // Regression for the Codex comment: `@Owner(Team: "Platform")` on a
+        // verify-tagged expectation must round-trip with the argument list
+        // intact. The shared TrulicExpressionFormatter.FormatTag helper
+        // renders the full `@Name(Field: value, ...)` form.
+        var json = EmitJson("""
+            module Test.TaggedArgs
+
+            tag Owner {
+              Team: String
+            }
+
+            shape Doc {
+              Body: String
+              example Sample {
+                Body: "hi"
+              }
+            }
+
+            pure Classify(d: Doc): Doc
+              verify "parameterized tag" {
+                (Doc.Sample) is Doc.Sample tagged [@Owner(Team: "Platform")]
+              }
+            {
+              return d;
+            }
+            """);
+        var doc = ParseJson(json);
+        var taggedWith = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0]
+            .GetProperty("verifications")[0]
+            .GetProperty("assertions")[0]
+            .GetProperty("expected")
+            .GetProperty("taggedWith");
+
+        Assert.Equal(1, taggedWith.GetArrayLength());
+        // Full `@Name(arg)` rendering — args must not be dropped.
+        Assert.Equal("@Owner(Team: \"Platform\")", taggedWith[0].GetString());
     }
 
     // =========================================================================

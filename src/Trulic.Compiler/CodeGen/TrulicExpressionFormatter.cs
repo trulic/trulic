@@ -149,4 +149,19 @@ internal static class TrulicExpressionFormatter
         sb.Append(": ").Append(Format(ifa.Value));
         return sb.ToString();
     }
+
+    /// <summary>
+    /// Renders a <see cref="TagApplication"/> back to source-like text —
+    /// <c>@Name</c> for a plain tag, <c>@Name(Field: value, ...)</c> for a
+    /// parameterized tag. Shared between the JSON emitter, the Markdown
+    /// "Verified behavior" formatter, and the C# <c>&lt;remarks&gt;</c>
+    /// emitter so tag arguments are never silently dropped.
+    /// </summary>
+    public static string FormatTag(TagApplication tag)
+    {
+        if (tag.Args.Count == 0)
+            return $"@{tag.Name}";
+        var args = string.Join(", ", tag.Args.Select(Format));
+        return $"@{tag.Name}({args})";
+    }
 }

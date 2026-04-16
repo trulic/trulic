@@ -43,7 +43,7 @@ internal static class VerifyExpectationFormatter
                 + "]");
         if (expected.TaggedWith is not null)
             parts.Add("tagged with " +
-                string.Join(", ", expected.TaggedWith.Select(t => $"@{t.Name}")));
+                string.Join(", ", expected.TaggedWith.Select(TrulicExpressionFormatter.FormatTag)));
         return string.Join(" ", parts);
     }
 }

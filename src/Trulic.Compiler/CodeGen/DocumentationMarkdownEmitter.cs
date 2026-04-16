@@ -327,7 +327,9 @@ public static class DocumentationMarkdownEmitter
         sb.Append("|-------|------|------|-------------|\n");
         foreach (var f in fields)
         {
-            var tagList = f.Tags.Count == 0 ? "—" : string.Join(" ", f.Tags.Select(t => $"`@{t.Name}`"));
+            var tagList = f.Tags.Count == 0
+                ? "—"
+                : string.Join(" ", f.Tags.Select(t => $"`{TrulicExpressionFormatter.FormatTag(t)}`"));
             var desc = f.Doc is null ? "—" : EscapeCell(SummarizeDoc(f.Doc));
             sb.Append("| `").Append(f.Name).Append("` | `").Append(f.Type.Format()).Append("` | ")
               .Append(tagList).Append(" | ").Append(desc).Append(" |\n");

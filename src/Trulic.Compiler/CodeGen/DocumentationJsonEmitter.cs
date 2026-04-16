@@ -648,9 +648,13 @@ public static class DocumentationJsonEmitter
         }
         if (expected.TaggedWith is not null)
         {
+            // Use the shared tag formatter so parameterized tags like
+            // `@Owner(Level: 2)` round-trip with their arguments intact.
+            // Consumers that need to compare or reconstruct the verified
+            // expectation rely on the arg payload being preserved.
             w.WriteStartArray("taggedWith");
             foreach (var t in expected.TaggedWith)
-                w.WriteStringValue(t.Name);
+                w.WriteStringValue(TrulicExpressionFormatter.FormatTag(t));
             w.WriteEndArray();
         }
         w.WriteEndObject();
