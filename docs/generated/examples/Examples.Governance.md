@@ -2,7 +2,8 @@
 
 ## Rationale
 
-> This file groups typed tags , governance metadata , and safe boundary transformations . It keeps a small set of representative patterns .
+> This file groups typed tags, governance metadata, and safe boundary
+> transformations. It keeps a small set of representative patterns.
 
 ## Tags
 
@@ -53,11 +54,13 @@ PasswordHash: "hash-123"
 
 **Verified behaviors:**
 
-- Extract domain keeps PII tag (1 assertion)
+- **Extract domain keeps PII tag**
+  - `"alice@example.com"` == "example.com" tagged with @PII
 
 ### `pure SanitizeForPublic(user: User): PublicProfile`
 
 **Verified behaviors:**
 
-- Sanitize profile (1 assertion)
+- **Sanitize profile**
+  - `User.Standard` is { DisplayName: "Alice Smith", EmailDomain: "example.com" }
 

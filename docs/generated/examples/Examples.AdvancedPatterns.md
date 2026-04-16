@@ -2,7 +2,8 @@
 
 ## Rationale
 
-> This file keeps common advanced patterns in one place : contextual capabilities , generic envelopes , and small binary payload handling .
+> This file keeps common advanced patterns in one place: contextual
+> capabilities, generic envelopes, and small binary payload handling.
 
 ## Types
 
@@ -89,7 +90,8 @@ Name: "Widget"
 
 **Verified behaviors:**
 
-- Attachment size (1 assertion)
+- **Attachment size**
+  - `Attachment.Tiny` == 2
 
 ### `contextual CreateAuditStamp(userId: UserId): String`
 
@@ -97,11 +99,13 @@ Name: "Widget"
 
 **Verified behaviors:**
 
-- Audit stamp (1 assertion)
+- **Audit stamp**
+  - `("user-1", moment: "2026-02-01T10:00:00Z", causeId: "10000000-0000-0000-0000-000000000001")` == "user-1"
 
 ### `pure FirstPage(products: List<Product>): Page<Product>`
 
 **Verified behaviors:**
 
-- First page envelope (1 assertion)
+- **First page envelope**
+  - `[Product.Widget]` is { PageNumber: 1, PageSize: 50, TotalCount: 1 }
 

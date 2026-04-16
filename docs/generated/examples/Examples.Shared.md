@@ -2,7 +2,8 @@
 
 ## Rationale
 
-> Shared aliases used across examples to demonstrate module imports and avoid repeating core primitives in every file .
+> Shared aliases used across examples to demonstrate module imports
+> and avoid repeating core primitives in every file.
 
 ## Types
 
@@ -60,7 +61,10 @@
 
 **Verified behaviors:**
 
-- below minimum is clamped up (1 assertion)
-- above maximum is clamped down (1 assertion)
-- value in range is unchanged (1 assertion)
+- **below minimum is clamped up**
+  - `(0, 10, 100)` == 10
+- **above maximum is clamped down**
+  - `(200, 0, 100)` == 100
+- **value in range is unchanged**
+  - `(50, 0, 100)` == 50
 

@@ -3,7 +3,7 @@
   "modules": [
     {
       "name": "Standard.Encoding",
-      "rationale": "Safe , explicit conversion between Bytes and String formats prevents encoding confusion bugs and String as Bytes anti - patterns . All conversions are pure and deterministic .",
+      "rationale": "Safe, explicit conversion between Bytes and String formats prevents\nencoding confusion bugs and \"String as Bytes\" anti-patterns.\nAll conversions are pure and deterministic.",
       "tags": [],
       "types": [],
       "traits": [],
@@ -150,7 +150,7 @@
     },
     {
       "name": "Standard.Money",
-      "rationale": "Currency - safe monetary operations prevent accidental cross - currency arithmetic . All operations enforce currency matching at the domain level .",
+      "rationale": "Currency-safe monetary operations prevent accidental cross-currency\narithmetic. All operations enforce currency matching at the domain level.",
       "tags": [],
       "types": [],
       "traits": [],
@@ -248,11 +248,42 @@
           "verifications": [
             {
               "name": "Same currency adds",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "MoneyValue.TenUsd",
+                    "MoneyValue.TenUsd"
+                  ],
+                  "expected": {
+                    "kind": "pattern",
+                    "fields": [
+                      {
+                        "path": "Amount",
+                        "value": "20.00"
+                      },
+                      {
+                        "path": "Currency",
+                        "value": "\"USD\""
+                      }
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "Different currency rejects",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "MoneyValue.TenUsd",
+                    "MoneyValue.FiveEur"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "MoneyError.CurrencyMismatch(\"USD\", \"EUR\")"
+                  }
+                }
+              ]
             }
           ]
         },
@@ -274,11 +305,42 @@
           "verifications": [
             {
               "name": "Same currency subtracts",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "MoneyValue.TenUsd",
+                    "MoneyValue.TenUsd"
+                  ],
+                  "expected": {
+                    "kind": "pattern",
+                    "fields": [
+                      {
+                        "path": "Amount",
+                        "value": "0.00"
+                      },
+                      {
+                        "path": "Currency",
+                        "value": "\"USD\""
+                      }
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "Different currency rejects",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "MoneyValue.TenUsd",
+                    "MoneyValue.FiveEur"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "MoneyError.CurrencyMismatch(\"USD\", \"EUR\")"
+                  }
+                }
+              ]
             }
           ]
         },
@@ -299,7 +361,27 @@
           "verifications": [
             {
               "name": "Multiply by 2",
-              "assertions": 1
+              "assertions": [
+                {
+                  "inputs": [
+                    "MoneyValue.TenUsd",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "pattern",
+                    "fields": [
+                      {
+                        "path": "Amount",
+                        "value": "20.00"
+                      },
+                      {
+                        "path": "Currency",
+                        "value": "\"USD\""
+                      }
+                    ]
+                  }
+                }
+              ]
             }
           ]
         }
@@ -308,7 +390,7 @@
     },
     {
       "name": "Standard.Security",
-      "rationale": "Security operations require deterministic , pure implementations for data integrity , password handling , and legacy system interoperability . All randomness ( salts , nonces ) must be provided by the caller to maintain purity and testability .",
+      "rationale": "Security operations require deterministic, pure implementations for \ndata integrity, password handling, and legacy system interoperability.\nAll randomness (salts, nonces) must be provided by the caller to \nmaintain purity and testability.",
       "tags": [],
       "types": [],
       "traits": [],

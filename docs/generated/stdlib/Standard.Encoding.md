@@ -2,7 +2,9 @@
 
 ## Rationale
 
-> Safe , explicit conversion between Bytes and String formats prevents encoding confusion bugs and String as Bytes anti - patterns . All conversions are pure and deterministic .
+> Safe, explicit conversion between Bytes and String formats prevents
+> encoding confusion bugs and "String as Bytes" anti-patterns.
+> All conversions are pure and deterministic.
 
 ## Errors
 
