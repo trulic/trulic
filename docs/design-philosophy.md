@@ -209,7 +209,7 @@ Trulic generates **product-owner-friendly documentation** directly from the same
 - **Always Current**: Documentation is derived from the tooling semantic model (types, rules, functions, and verification blocks), so it stays in lockstep with the logic.
 - **Verification-Driven Specs**: Verifications are emitted as readable specifications, alongside the domain rules they assert.
 - **No Failing Docs**: If a verification fails during execution, the build fails—so published docs are inherently consistent with verified behavior.
-- **Two Delivery Channels**: Documentation reaches its audiences through two complementary surfaces, both produced from the same semantic model:
-  - **Host XML doc comments**, emitted by the source generator into the generated C# alongside every public construct, surface in IDE IntelliSense without an extra build step. Functions in particular get a `<remarks>` block listing every verified behavior so consumers see the asserted contract on hover.
-  - **Canonical JSON artifact**, produced on demand by `trulic compile docs`, is the stable machine-readable shape downstream tooling (doc sites, portals, governance reports) reads. The shape is locked to a versioned schema (`docs/spec/doc-artifact.schema.json`) so consumers can rely on it across releases.
+- **Two Delivery Channels**: Documentation is delivered through two surfaces, both produced from the same semantic model:
+  - **IDE Integration**: XML doc comments emitted into generated C# for IntelliSense. Functions carry a `<remarks>` block listing their verified behaviors.
+  - **Static Artifacts**: JSON and Markdown produced by `trulic compile docs`. The JSON shape is locked to a versioned schema (`docs/spec/doc-artifact.schema.json`) for stable downstream consumption.
 
