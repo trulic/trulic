@@ -14,7 +14,32 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.5 — 2026-04 (current)
+## 0.6 — 2026-04 (current)
+
+Adds derived governance views so renderers can produce Requirements
+Coverage and Tag Governance pages without traversing the per-module
+bodies themselves.
+
+- New top-level `requirements[]` — one entry per unique `REQ-*`
+  identifier referenced by a `fulfills` annotation. Each entry's
+  `fulfilledBy[]` lists every site that claims to fulfil it: `kind:
+  "function"` (function-level `fulfills`), `kind: "verification"`
+  (per-verify-block `fulfills`), and `kind: "transition"` (arrows in
+  a shape or entity `transitions` block). Sorted deterministically by
+  `(module, kind, function, verification|shape, transition)`.
+- New top-level `tagGovernance[]` — one entry per tag name the graph
+  mentions. Combines: every `declaredIn[]` site (with its
+  `propagates` flag and `blocks[]` capability list), every
+  `appliedTo[]` site (`target` is one of `field`, `param`, `shape`,
+  `entity`, `assertion`), and `propagatesThrough[]` — the
+  fully-qualified functions a propagating tag's input parameters flow
+  through. Tags applied without a matching declaration still appear
+  (with empty `declaredIn[]`) so drift is visible to governance
+  tooling.
+- Both new arrays are always emitted; empty arrays stand in for "no
+  fulfils in the repo" / "no tags in the repo".
+
+## 0.5 — 2026-04
 
 Adds cross-module navigation metadata so renderers can build a linked
 site without re-parsing source.

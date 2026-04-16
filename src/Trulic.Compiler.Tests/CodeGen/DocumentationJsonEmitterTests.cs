@@ -35,7 +35,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.5", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.6", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -522,7 +522,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.5", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.6", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -1606,5 +1606,193 @@ public class DocumentationJsonEmitterTests
         // even though Zeta references Tier twice.
         Assert.Equal("Demo.Alpha", referrers[0].GetString());
         Assert.Equal("Demo.Zeta", referrers[1].GetString());
+    }
+
+    // =========================================================================
+    // Requirements + Tag Governance — issue #167
+    // =========================================================================
+
+    [Fact]
+    public void Requirements_EmittedAsEmptyArray_WhenNoFulfils()
+    {
+        var json = EmitJson("module Test.Empty");
+        var doc = ParseJson(json);
+        Assert.Equal(0, doc.RootElement.GetProperty("requirements").GetArrayLength());
+    }
+
+    [Fact]
+    public void TagGovernance_EmittedAsEmptyArray_WhenNoTags()
+    {
+        var json = EmitJson("module Test.Empty");
+        var doc = ParseJson(json);
+        Assert.Equal(0, doc.RootElement.GetProperty("tagGovernance").GetArrayLength());
+    }
+
+    [Fact]
+    public void Requirements_AggregatesFulfilsAcrossModulesAndKinds()
+    {
+        // REQ-7 is fulfilled by a function in module A and by a
+        // transition arrow in module B. The view should surface one
+        // entry listing both sites, sorted deterministically by
+        // (module, kind). (Verification-kind anchors would exercise a
+        // per-verify `fulfills` clause, but the parser currently leaves
+        // that AST slot empty — it's reserved for a future syntax
+        // extension, so we don't assert on it here.)
+        var json = EmitJson(
+            """
+            module Demo.A
+
+            pure Double(n: Integer): Integer
+              fulfills("REQ-7")
+              verify "Basic" {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+            """,
+            """
+            module Demo.B
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active fulfills("REQ-7")
+                }
+              }
+            }
+            """);
+        var doc = ParseJson(json);
+        var reqs = doc.RootElement.GetProperty("requirements");
+        Assert.Equal(1, reqs.GetArrayLength());
+
+        var req = reqs[0];
+        Assert.Equal("REQ-7", req.GetProperty("id").GetString());
+        var sites = req.GetProperty("fulfilledBy");
+        Assert.Equal(2, sites.GetArrayLength());
+
+        Assert.Equal("Demo.A", sites[0].GetProperty("module").GetString());
+        Assert.Equal("function", sites[0].GetProperty("kind").GetString());
+        Assert.Equal("Double", sites[0].GetProperty("function").GetString());
+
+        Assert.Equal("Demo.B", sites[1].GetProperty("module").GetString());
+        Assert.Equal("transition", sites[1].GetProperty("kind").GetString());
+        Assert.Equal("Order", sites[1].GetProperty("shape").GetString());
+        Assert.Equal("Activate: Draft -> Active", sites[1].GetProperty("transition").GetString());
+    }
+
+    [Fact]
+    public void TagGovernance_RecordsDeclarationApplicationAndPropagation()
+    {
+        // A propagating tag declared in one module, applied to a field
+        // in another module, and flowing through a function parameter
+        // in a third should be fully represented: the declaration
+        // captured with its `propagates` flag, the field application
+        // captured with target=field, and the function captured in
+        // propagatesThrough.
+        var json = EmitJson(
+            """
+            module Demo.Gov
+
+            tag PII propagates
+            """,
+            """
+            module Demo.Shapes
+
+            shape Customer {
+              @PII
+              Name: String
+            }
+            """,
+            """
+            module Demo.Fns
+
+            pure Scrub(x: @PII String): String {
+              return x;
+            }
+            """);
+        var doc = ParseJson(json);
+        var tags = doc.RootElement.GetProperty("tagGovernance");
+        Assert.Equal(1, tags.GetArrayLength());
+
+        var tag = tags[0];
+        Assert.Equal("PII", tag.GetProperty("name").GetString());
+
+        var decls = tag.GetProperty("declaredIn");
+        Assert.Equal(1, decls.GetArrayLength());
+        Assert.Equal("Demo.Gov", decls[0].GetProperty("module").GetString());
+        Assert.True(decls[0].GetProperty("propagates").GetBoolean());
+
+        var applied = tag.GetProperty("appliedTo");
+        // Field application + param application = 2 sites.
+        Assert.Equal(2, applied.GetArrayLength());
+        // Ordinally sorted: Demo.Fns (param) before Demo.Shapes (field).
+        Assert.Equal("Demo.Fns", applied[0].GetProperty("module").GetString());
+        Assert.Equal("param", applied[0].GetProperty("target").GetString());
+        Assert.Equal("Scrub", applied[0].GetProperty("owner").GetString());
+        Assert.Equal("x", applied[0].GetProperty("field").GetString());
+
+        Assert.Equal("Demo.Shapes", applied[1].GetProperty("module").GetString());
+        Assert.Equal("field", applied[1].GetProperty("target").GetString());
+        Assert.Equal("Customer", applied[1].GetProperty("owner").GetString());
+        Assert.Equal("Name", applied[1].GetProperty("field").GetString());
+
+        var propagates = tag.GetProperty("propagatesThrough");
+        Assert.Equal(1, propagates.GetArrayLength());
+        Assert.Equal("Demo.Fns.Scrub", propagates[0].GetString());
+    }
+
+    [Fact]
+    public void TagGovernance_RecordsBlocksCapabilityList()
+    {
+        // A tag's `blocks { ... }` clause lists the capabilities it
+        // forbids at call sites. That contract surface is part of the
+        // governance model and must round-trip through the view so
+        // reviewers can audit it without re-reading source.
+        var json = EmitJson("""
+            module Demo.Gov
+
+            tag Secret propagates blocks [Log, Emit]
+            """);
+        var doc = ParseJson(json);
+        var blocks = doc.RootElement.GetProperty("tagGovernance")[0]
+            .GetProperty("declaredIn")[0]
+            .GetProperty("blocks");
+
+        Assert.Equal(2, blocks.GetArrayLength());
+        // Sorted ordinally so the output is byte-stable.
+        Assert.Equal("Emit", blocks[0].GetString());
+        Assert.Equal("Log", blocks[1].GetString());
+    }
+
+    [Fact]
+    public void TagGovernance_SurfacesAppliedTagsEvenWhenUndeclared()
+    {
+        // Tags applied without a matching declaration are a governance
+        // smell — possibly a typo, possibly drift between a governance
+        // module and downstream code. The view must surface them (with
+        // empty `declaredIn`) rather than silently dropping them.
+        var json = EmitJson("""
+            module Demo.Shapes
+
+            shape Customer {
+              @PII
+              Ssn: String
+            }
+            """);
+        var doc = ParseJson(json);
+        var tags = doc.RootElement.GetProperty("tagGovernance");
+        Assert.Equal(1, tags.GetArrayLength());
+
+        var tag = tags[0];
+        Assert.Equal("PII", tag.GetProperty("name").GetString());
+        Assert.Equal(0, tag.GetProperty("declaredIn").GetArrayLength());
+        Assert.Equal(1, tag.GetProperty("appliedTo").GetArrayLength());
     }
 }

@@ -158,7 +158,9 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             artifactCount++;
         }
 
-        // Phase 4 — Markdown (one file per module)
+        // Phase 4 — Markdown (one file per module, plus top-level
+        // REQUIREMENTS.md and GOVERNANCE.md when the corresponding
+        // derived views have at least one entry)
         if (emitMarkdown)
         {
             foreach (var module in parsedModules)
@@ -167,6 +169,24 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 var mdPath = Path.Combine(settings.OutputDir, module.Name + ".md");
                 File.WriteAllText(mdPath, md);
                 writtenPaths.Add(Path.GetFullPath(mdPath));
+                artifactCount++;
+            }
+
+            var requirements = DocumentationMarkdownEmitter.EmitRequirements(parsedModules);
+            if (requirements is not null)
+            {
+                var reqPath = Path.Combine(settings.OutputDir, "REQUIREMENTS.md");
+                File.WriteAllText(reqPath, requirements);
+                writtenPaths.Add(Path.GetFullPath(reqPath));
+                artifactCount++;
+            }
+
+            var governance = DocumentationMarkdownEmitter.EmitTagGovernance(parsedModules);
+            if (governance is not null)
+            {
+                var govPath = Path.Combine(settings.OutputDir, "GOVERNANCE.md");
+                File.WriteAllText(govPath, governance);
+                writtenPaths.Add(Path.GetFullPath(govPath));
                 artifactCount++;
             }
         }

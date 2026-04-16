@@ -1,5 +1,5 @@
 {
-  "version": "0.5",
+  "version": "0.6",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -1717,6 +1717,112 @@
       "referencedBy": [
         "Examples.Core"
       ]
+    }
+  ],
+  "requirements": [],
+  "tagGovernance": [
+    {
+      "name": "DataOwner",
+      "declaredIn": [
+        {
+          "module": "Examples.Governance",
+          "propagates": false,
+          "blocks": []
+        }
+      ],
+      "appliedTo": [
+        {
+          "module": "Examples.Governance",
+          "target": "shape",
+          "owner": "User"
+        }
+      ],
+      "propagatesThrough": []
+    },
+    {
+      "name": "PII",
+      "declaredIn": [
+        {
+          "module": "Examples.Governance",
+          "propagates": true,
+          "blocks": []
+        }
+      ],
+      "appliedTo": [
+        {
+          "module": "Examples.Governance",
+          "target": "assertion",
+          "owner": "ExtractEmailDomain",
+          "field": "Extract domain keeps PII tag"
+        },
+        {
+          "module": "Examples.Governance",
+          "target": "field",
+          "owner": "User",
+          "field": "Email"
+        },
+        {
+          "module": "Examples.Governance",
+          "target": "field",
+          "owner": "User",
+          "field": "FullName"
+        },
+        {
+          "module": "Examples.Governance",
+          "target": "param",
+          "owner": "ExtractEmailDomain",
+          "field": "email"
+        }
+      ],
+      "propagatesThrough": [
+        "Examples.Governance.ExtractEmailDomain"
+      ]
+    },
+    {
+      "name": "Public",
+      "declaredIn": [
+        {
+          "module": "Examples.Governance",
+          "propagates": false,
+          "blocks": []
+        }
+      ],
+      "appliedTo": [
+        {
+          "module": "Examples.Governance",
+          "target": "field",
+          "owner": "PublicProfile",
+          "field": "DisplayName"
+        },
+        {
+          "module": "Examples.Governance",
+          "target": "field",
+          "owner": "PublicProfile",
+          "field": "EmailDomain"
+        }
+      ],
+      "propagatesThrough": []
+    },
+    {
+      "name": "Secret",
+      "declaredIn": [
+        {
+          "module": "Examples.Governance",
+          "propagates": true,
+          "blocks": [
+            "Logging"
+          ]
+        }
+      ],
+      "appliedTo": [
+        {
+          "module": "Examples.Governance",
+          "target": "field",
+          "owner": "User",
+          "field": "PasswordHash"
+        }
+      ],
+      "propagatesThrough": []
     }
   ]
 }

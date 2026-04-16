@@ -1,5 +1,5 @@
 {
-  "version": "0.5",
+  "version": "0.6",
   "modules": [
     {
       "name": "Standard.Encoding",
@@ -785,5 +785,7 @@
       "projections": []
     }
   ],
-  "referenceIndex": []
+  "referenceIndex": [],
+  "requirements": [],
+  "tagGovernance": []
 }

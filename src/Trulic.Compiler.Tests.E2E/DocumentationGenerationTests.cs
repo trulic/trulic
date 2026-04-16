@@ -48,7 +48,7 @@ public class DocumentationGenerationTests
 
         // Validate it parses as JSON and has the expected top-level shape.
         var doc = JsonDocument.Parse(json);
-        Assert.Equal("0.5", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.6", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.GetProperty("modules").GetArrayLength() > 0);
     }
 

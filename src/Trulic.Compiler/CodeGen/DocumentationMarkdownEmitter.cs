@@ -12,6 +12,137 @@ namespace Trulic.Compiler.CodeGen;
 public static class DocumentationMarkdownEmitter
 {
     /// <summary>
+    /// Render the Requirements Coverage page: one section per unique
+    /// <c>REQ-*</c> identifier, listing every site that claims to fulfil
+    /// it. This is a cross-module view — the full module list must be
+    /// passed, not a single module. Returns <c>null</c> when no
+    /// <c>fulfills</c> annotations exist anywhere in the repo, so the
+    /// caller can skip writing an empty page.
+    /// </summary>
+    public static string? EmitRequirements(IReadOnlyList<ModuleDecl> modules)
+    {
+        var requirements = GovernanceViews.BuildRequirements(modules);
+        if (requirements.Count == 0) return null;
+
+        var sb = new StringBuilder();
+        sb.Append("# Requirements Coverage\n\n");
+        sb.Append("Every `fulfills(\"REQ-...\")` annotation in the repo, grouped by ");
+        sb.Append("requirement id. Anchors point at the fulfilling function, ");
+        sb.Append("verification, or transition arrow.\n\n");
+
+        foreach (var req in requirements)
+        {
+            sb.Append("## ").Append(req.Id).Append("\n\n");
+            foreach (var anchor in req.FulfilledBy)
+            {
+                sb.Append("- **").Append(anchor.Module).Append("** — ").Append(anchor.Kind);
+                switch (anchor.Kind)
+                {
+                    case "function":
+                        sb.Append(" `").Append(anchor.Function).Append('`');
+                        break;
+                    case "verification":
+                        sb.Append(" `").Append(anchor.Function).Append('`');
+                        if (anchor.Verification is not null)
+                            sb.Append(" / verify `").Append(anchor.Verification).Append('`');
+                        break;
+                    case "transition":
+                        if (anchor.Shape is not null)
+                            sb.Append(" on `").Append(anchor.Shape).Append('`');
+                        if (anchor.Transition is not null)
+                            sb.Append(" — `").Append(anchor.Transition).Append('`');
+                        break;
+                }
+                sb.Append('\n');
+            }
+            sb.Append('\n');
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Render the Tag Governance page: one section per tag, combining
+    /// declarations, application sites, and propagation targets.
+    /// Returns <c>null</c> when the repo has no tags, so callers can
+    /// skip writing an empty page.
+    /// </summary>
+    public static string? EmitTagGovernance(IReadOnlyList<ModuleDecl> modules)
+    {
+        var entries = GovernanceViews.BuildTagGovernance(modules);
+        if (entries.Count == 0) return null;
+
+        var sb = new StringBuilder();
+        sb.Append("# Tag Governance\n\n");
+        sb.Append("Every tag mentioned by the repo, with its declaration(s), ");
+        sb.Append("application sites, and propagation targets. Tags that are ");
+        sb.Append("applied but never declared are surfaced with an empty ");
+        sb.Append("**Declared in** section so drift is visible.\n\n");
+
+        foreach (var entry in entries)
+        {
+            sb.Append("## @").Append(entry.Name).Append("\n\n");
+
+            sb.Append("**Declared in:** ");
+            if (entry.DeclaredIn.Count == 0)
+            {
+                sb.Append("_none_ — this tag is applied but not declared in any module.\n\n");
+            }
+            else
+            {
+                sb.Append('\n');
+                foreach (var d in entry.DeclaredIn)
+                {
+                    sb.Append("- `").Append(d.Module).Append('`');
+                    if (d.Propagates) sb.Append(" — propagates");
+                    if (d.Blocks.Count > 0)
+                    {
+                        sb.Append(" — blocks [");
+                        sb.Append(string.Join(", ", d.Blocks));
+                        sb.Append(']');
+                    }
+                    sb.Append('\n');
+                }
+                sb.Append('\n');
+            }
+
+            sb.Append("**Applied to:**");
+            if (entry.AppliedTo.Count == 0)
+            {
+                sb.Append(" _none_\n\n");
+            }
+            else
+            {
+                sb.Append('\n');
+                foreach (var s in entry.AppliedTo)
+                {
+                    sb.Append("- `").Append(s.Module).Append("` — ").Append(s.Target);
+                    sb.Append(" `").Append(s.Owner).Append('`');
+                    if (s.Field is not null)
+                        sb.Append(" (`").Append(s.Field).Append("`)");
+                    sb.Append('\n');
+                }
+                sb.Append('\n');
+            }
+
+            sb.Append("**Propagates through:**");
+            if (entry.PropagatesThrough.Count == 0)
+            {
+                sb.Append(" _none_\n\n");
+            }
+            else
+            {
+                sb.Append('\n');
+                foreach (var fn in entry.PropagatesThrough)
+                    sb.Append("- `").Append(fn).Append("`\n");
+                sb.Append('\n');
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
     /// Render a module to Markdown. The output is self-contained: it lists the
     /// module name, rationale, tags, types, traits, unions, errors, shapes,
     /// entities, and functions — each surfacing its doc comment when present.

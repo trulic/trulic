@@ -1,5 +1,5 @@
 {
-  "version": "0.5",
+  "version": "0.6",
   "modules": [
     {
       "name": "Test.FullCoverage",
@@ -337,5 +337,57 @@
       ]
     }
   ],
-  "referenceIndex": []
+  "referenceIndex": [],
+  "requirements": [
+    {
+      "id": "SPEC-CANCEL-001",
+      "fulfilledBy": [
+        {
+          "module": "Test.FullCoverage",
+          "kind": "function",
+          "function": "CanCancel"
+        }
+      ]
+    }
+  ],
+  "tagGovernance": [
+    {
+      "name": "Owner",
+      "declaredIn": [
+        {
+          "module": "Test.FullCoverage",
+          "propagates": false,
+          "blocks": []
+        }
+      ],
+      "appliedTo": [],
+      "propagatesThrough": []
+    },
+    {
+      "name": "PII",
+      "declaredIn": [
+        {
+          "module": "Test.FullCoverage",
+          "propagates": true,
+          "blocks": [
+            "Logging"
+          ]
+        }
+      ],
+      "appliedTo": [],
+      "propagatesThrough": []
+    },
+    {
+      "name": "Public",
+      "declaredIn": [
+        {
+          "module": "Test.FullCoverage",
+          "propagates": false,
+          "blocks": []
+        }
+      ],
+      "appliedTo": [],
+      "propagatesThrough": []
+    }
+  ]
 }
