@@ -41,6 +41,12 @@ public static class MermaidEmitter
         var validVariants = new HashSet<string>();
         foreach (var variant in statusUnion.Variants)
             validVariants.Add(variant.Name);
+
+        // When the union is a placeholder (no variants), skip validation to
+        // avoid spurious warnings. This happens when callers synthesize a
+        // fallback union because the real status union isn't in scope.
+        var validate = validVariants.Count > 0;
+
         var diagnostics = new List<Diagnostic>();
 
         var sb = new StringBuilder();
@@ -57,21 +63,13 @@ public static class MermaidEmitter
             {
                 var targetName = CommonEmitter.ResolveVariantName(arrow.TargetVariant);
 
-                if (validVariants.Count > 0 && !validVariants.Contains(targetName))
-                    diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.UnknownTransitionState,
-                        $"Transition target '{targetName}' is not a variant of union '{statusUnion.Name}'.",
-                        DiagnosticSeverity.Warning,
-                        arrow.Location));
+                if (validate)
+                    ValidateState(targetName, "target", statusUnion.Name, arrow.Location, diagnostics);
 
                 foreach (var source in arrow.SourceVariants)
                 {
-                    if (validVariants.Count > 0 && !validVariants.Contains(source))
-                        diagnostics.Add(new Diagnostic(
-                            DiagnosticCodes.UnknownTransitionState,
-                            $"Transition source '{source}' is not a variant of union '{statusUnion.Name}'.",
-                            DiagnosticSeverity.Warning,
-                            arrow.Location));
+                    if (validate)
+                        ValidateState(source, "source", statusUnion.Name, arrow.Location, diagnostics);
 
                     sb.Append($"    {source} --> {targetName}");
                     sb.AppendLine($" : {entry.Name}");
@@ -85,19 +83,11 @@ public static class MermaidEmitter
         {
             foreach (var source in forbidden.SourceVariants)
             {
-                if (validVariants.Count > 0 && !validVariants.Contains(source))
-                    diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.UnknownTransitionState,
-                        $"Forbidden transition source '{source}' is not a variant of union '{statusUnion.Name}'.",
-                        DiagnosticSeverity.Warning,
-                        forbidden.Location));
-
-                if (validVariants.Count > 0 && !validVariants.Contains(forbidden.TargetVariant))
-                    diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.UnknownTransitionState,
-                        $"Forbidden transition target '{forbidden.TargetVariant}' is not a variant of union '{statusUnion.Name}'.",
-                        DiagnosticSeverity.Warning,
-                        forbidden.Location));
+                if (validate)
+                {
+                    ValidateState(source, "source", statusUnion.Name, forbidden.Location, diagnostics);
+                    ValidateState(forbidden.TargetVariant, "target", statusUnion.Name, forbidden.Location, diagnostics);
+                }
 
                 var label = forbidden.Because ?? "forbidden";
                 sb.AppendLine($"    {source} --> {forbidden.TargetVariant} : [forbidden] {label}");
@@ -119,5 +109,15 @@ public static class MermaidEmitter
         }
 
         return new MermaidResult(sb.ToString(), diagnostics);
+
+        void ValidateState(string name, string role, string unionName, SourceLocation location, List<Diagnostic> diags)
+        {
+            if (!validVariants.Contains(name))
+                diags.Add(new Diagnostic(
+                    DiagnosticCodes.UnknownTransitionState,
+                    $"Transition {role} '{name}' is not a variant of union '{unionName}'.",
+                    DiagnosticSeverity.Warning,
+                    location));
+        }
     }
 }
