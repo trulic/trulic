@@ -231,10 +231,10 @@ pure CalculateDiscount(amount: Money, tier: CustomerTier): Money {
 **Attachable Nodes:**
 
 - Functions (both `pure` and `contextual`)
-- Type definitions (`type`, `shape`, `union`, `error`)
-- Shape fields/properties
+- Type definitions (`type`, `shape`, `union`, `error`, `trait`, `entity`)
+- Shape / entity fields
 - Union variants
-- Scenarios (for business-facing test documentation)
+- Error variants
 
 **Host Mapping (Illustrative):**
 
@@ -305,32 +305,25 @@ pure CalculateDiscount(amount: Money, tier: Tier): Money
 
 **Host Mapping (Illustrative):**
 
-Rationale blocks are **not** included in executable host artifacts but are preserved in:
-
-1. **Documentation JSON**: Used for product-owner-friendly documentation
-2. **Module-Level Documentation**: Added as module-level comments in host artifacts
+Rationale blocks are **not** included in executable host artifacts. They are preserved in the documentation JSON and Markdown artifacts (`trulic compile docs`), where the raw body is emitted with CR/LF normalized to LF and a common leading-whitespace prefix removed. Surfacing rationale text inside host-language doc comments (for example, alongside a function's `<remarks>`) is not yet implemented.
 
 ### 2.2.3 Verification Injection (Usage Examples)
 
 > **Since v0.4**
 
-**Verification Injection** automatically adds a **Verified Behavior** list to the `<remarks>` section of function documentation. This provides a concise reference to all verifications that demonstrate and validate the function's behavior.
+**Verification Injection** automatically adds a **Verified behavior** list to the `<remarks>` section of function documentation. This provides a concise reference to all verifications that demonstrate and validate the function's behavior.
 
 **Purpose:**
 
-- **Living Examples**: Verification references stay in sync with code because they're derived from passing tests
+- **Living Examples**: Verification references are emitted directly from the source `verify` blocks — no hand-maintained mirror list to drift
 - **Discoverability**: Developers see which verifications validate each function without leaving their IDE
 - **Context-Rich**: Includes descriptive verification names for business understanding
-- **Verified Accuracy**: Only passing verifications appear in the list, ensuring documentation accuracy
+
+Every declared verify assertion is emitted. The emitter does not filter the list by pass / fail — a failing verify surfaces as a test failure, not a silent omission from the XML doc.
 
 **Mechanism:**
 
-When verifications demonstrate a function's behavior, tooling can automatically:
-
-1. Identifies which public functions are verified
-2. Extracts the verification block names and assertions
-3. Injects a "Verified Behavior" list in the function's `<remarks>` XML documentation
-4. Maintains the list as verifications are added, modified, or removed
+The C# emitter (`CommonEmitter.EmitFunctionXmlDoc`) walks every function's `verify` blocks and emits a `<remarks>` section with each assertion as an `<item>` under a "Verified behavior" list. The function's `///` summary is preserved above the remarks.
 
 **Trulic Source:**
 
@@ -363,18 +356,13 @@ pure CalculateTierDiscount(
 /// Guest users are capped at 5% to prevent promotional abuse.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <strong>Verified Behavior:</strong>
+/// <para><strong>Verified behavior:</strong></para>
 /// <list type="bullet">
-///   <item><description>Tier Discounts: Guest tier discount (5%)</description></item>
-///   <item><description>Tier Discounts: Standard tier discount (10%)</description></item>
-///   <item><description>Tier Discounts: Premium tier discount (15%)</description></item>
+///   <item><description>Tier Discounts: CustomerTier.Guest == 5.0</description></item>
+///   <item><description>Tier Discounts: CustomerTier.Standard == 10.0</description></item>
+///   <item><description>Tier Discounts: CustomerTier.Premium("2023-01-01") == 15.0</description></item>
 /// </list>
-/// </para>
 /// </remarks>
-/// <param name="tier">Customer tier for discount calculation</param>
-/// <param name="orderAmount">Order amount to calculate discount for</param>
-/// <returns>Discount percentage (0-100)</returns>
 public static decimal CalculateTierDiscount(
     CustomerTier tier,
     decimal orderAmount)
@@ -383,60 +371,27 @@ public static decimal CalculateTierDiscount(
 }
 ```
 
+Each `<item><description>` is formatted as `"{verify-block-name}: {assertion}"`, where the assertion mirrors the source `verify` arms (`(inputs) == value`, `(inputs) is { ... }`, `(inputs) rejects ...`).
+
 **IntelliSense Benefits:**
 
 When a developer hovers over `CalculateTierDiscount` in their IDE, they see:
 
 - The function's purpose from `///` comments (in the summary)
-- A "Verified Behavior" list showing which test verifications validate this function
-- The full context path: Feature → Rule → Scenario
-- Confidence that the function is tested and the examples are accurate
+- A "Verified behavior" list showing which declared verify assertions document this function
+- Confidence that the function has asserted behavior pinned by executable verifications
 
 **Combining with Manual Remarks:**
 
-If the developer adds their own remarks in the `///` comments, the verification list is appended:
-
-```trulic
-/// Calculates the discount rate based on customer tier.
-///
-/// We prioritize long-term retention over one-time acquisition.
-/// This policy drives our tiered discount structure.
-pure CalculateTierDiscount(tier: CustomerTier, amount: Decimal): Decimal
-```
-
-Generates:
-
-```csharp
-/// <summary>
-/// Calculates the discount rate based on customer tier.
-/// </summary>
-/// <remarks>
-/// <para>We prioritize long-term retention over one-time acquisition.</para>
-/// <para>This policy drives our tiered discount structure.</para>
-/// <para>
-/// <strong>Verified Behavior:</strong>
-/// <list type="bullet">
-///   <item><description>Discount Pricing: Guest discount cap: Guest users receive maximum 5% discount</description></item>
-///   <item><description>Discount Pricing: Standard tier benefits: Standard customers receive 10% discount</description></item>
-/// </list>
-/// </para>
-/// </remarks>
-public static decimal CalculateTierDiscount(
-    CustomerTier tier,
-    decimal orderAmount)
-```
+The summary text from `///` comments is XML-escaped and emitted verbatim into `<summary>` — embedded XML tags (`<para>`, `<remarks>`, etc.) inside `///` are not interpreted. The verified-behavior list is always emitted into a separate, generator-owned `<remarks>` block. Merging additional author-supplied `<remarks>` paragraphs with the verified-behavior list is not currently supported.
 
 **Configuration:**
 
-Verification injection can be controlled per function:
+The injection is unconditional in the current compiler: every declared `verify` block on a function is emitted, and there is no opt-out. Selective opt-out / filtering is not yet implemented.
 
-- **Automatic** (default): All verifications for the function appear in the Verified Behavior list
-- **Disabled**: Use a tooling directive or attribute to exclude verification injection for specific functions
-- **Filtered**: Only verifications matching specific patterns can be injected using configuration
+**Rationale Integration (planned):**
 
-**Rationale Integration:**
-
-When combined with module-level rationale blocks, the generated documentation provides complete context:
+The module-level rationale is preserved in documentation artifacts today, but is not yet threaded into host-language `<remarks>`. The example below illustrates the planned shape:
 
 ```trulic
 module Pricing.Discounts
@@ -466,7 +421,7 @@ Generates:
 /// <remarks>
 /// <para>Module Context: We prioritize long-term retention over one-time acquisition.</para>
 /// <para>
-/// <strong>Verified Behavior:</strong>
+/// <strong>Verified behavior:</strong>
 /// <list type="bullet">
 ///   <item><description>VIP Discounts: Premium cart discount (15%)</description></item>
 ///   <item><description>VIP Discounts: Standard cart discount (10%)</description></item>
@@ -476,7 +431,7 @@ Generates:
 public static Result<Money, Error> Calculate(Cart cart)
 ```
 
-The rationale from the module is extracted and included as context in the remarks, alongside the verified behavior.
+When implemented, the module rationale will be extracted and included as context in the remarks, alongside the verified behavior.
 
 **Best Practices:**
 
@@ -484,7 +439,7 @@ The rationale from the module is extracted and included as context in the remark
 2. **Focused Verifications**: Create verifications that demonstrate distinct use cases of the function
 3. **Clear Assertions**: Write clear input/output assertions that serve as documentation
 4. **Balanced Coverage**: Include enough verifications to document behavior without overwhelming the reader
-5. **Integration with Rationale**: Use rationale blocks at the module level to provide business context that complements the verification list
+5. **Integration with Rationale**: Use rationale blocks at the module level to provide business context in documentation artifacts
 
 ### 2.2.4 Documentation Semantics
 

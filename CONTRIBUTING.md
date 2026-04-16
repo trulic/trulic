@@ -80,6 +80,17 @@ Every feature or change needs both happy-path and error-path tests.
 
 Tests requiring unsupported parser syntax are marked `[Fact(Skip = "Requires v0.2: ...")]` with milestone reason.
 
+## Spec-vs-Implementation Alignment
+
+`docs/language-reference.md` is user-facing spec and MUST stay in lockstep with the compiler. When you change language, codegen, or documentation-artifact behavior:
+
+- [ ] Update `docs/language-reference.md` (and any referenced section like §2.2 Documentation) so every claim describes a currently-implemented behavior.
+- [ ] Mark aspirational behavior clearly — e.g., "planned", "not yet implemented" — and link to the tracking issue rather than describing it as live.
+- [ ] If you add a new construct surfaced by the doc emitters, update the golden fixture at `src/Trulic.Compiler.Tests/CodeGen/Fixtures/full-coverage.trulic` and regenerate the goldens with `UPDATE_GOLDENS=1 dotnet test …`.
+- [ ] If you change the doc-artifact JSON shape, bump the version in `DocumentationJsonEmitter`, update `docs/spec/doc-artifact.schema.json`, and add a `docs/spec/doc-artifact.CHANGELOG.md` entry.
+
+Reviewers: reject PRs whose language-reference changes are not backed by tests (examples compiled, emitter output asserted, or golden files updated), and PRs that modify the doc-artifact shape without an accompanying schema + changelog bump.
+
 ## Parser Notes
 
 - Uses Superpower combinators operating on `Token` streams produced by the Lexer (not raw chars)

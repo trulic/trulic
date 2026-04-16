@@ -1,0 +1,332 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
+  "title": "Trulic Documentation Artifact",
+  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.4; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "type": "object",
+  "required": ["version", "modules"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "0.4",
+      "description": "Artifact schema version. Pinned to `0.4` so this schema refuses to validate future shapes that haven't been reflected here yet."
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 timestamp of the emission. Omitted when the CLI is invoked with `--deterministic` so committed artifacts round-trip byte-identically."
+    },
+    "modules": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/module" }
+    }
+  },
+  "$defs": {
+    "module": {
+      "type": "object",
+      "required": ["name", "tags", "types", "traits", "unions", "errors", "shapes", "entities", "functions", "projections"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "Fully-qualified module name (e.g. `Examples.Core`)." },
+        "rationale": {
+          "type": "string",
+          "description": "Raw `rationale { ... }` body text, with common-prefix dedent applied. Absent when the module declares no rationale block."
+        },
+        "tags": { "type": "array", "items": { "$ref": "#/$defs/tag" } },
+        "types": { "type": "array", "items": { "$ref": "#/$defs/typeAlias" } },
+        "traits": { "type": "array", "items": { "$ref": "#/$defs/trait" } },
+        "unions": { "type": "array", "items": { "$ref": "#/$defs/union" } },
+        "errors": { "type": "array", "items": { "$ref": "#/$defs/errorDecl" } },
+        "shapes": { "type": "array", "items": { "$ref": "#/$defs/shape" } },
+        "entities": { "type": "array", "items": { "$ref": "#/$defs/entity" } },
+        "functions": { "type": "array", "items": { "$ref": "#/$defs/function" } },
+        "projections": { "type": "array", "items": { "$ref": "#/$defs/projection" } }
+      }
+    },
+    "tag": {
+      "type": "object",
+      "required": ["name", "propagates"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "propagates": { "type": "boolean" },
+        "blocks": { "type": "array", "items": { "type": "string" }, "description": "Capabilities blocked when a value carries this tag." },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" }, "description": "Typed-tag parameters (e.g. `tag Owner { Name: String }`)." }
+      }
+    },
+    "typeAlias": {
+      "type": "object",
+      "required": ["name", "baseType"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "docs": { "type": "string" },
+        "baseType": { "type": "string", "description": "Rendered base type including generic arguments (e.g. `Option<DateTime>`)." },
+        "rejects": { "type": "string", "description": "Top-level rejection target when `type X: Y rejects Z` is declared." },
+        "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } }
+      }
+    },
+    "trait": {
+      "type": "object",
+      "required": ["name", "fields"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "docs": { "type": "string" },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } }
+      }
+    },
+    "union": {
+      "type": "object",
+      "required": ["name", "variants"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "docs": { "type": "string" },
+        "variants": { "type": "array", "items": { "$ref": "#/$defs/variant" } }
+      }
+    },
+    "errorDecl": {
+      "type": "object",
+      "required": ["name", "variants"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "docs": { "type": "string" },
+        "variants": { "type": "array", "items": { "$ref": "#/$defs/variant" } }
+      }
+    },
+    "variant": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "docs": { "type": "string" },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } }
+      }
+    },
+    "shape": {
+      "type": "object",
+      "required": ["name", "fields", "examples", "transitionGraph"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "docs": { "type": "string" },
+        "traits": { "type": "array", "items": { "type": "string" }, "description": "Implemented trait references (may include generic arguments)." },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
+        "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
+        "examples": { "type": "array", "items": { "$ref": "#/$defs/example" } },
+        "transitionGraph": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/transitionGraph" }
+          ]
+        }
+      }
+    },
+    "entity": {
+      "type": "object",
+      "required": ["name", "identityFields", "fields", "examples", "transitionGraph"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "docs": { "type": "string" },
+        "traits": { "type": "array", "items": { "type": "string" } },
+        "identityFields": { "type": "array", "items": { "type": "string" } },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
+        "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
+        "examples": { "type": "array", "items": { "$ref": "#/$defs/example" } },
+        "transitionGraph": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/transitionGraph" }
+          ]
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "required": ["name", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "type": { "type": "string", "description": "Rendered type including generic arguments." },
+        "docs": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" }, "description": "Applied tag names (without `@` prefix for field-level tags)." }
+      }
+    },
+    "checkClause": {
+      "type": "object",
+      "required": ["condition", "rejects"],
+      "additionalProperties": false,
+      "properties": {
+        "condition": { "type": "string", "description": "Source-like expression text for the guard." },
+        "rejects": { "type": "string", "description": "Source-like expression text for the rejection value." },
+        "because": { "type": "string", "description": "Optional rationale attached to the clause via `because \"...\"`." }
+      }
+    },
+    "example": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "assignments": { "type": "array", "items": { "$ref": "#/$defs/pathValue" } }
+      }
+    },
+    "pathValue": {
+      "type": "object",
+      "required": ["path", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "description": "Dot-separated field path." },
+        "value": { "type": "string", "description": "Rendered source-like expression." }
+      }
+    },
+    "transitionGraph": {
+      "type": "object",
+      "required": ["transitions", "forbidden"],
+      "additionalProperties": false,
+      "properties": {
+        "transitions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["from", "to", "name"],
+            "additionalProperties": false,
+            "properties": {
+              "from": { "type": "string" },
+              "to": { "type": "string" },
+              "name": { "type": "string", "description": "Named transition (e.g. `Confirm`)." },
+              "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
+              "fulfills": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "forbidden": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["from", "to"],
+            "additionalProperties": false,
+            "properties": {
+              "from": { "type": "string" },
+              "to": { "type": "string" },
+              "reason": { "type": "string", "description": "Human-readable rationale from `because \"...\"`." }
+            }
+          }
+        }
+      }
+    },
+    "function": {
+      "type": "object",
+      "required": ["name", "kind", "returns", "params", "verifications"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "docs": { "type": "string" },
+        "kind": { "type": "string", "enum": ["pure", "contextual", "extern"] },
+        "returns": { "type": "string" },
+        "params": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "type"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "type": { "type": "string" },
+              "tags": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "rejects": { "type": "string", "description": "Error type the function may reject." },
+        "capabilities": { "type": "array", "items": { "type": "string" } },
+        "fulfills": { "type": "array", "items": { "type": "string" } },
+        "verifications": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "assertions"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "assertions": { "type": "array", "items": { "$ref": "#/$defs/verifyAssertion" } },
+              "fulfills": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "verifyAssertion": {
+      "type": "object",
+      "required": ["inputs", "expected"],
+      "additionalProperties": false,
+      "properties": {
+        "inputs": { "type": "array", "items": { "type": "string" } },
+        "expected": {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": ["equality", "pattern", "rejects", "unknown"],
+              "description": "Primary expectation form. Compound forms like `== value emits [...]` carry `emits`/`taggedWith` sidecars alongside the primary kind."
+            },
+            "value": { "type": "string", "description": "Rendered expression for `equality` and `rejects` kinds." },
+            "fields": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/pathValue" },
+              "description": "Pattern fields for `pattern` kind (source form `is { ... }`)."
+            },
+            "emits": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Optional sidecar — rendered event expressions for `== x emits [...]`."
+            },
+            "taggedWith": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Optional sidecar — full `@Tag(arg)` applications for `is x tagged [@T]`."
+            }
+          }
+        }
+      }
+    },
+    "projection": {
+      "type": "object",
+      "required": ["name", "handles", "init", "handlers"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "handles": { "type": "string", "description": "Event union type the projection consumes." },
+        "init": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/pathValue" },
+          "description": "Initial state field assignments, extracted from the parser's synthetic `_Init` construct expression."
+        },
+        "handlers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["event", "binding", "statements"],
+            "additionalProperties": false,
+            "properties": {
+              "event": { "type": "string", "description": "Event variant name handled by this clause." },
+              "binding": { "type": "string", "description": "Variable name the handler uses for the event value." },
+              "statements": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Total body size — `Statements.Count + (TrailingExpr != null ? 1 : 0)`."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

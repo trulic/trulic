@@ -1,0 +1,164 @@
+# Module: Test.FullCoverage
+
+## Rationale
+
+> Full-coverage fixture for the documentation pipeline.
+> Every construct declared below should round-trip through the emitter
+> with its docs, fields, and verify assertions intact.
+
+## Tags
+
+| Tag | Propagates | Blocks | Parameters |
+|-----|:---------:|--------|------------|
+| `@Public` | no | — | — |
+| `@PII` | yes | Logging | — |
+| `@Owner` | no | — | `Team: String` |
+
+## Types
+
+### `Money`
+
+Non-negative monetary amount.
+
+**Base type:** `Decimal`
+
+**Constraints:**
+
+- `value >= 0.0` rejects `InvalidMoney("must be non-negative")` — orders can't be negative
+
+### `Quantity`
+
+**Base type:** `Integer`
+
+**Constraints:**
+
+- `value > 0` rejects `InvalidQuantity("must be positive")`
+
+## Traits
+
+### `Billable`
+
+Anything priceable carries a monetary total.
+
+| Field | Type | Tags | Description |
+|-------|------|------|-------------|
+| `Total` | `Money` | — | — |
+
+## Unions
+
+### `OrderStatus`
+
+Possible lifecycle states of an order.
+
+- **`Draft`** — Customer is still editing.
+- **`Confirmed`** — Order has been confirmed but not yet paid.
+- **`Paid`**
+- **`Cancelled`(Reason: String)**
+
+### `OrderEvent`
+
+- **`OrderPlaced`(OrderId: Uuid)**
+
+## Errors
+
+### `OrderError`
+
+- **`InvalidStateTransition`(From: String, To: String)** — Tried to move between states the lifecycle forbids.
+- **`InvalidAmount`(Expected: Money, Received: Money)**
+
+## Shapes
+
+### `LineItem`
+
+A line item in a cart.
+
+| Field | Type | Tags | Description |
+|-------|------|------|-------------|
+| `Sku` | `String` | — | Stock keeping unit |
+| `Quantity` | `Quantity` | — | — |
+
+**Example `Standard`**
+
+```trulic
+Sku: "WIDGET-001"
+Quantity: 2
+```
+
+### `OrderCount`
+
+| Field | Type | Tags | Description |
+|-------|------|------|-------------|
+| `Total` | `Integer` | — | — |
+
+## Entities
+
+### `Order`
+
+**Implements:** `Billable`
+
+**Identity:** `Id`
+
+| Field | Type | Tags | Description |
+|-------|------|------|-------------|
+| `Id` | `Uuid` | — | — |
+| `Status` | `OrderStatus` | — | — |
+| `Total` | `Money` | — | — |
+| `Items` | `List<LineItem>` | — | — |
+
+**Example `Draft`**
+
+```trulic
+Id: "11111111-1111-1111-1111-111111111111"
+Status: OrderStatus.Draft
+Total: 20.00
+Items: [LineItem.Standard]
+```
+
+**State transitions:**
+
+```mermaid
+stateDiagram-v2
+    Draft --> Confirmed : Confirm
+    Confirmed --> Paid : Pay
+    Paid --> Draft : [forbidden] Payment cannot be undone
+    linkStyle 2 stroke:red,stroke-dasharray: 5 5
+```
+
+## Functions
+
+### `pure CanCancel(status: OrderStatus): Boolean`
+
+Returns whether an order can still be cancelled.
+
+**Fulfills:** `SPEC-CANCEL-001`
+
+**Verified behaviors:**
+
+- **Draft and Confirmed are cancellable**
+  - `OrderStatus.Draft` == true
+  - `OrderStatus.Paid` == false
+
+### `contextual SubmitOrder(order: Order): Order`
+
+Submits a draft order, emitting a tracking event.
+
+**Rejects:** `OrderError`
+
+**Uses capabilities:** `Moment`
+
+## Projections
+
+### `OrderCount`
+
+Handles: `OrderEvent`
+
+**Initial state:**
+
+```trulic
+Total: 0
+```
+
+| Event | Binding | Body size |
+|-------|---------|:---------:|
+| `OrderPlaced` | `evt` | 1 |
+

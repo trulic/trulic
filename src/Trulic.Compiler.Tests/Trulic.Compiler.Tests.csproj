@@ -13,9 +13,25 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <!-- Schema-validation and golden-file tests read the canonical
+         doc-artifact schema + fixtures from source control. -->
+    <PackageReference Include="JsonSchema.Net" Version="7.2.3" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
+  </ItemGroup>
+  <!-- Copy docs spec + test fixtures + real examples into the test bin so
+       tests can reach them via AppContext.BaseDirectory. -->
+  <ItemGroup>
+    <Content Include="../../docs/spec/*.json" LinkBase="spec" CopyToOutputDirectory="PreserveNewest" />
+    <!-- No LinkBase: files already live under CodeGen/Fixtures/ inside
+         the project, and the test reads from that same relative path
+         under AppContext.BaseDirectory. -->
+    <Content Include="CodeGen/Fixtures/full-coverage.trulic" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="CodeGen/Fixtures/full-coverage.doc.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.json')" />
+    <Content Include="CodeGen/Fixtures/full-coverage.doc.md" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.md')" />
+    <Content Include="../../examples/**/*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../stdlib/**/*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
