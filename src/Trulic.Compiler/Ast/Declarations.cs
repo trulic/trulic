@@ -149,6 +149,7 @@ public record FunctionDecl(
     TypeRef ReturnType,
     TypeRef? Rejects,
     IReadOnlyList<string> Capabilities,
+    IReadOnlyList<CheckClause> Checks,
     IReadOnlyList<VerifyBlock> VerifyBlocks,
     Block? Body,
     DocComment? Doc,

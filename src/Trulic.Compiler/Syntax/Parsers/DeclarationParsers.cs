@@ -138,6 +138,7 @@ public static class DeclarationParsers
         from loc in CurrentPos
         from _check in Tok(TokenKind.Check)
         from condition in ExpressionParser.Expr
+        from _nl1 in SkipNewlines
         from _rejects in Tok(TokenKind.Rejects)
         from error in ExpressionParser.Expr
         from _nl in SkipNewlines
@@ -675,6 +676,7 @@ public static class DeclarationParsers
             returnType,
             null,
             Array.Empty<string>(),
+            Array.Empty<CheckClause>(),
             Array.Empty<VerifyBlock>(),
             null,
             doc,
@@ -704,6 +706,7 @@ public static class DeclarationParsers
             clauseList.OfType<RejectsHolder>().FirstOrDefault()?.Type,
             clauseList.OfType<CapsHolder>().FirstOrDefault()?.Caps
                 ?? Array.Empty<string>(),
+            clauseList.OfType<CheckClause>().ToList(),
             clauseList.OfType<VerifyBlock>().ToList(),
             body,
             doc,
@@ -722,6 +725,7 @@ public static class DeclarationParsers
         RejectsClause.Try()
             .Or(UsingClause.Try())
             .Or(FulfillsClause.Try())
+            .Or(CheckClause.Select(c => (object)c).Try())
             .Or(VerifyBlock.Select(v => (object)v).Try()));
 
     private static readonly TokenListParser<TokenKind, object> RejectsClause = Parse.Ref(() => RejectsClauseImpl);

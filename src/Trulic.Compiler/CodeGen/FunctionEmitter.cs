@@ -131,6 +131,17 @@ public static class FunctionEmitter
             resultErrorType = CommonEmitter.ResolveType(decl.Rejects);
         }
 
+        // Emit precondition guards (check ... rejects ...) before the body
+        foreach (var check in decl.Checks)
+        {
+            var condition = ExpressionEmitter.Emit(check.Condition);
+            var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, resultReturnType, resultErrorType);
+            sb.AppendLine($"{indent}if (!({condition}))");
+            sb.AppendLine($"{indent}{{");
+            sb.AppendLine($"{indent}    return {rejectExpr};");
+            sb.AppendLine($"{indent}}}");
+        }
+
         if (emitsType is not null)
         {
             // Wrap body in a local function so all return paths remain intact

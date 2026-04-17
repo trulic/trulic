@@ -265,6 +265,7 @@
         },
         "rejects": { "type": "string", "description": "Error type the function may reject." },
         "capabilities": { "type": "array", "items": { "type": "string" } },
+        "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
         "fulfills": { "type": "array", "items": { "type": "string" } },
         "verifications": {
           "type": "array",
