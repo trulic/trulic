@@ -1,0 +1,335 @@
+using System.IO;
+using System.Text.Json;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Config;
+
+/// <summary>
+/// Loads <c>trulic.json</c> by walking up from a starting path.
+/// Returns the parsed config and any diagnostics produced during loading.
+/// </summary>
+public static class TrulicProjectConfigLoader
+{
+    public const string FileName = "trulic.json";
+
+    private static readonly SourceLocation FileLocation = new(0, 0);
+
+    /// <summary>
+    /// Walk up from <paramref name="startPath"/> (a file or directory) until
+    /// a <c>trulic.json</c> is found or the git repo root / filesystem root
+    /// is reached. Returns <see cref="TrulicProjectConfig.Empty"/> when no
+    /// file is found.
+    /// </summary>
+    public static (TrulicProjectConfig Config, IReadOnlyList<Diagnostic> Diagnostics)
+        Discover(string startPath)
+    {
+        var dir = File.Exists(startPath)
+            ? Path.GetDirectoryName(startPath)
+            : startPath;
+
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir, FileName);
+            if (File.Exists(candidate))
+                return Load(candidate);
+
+            // Stop at git repo root so we don't accidentally pick up a
+            // trulic.json from an unrelated parent project.
+            if (Directory.Exists(Path.Combine(dir, ".git")))
+                break;
+
+            dir = Path.GetDirectoryName(dir);
+        }
+
+        return (TrulicProjectConfig.Empty, []);
+    }
+
+    /// <summary>
+    /// Load and parse a <c>trulic.json</c> at the given <paramref name="configPath"/>.
+    /// All structural errors are returned as diagnostics rather than exceptions.
+    /// </summary>
+    public static (TrulicProjectConfig Config, IReadOnlyList<Diagnostic> Diagnostics)
+        Load(string configPath)
+    {
+        var diagnostics = new List<Diagnostic>();
+
+        string json;
+        try
+        {
+            json = File.ReadAllText(configPath);
+        }
+        catch (IOException ex)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigJsonParseError,
+                $"Cannot read '{configPath}': {ex.Message}",
+                DiagnosticSeverity.Error,
+                FileLocation));
+            return (TrulicProjectConfig.Empty, diagnostics);
+        }
+
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(json, new JsonDocumentOptions
+            {
+                CommentHandling = JsonCommentHandling.Skip,
+                AllowTrailingCommas = true,
+            });
+        }
+        catch (JsonException ex)
+        {
+            var loc = ex.LineNumber is long line && ex.BytePositionInLine is long col
+                ? new SourceLocation((int)(line + 1), (int)(col + 1))
+                : FileLocation;
+
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigJsonParseError,
+                $"JSON parse error in '{configPath}': {ex.Message}",
+                DiagnosticSeverity.Error,
+                loc));
+            return (TrulicProjectConfig.Empty, diagnostics);
+        }
+
+        using (doc)
+        {
+            var config = ParseRoot(doc.RootElement, configPath, diagnostics);
+            return (config, diagnostics);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+
+    private static TrulicProjectConfig ParseRoot(
+        JsonElement root,
+        string configPath,
+        List<Diagnostic> diagnostics)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigJsonParseError,
+                $"'{configPath}' must be a JSON object.",
+                DiagnosticSeverity.Error,
+                FileLocation));
+            return TrulicProjectConfig.Empty;
+        }
+
+        var trackers = new Dictionary<string, string>(StringComparer.Ordinal);
+        var severities = new Dictionary<string, ConfigSeverityOverride>(StringComparer.Ordinal);
+
+        foreach (var prop in root.EnumerateObject())
+        {
+            switch (prop.Name)
+            {
+                case "$schema":
+                    break;
+
+                case "trackers":
+                    ParseTrackers(prop.Value, configPath, trackers, diagnostics);
+                    break;
+
+                case "diagnostics":
+                    ParseDiagnostics(prop.Value, configPath, severities, diagnostics);
+                    break;
+
+                default:
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.ConfigUnknownField,
+                        $"Unknown field '{prop.Name}' in '{configPath}'. This field is ignored.",
+                        DiagnosticSeverity.Warning,
+                        FileLocation));
+                    break;
+            }
+        }
+
+        return new TrulicProjectConfig(trackers, severities);
+    }
+
+    private static void ParseTrackers(
+        JsonElement element,
+        string configPath,
+        Dictionary<string, string> trackers,
+        List<Diagnostic> diagnostics)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigJsonParseError,
+                $"'trackers' in '{configPath}' must be an object.",
+                DiagnosticSeverity.Error,
+                FileLocation));
+            return;
+        }
+
+        foreach (var prop in element.EnumerateObject())
+        {
+            if (prop.Value.ValueKind != JsonValueKind.String)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ConfigJsonParseError,
+                    $"Tracker value for '{prop.Name}' in '{configPath}' must be a string.",
+                    DiagnosticSeverity.Error,
+                    FileLocation));
+                continue;
+            }
+
+            var url = prop.Value.GetString()!;
+            if (!url.Contains("{id}"))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ConfigTrackerMissingIdPlaceholder,
+                    $"Tracker URL for '{prop.Name}' in '{configPath}' is missing the '{{id}}' placeholder.",
+                    DiagnosticSeverity.Error,
+                    FileLocation));
+                continue;
+            }
+
+            trackers[prop.Name] = url;
+        }
+    }
+
+    private static void ParseDiagnostics(
+        JsonElement element,
+        string configPath,
+        Dictionary<string, ConfigSeverityOverride> severities,
+        List<Diagnostic> diagnostics)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigJsonParseError,
+                $"'diagnostics' in '{configPath}' must be an object.",
+                DiagnosticSeverity.Error,
+                FileLocation));
+            return;
+        }
+
+        // Collect all valid TRULIC codes once for forward-compat warnings.
+        var knownCodes = KnownDiagnosticCodes.Value;
+
+        foreach (var prop in element.EnumerateObject())
+        {
+            var code = prop.Name;
+
+            if (prop.Value.ValueKind != JsonValueKind.String)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ConfigInvalidSeverityValue,
+                    $"Severity for '{code}' in '{configPath}' must be a string.",
+                    DiagnosticSeverity.Error,
+                    FileLocation));
+                continue;
+            }
+
+            var raw = prop.Value.GetString()!;
+            if (!TryParseSeverity(raw, out var severity))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ConfigInvalidSeverityValue,
+                    $"Invalid severity '{raw}' for '{code}' in '{configPath}'. Expected one of: error, warning, info, none.",
+                    DiagnosticSeverity.Error,
+                    FileLocation));
+                continue;
+            }
+
+            if (!knownCodes.Contains(code))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ConfigUnknownDiagnosticCode,
+                    $"Unknown diagnostic code '{code}' in '{configPath}'. This override is ignored.",
+                    DiagnosticSeverity.Warning,
+                    FileLocation));
+                continue;
+            }
+
+            if (!IsOverridable(code))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ConfigNonOverridableDiagnosticCode,
+                    $"Diagnostic '{code}' cannot be overridden (parse/semantic errors are locked). This override is ignored.",
+                    DiagnosticSeverity.Warning,
+                    FileLocation));
+                continue;
+            }
+
+            severities[code] = severity;
+        }
+    }
+
+    /// <summary>
+    /// Apply severity overrides from <paramref name="config"/> to a list of diagnostics.
+    /// Diagnostics overridden to <see cref="ConfigSeverityOverride.None"/> are removed.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> ApplyOverrides(
+        IReadOnlyList<Diagnostic> diagnostics,
+        TrulicProjectConfig config)
+    {
+        if (config.Diagnostics.Count == 0)
+            return diagnostics;
+
+        var result = new List<Diagnostic>(diagnostics.Count);
+        foreach (var d in diagnostics)
+        {
+            if (config.Diagnostics.TryGetValue(d.Code, out var overrideSeverity))
+            {
+                if (overrideSeverity == ConfigSeverityOverride.None)
+                    continue;
+
+                result.Add(d with { Severity = MapSeverity(overrideSeverity) });
+            }
+            else
+            {
+                result.Add(d);
+            }
+        }
+        return result;
+    }
+
+    // -------------------------------------------------------------------------
+
+    private static bool TryParseSeverity(string value, out ConfigSeverityOverride result)
+    {
+        result = value switch
+        {
+            "error" => ConfigSeverityOverride.Error,
+            "warning" => ConfigSeverityOverride.Warning,
+            "info" => ConfigSeverityOverride.Info,
+            "none" => ConfigSeverityOverride.None,
+            _ => (ConfigSeverityOverride)(-1),
+        };
+        return (int)result >= 0;
+    }
+
+    private static DiagnosticSeverity MapSeverity(ConfigSeverityOverride o) => o switch
+    {
+        ConfigSeverityOverride.Error => DiagnosticSeverity.Error,
+        ConfigSeverityOverride.Warning => DiagnosticSeverity.Warning,
+        _ => DiagnosticSeverity.Info,
+    };
+
+    /// <summary>
+    /// TRULIC1xxx (syntax) and TRULIC2xxx (semantic) codes cannot be overridden.
+    /// </summary>
+    private static bool IsOverridable(string code)
+    {
+        if (code.StartsWith("TRULIC1", StringComparison.Ordinal)) return false;
+        if (code.StartsWith("TRULIC2", StringComparison.Ordinal)) return false;
+        return true;
+    }
+
+    private static readonly Lazy<HashSet<string>> KnownDiagnosticCodes = new(BuildKnownCodes);
+
+    private static HashSet<string> BuildKnownCodes()
+    {
+        var codes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var field in typeof(DiagnosticCodes)
+            .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+        {
+            if (field.IsLiteral && field.FieldType == typeof(string))
+                codes.Add((string)field.GetRawConstantValue()!);
+        }
+        return codes;
+    }
+}

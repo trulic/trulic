@@ -61,6 +61,12 @@
         "path": "./syntaxes/trulic.tmLanguage.json"
       }
     ],
+    "jsonValidation": [
+      {
+        "fileMatch": "trulic.json",
+        "url": "./schemas/trulic.schema.json"
+      }
+    ],
     "commands": [
       {
         "command": "trulic.restartLsp",

@@ -4,6 +4,7 @@ using Spectre.Console;
 using Spectre.Console.Cli;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -16,6 +17,10 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
         [CommandOption("-i|--input <DIR>")]
         [Description("Directory containing .trulic source files")]
         public required string InputDir { get; init; }
+
+        [CommandOption("--config <PATH>")]
+        [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
+        public string? ConfigPath { get; init; }
 
         [CommandOption("-v|--verbose")]
         [Description("Show detailed output including parsed module info")]
@@ -36,6 +41,14 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             AnsiConsole.MarkupLine("[yellow]No .trulic files found.[/]");
             return 0;
         }
+
+        // Load config
+        var (config, configDiagnostics) = settings.ConfigPath is not null
+            ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
+            : TrulicProjectConfigLoader.Discover(settings.InputDir);
+
+        foreach (var diag in configDiagnostics)
+            RenderDiagnostic(diag);
 
         var sw = Stopwatch.StartNew();
         var parsedModules = new List<ModuleDecl>();
@@ -75,8 +88,9 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
 
         // Analyze
         var result = SemanticAnalyzer.Analyze(parsedModules);
+        var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.Diagnostics, config);
 
-        foreach (var diag in result.Diagnostics)
+        foreach (var diag in effectiveDiagnostics)
         {
             var (color, prefix) = diag.Severity switch
             {
@@ -101,5 +115,21 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
 
         AnsiConsole.MarkupLine($"[green]Check passed:[/] {files.Length} file(s), {warningCount} warning(s) in {sw.ElapsedMilliseconds}ms.");
         return 0;
+    }
+
+    private static void RenderDiagnostic(Diagnostic diag, string? fileName = null)
+    {
+        var (color, prefix) = diag.Severity switch
+        {
+            DiagnosticSeverity.Error => ("red", "ERR"),
+            DiagnosticSeverity.Warning => ("yellow", "WRN"),
+            _ => ("blue", "INF")
+        };
+
+        var location = fileName is not null
+            ? $"{fileName}({diag.Location.Line},{diag.Location.Column})"
+            : $"({diag.Location.Line},{diag.Location.Column})";
+
+        AnsiConsole.MarkupLine($"  [{color}]{prefix} {diag.Code}[/] {location}: {Markup.Escape(diag.Message)}");
     }
 }
