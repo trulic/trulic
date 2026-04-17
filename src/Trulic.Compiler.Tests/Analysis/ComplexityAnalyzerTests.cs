@@ -267,7 +267,7 @@ public class ComplexityAnalyzerTests
             [new ReturnStatement(matchExpr, loc)], null, loc);
         var func = new FunctionDecl(
             FunctionKind.Pure, "Describe", [], TypeRef.Simple("String"),
-            null, [], [], body, null, [], loc);
+            null, [], [], [], body, null, [], loc);
 
         // 3 arms: +(3-1) = 2, guard adds +1, total TCC = 4
         Assert.True(ComplexityAnalyzer.ComputeTCC(func) >= 4);
@@ -305,7 +305,7 @@ public class ComplexityAnalyzerTests
             [new ReturnStatement(matchExpr, loc)], null, loc);
         var func = new FunctionDecl(
             FunctionKind.Pure, "Describe", [], TypeRef.Simple("String"),
-            null, [], [], body, null, [], loc);
+            null, [], [], [], body, null, [], loc);
 
         // 2 arms: +(2-1) = 1, guard: +1, && in guard: +1, total TCC = 4
         Assert.True(ComplexityAnalyzer.ComputeTCC(func) >= 4);

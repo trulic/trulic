@@ -28,7 +28,7 @@ public class TypeCheckerTests
         IReadOnlyList<string>? capabilities = null,
         FunctionKind kind = FunctionKind.Pure) =>
         new(kind, name, parameters ?? [], returnType, rejects,
-            capabilities ?? [], [], EmptyBlock(), null, [], Loc);
+            capabilities ?? [], [], [], EmptyBlock(), null, [], Loc);
 
     private static Block EmptyBlock() =>
         new([], null, Loc);
@@ -265,7 +265,7 @@ public class TypeCheckerTests
         var func = new FunctionDecl(
             FunctionKind.Pure, "UpdatePoint",
             [MakeParam("p", "Point")],
-            TypeRef.Simple("Point"), null, [], [], body, null, [], Loc);
+            TypeRef.Simple("Point"), null, [], [], [], body, null, [], Loc);
 
         var diagnostics = CheckModule(shape, func);
 
@@ -290,7 +290,7 @@ public class TypeCheckerTests
         var func = new FunctionDecl(
             FunctionKind.Pure, "UpdatePoint",
             [MakeParam("p", "Point")],
-            TypeRef.Simple("Point"), null, [], [], body, null, [], Loc);
+            TypeRef.Simple("Point"), null, [], [], [], body, null, [], Loc);
 
         var diagnostics = CheckModule(shape, func);
 
@@ -463,7 +463,7 @@ public class TypeCheckerTests
             [MakeParam("order", "String")],
             TypeRef.Simple("String"),
             TypeRef.Simple("OrderError"),
-            [], [], EmptyBlock(), null, [], Loc);
+            [], [], [], EmptyBlock(), null, [], Loc);
 
         // Parent calls child but does NOT declare rejects
         var parent = new FunctionDecl(
@@ -471,7 +471,7 @@ public class TypeCheckerTests
             [MakeParam("order", "String")],
             TypeRef.Simple("String"),
             null, // Missing rejects!
-            [], [],
+            [], [], [],
             new Block([
                 new LetStatement("validated", null,
                     new CallExpr(
@@ -500,14 +500,14 @@ public class TypeCheckerTests
             [MakeParam("order", "String")],
             TypeRef.Simple("String"),
             TypeRef.Simple("OrderError"),
-            [], [], EmptyBlock(), null, [], Loc);
+            [], [], [], EmptyBlock(), null, [], Loc);
 
         var parent = new FunctionDecl(
             FunctionKind.Pure, "ProcessOrder",
             [MakeParam("order", "String")],
             TypeRef.Simple("String"),
             TypeRef.Simple("OrderError"), // Same type — auto-propagation
-            [], [],
+            [], [], [],
             new Block([
                 new LetStatement("validated", null,
                     new CallExpr(
@@ -537,14 +537,14 @@ public class TypeCheckerTests
             [MakeParam("amount", "Integer")],
             TypeRef.Simple("String"),
             TypeRef.Simple("PaymentError"),
-            [], [], EmptyBlock(), null, [], Loc);
+            [], [], [], EmptyBlock(), null, [], Loc);
 
         var parent = new FunctionDecl(
             FunctionKind.Pure, "ProcessOrder",
             [MakeParam("amount", "Integer")],
             TypeRef.Simple("String"),
             TypeRef.Simple("OrderError"), // Different type!
-            [], [],
+            [], [], [],
             new Block([
                 new LetStatement("result", null,
                     new CallExpr(
@@ -575,7 +575,7 @@ public class TypeCheckerTests
             [MakeParam("amount", "Integer")],
             TypeRef.Simple("String"),
             TypeRef.Simple("PaymentError"),
-            [], [], EmptyBlock(), null, [], Loc);
+            [], [], [], EmptyBlock(), null, [], Loc);
 
         // Parent uses match to explicitly handle the rejection — no error
         var parent = new FunctionDecl(
@@ -583,7 +583,7 @@ public class TypeCheckerTests
             [MakeParam("amount", "Integer")],
             TypeRef.Simple("String"),
             TypeRef.Simple("OrderError"),
-            [], [],
+            [], [], [],
             new Block([
                 new LetStatement("result", null,
                     new MatchExpr(
@@ -623,7 +623,7 @@ public class TypeCheckerTests
             [MakeParam("order", "String")],
             TypeRef.Simple("String"),
             TypeRef.Simple("OrderError"),
-            [], [], EmptyBlock(), null, [], Loc);
+            [], [], [], EmptyBlock(), null, [], Loc);
 
         // ProcessOrders(orders) { return orders.map(o => ValidateOrder(o)); }
         var parent = new FunctionDecl(
@@ -631,7 +631,7 @@ public class TypeCheckerTests
             [MakeParam("orders", "String")],
             TypeRef.Simple("String"),
             null, // Missing rejects — should still be detected through the lambda
-            [], [],
+            [], [], [],
             new Block([
                 new ReturnStatement(
                     new CallExpr(
@@ -664,14 +664,14 @@ public class TypeCheckerTests
             [MakeParam("name", "String")],
             TypeRef.Simple("String"),
             null, // No rejects
-            [], [], EmptyBlock(), null, [], Loc);
+            [], [], [], EmptyBlock(), null, [], Loc);
 
         var parent = new FunctionDecl(
             FunctionKind.Pure, "ProcessOrder",
             [MakeParam("name", "String")],
             TypeRef.Simple("String"),
             null,
-            [], [],
+            [], [], [],
             new Block([
                 new LetStatement("formatted", null,
                     new CallExpr(
@@ -702,7 +702,7 @@ public class TypeCheckerTests
             [MakeParam("order", "String")],
             TypeRef.Simple("String"),
             TypeRef.Simple("OrderError"),
-            [], [], EmptyBlock(), null, [], Loc);
+            [], [], [], EmptyBlock(), null, [], Loc);
 
         // ProcessOrders(orders) { return orders.map(o => match ValidateOrder(o) { _ => "" }); }
         var parent = new FunctionDecl(
@@ -710,7 +710,7 @@ public class TypeCheckerTests
             [MakeParam("orders", "String")],
             TypeRef.Simple("String"),
             null,
-            [], [],
+            [], [], [],
             new Block([
                 new ReturnStatement(
                     new CallExpr(
@@ -758,7 +758,7 @@ public class TypeCheckerTests
             [MakeParam("orders", "String")],
             TypeRef.Simple("String"),
             null,
-            [], [],
+            [], [], [],
             new Block([
                 new ReturnStatement(
                     new CallExpr(

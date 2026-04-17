@@ -15,7 +15,7 @@ public class SymbolTableTests
         new(name, [], variants, null, Loc);
 
     private static FunctionDecl MakeFunction(string name) =>
-        new(FunctionKind.Pure, name, [], TypeRef.Simple("String"), null, [], [], EmptyBlock(), null, [], Loc);
+        new(FunctionKind.Pure, name, [], TypeRef.Simple("String"), null, [], [], [], EmptyBlock(), null, [], Loc);
 
     private static ErrorDecl MakeError(string name, params UnionVariant[] variants) =>
         new(name, variants, null, Loc);

@@ -23,6 +23,7 @@ public class FacadeEmitterTests
             rejects,
             capabilities ?? [],
             [],
+            [],
             new Block([], null, Loc),
             null,
             [],
