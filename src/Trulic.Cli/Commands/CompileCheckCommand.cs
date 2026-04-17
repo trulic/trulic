@@ -92,15 +92,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
 
         foreach (var diag in effectiveDiagnostics)
         {
-            var (color, prefix) = diag.Severity switch
-            {
-                DiagnosticSeverity.Error => ("red", "ERR"),
-                DiagnosticSeverity.Warning => ("yellow", "WRN"),
-                _ => ("blue", "INF")
-            };
-
-            AnsiConsole.MarkupLine($"  [{color}]{prefix} {diag.Code}[/] ({diag.Location.Line},{diag.Location.Column}): {Markup.Escape(diag.Message)}");
-
+            RenderDiagnostic(diag);
             if (diag.Severity == DiagnosticSeverity.Error) errorCount++;
             if (diag.Severity == DiagnosticSeverity.Warning) warningCount++;
         }

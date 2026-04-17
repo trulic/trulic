@@ -151,7 +151,7 @@ public static class DocumentationMarkdownEmitter
     /// entities, and functions — each surfacing its doc comment when present.
     /// </summary>
     public static string Emit(ModuleDecl module) =>
-        Emit(module, out _);
+        Emit(module, config: null, out _);
 
     /// <summary>
     /// Render a module to Markdown and surface any diagnostics collected by

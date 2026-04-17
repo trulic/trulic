@@ -116,8 +116,8 @@ public static class TrulicProjectConfigLoader
             return TrulicProjectConfig.Empty;
         }
 
-        var trackers = new Dictionary<string, string>(StringComparer.Ordinal);
-        var severities = new Dictionary<string, ConfigSeverityOverride>(StringComparer.Ordinal);
+        var trackerMap = new Dictionary<string, string>(StringComparer.Ordinal);
+        var severityMap = new Dictionary<string, ConfigSeverityOverride>(StringComparer.Ordinal);
 
         foreach (var prop in root.EnumerateObject())
         {
@@ -127,11 +127,11 @@ public static class TrulicProjectConfigLoader
                     break;
 
                 case "trackers":
-                    ParseTrackers(prop.Value, configPath, trackers, diagnostics);
+                    ParseTrackers(prop.Value, configPath, trackerMap, diagnostics);
                     break;
 
                 case "diagnostics":
-                    ParseDiagnostics(prop.Value, configPath, severities, diagnostics);
+                    ParseDiagnostics(prop.Value, configPath, severityMap, diagnostics);
                     break;
 
                 default:
@@ -144,7 +144,7 @@ public static class TrulicProjectConfigLoader
             }
         }
 
-        return new TrulicProjectConfig(trackers, severities);
+        return new TrulicProjectConfig(trackerMap, severityMap);
     }
 
     private static void ParseTrackers(
