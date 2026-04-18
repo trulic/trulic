@@ -531,4 +531,55 @@ public class FunctionEmitterTests
         Assert.True(firstGuard >= 0, "Expected at least one guard");
         Assert.True(secondGuard >= 0, "Expected at least two guards");
     }
+
+    [Fact]
+    public void FunctionCheckClause_WithEmits_GuardReturnsTuple()
+    {
+        var code = EmitFunction("""
+            module Test.F
+
+            union MyEvent { Created }
+
+            error E { Bad }
+
+            contextual Process(input: String): String
+              rejects E
+              using [Moment]
+              check input.length > 0
+                rejects E.Bad
+            {
+              emit MyEvent.Created;
+              return input;
+            }
+            """);
+
+        // In an emits function the generated return type is a tuple
+        // (Result<T,E> Result, IReadOnlyList<Event> Events), so the
+        // precondition guard must also return the tuple.
+        Assert.Contains("return (Result.Error<string, E>(E.Bad), events);", code);
+    }
+
+    [Fact]
+    public void FunctionCheckClause_WithoutRejects_EmitsThrowStatement()
+    {
+        // A function with a check clause but no top-level rejects cannot
+        // produce a typed Result.Error, so codegen falls back to a throw.
+        // The throw must be a standalone statement — `return throw …` is
+        // not valid C#.
+        var code = EmitFunction("""
+            module Test.F
+
+            error E { Bad }
+
+            pure Check(x: Integer): Integer
+              check x >= 0
+                rejects E.Bad
+            {
+              return x;
+            }
+            """);
+
+        Assert.DoesNotContain("return throw", code);
+        Assert.Contains("throw new InvalidOperationException", code);
+    }
 }

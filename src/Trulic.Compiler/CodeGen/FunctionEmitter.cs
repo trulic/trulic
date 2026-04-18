@@ -138,7 +138,16 @@ public static class FunctionEmitter
             var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, resultReturnType, resultErrorType);
             sb.AppendLine($"{indent}if (!({condition}))");
             sb.AppendLine($"{indent}{{");
-            sb.AppendLine($"{indent}    return {rejectExpr};");
+            if (resultReturnType is null)
+            {
+                // No rejects clause: EmitResultError returns a throw expression; emit it as a statement.
+                sb.AppendLine($"{indent}    {rejectExpr};");
+            }
+            else
+            {
+                var guardReturn = emitsType is not null ? $"({rejectExpr}, events)" : rejectExpr;
+                sb.AppendLine($"{indent}    return {guardReturn};");
+            }
             sb.AppendLine($"{indent}}}");
         }
 
