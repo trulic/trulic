@@ -146,6 +146,10 @@ internal static class UfcsRewriter
             ? null
             : RewriteBlock(func.Body, new Dictionary<string, TypeRef>(paramScope, StringComparer.Ordinal), functionsByName, typeFieldsByName);
 
+        var checks = func.Checks
+            .Select(c => RewriteCheckClause(c, paramScope, functionsByName, typeFieldsByName))
+            .ToList();
+
         var verifyBlocks = func.VerifyBlocks
             .Select(vb => RewriteVerifyBlock(vb, functionsByName, typeFieldsByName))
             .ToList();
@@ -153,6 +157,7 @@ internal static class UfcsRewriter
         return func with
         {
             Body = body,
+            Checks = checks,
             VerifyBlocks = verifyBlocks,
         };
     }
