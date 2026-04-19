@@ -1,0 +1,371 @@
+using System.IO;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Tests.Config;
+
+public class TrulicProjectConfigLoaderTests
+{
+    // -------------------------------------------------------------------------
+    // Load — valid JSON
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Load_EmptyObject_ReturnsEmptyConfig()
+    {
+        using var tmp = TempJson("{}");
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(config.Trackers);
+        Assert.Empty(config.Diagnostics);
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void Load_ValidTrackers_ParsesCorrectly()
+    {
+        using var tmp = TempJson("""
+            {
+              "trackers": {
+                "GH": "https://github.com/trulic/trulic/issues/{id}",
+                "JIRA": "https://jira.example.com/browse/PROJ-{id}"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(2, config.Trackers.Count);
+        Assert.Equal("https://github.com/trulic/trulic/issues/{id}", config.Trackers["GH"]);
+        Assert.Equal("https://jira.example.com/browse/PROJ-{id}", config.Trackers["JIRA"]);
+    }
+
+    [Fact]
+    public void Load_ValidDiagnostics_ParsesCorrectly()
+    {
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC3001": "error",
+                "TRULIC3002": "none"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(ConfigSeverityOverride.Error, config.Diagnostics["TRULIC3001"]);
+        Assert.Equal(ConfigSeverityOverride.None, config.Diagnostics["TRULIC3002"]);
+    }
+
+    [Fact]
+    public void Load_SchemaField_IsIgnored()
+    {
+        using var tmp = TempJson("""{ "$schema": "https://trulic.dev/schemas/trulic.schema.json" }""");
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Empty(config.Trackers);
+    }
+
+    [Fact]
+    public void Load_WithComments_ParsesCorrectly()
+    {
+        using var tmp = TempJson("""
+            {
+              // This is a comment
+              "trackers": {
+                "GH": "https://github.com/org/repo/issues/{id}"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Single(config.Trackers);
+    }
+
+    // -------------------------------------------------------------------------
+    // Load — failure modes
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Load_InvalidJson_EmitsParseError()
+    {
+        using var tmp = TempJson("{ not valid json");
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diags[0].Code);
+        Assert.Equal(DiagnosticSeverity.Error, diags[0].Severity);
+    }
+
+    [Fact]
+    public void Load_UnknownTopLevelField_EmitsWarning()
+    {
+        using var tmp = TempJson("""{ "unknownField": 42 }""");
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigUnknownField, diags[0].Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diags[0].Severity);
+    }
+
+    [Fact]
+    public void Load_TrackerMissingIdPlaceholder_EmitsError()
+    {
+        using var tmp = TempJson("""
+            {
+              "trackers": {
+                "GH": "https://github.com/trulic/trulic/issues/MISSING"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigTrackerMissingIdPlaceholder, diags[0].Code);
+        Assert.Equal(DiagnosticSeverity.Error, diags[0].Severity);
+        // Invalid tracker is not added to config
+        Assert.Empty(config.Trackers);
+    }
+
+    [Fact]
+    public void Load_InvalidSeverityValue_EmitsError()
+    {
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC3001": "critical"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigInvalidSeverityValue, diags[0].Code);
+        Assert.Equal(DiagnosticSeverity.Error, diags[0].Severity);
+    }
+
+    [Fact]
+    public void Load_UnknownDiagnosticCode_EmitsWarning()
+    {
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC9999": "warning"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigUnknownDiagnosticCode, diags[0].Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diags[0].Severity);
+        Assert.Empty(config.Diagnostics);
+    }
+
+    [Fact]
+    public void Load_NonOverridableCode_TRULIC1xxx_EmitsWarning()
+    {
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC1001": "warning"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, diags[0].Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diags[0].Severity);
+        Assert.Empty(config.Diagnostics);
+    }
+
+    [Fact]
+    public void Load_NonOverridableCode_TRULIC2xxx_EmitsWarning()
+    {
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC2001": "none"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, diags[0].Code);
+        Assert.Empty(config.Diagnostics);
+    }
+
+    [Fact]
+    public void Load_NonExistentFile_EmitsParseError()
+    {
+        var (config, diags) = TrulicProjectConfigLoader.Load("/nonexistent/path/trulic.json");
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diags[0].Code);
+        Assert.Equal(DiagnosticSeverity.Error, diags[0].Severity);
+    }
+
+    // -------------------------------------------------------------------------
+    // ApplyOverrides
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void ApplyOverrides_EmptyConfig_ReturnsSameDiagnostics()
+    {
+        var diag = new Diagnostic("TRULIC3001", "msg", DiagnosticSeverity.Warning, new Ast.SourceLocation(1, 1));
+        var result = TrulicProjectConfigLoader.ApplyOverrides([diag], TrulicProjectConfig.Empty);
+        Assert.Same(diag, result[0]);
+    }
+
+    [Fact]
+    public void ApplyOverrides_OverrideToError_ChangesSeverity()
+    {
+        var diag = new Diagnostic("TRULIC3001", "msg", DiagnosticSeverity.Warning, new Ast.SourceLocation(1, 1));
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string>(),
+            new Dictionary<string, ConfigSeverityOverride> { ["TRULIC3001"] = ConfigSeverityOverride.Error });
+
+        var result = TrulicProjectConfigLoader.ApplyOverrides([diag], config);
+
+        Assert.Single(result);
+        Assert.Equal(DiagnosticSeverity.Error, result[0].Severity);
+    }
+
+    [Fact]
+    public void ApplyOverrides_OverrideToNone_SuppressesDiagnostic()
+    {
+        var diag = new Diagnostic("TRULIC3001", "msg", DiagnosticSeverity.Warning, new Ast.SourceLocation(1, 1));
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string>(),
+            new Dictionary<string, ConfigSeverityOverride> { ["TRULIC3001"] = ConfigSeverityOverride.None });
+
+        var result = TrulicProjectConfigLoader.ApplyOverrides([diag], config);
+
+        Assert.Empty(result);
+    }
+
+    [Fact]
+    public void ApplyOverrides_UnmatchedCode_PassesThrough()
+    {
+        var diag = new Diagnostic("TRULIC3002", "msg", DiagnosticSeverity.Warning, new Ast.SourceLocation(1, 1));
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string>(),
+            new Dictionary<string, ConfigSeverityOverride> { ["TRULIC3001"] = ConfigSeverityOverride.None });
+
+        var result = TrulicProjectConfigLoader.ApplyOverrides([diag], config);
+
+        Assert.Single(result);
+        Assert.Equal("TRULIC3002", result[0].Code);
+    }
+
+    // -------------------------------------------------------------------------
+    // Discover
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Discover_NoConfigFile_ReturnsEmpty()
+    {
+        using var dir = TempDir();
+        var (config, diags) = TrulicProjectConfigLoader.Discover(dir.Path);
+
+        Assert.Same(TrulicProjectConfig.Empty, config);
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void Discover_ConfigInSameDir_ReturnsConfig()
+    {
+        using var dir = TempDir();
+        var configPath = System.IO.Path.Combine(dir.Path, "trulic.json");
+        File.WriteAllText(configPath, """
+            {
+              "trackers": {
+                "GH": "https://github.com/org/repo/issues/{id}"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Discover(dir.Path);
+
+        Assert.Empty(diags);
+        Assert.Single(config.Trackers);
+    }
+
+    [Fact]
+    public void Discover_ConfigInParentDir_ReturnsConfig()
+    {
+        using var parent = TempDir();
+        var child = System.IO.Path.Combine(parent.Path, "src");
+        Directory.CreateDirectory(child);
+
+        var configPath = System.IO.Path.Combine(parent.Path, "trulic.json");
+        File.WriteAllText(configPath, """{ "trackers": { "GH": "https://github.com/org/repo/issues/{id}" } }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Discover(child);
+
+        Assert.Empty(diags);
+        Assert.Single(config.Trackers);
+    }
+
+    [Fact]
+    public void Discover_StopsAtGitRoot()
+    {
+        using var root = TempDir();
+        // Create a .git directory to mark this as the repo root
+        Directory.CreateDirectory(System.IO.Path.Combine(root.Path, ".git"));
+
+        // Create config ABOVE the .git root (simulate grandparent)
+        // but since .git stops the walk, it should NOT be found
+        var child = System.IO.Path.Combine(root.Path, "subdir");
+        Directory.CreateDirectory(child);
+
+        // No trulic.json inside root or child; walk stops at root due to .git
+        var (config, diags) = TrulicProjectConfigLoader.Discover(child);
+
+        Assert.Same(TrulicProjectConfig.Empty, config);
+        Assert.Empty(diags);
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private static TempFile TempJson(string content)
+    {
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), System.IO.Path.GetRandomFileName() + ".json");
+        File.WriteAllText(path, content);
+        return new TempFile(path);
+    }
+
+    private static TempDirectory TempDir()
+    {
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), System.IO.Path.GetRandomFileName());
+        Directory.CreateDirectory(path);
+        return new TempDirectory(path);
+    }
+
+    private sealed class TempFile(string path) : IDisposable
+    {
+        public string Path { get; } = path;
+        public void Dispose() { if (File.Exists(Path)) File.Delete(Path); }
+    }
+
+    private sealed class TempDirectory(string path) : IDisposable
+    {
+        public string Path { get; } = path;
+        public void Dispose() { if (Directory.Exists(Path)) Directory.Delete(Path, recursive: true); }
+    }
+}

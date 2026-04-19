@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://trulic.dev/schemas/trulic.schema.json",
+  "title": "Trulic Project Configuration",
+  "description": "Project-wide configuration for the Trulic compiler: tracker URL templates and diagnostic severity overrides.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "JSON Schema reference."
+    },
+    "trackers": {
+      "type": "object",
+      "description": "Map of tracker prefix → URL template. The template must contain {id}, which is replaced with the issue number when generating links in documentation output.",
+      "additionalProperties": {
+        "type": "string",
+        "description": "URL template for this tracker prefix. Must contain {id}.",
+        "pattern": "\\{id\\}",
+        "examples": [
+          "https://github.com/org/repo/issues/{id}",
+          "https://jira.example.com/browse/PROJ-{id}"
+        ]
+      },
+      "examples": [
+        {
+          "GH": "https://github.com/trulic/trulic/issues/{id}",
+          "JIRA": "https://jira.example.com/browse/PROJ-{id}"
+        }
+      ]
+    },
+    "diagnostics": {
+      "type": "object",
+      "description": "Map of diagnostic code → severity override. Only codes outside TRULIC1xxx (syntax) and TRULIC2xxx (semantic) can be overridden. Use 'none' to suppress a diagnostic entirely.",
+      "additionalProperties": {
+        "type": "string",
+        "description": "Severity to apply for this diagnostic code.",
+        "enum": ["error", "warning", "info", "none"]
+      },
+      "examples": [
+        {
+          "TRULIC3001": "error",
+          "TRULIC4007": "none"
+        }
+      ]
+    }
+  },
+  "examples": [
+    {
+      "$schema": "https://trulic.dev/schemas/trulic.schema.json",
+      "trackers": {
+        "GH": "https://github.com/trulic/trulic/issues/{id}"
+      },
+      "diagnostics": {
+        "TRULIC3001": "error"
+      }
+    }
+  ]
+}

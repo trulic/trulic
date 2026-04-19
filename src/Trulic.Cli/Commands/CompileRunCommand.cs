@@ -5,6 +5,7 @@ using Spectre.Console.Cli;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.TestGen;
@@ -26,6 +27,10 @@ public sealed class CompileRunCommand : Command<CompileRunCommand.Settings>
         [CommandOption("-t|--tests <DIR>")]
         [Description("Directory for generated xUnit test files")]
         public string? TestsDir { get; init; }
+
+        [CommandOption("--config <PATH>")]
+        [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
+        public string? ConfigPath { get; init; }
 
         [CommandOption("--no-emit")]
         [Description("Run analysis but skip code generation")]
@@ -50,6 +55,14 @@ public sealed class CompileRunCommand : Command<CompileRunCommand.Settings>
             AnsiConsole.MarkupLine("[yellow]No .trulic files found.[/]");
             return 0;
         }
+
+        // Load config
+        var (config, configDiagnostics) = settings.ConfigPath is not null
+            ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
+            : TrulicProjectConfigLoader.Discover(settings.InputDir);
+
+        foreach (var diag in configDiagnostics)
+            RenderDiagnostic(diag);
 
         var sw = Stopwatch.StartNew();
         var parsedModules = new List<ModuleDecl>();
@@ -96,8 +109,9 @@ public sealed class CompileRunCommand : Command<CompileRunCommand.Settings>
             .Start("Analyzing...", _ =>
             {
                 var result = SemanticAnalyzer.Analyze(parsedModules);
+                var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.Diagnostics, config);
 
-                foreach (var diag in result.Diagnostics)
+                foreach (var diag in effectiveDiagnostics)
                 {
                     RenderDiagnostic(diag);
                     if (diag.Severity == DiagnosticSeverity.Error)

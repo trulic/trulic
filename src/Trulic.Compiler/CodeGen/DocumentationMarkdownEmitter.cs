@@ -1,6 +1,7 @@
 using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.CodeGen;
@@ -150,22 +151,32 @@ public static class DocumentationMarkdownEmitter
     /// entities, and functions — each surfacing its doc comment when present.
     /// </summary>
     public static string Emit(ModuleDecl module) =>
-        Emit(module, out _);
+        Emit(module, config: null, out _);
 
     /// <summary>
     /// Render a module to Markdown and surface any diagnostics collected by
     /// sub-emitters (e.g. <see cref="MermaidEmitter"/> transition-state
     /// validation warnings).
     /// </summary>
-    public static string Emit(ModuleDecl module, out IReadOnlyList<Diagnostic> diagnostics)
+    public static string Emit(ModuleDecl module, out IReadOnlyList<Diagnostic> diagnostics) =>
+        Emit(module, config: null, out diagnostics);
+
+    /// <summary>
+    /// Render a module to Markdown, applying tracker link substitution from
+    /// <paramref name="config"/> to fulfills references and free-form doc strings.
+    /// </summary>
+    public static string Emit(
+        ModuleDecl module,
+        TrulicProjectConfig? config,
+        out IReadOnlyList<Diagnostic> diagnostics)
     {
         var collected = new List<Diagnostic>();
-        var result = EmitCore(module, collected);
+        var result = EmitCore(module, config ?? TrulicProjectConfig.Empty, collected);
         diagnostics = collected;
         return result;
     }
 
-    private static string EmitCore(ModuleDecl module, List<Diagnostic> diagnostics)
+    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, List<Diagnostic> diagnostics)
     {
         var sb = new StringBuilder();
         sb.Append("# Module: ").Append(module.Name).Append("\n\n");
@@ -173,7 +184,9 @@ public static class DocumentationMarkdownEmitter
         if (module.Rationale is not null)
         {
             sb.Append("## Rationale\n\n");
-            sb.Append("> ").Append(module.Rationale.Text.Trim().Replace("\n", "\n> ")).Append("\n\n");
+            var rationaleText = TrackerLinkSubstitution.Apply(
+                module.Rationale.Text.Trim(), config.Trackers);
+            sb.Append("> ").Append(rationaleText.Replace("\n", "\n> ")).Append("\n\n");
         }
 
         var tags = module.Declarations.OfType<TagDecl>().ToList();
@@ -182,7 +195,7 @@ public static class DocumentationMarkdownEmitter
 
         var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
         if (types.Count > 0)
-            WriteTypesSection(sb, types);
+            WriteTypesSection(sb, types, config);
 
         var traits = module.Declarations.OfType<TraitDecl>().ToList();
         if (traits.Count > 0)
@@ -198,15 +211,15 @@ public static class DocumentationMarkdownEmitter
 
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         if (shapes.Count > 0)
-            WriteShapesSection(sb, shapes, unions, diagnostics);
+            WriteShapesSection(sb, shapes, unions, diagnostics, config);
 
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
         if (entities.Count > 0)
-            WriteEntitiesSection(sb, entities, unions, diagnostics);
+            WriteEntitiesSection(sb, entities, unions, diagnostics, config);
 
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         if (functions.Count > 0)
-            WriteFunctionsSection(sb, functions);
+            WriteFunctionsSection(sb, functions, config, diagnostics);
 
         var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
         if (projections.Count > 0)
@@ -238,7 +251,7 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    private static void WriteTypesSection(StringBuilder sb, List<TypeAliasDecl> types)
+    private static void WriteTypesSection(StringBuilder sb, List<TypeAliasDecl> types, TrulicProjectConfig config)
     {
         sb.Append("## Types\n\n");
         foreach (var t in types)
@@ -252,7 +265,7 @@ public static class DocumentationMarkdownEmitter
             {
                 sb.Append("**Constraints:**\n\n");
                 foreach (var check in t.Checks)
-                    WriteCheckClauseBullet(sb, check);
+                    WriteCheckClauseBullet(sb, check, config);
                 sb.Append('\n');
             }
         }
@@ -263,13 +276,16 @@ public static class DocumentationMarkdownEmitter
     /// <c>- `condition` rejects `rejects-expr`</c> optionally followed by
     /// <c>— &lt;because&gt;</c> when the check carries a rationale.
     /// </summary>
-    private static void WriteCheckClauseBullet(StringBuilder sb, CheckClause check)
+    private static void WriteCheckClauseBullet(StringBuilder sb, CheckClause check, TrulicProjectConfig config)
     {
         var condition = EscapeCell(TrulicExpressionFormatter.Format(check.Condition));
         var rejects = EscapeCell(TrulicExpressionFormatter.Format(check.RejectsExpr));
         sb.Append("- `").Append(condition).Append("` rejects `").Append(rejects).Append('`');
         if (check.Because is not null)
-            sb.Append(" — ").Append(EscapeCell(check.Because));
+        {
+            var because = TrackerLinkSubstitution.Apply(check.Because, config.Trackers);
+            sb.Append(" — ").Append(EscapeCell(because));
+        }
         sb.Append('\n');
     }
 
@@ -307,7 +323,7 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteShapesSection(StringBuilder sb, List<ShapeDecl> shapes, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics)
+    private static void WriteShapesSection(StringBuilder sb, List<ShapeDecl> shapes, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics, TrulicProjectConfig config)
     {
         sb.Append("## Shapes\n\n");
         foreach (var s in shapes)
@@ -319,7 +335,7 @@ public static class DocumentationMarkdownEmitter
             if (s.Fields.Count > 0)
                 WriteFieldsTable(sb, s.Fields);
             if (s.Checks.Count > 0)
-                WriteInvariantsSection(sb, s.Checks);
+                WriteInvariantsSection(sb, s.Checks, config);
             if (s.Examples.Count > 0)
                 WriteExamplesSection(sb, s.Examples);
             if (s.Transitions is not null)
@@ -327,7 +343,7 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteEntitiesSection(StringBuilder sb, List<EntityDecl> entities, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics)
+    private static void WriteEntitiesSection(StringBuilder sb, List<EntityDecl> entities, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics, TrulicProjectConfig config)
     {
         sb.Append("## Entities\n\n");
         foreach (var e in entities)
@@ -344,7 +360,7 @@ public static class DocumentationMarkdownEmitter
             if (e.Fields.Count > 0)
                 WriteFieldsTable(sb, e.Fields);
             if (e.Checks.Count > 0)
-                WriteInvariantsSection(sb, e.Checks);
+                WriteInvariantsSection(sb, e.Checks, config);
             if (e.Examples.Count > 0)
                 WriteExamplesSection(sb, e.Examples);
             if (e.Transitions is not null)
@@ -358,15 +374,15 @@ public static class DocumentationMarkdownEmitter
     /// <c>**Constraints:**</c> list; named differently because shapes declare
     /// invariants over composed state rather than simple value constraints.
     /// </summary>
-    private static void WriteInvariantsSection(StringBuilder sb, IReadOnlyList<CheckClause> checks)
+    private static void WriteInvariantsSection(StringBuilder sb, IReadOnlyList<CheckClause> checks, TrulicProjectConfig config)
     {
         sb.Append("**Invariants:**\n\n");
         foreach (var check in checks)
-            WriteCheckClauseBullet(sb, check);
+            WriteCheckClauseBullet(sb, check, config);
         sb.Append('\n');
     }
 
-    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions)
+    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, TrulicProjectConfig config, List<Diagnostic> diagnostics)
     {
         sb.Append("## Functions\n\n");
         foreach (var f in functions)
@@ -395,7 +411,10 @@ public static class DocumentationMarkdownEmitter
 
             var allFulfills = f.Fulfills.Concat(f.VerifyBlocks.SelectMany(v => v.Fulfills)).Distinct().ToList();
             if (allFulfills.Count > 0)
-                sb.Append("**Fulfills:** ").Append(string.Join(", ", allFulfills.Select(x => $"`{x}`"))).Append("\n\n");
+            {
+                var rendered = allFulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, f.Location));
+                sb.Append("**Fulfills:** ").Append(string.Join(", ", rendered)).Append("\n\n");
+            }
 
             if (f.VerifyBlocks.Count > 0)
             {
@@ -405,8 +424,9 @@ public static class DocumentationMarkdownEmitter
                     sb.Append("- **").Append(v.Name).Append("**");
                     if (v.Fulfills.Count > 0)
                     {
+                        var rendered = v.Fulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, v.Location));
                         sb.Append(" — fulfills ")
-                          .Append(string.Join(", ", v.Fulfills.Select(x => $"`{x}`")));
+                          .Append(string.Join(", ", rendered));
                     }
                     sb.Append('\n');
                     foreach (var assertion in v.Assertions)
@@ -417,6 +437,39 @@ public static class DocumentationMarkdownEmitter
                 sb.Append('\n');
             }
         }
+    }
+
+    /// <summary>
+    /// Render a structured fulfills reference, applying tracker link
+    /// substitution. Emits <see cref="DiagnosticCodes.FulfillsUnknownTracker"/>
+    /// when the reference looks like a tracker ID but no matching tracker is
+    /// configured.
+    /// </summary>
+    private static string RenderFulfillsRef(
+        string id,
+        TrulicProjectConfig config,
+        List<Diagnostic> diagnostics,
+        SourceLocation location)
+    {
+        // Try to apply configured tracker link substitution.
+        var substituted = TrackerLinkSubstitution.Apply(id, config.Trackers);
+        if (!ReferenceEquals(substituted, id))
+            return substituted;
+
+        // The string was not substituted. Check if it looks like a tracker
+        // reference (PREFIX-digits) but no tracker is configured for it.
+        if (TrackerLinkSubstitution.LooksLikeTrackerRef(id, out var prefix)
+            && !config.Trackers.ContainsKey(prefix!))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.FulfillsUnknownTracker,
+                $"Fulfills reference '{id}' uses prefix '{prefix}' but no tracker is configured for it. " +
+                $"Add a '{prefix}' entry to the 'trackers' map in trulic.json to enable linking.",
+                DiagnosticSeverity.Warning,
+                location));
+        }
+
+        return $"`{id}`";
     }
 
     private static void WriteProjectionsSection(StringBuilder sb, List<ProjectionDecl> projections)

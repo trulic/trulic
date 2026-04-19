@@ -82,4 +82,13 @@ public static class DiagnosticCodes
 
     // Mermaid diagram state validation
     public const string UnknownTransitionState = "TRULIC2037";
+
+    // Config errors (TRULIC4xxx)
+    public const string ConfigJsonParseError = "TRULIC4001";
+    public const string ConfigUnknownField = "TRULIC4002";
+    public const string ConfigTrackerMissingIdPlaceholder = "TRULIC4003";
+    public const string ConfigInvalidSeverityValue = "TRULIC4004";
+    public const string ConfigUnknownDiagnosticCode = "TRULIC4005";
+    public const string ConfigNonOverridableDiagnosticCode = "TRULIC4006";
+    public const string FulfillsUnknownTracker = "TRULIC4007";
 }

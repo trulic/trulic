@@ -5,6 +5,7 @@ using Spectre.Console.Cli;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -37,6 +38,10 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         [CommandOption("--include-mermaid")]
         [Description("Also emit standalone .mmd state diagrams alongside the primary format(s)")]
         public bool IncludeMermaid { get; init; }
+
+        [CommandOption("--config <PATH>")]
+        [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
+        public string? ConfigPath { get; init; }
 
         [CommandOption("--deterministic")]
         [Description("Emit reproducible output: omit `generatedAt` from docs.json so regeneration produces identical bytes")]
@@ -77,6 +82,14 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             return 1;
         }
 
+        // Load config
+        var (config, configDiagnostics) = settings.ConfigPath is not null
+            ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
+            : TrulicProjectConfigLoader.Discover(settings.InputDir);
+
+        foreach (var diag in configDiagnostics)
+            RenderDiagnostic(diag);
+
         var sw = Stopwatch.StartNew();
         var parsedModules = new List<ModuleDecl>();
         var hasErrors = false;
@@ -114,7 +127,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         // Phase 2 — Analyze (whole-project, so cross-module references resolve)
         var result = SemanticAnalyzer.Analyze(parsedModules);
-        foreach (var diag in result.Diagnostics)
+        var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.Diagnostics, config);
+        foreach (var diag in effectiveDiagnostics)
         {
             RenderDiagnostic(diag);
             if (diag.Severity == DiagnosticSeverity.Error)
@@ -165,7 +179,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         {
             foreach (var module in parsedModules)
             {
-                var md = DocumentationMarkdownEmitter.Emit(module, out var mdDiagnostics);
+                var md = DocumentationMarkdownEmitter.Emit(module, config, out var mdDiagnostics);
                 foreach (var diag in mdDiagnostics) RenderDiagnostic(diag);
                 var mdPath = Path.Combine(settings.OutputDir, module.Name + ".md");
                 File.WriteAllText(mdPath, md);
