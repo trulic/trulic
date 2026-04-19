@@ -387,4 +387,33 @@ public class CSharpEmitterTests
         Assert.Contains("IReadOnlyList", output);
         Assert.Contains("OrderEvent", output);
     }
+
+    [Fact]
+    public void FunctionCheckClause_WithUfcsCall_LowersToStaticInvocation()
+    {
+        // Regression: UfcsRewriter only walked FunctionDecl.Body and
+        // VerifyBlocks, so UFCS calls inside function-level check/reject
+        // clauses leaked into the emitted C# as raw member-access syntax
+        // that would not resolve against the generated static methods.
+        var output = EmitCombined("""
+            module Test.Checks
+
+            error E { Bad }
+
+            shape Box { Value: Integer }
+
+            pure IsPositive(b: Box): Boolean { return b.Value > 0; }
+
+            pure Process(box: Box): Integer
+              rejects E
+              check box.IsPositive()
+                rejects E.Bad
+            {
+              return box.Value;
+            }
+            """);
+
+        Assert.Contains("IsPositive(box)", output);
+        Assert.DoesNotContain("box.IsPositive()", output);
+    }
 }

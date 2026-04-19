@@ -456,4 +456,130 @@ public class FunctionEmitterTests
 
         Assert.Contains("this Order order", code);
     }
+
+    [Fact]
+    public void FunctionCheckClause_SingleCheck_EmitsGuardBeforeBody()
+    {
+        var code = EmitFunction("""
+            module Test.F
+
+            error OrderError {
+              TooManyItems(Actual: Integer, Max: Integer)
+            }
+
+            pure AddItem(items: String, item: String): String
+              rejects OrderError
+              check items.length < 10
+                rejects OrderError.TooManyItems(items.length + 1, 10)
+            {
+              return items;
+            }
+            """);
+
+        // Guard must come before the body
+        Assert.Contains("if (!(", code);
+        Assert.Contains("Result.Error<", code);
+        Assert.Contains("TooManyItems(", code);
+    }
+
+    [Fact]
+    public void FunctionCheckClause_EmitsNegatedCondition()
+    {
+        var code = EmitFunction("""
+            module Test.F
+
+            error E {
+              Bad
+            }
+
+            pure Check(x: Integer): Integer
+              rejects E
+              check x >= 0
+                rejects E.Bad
+            {
+              return x;
+            }
+            """);
+
+        Assert.Contains("if (!((x >= 0)))", code);
+    }
+
+    [Fact]
+    public void FunctionCheckClause_MultipleChecks_EmitsMultipleGuards()
+    {
+        var code = EmitFunction("""
+            module Test.F
+
+            error E {
+              NegA
+              NegB
+            }
+
+            pure Compute(a: Integer, b: Integer): Integer
+              rejects E
+              check a >= 0
+                rejects E.NegA
+              check b >= 0
+                rejects E.NegB
+            {
+              return a + b;
+            }
+            """);
+
+        var firstGuard = code.IndexOf("if (!(", StringComparison.Ordinal);
+        var secondGuard = code.IndexOf("if (!(", firstGuard + 1, StringComparison.Ordinal);
+        Assert.True(firstGuard >= 0, "Expected at least one guard");
+        Assert.True(secondGuard >= 0, "Expected at least two guards");
+    }
+
+    [Fact]
+    public void FunctionCheckClause_WithEmits_GuardReturnsTuple()
+    {
+        var code = EmitFunction("""
+            module Test.F
+
+            union MyEvent { Created }
+
+            error E { Bad }
+
+            contextual Process(input: String): String
+              rejects E
+              using [Moment]
+              check input.length > 0
+                rejects E.Bad
+            {
+              emit MyEvent.Created;
+              return input;
+            }
+            """);
+
+        // In an emits function the generated return type is a tuple
+        // (Result<T,E> Result, IReadOnlyList<Event> Events), so the
+        // precondition guard must also return the tuple.
+        Assert.Contains("return (Result.Error<string, E>(E.Bad), events);", code);
+    }
+
+    [Fact]
+    public void FunctionCheckClause_WithoutRejects_EmitsThrowStatement()
+    {
+        // A function with a check clause but no top-level rejects cannot
+        // produce a typed Result.Error, so codegen falls back to a throw.
+        // The throw must be a standalone statement — `return throw …` is
+        // not valid C#.
+        var code = EmitFunction("""
+            module Test.F
+
+            error E { Bad }
+
+            pure Check(x: Integer): Integer
+              check x >= 0
+                rejects E.Bad
+            {
+              return x;
+            }
+            """);
+
+        Assert.DoesNotContain("return throw", code);
+        Assert.Contains("throw new InvalidOperationException", code);
+    }
 }

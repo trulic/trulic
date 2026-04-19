@@ -271,4 +271,61 @@ public class DocumentationMarkdownEmitterTests
         Assert.Contains("`Name: String`", md);
         Assert.Contains("`Team: String`", md);
     }
+
+    [Fact]
+    public void Function_WithCheckClauses_RendersPreconditionsSection()
+    {
+        var md = EmitMarkdown("""
+            module Test.FuncChecks
+
+            error OrderError {
+              TooManyItems(Actual: Integer, Max: Integer)
+            }
+
+            pure AddItem(items: String, item: String): String
+              rejects OrderError
+              check items.length < 10
+                rejects OrderError.TooManyItems(items.length + 1, 10)
+            {
+              return items;
+            }
+            """);
+        Assert.Contains("**Preconditions:**", md);
+        Assert.Contains("`items.length < 10` rejects", md);
+    }
+
+    [Fact]
+    public void Function_WithCheckClauseAndBecause_RendersBecauseRationale()
+    {
+        var md = EmitMarkdown("""
+            module Test.FuncChecks
+
+            error OrderError {
+              TooManyItems(Actual: Integer, Max: Integer)
+            }
+
+            pure AddItem(items: String, item: String): String
+              rejects OrderError
+              check items.length < 10
+                rejects OrderError.TooManyItems(items.length + 1, 10)
+                because "Orders are capped at 10 line items"
+            {
+              return items;
+            }
+            """);
+        Assert.Contains("Orders are capped at 10 line items", md);
+    }
+
+    [Fact]
+    public void Function_WithoutCheckClauses_NoPreconditionsSection()
+    {
+        var md = EmitMarkdown("""
+            module Test.FuncChecks
+
+            pure Add(a: Integer, b: Integer): Integer {
+              return a + b;
+            }
+            """);
+        Assert.DoesNotContain("**Preconditions:**", md);
+    }
 }

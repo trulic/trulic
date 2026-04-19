@@ -698,6 +698,10 @@ public static class DocumentationJsonEmitter
             w.WriteEndArray();
         }
 
+        // Preconditions (check ... rejects ...)
+        if (func.Checks.Count > 0)
+            WriteChecksArray(w, func.Checks);
+
         // Fulfills from function and verify blocks
         var allFulfills = func.Fulfills.Concat(func.VerifyBlocks.SelectMany(v => v.Fulfills)).Distinct().ToList();
         if (allFulfills.Count > 0)

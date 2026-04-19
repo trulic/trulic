@@ -27,7 +27,7 @@ public class ContractValidatorTests
         Block body,
         IReadOnlyList<VerifyBlock>? verifyBlocks = null) =>
         new(FunctionKind.Pure, name, [], TypeRef.Simple("String"), rejects,
-            [], verifyBlocks ?? [], body, null, [], Loc);
+            [], [], verifyBlocks ?? [], body, null, [], Loc);
 
     private static VerifyBlock MakeVerifyBlock(string name, params VerifyAssertion[] assertions) =>
         new(name, assertions, [], Loc);
@@ -255,7 +255,7 @@ public class ContractValidatorTests
             new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
         var func = new FunctionDecl(
             FunctionKind.Pure, "Process", [], TypeRef.Simple("String"),
-            null, [], [], body, null,
+            null, [], [], [], body, null,
             ["SPEC-101"], Loc);
 
         var diagnostics = ValidateModule(func);
@@ -269,7 +269,7 @@ public class ContractValidatorTests
             new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
         var func = new FunctionDecl(
             FunctionKind.Pure, "Process", [], TypeRef.Simple("String"),
-            null, [],
+            null, [], [],
             [MakeVerifyBlock("happy", MakeHappyPathAssertion())],
             body, null, ["SPEC-101"], Loc);
 
@@ -287,7 +287,7 @@ public class ContractValidatorTests
             ["SPEC-101", "GH-42"], Loc);
         var func = new FunctionDecl(
             FunctionKind.Pure, "Process", [], TypeRef.Simple("String"),
-            null, [], [verify], body, null, [], Loc);
+            null, [], [], [verify], body, null, [], Loc);
 
         var diagnostics = ValidateModule(func);
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.FulfillsWithoutVerify);

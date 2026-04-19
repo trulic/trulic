@@ -385,6 +385,14 @@ public static class DocumentationMarkdownEmitter
                   .Append(string.Join(", ", f.Capabilities.Select(c => $"`{c}`")))
                   .Append("\n\n");
 
+            if (f.Checks.Count > 0)
+            {
+                sb.Append("**Preconditions:**\n\n");
+                foreach (var check in f.Checks)
+                    WriteCheckClauseBullet(sb, check);
+                sb.Append('\n');
+            }
+
             var allFulfills = f.Fulfills.Concat(f.VerifyBlocks.SelectMany(v => v.Fulfills)).Distinct().ToList();
             if (allFulfills.Count > 0)
                 sb.Append("**Fulfills:** ").Append(string.Join(", ", allFulfills.Select(x => $"`{x}`"))).Append("\n\n");

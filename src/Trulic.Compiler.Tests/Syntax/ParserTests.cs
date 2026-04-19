@@ -1535,4 +1535,122 @@ pure Greet(user: User): String
         Assert.Equal("JIRA-42", arrow.Fulfills[0]);
         Assert.Equal("REQ-01", arrow.Fulfills[1]);
     }
+
+    // -----------------------------------------------------------------------
+    // Function-level check clauses
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void FunctionCheckClause_SingleCheck_ParsesAndAttachesToFunction()
+    {
+        var module = Parse("""
+            module Test.Checks
+
+            error OrderError {
+              TooManyItems(Actual: Integer, Max: Integer)
+            }
+
+            pure AddItem(order: String, item: String): String
+              rejects OrderError
+              check order.length < 10
+                rejects OrderError.TooManyItems(order.length + 1, 10)
+            {
+              return order;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Single(func.Checks);
+        Assert.IsType<BinaryExpr>(func.Checks[0].Condition);
+        Assert.IsType<CallExpr>(func.Checks[0].RejectsExpr);
+        Assert.Null(func.Checks[0].Because);
+    }
+
+    [Fact]
+    public void FunctionCheckClause_WithBecause_ParsesBecause()
+    {
+        var module = Parse("""
+            module Test.Checks
+
+            error OrderError {
+              TooManyItems(Actual: Integer, Max: Integer)
+            }
+
+            pure AddItem(order: String, item: String): String
+              rejects OrderError
+              check order.length < 10
+                rejects OrderError.TooManyItems(order.length + 1, 10)
+                because "Orders are capped at 10 line items"
+            {
+              return order;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Single(func.Checks);
+        Assert.Equal("Orders are capped at 10 line items", func.Checks[0].Because);
+    }
+
+    [Fact]
+    public void FunctionCheckClause_MultipleChecks_AllParsed()
+    {
+        var module = Parse("""
+            module Test.Checks
+
+            error CalcError {
+              InvalidInput
+              Overflow
+            }
+
+            pure Compute(a: Integer, b: Integer): Integer
+              rejects CalcError
+              check a >= 0
+                rejects CalcError.InvalidInput
+              check b >= 0
+                rejects CalcError.InvalidInput
+            {
+              return a + b;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal(2, func.Checks.Count);
+    }
+
+    [Fact]
+    public void FunctionCheckClause_MixedWithVerify_BothParsed()
+    {
+        var module = Parse("""
+            module Test.Checks
+
+            error OrderError {
+              TooManyItems(Actual: Integer, Max: Integer)
+            }
+
+            pure AddItem(order: String, item: String): String
+              rejects OrderError
+              check order.length < 10
+                rejects OrderError.TooManyItems(order.length + 1, 10)
+              verify "Happy path" {
+                ("x", "y") == "x"
+              }
+            {
+              return order;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Single(func.Checks);
+        Assert.Single(func.VerifyBlocks);
+    }
+
+    [Fact]
+    public void FunctionWithoutCheckClause_HasEmptyChecks()
+    {
+        var module = Parse("""
+            module Test.Checks
+
+            pure Add(a: Integer, b: Integer): Integer {
+              return a + b;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Empty(func.Checks);
+    }
 }

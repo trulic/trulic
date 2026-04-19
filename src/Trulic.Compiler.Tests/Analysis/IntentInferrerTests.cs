@@ -177,7 +177,7 @@ public class IntentInferrerTests
 
     private static FunctionDecl MakeEmitter() =>
         new(FunctionKind.Pure, "Emitter", [], TypeRef.Simple("String"),
-            null, [], [],
+            null, [], [], [],
             MakeBlock(
                 new EmitStatement(
                     new CallExpr(
@@ -199,7 +199,7 @@ public class IntentInferrerTests
         var emitter = MakeEmitter();
         var caller = new FunctionDecl(
             FunctionKind.Pure, "Caller", [], TypeRef.Simple("String"),
-            null, [], [], callerBody, null, [], Loc);
+            null, [], [], [], callerBody, null, [], Loc);
         return new ModuleDecl("Test.Infer", [],
             [MakeOrderEventUnion(), emitter, caller], null, Loc);
     }
@@ -460,7 +460,7 @@ public class IntentInferrerTests
                 Loc));
         var noEmitFunc = new FunctionDecl(
             FunctionKind.Pure, "NoEmit", [], TypeRef.Simple("String"),
-            null, [], [], body, null, [], Loc);
+            null, [], [], [], body, null, [], Loc);
         var module = new ModuleDecl("Test.Infer", [],
             [MakeOrderEventUnion(), noEmitFunc], null, Loc);
         var result = IntentInferrer.InferEmits(module);

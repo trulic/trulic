@@ -168,7 +168,7 @@ public static class ExpressionEmitter
         return value;
     }
 
-    private static string EmitResultError(AstNode errorExpr, string? resultReturnType, string? resultErrorType)
+    internal static string EmitResultError(AstNode errorExpr, string? resultReturnType, string? resultErrorType)
     {
         var error = Emit(errorExpr);
         if (resultReturnType is not null && resultErrorType is not null)

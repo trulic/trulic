@@ -131,6 +131,26 @@ public static class FunctionEmitter
             resultErrorType = CommonEmitter.ResolveType(decl.Rejects);
         }
 
+        // Emit precondition guards (check ... rejects ...) before the body
+        foreach (var check in decl.Checks)
+        {
+            var condition = ExpressionEmitter.Emit(check.Condition);
+            var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, resultReturnType, resultErrorType);
+            sb.AppendLine($"{indent}if (!({condition}))");
+            sb.AppendLine($"{indent}{{");
+            if (resultReturnType is null)
+            {
+                // No rejects clause: EmitResultError returns a throw expression; emit it as a statement.
+                sb.AppendLine($"{indent}    {rejectExpr};");
+            }
+            else
+            {
+                var guardReturn = emitsType is not null ? $"({rejectExpr}, events)" : rejectExpr;
+                sb.AppendLine($"{indent}    return {guardReturn};");
+            }
+            sb.AppendLine($"{indent}}}");
+        }
+
         if (emitsType is not null)
         {
             // Wrap body in a local function so all return paths remain intact
