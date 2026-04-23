@@ -17,6 +17,8 @@ Concrete improvements with clear scope that directly improve the language, compi
 | [#29](https://github.com/trulic/trulic/issues/29) | Uniform Function Call Syntax (UFCS) | Core readability feature, self-contained parser + codegen change |
 | [#118](https://github.com/trulic/trulic/issues/118) | LSP: semantic tokens, completions, type resolution | Builds on v0.5, incremental, high user-visible impact |
 | [#102](https://github.com/trulic/trulic/issues/102) | Rejection composition semantics | Clarifies a language design question that affects codegen |
+| [#117](https://github.com/trulic/trulic/issues/117) | Taint analyzer: cross-module resolution, declassification | Analyzer already ships with in-tree TODOs and two skipped tests — must land before the surface stabilises |
+| [#220](https://github.com/trulic/trulic/issues/220) | Enforced code formatter (`compile format`) | Every modern language ships a formatter on day one; retrofitting later churns every doc, example, and user file. Epic tracked by [#214](https://github.com/trulic/trulic/issues/214)–[#219](https://github.com/trulic/trulic/issues/219) |
 
 ### Tier 2 — Important, Larger Scope
 
@@ -25,12 +27,12 @@ Valuable features that complete existing stories or require more design work.
 | Issue | Feature | Why |
 |-------|---------|-----|
 | [#106](https://github.com/trulic/trulic/issues/106) | Tag metadata runtime enforcement | Completes the governance story |
-| [#117](https://github.com/trulic/trulic/issues/117) | Taint analyzer: cross-module, declassification | Finishes taint analysis properly |
 | [#105](https://github.com/trulic/trulic/issues/105) | Aggregate roots vs value objects | Type system distinction; needs spec work first |
 | [#80](https://github.com/trulic/trulic/issues/80) | Hole detection (What-If generation) | Depends on exhaustiveness (#104) |
 | [#69](https://github.com/trulic/trulic/issues/69) | Auto-structured error data (i18n) | High value for real-world adoption |
 | [#84](https://github.com/trulic/trulic/issues/84) | Mandatory governance transitions | Data sunset rule; extends tag system |
 | [#86](https://github.com/trulic/trulic/issues/86) | Forbidden transitions | Compiler-enforced invalid state transition blocking |
+| [#200](https://github.com/trulic/trulic/issues/200) | Property-based verification: `verify law` blocks | Quantified inputs turn `verify` into a true proof mechanism; the largest multiplier on verification rigor |
 
 ### Tier 3 — Big Bets
 
