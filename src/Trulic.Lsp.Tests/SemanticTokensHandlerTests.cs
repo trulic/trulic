@@ -137,18 +137,36 @@ public class SemanticTokensHandlerTests
     [Fact]
     public void Handle_EncodedCount_AlwaysMultipleOfFive()
     {
+        // The 5-tuple iteration loop in TrulicSemanticTokensHandler.Tokenize
+        // relies on this invariant: every 5 ints in the output must describe
+        // exactly one LSP semantic token (deltaLine, deltaStartChar, length,
+        // tokenType, tokenModifiers). A non-multiple-of-5 output would
+        // silently truncate the trailing tokens.
         var sources = new[]
         {
             "module Test",
             "module Test\ntype A: String\ntype B: Integer",
             "pure Foo(x: Integer): Integer { return x }",
+            "module Test\nshape Order { Id: String }",
+            "module Test\nunion Status { Draft Paid }",
+            "",
         };
 
         foreach (var source in sources)
         {
+            // Single-argument overload.
             var tokens = Tokenize(source);
-            var encoded = SemanticTokensEncoder.Encode(tokens);
-            Assert.Equal(0, encoded.Count % 5);
+            var encodedPlain = SemanticTokensEncoder.Encode(tokens);
+            Assert.Equal(0, encodedPlain.Count % 5);
+
+            // Three-argument overload (what TrulicSemanticTokensHandler uses).
+            var workspace = new TrulicWorkspace();
+            workspace.OpenDocument("file:///inv.trulic", source);
+            var encodedRich = SemanticTokensEncoder.Encode(
+                workspace.GetTokens("file:///inv.trulic"),
+                workspace.GetSymbolTable("file:///inv.trulic"),
+                workspace.GetDocumentModule("file:///inv.trulic"));
+            Assert.Equal(0, encodedRich.Count % 5);
         }
     }
 

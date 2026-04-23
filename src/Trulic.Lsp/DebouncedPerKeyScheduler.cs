@@ -7,16 +7,24 @@ namespace Trulic.Lsp;
 /// a key whose previous schedule has not yet fired, the previous one is
 /// cancelled and replaced. Used to debounce rapid text changes.
 /// </summary>
+/// <remarks>
+/// CancellationTokenSource lifecycle: the CTS for each scheduled run is
+/// disposed exactly once, in the finally block of its own RunAsync task.
+/// Cancel() and Dispose() only cancel — they never dispose in-flight CTSs,
+/// which would cause ObjectDisposedException inside the callback.
+/// </remarks>
 internal sealed class DebouncedPerKeyScheduler : IDisposable
 {
     private readonly int _delayMs;
+    private readonly Action<Exception>? _onError;
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _pending = new();
     private bool _disposed;
 
-    public DebouncedPerKeyScheduler(int delayMs)
+    public DebouncedPerKeyScheduler(int delayMs, Action<Exception>? onError = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(delayMs);
         _delayMs = delayMs;
+        _onError = onError;
     }
 
     public void Schedule(string key, Func<CancellationToken, Task> callback)
@@ -39,7 +47,6 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
         if (_pending.TryRemove(key, out var existing))
         {
             existing.Cancel();
-            existing.Dispose();
             return true;
         }
         return false;
@@ -49,28 +56,49 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
     {
         try
         {
-            await Task.Delay(_delayMs, cts.Token).ConfigureAwait(false);
-        }
-        catch (TaskCanceledException)
-        {
-            return;
-        }
+            try
+            {
+                await Task.Delay(_delayMs, cts.Token).ConfigureAwait(false);
+            }
+            catch (TaskCanceledException)
+            {
+                return;
+            }
 
-        try
-        {
-            await callback(cts.Token).ConfigureAwait(false);
-        }
-        catch (TaskCanceledException)
-        {
-            // Callback was cancelled mid-flight; treat as cancelled.
+            try
+            {
+                await callback(cts.Token).ConfigureAwait(false);
+            }
+            catch (TaskCanceledException)
+            {
+                // Callback was cancelled mid-flight; treat as cancelled.
+            }
+            catch (Exception ex)
+            {
+                // Fire-and-forget: surface via the optional error sink so
+                // caller-side exceptions don't die silently as unobserved
+                // task faults.
+                InvokeErrorSink(ex);
+            }
         }
         finally
         {
             if (_pending.TryGetValue(key, out var current) && current == cts)
-            {
                 _pending.TryRemove(new KeyValuePair<string, CancellationTokenSource>(key, cts));
-                cts.Dispose();
-            }
+            cts.Dispose();
+        }
+    }
+
+    private void InvokeErrorSink(Exception ex)
+    {
+        if (_onError is null) return;
+        try
+        {
+            _onError(ex);
+        }
+        catch
+        {
+            // The error sink itself threw; there is nowhere left to report to.
         }
     }
 
@@ -79,10 +107,8 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
         if (_disposed) return;
         _disposed = true;
         foreach (var kvp in _pending)
-        {
             kvp.Value.Cancel();
-            kvp.Value.Dispose();
-        }
+        // Each in-flight RunAsync disposes its own CTS in its finally block.
         _pending.Clear();
     }
 }

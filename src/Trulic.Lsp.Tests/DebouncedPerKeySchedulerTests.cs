@@ -156,7 +156,7 @@ public class DebouncedPerKeySchedulerTests
     [Fact]
     public async Task Callback_cancellation_token_is_triggered_on_cancel_after_delay()
     {
-        // If the callback is still running when dispose is called, the CT passed
+        // If the callback is still running when cancel is called, the CT passed
         // to the callback should be cancelled.
         using var scheduler = new DebouncedPerKeyScheduler(ShortDelayMs);
         var entered = new TaskCompletionSource();
@@ -181,5 +181,95 @@ public class DebouncedPerKeySchedulerTests
 
         var result = await observedCancellation.Task.WaitAsync(TimeSpan.FromSeconds(1));
         Assert.True(result);
+    }
+
+    [Fact]
+    public async Task Callback_exception_is_routed_to_error_sink()
+    {
+        Exception? observed = null;
+        var errorSeen = new TaskCompletionSource();
+        using var scheduler = new DebouncedPerKeyScheduler(ShortDelayMs, ex =>
+        {
+            observed = ex;
+            errorSeen.TrySetResult();
+        });
+
+        scheduler.Schedule("a", _ => throw new InvalidOperationException("boom"));
+
+        await errorSeen.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        Assert.IsType<InvalidOperationException>(observed);
+        Assert.Equal("boom", observed!.Message);
+    }
+
+    [Fact]
+    public async Task Scheduler_survives_callback_exception()
+    {
+        // After a callback throws, subsequent schedules must still fire.
+        using var scheduler = new DebouncedPerKeyScheduler(ShortDelayMs, _ => { });
+        scheduler.Schedule("a", _ => throw new InvalidOperationException("boom"));
+        await Task.Delay(WaitMs);
+
+        var fired = new TaskCompletionSource();
+        scheduler.Schedule("b", _ =>
+        {
+            fired.TrySetResult();
+            return Task.CompletedTask;
+        });
+        await fired.Task.WaitAsync(TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public async Task Error_sink_exception_does_not_propagate()
+    {
+        // If the onError handler itself throws, the scheduler must stay healthy.
+        using var scheduler = new DebouncedPerKeyScheduler(
+            ShortDelayMs,
+            _ => throw new InvalidOperationException("sink failure"));
+
+        scheduler.Schedule("a", _ => throw new InvalidOperationException("callback failure"));
+        await Task.Delay(WaitMs);
+
+        var fired = new TaskCompletionSource();
+        scheduler.Schedule("b", _ =>
+        {
+            fired.TrySetResult();
+            return Task.CompletedTask;
+        });
+        await fired.Task.WaitAsync(TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public async Task Cancel_does_not_dispose_token_while_callback_is_running()
+    {
+        // Regression guard: Cancel previously disposed the CTS synchronously,
+        // which could throw ObjectDisposedException inside the callback that
+        // still held the token.
+        using var scheduler = new DebouncedPerKeyScheduler(ShortDelayMs);
+        var entered = new TaskCompletionSource();
+        var canObserveToken = new TaskCompletionSource<bool>();
+
+        scheduler.Schedule("a", async ct =>
+        {
+            entered.TrySetResult();
+            // Intentionally NOT forwarding ct: we want the delay to complete
+            // so we can inspect the token after Cancel has been called.
+            await Task.Delay(50, CancellationToken.None);
+            try
+            {
+                // Would throw ObjectDisposedException if the CTS was disposed.
+                _ = ct.IsCancellationRequested;
+                canObserveToken.TrySetResult(true);
+            }
+            catch (ObjectDisposedException)
+            {
+                canObserveToken.TrySetResult(false);
+            }
+        });
+
+        await entered.Task;
+        scheduler.Cancel("a");
+
+        var observed = await canObserveToken.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        Assert.True(observed);
     }
 }

@@ -62,12 +62,15 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
 
     private readonly TrulicWorkspace _workspace;
     private readonly ILanguageServerFacade _server;
-    private readonly DebouncedPerKeyScheduler _scheduler = new(DebounceDelayMs);
+    private readonly DebouncedPerKeyScheduler _scheduler;
 
     public TextDocumentSyncHandler(TrulicWorkspace workspace, ILanguageServerFacade server)
     {
         _workspace = workspace;
         _server = server;
+        _scheduler = new DebouncedPerKeyScheduler(
+            DebounceDelayMs,
+            ex => _server.Window.LogError($"Trulic LSP debounced update failed: {ex}"));
     }
 
     public void Dispose() => _scheduler.Dispose();
@@ -101,8 +104,13 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
             return Unit.Task;
         var text = changes[^1].Text;
 
-        _scheduler.Schedule(uri, _ =>
+        _scheduler.Schedule(uri, token =>
         {
+            // Defend against a Schedule→Cancel→fire race where the callback
+            // enters after the CTS was cancelled but before the dictionary
+            // swap observed it.
+            if (token.IsCancellationRequested)
+                return Task.CompletedTask;
             _workspace.UpdateDocument(uri, text);
             PublishDiagnostics(uri);
             return Task.CompletedTask;
