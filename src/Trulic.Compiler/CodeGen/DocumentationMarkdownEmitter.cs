@@ -405,7 +405,7 @@ public static class DocumentationMarkdownEmitter
             {
                 sb.Append("**Preconditions:**\n\n");
                 foreach (var check in f.Checks)
-                    WriteCheckClauseBullet(sb, check);
+                    WriteCheckClauseBullet(sb, check, config);
                 sb.Append('\n');
             }
 
