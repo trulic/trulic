@@ -12,13 +12,18 @@ namespace Trulic.Lsp;
 /// disposed exactly once, in the finally block of its own RunAsync task.
 /// Cancel() and Dispose() only cancel — they never dispose in-flight CTSs,
 /// which would cause ObjectDisposedException inside the callback.
+///
+/// Thread safety: Schedule/Cancel/Dispose are safe to call concurrently.
+/// The cancel-and-replace step in Schedule runs inside ConcurrentDictionary's
+/// update factory so two concurrent schedules for the same key cannot both
+/// install a CTS.
 /// </remarks>
 internal sealed class DebouncedPerKeyScheduler : IDisposable
 {
     private readonly int _delayMs;
     private readonly Action<Exception>? _onError;
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _pending = new();
-    private bool _disposed;
+    private int _disposed;
 
     public DebouncedPerKeyScheduler(int delayMs, Action<Exception>? onError = null)
     {
@@ -31,13 +36,36 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(callback);
-        if (_disposed)
+        if (Volatile.Read(ref _disposed) != 0)
             return;
 
-        Cancel(key);
-
         var cts = new CancellationTokenSource();
-        _pending[key] = cts;
+
+        // Atomic cancel-and-replace: if two threads race here, exactly one
+        // CTS ends up installed; the other is cancelled inside the factory.
+        _pending.AddOrUpdate(
+            key,
+            static (_, c) => c,
+            static (_, existing, c) =>
+            {
+                existing.Cancel();
+                return c;
+            },
+            cts);
+
+        // Race with Dispose: if disposal happened between the Volatile.Read
+        // above and AddOrUpdate, our entry may survive _pending.Clear().
+        // Remove it ourselves and cancel.
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            if (_pending.TryRemove(new KeyValuePair<string, CancellationTokenSource>(key, cts)))
+            {
+                cts.Cancel();
+                cts.Dispose();
+            }
+            return;
+        }
+
         _ = RunAsync(key, callback, cts);
     }
 
@@ -104,8 +132,8 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
         foreach (var kvp in _pending)
             kvp.Value.Cancel();
         // Each in-flight RunAsync disposes its own CTS in its finally block.

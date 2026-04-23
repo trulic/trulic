@@ -272,4 +272,61 @@ public class DebouncedPerKeySchedulerTests
         var observed = await canObserveToken.Task.WaitAsync(TimeSpan.FromSeconds(1));
         Assert.True(observed);
     }
+
+    [Fact]
+    public async Task Concurrent_schedules_for_same_key_coalesce_to_one_fire()
+    {
+        // Hammer Schedule from many threads; exactly one of the scheduled
+        // callbacks should fire (the one that ends up installed last).
+        using var scheduler = new DebouncedPerKeyScheduler(ShortDelayMs);
+        var fireCount = 0;
+
+        const int ScheduleCount = 200;
+        Parallel.For(0, ScheduleCount, _ =>
+        {
+            scheduler.Schedule("a", ct =>
+            {
+                if (!ct.IsCancellationRequested)
+                    Interlocked.Increment(ref fireCount);
+                return Task.CompletedTask;
+            });
+        });
+
+        // Give the last-installed callback time to fire.
+        await Task.Delay(WaitMs);
+
+        Assert.Equal(1, fireCount);
+    }
+
+    [Fact]
+    public async Task Schedule_racing_dispose_does_not_leak_entries()
+    {
+        // Interleave Schedule calls with Dispose from another thread; all
+        // scheduled callbacks should be either cancelled or never fire.
+        var fireCount = 0;
+        var scheduler = new DebouncedPerKeyScheduler(ShortDelayMs);
+
+        var scheduling = Task.Run(() =>
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                scheduler.Schedule($"k{i}", ct =>
+                {
+                    if (!ct.IsCancellationRequested)
+                        Interlocked.Increment(ref fireCount);
+                    return Task.CompletedTask;
+                });
+            }
+        });
+
+        // Race the disposal against the scheduling loop.
+        scheduler.Dispose();
+        await scheduling;
+
+        // Any callbacks that had begun running before Dispose may have
+        // already incremented; we only require that no MORE fire after.
+        var after = fireCount;
+        await Task.Delay(WaitMs);
+        Assert.Equal(after, fireCount);
+    }
 }
