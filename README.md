@@ -159,6 +159,27 @@ This keeps the language small, honest, and suitable for long-lived domain cores.
 
 ---
 
+## Priorities
+
+Work is tracked as GitHub issues with tier labels rather than a separate roadmap document. Tiers reflect priority, not version milestones:
+
+- **Tier 1** — [high-value, bounded-scope work up next](https://github.com/trulic/trulic/issues?q=is%3Aissue+is%3Aopen+label%3Atier-1)
+- **Tier 2** — [important features that complete existing stories](https://github.com/trulic/trulic/issues?q=is%3Aissue+is%3Aopen+label%3Atier-2)
+- **Tier 3** — [big bets that expand what Trulic can express](https://github.com/trulic/trulic/issues?q=is%3Aissue+is%3Aopen+label%3Atier-3)
+- **Tier 4** — [long-term / ecosystem work](https://github.com/trulic/trulic/issues?q=is%3Aissue+is%3Aopen+label%3Atier-4)
+
+### What's Next
+
+A curated slice of the most impactful near-term work, refreshed quarterly:
+
+- **Static exhaustiveness checking** ([#104](https://github.com/trulic/trulic/issues/104)) — catch missing `match` arms at compile time; foundation for hole detection
+- **Enforced code formatter** ([#220](https://github.com/trulic/trulic/issues/220)) — one style, zero bikeshedding; gated in CI
+- **Richer LSP** ([#118](https://github.com/trulic/trulic/issues/118)) — hover types, completions, semantic tokens
+- **Taint analyzer: cross-module & declassification** ([#117](https://github.com/trulic/trulic/issues/117)) — finish the analyzer that already ships in-tree
+- **Property-based verification** ([#200](https://github.com/trulic/trulic/issues/200)) — `verify law` blocks with quantified inputs
+
+---
+
 ## Documentation
 
 | Document | Description |
@@ -169,7 +190,6 @@ This keeps the language small, honest, and suitable for long-lived domain cores.
 | [Design Philosophy](docs/design-philosophy.md) | Core philosophy and design principles |
 | [Architecture & Tooling](docs/architecture.md) | Compiler pipeline, interoperability, and host integration |
 | [Generated Docs](docs/generated/README.md) | Living documentation rendered from `examples/` and `stdlib/` |
-| [Roadmap](ROADMAP.md) | Prioritized backlog and future directions |
 | [Contributing](CONTRIBUTING.md) | Build from source, run tests, project structure |
 | [VS Code Extension](vscode-extension/README.md) | Syntax highlighting for `.trulic` files |
 

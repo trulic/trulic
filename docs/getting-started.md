@@ -163,4 +163,4 @@ The repository includes focused examples in the `examples/` directory:
 - [Language Reference](language-reference.md) — full syntax and type system specification
 - [Design Philosophy](design-philosophy.md) — core principles and design decisions
 - [Architecture & Tooling](architecture.md) — compiler pipeline and host integration
-- [Roadmap](../ROADMAP.md) — version plan and future directions
+- [Priorities & What's Next](../README.md#priorities) — tier-labelled backlog and curated near-term work
