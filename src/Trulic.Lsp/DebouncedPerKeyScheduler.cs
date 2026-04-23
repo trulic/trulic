@@ -43,12 +43,17 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
 
         // Atomic cancel-and-replace: if two threads race here, exactly one
         // CTS ends up installed; the other is cancelled inside the factory.
+        // The update factory may be invoked more than once by the dictionary
+        // under contention (internal CAS retry). A previously-observed CTS
+        // may already have been disposed by its own RunAsync finally between
+        // invocations, so we tolerate ObjectDisposedException as "already in
+        // a terminal state, nothing to cancel".
         _pending.AddOrUpdate(
             key,
             static (_, c) => c,
             static (_, existing, c) =>
             {
-                existing.Cancel();
+                SafeCancel(existing);
                 return c;
             },
             cts);
@@ -60,7 +65,7 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
         {
             if (_pending.TryRemove(new KeyValuePair<string, CancellationTokenSource>(key, cts)))
             {
-                cts.Cancel();
+                SafeCancel(cts);
                 cts.Dispose();
             }
             return;
@@ -74,10 +79,27 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
         ArgumentNullException.ThrowIfNull(key);
         if (_pending.TryRemove(key, out var existing))
         {
-            existing.Cancel();
+            SafeCancel(existing);
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Cancels a CTS, tolerating ObjectDisposedException. Under contention,
+    /// a superseded CTS may be disposed by its own RunAsync finally block
+    /// before we get a chance to cancel it; disposal implies the terminal
+    /// state we wanted anyway.
+    /// </summary>
+    private static void SafeCancel(CancellationTokenSource cts)
+    {
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 
     private async Task RunAsync(string key, Func<CancellationToken, Task> callback, CancellationTokenSource cts)
@@ -135,7 +157,7 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
         foreach (var kvp in _pending)
-            kvp.Value.Cancel();
+            SafeCancel(kvp.Value);
         // Each in-flight RunAsync disposes its own CTS in its finally block.
         _pending.Clear();
     }
