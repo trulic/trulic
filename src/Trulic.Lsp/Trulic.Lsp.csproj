@@ -5,6 +5,9 @@
     <NoWarn>CA1305;CA1310;CA1720</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Trulic.Lsp.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="OmniSharp.Extensions.LanguageServer" Version="0.19.9" />
   </ItemGroup>
   <ItemGroup>

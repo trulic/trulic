@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +18,7 @@ namespace Trulic.Lsp;
 /// <summary>
 /// Bootstraps the Trulic LSP server with all handlers and capabilities.
 /// </summary>
+[ExcludeFromCodeCoverage(Justification = "DI/bootstrap wiring; behavior exercised via the VS Code extension smoke test.")]
 public static class TrulicLanguageServer
 {
     public static async Task StartAsync(Stream input, Stream output)
@@ -54,23 +55,29 @@ public static class TrulicLanguageServer
 // LSP handler wrappers that delegate to the pure logic classes
 // -----------------------------------------------------------------------
 
-internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase
+internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDisposable
 {
     private const int DebounceDelayMs = 150;
 
     private readonly TrulicWorkspace _workspace;
     private readonly ILanguageServerFacade _server;
-    private readonly ConcurrentDictionary<string, CancellationTokenSource> _pendingUpdates = new();
+    private readonly DebouncedPerKeyScheduler _scheduler;
 
     public TextDocumentSyncHandler(TrulicWorkspace workspace, ILanguageServerFacade server)
     {
         _workspace = workspace;
         _server = server;
+        _scheduler = new DebouncedPerKeyScheduler(
+            DebounceDelayMs,
+            ex => _server.Window.LogError($"Trulic LSP debounced update failed: {ex}"));
     }
+
+    public void Dispose() => _scheduler.Dispose();
 
     public override TextDocumentAttributes GetTextDocumentAttributes(DocumentUri uri) =>
         new(uri, "trulic");
 
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
     protected override TextDocumentSyncRegistrationOptions CreateRegistrationOptions(
         TextSynchronizationCapability capability,
         ClientCapabilities clientCapabilities) =>
@@ -96,50 +103,25 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase
             return Unit.Task;
         var text = changes[^1].Text;
 
-        // Cancel any pending debounced update for this URI
-        if (_pendingUpdates.TryRemove(uri, out var existing))
+        _scheduler.Schedule(uri, token =>
         {
-            _ = existing.CancelAsync();
-            existing.Dispose();
-        }
-
-        var cts = new CancellationTokenSource();
-        _pendingUpdates[uri] = cts;
-
-        _ = DebounceUpdateAsync(uri, text, cts.Token);
+            // Defend against a Schedule→Cancel→fire race where the callback
+            // enters after the CTS was cancelled but before the dictionary
+            // swap observed it.
+            if (token.IsCancellationRequested)
+                return Task.CompletedTask;
+            _workspace.UpdateDocument(uri, text);
+            PublishDiagnostics(uri);
+            return Task.CompletedTask;
+        });
 
         return Unit.Task;
-    }
-
-    private async Task DebounceUpdateAsync(string uri, string text, CancellationToken token)
-    {
-        try
-        {
-            await Task.Delay(DebounceDelayMs, token).ConfigureAwait(false);
-        }
-        catch (TaskCanceledException)
-        {
-            return;
-        }
-
-        _workspace.UpdateDocument(uri, text);
-        PublishDiagnostics(uri);
-
-        if (_pendingUpdates.TryRemove(uri, out var cts))
-            cts.Dispose();
     }
 
     public override Task<Unit> Handle(DidCloseTextDocumentParams request, CancellationToken token)
     {
         var uri = request.TextDocument.Uri.ToString();
-
-        // Cancel any pending update for this document
-        if (_pendingUpdates.TryRemove(uri, out var pending))
-        {
-            _ = pending.CancelAsync();
-            pending.Dispose();
-        }
-
+        _scheduler.Cancel(uri);
         _workspace.CloseDocument(uri);
         _server.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
         {
@@ -171,6 +153,7 @@ internal sealed class TrulicDefinitionHandler : DefinitionHandlerBase
 
     public TrulicDefinitionHandler(TrulicWorkspace workspace) => _workspace = workspace;
 
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
     protected override DefinitionRegistrationOptions CreateRegistrationOptions(
         DefinitionCapability capability,
         ClientCapabilities clientCapabilities) =>
@@ -180,19 +163,19 @@ internal sealed class TrulicDefinitionHandler : DefinitionHandlerBase
         DefinitionParams request, CancellationToken token)
     {
         var uri = request.TextDocument.Uri.ToString();
-        var line = (int)request.Position.Line + 1; // LSP 0-based → Trulic 1-based
-        var col = (int)request.Position.Character + 1;
+        var (line, col) = LspPositionConverter.ToTrulic((int)request.Position.Line, (int)request.Position.Character);
 
         var result = DefinitionResolver.Resolve(_workspace, uri, line, col);
         if (result is null)
             return Task.FromResult<LocationOrLocationLinks?>(new LocationOrLocationLinks());
 
+        var (lspLine, lspChar) = LspPositionConverter.ToLsp(result.Line, result.Column);
         var location = new Location
         {
             Uri = DocumentUri.From(result.Uri),
             Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                new Position(result.Line - 1, result.Column - 1),
-                new Position(result.Line - 1, result.Column - 1)),
+                new Position(lspLine, lspChar),
+                new Position(lspLine, lspChar)),
         };
 
         return Task.FromResult<LocationOrLocationLinks?>(new LocationOrLocationLinks(location));
@@ -205,6 +188,7 @@ internal sealed class TrulicHoverHandler : HoverHandlerBase
 
     public TrulicHoverHandler(TrulicWorkspace workspace) => _workspace = workspace;
 
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
     protected override HoverRegistrationOptions CreateRegistrationOptions(
         HoverCapability capability,
         ClientCapabilities clientCapabilities) =>
@@ -213,8 +197,7 @@ internal sealed class TrulicHoverHandler : HoverHandlerBase
     public override Task<Hover?> Handle(HoverParams request, CancellationToken token)
     {
         var uri = request.TextDocument.Uri.ToString();
-        var line = (int)request.Position.Line + 1;
-        var col = (int)request.Position.Character + 1;
+        var (line, col) = LspPositionConverter.ToTrulic((int)request.Position.Line, (int)request.Position.Character);
 
         var result = Handlers.HoverProvider.GetHover(_workspace, uri, line, col);
         if (result is null)
@@ -234,6 +217,7 @@ internal sealed class TrulicDocumentSymbolHandler : DocumentSymbolHandlerBase
 
     public TrulicDocumentSymbolHandler(TrulicWorkspace workspace) => _workspace = workspace;
 
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
     protected override DocumentSymbolRegistrationOptions CreateRegistrationOptions(
         DocumentSymbolCapability capability,
         ClientCapabilities clientCapabilities) =>
@@ -261,6 +245,7 @@ internal sealed class TrulicCompletionHandler : CompletionHandlerBase
 
     public TrulicCompletionHandler(TrulicWorkspace workspace) => _workspace = workspace;
 
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
     protected override CompletionRegistrationOptions CreateRegistrationOptions(
         CompletionCapability capability,
         ClientCapabilities clientCapabilities) =>
@@ -274,15 +259,14 @@ internal sealed class TrulicCompletionHandler : CompletionHandlerBase
         CompletionParams request, CancellationToken token)
     {
         var uri = request.TextDocument.Uri.ToString();
-        var line = (int)request.Position.Line + 1;
-        var col = (int)request.Position.Character + 1;
+        var (line, col) = LspPositionConverter.ToTrulic((int)request.Position.Line, (int)request.Position.Character);
 
         var items = Handlers.CompletionProvider.GetCompletions(_workspace, uri, line, col);
 
         var lspItems = items.Select(i => new OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItem
         {
             Label = i.Label,
-            Kind = MapKind(i.Kind),
+            Kind = CompletionItemKindMapper.Map(i.Kind),
             Detail = i.Detail,
         }).ToList();
 
@@ -292,18 +276,6 @@ internal sealed class TrulicCompletionHandler : CompletionHandlerBase
     public override Task<OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItem> Handle(
         OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItem request, CancellationToken cancellationToken) =>
         Task.FromResult(request);
-
-    private static OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItemKind MapKind(
-        Handlers.CompletionItemKind kind) => kind switch
-    {
-        Handlers.CompletionItemKind.Keyword => OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItemKind.Keyword,
-        Handlers.CompletionItemKind.Type => OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItemKind.Class,
-        Handlers.CompletionItemKind.Function => OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItemKind.Function,
-        Handlers.CompletionItemKind.Field => OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItemKind.Field,
-        Handlers.CompletionItemKind.Variable => OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItemKind.Variable,
-        Handlers.CompletionItemKind.EnumMember => OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItemKind.EnumMember,
-        _ => OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItemKind.Text,
-    };
 }
 
 internal sealed class TrulicSemanticTokensHandler : SemanticTokensHandlerBase
@@ -312,6 +284,7 @@ internal sealed class TrulicSemanticTokensHandler : SemanticTokensHandlerBase
 
     public TrulicSemanticTokensHandler(TrulicWorkspace workspace) => _workspace = workspace;
 
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
     protected override SemanticTokensRegistrationOptions CreateRegistrationOptions(
         SemanticTokensCapability capability,
         ClientCapabilities clientCapabilities) =>
@@ -353,6 +326,7 @@ internal sealed class TrulicSemanticTokensHandler : SemanticTokensHandlerBase
         return Task.CompletedTask;
     }
 
+    [ExcludeFromCodeCoverage(Justification = "LSP handler boilerplate; legend is static data.")]
     protected override Task<SemanticTokensDocument> GetSemanticTokensDocument(
         ITextDocumentIdentifierParams @params, CancellationToken cancellationToken) =>
         Task.FromResult(new SemanticTokensDocument(
