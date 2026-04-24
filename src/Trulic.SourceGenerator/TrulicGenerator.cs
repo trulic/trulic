@@ -86,12 +86,14 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             if (hasErrors)
                 return;
 
-            // Emit domain C# code. Precompute the module lookup once so the
-            // per-module Emit calls don't rebuild it (avoids O(N²) cost).
+            // Emit domain C# code. Precompute the module lookup and the
+            // event-union name set once so the per-module Emit calls don't
+            // rebuild them (avoids O(N²) cost).
             var moduleLookup = CSharpEmitter.BuildModuleLookup(parsedModules);
+            var eventUnionNames = CSharpEmitter.BuildEventUnionNames(parsedModules);
             foreach (var module in parsedModules)
             {
-                foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, parsedModules, moduleLookup))
+                foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, parsedModules, moduleLookup, eventUnionNames))
                 {
                     spc.AddSource(hintName, sourceText);
                 }
