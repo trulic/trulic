@@ -374,7 +374,7 @@ public class CSharpEmitterTests
     // =========================================================================
 
     [Fact]
-    public void EmitsFunction_EmitsTupleReturn()
+    public void EmitsFunction_ReturnsDomainOutcome_AndUnionImplementsIDomainEvent()
     {
         var output = EmitCombined("""
             module Test.Events
@@ -384,8 +384,29 @@ public class CSharpEmitterTests
               return sku;
             }
             """);
-        Assert.Contains("IReadOnlyList", output);
-        Assert.Contains("OrderEvent", output);
+        Assert.Contains("DomainOutcome<string>", output);
+        // The union appears in an `emit` statement, so it must be
+        // marked IDomainEvent so hosts can filter the flat intents bag
+        // via outcome.Events / Intents.OfType<IDomainEvent>().
+        Assert.Contains("public abstract record OrderEvent : IDomainEvent", output);
+    }
+
+    [Fact]
+    public void NonEventUnion_DoesNotImplementIDomainEvent()
+    {
+        // Unions never referenced from an `emit` statement must remain
+        // plain abstract records — IDomainEvent is reserved for the
+        // canonical event hierarchy.
+        var output = EmitCombined("""
+            module Test.U
+            union OrderStatus {
+              Draft
+              Submitted
+              Paid
+            }
+            """);
+        Assert.Contains("public abstract record OrderStatus", output);
+        Assert.DoesNotContain("OrderStatus : IDomainEvent", output);
     }
 
     [Fact]

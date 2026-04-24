@@ -13,22 +13,7 @@ public static class FunctionEmitter
         IReadOnlyDictionary<string, string>? inferredEmits = null)
     {
         var sb = new StringBuilder();
-        var returnType = CommonEmitter.ResolveType(decl.ReturnType);
-
-        // Wrap return type in Result if function rejects
-        if (decl.Rejects is not null)
-        {
-            var rejectsType = CommonEmitter.ResolveType(decl.Rejects);
-            returnType = $"Result<{returnType}, {rejectsType}>";
-        }
-
-        // Wrap return type in tuple if function emits events (inferred from body)
-        var emitsType = inferredEmits is not null && inferredEmits.TryGetValue(decl.Name, out var et) ? et : null;
-        if (emitsType is not null)
-        {
-            returnType = $"({returnType} Result, IReadOnlyList<{emitsType}> Events)";
-        }
-
+        var returnType = BuildReturnType(decl, inferredEmits, out var emitsType);
         var paramStr = string.Join(", ", BuildParameterList(decl));
 
         sb.Append(CommonEmitter.EmitFunctionXmlDoc(decl.Doc, decl.VerifyBlocks, indent: "    "));
@@ -47,20 +32,7 @@ public static class FunctionEmitter
         IReadOnlyDictionary<string, string>? inferredEmits = null)
     {
         var sb = new StringBuilder();
-        var returnType = CommonEmitter.ResolveType(decl.ReturnType);
-
-        if (decl.Rejects is not null)
-        {
-            var rejectsType = CommonEmitter.ResolveType(decl.Rejects);
-            returnType = $"Result<{returnType}, {rejectsType}>";
-        }
-
-        var emitsType = inferredEmits is not null && inferredEmits.TryGetValue(decl.Name, out var et) ? et : null;
-        if (emitsType is not null)
-        {
-            returnType = $"({returnType} Result, IReadOnlyList<{emitsType}> Events)";
-        }
-
+        var returnType = BuildReturnType(decl, inferredEmits, out var emitsType);
         var paramStr = string.Join(", ", BuildParameterList(decl));
 
         sb.Append(CommonEmitter.EmitFunctionXmlDoc(decl.Doc, decl.VerifyBlocks));
@@ -106,6 +78,26 @@ public static class FunctionEmitter
         return parameters;
     }
 
+    /// <summary>
+    /// Builds the C# return type for a function. The intent-capable cases
+    /// (function has any <c>emit</c>) wrap the result in <c>DomainOutcome&lt;T&gt;</c>.
+    /// When the function also rejects, the wrap is <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c> —
+    /// rejections are intent-free by construction.
+    /// </summary>
+    private static string BuildReturnType(
+        FunctionDecl decl,
+        IReadOnlyDictionary<string, string>? inferredEmits,
+        out string? emitsType)
+    {
+        emitsType = inferredEmits is not null && inferredEmits.TryGetValue(decl.Name, out var et) ? et : null;
+        var t = CommonEmitter.ResolveType(decl.ReturnType);
+        if (emitsType is not null)
+            t = $"DomainOutcome<{t}>";
+        if (decl.Rejects is not null)
+            t = $"Result<{t}, {CommonEmitter.ResolveType(decl.Rejects)}>";
+        return t;
+    }
+
     private static void EmitFunctionBody(StringBuilder sb, FunctionDecl decl,
         string indent = "        ", IReadOnlyDictionary<string, string>? rejectingFunctions = null,
         string? emitsType = null)
@@ -117,10 +109,13 @@ public static class FunctionEmitter
             return;
         }
 
-        // If function emits events (inferred), declare the events list
+        // If function emits, declare the intents bag (typed as the marker
+        // base, not the specific event union) so future intent kinds can
+        // share the same list without changing this declaration. Reserved
+        // identifier prefix `__` keeps it out of reach of user `let` bindings.
         if (emitsType is not null)
         {
-            sb.AppendLine($"{indent}var events = new List<{emitsType}>();");
+            sb.AppendLine($"{indent}var __intents = new List<IDomainIntent>();");
         }
 
         string? resultReturnType = null;
@@ -131,11 +126,18 @@ public static class FunctionEmitter
             resultErrorType = CommonEmitter.ResolveType(decl.Rejects);
         }
 
-        // Emit precondition guards (check ... rejects ...) before the body
+        // Emit precondition guards (check ... rejects ...) before the body.
+        // For emit-capable rejecting functions the outer return type is
+        // Result<DomainOutcome<T>, E> — guards must produce that shape, and
+        // crucially must NOT include the intents bag (rejections are
+        // intent-free by design).
+        var guardReturnType = resultReturnType is not null && emitsType is not null
+            ? $"DomainOutcome<{resultReturnType}>"
+            : resultReturnType;
         foreach (var check in decl.Checks)
         {
             var condition = ExpressionEmitter.Emit(check.Condition);
-            var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, resultReturnType, resultErrorType);
+            var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, guardReturnType, resultErrorType);
             sb.AppendLine($"{indent}if (!({condition}))");
             sb.AppendLine($"{indent}{{");
             if (resultReturnType is null)
@@ -145,15 +147,17 @@ public static class FunctionEmitter
             }
             else
             {
-                var guardReturn = emitsType is not null ? $"({rejectExpr}, events)" : rejectExpr;
-                sb.AppendLine($"{indent}    return {guardReturn};");
+                sb.AppendLine($"{indent}    return {rejectExpr};");
             }
             sb.AppendLine($"{indent}}}");
         }
 
         if (emitsType is not null)
         {
-            // Wrap body in a local function so all return paths remain intact
+            // Wrap body in a local function whose return type matches the
+            // pre-DomainOutcome shape — that way the inner code (which uses
+            // `return` / `reject` over the unwrapped T or Result<T,E>) does
+            // not need to know about the outer DomainOutcome wrapping.
             var innerReturnType = resultReturnType ?? CommonEmitter.ResolveType(decl.ReturnType);
             if (decl.Rejects is not null)
                 innerReturnType = $"Result<{innerReturnType}, {CommonEmitter.ResolveType(decl.Rejects)}>";
@@ -164,7 +168,22 @@ public static class FunctionEmitter
             sb.AppendLine($"{indent}}}");
             sb.AppendLine();
             sb.AppendLine($"{indent}var __result = __Inner();");
-            sb.AppendLine($"{indent}return (__result, events);");
+            if (decl.Rejects is not null)
+            {
+                // Reject path drops intents entirely — atomic outbox commit
+                // depends on intents only being observable when the function
+                // succeeds.
+                var t = CommonEmitter.ResolveType(decl.ReturnType);
+                var e = CommonEmitter.ResolveType(decl.Rejects);
+                sb.AppendLine($"{indent}return __result.IsOk");
+                sb.AppendLine($"{indent}    ? Result.Ok<DomainOutcome<{t}>, {e}>(new DomainOutcome<{t}>(__result.Value, __intents))");
+                sb.AppendLine($"{indent}    : Result.Error<DomainOutcome<{t}>, {e}>(__result.Error);");
+            }
+            else
+            {
+                var t = CommonEmitter.ResolveType(decl.ReturnType);
+                sb.AppendLine($"{indent}return new DomainOutcome<{t}>(__result, __intents);");
+            }
         }
         else
         {

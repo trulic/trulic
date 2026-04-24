@@ -2841,37 +2841,42 @@ verify "Order Submission" {
 
 ## 7.6 Tooling Strategy (Proposed)
 
-Tooling can perform **Operator Lifting** to transform `emits` functions into host methods returning tuples.
+Tooling performs **Operator Lifting** to transform `emits` functions into host methods returning a `DomainOutcome<T>` — a flat bag of `IDomainIntent` side-outputs paired with the function's result. Events implement `IDomainEvent : IDomainIntent` so hosts can filter via `outcome.Events` or `Intents.OfType<IDomainEvent>()`. Functions that also reject nest as `Result<DomainOutcome<T>, E>`; the reject path carries no intents.
 
 **Trulic Source:**
 
 ```trulic
 pure DoWork(): Data
+  rejects Error
   emits Event
 ```
 
 **Illustrative Host Output (C# Example):**
 
 ```csharp
-public static (Result<Data, Error>, IReadOnlyList<Event>) DoWork()
+public static Result<DomainOutcome<Data>, Error> DoWork()
 {
-    var _events = new List<Event>();
+    var __intents = new List<IDomainIntent>();
 
     // ... logic ...
-    _events.Add(new Event.Something());
+    __intents.Add(Event.Something());
 
-    return (Result.Ok(data), _events);
+    return Result.Ok<DomainOutcome<Data>, Error>(
+        new DomainOutcome<Data>(data, __intents));
 }
 ```
 
+The flat `Intents` bag is forward-compatible: new intent kinds (request, schedule, compensate, data request) add new `IDomainIntent`-derived markers without changing `DomainOutcome<T>`'s signature.
+
 ## 7.7 Benefits
 
-1. **Clean Signatures**: No infrastructure concerns (Emitter<T>, tuples) pollute function signatures
+1. **Clean Signatures**: No infrastructure concerns (`Emitter<T>`, per-kind lists) pollute function signatures
 2. **Automatic Aggregation**: Tooling merges events from nested function calls automatically
 3. **Type Safety**: Events are part of the contract and checked at compile time
-4. **Maintained Purity**: Functions remain pure - events are data outputs, not side effects
+4. **Maintained Purity**: Functions remain pure — events are data outputs, not side effects
 5. **Explicit Propagation**: Checked propagation prevents hidden event emission
 6. **Verification Integration**: Events can be verified alongside business logic
+7. **Forward Compatibility**: `DomainOutcome<T>` lets new intent kinds land without changing the host-facing signature
 
 For a complete example, see `examples/EventsAndProjections.trulic`.
 

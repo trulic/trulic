@@ -24,10 +24,20 @@ public static class CSharpEmitter
     public static IReadOnlyDictionary<string, ModuleDecl> BuildModuleLookup(IReadOnlyList<ModuleDecl> modules)
         => UfcsRewriter.BuildModuleLookup(modules);
 
+    /// <summary>
+    /// Build a reusable set of union names that are referenced from any
+    /// <c>emit</c> statement across <paramref name="modules"/>. Computing
+    /// this once and reusing it across per-module <see cref="Emit"/> calls
+    /// avoids the O(N²) cost of rebuilding it per module.
+    /// </summary>
+    public static HashSet<string> BuildEventUnionNames(IReadOnlyList<ModuleDecl> modules)
+        => IntentInferrer.InferEventUnionNames(modules);
+
     public static IEnumerable<(string HintName, string SourceText)> Emit(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules = null,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null)
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
+        HashSet<string>? eventUnionNames = null)
     {
         module = UfcsRewriter.RewriteModule(module, allModules: allModules, moduleLookup: moduleLookup);
         var ns = module.Name.Replace(".", ".");
@@ -59,10 +69,17 @@ public static class CSharpEmitter
             yield return ($"I{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, body));
         }
 
+        // Determine which unions are referenced from any `emit` statement
+        // (across all visible modules) so they can be marked IDomainEvent.
+        // Orchestrators emitting many modules should pre-compute this via
+        // BuildEventUnionNames and pass it in to avoid O(N²) rescans.
+        var eventNames = eventUnionNames
+            ?? IntentInferrer.InferEventUnionNames(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
+
         // Emit unions
         foreach (var decl in unions)
         {
-            var body = UnionEmitter.EmitUnion(decl);
+            var body = UnionEmitter.EmitUnion(decl, isDomainEvent: eventNames.Contains(decl.Name));
             yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, body));
         }
 

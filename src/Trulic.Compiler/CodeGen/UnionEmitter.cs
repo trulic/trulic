@@ -8,21 +8,24 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class UnionEmitter
 {
-    public static string EmitUnion(UnionDecl decl)
+    public static string EmitUnion(UnionDecl decl, bool isDomainEvent = false)
     {
-        return EmitAbstractUnion(decl.Name, decl.TypeParams, decl.Variants, decl.Doc);
+        return EmitAbstractUnion(decl.Name, decl.TypeParams, decl.Variants, decl.Doc, isDomainEvent);
     }
 
     public static string EmitError(ErrorDecl decl)
     {
-        return EmitAbstractUnion(decl.Name, [], decl.Variants, decl.Doc);
+        // Errors are never IDomainEvent — they are only ever returned via Result.Error,
+        // never carried in DomainOutcome.Intents.
+        return EmitAbstractUnion(decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false);
     }
 
     private static string EmitAbstractUnion(
         string name,
         IReadOnlyList<string> typeParams,
         IReadOnlyList<UnionVariant> variants,
-        DocComment? doc)
+        DocComment? doc,
+        bool isDomainEvent)
     {
         var sb = new StringBuilder();
         var typeParamStr = typeParams.Count > 0
@@ -30,7 +33,8 @@ public static class UnionEmitter
             : "";
 
         sb.Append(CommonEmitter.EmitXmlDocWithRemarks(doc, BuildRemarks(variants)));
-        sb.AppendLine($"public abstract record {name}{typeParamStr}");
+        var baseList = isDomainEvent ? " : IDomainEvent" : "";
+        sb.AppendLine($"public abstract record {name}{typeParamStr}{baseList}");
         sb.AppendLine("{");
         sb.AppendLine($"    private {name}() {{ }}");
         sb.AppendLine();

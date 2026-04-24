@@ -10,6 +10,22 @@ namespace Trulic.Compiler.Analysis;
 public static class IntentInferrer
 {
     /// <summary>
+    /// Returns the set of union type names that appear as the target of
+    /// any <c>emit</c> statement anywhere in <paramref name="modules"/>.
+    /// Used by codegen to decide which generated unions implement
+    /// <c>IDomainEvent</c>.
+    /// </summary>
+    public static HashSet<string> InferEventUnionNames(IReadOnlyList<ModuleDecl> modules)
+    {
+        var result = new HashSet<string>();
+        foreach (var m in modules)
+            foreach (var f in m.Declarations.OfType<FunctionDecl>())
+                if (f.Body is not null)
+                    result.UnionWith(FindAllDirectEmitTypes(f.Body));
+        return result;
+    }
+
+    /// <summary>
     /// Returns a map of function name → inferred emit type name for all
     /// functions in the module that directly or transitively emit events.
     /// </summary>
