@@ -59,10 +59,15 @@ public static class CSharpEmitter
             yield return ($"I{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, body));
         }
 
+        // Compute which unions are referenced from any `emit` statement
+        // (across all visible modules) so they can be marked IDomainEvent.
+        var eventUnionScope = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+        var eventUnionNames = IntentInferrer.InferEventUnionNames(eventUnionScope);
+
         // Emit unions
         foreach (var decl in unions)
         {
-            var body = UnionEmitter.EmitUnion(decl);
+            var body = UnionEmitter.EmitUnion(decl, isDomainEvent: eventUnionNames.Contains(decl.Name));
             yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, body));
         }
 

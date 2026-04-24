@@ -355,9 +355,12 @@ public class TestEmitterTests
             }
             """);
 
-        Assert.Contains("var (result, events)", code);
+        // Generated test unwraps the DomainOutcome shape — picks up
+        // .Result / .Events from the outcome, not the legacy tuple.
+        Assert.Contains("var __outcome =", code);
+        Assert.Contains(".Result;", code);
+        Assert.Contains(".Events.ToList()", code);
         Assert.Contains("Assert.Equal(", code);
-        Assert.Contains("events", code);
     }
 
     // =========================================================================

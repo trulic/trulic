@@ -75,7 +75,7 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void FunctionWithEmits_DeclaresEventsList()
+    public void FunctionWithEmits_ReturnsDomainOutcome_AndDeclaresIntentsBag()
     {
         var code = EmitFunction("""
             module Test.F
@@ -92,11 +92,18 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("var events = new List<MyEvent>()", code);
+        // Intent-capable functions return DomainOutcome<T>, not the
+        // function's bare return type.
+        Assert.Contains("public static DomainOutcome<string> Process(", code);
+        // Intents are stored as the marker base so future intent kinds
+        // share the same bag without changing this declaration.
+        Assert.Contains("var intents = new List<IDomainIntent>()", code);
+        // Final return wraps result + intents into the outcome record.
+        Assert.Contains("return new DomainOutcome<string>(__result, intents);", code);
     }
 
     [Fact]
-    public void FunctionWithRejectsAndEmits_WrapsReturnAndDeclaresEvents()
+    public void FunctionWithRejectsAndEmits_ReturnsResultOfDomainOutcome()
     {
         var code = EmitFunction("""
             module Test.F
@@ -118,8 +125,32 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("Result<string, MyError>", code);
-        Assert.Contains("var events = new List<MyEvent>()", code);
+        // Rejecting + emitting nests as Result<DomainOutcome<T>, E> so the
+        // reject branch carries no intents at all.
+        Assert.Contains("public static Result<DomainOutcome<string>, MyError> Process(", code);
+        Assert.Contains("var intents = new List<IDomainIntent>()", code);
+        // Success path wraps Value into a DomainOutcome that includes intents;
+        // error path passes the error through unchanged with no intent bag.
+        Assert.Contains("Result.Ok<DomainOutcome<string>, MyError>(new DomainOutcome<string>(__result.Value, intents))", code);
+        Assert.Contains("Result.Error<DomainOutcome<string>, MyError>(__result.Error)", code);
+    }
+
+    [Fact]
+    public void FunctionWithEmits_PureValueNotWrapped()
+    {
+        // Functions without `emit` must NOT be wrapped in DomainOutcome —
+        // a pure value function will never gain a new intent kind, so
+        // the forward-compat wrap would be pure boilerplate.
+        var code = EmitFunction("""
+            module Test.F
+            pure Add(a: Integer, b: Integer): Integer {
+              return a + b;
+            }
+            """);
+
+        Assert.Contains("public static int Add(int a, int b)", code);
+        Assert.DoesNotContain("DomainOutcome", code);
+        Assert.DoesNotContain("intents", code);
     }
 
     [Fact]
@@ -328,7 +359,7 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void EmitStandalone_WithEmits_WrapsTupleReturn()
+    public void EmitStandalone_WithEmits_ReturnsDomainOutcome()
     {
         var code = EmitStandalone("""
             module Test.F
@@ -339,8 +370,8 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("IReadOnlyList<OrderEvent>", code);
-        Assert.Contains("Events", code);
+        Assert.Contains("public static DomainOutcome<string> Process(", code);
+        Assert.Contains("var intents = new List<IDomainIntent>()", code);
     }
 
     [Fact]
@@ -533,7 +564,7 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void FunctionCheckClause_WithEmits_GuardReturnsTuple()
+    public void FunctionCheckClause_WithEmits_GuardReturnsRejectionWithoutIntents()
     {
         var code = EmitFunction("""
             module Test.F
@@ -553,10 +584,12 @@ public class FunctionEmitterTests
             }
             """);
 
-        // In an emits function the generated return type is a tuple
-        // (Result<T,E> Result, IReadOnlyList<Event> Events), so the
-        // precondition guard must also return the tuple.
-        Assert.Contains("return (Result.Error<string, E>(E.Bad), events);", code);
+        // The outer return type is Result<DomainOutcome<string>, E>, and
+        // the guard must produce that exact shape — crucially WITHOUT
+        // smuggling the intents bag onto the rejection path. Rejections
+        // are intent-free by design.
+        Assert.Contains("return Result.Error<DomainOutcome<string>, E>(E.Bad);", code);
+        Assert.DoesNotContain(", intents)", code.Substring(code.IndexOf("if (!", StringComparison.Ordinal), code.IndexOf("__Inner", StringComparison.Ordinal) - code.IndexOf("if (!", StringComparison.Ordinal)));
     }
 
     [Fact]

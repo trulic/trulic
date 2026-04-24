@@ -34,6 +34,7 @@ public static class XUnitTestEmitter
     {
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Collections.Generic;");
+        sb.AppendLine("using System.Linq;");
         sb.AppendLine("using Xunit;");
         sb.AppendLine("using Trulic.Runtime;");
         sb.AppendLine();
@@ -197,24 +198,30 @@ public static class XUnitTestEmitter
     private static void EmitEmitsAssertion(
         StringBuilder sb, string callExpr, VerifyExpectation expected, FunctionDecl func, bool returnsResult)
     {
-        sb.AppendLine($"        var (result, events) = {callExpr};");
+        // The intent-capable shape is DomainOutcome<T> on the success path,
+        // wrapped in Result<DomainOutcome<T>, E> when the function rejects.
+        // Verify blocks with `emits [...]` only describe the success path
+        // (rejections are intent-free), so unwrap the Result first.
+        sb.AppendLine($"        var __outcome = {callExpr};");
+        string outcomeVar;
+        if (returnsResult)
+        {
+            sb.AppendLine("        Assert.True(__outcome.IsOk);");
+            outcomeVar = "__outcome.Value";
+        }
+        else
+        {
+            outcomeVar = "__outcome";
+        }
+        sb.AppendLine($"        var result = {outcomeVar}.Result;");
+        sb.AppendLine($"        var events = {outcomeVar}.Events.ToList();");
 
-        // Check the equality value if present
         if (expected.EqualityValue is not null)
         {
             var expectedVal = EmitValue(expected.EqualityValue);
-            if (returnsResult)
-            {
-                sb.AppendLine("        Assert.True(result.IsOk);");
-                sb.AppendLine($"        Assert.Equal({expectedVal}, result.Value);");
-            }
-            else
-            {
-                sb.AppendLine($"        Assert.Equal({expectedVal}, result);");
-            }
+            sb.AppendLine($"        Assert.Equal({expectedVal}, result);");
         }
 
-        // Check emitted events
         var emitsValues = expected.EmitsValues!;
         sb.AppendLine($"        Assert.Equal({emitsValues.Count}, events.Count);");
 
