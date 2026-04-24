@@ -99,7 +99,7 @@ public static class ExpressionEmitter
                 break;
 
             case EmitStatement emit:
-                sb.AppendLine($"{indent}intents.Add({Emit(emit.Event)});");
+                sb.AppendLine($"{indent}__intents.Add({Emit(emit.Event)});");
                 break;
 
             case IfStatement ifs:

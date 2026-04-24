@@ -34,7 +34,6 @@ public static class XUnitTestEmitter
     {
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Collections.Generic;");
-        sb.AppendLine("using System.Linq;");
         sb.AppendLine("using Xunit;");
         sb.AppendLine("using Trulic.Runtime;");
         sb.AppendLine();
@@ -214,7 +213,10 @@ public static class XUnitTestEmitter
             outcomeVar = "__outcome";
         }
         sb.AppendLine($"        var result = {outcomeVar}.Result;");
-        sb.AppendLine($"        var events = {outcomeVar}.Events.ToList();");
+        // Materialize via the typed List<T> constructor so the generated
+        // test file does not need a `using System.Linq;` directive — keeps
+        // host projects with strict unused-using analyzers happy.
+        sb.AppendLine($"        var events = new List<IDomainEvent>({outcomeVar}.Events);");
 
         if (expected.EqualityValue is not null)
         {

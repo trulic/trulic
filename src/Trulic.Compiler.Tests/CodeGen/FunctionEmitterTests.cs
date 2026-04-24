@@ -97,9 +97,9 @@ public class FunctionEmitterTests
         Assert.Contains("public static DomainOutcome<string> Process(", code);
         // Intents are stored as the marker base so future intent kinds
         // share the same bag without changing this declaration.
-        Assert.Contains("var intents = new List<IDomainIntent>()", code);
+        Assert.Contains("var __intents = new List<IDomainIntent>()", code);
         // Final return wraps result + intents into the outcome record.
-        Assert.Contains("return new DomainOutcome<string>(__result, intents);", code);
+        Assert.Contains("return new DomainOutcome<string>(__result, __intents);", code);
     }
 
     [Fact]
@@ -128,10 +128,10 @@ public class FunctionEmitterTests
         // Rejecting + emitting nests as Result<DomainOutcome<T>, E> so the
         // reject branch carries no intents at all.
         Assert.Contains("public static Result<DomainOutcome<string>, MyError> Process(", code);
-        Assert.Contains("var intents = new List<IDomainIntent>()", code);
+        Assert.Contains("var __intents = new List<IDomainIntent>()", code);
         // Success path wraps Value into a DomainOutcome that includes intents;
         // error path passes the error through unchanged with no intent bag.
-        Assert.Contains("Result.Ok<DomainOutcome<string>, MyError>(new DomainOutcome<string>(__result.Value, intents))", code);
+        Assert.Contains("Result.Ok<DomainOutcome<string>, MyError>(new DomainOutcome<string>(__result.Value, __intents))", code);
         Assert.Contains("Result.Error<DomainOutcome<string>, MyError>(__result.Error)", code);
     }
 
@@ -150,7 +150,7 @@ public class FunctionEmitterTests
 
         Assert.Contains("public static int Add(int a, int b)", code);
         Assert.DoesNotContain("DomainOutcome", code);
-        Assert.DoesNotContain("intents", code);
+        Assert.DoesNotContain("__intents", code);
     }
 
     [Fact]
@@ -371,7 +371,7 @@ public class FunctionEmitterTests
             """);
 
         Assert.Contains("public static DomainOutcome<string> Process(", code);
-        Assert.Contains("var intents = new List<IDomainIntent>()", code);
+        Assert.Contains("var __intents = new List<IDomainIntent>()", code);
     }
 
     [Fact]
@@ -589,7 +589,7 @@ public class FunctionEmitterTests
         // smuggling the intents bag onto the rejection path. Rejections
         // are intent-free by design.
         Assert.Contains("return Result.Error<DomainOutcome<string>, E>(E.Bad);", code);
-        Assert.DoesNotContain(", intents)", code.Substring(code.IndexOf("if (!", StringComparison.Ordinal), code.IndexOf("__Inner", StringComparison.Ordinal) - code.IndexOf("if (!", StringComparison.Ordinal)));
+        Assert.DoesNotContain(", __intents)", code.Substring(code.IndexOf("if (!", StringComparison.Ordinal), code.IndexOf("__Inner", StringComparison.Ordinal) - code.IndexOf("if (!", StringComparison.Ordinal)));
     }
 
     [Fact]

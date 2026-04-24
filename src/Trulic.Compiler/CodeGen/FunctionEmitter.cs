@@ -111,10 +111,11 @@ public static class FunctionEmitter
 
         // If function emits, declare the intents bag (typed as the marker
         // base, not the specific event union) so future intent kinds can
-        // share the same list without changing this declaration.
+        // share the same list without changing this declaration. Reserved
+        // identifier prefix `__` keeps it out of reach of user `let` bindings.
         if (emitsType is not null)
         {
-            sb.AppendLine($"{indent}var intents = new List<IDomainIntent>();");
+            sb.AppendLine($"{indent}var __intents = new List<IDomainIntent>();");
         }
 
         string? resultReturnType = null;
@@ -175,13 +176,13 @@ public static class FunctionEmitter
                 var t = CommonEmitter.ResolveType(decl.ReturnType);
                 var e = CommonEmitter.ResolveType(decl.Rejects);
                 sb.AppendLine($"{indent}return __result.IsOk");
-                sb.AppendLine($"{indent}    ? Result.Ok<DomainOutcome<{t}>, {e}>(new DomainOutcome<{t}>(__result.Value, intents))");
+                sb.AppendLine($"{indent}    ? Result.Ok<DomainOutcome<{t}>, {e}>(new DomainOutcome<{t}>(__result.Value, __intents))");
                 sb.AppendLine($"{indent}    : Result.Error<DomainOutcome<{t}>, {e}>(__result.Error);");
             }
             else
             {
                 var t = CommonEmitter.ResolveType(decl.ReturnType);
-                sb.AppendLine($"{indent}return new DomainOutcome<{t}>(__result, intents);");
+                sb.AppendLine($"{indent}return new DomainOutcome<{t}>(__result, __intents);");
             }
         }
         else
