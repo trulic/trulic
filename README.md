@@ -172,9 +172,7 @@ Work is tracked as GitHub issues with tier labels rather than a separate roadmap
 
 A curated slice of the most impactful near-term work, refreshed quarterly:
 
-- **Static exhaustiveness checking** ([#104](https://github.com/trulic/trulic/issues/104)) — catch missing `match` arms at compile time; foundation for hole detection
 - **Enforced code formatter** ([#220](https://github.com/trulic/trulic/issues/220)) — one style, zero bikeshedding; gated in CI
-- **Richer LSP** ([#118](https://github.com/trulic/trulic/issues/118)) — hover types, completions, semantic tokens
 - **Taint analyzer: cross-module & declassification** ([#117](https://github.com/trulic/trulic/issues/117)) — finish the analyzer that already ships in-tree
 - **Property-based verification** ([#200](https://github.com/trulic/trulic/issues/200)) — `verify law` blocks with quantified inputs
 
