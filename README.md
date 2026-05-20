@@ -172,9 +172,7 @@ Work is tracked as GitHub issues with tier labels rather than a separate roadmap
 
 A curated slice of the most impactful near-term work, refreshed quarterly:
 
-- **Static exhaustiveness checking** ([#104](https://github.com/trulic/trulic/issues/104)) — catch missing `match` arms at compile time; foundation for hole detection
 - **Enforced code formatter** ([#220](https://github.com/trulic/trulic/issues/220)) — one style, zero bikeshedding; gated in CI
-- **Richer LSP** ([#118](https://github.com/trulic/trulic/issues/118)) — hover types, completions, semantic tokens
 - **Taint analyzer: cross-module & declassification** ([#117](https://github.com/trulic/trulic/issues/117)) — finish the analyzer that already ships in-tree
 - **Property-based verification** ([#200](https://github.com/trulic/trulic/issues/200)) — `verify law` blocks with quantified inputs
 
@@ -187,6 +185,7 @@ A curated slice of the most impactful near-term work, refreshed quarterly:
 | [Getting Started](docs/getting-started.md) | Quick-start guide, setup, and first example walkthrough |
 | [Usage Guide](docs/usage-guide.md) | Practical walkthrough of modeling domains with Trulic |
 | [Language Reference](docs/language-reference.md) | Full syntax, type system, functions, verification, events, and tags |
+| [Diagnostic Codes](docs/diagnostics.md) | `TRULICnnnn` code ranges and the no-renumber stability contract |
 | [Design Philosophy](docs/design-philosophy.md) | Core philosophy and design principles |
 | [Architecture & Tooling](docs/architecture.md) | Compiler pipeline, interoperability, and host integration |
 | [Generated Docs](docs/generated/README.md) | Living documentation rendered from `examples/` and `stdlib/` |
