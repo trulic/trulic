@@ -51,6 +51,9 @@ public class DiagnosticCodeContractTests
     {
         foreach (var (name, code) in AllCodes())
         {
+            // Validate shape before indexing so a malformed code fails with a
+            // clear message instead of an IndexOutOfRangeException.
+            Assert.Matches("^TRULIC[1-9][0-9]{3}$", code);
             var thousands = code["TRULIC".Length] - '0';
             Assert.True(
                 Array.IndexOf(AllocatedRanges, thousands) >= 0,
