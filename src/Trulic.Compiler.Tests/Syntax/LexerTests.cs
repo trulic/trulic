@@ -399,6 +399,142 @@ public class LexerTests
     }
 
     // -----------------------------------------------------------------------
+    // Side-channel trivia (comments + blank lines)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void LineComment_RecordedAsTrivia()
+    {
+        var trivia = Lexer.Tokenize("// a note\n42").Trivia;
+        var entry = Assert.Single(trivia);
+        Assert.Equal(TriviaKind.LineComment, entry.Kind);
+        Assert.Equal(" a note", entry.Value);
+        Assert.Equal(1, entry.Line);
+        Assert.Equal(1, entry.Column);
+    }
+
+    [Fact]
+    public void BlockComment_RecordedAsTrivia()
+    {
+        var trivia = Lexer.Tokenize("/* skip me */ 42").Trivia;
+        var entry = Assert.Single(trivia);
+        Assert.Equal(TriviaKind.BlockComment, entry.Kind);
+        Assert.Equal(" skip me ", entry.Value);
+        Assert.Equal(1, entry.Line);
+        Assert.Equal(1, entry.Column);
+    }
+
+    [Fact]
+    public void MultilineBlockComment_RecordsStartLineAndColumn()
+    {
+        var trivia = Lexer.Tokenize("entity\n  /* line1\nline2 */ 42").Trivia;
+        var entry = Assert.Single(trivia);
+        Assert.Equal(TriviaKind.BlockComment, entry.Kind);
+        Assert.Equal(" line1\nline2 ", entry.Value);
+        Assert.Equal(2, entry.Line);
+        Assert.Equal(3, entry.Column);
+    }
+
+    [Fact]
+    public void DocComment_IsNotTrivia()
+    {
+        var result = Lexer.Tokenize("/// doc comment\n42");
+        Assert.Empty(result.Trivia);
+        Assert.Contains(result.Tokens, t => t.Kind == TokenKind.DocComment);
+    }
+
+    [Fact]
+    public void NoComments_TriviaIsEmpty() =>
+        Assert.Empty(Lexer.Tokenize("entity Order { }").Trivia);
+
+    [Fact]
+    public void Trivia_IsRecordedInSourceOrder()
+    {
+        var trivia = Lexer.Tokenize("// first\n/* second */\n// third\n42").Trivia;
+        Assert.Equal(
+            new[] { "first", "second", "third" },
+            trivia.Select(t => t.Value.Trim()).ToArray());
+    }
+
+    [Fact]
+    public void LineComment_NextTokenIndexPointsAtFollowingToken()
+    {
+        var result = Lexer.Tokenize("// note\n42");
+        var entry = Assert.Single(result.Trivia);
+        // The comment precedes the collapsed Newline token.
+        Assert.Equal(TokenKind.Newline, result.Tokens[entry.NextTokenIndex].Kind);
+    }
+
+    [Fact]
+    public void TrailingComment_NextTokenIndexFollowsPrecedingToken()
+    {
+        var result = Lexer.Tokenize("42 // trailing");
+        var entry = Assert.Single(result.Trivia);
+        // The token before a trailing comment is the value it trails.
+        Assert.Equal("42", result.Tokens[entry.NextTokenIndex - 1].Value);
+    }
+
+    [Fact]
+    public void UnterminatedBlockComment_CapturedToEofWithoutLexingTail()
+    {
+        var result = Lexer.Tokenize("/* unterminated");
+        var entry = Assert.Single(result.Trivia);
+        Assert.Equal(TriviaKind.BlockComment, entry.Kind);
+        Assert.Equal(" unterminated", entry.Value);
+        // The trailing character must not leak back into the token stream.
+        Assert.Equal(TokenKind.Eof, Assert.Single(result.Tokens).Kind);
+    }
+
+    [Fact]
+    public void LineCommentAtEof_LeavesColumnPastLastCharacter()
+    {
+        // `// abc` is 6 characters; the Eof token sits at column 7.
+        var eof = Lexer.Tokenize("// abc").Tokens[^1];
+        Assert.Equal(TokenKind.Eof, eof.Kind);
+        Assert.Equal(7, eof.Column);
+    }
+
+    [Fact]
+    public void BlankLine_RecordedForTwoNewlines()
+    {
+        var trivia = Lexer.Tokenize("a\n\nb").Trivia;
+        var entry = Assert.Single(trivia);
+        Assert.Equal(TriviaKind.BlankLine, entry.Kind);
+        Assert.Equal("", entry.Value);
+    }
+
+    [Fact]
+    public void BlankLine_NotRecordedForSingleNewline() =>
+        Assert.Empty(Lexer.Tokenize("a\nb").Trivia);
+
+    [Fact]
+    public void BlankLine_ThreeNewlinesCollapseToSingleEntry()
+    {
+        var trivia = Lexer.Tokenize("// comment\n\n\nentity").Trivia;
+        Assert.Equal(
+            new[] { TriviaKind.LineComment, TriviaKind.BlankLine },
+            trivia.Select(t => t.Kind).ToArray());
+    }
+
+    [Fact]
+    public void SingleNewlineAfterComment_IsNotABlankLine()
+    {
+        // The newline ending a comment line must not be mistaken for a blank
+        // line just because comments leave no token behind.
+        var trivia = Lexer.Tokenize("// comment\nentity").Trivia;
+        var entry = Assert.Single(trivia);
+        Assert.Equal(TriviaKind.LineComment, entry.Kind);
+    }
+
+    [Fact]
+    public void BlankLine_NextTokenIndexPointsAtFollowingToken()
+    {
+        var result = Lexer.Tokenize("a\n\nb");
+        var entry = Assert.Single(result.Trivia);
+        Assert.Equal("b", result.Tokens[entry.NextTokenIndex].Value);
+    }
+
+    // -----------------------------------------------------------------------
     // Newlines
     // -----------------------------------------------------------------------
 
