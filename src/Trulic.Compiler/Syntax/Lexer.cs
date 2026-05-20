@@ -10,9 +10,14 @@ public static class Lexer
     {
         var tokens = new List<Token>();
         var diagnostics = new List<Diagnostic>();
+        var trivia = new List<TriviaToken>();
         int pos = 0;
         int line = 1;
         int col = 1;
+        // Newlines seen since the last non-whitespace content; the second one
+        // in a run marks a blank line. Reset below for anything that isn't
+        // whitespace or a newline — including comments, which break a run.
+        int consecutiveNewlines = 0;
 
         while (pos < source.Length)
         {
@@ -32,7 +37,7 @@ public static class Lexer
                 if (pos + 1 < source.Length && source[pos + 1] == '\n')
                     pos++;
                 pos++;
-                AddNewline(tokens, line, col);
+                RecordNewline(tokens, trivia, ref consecutiveNewlines, line, col);
                 line++;
                 col = 1;
                 continue;
@@ -41,12 +46,16 @@ public static class Lexer
             // Newline
             if (c == '\n')
             {
-                AddNewline(tokens, line, col);
+                RecordNewline(tokens, trivia, ref consecutiveNewlines, line, col);
                 pos++;
                 line++;
                 col = 1;
                 continue;
             }
+
+            // Anything past this point is content (a token or a comment), so
+            // it ends any run of blank-line newlines.
+            consecutiveNewlines = 0;
 
             // Comments and slash
             if (c == '/')
@@ -77,25 +86,38 @@ public static class Lexer
                     continue;
                 }
 
-                // Line comment //
+                // Line comment // — dropped from the token stream, kept as
+                // side-channel trivia for the formatter.
                 if (pos + 1 < source.Length && source[pos + 1] == '/')
                 {
+                    int startCol = col;
+                    int textStart = pos + 2;
                     pos += 2;
                     while (pos < source.Length && source[pos] != '\n' && source[pos] != '\r')
                         pos++;
+                    trivia.Add(new TriviaToken(
+                        TriviaKind.LineComment,
+                        source.Substring(textStart, pos - textStart),
+                        line, startCol, tokens.Count));
                     col = 1; // will be reset on newline
                     continue;
                 }
 
-                // Block comment /* */
+                // Block comment /* */ — dropped from the token stream, kept
+                // as side-channel trivia for the formatter.
                 if (pos + 1 < source.Length && source[pos + 1] == '*')
                 {
+                    int startLine = line;
+                    int startCol = col;
                     pos += 2;
                     col += 2;
+                    int textStart = pos;
+                    int textEnd = source.Length; // unterminated: capture to EOF
                     while (pos + 1 < source.Length)
                     {
                         if (source[pos] == '*' && source[pos + 1] == '/')
                         {
+                            textEnd = pos;
                             pos += 2;
                             col += 2;
                             break;
@@ -118,6 +140,10 @@ public static class Lexer
                         }
                         pos++;
                     }
+                    trivia.Add(new TriviaToken(
+                        TriviaKind.BlockComment,
+                        source.Substring(textStart, textEnd - textStart),
+                        startLine, startCol, tokens.Count));
                     continue;
                 }
 
@@ -327,16 +353,33 @@ public static class Lexer
         }
 
         tokens.Add(new Token(TokenKind.Eof, "", line, col));
-        return new LexResult(tokens, diagnostics);
+        return new LexResult(tokens, diagnostics, trivia);
     }
 
-    private static void AddNewline(List<Token> tokens, int line, int col)
+    /// <summary>
+    /// Records one source newline. The first newline of a run becomes a single
+    /// collapsed <see cref="TokenKind.Newline"/> token; later newlines in the
+    /// same run collapse into it. The second newline of a run additionally
+    /// emits one <see cref="TriviaKind.BlankLine"/> trivia entry — recorded
+    /// once, so a run of three or more newlines still yields a single entry.
+    /// </summary>
+    private static void RecordNewline(
+        List<Token> tokens,
+        List<TriviaToken> trivia,
+        ref int consecutiveNewlines,
+        int line,
+        int col)
     {
-        // Collapse multiple consecutive newlines into one
-        if (tokens.Count > 0 && tokens[tokens.Count - 1].Kind == TokenKind.Newline)
-            return;
+        // Collapse multiple consecutive newlines into one token.
+        if (tokens.Count == 0 || tokens[tokens.Count - 1].Kind != TokenKind.Newline)
+            tokens.Add(new Token(TokenKind.Newline, "\n", line, col));
 
-        tokens.Add(new Token(TokenKind.Newline, "\n", line, col));
+        consecutiveNewlines++;
+        if (consecutiveNewlines == 2)
+        {
+            trivia.Add(new TriviaToken(
+                TriviaKind.BlankLine, string.Empty, line, col, tokens.Count));
+        }
     }
 
     private static bool IsHexDigit(char c) =>
