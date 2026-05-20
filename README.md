@@ -185,6 +185,7 @@ A curated slice of the most impactful near-term work, refreshed quarterly:
 | [Getting Started](docs/getting-started.md) | Quick-start guide, setup, and first example walkthrough |
 | [Usage Guide](docs/usage-guide.md) | Practical walkthrough of modeling domains with Trulic |
 | [Language Reference](docs/language-reference.md) | Full syntax, type system, functions, verification, events, and tags |
+| [Diagnostic Codes](docs/diagnostics.md) | `TRULICnnnn` code ranges and the no-renumber stability contract |
 | [Design Philosophy](docs/design-philosophy.md) | Core philosophy and design principles |
 | [Architecture & Tooling](docs/architecture.md) | Compiler pipeline, interoperability, and host integration |
 | [Generated Docs](docs/generated/README.md) | Living documentation rendered from `examples/` and `stdlib/` |

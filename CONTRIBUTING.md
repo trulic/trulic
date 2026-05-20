@@ -80,6 +80,12 @@ Every feature or change needs both happy-path and error-path tests.
 
 Tests requiring unsupported parser syntax are marked `[Fact(Skip = "Requires v0.2: ...")]` with milestone reason.
 
+## Diagnostic Codes
+
+Diagnostic codes (`TRULICnnnn`) are grouped into category ranges — `1xxx` syntax, `2xxx` semantic, `3xxx` contract, `4xxx` config. See [`docs/diagnostics.md`](docs/diagnostics.md) for the full range contract.
+
+When adding a diagnostic, pick the next available number **within the appropriate range** in `src/Trulic.Compiler/Diagnostics/DiagnosticCodes.cs`. **Never reuse or renumber an existing code** — users pin codes in `trulic.json` and CI filters. After an intentional change, refresh the snapshot with `UPDATE_GOLDENS=1 dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj` and review the diff.
+
 ## Spec-vs-Implementation Alignment
 
 `docs/language-reference.md` is user-facing spec and MUST stay in lockstep with the compiler. When you change language, codegen, or documentation-artifact behavior:
