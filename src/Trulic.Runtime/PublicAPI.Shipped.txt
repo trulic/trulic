@@ -1,0 +1,103 @@
+#nullable enable
+override Trulic.Runtime.Option<T>.Equals(object? obj) -> bool
+override Trulic.Runtime.Option<T>.GetHashCode() -> int
+override Trulic.Runtime.Option<T>.ToString() -> string!
+override Trulic.Runtime.Result<T, E>.Equals(object? obj) -> bool
+override Trulic.Runtime.Result<T, E>.GetHashCode() -> int
+override Trulic.Runtime.Result<T, E>.ToString() -> string!
+override Trulic.Runtime.TrulicList<T>.Equals(object? obj) -> bool
+override Trulic.Runtime.TrulicList<T>.GetHashCode() -> int
+override Trulic.Runtime.TrulicList<T>.ToString() -> string!
+override Trulic.Runtime.TrulicMap<TKey, TValue>.Equals(object? obj) -> bool
+override Trulic.Runtime.TrulicMap<TKey, TValue>.GetHashCode() -> int
+override Trulic.Runtime.TrulicMap<TKey, TValue>.ToString() -> string!
+static Trulic.Runtime.Option.None<T>() -> Trulic.Runtime.Option<T>
+static Trulic.Runtime.Option.Some<T>(T value) -> Trulic.Runtime.Option<T>
+static Trulic.Runtime.Option<T>.operator !=(Trulic.Runtime.Option<T> left, Trulic.Runtime.Option<T> right) -> bool
+static Trulic.Runtime.Option<T>.operator ==(Trulic.Runtime.Option<T> left, Trulic.Runtime.Option<T> right) -> bool
+static Trulic.Runtime.Result.Error<T, E>(E error) -> Trulic.Runtime.Result<T, E>
+static Trulic.Runtime.Result.Ok<T, E>(T value) -> Trulic.Runtime.Result<T, E>
+static Trulic.Runtime.Result<T, E>.operator !=(Trulic.Runtime.Result<T, E> left, Trulic.Runtime.Result<T, E> right) -> bool
+static Trulic.Runtime.Result<T, E>.operator ==(Trulic.Runtime.Result<T, E> left, Trulic.Runtime.Result<T, E> right) -> bool
+static Trulic.Runtime.TrulicList.Empty<T>() -> Trulic.Runtime.TrulicList<T>
+static Trulic.Runtime.TrulicList.Of<T>(params T[]! items) -> Trulic.Runtime.TrulicList<T>
+static Trulic.Runtime.TrulicList<T>.implicit operator Trulic.Runtime.TrulicList<T>(System.Collections.Immutable.ImmutableList<T>! list) -> Trulic.Runtime.TrulicList<T>
+static Trulic.Runtime.TrulicList<T>.operator !=(Trulic.Runtime.TrulicList<T> left, Trulic.Runtime.TrulicList<T> right) -> bool
+static Trulic.Runtime.TrulicList<T>.operator ==(Trulic.Runtime.TrulicList<T> left, Trulic.Runtime.TrulicList<T> right) -> bool
+static Trulic.Runtime.TrulicMap.Empty<TKey, TValue>() -> Trulic.Runtime.TrulicMap<TKey, TValue>
+static Trulic.Runtime.TrulicMap.Of<TKey, TValue>(params (TKey, TValue)[]! entries) -> Trulic.Runtime.TrulicMap<TKey, TValue>
+static Trulic.Runtime.TrulicMap<TKey, TValue>.operator !=(Trulic.Runtime.TrulicMap<TKey, TValue> left, Trulic.Runtime.TrulicMap<TKey, TValue> right) -> bool
+static Trulic.Runtime.TrulicMap<TKey, TValue>.operator ==(Trulic.Runtime.TrulicMap<TKey, TValue> left, Trulic.Runtime.TrulicMap<TKey, TValue> right) -> bool
+static Trulic.Runtime.TrulicTags.GetTags(object! obj, string! propertyName) -> System.Collections.Generic.IReadOnlyList<Trulic.Runtime.TrulicTagAttribute!>!
+static Trulic.Runtime.TrulicTags.Has(object! obj, string! propertyName, string! tagName) -> bool
+static Trulic.Runtime.ValidationResult.Error<T>(params Trulic.Runtime.ValidationError![]! errors) -> Trulic.Runtime.Result<T, System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ValidationError!>!>
+static Trulic.Runtime.ValidationResult.Ok<T>(T value) -> Trulic.Runtime.Result<T, System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ValidationError!>!>
+Trulic.Runtime.DomainOutcome<T>
+Trulic.Runtime.DomainOutcome<T>.DomainOutcome(T Result, System.Collections.Generic.IReadOnlyList<Trulic.Runtime.IDomainIntent!>! Intents) -> void
+Trulic.Runtime.DomainOutcome<T>.Events.get -> System.Collections.Generic.IEnumerable<Trulic.Runtime.IDomainEvent!>!
+Trulic.Runtime.DomainOutcome<T>.Intents.get -> System.Collections.Generic.IReadOnlyList<Trulic.Runtime.IDomainIntent!>!
+Trulic.Runtime.DomainOutcome<T>.Intents.init -> void
+Trulic.Runtime.DomainOutcome<T>.Result.get -> T
+Trulic.Runtime.DomainOutcome<T>.Result.init -> void
+Trulic.Runtime.IDomainEvent
+Trulic.Runtime.IDomainIntent
+Trulic.Runtime.Option
+Trulic.Runtime.Option<T>
+Trulic.Runtime.Option<T>.Bind<TResult>(System.Func<T, Trulic.Runtime.Option<TResult>>! bind) -> Trulic.Runtime.Option<TResult>
+Trulic.Runtime.Option<T>.Equals(Trulic.Runtime.Option<T> other) -> bool
+Trulic.Runtime.Option<T>.GetValueOrDefault(T defaultValue) -> T
+Trulic.Runtime.Option<T>.IsNone.get -> bool
+Trulic.Runtime.Option<T>.IsSome.get -> bool
+Trulic.Runtime.Option<T>.Map<TResult>(System.Func<T, TResult>! map) -> Trulic.Runtime.Option<TResult>
+Trulic.Runtime.Option<T>.Match<TResult>(System.Func<T, TResult>! some, System.Func<TResult>! none) -> TResult
+Trulic.Runtime.Option<T>.Option() -> void
+Trulic.Runtime.Option<T>.Value.get -> T
+Trulic.Runtime.Result
+Trulic.Runtime.Result<T, E>
+Trulic.Runtime.Result<T, E>.Bind<TResult>(System.Func<T, Trulic.Runtime.Result<TResult, E>>! bind) -> Trulic.Runtime.Result<TResult, E>
+Trulic.Runtime.Result<T, E>.Equals(Trulic.Runtime.Result<T, E> other) -> bool
+Trulic.Runtime.Result<T, E>.Error.get -> E
+Trulic.Runtime.Result<T, E>.IsError.get -> bool
+Trulic.Runtime.Result<T, E>.IsOk.get -> bool
+Trulic.Runtime.Result<T, E>.Map<TResult>(System.Func<T, TResult>! map) -> Trulic.Runtime.Result<TResult, E>
+Trulic.Runtime.Result<T, E>.Match<TResult>(System.Func<T, TResult>! ok, System.Func<E, TResult>! error) -> TResult
+Trulic.Runtime.Result<T, E>.Result() -> void
+Trulic.Runtime.Result<T, E>.Value.get -> T
+Trulic.Runtime.TrulicList
+Trulic.Runtime.TrulicList<T>
+Trulic.Runtime.TrulicList<T>.Add(T item) -> Trulic.Runtime.TrulicList<T>
+Trulic.Runtime.TrulicList<T>.Contains(T item) -> bool
+Trulic.Runtime.TrulicList<T>.Equals(Trulic.Runtime.TrulicList<T> other) -> bool
+Trulic.Runtime.TrulicList<T>.Get(int index) -> T
+Trulic.Runtime.TrulicList<T>.GetEnumerator() -> System.Collections.Generic.IEnumerator<T>!
+Trulic.Runtime.TrulicList<T>.Length.get -> int
+Trulic.Runtime.TrulicList<T>.SetItem(int index, T value) -> Trulic.Runtime.TrulicList<T>
+Trulic.Runtime.TrulicList<T>.TrulicList() -> void
+Trulic.Runtime.TrulicList<T>.UpdateItem(int index, System.Func<T, T>! update) -> Trulic.Runtime.TrulicList<T>
+Trulic.Runtime.TrulicMap
+Trulic.Runtime.TrulicMap<TKey, TValue>
+Trulic.Runtime.TrulicMap<TKey, TValue>.ContainsKey(TKey key) -> bool
+Trulic.Runtime.TrulicMap<TKey, TValue>.Equals(Trulic.Runtime.TrulicMap<TKey, TValue> other) -> bool
+Trulic.Runtime.TrulicMap<TKey, TValue>.Get(TKey key) -> Trulic.Runtime.Option<TValue>
+Trulic.Runtime.TrulicMap<TKey, TValue>.GetEnumerator() -> System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<TKey, TValue>>!
+Trulic.Runtime.TrulicMap<TKey, TValue>.Length.get -> int
+Trulic.Runtime.TrulicMap<TKey, TValue>.Remove(TKey key) -> Trulic.Runtime.TrulicMap<TKey, TValue>
+Trulic.Runtime.TrulicMap<TKey, TValue>.Set(TKey key, TValue value) -> Trulic.Runtime.TrulicMap<TKey, TValue>
+Trulic.Runtime.TrulicMap<TKey, TValue>.TrulicMap() -> void
+Trulic.Runtime.TrulicTagAttribute
+Trulic.Runtime.TrulicTagAttribute.Blocks.get -> string![]?
+Trulic.Runtime.TrulicTagAttribute.Blocks.set -> void
+Trulic.Runtime.TrulicTagAttribute.Name.get -> string!
+Trulic.Runtime.TrulicTagAttribute.Propagates.get -> bool
+Trulic.Runtime.TrulicTagAttribute.Propagates.set -> void
+Trulic.Runtime.TrulicTagAttribute.TrulicTagAttribute(string! name) -> void
+Trulic.Runtime.TrulicTags
+Trulic.Runtime.ValidationError
+Trulic.Runtime.ValidationError.Code.get -> string!
+Trulic.Runtime.ValidationError.Code.init -> void
+Trulic.Runtime.ValidationError.Message.get -> string!
+Trulic.Runtime.ValidationError.Message.init -> void
+Trulic.Runtime.ValidationError.Path.get -> string!
+Trulic.Runtime.ValidationError.Path.init -> void
+Trulic.Runtime.ValidationError.ValidationError(string! Path, string! Message, string! Code) -> void
+Trulic.Runtime.ValidationResult
