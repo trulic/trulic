@@ -17,7 +17,7 @@ namespace Trulic.Compiler.Tests.Diagnostics;
 public class DiagnosticCodeContractTests
 {
     /// <summary>
-    /// Thousands-digit ranges with codes assigned today. <c>5xxx</c>–<c>8xxx</c>
+    /// Thousands-digit ranges with codes assigned today. <c>5xxx</c>-<c>8xxx</c>
     /// are reserved for future categories and <c>9xxx</c> for formatter/style;
     /// a code may not land in a reserved range until that range is allocated
     /// both here and in <c>docs/diagnostics.md</c>.
@@ -28,7 +28,8 @@ public class DiagnosticCodeContractTests
         Environment.GetEnvironmentVariable("UPDATE_GOLDENS") is { } v
         && (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
 
-    private static List<(string Name, string Code)> AllCodes() =>
+    // Reflection over DiagnosticCodes is deterministic; compute once and reuse.
+    private static readonly List<(string Name, string Code)> AllCodes =
         typeof(DiagnosticCodes)
             .GetFields(BindingFlags.Public | BindingFlags.Static)
             .Where(f => f.IsLiteral && f.FieldType == typeof(string))
@@ -40,7 +41,7 @@ public class DiagnosticCodeContractTests
     [Fact]
     public void EveryCode_MatchesTrulicFourDigitFormat()
     {
-        foreach (var (_, code) in AllCodes())
+        foreach (var (_, code) in AllCodes)
         {
             Assert.Matches("^TRULIC[1-9][0-9]{3}$", code);
         }
@@ -49,7 +50,7 @@ public class DiagnosticCodeContractTests
     [Fact]
     public void EveryCode_FallsInAnAllocatedRange()
     {
-        foreach (var (name, code) in AllCodes())
+        foreach (var (name, code) in AllCodes)
         {
             // Validate shape before indexing so a malformed code fails with a
             // clear message instead of an IndexOutOfRangeException.
@@ -97,7 +98,7 @@ public class DiagnosticCodeContractTests
         sb.Append("# Trulic diagnostic-code snapshot — generated, do not edit by hand.\n");
         sb.Append("# Regenerate after an intentional change: UPDATE_GOLDENS=1 dotnet test\n");
         sb.Append("# Codes are append-only; never renumber or reuse. See docs/diagnostics.md.\n");
-        foreach (var (name, code) in AllCodes())
+        foreach (var (name, code) in AllCodes)
         {
             sb.Append(code).Append('\t').Append(name).Append('\n');
         }
