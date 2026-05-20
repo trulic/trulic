@@ -93,13 +93,16 @@ public static class Lexer
                     int startCol = col;
                     int textStart = pos + 2;
                     pos += 2;
+                    col += 2;
                     while (pos < source.Length && source[pos] != '\n' && source[pos] != '\r')
+                    {
                         pos++;
+                        col++;
+                    }
                     trivia.Add(new TriviaToken(
                         TriviaKind.LineComment,
                         source.Substring(textStart, pos - textStart),
                         line, startCol, tokens.Count));
-                    col = 1; // will be reset on newline
                     continue;
                 }
 
@@ -113,9 +116,9 @@ public static class Lexer
                     col += 2;
                     int textStart = pos;
                     int textEnd = source.Length; // unterminated: capture to EOF
-                    while (pos + 1 < source.Length)
+                    while (pos < source.Length)
                     {
-                        if (source[pos] == '*' && source[pos + 1] == '/')
+                        if (source[pos] == '*' && pos + 1 < source.Length && source[pos + 1] == '/')
                         {
                             textEnd = pos;
                             pos += 2;

@@ -475,6 +475,26 @@ public class LexerTests
     }
 
     [Fact]
+    public void UnterminatedBlockComment_CapturedToEofWithoutLexingTail()
+    {
+        var result = Lexer.Tokenize("/* unterminated");
+        var entry = Assert.Single(result.Trivia);
+        Assert.Equal(TriviaKind.BlockComment, entry.Kind);
+        Assert.Equal(" unterminated", entry.Value);
+        // The trailing character must not leak back into the token stream.
+        Assert.Equal(TokenKind.Eof, Assert.Single(result.Tokens).Kind);
+    }
+
+    [Fact]
+    public void LineCommentAtEof_LeavesColumnPastLastCharacter()
+    {
+        // `// abc` is 6 characters; the Eof token sits at column 7.
+        var eof = Lexer.Tokenize("// abc").Tokens[^1];
+        Assert.Equal(TokenKind.Eof, eof.Kind);
+        Assert.Equal(7, eof.Column);
+    }
+
+    [Fact]
     public void BlankLine_RecordedForTwoNewlines()
     {
         var trivia = Lexer.Tokenize("a\n\nb").Trivia;
