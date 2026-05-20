@@ -34,6 +34,7 @@ public class DiagnosticCodeContractTests
             .Where(f => f.IsLiteral && f.FieldType == typeof(string))
             .Select(f => (f.Name, Code: (string)f.GetRawConstantValue()!))
             .OrderBy(c => c.Code, StringComparer.Ordinal)
+            .ThenBy(c => c.Name, StringComparer.Ordinal)
             .ToList();
 
     [Fact]
