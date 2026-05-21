@@ -63,3 +63,8 @@ BenchmarkDotNet.Artifacts/
 
 # VS Code extension package artifacts
 *.vsix
+
+# NuGet package artifacts
+*.nupkg
+*.snupkg
+artifacts/
