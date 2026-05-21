@@ -8,7 +8,11 @@
     <PackageId>Trulic.SourceGenerator</PackageId>
     <Description>Build-time C# source generator for the Trulic domain logic DSL — compiles .trulic files into C# during the build.</Description>
     <PackageTags>trulic;dsl;domain;source-generator;codegen</PackageTags>
-    <DevelopmentDependency>true</DevelopmentDependency>
+    <!-- DevelopmentDependency is intentionally NOT set: it would mark the
+         package PrivateAssets=all in consumers and so suppress the transitive
+         Trulic.Runtime dependency that generated code needs. The analyzer
+         itself still does not flow transitively — `analyzers` assets are
+         private by default. -->
 
     <!-- Ship as an analyzer. The generator and its dependency assemblies are
          bundled into the analyzer folder by the _BundleAnalyzerAssemblies
