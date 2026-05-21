@@ -86,6 +86,13 @@ public class DocArtifactGoldenTests
 
     private static void CompareOrUpdate(string actual, string relativeGoldenFile)
     {
+        // Normalize CRLF → LF on the emitted text. On Windows the doc
+        // emitters can produce platform line endings; the goldens are
+        // committed with LF, so normalize both sides (the read side is
+        // normalized below) to keep the comparison — and any UPDATE_GOLDENS
+        // write-back — platform-agnostic.
+        actual = actual.Replace("\r\n", "\n");
+
         var binGolden = Path.Combine(FixturesDir, relativeGoldenFile);
         var sourceGolden = Path.Combine(SourceFixturesDir, relativeGoldenFile);
 
