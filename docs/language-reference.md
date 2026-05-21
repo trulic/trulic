@@ -220,7 +220,7 @@ Trulic promotes documentation to a **first-class language feature** to support "
 /// Calculates the total discount based on customer tier.
 /// Guest users are capped at 5% regardless of order size.
 pure CalculateDiscount(amount: Money, tier: CustomerTier): Money {
-  // Implementation note: TODO - optimize this calculation
+  // Implementation note: capped at the Guest tier rate
   match tier {
     Guest => return amount * 0.05
     _ => return amount * 0.10
@@ -247,7 +247,7 @@ Triple-slash comments can be mapped to host-language documentation comments (for
 /// </summary>
 public static Money CalculateDiscount(Money amount, CustomerTier tier)
 {
-  // Implementation note: TODO - optimize this calculation
+  // Implementation note: capped at the Guest tier rate
   // ...
 }
 ```
