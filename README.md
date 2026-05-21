@@ -14,6 +14,11 @@
     <rect x="47" y="50" width="6" height="10" fill="var(--c-primary)"></rect>
 </svg>
 
+> [!IMPORTANT]
+> **v0.1 is an early preview.** The generated C# ABI, the `Trulic.Runtime` ABI,
+> and the `trulic.json` schema may change before v0.2 without a migration path.
+> Pin a version and expect breaking changes between preview releases.
+
 **Trulic** (from _Truth + Logic_) is a **domain-focused specification language** for expressing business rules and invariants as executable, verifiable logic.
 
 Trulic is **not** a general-purpose programming language. It is designed to implement the **domain core / kernel** of an application: the part that defines what is valid, what transitions are allowed, and how business decisions are derived from inputs.
