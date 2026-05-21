@@ -1,0 +1,13 @@
+module Snapshot.Examples
+
+// Pins generated `example` constants for a shape.
+
+shape LineItem {
+  Sku: String
+  Quantity: Integer
+
+  example Standard {
+    Sku: "WIDGET-001"
+    Quantity: 2
+  }
+}

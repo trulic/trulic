@@ -1,0 +1,9 @@
+module Snapshot.Types
+
+// Pins emitted output for a plain type alias and a refinement type whose
+// `check ... rejects` clause generates validation.
+
+type Currency: String
+
+type Money: Decimal
+  check value >= 0.0 rejects InvalidMoney("must be non-negative")

@@ -1,0 +1,14 @@
+module Snapshot.Verify
+
+// Pins the generated xUnit test class shape (attribute usage, method
+// naming, fixture pattern) emitted by XUnitTestEmitter from a `verify`
+// block.
+
+pure Double(n: Integer): Integer
+  verify "Double value" {
+    (2) == 4
+    (5) == 10
+  }
+{
+  return n * 2;
+}

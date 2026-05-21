@@ -1,0 +1,8 @@
+module Snapshot.Functions
+
+// Pins the emitted signature for a `pure` function with a return type
+// only — no `rejects`, no `emit`.
+
+pure Add(a: Integer, b: Integer): Integer {
+  return a + b;
+}

@@ -1,0 +1,12 @@
+module Snapshot.Shapes
+
+// Pins the emitted record shape for a primary `shape` with a mix of
+// primitive, optional, list, and map fields.
+
+shape Product {
+  Name: String
+  Price: Decimal
+  Discount: Option<Decimal>
+  Tags: List<String>
+  Attributes: Map<String, String>
+}
