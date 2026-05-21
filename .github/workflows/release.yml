@@ -1,0 +1,78 @@
+name: Release
+
+# Cuts a release when a v* tag is pushed: builds, tests, packs the NuGet
+# packages, drafts a GitHub Release with them attached, and publishes to
+# NuGet.org. The package version is derived from the tag (v0.1.0 -> 0.1.0).
+#
+# Requires the NUGET_API_KEY repository secret (see CONTRIBUTING.md). If the
+# secret is absent the NuGet push step is skipped — the draft Release is still
+# created so the release can be finished manually.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    env:
+      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Derive version from tag
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore dependencies
+        run: dotnet restore src/Trulic.sln
+
+      - name: Build
+        run: >
+          dotnet build src/Trulic.sln --no-restore -c Release
+          -p:Version=${{ steps.version.outputs.version }}
+
+      - name: Test
+        run: |
+          dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release
+          dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release
+          dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release
+
+      - name: Pack
+        run: |
+          for proj in Trulic.Cli Trulic.Runtime Trulic.SourceGenerator; do
+            dotnet pack "src/$proj/$proj.csproj" --no-build -c Release \
+              -p:Version=${{ steps.version.outputs.version }} -o artifacts
+          done
+
+      - name: Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME"
+          --draft
+          --generate-notes
+          --title "$GITHUB_REF_NAME"
+          artifacts/*.nupkg
+
+      - name: Push to NuGet
+        if: ${{ env.NUGET_API_KEY != '' }}
+        run: >
+          dotnet nuget push "artifacts/*.nupkg"
+          --api-key "$NUGET_API_KEY"
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate

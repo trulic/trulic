@@ -117,6 +117,29 @@ npm install
 # Press F5 in VS Code to launch the Extension Development Host
 ```
 
+## Releasing
+
+Releases are cut by [`.github/workflows/release.yml`](.github/workflows/release.yml),
+triggered when a `v*` tag is pushed. The workflow builds, tests, packs the
+NuGet packages (`Trulic.Cli`, `Trulic.Runtime`, `Trulic.SourceGenerator`),
+drafts a GitHub Release with them attached, and publishes to NuGet.org. The
+package version is derived from the tag — `v0.1.0` produces version `0.1.0`.
+
+To publish a release:
+
+1. Update [`CHANGELOG.md`](CHANGELOG.md) — move `Unreleased` entries into a new
+   versioned section.
+2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+3. The workflow drafts the GitHub Release; review and publish it.
+
+### `NUGET_API_KEY` secret
+
+The NuGet push step needs a `NUGET_API_KEY` repository secret. Create a key at
+<https://www.nuget.org/account/apikeys> scoped to the `Trulic.*` package glob,
+then add it under **Settings → Secrets and variables → Actions → New repository
+secret**. If the secret is absent the push step is skipped — the draft GitHub
+Release is still created so the release can be finished manually.
+
 ## Analyzer Suppressions
 
 | Scope | Codes | Reason |
