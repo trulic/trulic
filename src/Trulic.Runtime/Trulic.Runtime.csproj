@@ -2,6 +2,9 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>Trulic.Runtime</RootNamespace>
+    <PackageId>Trulic.Runtime</PackageId>
+    <Description>Runtime support types (Option, Result, TrulicList, TrulicMap) referenced by code generated from the Trulic domain logic DSL.</Description>
+    <PackageTags>trulic;dsl;domain;runtime</PackageTags>
     <!-- Option and Result are domain types matching Trulic language constructs -->
     <NoWarn>CA1716;CA1715</NoWarn>
   </PropertyGroup>

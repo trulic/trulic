@@ -2,6 +2,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>Trulic.Benchmarks</RootNamespace>
+    <!-- Internal performance harness; not published. -->
+    <IsPackable>false</IsPackable>
     <NoWarn>CA1707;CA1305;CA1310;CA1720;CA1822;CA1859;CA1861</NoWarn>
   </PropertyGroup>
   <ItemGroup>

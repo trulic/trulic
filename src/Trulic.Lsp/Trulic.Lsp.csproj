@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Trulic.Lsp</RootNamespace>
+    <!-- Invoked via the CLI's `lsp` command; ships inside Trulic.Cli. -->
+    <IsPackable>false</IsPackable>
     <!-- Compiler code gen strings aren't locale-sensitive -->
     <NoWarn>CA1305;CA1310;CA1720</NoWarn>
   </PropertyGroup>
