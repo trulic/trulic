@@ -6,12 +6,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>trulic</ToolCommandName>
     <PackageId>Trulic.Cli</PackageId>
-    <Version>0.1.0</Version>
     <Description>CLI for the Trulic domain logic DSL — compile .trulic files to C#, run checks, and initialize projects.</Description>
-    <Authors>trulic</Authors>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/trulic/trulic</RepositoryUrl>
-    <PackageProjectUrl>https://github.com/trulic/trulic</PackageProjectUrl>
     <PackageTags>trulic;dsl;domain;codegen;tool</PackageTags>
     <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
   </PropertyGroup>

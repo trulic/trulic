@@ -1,18 +1,11 @@
 # Trulic: Domain Logic DSL
 
-<svg style="position: left; margin-right: 10px;" viewBox="0 0 100px 100px" xmlns="http://www.w3.org/2000/svg">
-    <style>
-        :root {
-            --c-primary: #7C3AED;
-            --c-secondary: #10B981;
-        }
-    </style>
-    <polygon points="5,25 95,25 85,38 15,38" fill="var(--c-primary)"></polygon>
-    <rect x="20" y="50" width="60" height="10" fill="var(--c-primary)" rx="1"></rect>
-    <rect x="35" y="38" width="12" height="57" fill="var(--c-secondary)"></rect>
-    <rect x="53" y="38" width="12" height="57" fill="var(--c-secondary)"></rect>
-    <rect x="47" y="50" width="6" height="10" fill="var(--c-primary)"></rect>
-</svg>
+<img src="logo.svg" alt="Trulic logo" width="96" align="left" />
+
+> [!IMPORTANT]
+> **v0.1 is an early preview.** The generated C# ABI, the `Trulic.Runtime` ABI,
+> and the `trulic.json` schema may change before v0.2 without a migration path.
+> Pin a version and expect breaking changes between preview releases.
 
 **Trulic** (from _Truth + Logic_) is a **domain-focused specification language** for expressing business rules and invariants as executable, verifiable logic.
 

@@ -2,6 +2,9 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>Trulic.Compiler</RootNamespace>
+    <!-- Reaches consumers bundled inside the Trulic.SourceGenerator analyzer
+         package and inside Trulic.Cli; never published standalone. -->
+    <IsPackable>false</IsPackable>
     <!-- Code gen emits C# source text, not locale-sensitive user-facing strings -->
     <NoWarn>CA1305;CA1310;CA1720</NoWarn>
   </PropertyGroup>

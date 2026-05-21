@@ -4,7 +4,7 @@
   "description": "Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, and document symbols.",
   "version": "0.1.0",
   "publisher": "trulic",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "vscode": "^1.90.0"
   },
