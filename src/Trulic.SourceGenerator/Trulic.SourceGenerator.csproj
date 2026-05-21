@@ -46,13 +46,14 @@
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>
-  <!-- Bundle the generator and every non-framework dependency assembly into the
-       analyzer folder. Microsoft.CodeAnalysis.* is excluded: it is supplied by
-       the compiler host and must not be shipped inside the analyzer. -->
+  <!-- Bundle the generator and its non-framework dependency assemblies into the
+       analyzer folder. Microsoft.CodeAnalysis.* and System.* are excluded: they
+       are supplied by the Roslyn compiler host, and shipping duplicates inside
+       the analyzer risks assembly-load conflicts. -->
   <Target Name="_BundleAnalyzerAssemblies">
     <ItemGroup>
       <TfmSpecificPackageFile Include="$(OutputPath)*.dll"
-                              Exclude="$(OutputPath)Microsoft.CodeAnalysis*.dll">
+                              Exclude="$(OutputPath)Microsoft.CodeAnalysis*.dll;$(OutputPath)System.*.dll">
         <PackagePath>analyzers/dotnet/cs</PackagePath>
       </TfmSpecificPackageFile>
     </ItemGroup>
