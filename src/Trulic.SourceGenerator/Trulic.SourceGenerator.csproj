@@ -10,23 +10,33 @@
     <PackageTags>trulic;dsl;domain;source-generator;codegen</PackageTags>
     <DevelopmentDependency>true</DevelopmentDependency>
 
-    <!-- Ship as an analyzer. Trulic.Compiler, Trulic.Runtime, and the
-         non-framework package dependencies reach the consumer as
-         ProjectReferences, not NuGet packages, so their DLLs are bundled into
-         the analyzer folder below instead of being declared as dependencies.
-         CopyLocalLockFileAssemblies brings the transitive package assemblies
-         (e.g. Superpower) into the output directory so they can be bundled. -->
+    <!-- Ship as an analyzer. The generator and its dependency assemblies are
+         bundled into the analyzer folder by the _BundleAnalyzerAssemblies
+         target below; CopyLocalLockFileAssemblies brings the transitive
+         package assemblies (e.g. Superpower) into the output directory so they
+         can be bundled. Trulic.Runtime is the exception — it is a published
+         package and is declared as a real dependency (see the ProjectReference
+         below) so the generated code's runtime types are restored
+         automatically for consumers. -->
     <IncludeBuildOutput>false</IncludeBuildOutput>
-    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
-    <!-- NU5128: no lib/ or dependencies — expected for an analyzer-only package. -->
+    <!-- NU5128: no lib/ folder — expected for an analyzer-only package. -->
     <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <!-- Inject the bundled assemblies via the supported pack extension point
+         instead of hooking an internal NuGet target. -->
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_BundleAnalyzerAssemblies</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.13.0" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
+    <!-- Trulic.Runtime ships as its own NuGet package; flow it as a package
+         dependency so consumers restore the generated code's runtime types. -->
+    <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
+    <!-- Trulic.Compiler is not published. PrivateAssets stops it (and its
+         transitive packages) from becoming a broken package dependency; its
+         DLL is bundled into the analyzer folder instead. -->
+    <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
@@ -35,11 +45,12 @@
   <!-- Bundle the generator and every non-framework dependency assembly into the
        analyzer folder. Microsoft.CodeAnalysis.* is excluded: it is supplied by
        the compiler host and must not be shipped inside the analyzer. -->
-  <Target Name="_BundleAnalyzerAssemblies" BeforeTargets="_GetPackageFiles">
+  <Target Name="_BundleAnalyzerAssemblies">
     <ItemGroup>
-      <None Include="$(OutputPath)*.dll"
-            Exclude="$(OutputPath)Microsoft.CodeAnalysis*.dll"
-            Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+      <TfmSpecificPackageFile Include="$(OutputPath)*.dll"
+                              Exclude="$(OutputPath)Microsoft.CodeAnalysis*.dll">
+        <PackagePath>analyzers/dotnet/cs</PackagePath>
+      </TfmSpecificPackageFile>
     </ItemGroup>
   </Target>
 </Project>
