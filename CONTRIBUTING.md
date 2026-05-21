@@ -129,8 +129,13 @@ To publish a release:
 
 1. Update [`CHANGELOG.md`](CHANGELOG.md) — move `Unreleased` entries into a new
    versioned section.
-2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
-3. The workflow drafts the GitHub Release; review and publish it.
+2. Bump the version to match the release in both places it lives: `<Version>`
+   in [`src/Directory.Build.props`](src/Directory.Build.props) (the .NET
+   assemblies and packages) and `version` in
+   [`vscode-extension/package.json`](vscode-extension/package.json) (the VS
+   Code extension).
+3. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+4. The workflow drafts the GitHub Release; review and publish it.
 
 ### `NUGET_API_KEY` secret
 

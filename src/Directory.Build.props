@@ -17,7 +17,11 @@
 
   <!-- Shared NuGet package metadata. Applied to every project; only the
        projects that opt in to packing (IsPackable not set to false) use it.
-       Version is the single source of truth for the whole solution. -->
+       <Version> is the single source of truth for every .NET assembly and
+       package — the release workflow overrides it from the pushed git tag.
+       The VS Code extension is versioned independently in
+       vscode-extension/package.json; bump both together when cutting a
+       release (see CONTRIBUTING.md "Releasing"). -->
   <PropertyGroup>
     <Version>0.1.0</Version>
     <Authors>trulic</Authors>
