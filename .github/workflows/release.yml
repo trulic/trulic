@@ -62,12 +62,18 @@ jobs:
       - name: Draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "$GITHUB_REF_NAME"
-          --draft
-          --generate-notes
-          --title "$GITHUB_REF_NAME"
-          artifacts/*.nupkg
+        # Idempotent: on a re-run the release may already exist, so refresh its
+        # assets instead of failing on `gh release create`.
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" artifacts/*.nupkg --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --draft \
+              --generate-notes \
+              --title "$GITHUB_REF_NAME" \
+              artifacts/*.nupkg
+          fi
 
       - name: Push to NuGet
         if: ${{ env.NUGET_API_KEY != '' }}
