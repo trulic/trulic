@@ -60,3 +60,6 @@ nunit-*.xml
 
 # Benchmark artifacts
 BenchmarkDotNet.Artifacts/
+
+# VS Code extension package artifacts
+*.vsix
