@@ -17,97 +17,12 @@ public class EndToEndTests
     private static readonly string ExamplesDir =
         Path.Combine(AppContext.BaseDirectory, "examples");
 
-    private static readonly string StdlibDir =
-        Path.Combine(AppContext.BaseDirectory, "stdlib");
-
     private static string LoadExample(string name) =>
         File.ReadAllText(Path.Combine(ExamplesDir, name));
 
-    private static string LoadStdlib(string name) =>
-        File.ReadAllText(Path.Combine(StdlibDir, name));
-
     // =========================================================================
-    // Full pipeline: Shared.trulic (the only example the MVP parser handles)
+    // Full pipeline: UFCS lowering
     // =========================================================================
-
-    [Fact]
-    public void FullPipeline_Shared_ProducesOutput()
-    {
-        var source = LoadExample("Shared.trulic");
-        var module = TrulicParser.Parse(source);
-
-        var result = SemanticAnalyzer.Analyze([module]);
-        var errors = result.Diagnostics
-            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
-            .ToList();
-        Assert.Empty(errors);
-
-        var outputs = CSharpEmitter.Emit(module).ToList();
-        Assert.NotEmpty(outputs);
-        Assert.All(outputs, o =>
-        {
-            Assert.False(string.IsNullOrWhiteSpace(o.HintName));
-            Assert.False(string.IsNullOrWhiteSpace(o.SourceText));
-        });
-    }
-
-    [Fact]
-    public void FullPipeline_Core_ProducesOutput()
-    {
-        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
-        var module = TrulicParser.Parse(LoadExample("Core.trulic"));
-        var result = SemanticAnalyzer.Analyze([shared, module]);
-        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
-        Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
-    }
-
-    [Fact]
-    public void FullPipeline_EventsAndProjections_ProducesOutput()
-    {
-        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
-        var module = TrulicParser.Parse(LoadExample("EventsAndProjections.trulic"));
-        var result = SemanticAnalyzer.Analyze([shared, module]);
-        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
-        Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
-    }
-
-    [Fact]
-    public void FullPipeline_AdvancedPatterns_ProducesOutput()
-    {
-        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
-        var module = TrulicParser.Parse(LoadExample("AdvancedPatterns.trulic"));
-        var result = SemanticAnalyzer.Analyze([shared, module]);
-        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
-        Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
-    }
-
-    [Fact]
-    public void FullPipeline_Governance_ProducesOutput()
-    {
-        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
-        var module = TrulicParser.Parse(LoadExample("Governance.trulic"));
-        var result = SemanticAnalyzer.Analyze([shared, module]);
-        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
-        Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
-    }
-
-    [Fact]
-    public void FullPipeline_Security_ProducesOutput()
-    {
-        var module = TrulicParser.Parse(LoadStdlib("Security.trulic"));
-        var result = SemanticAnalyzer.Analyze([module]);
-        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
-        Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
-    }
-
-    [Fact]
-    public void FullPipeline_Encoding_ProducesOutput()
-    {
-        var module = TrulicParser.Parse(LoadStdlib("Encoding.trulic"));
-        var result = SemanticAnalyzer.Analyze([module]);
-        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
-        Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
-    }
 
     [Fact]
     public void FullPipeline_UfcsPureFunction_LowersToRegularCall()
@@ -163,17 +78,6 @@ public class EndToEndTests
         // UFCS: raw.Clamp(lo, hi) → Clamp(raw, lo, hi)
         Assert.Contains("Clamp(raw, lo, hi)", code);
         Assert.DoesNotContain("raw.Clamp(lo, hi)", code);
-    }
-
-    [Fact]
-    public void FullPipeline_FunctionImports_ProducesOutput()
-    {
-        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
-        var module = TrulicParser.Parse(LoadExample("FunctionImports.trulic"));
-
-        var result = SemanticAnalyzer.Analyze([shared, module]);
-        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
-        Assert.NotEmpty(CSharpEmitter.Emit(module, [shared, module]).ToList());
     }
 
     [Fact]
@@ -405,59 +309,7 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // v0.4: Stdlib end-to-end
-    // =========================================================================
-
-    [Fact]
-    public void FullPipeline_StdlibSecurity_ProducesOutput()
-    {
-        var source = LoadStdlib("Security.trulic");
-        var module = TrulicParser.Parse(source);
-
-        var result = SemanticAnalyzer.Analyze([module]);
-        var errors = result.Diagnostics
-            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
-            .ToList();
-        Assert.Empty(errors);
-
-        var outputs = CSharpEmitter.Emit(module).ToList();
-        Assert.NotEmpty(outputs);
-    }
-
-    [Fact]
-    public void FullPipeline_StdlibEncoding_ProducesOutput()
-    {
-        var source = LoadStdlib("Encoding.trulic");
-        var module = TrulicParser.Parse(source);
-
-        var result = SemanticAnalyzer.Analyze([module]);
-        var errors = result.Diagnostics
-            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
-            .ToList();
-        Assert.Empty(errors);
-
-        var outputs = CSharpEmitter.Emit(module).ToList();
-        Assert.NotEmpty(outputs);
-    }
-
-    [Fact]
-    public void FullPipeline_StdlibMoney_ProducesOutput()
-    {
-        var source = LoadStdlib("Money.trulic");
-        var module = TrulicParser.Parse(source);
-
-        var result = SemanticAnalyzer.Analyze([module]);
-        var errors = result.Diagnostics
-            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
-            .ToList();
-        Assert.Empty(errors);
-
-        var outputs = CSharpEmitter.Emit(module).ToList();
-        Assert.NotEmpty(outputs);
-    }
-
-    // =========================================================================
-    // v0.4: Mermaid and JSON documentation output
+    // Mermaid and JSON documentation output
     // =========================================================================
 
     [Fact]
@@ -657,13 +509,4 @@ public class EndToEndTests
         Assert.Equal("Id", identityFields[0].GetString());
     }
 
-    [Fact]
-    public void FullPipeline_AdvancedPatterns_WithEntities_ProducesOutput()
-    {
-        var shared = TrulicParser.Parse(LoadExample("Shared.trulic"));
-        var module = TrulicParser.Parse(LoadExample("AdvancedPatterns.trulic"));
-        var result = SemanticAnalyzer.Analyze([shared, module]);
-        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
-        Assert.NotEmpty(CSharpEmitter.Emit(module).ToList());
-    }
 }

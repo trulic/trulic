@@ -111,7 +111,7 @@ public class ExpressionEmitterTests
     {
         var code = EmitFunction("return x + 1;");
 
-        Assert.Contains("+", code);
+        Assert.Contains("(x + 1)", code);
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("==", code);
+        Assert.Contains("(a == b)", code);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("!", code);
+        Assert.Contains("!(x)", code);
     }
 
     [Fact]
@@ -326,7 +326,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("?", code);
+        Assert.Contains("(a > b) ?", code);
     }
 
     [Fact]
