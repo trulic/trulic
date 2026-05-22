@@ -1,16 +1,17 @@
 using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Goes one step beyond compilation: emits C# for a Trulic module, compiles
-/// it to an in-memory assembly, loads it, and invokes a generated function
-/// via reflection — proving the emitted code is behaviourally correct, not
-/// merely buildable.
+/// Full-pipeline check: parses a Trulic module, runs semantic analysis,
+/// emits C#, compiles it to an in-memory assembly, loads it, and invokes a
+/// generated function via reflection — proving the emitted code is
+/// behaviourally correct, not merely buildable.
 /// </summary>
 public class EmittedCodeExecutionTests
 {
@@ -20,10 +21,24 @@ public class EmittedCodeExecutionTests
         var module = TrulicParser.Parse("""
             module Test.Exec
 
-            pure Add(a: Integer, b: Integer): Integer {
+            pure Add(a: Integer, b: Integer): Integer
+              verify "Add sums its operands" {
+                (17, 25) == 42
+              }
+            {
               return a + b;
             }
             """);
+
+        // Run the analysis stage the codegen pipeline depends on: a module
+        // that fails contract/semantic checks must never reach emission.
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        var analysisErrors = analysis.Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
 
         var emitted = CSharpEmitter.Emit(module).ToList();
         Assert.NotEmpty(emitted);
