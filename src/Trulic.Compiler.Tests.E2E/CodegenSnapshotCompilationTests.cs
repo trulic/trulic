@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.TestGen;
@@ -39,6 +40,16 @@ public class CodegenSnapshotCompilationTests
     {
         var source = File.ReadAllText(Path.Combine(SnapshotsDir, fixture + ".trulic"));
         var module = TrulicParser.Parse(source);
+
+        // Run semantic analysis — the pipeline never bypasses the analyzer,
+        // so a fixture that is not valid Trulic fails here rather than having
+        // its (invalid) codegen silently compiled.
+        var analysisErrors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            $"Snapshot fixture '{fixture}' failed semantic analysis:\n" +
+            string.Join(Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
 
         // Emit the host code and the generated verify tests together: the
         // test code references the emitted functions and domain types, so

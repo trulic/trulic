@@ -37,6 +37,12 @@ namespace Snapshot.Events;
 
 public static class EventsFunctions
 {
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>adds an item: (&quot;SKU-1&quot;, 2) == &quot;SKU-1&quot; emits [OrderEvent.ItemAdded { Sku: &quot;SKU-1&quot;, Quantity: 2 }]</description></item>
+    /// </list>
+    /// </remarks>
     public static DomainOutcome<string> AddItem(string sku, int quantity)
     {
         var __intents = new List<IDomainIntent>();

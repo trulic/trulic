@@ -8,7 +8,13 @@ union OrderEvent {
   ItemAdded(Sku: String, Quantity: Integer)
 }
 
-pure AddItem(sku: String, quantity: Integer): String {
+pure AddItem(sku: String, quantity: Integer): String
+  verify "adds an item" {
+    ("SKU-1", 2) == "SKU-1" emits [
+      OrderEvent.ItemAdded { Sku: "SKU-1", Quantity: 2 }
+    ]
+  }
+{
   emit OrderEvent.ItemAdded(sku, quantity);
   return sku;
 }

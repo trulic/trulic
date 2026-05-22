@@ -10,6 +10,12 @@ error DivisionError {
 pure Divide(numerator: Integer, denominator: Integer): Integer
   rejects DivisionError
   check denominator != 0 rejects DivisionError.DivideByZero(numerator)
+  verify "divides evenly" {
+    (10, 2) == 5
+  }
+  verify "rejects division by zero" {
+    (10, 0) rejects DivisionError.DivideByZero(10)
+  }
 {
   return numerator / denominator;
 }
