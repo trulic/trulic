@@ -97,6 +97,65 @@ public class GeneratedTestExecutionTests
         Assert.IsAssignableFrom<Xunit.Sdk.XunitException>(run.Failure);
     }
 
+    [Fact]
+    public void GeneratedTest_FractionalResult_MatchingExpectation_Passes()
+    {
+        // Real division yields a fractional Decimal (7 / 2 = 3.5). The
+        // generated equality assertion must compare with full precision.
+        var module = TrulicParser.Parse("""
+            module Test.GeneratedFraction
+
+            pure Half(n: Integer): Decimal
+              verify "halving yields a fractional result" {
+                (7) == 3.5
+              }
+            {
+              return n / 2;
+            }
+            """);
+
+        var (assembly, generatedTestCount) = CompileGeneratedTests(module, []);
+        Assert.Equal(1, generatedTestCount);
+
+        var run = Assert.Single(RunGeneratedTests(assembly));
+        Assert.True(run.Passed,
+            "The generated test for a true fractional verify block was reported "
+            + "as failing:\n" + FormatFailures(run.Passed ? [] : [run]));
+    }
+
+    [Fact]
+    public void GeneratedTest_FractionalResult_TruncatedIntegerExpectation_IsReportedAsFailure()
+    {
+        // Regression guard for the EmitEqual truncation bug. Half(7) is 3.5,
+        // not 3. If the generated assertion cast the Decimal result to int
+        // before comparing — `(int)3.5 == (int)3` — this false verify block
+        // would wrongly pass. The generated test MUST be observed to fail,
+        // proving the integer expectation is not silently truncating the
+        // fractional actual. A purely text-based emitter test cannot catch
+        // this; only executing the generated assertion does.
+        var module = TrulicParser.Parse("""
+            module Test.GeneratedFractionDrift
+
+            pure Half(n: Integer): Decimal
+              verify "integer expectation must not silently truncate" {
+                (7) == 3
+              }
+            {
+              return n / 2;
+            }
+            """);
+
+        var (assembly, generatedTestCount) = CompileGeneratedTests(module, []);
+        Assert.Equal(1, generatedTestCount);
+
+        var run = Assert.Single(RunGeneratedTests(assembly));
+        Assert.False(run.Passed,
+            "Half(7) is 3.5, not 3 — the generated test for this false verify "
+            + "block was reported as passing, so the Decimal result is being "
+            + "truncated to int before comparison.");
+        Assert.IsAssignableFrom<Xunit.Sdk.XunitException>(run.Failure);
+    }
+
     // -----------------------------------------------------------------
     // Breadth — verify blocks in the real examples/ and stdlib/ specs
     // are generated, executed, and required to pass.
