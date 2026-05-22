@@ -79,8 +79,8 @@ public class TestEmitterTests
             }
             """);
 
-        Assert.Contains("Assert.Equal((int)(1), (int)(value.X))", code);
-        Assert.Contains("Assert.Equal((int)(2), (int)(value.Y))", code);
+        Assert.Contains("Assert.Equal((decimal)(1), (decimal)(value.X))", code);
+        Assert.Contains("Assert.Equal((decimal)(2), (decimal)(value.Y))", code);
     }
 
     [Fact]
@@ -314,9 +314,9 @@ public class TestEmitterTests
             }
             """);
 
-        Assert.Contains("Assert.Equal((int)(1), (int)(value.X))", code);
-        Assert.Contains("Assert.Equal((int)(2), (int)(value.Y))", code);
-        Assert.Contains("Assert.Equal((int)(3), (int)(value.Z))", code);
+        Assert.Contains("Assert.Equal((decimal)(1), (decimal)(value.X))", code);
+        Assert.Contains("Assert.Equal((decimal)(2), (decimal)(value.Y))", code);
+        Assert.Contains("Assert.Equal((decimal)(3), (decimal)(value.Z))", code);
         Assert.DoesNotContain("IsOk", code);
     }
 
@@ -349,8 +349,8 @@ public class TestEmitterTests
             """);
 
         Assert.Contains("Assert.True(result.IsOk)", code);
-        Assert.Contains("Assert.Equal((int)(1), (int)(value.A))", code);
-        Assert.Contains("Assert.Equal((int)(2), (int)(value.B))", code);
+        Assert.Contains("Assert.Equal((decimal)(1), (decimal)(value.A))", code);
+        Assert.Contains("Assert.Equal((decimal)(2), (decimal)(value.B))", code);
     }
 
     // =========================================================================
@@ -552,7 +552,7 @@ public class TestEmitterTests
             }
             """);
 
-        Assert.Contains("Assert.Equal((int)(9), (int)(result))", code);
+        Assert.Contains("Assert.Equal((decimal)(9), (decimal)(result))", code);
         Assert.DoesNotContain("IsOk", code);
         Assert.DoesNotContain("IsError", code);
     }

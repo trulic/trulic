@@ -15,14 +15,14 @@ public class DoubleTests
     public void Double_value_Case1()
     {
         var result = VerifyFunctions.Double(2);
-        Assert.Equal((int)(4), (int)(result));
+        Assert.Equal((decimal)(4), (decimal)(result));
     }
 
     [Fact]
     public void Double_value_Case2()
     {
         var result = VerifyFunctions.Double(5);
-        Assert.Equal((int)(10), (int)(result));
+        Assert.Equal((decimal)(10), (decimal)(result));
     }
 
 }
@@ -45,7 +45,7 @@ public class SafeRootTests
     {
         var result = VerifyFunctions.SafeRoot(4);
         Assert.True(result.IsOk);
-        Assert.Equal((int)(4), (int)(result.Value));
+        Assert.Equal((decimal)(4), (decimal)(result.Value));
     }
 
     [Fact]
@@ -77,10 +77,10 @@ public class IncrementTests
         var __outcome = VerifyFunctions.Increment(1);
         var result = __outcome.Result;
         var events = new List<IDomainEvent>(__outcome.Events);
-        Assert.Equal((int)(2), (int)(result));
+        Assert.Equal((decimal)(2), (decimal)(result));
         Assert.Equal(1, events.Count);
         var evt0 = Assert.IsType<CounterEvent.Incremented_>(events[0]);
-        Assert.Equal((int)(1), (int)(evt0.By));
+        Assert.Equal((decimal)(1), (decimal)(evt0.By));
     }
 
 }

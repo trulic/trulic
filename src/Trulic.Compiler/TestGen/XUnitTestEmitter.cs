@@ -368,7 +368,9 @@ public static class XUnitTestEmitter
         var castType = lit.Kind switch
         {
             LiteralKind.Decimal => "decimal",
-            LiteralKind.Integer => "int",
+            // Cast integer literals to decimal too: a `Decimal`-typed actual
+            // compared against an integer literal must not be truncated.
+            LiteralKind.Integer => "decimal",
             LiteralKind.Boolean => "bool",
             LiteralKind.String => targetType?.Name switch
             {
