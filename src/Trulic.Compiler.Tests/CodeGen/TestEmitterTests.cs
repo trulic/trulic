@@ -486,7 +486,7 @@ public class TestEmitterTests
             """);
 
         Assert.Contains("Assert.True(result.IsError)", code);
-        Assert.Contains("Assert.IsType<OrderError.InvalidPayment>(result.Error)", code);
+        Assert.Contains("Assert.IsType<OrderError.InvalidPayment_>(result.Error)", code);
     }
 
     [Fact]
@@ -509,7 +509,7 @@ public class TestEmitterTests
             }
             """);
 
-        Assert.Contains("Assert.IsType<DivError.DivByZero>(result.Error)", code);
+        Assert.Contains("Assert.IsType<DivError.DivByZero_>(result.Error)", code);
     }
 
     // =========================================================================

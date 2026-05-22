@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using Xunit;
 using Trulic.Runtime;
+using Snapshot.Verify;
 using static Snapshot.Verify.VerifyFunctions;
 
 namespace Snapshot_Verify.Tests;
@@ -23,6 +24,58 @@ public class DoubleTests
     {
         var result = Double(5);
         Assert.Equal(10, result);
+    }
+
+}
+
+// ==========================================================================
+// Snapshot_Verify.SafeRootTests.g.cs
+// ==========================================================================
+using System;
+using System.Collections.Generic;
+using Xunit;
+using Trulic.Runtime;
+using Snapshot.Verify;
+using static Snapshot.Verify.VerifyFunctions;
+
+namespace Snapshot_Verify.Tests;
+
+public class SafeRootTests
+{
+    [Fact]
+    public void SafeRoot_rejects_negative()
+    {
+        var result = SafeRoot(-1);
+        Assert.True(result.IsError);
+        Assert.IsType<MathError.NegativeInput_>(result.Error);
+    }
+
+}
+
+// ==========================================================================
+// Snapshot_Verify.IncrementTests.g.cs
+// ==========================================================================
+using System;
+using System.Collections.Generic;
+using Xunit;
+using Trulic.Runtime;
+using Snapshot.Verify;
+using static Snapshot.Verify.VerifyFunctions;
+
+namespace Snapshot_Verify.Tests;
+
+public class IncrementTests
+{
+    [Fact]
+    public void Increment_emits_event()
+    {
+        var __outcome = Increment(1);
+        var result = __outcome.Result;
+        var events = new List<IDomainEvent>(__outcome.Events);
+        Assert.Equal(2, result);
+        Assert.Equal(1, events.Count);
+        var evt0 = Assert.IsType<CounterEvent.Incremented_>(events[0]);
+        Assert.Equal(1, evt0.By);
     }
 
 }
