@@ -880,6 +880,42 @@ import Examples.Shared { }
     }
 
     [Fact]
+    public void TransitionVerify_MissingExpectation_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            union Status { Draft Active }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() { Draft => Active }
+                verify "no expectation" {
+                  Activate(Order.Pending)
+                }
+              }
+            }
+            """);
+    }
+
+    [Fact]
+    public void TransitionVerify_MissingName_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            union Status { Draft Active }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() { Draft => Active }
+                verify {
+                  Activate(Order.Pending) == Order.Pending
+                }
+              }
+            }
+            """);
+    }
+
+    [Fact]
     public void ForbiddenBlock_EmptyBraces_Fails()
     {
         var diags = AssertParseFailureWithDiagnostics("""

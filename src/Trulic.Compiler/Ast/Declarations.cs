@@ -185,6 +185,7 @@ public record TransitionsBlock(
     IReadOnlyList<string> Capabilities,
     IReadOnlyList<TransitionEntry> Entries,
     IReadOnlyList<ForbiddenTransitionEntry> Forbidden,
+    IReadOnlyList<VerifyBlock> VerifyBlocks,
     SourceLocation Location
 ) : AstNode(Location);
 

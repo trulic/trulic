@@ -29,7 +29,108 @@ public static class XUnitTestEmitter
             var hintName = $"{ns}.{func.Name}Tests.g.cs";
             yield return (hintName, sb.ToString());
         }
+
+        foreach (var (declName, transitions) in TransitionDeclsWithVerify(module))
+        {
+            var sb = new StringBuilder();
+            EmitFileHeader(sb, ns, module);
+            EmitTransitionTestClass(sb, declName, transitions, module);
+            sb.AppendLine("}");
+
+            yield return ($"{ns}.{declName}TransitionsTests.g.cs", sb.ToString());
+        }
     }
+
+    /// <summary>Shapes and entities whose transitions block carries verify blocks.</summary>
+    private static IEnumerable<(string Name, TransitionsBlock Transitions)> TransitionDeclsWithVerify(
+        ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var (name, transitions) = decl switch
+            {
+                ShapeDecl s => (s.Name, s.Transitions),
+                EntityDecl e => (e.Name, e.Transitions),
+                _ => (null, null),
+            };
+            if (name is not null && transitions is { VerifyBlocks.Count: > 0 })
+                yield return (name, transitions);
+        }
+    }
+
+    private static void EmitTransitionTestClass(
+        StringBuilder sb, string declName, TransitionsBlock transitions, ModuleDecl module)
+    {
+        sb.AppendLine($"public class {declName}TransitionsTests");
+        sb.AppendLine("{");
+
+        foreach (var block in transitions.VerifyBlocks)
+        {
+            for (int i = 0; i < block.Assertions.Count; i++)
+            {
+                var testName = SanitizeTestName(block.Name);
+                if (block.Assertions.Count > 1)
+                    testName += $"_Case{i + 1}";
+                EmitTransitionTestMethod(sb, declName, block.Assertions[i], testName, module);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A transition verify case is a call to a <c>{Decl}Transitions</c> method
+    /// (which returns <c>Result&lt;Decl, object&gt;</c>), followed by an
+    /// equality, pattern, or rejection expectation against that result.
+    /// </summary>
+    private static void EmitTransitionTestMethod(
+        StringBuilder sb, string declName, VerifyAssertion assertion, string testName, ModuleDecl module)
+    {
+        sb.AppendLine("    [Fact]");
+        sb.AppendLine($"    public void {testName}()");
+        sb.AppendLine("    {");
+
+        var call = (CallExpr)assertion.Inputs[0];
+        var transitionName = ((IdentifierExpr)call.Target).Name;
+        var args = string.Join(", ", call.Arguments.Select(EmitTransitionArg));
+        var callExpr = $"{declName}Transitions.{transitionName}({args})";
+
+        var expected = assertion.Expected;
+        if (expected.RejectsValue is not null)
+        {
+            EmitRejectsAssertion(sb, callExpr, expected.RejectsValue);
+        }
+        else if (expected.PatternFields is not null)
+        {
+            sb.AppendLine($"        var result = {callExpr};");
+            sb.AppendLine("        Assert.True(result.IsOk);");
+            sb.AppendLine("        var value = result.Value;");
+            foreach (var field in expected.PatternFields)
+            {
+                var fieldType = field.Path.Count == 1
+                    ? ResolveFieldType(module, declName, field.Path[0])
+                    : null;
+                sb.AppendLine($"        {EmitEqual(field.Value, fieldType, $"value.{MapPath(field.Path)}")}");
+            }
+        }
+        else if (expected.EqualityValue is not null)
+        {
+            sb.AppendLine($"        var result = {callExpr};");
+            sb.AppendLine("        Assert.True(result.IsOk);");
+            sb.AppendLine($"        {EmitEqual(expected.EqualityValue, null, "result.Value")}");
+        }
+
+        sb.AppendLine("    }");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// Emits one transition-call argument. A named argument (<c>moment: ...</c>)
+    /// targets an optional capability parameter and is coerced to the
+    /// capability's C# type; positional arguments are emitted as written.
+    /// </summary>
+    private static string EmitTransitionArg(AstNode arg) =>
+        arg is FieldAssignment fa
+            ? $"{CommonEmitter.ToCamelCase(fa.Path[0])}: {CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))}"
+            : EmitValue(arg);
 
     private static void EmitFileHeader(StringBuilder sb, string ns, ModuleDecl module)
     {
@@ -127,7 +228,7 @@ public static class XUnitTestEmitter
 
         if (expected.RejectsValue is not null)
         {
-            EmitRejectsAssertion(sb, callExpr, expected.RejectsValue, func);
+            EmitRejectsAssertion(sb, callExpr, expected.RejectsValue);
         }
         else if (expected.EmitsValues is not null)
         {
@@ -201,7 +302,7 @@ public static class XUnitTestEmitter
     private static string VariantRecordType(string variantTypeName) => variantTypeName + "_";
 
     private static void EmitRejectsAssertion(
-        StringBuilder sb, string callExpr, AstNode rejectsValue, FunctionDecl func)
+        StringBuilder sb, string callExpr, AstNode rejectsValue)
     {
         sb.AppendLine($"        var result = {callExpr};");
         sb.AppendLine("        Assert.True(result.IsError);");

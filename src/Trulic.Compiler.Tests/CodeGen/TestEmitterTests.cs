@@ -637,6 +637,69 @@ public class TestEmitterTests
     }
 
     [Fact]
+    public void TransitionVerifyBlock_GeneratesTransitionTestClass()
+    {
+        var code = EmitTests("""
+            module Test.TV
+
+            union Light {
+              Red
+              Green
+            }
+
+            shape Signal {
+              State: Light
+              transitions on State {
+                Go() {
+                  Red => Green
+                }
+                verify "advances" {
+                  Go(Signal.Resting) == Signal.Resting with { State: Light.Green }
+                  Go(Signal.Active) rejects "Invalid state transition"
+                }
+              }
+              example Resting { State: Light.Red }
+              example Active { State: Light.Green }
+            }
+            """);
+
+        Assert.Contains("public class SignalTransitionsTests", code);
+        Assert.Contains("SignalTransitions.Go(Signal.Resting)", code);
+        Assert.Contains("SignalTransitions.Go(Signal.Active)", code);
+        Assert.Contains("Assert.True(result.IsOk)", code);
+        Assert.Contains("Assert.True(result.IsError)", code);
+    }
+
+    [Fact]
+    public void TransitionVerifyBlock_WithPatternExpectation_AssertsResultFields()
+    {
+        var code = EmitTests("""
+            module Test.TV
+
+            union Light {
+              Red
+              Green
+            }
+
+            shape Signal {
+              State: Light
+              transitions on State {
+                Go() {
+                  Red => Green
+                }
+                verify "advances" {
+                  Go(Signal.Resting) is { State: Light.Green }
+                }
+              }
+              example Resting { State: Light.Red }
+            }
+            """);
+
+        Assert.Contains("var value = result.Value;", code);
+        Assert.Contains("value.State", code);
+    }
+
+    [Fact]
     public void VerifyWithBytesInput_CoercesListLiteralToByteArray()
     {
         var code = EmitTests("""
