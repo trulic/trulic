@@ -15,6 +15,7 @@ public static class XUnitTestEmitter
     {
         module = UfcsRewriter.RewriteModule(module);
         var ns = module.Name.Replace(".", "_");
+        var functionsClass = module.Name.Split('.').Last() + "Functions";
         var functions = module.Declarations.OfType<FunctionDecl>()
             .Where(f => f.VerifyBlocks.Count > 0);
 
@@ -22,7 +23,7 @@ public static class XUnitTestEmitter
         {
             var sb = new StringBuilder();
             EmitFileHeader(sb, ns, module);
-            EmitTestClass(sb, func, module);
+            EmitTestClass(sb, func, module, functionsClass);
             sb.AppendLine("}");
 
             var hintName = $"{ns}.{func.Name}Tests.g.cs";
@@ -48,7 +49,8 @@ public static class XUnitTestEmitter
         sb.AppendLine();
     }
 
-    private static void EmitTestClass(StringBuilder sb, FunctionDecl func, ModuleDecl module)
+    private static void EmitTestClass(
+        StringBuilder sb, FunctionDecl func, ModuleDecl module, string functionsClass)
     {
         sb.AppendLine($"public class {func.Name}Tests");
         sb.AppendLine("{");
@@ -62,7 +64,7 @@ public static class XUnitTestEmitter
                 if (block.Assertions.Count > 1)
                     testName += $"_Case{i + 1}";
 
-                EmitTestMethod(sb, func, assertion, testName, module);
+                EmitTestMethod(sb, func, assertion, testName, module, functionsClass);
             }
         }
     }
@@ -72,7 +74,8 @@ public static class XUnitTestEmitter
         FunctionDecl func,
         VerifyAssertion assertion,
         string testName,
-        ModuleDecl module)
+        ModuleDecl module,
+        string functionsClass)
     {
         sb.AppendLine("    [Fact]");
         sb.AppendLine($"    public void {testName}()");
@@ -107,7 +110,10 @@ public static class XUnitTestEmitter
         foreach (var (name, _) in capabilityArgs)
             allArgs.Add(CommonEmitter.ToCamelCase(name));
 
-        var callExpr = $"{func.Name}({string.Join(", ", allArgs)})";
+        // Qualify the call with the declaring class: functions are emitted
+        // as C# extension methods, which `using static` does not import as
+        // plain static names — `ClassName.Method(...)` resolves regardless.
+        var callExpr = $"{functionsClass}.{func.Name}({string.Join(", ", allArgs)})";
 
         // Determine if function returns a Result (has rejects)
         var returnsResult = func.Rejects is not null;
