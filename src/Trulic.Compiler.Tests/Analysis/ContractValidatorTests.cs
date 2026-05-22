@@ -14,6 +14,33 @@ public class ContractValidatorTests
     private static Block BlockWithStatements(params AstNode[] stmts) =>
         new(stmts, null, Loc);
 
+    /// <summary>A body with TCC &gt;= 5 (nested if/else), requiring 2+ happy paths.</summary>
+    private static Block DeeplyBranchingBody()
+    {
+        var loc = Loc;
+        var innerIf = new IfStatement(
+            new BinaryExpr(new IdentifierExpr("c", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
+            BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "c", loc), loc)),
+            BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "d", loc), loc)),
+            loc);
+        var middleIf = new IfStatement(
+            new BinaryExpr(new IdentifierExpr("b", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
+            BlockWithStatements(innerIf),
+            BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "e", loc), loc)),
+            loc);
+        var outerIf = new IfStatement(
+            new BinaryExpr(new IdentifierExpr("a", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
+            BlockWithStatements(middleIf),
+            BlockWithStatements(
+                new IfStatement(
+                    new BinaryExpr(new IdentifierExpr("d", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
+                    BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "f", loc), loc)),
+                    BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "g", loc), loc)),
+                    loc)),
+            loc);
+        return BlockWithStatements(outerIf);
+    }
+
     private static FieldDecl MakeField(string name, string typeName) =>
         new(name, TypeRef.Simple(typeName), [], null, null, Loc);
 
@@ -171,17 +198,66 @@ public class ContractValidatorTests
     }
 
     // =========================================================================
-    // No rejects clause
+    // Universal happy-path verification — every function, not only rejecting ones
     // =========================================================================
 
     [Fact]
-    public void Function_WithoutRejects_NoContractValidation()
+    public void Function_WithoutRejects_AndWithoutVerify_ProducesTRULIC3001()
     {
+        // Before the verify-everywhere rule a non-rejecting function had no
+        // verification obligation and this produced no diagnostic at all.
         var func = MakeFunction("Simple", null, EmptyBlock());
 
         var diagnostics = ValidateModule(func);
 
-        Assert.Empty(diagnostics);
+        var diag = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("Simple", diag.Message);
+    }
+
+    [Fact]
+    public void Function_WithoutRejects_WithHappyPath_NoVerificationError()
+    {
+        var func = MakeFunction("Simple", null, EmptyBlock(),
+            [MakeVerifyBlock("happy", MakeHappyPathAssertion())]);
+
+        var diagnostics = ValidateModule(func);
+
+        Assert.DoesNotContain(diagnostics,
+            d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
+        Assert.DoesNotContain(diagnostics,
+            d => d.Code == DiagnosticCodes.InsufficientHappyPathVerification);
+    }
+
+    [Fact]
+    public void EveryUnverifiedFunction_IsReportedIndependently()
+    {
+        var alpha = MakeFunction("Alpha", null, EmptyBlock());
+        var beta = MakeFunction("Beta", null, EmptyBlock());
+
+        var diagnostics = ValidateModule(alpha, beta);
+
+        var unverified = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.MissingHappyPathVerification)
+            .ToList();
+        Assert.Equal(2, unverified.Count);
+        Assert.Contains(unverified, d => d.Message.Contains("Alpha"));
+        Assert.Contains(unverified, d => d.Message.Contains("Beta"));
+    }
+
+    [Fact]
+    public void Function_WithoutRejects_InsufficientHappyPaths_ProducesTRULIC3005()
+    {
+        // A complex non-rejecting function: TCC pushes the happy-path
+        // requirement above 1, so a single happy-path verify is not enough.
+        var func = MakeFunction("Branchy", null, DeeplyBranchingBody(),
+            [MakeVerifyBlock("happy", MakeHappyPathAssertion())]);
+
+        var diagnostics = ValidateModule(func);
+
+        Assert.Contains(diagnostics,
+            d => d.Code == DiagnosticCodes.InsufficientHappyPathVerification);
     }
 
     // =========================================================================
@@ -209,31 +285,9 @@ public class ContractValidatorTests
     public void TccScaled_ComplexFunction_InsufficientHappyPaths_ProducesTRULIC3005()
     {
         var error = MakeError("ProcessError", "Invalid");
-        // Complex body with many if-else branches
-        var loc = Loc;
-        var innerIf = new IfStatement(
-            new BinaryExpr(new IdentifierExpr("c", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
-            BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "c", loc), loc)),
-            BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "d", loc), loc)),
-            loc);
-        var middleIf = new IfStatement(
-            new BinaryExpr(new IdentifierExpr("b", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
-            BlockWithStatements(innerIf),
-            BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "e", loc), loc)),
-            loc);
-        var outerIf = new IfStatement(
-            new BinaryExpr(new IdentifierExpr("a", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
-            BlockWithStatements(middleIf),
-            BlockWithStatements(
-                new IfStatement(
-                    new BinaryExpr(new IdentifierExpr("d", loc), ">", new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
-                    BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "f", loc), loc)),
-                    BlockWithStatements(new ReturnStatement(new LiteralExpr(LiteralKind.String, "g", loc), loc)),
-                    loc)),
-            loc);
-        var body = BlockWithStatements(outerIf);
+        // Complex body — TCC >= 5, so 2+ happy paths needed
+        var body = DeeplyBranchingBody();
 
-        // TCC should be >= 5, so 2+ happy paths needed
         var func = MakeFunction("Process",
             TypeRef.Simple("ProcessError"),
             body,

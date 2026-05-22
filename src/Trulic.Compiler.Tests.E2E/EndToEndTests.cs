@@ -117,13 +117,25 @@ public class EndToEndTests
 
             shape Order {
               Total: Integer
+
+              example Sample {
+                Total: 42
+              }
             }
 
-            pure GetTotal(order: Order): Integer {
+            pure GetTotal(order: Order): Integer
+              verify "returns the total" {
+                (Order.Sample) == 42
+              }
+            {
               return order.Total;
             }
 
-            pure Process(order: Order): Integer {
+            pure Process(order: Order): Integer
+              verify "processes the order" {
+                (Order.Sample) == 42
+              }
+            {
               return order.GetTotal();
             }
             """);

@@ -270,7 +270,7 @@ verify "Submitted orders cannot be re-submitted" {
 }
 ```
 
-**Verification obligations** — every function with a `rejects` clause requires at least one happy-path verification (scaled by complexity). Missing rejection-kind verifications are reported as warnings.
+**Verification obligations** — every function requires at least one happy-path verification (scaled by complexity). Functions with a `rejects` clause additionally need a verification per rejection kind; missing rejection-kind verifications are reported as warnings.
 
 ## 8. State Machines
 

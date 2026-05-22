@@ -240,7 +240,11 @@ public class CodeGenCompilationTests
               Paid(PaidAt: DateTime)
             }
 
-            pure CalculateTotal(qty: Integer, price: Decimal): Decimal {
+            pure CalculateTotal(qty: Integer, price: Decimal): Decimal
+              verify "multiplies quantity by price" {
+                (3, 4.00) == 12.00
+              }
+            {
               return qty * price;
             }
 
