@@ -139,7 +139,7 @@ public class CodegenSnapshotTests
             sb.Append(rule).Append('\n');
             sb.Append("// ").Append(hintName).Append('\n');
             sb.Append(rule).Append('\n');
-            sb.Append(sourceText.Replace("\r\n", "\n"));
+            sb.Append(sourceText.ReplaceLineEndings("\n"));
             if (!sourceText.EndsWith('\n'))
                 sb.Append('\n');
         }
@@ -174,7 +174,7 @@ public class CodegenSnapshotTests
         // Normalize CRLF → LF on read: a Windows checkout with
         // core.autocrlf=true expands committed LF to CRLF, but the emitters
         // always produce LF. Normalize so the assertion is platform-agnostic.
-        var expected = File.ReadAllText(binGolden).Replace("\r\n", "\n");
+        var expected = File.ReadAllText(binGolden).ReplaceLineEndings("\n");
         if (expected != actual)
         {
             Assert.Fail(

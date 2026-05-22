@@ -91,7 +91,7 @@ public class DocArtifactGoldenTests
         // committed with LF, so normalize both sides (the read side is
         // normalized below) to keep the comparison — and any UPDATE_GOLDENS
         // write-back — platform-agnostic.
-        actual = actual.Replace("\r\n", "\n");
+        actual = actual.ReplaceLineEndings("\n");
 
         var binGolden = Path.Combine(FixturesDir, relativeGoldenFile);
         var sourceGolden = Path.Combine(SourceFixturesDir, relativeGoldenFile);
@@ -124,7 +124,7 @@ public class DocArtifactGoldenTests
         // from what `actual` contains despite the content being
         // logically identical. Normalize on read to keep the assertion
         // platform-agnostic.
-        var expected = File.ReadAllText(binGolden).Replace("\r\n", "\n");
+        var expected = File.ReadAllText(binGolden).ReplaceLineEndings("\n");
         if (expected != actual)
         {
             Assert.Fail(
