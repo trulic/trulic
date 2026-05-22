@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using Xunit;
 using Trulic.Runtime;
 using Snapshot.Verify;
-using static Snapshot.Verify.VerifyFunctions;
 
 namespace Snapshot_Verify.Tests;
 
@@ -15,14 +14,14 @@ public class DoubleTests
     [Fact]
     public void Double_value_Case1()
     {
-        var result = Double(2);
+        var result = VerifyFunctions.Double(2);
         Assert.Equal(4, result);
     }
 
     [Fact]
     public void Double_value_Case2()
     {
-        var result = Double(5);
+        var result = VerifyFunctions.Double(5);
         Assert.Equal(10, result);
     }
 
@@ -36,7 +35,6 @@ using System.Collections.Generic;
 using Xunit;
 using Trulic.Runtime;
 using Snapshot.Verify;
-using static Snapshot.Verify.VerifyFunctions;
 
 namespace Snapshot_Verify.Tests;
 
@@ -53,7 +51,7 @@ public class SafeRootTests
     [Fact]
     public void SafeRoot_rejects_negative()
     {
-        var result = SafeRoot(-1);
+        var result = VerifyFunctions.SafeRoot(-1);
         Assert.True(result.IsError);
         Assert.IsType<MathError.NegativeInput_>(result.Error);
     }
@@ -68,7 +66,6 @@ using System.Collections.Generic;
 using Xunit;
 using Trulic.Runtime;
 using Snapshot.Verify;
-using static Snapshot.Verify.VerifyFunctions;
 
 namespace Snapshot_Verify.Tests;
 
@@ -77,7 +74,7 @@ public class IncrementTests
     [Fact]
     public void Increment_emits_event()
     {
-        var __outcome = Increment(1);
+        var __outcome = VerifyFunctions.Increment(1);
         var result = __outcome.Result;
         var events = new List<IDomainEvent>(__outcome.Events);
         Assert.Equal(2, result);

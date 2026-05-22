@@ -164,6 +164,27 @@ public class TestEmitterTests
     }
 
     [Fact]
+    public void TestMethod_CallsFunctionQualifiedByItsClass()
+    {
+        // Functions are emitted as C# extension methods; `using static` does
+        // not import extension methods as plain static names, so the call
+        // under test must be qualified with the declaring Functions class.
+        var code = EmitTests("""
+            module Test.V
+
+            pure Double(n: Integer): Integer
+              verify "doubles" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        Assert.Contains("VFunctions.Double(2)", code);
+    }
+
+    [Fact]
     public void EqualityVerify_WithRejectsFunction_ChecksIsOk()
     {
         var code = EmitTests("""
