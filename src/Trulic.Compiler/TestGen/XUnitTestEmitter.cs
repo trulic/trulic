@@ -82,16 +82,25 @@ public static class XUnitTestEmitter
         var args = new List<string>();
         var capabilityArgs = new List<(string Name, string Value)>();
 
+        var paramIndex = 0;
         foreach (var input in assertion.Inputs)
         {
             switch (input)
             {
                 case FieldAssignment fa:
                     // Capability input like Moment: "2026-01-20T12:00:00Z"
-                    capabilityArgs.Add((fa.Path[0], EmitValue(fa.Value)));
+                    capabilityArgs.Add((fa.Path[0], CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))));
                     break;
                 default:
-                    args.Add(EmitValue(input));
+                    // Positional inputs cover the declared parameters first,
+                    // then the trailing capability parameters in order.
+                    TypeRef? paramType = paramIndex < func.Params.Count
+                        ? func.Params[paramIndex].Type
+                        : paramIndex - func.Params.Count < func.Capabilities.Count
+                            ? CapabilityTypeRef(func.Capabilities[paramIndex - func.Params.Count])
+                            : null;
+                    args.Add(CoerceValue(input, paramType));
+                    paramIndex++;
                     break;
             }
         }
@@ -122,19 +131,19 @@ public static class XUnitTestEmitter
         }
         else if (expected.EmitsValues is not null)
         {
-            EmitEmitsAssertion(sb, callExpr, expected, func, returnsResult);
+            EmitEmitsAssertion(sb, callExpr, expected, func, returnsResult, module);
         }
         else if (expected.EqualityValue is not null && expected.TaggedWith is not null)
         {
-            EmitTaggedAssertion(sb, callExpr, expected.EqualityValue, expected.TaggedWith, returnsResult);
+            EmitTaggedAssertion(sb, callExpr, expected.EqualityValue, expected.TaggedWith, returnsResult, func);
         }
         else if (expected.EqualityValue is not null)
         {
-            EmitEqualityAssertion(sb, callExpr, expected.EqualityValue, returnsResult);
+            EmitEqualityAssertion(sb, callExpr, expected.EqualityValue, returnsResult, func);
         }
         else if (expected.PatternFields is not null)
         {
-            EmitPatternAssertion(sb, callExpr, expected.PatternFields, returnsResult);
+            EmitPatternAssertion(sb, callExpr, expected.PatternFields, returnsResult, func, module);
         }
 
         sb.AppendLine("    }");
@@ -142,25 +151,24 @@ public static class XUnitTestEmitter
     }
 
     private static void EmitEqualityAssertion(
-        StringBuilder sb, string callExpr, AstNode expectedValue, bool returnsResult)
+        StringBuilder sb, string callExpr, AstNode expectedValue, bool returnsResult, FunctionDecl func)
     {
-        var expected = EmitValue(expectedValue);
-
         if (returnsResult)
         {
             sb.AppendLine($"        var result = {callExpr};");
             sb.AppendLine("        Assert.True(result.IsOk);");
-            sb.AppendLine($"        Assert.Equal({expected}, result.Value);");
+            sb.AppendLine($"        {EmitEqual(expectedValue, func.ReturnType, "result.Value")}");
         }
         else
         {
             sb.AppendLine($"        var result = {callExpr};");
-            sb.AppendLine($"        Assert.Equal({expected}, result);");
+            sb.AppendLine($"        {EmitEqual(expectedValue, func.ReturnType, "result")}");
         }
     }
 
     private static void EmitPatternAssertion(
-        StringBuilder sb, string callExpr, IReadOnlyList<FieldAssignment> fields, bool returnsResult)
+        StringBuilder sb, string callExpr, IReadOnlyList<FieldAssignment> fields,
+        bool returnsResult, FunctionDecl func, ModuleDecl module)
     {
         sb.AppendLine($"        var result = {callExpr};");
 
@@ -176,9 +184,14 @@ public static class XUnitTestEmitter
 
         foreach (var field in fields)
         {
-            var path = string.Join(".", field.Path);
-            var expected = EmitValue(field.Value);
-            sb.AppendLine($"        Assert.Equal({expected}, value.{path});");
+            var path = MapPath(field.Path);
+            // Resolve the leaf field's type only for a single-segment path;
+            // deeper paths fall back to no coercion (the common case there
+            // is a primitive that needs none).
+            var fieldType = field.Path.Count == 1
+                ? ResolveFieldType(module, func.ReturnType.Name, field.Path[0])
+                : null;
+            sb.AppendLine($"        {EmitEqual(field.Value, fieldType, $"value.{path}")}");
         }
     }
 
@@ -210,7 +223,8 @@ public static class XUnitTestEmitter
     }
 
     private static void EmitEmitsAssertion(
-        StringBuilder sb, string callExpr, VerifyExpectation expected, FunctionDecl func, bool returnsResult)
+        StringBuilder sb, string callExpr, VerifyExpectation expected, FunctionDecl func,
+        bool returnsResult, ModuleDecl module)
     {
         // The intent-capable shape is DomainOutcome<T> on the success path,
         // wrapped in Result<DomainOutcome<T>, E> when the function rejects.
@@ -235,8 +249,7 @@ public static class XUnitTestEmitter
 
         if (expected.EqualityValue is not null)
         {
-            var expectedVal = EmitValue(expected.EqualityValue);
-            sb.AppendLine($"        Assert.Equal({expectedVal}, result);");
+            sb.AppendLine($"        {EmitEqual(expected.EqualityValue, func.ReturnType, "result")}");
         }
 
         var emitsValues = expected.EmitsValues!;
@@ -250,11 +263,16 @@ public static class XUnitTestEmitter
                 var typeName = CommonEmitter.ResolveType(construct.Type);
                 sb.AppendLine($"        var evt{i} = Assert.IsType<{VariantRecordType(typeName)}>(events[{i}]);");
 
+                // `typeName` is the qualified variant (e.g. OrderEvent.OrderSubmitted);
+                // its first/last parts name the union and variant.
+                var parts = typeName.Split('.');
                 foreach (var field in construct.Assignments)
                 {
-                    var path = string.Join(".", field.Path);
-                    var value = EmitValue(field.Value);
-                    sb.AppendLine($"        Assert.Equal({value}, evt{i}.{path});");
+                    var path = MapPath(field.Path);
+                    var fieldType = parts.Length >= 2 && field.Path.Count == 1
+                        ? ResolveVariantFieldType(module, parts[0], parts[^1], field.Path[0])
+                        : null;
+                    sb.AppendLine($"        {EmitEqual(field.Value, fieldType, $"evt{i}.{path}")}");
                 }
             }
             else if (evt is QualifiedIdentifierExpr qid)
@@ -267,19 +285,17 @@ public static class XUnitTestEmitter
 
     private static void EmitTaggedAssertion(
         StringBuilder sb, string callExpr, AstNode expectedValue,
-        IReadOnlyList<TagApplication> tags, bool returnsResult)
+        IReadOnlyList<TagApplication> tags, bool returnsResult, FunctionDecl func)
     {
-        var expected = EmitValue(expectedValue);
-
         sb.AppendLine($"        var result = {callExpr};");
         if (returnsResult)
         {
             sb.AppendLine("        Assert.True(result.IsOk);");
-            sb.AppendLine($"        Assert.Equal({expected}, result.Value);");
+            sb.AppendLine($"        {EmitEqual(expectedValue, func.ReturnType, "result.Value")}");
         }
         else
         {
-            sb.AppendLine($"        Assert.Equal({expected}, result);");
+            sb.AppendLine($"        {EmitEqual(expectedValue, func.ReturnType, "result")}");
         }
 
         // Tag propagation assertions (compile-time metadata — verified structurally)
@@ -302,9 +318,121 @@ public static class XUnitTestEmitter
             ListExpr list => EmitListExpr(list),
             BinaryExpr bin => $"({EmitValue(bin.Left)} {CommonEmitter.MapOperator(bin.Operator)} {EmitValue(bin.Right)})",
             UnaryExpr unary => $"{CommonEmitter.MapOperator(unary.Operator)}{EmitValue(unary.Operand)}",
-            MemberAccessExpr member => $"{EmitValue(member.Object)}.{member.MemberName}",
+            MemberAccessExpr member => $"{EmitValue(member.Object)}.{MapMemberName(member.MemberName)}",
             _ => node.ToString() ?? "/* unsupported */"
         };
+    }
+
+    /// <summary>Maps a Trulic intrinsic member name to its C# equivalent.</summary>
+    private static string MapMemberName(string name) => name == "length" ? "Length" : name;
+
+    /// <summary>Joins a field path, mapping each segment's intrinsic names.</summary>
+    private static string MapPath(IReadOnlyList<string> path) =>
+        string.Join(".", path.Select(MapMemberName));
+
+    /// <summary>
+    /// Coerces a literal whose target type is a built-in with no implicit C#
+    /// conversion from the literal's type — a string literal into a
+    /// <c>Uuid</c>/<c>DateTime</c>/<c>Date</c>/<c>Time</c>. Other values are
+    /// emitted unchanged (constrained aliases convert implicitly).
+    /// </summary>
+    private static string CoerceValue(AstNode value, TypeRef? targetType)
+    {
+        var emitted = EmitValue(value);
+        if (targetType is not null && value is LiteralExpr { Kind: LiteralKind.String })
+        {
+            return targetType.Name switch
+            {
+                "Uuid" => $"new Guid({emitted})",
+                "DateTime" => $"DateTimeOffset.Parse({emitted})",
+                "Date" => $"DateOnly.Parse({emitted})",
+                "Time" => $"TimeOnly.Parse({emitted})",
+                _ => emitted,
+            };
+        }
+        return emitted;
+    }
+
+    /// <summary>
+    /// Emits an <c>Assert.Equal</c>. The expected literal is coerced to the
+    /// actual's type when needed, and both sides are cast to a common
+    /// primitive so xUnit's generic <c>Assert.Equal&lt;T&gt;</c> resolves and
+    /// a constrained-alias actual compares through its base type.
+    /// </summary>
+    private static string EmitEqual(AstNode expectedNode, TypeRef? targetType, string actualExpr)
+    {
+        if (expectedNode is not LiteralExpr lit)
+            return $"Assert.Equal({EmitValue(expectedNode)}, {actualExpr});";
+
+        var coerced = CoerceValue(expectedNode, targetType);
+        var castType = lit.Kind switch
+        {
+            LiteralKind.Decimal => "decimal",
+            LiteralKind.Integer => "int",
+            LiteralKind.Boolean => "bool",
+            LiteralKind.String => targetType?.Name switch
+            {
+                "Uuid" => "Guid",
+                "DateTime" => "DateTimeOffset",
+                "Date" => "DateOnly",
+                "Time" => "TimeOnly",
+                _ => "string",
+            },
+            _ => null,
+        };
+        return castType is null
+            ? $"Assert.Equal({coerced}, {actualExpr});"
+            : $"Assert.Equal(({castType})({coerced}), ({castType})({actualExpr}));";
+    }
+
+    /// <summary>Resolves a shape or entity field's declared type within the module.</summary>
+    private static TypeRef? ResolveFieldType(ModuleDecl module, string typeName, string fieldName)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var fields = decl switch
+            {
+                ShapeDecl s when s.Name == typeName => s.Fields,
+                EntityDecl e when e.Name == typeName => e.Fields,
+                _ => null,
+            };
+            if (fields is not null)
+                return fields.FirstOrDefault(f => f.Name == fieldName)?.Type;
+        }
+        return null;
+    }
+
+    /// <summary>Resolves a union/error variant field's declared type within the module.</summary>
+    private static TypeRef? ResolveVariantFieldType(
+        ModuleDecl module, string unionName, string variantName, string fieldName)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var variants = decl switch
+            {
+                UnionDecl u when u.Name == unionName => u.Variants,
+                ErrorDecl e when e.Name == unionName => e.Variants,
+                _ => null,
+            };
+            if (variants is null) continue;
+            var variant = variants.FirstOrDefault(v => v.Name == variantName);
+            return variant?.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The TypeRef a contextual capability resolves to. The capability name
+    /// is matched case-insensitively — a verify block labels its capability
+    /// inputs in camelCase (<c>moment:</c>), the declaration in PascalCase.
+    /// </summary>
+    private static TypeRef CapabilityTypeRef(string capability)
+    {
+        if (string.Equals(capability, "Moment", StringComparison.OrdinalIgnoreCase))
+            return TypeRef.Simple("DateTime");
+        if (string.Equals(capability, "CauseId", StringComparison.OrdinalIgnoreCase))
+            return TypeRef.Simple("Uuid");
+        return TypeRef.Simple(capability);
     }
 
     private static string EmitLiteral(LiteralExpr lit)
@@ -364,7 +492,9 @@ public static class XUnitTestEmitter
     private static string EmitListExpr(ListExpr list)
     {
         var elements = string.Join(", ", list.Elements.Select(EmitValue));
-        return $"new[] {{ {elements} }}";
+        // Trulic lists are TrulicList<T>; emit the runtime factory so a list
+        // literal flows into a List<T>-typed parameter or field.
+        return $"TrulicList.Of({elements})";
     }
 
     private static string SanitizeTestName(string name)
@@ -377,6 +507,10 @@ public static class XUnitTestEmitter
             else if (ch == ' ' && sb.Length > 0 && sb[^1] != '_')
                 sb.Append('_');
         }
+        // A C# identifier may not start with a digit (e.g. a verify block
+        // named "10% off" sanitizes to "10_off").
+        if (sb.Length == 0 || char.IsDigit(sb[0]))
+            sb.Insert(0, '_');
         return sb.ToString();
     }
 }
