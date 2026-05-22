@@ -748,4 +748,123 @@ public class CodeGenCompilationTests
             }
             """);
     }
+
+    // =========================================================================
+    // Projections — the reducer must emit structurally valid C#
+    // =========================================================================
+
+    [Fact]
+    public void Projection_EmittedCode_Compiles()
+    {
+        // Standalone projection fixture: a state shape with primitive-only
+        // fields so the reducer's Initial / Apply output is exercised without
+        // depending on constrained-alias coercion (tracked separately in #258).
+        AssertEmittedCodeCompiles("""
+            module Test.Projections
+
+            union MyEvent {
+              Created(At: DateTime)
+              Updated(At: DateTime)
+            }
+
+            shape Counter {
+              Count: Integer
+              Label: String
+            }
+
+            projection Counter handles MyEvent {
+              init {
+                Count: 0,
+                Label: "",
+              }
+
+              when Created(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+
+              when Updated(evt) {
+                return state;
+              }
+            }
+            """);
+    }
+
+    // =========================================================================
+    // Multi-module emitted C# — cross-module references must compile as a set
+    // =========================================================================
+
+    private static readonly string ExamplesDir =
+        Path.Combine(AppContext.BaseDirectory, "examples");
+
+    /// <summary>
+    /// Emits every module of a multi-module example set together (so
+    /// cross-module function and type references are resolved against the
+    /// real declaring modules) and feeds the combined output to Roslyn. This
+    /// is the coverage <see cref="CodeGenCompilationTests"/> previously
+    /// lacked — every other case here compiles a single module standalone.
+    /// </summary>
+    private static void AssertExampleSetCompiles(string targetFile, params string[] dependencyFiles)
+    {
+        var modules = dependencyFiles.Append(targetFile)
+            .Select(f => TrulicParser.Parse(File.ReadAllText(Path.Combine(ExamplesDir, f))))
+            .ToList();
+
+        var analysisErrors = Analysis.SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
+        Assert.NotEmpty(emitted);
+
+        var syntaxTrees = emitted
+            .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .ToList();
+
+        var compilation = CSharpCompilation.Create(
+            "TestAssembly",
+            syntaxTrees,
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var diagnostics = compilation.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        if (diagnostics.Count > 0)
+        {
+            var errors = string.Join(Environment.NewLine,
+                diagnostics.Select(d => $"  {d.Location}: {d.GetMessage()}"));
+            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
+                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
+            Assert.Fail($"Emitted multi-module code has compilation errors:\n{errors}\n\nGenerated sources:\n{sources}");
+        }
+    }
+
+    [Fact]
+    public void MultiModule_FunctionImports_EmittedCode_Compiles()
+    {
+        // Cross-module function calls (both the bare and alias-qualified
+        // forms) must qualify with the imported module's `<Module>Functions`
+        // class — see #255.
+        AssertExampleSetCompiles("FunctionImports.trulic", "Shared.trulic");
+    }
+
+    public static IEnumerable<object[]> BlockedMultiModuleExampleSets()
+    {
+        yield return ["Core.trulic"];
+        yield return ["EventsAndProjections.trulic"];
+        yield return ["Governance.trulic"];
+        yield return ["AdvancedPatterns.trulic"];
+    }
+
+    [Theory(Skip = "Blocked by #258: codegen defects unrelated to #255 "
+        + "(literal coercion, trait/capability references, tag attribute "
+        + "targets, hex literals) still break these example sets. Remove this "
+        + "Skip once #258 is fixed.")]
+    [MemberData(nameof(BlockedMultiModuleExampleSets))]
+    public void MultiModule_ExampleSet_EmittedCode_Compiles(string targetFile)
+        => AssertExampleSetCompiles(targetFile, "Shared.trulic");
 }

@@ -4,42 +4,62 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>
-/// Emits projection declarations as reducer classes with Apply and Initial.
+/// Emits projection declarations as reducer classes with <c>Initial</c> and
+/// <c>Apply</c>. A projection and its state shape share a name by convention
+/// (see the language reference §3.14), so the reducer is emitted as a
+/// separate <c><![CDATA[<Name>Projection]]></c> class to avoid colliding with
+/// the state record.
 /// </summary>
 public static class ProjectionEmitter
 {
     public static string Emit(ProjectionDecl decl)
     {
         var sb = new StringBuilder();
-        var name = decl.Name;
+        var stateType = decl.Name;
+        var className = decl.Name + "Projection";
         var eventType = CommonEmitter.ResolveType(decl.EventUnion);
 
-        sb.AppendLine($"public static class {name}");
+        sb.AppendLine($"public static class {className}");
         sb.AppendLine("{");
 
-        // Initial property from init block
-        sb.AppendLine($"    public static {name}State Initial => new(");
-        sb.Append(ExpressionEmitter.EmitBlock(decl.InitBlock, "        "));
-        sb.AppendLine("    );");
+        // Initial state. The parser models `init { ... }` as a block whose
+        // trailing expression is a ConstructExpr of the marker type `_Init`
+        // carrying the field assignments; re-emit those as constructor
+        // arguments of the state record.
+        sb.AppendLine($"    public static {stateType} Initial => new {stateType}({EmitInitArgs(decl.InitBlock)});");
         sb.AppendLine();
 
-        // Apply method with switch expression over event variants
-        sb.AppendLine($"    public static {name}State Apply({name}State state, {eventType} @event) => @event switch");
+        // Apply is a (state, event) -> state fold. It is emitted as a switch
+        // *statement* rather than a switch expression because each handler
+        // body is a statement block (it ends in `return`), which is not a
+        // valid switch-expression arm.
+        sb.AppendLine($"    public static {stateType} Apply({stateType} state, {eventType} @event)");
         sb.AppendLine("    {");
+        sb.AppendLine("        switch (@event)");
+        sb.AppendLine("        {");
 
         foreach (var handler in decl.Handlers)
         {
-            var variantPattern = $"{eventType}.{handler.EventVariantName}_ {handler.BindingName}";
-            sb.AppendLine($"        {variantPattern} =>");
-            sb.AppendLine("        {");
-            sb.Append(ExpressionEmitter.EmitBlock(handler.Body, "            "));
-            sb.AppendLine("        },");
+            sb.AppendLine($"            case {eventType}.{handler.EventVariantName}_ {handler.BindingName}:");
+            sb.AppendLine("            {");
+            sb.Append(ExpressionEmitter.EmitBlock(handler.Body, "                "));
+            sb.AppendLine("            }");
         }
 
-        sb.AppendLine($"        _ => state,");
-        sb.AppendLine("    };");
+        sb.AppendLine("            default:");
+        sb.AppendLine("                return state;");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
         sb.AppendLine("}");
 
         return sb.ToString();
+    }
+
+    private static string EmitInitArgs(Block initBlock)
+    {
+        if (initBlock.TrailingExpr is not ConstructExpr ctor)
+            return "";
+        return string.Join(", ", ctor.Assignments.Select(a =>
+            $"{string.Join(".", a.Path)}: {ExpressionEmitter.Emit(a.Value)}"));
     }
 }

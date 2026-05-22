@@ -437,4 +437,179 @@ public class CSharpEmitterTests
         Assert.Contains("IsPositive(box)", output);
         Assert.DoesNotContain("box.IsPositive()", output);
     }
+
+    // -----------------------------------------------------------------
+    // Cross-module references (#255)
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void CrossModuleFunctionCall_QualifiesWithImportedFunctionsClass()
+    {
+        // A call to a function imported from another module must be qualified
+        // with that module's `<Module>Functions` class. Both the bare form
+        // and the alias-qualified form lower to the same qualified call;
+        // without this the emitted name does not exist in the namespace.
+        var shared = TrulicParser.Parse("""
+            module Lib.Shared
+
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer {
+              if (value < min) { return min; }
+              return value;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module App.Consumer
+
+            import Lib.Shared as Shared { Clamp }
+
+            pure Bare(raw: Integer): Integer {
+              return Clamp(raw, 0, 10);
+            }
+
+            pure Qualified(raw: Integer): Integer {
+              return Shared.Clamp(raw, 0, 10);
+            }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer, [shared, consumer]).Select(o => o.SourceText));
+
+        Assert.Contains("Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
+        // Neither the unqualified name nor the import alias may survive.
+        Assert.DoesNotContain("Shared.Clamp", output);
+        Assert.DoesNotContain("return Clamp(", output);
+    }
+
+    [Fact]
+    public void ImportedModule_EmitsUsingDirective()
+    {
+        // Imported types resolve through a `using` directive for the imported
+        // module's namespace; the same directive makes the imported
+        // `<Module>Functions` classes visible.
+        var consumer = TrulicParser.Parse("""
+            module App.Consumer
+
+            import Lib.Shared
+
+            shape Box { Value: Integer }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer).Select(o => o.SourceText));
+
+        Assert.Contains("using Lib.Shared;", output);
+    }
+
+    [Fact]
+    public void CrossModuleFunctionCall_SameNamedImports_ResolveToTheirOwnModule()
+    {
+        // Two imported modules export a function with the same name. An
+        // alias-qualified call must resolve to the class of the module its
+        // alias names — a function-name-keyed lookup alone would collide and
+        // route both calls to whichever import was processed last.
+        var libA = TrulicParser.Parse("""
+            module Lib.A
+
+            pure Make(x: Integer): Integer { return x + 1; }
+            """);
+        var libB = TrulicParser.Parse("""
+            module Lib.B
+
+            pure Make(x: Integer): Integer { return x + 2; }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module App.Consumer
+
+            import Lib.A as A { Make }
+            import Lib.B as B { Make }
+
+            pure FromA(x: Integer): Integer { return A.Make(x); }
+            pure FromB(x: Integer): Integer { return B.Make(x); }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer, [libA, libB, consumer]).Select(o => o.SourceText));
+
+        Assert.Contains("Lib.A.AFunctions.Make(x)", output);
+        Assert.Contains("Lib.B.BFunctions.Make(x)", output);
+    }
+
+    [Fact]
+    public void CrossModuleFunctionCall_DefaultAlias_QualifiesByModuleShortName()
+    {
+        // An import without an explicit `as` is still addressable by the
+        // module's short name (the analyzer's default alias), so a
+        // `Shared.Clamp(...)` call must qualify even with no alias declared.
+        var shared = TrulicParser.Parse("""
+            module Lib.Shared
+
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer {
+              return value;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module App.Consumer
+
+            import Lib.Shared
+
+            pure Use(raw: Integer): Integer {
+              return Shared.Clamp(raw, 0, 10);
+            }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer, [shared, consumer]).Select(o => o.SourceText));
+
+        Assert.Contains("Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
+        Assert.DoesNotContain("Shared.Clamp", output);
+    }
+
+    [Fact]
+    public void EmittedFiles_HaveUniqueHintNames()
+    {
+        // A projection and its state shape share a name by convention, so
+        // their emitted files must still receive distinct hint names —
+        // otherwise the source generator's AddSource throws on the duplicate.
+        var results = EmitAll("""
+            module Test.Hints
+
+            union MyEvent {
+              Created(At: DateTime)
+            }
+
+            shape Dashboard {
+              Count: Integer
+            }
+
+            projection Dashboard handles MyEvent {
+              init {
+                Count: 0,
+              }
+
+              when Created(evt) {
+                return state;
+              }
+            }
+            """);
+
+        var hintNames = results.Select(o => o.HintName).ToList();
+        Assert.Equal(hintNames.Count, hintNames.Distinct().Count());
+    }
+
+    [Fact]
+    public void LocalFunctionCall_IsNotQualified()
+    {
+        // A call within the same module resolves inside the module's own
+        // `<Module>Functions` class — qualification applies to imports only.
+        var output = EmitCombined("""
+            module App.Local
+
+            pure Helper(x: Integer): Integer { return x; }
+
+            pure Caller(x: Integer): Integer { return Helper(x); }
+            """);
+
+        Assert.Contains("return Helper(x)", output);
+        Assert.DoesNotContain("LocalFunctions.Helper", output);
+    }
 }
