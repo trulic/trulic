@@ -261,6 +261,10 @@ public static class ExpressionEmitter
         var left = Emit(bin.Left);
         var right = Emit(bin.Right);
         var op = CommonEmitter.MapOperator(bin.Operator);
+        // Trulic `/` is real division (Integer / Integer yields a Decimal);
+        // cast the left operand so C# does not perform integer division.
+        if (bin.Operator == "/")
+            return $"((decimal)({left}) / ({right}))";
         return $"({left} {op} {right})";
     }
 
