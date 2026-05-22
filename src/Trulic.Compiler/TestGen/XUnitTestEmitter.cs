@@ -445,7 +445,7 @@ public static class XUnitTestEmitter
     {
         return lit.Kind switch
         {
-            LiteralKind.String => $"\"{lit.RawValue}\"",
+            LiteralKind.String => $"\"{CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"",
             LiteralKind.Integer => lit.RawValue,
             LiteralKind.Decimal => $"{lit.RawValue}m",
             LiteralKind.Boolean => lit.RawValue.ToLowerInvariant(),
