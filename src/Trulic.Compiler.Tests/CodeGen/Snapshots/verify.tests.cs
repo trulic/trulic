@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using Xunit;
 using Trulic.Runtime;
 using Snapshot.Verify;
-using static Snapshot.Verify.VerifyFunctions;
 
 namespace Snapshot_Verify.Tests;
 
@@ -36,7 +35,6 @@ using System.Collections.Generic;
 using Xunit;
 using Trulic.Runtime;
 using Snapshot.Verify;
-using static Snapshot.Verify.VerifyFunctions;
 
 namespace Snapshot_Verify.Tests;
 
@@ -60,7 +58,6 @@ using System.Collections.Generic;
 using Xunit;
 using Trulic.Runtime;
 using Snapshot.Verify;
-using static Snapshot.Verify.VerifyFunctions;
 
 namespace Snapshot_Verify.Tests;
 

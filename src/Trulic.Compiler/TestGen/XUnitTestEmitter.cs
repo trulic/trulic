@@ -38,12 +38,9 @@ public static class XUnitTestEmitter
         sb.AppendLine("using Xunit;");
         sb.AppendLine("using Trulic.Runtime;");
         // The host code lives in the module namespace: `using` it for the
-        // emitted domain types (errors, events) that assertions reference,
-        // and `using static` the <LastSegment>Functions class so the bare
-        // function calls resolve.
-        var functionsClass = module.Name.Split('.').Last() + "Functions";
+        // emitted domain types (errors, events) that assertions reference.
+        // Function calls are class-qualified, so no `using static` is needed.
         sb.AppendLine($"using {module.Name};");
-        sb.AppendLine($"using static {module.Name}.{functionsClass};");
         sb.AppendLine();
         sb.AppendLine($"namespace {ns}.Tests;");
         sb.AppendLine();
