@@ -43,6 +43,14 @@ namespace Snapshot_Verify.Tests;
 public class SafeRootTests
 {
     [Fact]
+    public void SafeRoot_returns_a_nonnegative_input()
+    {
+        var result = SafeRoot(4);
+        Assert.True(result.IsOk);
+        Assert.Equal(4, result.Value);
+    }
+
+    [Fact]
     public void SafeRoot_rejects_negative()
     {
         var result = SafeRoot(-1);

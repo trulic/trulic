@@ -4,8 +4,9 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// v0.1 contract verification obligations:
-/// - Every public function with rejects must have at least 1 happy-path verification
+/// Contract verification obligations:
+/// - Every function with a body must have at least 1 happy-path verification,
+///   scaled by complexity (TCC) — see <see cref="ComplexityAnalyzer"/>
 /// - Each rejection kind used in a reject statement must have a verification demonstrating it
 /// - Closed rejection set: reject statements can only use variants from the declared rejects type
 /// - Dead contract members: warn if a rejection variant is declared but never used
@@ -26,9 +27,7 @@ public sealed class ContractValidator
         {
             if (decl is FunctionDecl func)
             {
-                if (func.Rejects is not null)
-                    ValidateFunction(func);
-
+                ValidateFunction(func);
                 ValidateFulfills(func);
             }
         }
@@ -51,16 +50,6 @@ public sealed class ContractValidator
 
     private void ValidateFunction(FunctionDecl func)
     {
-        var rejectsTypeName = func.Rejects!.Name;
-
-        // Collect declared rejection variants from the error type
-        var declaredVariants = GetErrorVariants(rejectsTypeName);
-
-        // Collect rejection variants actually used in reject statements
-        var usedVariants = func.Body is not null
-            ? CollectRejectVariants(func.Body)
-            : new HashSet<string>();
-
         // Collect verified happy paths and rejection paths from verify blocks
         var happyPathCount = 0;
         var verifiedRejections = new HashSet<string>();
@@ -83,29 +72,46 @@ public sealed class ContractValidator
             }
         }
 
-        // Obligation 1: at least 1 happy-path verification
-        if (happyPathCount == 0)
+        // Obligation 1: every function with a body needs happy-path
+        // verification — a verify block is what guards it against drift.
+        if (func.Body is not null)
         {
-            _diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.MissingHappyPathVerification,
-                $"Function '{func.Name}' has 'rejects' but no happy-path verification",
-                DiagnosticSeverity.Error,
-                func.Location));
-        }
-
-        // Obligation 1b (v0.2): TCC-scaled happy-path requirements
-        if (func.Body is not null && happyPathCount > 0)
-        {
-            var requiredHappy = ComplexityAnalyzer.RequiredHappyPaths(func);
-            if (happyPathCount < requiredHappy)
+            if (happyPathCount == 0)
             {
                 _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.InsufficientHappyPathVerification,
-                    $"Function '{func.Name}' requires {requiredHappy} happy-path verification(s) (TCC-scaled) but has {happyPathCount}",
+                    DiagnosticCodes.MissingHappyPathVerification,
+                    $"Function '{func.Name}' has no happy-path verification",
                     DiagnosticSeverity.Error,
                     func.Location));
             }
+            else
+            {
+                // Obligation 1b: TCC-scaled happy-path requirements
+                var requiredHappy = ComplexityAnalyzer.RequiredHappyPaths(func);
+                if (happyPathCount < requiredHappy)
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.InsufficientHappyPathVerification,
+                        $"Function '{func.Name}' requires {requiredHappy} happy-path verification(s) (TCC-scaled) but has {happyPathCount}",
+                        DiagnosticSeverity.Error,
+                        func.Location));
+                }
+            }
         }
+
+        // The remaining obligations are specific to the rejection contract.
+        if (func.Rejects is null)
+            return;
+
+        var rejectsTypeName = func.Rejects.Name;
+
+        // Collect declared rejection variants from the error type
+        var declaredVariants = GetErrorVariants(rejectsTypeName);
+
+        // Collect rejection variants actually used in reject statements
+        var usedVariants = func.Body is not null
+            ? CollectRejectVariants(func.Body)
+            : new HashSet<string>();
 
         // Obligation 2: each rejection kind used must have a verification
         foreach (var used in usedVariants)
@@ -179,6 +185,9 @@ public sealed class ContractValidator
 
     private void CollectRejectVariantsFromNode(AstNode node, HashSet<string> variants)
     {
+        // Recurse through every node that can transitively hold a `reject`
+        // statement — a `reject` lives in a Block, and Blocks reach the body
+        // via match arms, if branches, and value-bearing statements.
         switch (node)
         {
             case RejectStatement reject:
@@ -186,14 +195,40 @@ public sealed class ContractValidator
                 if (name is not null)
                     variants.Add(name);
                 break;
+            case Block block:
+                CollectRejectVariantsFromBlock(block, variants);
+                break;
             case IfStatement ifStmt:
+                CollectRejectVariantsFromNode(ifStmt.Condition, variants);
                 CollectRejectVariantsFromBlock(ifStmt.ThenBlock, variants);
                 if (ifStmt.ElseBlock is not null)
                     CollectRejectVariantsFromBlock(ifStmt.ElseBlock, variants);
                 break;
+            case IfExpr ifExpr:
+                CollectRejectVariantsFromNode(ifExpr.Condition, variants);
+                CollectRejectVariantsFromNode(ifExpr.ThenBranch, variants);
+                CollectRejectVariantsFromNode(ifExpr.ElseBranch, variants);
+                break;
             case MatchExpr matchExpr:
+                CollectRejectVariantsFromNode(matchExpr.Subject, variants);
                 foreach (var arm in matchExpr.Arms)
+                {
+                    if (arm.Guard is not null)
+                        CollectRejectVariantsFromNode(arm.Guard, variants);
                     CollectRejectVariantsFromNode(arm.Body, variants);
+                }
+                break;
+            case LetStatement let:
+                CollectRejectVariantsFromNode(let.Value, variants);
+                break;
+            case ReturnStatement ret:
+                CollectRejectVariantsFromNode(ret.Value, variants);
+                break;
+            case EmitStatement emit:
+                CollectRejectVariantsFromNode(emit.Event, variants);
+                break;
+            case ExprStatement exprStmt:
+                CollectRejectVariantsFromNode(exprStmt.Expression, variants);
                 break;
         }
     }

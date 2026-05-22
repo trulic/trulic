@@ -5,6 +5,9 @@ module Snapshot.Capabilities
 
 contextual Stamp(label: String): String
   using [Moment, CauseId]
+  verify "stamps a label" {
+    ("ready") == "ready"
+  }
 {
   return label;
 }

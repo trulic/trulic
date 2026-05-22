@@ -1,5 +1,8 @@
 using System.Text;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.TestGen;
 
@@ -81,7 +84,7 @@ public class CodegenSnapshotTests
     [InlineData("tag")]
     public void CodegenForm_MatchesGolden(string form)
     {
-        var module = TrulicParser.Parse(ReadFixture(form));
+        var module = ParseAndAnalyze(ReadFixture(form));
         var emitted = Format(CSharpEmitter.Emit(module));
         CompareOrUpdate(emitted, form + ".cs");
     }
@@ -93,7 +96,7 @@ public class CodegenSnapshotTests
     [Fact]
     public void VerifyBlock_TestClass_MatchesGolden()
     {
-        var module = TrulicParser.Parse(ReadFixture("verify"));
+        var module = ParseAndAnalyze(ReadFixture("verify"));
         var emitted = Format(XUnitTestEmitter.Emit(module));
         CompareOrUpdate(emitted, "verify.tests.cs");
     }
@@ -109,7 +112,7 @@ public class CodegenSnapshotTests
     [InlineData("Acme.Billing.Invoicing")]
     public void ModuleName_MapsToNamespace(string moduleName)
     {
-        var module = TrulicParser.Parse($"module {moduleName}\ntype Marker: String\n");
+        var module = ParseAndAnalyze($"module {moduleName}\ntype Marker: String\n");
         var emitted = CSharpEmitter.Emit(module).Single().SourceText;
         Assert.Contains($"namespace {moduleName};", emitted, StringComparison.Ordinal);
     }
@@ -121,6 +124,23 @@ public class CodegenSnapshotTests
         var path = Path.Combine(SnapshotsDir, form + ".trulic");
         Assert.True(File.Exists(path), $"Snapshot fixture missing: {path}");
         return File.ReadAllText(path);
+    }
+
+    /// <summary>
+    /// Parse and run semantic analysis — the snapshot pipeline never bypasses
+    /// the analyzer, so a fixture that is not valid Trulic fails loudly here
+    /// rather than silently pinning the codegen of an invalid module.
+    /// </summary>
+    private static ModuleDecl ParseAndAnalyze(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Snapshot fixture failed semantic analysis:\n" +
+            string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
+        return module;
     }
 
     /// <summary>

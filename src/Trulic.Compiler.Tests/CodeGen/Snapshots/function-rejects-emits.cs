@@ -63,6 +63,13 @@ namespace Snapshot.Events;
 
 public static class EventsFunctions
 {
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>confirms a draft order: (&quot;ORD-1&quot;, true) == &quot;ORD-1&quot; emits [OrderEvent.OrderConfirmed { OrderId: &quot;ORD-1&quot; }]</description></item>
+    ///   <item><description>rejects an already-confirmed order: (&quot;ORD-1&quot;, false) rejects OrderError.AlreadyConfirmed</description></item>
+    /// </list>
+    /// </remarks>
     public static Result<DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
     {
         var __intents = new List<IDomainIntent>();

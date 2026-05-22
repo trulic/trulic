@@ -37,6 +37,13 @@ namespace Snapshot.Functions;
 
 public static class FunctionsFunctions
 {
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>divides evenly: (10, 2) == 5</description></item>
+    ///   <item><description>rejects division by zero: (10, 0) rejects DivisionError.DivideByZero(10)</description></item>
+    /// </list>
+    /// </remarks>
     public static Result<int, DivisionError> Divide(int numerator, int denominator)
     {
         if (!((denominator != 0)))

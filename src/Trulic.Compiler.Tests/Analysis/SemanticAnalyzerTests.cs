@@ -23,9 +23,18 @@ public class SemanticAnalyzerTests
             shape Order {
               Id: Uuid
               Total: Decimal
+
+              example Sample {
+                Id: "11111111-1111-1111-1111-111111111111"
+                Total: 100.00
+              }
             }
 
-            pure GetTotal(order: Order): Decimal {
+            pure GetTotal(order: Order): Decimal
+              verify "returns the order total" {
+                (Order.Sample) == 100.00
+              }
+            {
               return order.Total;
             }
             """);
@@ -468,7 +477,11 @@ public class SemanticAnalyzerTests
         var helpers = ParseModule("""
             module Helpers.Math
 
-            pure Double(x: Integer): Integer {
+            pure Double(x: Integer): Integer
+              verify "doubles its input" {
+                (2) == 4
+              }
+            {
               return x + x;
             }
             """);
@@ -478,7 +491,11 @@ public class SemanticAnalyzerTests
 
             import Helpers.Math as Math { Double }
 
-            pure Quadruple(x: Integer): Integer {
+            pure Quadruple(x: Integer): Integer
+              verify "quadruples its input" {
+                (2) == 8
+              }
+            {
               return Double(x) + Double(x);
             }
             """);
@@ -497,7 +514,11 @@ public class SemanticAnalyzerTests
               Amount: Decimal
             }
 
-            pure Format(x: Integer): String {
+            pure Format(x: Integer): String
+              verify "formats a value" {
+                (1) == "value"
+              }
+            {
               return "value";
             }
             """);
@@ -511,7 +532,11 @@ public class SemanticAnalyzerTests
               Total: Money
             }
 
-            pure Describe(x: Integer): String {
+            pure Describe(x: Integer): String
+              verify "describes a value" {
+                (1) == "value"
+              }
+            {
               return Format(x);
             }
             """);

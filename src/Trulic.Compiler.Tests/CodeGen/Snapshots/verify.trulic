@@ -20,6 +20,9 @@ error MathError {
 pure SafeRoot(n: Integer): Integer
   rejects MathError
   check n >= 0 rejects MathError.NegativeInput
+  verify "SafeRoot returns a non-negative input" {
+    (4) == 4
+  }
   verify "SafeRoot rejects negative" {
     (-1) rejects MathError.NegativeInput
   }

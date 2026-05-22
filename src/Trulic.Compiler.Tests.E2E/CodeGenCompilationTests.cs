@@ -14,6 +14,16 @@ public class CodeGenCompilationTests
     private static void AssertEmittedCodeCompiles(string trulicSource)
     {
         var module = TrulicParser.Parse(trulicSource);
+
+        // The pipeline never bypasses semantic analysis: invalid Trulic must
+        // fail here rather than reach the emitter.
+        var analysisErrors = Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
+
         var emitted = CSharpEmitter.Emit(module).ToList();
 
         Assert.NotEmpty(emitted);
@@ -111,7 +121,11 @@ public class CodeGenCompilationTests
         AssertEmittedCodeCompiles("""
             module Test.Functions
 
-            pure Add(a: Integer, b: Integer): Integer {
+            pure Add(a: Integer, b: Integer): Integer
+              verify "sums its operands" {
+                (2, 3) == 5
+              }
+            {
               return a + b;
             }
             """);
@@ -132,6 +146,9 @@ public class CodeGenCompilationTests
 
             pure SafeCalc(x: Integer): Integer
               rejects CalcError
+              verify "computes a value" {
+                (1) == 1
+              }
             {
               reject CalcError.Overflow;
             }
@@ -156,6 +173,9 @@ public class CodeGenCompilationTests
 
             pure SafeCalc(x: Integer): Integer
               rejects CalcError
+              verify "computes a value" {
+                (1) == 1
+              }
             {
               reject CalcError.Overflow;
             }
@@ -195,7 +215,11 @@ public class CodeGenCompilationTests
             trait Auditable { CreatedAt: DateTime }
             error SomeError { Bad(Reason: String) }
             tag Public
-            pure Add(a: Integer, b: Integer): Integer { return a + b; }
+            pure Add(a: Integer, b: Integer): Integer
+              verify "sums its operands" {
+                (2, 3) == 5
+              }
+            { return a + b; }
             """);
     }
 
@@ -240,7 +264,11 @@ public class CodeGenCompilationTests
               Paid(PaidAt: DateTime)
             }
 
-            pure CalculateTotal(qty: Integer, price: Decimal): Decimal {
+            pure CalculateTotal(qty: Integer, price: Decimal): Decimal
+              verify "multiplies quantity by price" {
+                (3, 4.00) == 12.00
+              }
+            {
               return qty * price;
             }
 
@@ -295,13 +323,25 @@ public class CodeGenCompilationTests
 
             shape Order {
               Total: Integer
+
+              example Sample {
+                Total: 7
+              }
             }
 
-            pure GetTotal(order: Order): Integer {
+            pure GetTotal(order: Order): Integer
+              verify "reads the total" {
+                (Order.Sample) == 7
+              }
+            {
               return order.Total;
             }
 
-            pure Process(order: Order): Integer {
+            pure Process(order: Order): Integer
+              verify "processes the order" {
+                (Order.Sample) == 7
+              }
+            {
               return order.GetTotal();
             }
             """);
@@ -352,6 +392,9 @@ public class CodeGenCompilationTests
 
             pure ValidateOrder(orderId: String): String
               rejects OrderError
+              verify "accepts a non-empty order id" {
+                ("ORD-1") == "ORD-1"
+              }
             {
               if (orderId == "") {
                 reject OrderError.EmptyOrder("No order ID");
@@ -361,6 +404,9 @@ public class CodeGenCompilationTests
 
             pure ProcessOrder(orderId: String): String
               rejects OrderError
+              verify "passes a valid order through" {
+                ("ORD-1") == "ORD-1"
+              }
             {
               let validated = ValidateOrder(orderId);
               return validated;
@@ -380,6 +426,9 @@ public class CodeGenCompilationTests
 
             pure Compute(x: Integer): Integer
               rejects CalcError
+              verify "returns a positive input" {
+                (5) == 5
+              }
             {
               if (x <= 0) {
                 reject CalcError.Overflow;
@@ -389,6 +438,9 @@ public class CodeGenCompilationTests
 
             pure Run(x: Integer): Integer
               rejects CalcError
+              verify "passes a positive input through" {
+                (5) == 5
+              }
             {
               return Compute(x);
             }
@@ -406,6 +458,9 @@ public class CodeGenCompilationTests
         AssertEmittedCodeCompiles("""
             module Test.Lambda
             pure Transform(items: List<Integer>): List<Integer>
+              verify "increments each item" {
+                ([1, 2]) == [2, 3]
+              }
             {
               return items.map(x => x + 1);
             }
@@ -418,6 +473,9 @@ public class CodeGenCompilationTests
         AssertEmittedCodeCompiles("""
             module Test.Lambda
             pure Positives(items: List<Integer>): List<Integer>
+              verify "keeps positive items" {
+                ([1, -1, 2]) == [1, 2]
+              }
             {
               return items.filter(x => x > 0);
             }
@@ -430,6 +488,9 @@ public class CodeGenCompilationTests
         AssertEmittedCodeCompiles("""
             module Test.Lambda
             pure Zeros(items: List<Integer>): List<Integer>
+              verify "zeroes each item" {
+                ([1, 2]) == [0, 0]
+              }
             {
               return items.map(_ => 0);
             }
@@ -444,6 +505,9 @@ public class CodeGenCompilationTests
         AssertEmittedCodeCompiles("""
             module Test.Lambda
             pure Shift(items: List<Integer>): List<Integer>
+              verify "shifts each item" {
+                ([1, 2]) == [2, 3]
+              }
             {
               return items.map(params => params + 1);
             }
