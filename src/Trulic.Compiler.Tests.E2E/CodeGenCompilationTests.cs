@@ -860,9 +860,8 @@ public class CodeGenCompilationTests
         yield return ["AdvancedPatterns.trulic"];
     }
 
-    [Theory(Skip = "Blocked by #258: codegen defects unrelated to #255 "
-        + "(literal coercion, trait/capability references, tag attribute "
-        + "targets, hex literals) still break these example sets. Remove this "
+    [Theory(Skip = "Blocked by #258: codegen defects (literal coercion, "
+        + "capability references) still break these example sets. Remove this "
         + "Skip once #258 is fixed.")]
     [MemberData(nameof(BlockedMultiModuleExampleSets))]
     public void MultiModule_ExampleSet_EmittedCode_Compiles(string targetFile)

@@ -49,7 +49,12 @@ public static class ExpressionEmitter
         }
         if (block.TrailingExpr is not null)
         {
-            if (IsSameTypeRejectingCall(block.TrailingExpr, resultErrorType, rejectingFunctions))
+            // A statement-shaped match (arms that return/reject via blocks)
+            // lowers to a switch statement; its arms drive control flow
+            // directly, so it must not be wrapped in `return Result.Ok(...)`.
+            if (block.TrailingExpr is MatchExpr trailingMatch && IsStatementShaped(trailingMatch))
+                sb.Append(EmitMatchStatement(trailingMatch, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
+            else if (IsSameTypeRejectingCall(block.TrailingExpr, resultErrorType, rejectingFunctions))
                 sb.AppendLine($"{indent}return {Emit(block.TrailingExpr)};");
             else
                 sb.AppendLine($"{indent}return {EmitResultOk(block.TrailingExpr, resultReturnType, resultErrorType)};");
@@ -114,6 +119,14 @@ public static class ExpressionEmitter
                     sb.Append(EmitBlock(ifs.ElseBlock, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions));
                     sb.AppendLine($"{indent}}}");
                 }
+                break;
+
+            case MatchExpr matchStmt:
+                sb.Append(EmitMatchStatement(matchStmt, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
+                break;
+
+            case ExprStatement { Expression: MatchExpr matchExprStmt }:
+                sb.Append(EmitMatchStatement(matchExprStmt, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
                 break;
 
             case ExprStatement expr:
@@ -412,6 +425,73 @@ public static class ExpressionEmitter
         var inner = BuildDeepWith($"{root}.{path[0]}", path.Skip(1).ToList(), value);
         return $"{path[0]} = {root}.{path[0]} with {{ {inner} }}";
     }
+
+    /// <summary>
+    /// Emits a <c>match</c> used in statement position as a C# <c>switch</c>
+    /// statement. A switch expression cannot host block-bodied arms (which
+    /// <c>emit</c>/<c>return</c>/<c>reject</c>), so statement-position matches
+    /// lower to a statement instead.
+    /// </summary>
+    private static string EmitMatchStatement(MatchExpr match, string indent,
+        string? resultReturnType, string? resultErrorType,
+        IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"{indent}switch ({Emit(match.Subject)})");
+        sb.AppendLine($"{indent}{{");
+        var hasWildcard = false;
+        foreach (var arm in match.Arms)
+        {
+            var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
+            hasWildcard |= isWildcard;
+            sb.AppendLine(isWildcard
+                ? $"{indent}    default:"
+                : $"{indent}    case {EmitPattern(arm.Pattern)}:");
+            sb.AppendLine($"{indent}    {{");
+            var bodyIndent = indent + "        ";
+            var exits = EmitArmBody(sb, arm.Body, bodyIndent,
+                resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter);
+            if (!exits)
+                sb.AppendLine($"{bodyIndent}break;");
+            sb.AppendLine($"{indent}    }}");
+        }
+        if (!hasWildcard)
+        {
+            sb.AppendLine($"{indent}    default:");
+            sb.AppendLine($"{indent}        throw new InvalidOperationException(\"Non-exhaustive match\");");
+        }
+        sb.AppendLine($"{indent}}}");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Emits a match-arm body inside a <c>switch</c> case. Returns whether the
+    /// body always exits (returns/rejects) — callers append a <c>break;</c>
+    /// only when it does not, to keep the case from falling through.
+    /// </summary>
+    private static bool EmitArmBody(StringBuilder sb, AstNode body, string indent,
+        string? resultReturnType, string? resultErrorType,
+        IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
+    {
+        if (body is Block block)
+        {
+            sb.Append(EmitBlock(block, indent, resultReturnType, resultErrorType, rejectingFunctions));
+            return block.TrailingExpr is not null
+                || (block.Statements.Count > 0
+                    && block.Statements[^1] is ReturnStatement or RejectStatement);
+        }
+
+        sb.Append(EmitStatement(body, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
+        return body is ReturnStatement or RejectStatement;
+    }
+
+    /// <summary>
+    /// A match is statement-shaped when any arm body is a block or a
+    /// <c>return</c>/<c>reject</c> statement — such arms cannot appear in a
+    /// C# switch expression and the match must lower to a switch statement.
+    /// </summary>
+    private static bool IsStatementShaped(MatchExpr match) =>
+        match.Arms.Any(a => a.Body is Block or ReturnStatement or RejectStatement);
 
     private static string EmitMatch(MatchExpr match)
     {

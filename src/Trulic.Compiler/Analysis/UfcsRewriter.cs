@@ -28,6 +28,15 @@ internal static class UfcsRewriter
     private static IReadOnlyDictionary<(string Alias, string Function), string>? _aliasQualifiedFunctionClasses;
 
     /// <summary>
+    /// Maps each union name to its set of variant names, so a bare
+    /// identifier pattern in a <c>match</c> arm (e.g. <c>Draft</c>) can be
+    /// qualified to the C# type pattern <c>OrderStatus.Draft_</c>. Held in
+    /// thread-local state for the duration of a single rewrite.
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<string, HashSet<string>>? _unionVariants;
+
+    /// <summary>
     /// Build a reusable module-name lookup with first-wins semantics so duplicate
     /// module names don't throw. Orchestrators that emit per-module should call
     /// this once and pass the result to <see cref="RewriteModule"/> via
@@ -62,6 +71,7 @@ internal static class UfcsRewriter
         {
             _importedFunctionClasses = null;
             _aliasQualifiedFunctionClasses = null;
+            _unionVariants = null;
         }
     }
 
@@ -134,6 +144,19 @@ internal static class UfcsRewriter
             typeFieldsByName[s.Name] = s.Fields;
         foreach (var e in module.Declarations.OfType<EntityDecl>())
             typeFieldsByName[e.Name] = e.Fields;
+
+        // Index union variant names so bare `match` patterns can be qualified.
+        // Only the code-gen path (no symbol table) performs this lowering;
+        // the semantic-analysis path leaves patterns bare so the match
+        // exhaustiveness analyzer keeps seeing variant names directly.
+        if (symbols is null)
+        {
+            var unionVariants = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            foreach (var u in module.Declarations.OfType<UnionDecl>())
+                unionVariants[u.Name] = new HashSet<string>(
+                    u.Variants.Select(v => v.Name), StringComparer.Ordinal);
+            _unionVariants = unionVariants;
+        }
 
         var declarations = module.Declarations
             .Select(decl => RewriteDeclaration(decl, functionsByName, typeFieldsByName))
@@ -554,17 +577,23 @@ internal static class UfcsRewriter
                     ElseBranch = RewriteExpr(ifExpr.ElseBranch, scope, functionsByName, typeFieldsByName),
                 };
             case MatchExpr match:
+            {
+                var subjectType = TryResolveExprType(match.Subject, scope, functionsByName, typeFieldsByName);
+                var variants = subjectType is not null && _unionVariants is not null
+                    && _unionVariants.TryGetValue(subjectType.Name, out var vs) ? vs : null;
                 return match with
                 {
                     Subject = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName),
                     Arms = match.Arms
                         .Select(arm => arm with
                         {
+                            Pattern = QualifyVariantPattern(arm.Pattern, subjectType?.Name, variants),
                             Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, scope, functionsByName, typeFieldsByName),
                             Body = RewriteExpr(arm.Body, scope, functionsByName, typeFieldsByName),
                         })
                         .ToList(),
                 };
+            }
             case TableExpr table:
                 return table with
                 {
@@ -680,6 +709,24 @@ internal static class UfcsRewriter
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Rewrites a bare identifier pattern that names a variant of the match
+    /// subject's union (e.g. <c>Draft</c>) into the qualified C# type pattern
+    /// <c>OrderStatus.Draft_</c> — the variant is emitted as a nested record
+    /// named <c>&lt;Variant&gt;_</c>, so an unqualified name resolves to
+    /// nothing. The wildcard <c>_</c> and already-qualified patterns are
+    /// left untouched.
+    /// </summary>
+    private static AstNode QualifyVariantPattern(
+        AstNode pattern, string? unionName, HashSet<string>? variants)
+    {
+        if (unionName is null || variants is null)
+            return pattern;
+        if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
+            return new QualifiedIdentifierExpr([unionName, id.Name + "_"], id.Location);
+        return pattern;
     }
 
     private static bool TypeMatches(TypeRef left, TypeRef right) =>

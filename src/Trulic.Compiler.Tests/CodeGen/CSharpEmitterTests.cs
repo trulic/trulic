@@ -324,6 +324,37 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void StatementShapedMatch_EmitsSwitchStatementWithQualifiedVariantPatterns()
+    {
+        // A bare variant pattern resolves to the variant's nested record
+        // type (`Status.Draft_`); a match whose arms are blocks lowers to a
+        // C# switch statement, not a switch expression.
+        var output = EmitCombined("""
+            module Test.Match
+            union Status {
+              Draft
+              Active
+            }
+            shape Order {
+              State: Status
+            }
+            pure Advance(o: Order): Order {
+              match o.State {
+                Draft => {
+                  return o with { State: Status.Active };
+                }
+                _ => {
+                  return o;
+                }
+              };
+            }
+            """);
+        Assert.Contains("switch (", output);
+        Assert.Contains("case Status.Draft_:", output);
+        Assert.DoesNotContain("Draft =>", output);
+    }
+
+    [Fact]
     public void ImplementBlock_EmitsInterfaceMapping()
     {
         var output = EmitCombined("""
