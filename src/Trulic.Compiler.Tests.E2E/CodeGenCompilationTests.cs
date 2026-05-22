@@ -684,4 +684,57 @@ public class CodeGenCompilationTests
             }
             """);
     }
+
+    [Fact]
+    public void VerifyBlock_GeneratedTestCode_CompilesWithEmittedFunctions()
+    {
+        // The xUnit test emitted from a verify block must compile alongside
+        // the generated function code. The function is a static method on the
+        // module's <LastSegment>Functions class, so the test file has to
+        // import it; without the `using static` the bare call is unresolved.
+        var module = TrulicParser.Parse("""
+            module Test.VerifyCompile
+
+            pure Double(n: Integer): Integer
+              verify "Double value" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var emitted = CSharpEmitter.Emit(module)
+            .Concat(TestGen.XUnitTestEmitter.Emit(module))
+            .ToList();
+
+        var syntaxTrees = emitted
+            .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .ToList();
+
+        var xunitReferences = new[]
+        {
+            typeof(Xunit.FactAttribute).Assembly.Location,
+            typeof(Xunit.Assert).Assembly.Location,
+        }.Select(p => (MetadataReference)MetadataReference.CreateFromFile(p));
+
+        var compilation = CSharpCompilation.Create(
+            "TestAssembly",
+            syntaxTrees,
+            RoslynReferences.Shared.Concat(xunitReferences),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var diagnostics = compilation.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        if (diagnostics.Count > 0)
+        {
+            var errors = string.Join(Environment.NewLine,
+                diagnostics.Select(d => $"  {d.Location}: {d.GetMessage()}"));
+            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
+                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
+            Assert.Fail($"Emitted verify test code has compilation errors:\n{errors}\n\nGenerated sources:\n{sources}");
+        }
+    }
 }

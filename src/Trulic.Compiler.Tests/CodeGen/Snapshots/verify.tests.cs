@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using Xunit;
 using Trulic.Runtime;
+using static Snapshot.Verify.VerifyFunctions;
 
 namespace Snapshot_Verify.Tests;
 

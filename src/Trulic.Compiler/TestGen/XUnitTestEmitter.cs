@@ -21,7 +21,7 @@ public static class XUnitTestEmitter
         foreach (var func in functions)
         {
             var sb = new StringBuilder();
-            EmitFileHeader(sb, ns);
+            EmitFileHeader(sb, ns, module);
             EmitTestClass(sb, func, module);
             sb.AppendLine("}");
 
@@ -30,12 +30,17 @@ public static class XUnitTestEmitter
         }
     }
 
-    private static void EmitFileHeader(StringBuilder sb, string ns)
+    private static void EmitFileHeader(StringBuilder sb, string ns, ModuleDecl module)
     {
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Collections.Generic;");
         sb.AppendLine("using Xunit;");
         sb.AppendLine("using Trulic.Runtime;");
+        // The function under test is emitted as a static method on the
+        // module's <LastSegment>Functions class; import it so the bare
+        // function calls in the generated test resolve.
+        var functionsClass = module.Name.Split('.').Last() + "Functions";
+        sb.AppendLine($"using static {module.Name}.{functionsClass};");
         sb.AppendLine();
         sb.AppendLine($"namespace {ns}.Tests;");
         sb.AppendLine();
