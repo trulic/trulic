@@ -288,7 +288,8 @@ public class GeneratedTestExecutionTests
     /// Executes every generated <c>[Fact]</c> and records the outcome. A
     /// method that returns normally passed; one whose body throws (an xUnit
     /// assertion failure is surfaced as a <see cref="TargetInvocationException"/>)
-    /// failed.
+    /// failed. Failures while constructing or invoking the test are recorded
+    /// too, so every discovered <c>[Fact]</c> reports an outcome.
     /// </summary>
     private static List<GeneratedTestRun> RunGeneratedTests(Assembly assembly)
     {
@@ -302,9 +303,16 @@ public class GeneratedTestExecutionTests
                 method.Invoke(instance, null);
                 runs.Add(new GeneratedTestRun(displayName, null));
             }
-            catch (TargetInvocationException ex)
+            catch (Exception ex)
             {
-                runs.Add(new GeneratedTestRun(displayName, ex.InnerException ?? ex));
+                // A failing test body surfaces as TargetInvocationException
+                // whose InnerException is the real failure; other exceptions
+                // (e.g. a missing parameterless constructor) are recorded
+                // as-is rather than aborting the run.
+                var failure = ex is TargetInvocationException tie
+                    ? tie.InnerException ?? tie
+                    : ex;
+                runs.Add(new GeneratedTestRun(displayName, failure));
             }
         }
         return runs;
