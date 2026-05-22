@@ -265,6 +265,23 @@ public class CSharpEmitterTests
         Assert.Contains("Weight", output);
     }
 
+    [Fact]
+    public void HexByteLiteral_EmitsSinglePrefix()
+    {
+        var output = EmitCombined("""
+            module Test.Bytes
+            shape Attachment {
+              Content: Bytes
+              example Tiny {
+                Content: [0x48, 0x69]
+              }
+            }
+            """);
+        Assert.Contains("0x48", output);
+        Assert.Contains("0x69", output);
+        Assert.DoesNotContain("0x0x", output);
+    }
+
     // =========================================================================
     // v0.3 — User-defined generics codegen
     // =========================================================================

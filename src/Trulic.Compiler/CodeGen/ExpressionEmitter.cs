@@ -186,7 +186,8 @@ public static class ExpressionEmitter
         LiteralKind.Decimal => lit.RawValue + "m",
         LiteralKind.Boolean => lit.RawValue.ToLowerInvariant(),
         LiteralKind.None => "default",
-        LiteralKind.HexByte => $"0x{lit.RawValue}",
+        // RawValue already carries the `0x` prefix from the lexer.
+        LiteralKind.HexByte => lit.RawValue,
         _ => lit.RawValue
     };
 
