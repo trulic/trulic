@@ -60,6 +60,26 @@ public class FunctionEmitterTests
     }
 
     [Fact]
+    public void ContextualFunction_CapabilityReference_MatchesCamelCasedParam()
+    {
+        // A body reference to the capability (`Moment`) must resolve to the
+        // camel-cased parameter the emitter generates (`moment`).
+        var code = EmitFunction("""
+            module Test.F
+            contextual Stamp(input: String): String
+              using [Moment]
+            {
+              let m = Moment;
+              return input;
+            }
+            """);
+
+        Assert.Contains("DateTimeOffset? moment = null", code);
+        Assert.Contains("= moment;", code);
+        Assert.DoesNotContain("= Moment;", code);
+    }
+
+    [Fact]
     public void ContextualFunction_WithCauseId_GeneratesGuidParam()
     {
         var code = EmitFunction("""

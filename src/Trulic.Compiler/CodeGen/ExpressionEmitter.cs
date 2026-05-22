@@ -223,6 +223,11 @@ public static class ExpressionEmitter
         "None" => "default",
         "true" => "true",
         "false" => "false",
+        // Contextual capabilities (a closed, reserved set) are emitted as
+        // camel-cased function parameters; a body reference must match.
+        "Moment" => "moment",
+        "CauseId" => "causeId",
+        "Seed" => "seed",
         _ => CommonEmitter.EscapeCSharpIdentifier(id.Name)
     };
 
