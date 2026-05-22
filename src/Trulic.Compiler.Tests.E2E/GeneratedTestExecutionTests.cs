@@ -113,18 +113,26 @@ public class GeneratedTestExecutionTests
     }
 
     /// <summary>
-    /// Multi-module example specs with verify blocks. Currently blocked: the
-    /// emitted cross-module C# does not compile (tracked in #255). Listed here
-    /// so the coverage guard accounts for them; executed by the skipped
-    /// theory below, which becomes live once the codegen bug is fixed.
+    /// Multi-module example specs with verify blocks whose emitted cross-module
+    /// C# compiles, so their generated tests can be executed.
     /// </summary>
     public static IEnumerable<object[]> MultiModuleVerifyBearingSources()
+    {
+        yield return Row("examples/FunctionImports.trulic", "examples/Shared.trulic");
+    }
+
+    /// <summary>
+    /// Multi-module example specs still blocked: their emitted C# does not
+    /// compile because of codegen defects unrelated to #255 (tracked in #258).
+    /// Listed here so the coverage guard accounts for them; executed by the
+    /// skipped theory below, which becomes live once #258 is fixed.
+    /// </summary>
+    public static IEnumerable<object[]> BlockedMultiModuleVerifyBearingSources()
     {
         yield return Row("examples/Core.trulic", "examples/Shared.trulic");
         yield return Row("examples/EventsAndProjections.trulic", "examples/Shared.trulic");
         yield return Row("examples/AdvancedPatterns.trulic", "examples/Shared.trulic");
         yield return Row("examples/Governance.trulic", "examples/Shared.trulic");
-        yield return Row("examples/FunctionImports.trulic", "examples/Shared.trulic");
     }
 
     private static object[] Row(string target, params string[] dependencies) =>
@@ -136,10 +144,18 @@ public class GeneratedTestExecutionTests
         string targetRelativePath, string[] dependencyRelativePaths)
         => AssertGeneratedTestsPass(targetRelativePath, dependencyRelativePaths);
 
-    [Theory(Skip = "Blocked by #255: emitted C# for multi-module projects "
-        + "does not compile. Remove this Skip once cross-module codegen is fixed.")]
+    [Theory]
     [MemberData(nameof(MultiModuleVerifyBearingSources))]
     public void GeneratedTests_FromMultiModuleExampleVerifyBlocks_AllPass(
+        string targetRelativePath, string[] dependencyRelativePaths)
+        => AssertGeneratedTestsPass(targetRelativePath, dependencyRelativePaths);
+
+    [Theory(Skip = "Blocked by #258: codegen defects unrelated to #255 "
+        + "(literal coercion, trait/capability references, tag attribute "
+        + "targets, hex literals) still break these example sets. Remove this "
+        + "Skip once #258 is fixed.")]
+    [MemberData(nameof(BlockedMultiModuleVerifyBearingSources))]
+    public void GeneratedTests_FromBlockedMultiModuleExampleVerifyBlocks_AllPass(
         string targetRelativePath, string[] dependencyRelativePaths)
         => AssertGeneratedTestsPass(targetRelativePath, dependencyRelativePaths);
 
@@ -171,6 +187,7 @@ public class GeneratedTestExecutionTests
         // be executed.
         var covered = SelfContainedVerifyBearingSources()
             .Concat(MultiModuleVerifyBearingSources())
+            .Concat(BlockedMultiModuleVerifyBearingSources())
             .Select(r => ((string)r[0]).Replace('\\', '/'))
             .ToHashSet(StringComparer.Ordinal);
 

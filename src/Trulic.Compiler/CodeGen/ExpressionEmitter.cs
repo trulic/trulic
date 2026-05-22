@@ -13,7 +13,7 @@ public static class ExpressionEmitter
     {
         LiteralExpr lit => EmitLiteral(lit),
         IdentifierExpr id => EmitIdentifier(id),
-        QualifiedIdentifierExpr qid => string.Join(".", qid.Parts),
+        QualifiedIdentifierExpr qid => EmitQualifiedIdentifier(qid),
         BinaryExpr bin => EmitBinary(bin),
         UnaryExpr un => $"{CommonEmitter.MapOperator(un.Operator)}({Emit(un.Operand)})",
         CallExpr call => EmitCall(call),
@@ -189,6 +189,20 @@ public static class ExpressionEmitter
         LiteralKind.HexByte => $"0x{lit.RawValue}",
         _ => lit.RawValue
     };
+
+    /// <summary>
+    /// Emits a dotted name. When the head names a built-in Trulic type it is
+    /// mapped to its C# equivalent so static accesses like <c>Uuid.Empty</c>
+    /// emit as <c>Guid.Empty</c>; union and module-qualified names are left
+    /// untouched because they are not built-in type names.
+    /// </summary>
+    private static string EmitQualifiedIdentifier(QualifiedIdentifierExpr qid)
+    {
+        if (qid.Parts.Count == 0)
+            return "";
+        var head = CommonEmitter.MapType(qid.Parts[0]);
+        return string.Join(".", qid.Parts.Skip(1).Prepend(head));
+    }
 
     private static string EmitIdentifier(IdentifierExpr id) => id.Name switch
     {

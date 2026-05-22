@@ -43,8 +43,10 @@ public class ProjectionEmitterTests
             }
             """);
 
+        // The reducer folds (state, event) -> state. The state type is the
+        // shape that shares the projection's name.
         Assert.Contains("Apply", code);
-        Assert.Contains("CounterState state", code);
+        Assert.Contains("Counter state", code);
         Assert.Contains("MyEvent @event", code);
     }
 
@@ -73,7 +75,9 @@ public class ProjectionEmitterTests
             }
             """);
 
-        Assert.Contains("public static CounterState Initial", code);
+        // Initial constructs the state record directly — no `_Init` marker,
+        // no statement block wrapped in a constructor call.
+        Assert.Contains("public static Counter Initial => new Counter(Count: 0);", code);
     }
 
     [Fact]
@@ -108,9 +112,11 @@ public class ProjectionEmitterTests
             }
             """);
 
-        Assert.Contains("OrderEvent.OrderSubmitted_ evt", code);
-        Assert.Contains("OrderEvent.PaymentCaptured_ evt", code);
-        Assert.Contains("@event switch", code);
+        // Apply is a switch *statement*: each handler body is a statement
+        // block ending in `return`, which is not a valid switch-expression arm.
+        Assert.Contains("switch (@event)", code);
+        Assert.Contains("case OrderEvent.OrderSubmitted_ evt:", code);
+        Assert.Contains("case OrderEvent.PaymentCaptured_ evt:", code);
     }
 
     [Fact]
@@ -138,11 +144,12 @@ public class ProjectionEmitterTests
             }
             """);
 
-        Assert.Contains("_ => state", code);
+        Assert.Contains("default:", code);
+        Assert.Contains("return state;", code);
     }
 
     [Fact]
-    public void Projection_StaticClassName()
+    public void Projection_ReducerClassName_DoesNotCollideWithStateShape()
     {
         var code = EmitProjection("""
             module Test.P
@@ -166,6 +173,9 @@ public class ProjectionEmitterTests
             }
             """);
 
-        Assert.Contains("public static class Dashboard", code);
+        // The state shape is `Dashboard`; the reducer must use a distinct
+        // name so the two types do not collide in the same namespace.
+        Assert.Contains("public static class DashboardProjection", code);
+        Assert.DoesNotContain("public static class Dashboard\n", code);
     }
 }

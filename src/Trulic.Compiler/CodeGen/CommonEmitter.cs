@@ -64,15 +64,25 @@ public static class CommonEmitter
         using Trulic.Runtime;
         """;
 
-    /// <summary>Wraps source in a file-scoped namespace.</summary>
-    public static string WrapInNamespace(string ns, string body) =>
-        $"""
+    /// <summary>
+    /// Wraps source in a file-scoped namespace. <paramref name="importedNamespaces"/>
+    /// adds a <c>using</c> directive per imported module so cross-module types
+    /// and the imported <c><![CDATA[<Module>Functions]]></c> classes resolve.
+    /// </summary>
+    public static string WrapInNamespace(
+        string ns, string body, IReadOnlyList<string>? importedNamespaces = null)
+    {
+        var imports = importedNamespaces is { Count: > 0 }
+            ? string.Concat(importedNamespaces.Select(n => $"using {n};\n"))
+            : "";
+        return $"""
         {EmitUsings()}
-
+        {imports}
         namespace {ns};
 
         {body}
         """;
+    }
 
     /// <summary>Emits an XML doc comment if doc is present.</summary>
     public static string EmitDocComment(DocComment? doc, string indent = "")

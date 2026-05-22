@@ -7,6 +7,23 @@ internal static class UfcsRewriter
     private static readonly TypeRef UnknownLambdaParameterType = TypeRef.Simple("UnknownLambdaParam");
 
     /// <summary>
+    /// Cross-module call qualification context, active only on the code-gen
+    /// path. Maps an imported function name to the C# static class it is
+    /// emitted into (e.g. <c>Clamp</c> → <c>SharedFunctions</c>) and records
+    /// the set of import aliases so a <c>Shared.Clamp(...)</c> call can be
+    /// distinguished from a union-variant accessor. Held in thread-local
+    /// state because <see cref="RewriteModule"/> walks the whole tree through
+    /// many helpers; it is set for the duration of a single rewrite and
+    /// cleared afterwards. The semantic-analysis path leaves it null, so name
+    /// resolution there is unaffected.
+    /// </summary>
+    [ThreadStatic]
+    private static IReadOnlyDictionary<string, string>? _importedFunctionClasses;
+
+    [ThreadStatic]
+    private static HashSet<string>? _importAliases;
+
+    /// <summary>
     /// Build a reusable module-name lookup with first-wins semantics so duplicate
     /// module names don't throw. Orchestrators that emit per-module should call
     /// this once and pass the result to <see cref="RewriteModule"/> via
@@ -27,7 +44,28 @@ internal static class UfcsRewriter
         ModuleDecl module,
         SymbolTable? symbols = null,
         IReadOnlyList<ModuleDecl>? allModules = null,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null)
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
+        IReadOnlyDictionary<string, string>? importedFunctionClasses = null,
+        HashSet<string>? importAliases = null)
+    {
+        _importedFunctionClasses = importedFunctionClasses;
+        _importAliases = importAliases;
+        try
+        {
+            return RewriteModuleCore(module, symbols, allModules, moduleLookup);
+        }
+        finally
+        {
+            _importedFunctionClasses = null;
+            _importAliases = null;
+        }
+    }
+
+    private static ModuleDecl RewriteModuleCore(
+        ModuleDecl module,
+        SymbolTable? symbols,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
     {
         // Include zero-arg pure functions: they can never be UFCS *targets*
         // (TryRewriteUfcsCall enforces Params.Count > 0), but TryResolveExprType
@@ -461,10 +499,10 @@ internal static class UfcsRewriter
                 if (target is MemberAccessExpr memberAccess &&
                     TryRewriteUfcsCall(memberAccess, arguments, scope, functionsByName, typeFieldsByName, out var rewrittenCall))
                 {
-                    return rewrittenCall;
+                    return rewrittenCall is CallExpr ufcsCall ? QualifyCrossModuleCall(ufcsCall) : rewrittenCall;
                 }
 
-                return call with { Target = target, Arguments = arguments };
+                return QualifyCrossModuleCall(call with { Target = target, Arguments = arguments });
             }
             case MemberAccessExpr member:
                 return member with { Object = RewriteExpr(member.Object, scope, functionsByName, typeFieldsByName) };
@@ -642,4 +680,43 @@ internal static class UfcsRewriter
 
     private static bool TypeMatches(TypeRef left, TypeRef right) =>
         TypeRef.StructurallyEquals(left, right);
+
+    /// <summary>
+    /// On the code-gen path, qualifies a call to a function imported from
+    /// another module with the C# static class that function is emitted into.
+    /// A bare <c>Clamp(...)</c> becomes <c>SharedFunctions.Clamp(...)</c>; an
+    /// alias-qualified <c>Shared.Clamp(...)</c> is rewritten the same way.
+    /// Without this the emitted call references a name that does not exist in
+    /// the consuming module's namespace. Calls to local functions and to
+    /// union-variant constructors are left untouched. A no-op when no
+    /// cross-module context is active (semantic analysis, test emitter).
+    /// </summary>
+    private static CallExpr QualifyCrossModuleCall(CallExpr call)
+    {
+        if (_importedFunctionClasses is null)
+            return call;
+
+        switch (call.Target)
+        {
+            case IdentifierExpr id
+                when _importedFunctionClasses.TryGetValue(id.Name, out var functionsClass):
+                return call with
+                {
+                    Target = new QualifiedIdentifierExpr([functionsClass, id.Name], id.Location),
+                };
+
+            case QualifiedIdentifierExpr qid
+                when qid.Parts.Count == 2
+                    && _importAliases is not null
+                    && _importAliases.Contains(qid.Parts[0])
+                    && _importedFunctionClasses.TryGetValue(qid.Parts[1], out var aliasedClass):
+                return call with
+                {
+                    Target = new QualifiedIdentifierExpr([aliasedClass, qid.Parts[1]], qid.Location),
+                };
+
+            default:
+                return call;
+        }
+    }
 }

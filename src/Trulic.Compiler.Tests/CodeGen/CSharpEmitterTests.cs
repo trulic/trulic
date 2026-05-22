@@ -437,4 +437,83 @@ public class CSharpEmitterTests
         Assert.Contains("IsPositive(box)", output);
         Assert.DoesNotContain("box.IsPositive()", output);
     }
+
+    // -----------------------------------------------------------------
+    // Cross-module references (#255)
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void CrossModuleFunctionCall_QualifiesWithImportedFunctionsClass()
+    {
+        // A call to a function imported from another module must be qualified
+        // with that module's `<Module>Functions` class. Both the bare form
+        // and the alias-qualified form lower to the same qualified call;
+        // without this the emitted name does not exist in the namespace.
+        var shared = TrulicParser.Parse("""
+            module Lib.Shared
+
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer {
+              if (value < min) { return min; }
+              return value;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module App.Consumer
+
+            import Lib.Shared as Shared { Clamp }
+
+            pure Bare(raw: Integer): Integer {
+              return Clamp(raw, 0, 10);
+            }
+
+            pure Qualified(raw: Integer): Integer {
+              return Shared.Clamp(raw, 0, 10);
+            }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer, [shared, consumer]).Select(o => o.SourceText));
+
+        Assert.Contains("SharedFunctions.Clamp(raw, 0, 10)", output);
+        // Neither the unqualified name nor the import alias may survive.
+        Assert.DoesNotContain("Shared.Clamp", output);
+        Assert.DoesNotContain("return Clamp(", output);
+    }
+
+    [Fact]
+    public void ImportedModule_EmitsUsingDirective()
+    {
+        // Imported types resolve through a `using` directive for the imported
+        // module's namespace; the same directive makes the imported
+        // `<Module>Functions` classes visible.
+        var consumer = TrulicParser.Parse("""
+            module App.Consumer
+
+            import Lib.Shared
+
+            shape Box { Value: Integer }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer).Select(o => o.SourceText));
+
+        Assert.Contains("using Lib.Shared;", output);
+    }
+
+    [Fact]
+    public void LocalFunctionCall_IsNotQualified()
+    {
+        // A call within the same module resolves inside the module's own
+        // `<Module>Functions` class — qualification applies to imports only.
+        var output = EmitCombined("""
+            module App.Local
+
+            pure Helper(x: Integer): Integer { return x; }
+
+            pure Caller(x: Integer): Integer { return Helper(x); }
+            """);
+
+        Assert.Contains("return Helper(x)", output);
+        Assert.DoesNotContain("LocalFunctions.Helper", output);
+    }
 }
