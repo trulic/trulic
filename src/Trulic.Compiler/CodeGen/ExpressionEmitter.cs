@@ -8,6 +8,31 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class ExpressionEmitter
 {
+    /// <summary>
+    /// Emits an expression, coercing a literal whose target type is a
+    /// built-in that has no implicit conversion from the literal's C# type:
+    /// a string literal into a <c>Uuid</c>/<c>DateTime</c>/<c>Date</c>/
+    /// <c>Time</c>, or a list literal into <c>Bytes</c>. Constrained aliases
+    /// need no coercion here — they carry an implicit conversion from their
+    /// base type.
+    /// </summary>
+    public static string EmitCoerced(AstNode value, TypeRef? targetType)
+    {
+        if (targetType is not null && value is LiteralExpr { Kind: LiteralKind.String } strLit)
+        {
+            switch (targetType.Name)
+            {
+                case "Uuid": return $"new Guid({EmitLiteral(strLit)})";
+                case "DateTime": return $"DateTimeOffset.Parse({EmitLiteral(strLit)})";
+                case "Date": return $"DateOnly.Parse({EmitLiteral(strLit)})";
+                case "Time": return $"TimeOnly.Parse({EmitLiteral(strLit)})";
+            }
+        }
+        if (targetType is { Name: "Bytes" } && value is ListExpr list)
+            return $"new byte[] {{ {string.Join(", ", list.Elements.Select(Emit))} }}";
+        return Emit(value);
+    }
+
     /// <summary>Emits a C# expression from an AST node.</summary>
     public static string Emit(AstNode node) => node switch
     {

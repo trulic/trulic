@@ -282,6 +282,30 @@ public class CSharpEmitterTests
         Assert.DoesNotContain("0x0x", output);
     }
 
+    [Fact]
+    public void ExampleWithBuiltinTypedField_CoercesLiteral()
+    {
+        // String literals for `Uuid`/`DateTime` fields have no implicit C#
+        // conversion, so the example emitter wraps them at the field's type;
+        // a `Bytes` field's list literal becomes a `byte[]`.
+        var output = EmitCombined("""
+            module Test.Coerce
+            shape Record {
+              Id: Uuid
+              At: DateTime
+              Blob: Bytes
+              example Sample {
+                Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+                At: "2026-01-20T12:00:00Z"
+                Blob: [0x01, 0x02]
+              }
+            }
+            """);
+        Assert.Contains("new Guid(", output);
+        Assert.Contains("DateTimeOffset.Parse(", output);
+        Assert.Contains("new byte[]", output);
+    }
+
     // =========================================================================
     // v0.3 — User-defined generics codegen
     // =========================================================================

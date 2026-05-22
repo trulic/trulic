@@ -24,6 +24,7 @@ public readonly record struct Currency(
     }
 
     public static implicit operator string(Currency self) => self.Value;
+    public static implicit operator Currency(string value) => new Currency(value);
 
     public int CompareTo(Currency other) => 
         Comparer<string>.Default.Compare(Value, other.Value);
@@ -71,6 +72,7 @@ public readonly record struct Money(
     }
 
     public static implicit operator decimal(Money self) => self.Value;
+    public static implicit operator Money(decimal value) => new Money(value);
 
     public int CompareTo(Money other) => 
         Comparer<decimal>.Default.Compare(Value, other.Value);

@@ -143,6 +143,20 @@ public class TypeEmitterTests
     }
 
     [Fact]
+    public void Alias_GeneratesImplicitConversionFromBaseType()
+    {
+        // The conversion from the base type lets a base-typed literal or
+        // expression flow into an alias-typed position without an explicit
+        // wrap (e.g. `Money total = 10.00m;`, `Money + Money`).
+        var code = EmitType("""
+            module Test.T
+            type Money: Decimal
+            """);
+
+        Assert.Contains("public static implicit operator Money(decimal value)", code);
+    }
+
+    [Fact]
     public void Alias_GeneratesComparisonOperators()
     {
         var code = EmitType("""
