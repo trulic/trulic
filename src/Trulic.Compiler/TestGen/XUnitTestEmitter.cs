@@ -331,13 +331,17 @@ public static class XUnitTestEmitter
         string.Join(".", path.Select(MapMemberName));
 
     /// <summary>
-    /// Coerces a literal whose target type is a built-in with no implicit C#
-    /// conversion from the literal's type — a string literal into a
-    /// <c>Uuid</c>/<c>DateTime</c>/<c>Date</c>/<c>Time</c>. Other values are
-    /// emitted unchanged (constrained aliases convert implicitly).
+    /// Coerces a value whose target type is a built-in with no implicit C#
+    /// conversion from the value's emitted type — a string literal into a
+    /// <c>Uuid</c>/<c>DateTime</c>/<c>Date</c>/<c>Time</c>, or a list literal
+    /// into <c>Bytes</c>. Other values are emitted unchanged (constrained
+    /// aliases convert implicitly).
     /// </summary>
     private static string CoerceValue(AstNode value, TypeRef? targetType)
     {
+        if (targetType is { Name: "Bytes" } && value is ListExpr bytesList)
+            return $"new byte[] {{ {string.Join(", ", bytesList.Elements.Select(EmitValue))} }}";
+
         var emitted = EmitValue(value);
         if (targetType is not null && value is LiteralExpr { Kind: LiteralKind.String })
         {
@@ -361,10 +365,10 @@ public static class XUnitTestEmitter
     /// </summary>
     private static string EmitEqual(AstNode expectedNode, TypeRef? targetType, string actualExpr)
     {
-        if (expectedNode is not LiteralExpr lit)
-            return $"Assert.Equal({EmitValue(expectedNode)}, {actualExpr});";
-
         var coerced = CoerceValue(expectedNode, targetType);
+        if (expectedNode is not LiteralExpr lit)
+            return $"Assert.Equal({coerced}, {actualExpr});";
+
         var castType = lit.Kind switch
         {
             LiteralKind.Decimal => "decimal",

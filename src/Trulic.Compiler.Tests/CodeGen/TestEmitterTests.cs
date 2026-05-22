@@ -637,6 +637,25 @@ public class TestEmitterTests
     }
 
     [Fact]
+    public void VerifyWithBytesInput_CoercesListLiteralToByteArray()
+    {
+        var code = EmitTests("""
+            module Test.B
+
+            pure ByteCount(data: Bytes): Integer
+              verify "counts bytes" {
+                ([0x01, 0x02]) == 2
+              }
+            {
+              return data.length;
+            }
+            """);
+
+        Assert.Contains("new byte[]", code);
+        Assert.DoesNotContain("TrulicList.Of(0x01", code);
+    }
+
+    [Fact]
     public void VerifyWithListLiteral_GeneratesTrulicListFactory()
     {
         var code = EmitTests("""
