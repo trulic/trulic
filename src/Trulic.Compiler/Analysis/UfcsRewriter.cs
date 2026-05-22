@@ -8,20 +8,24 @@ internal static class UfcsRewriter
 
     /// <summary>
     /// Cross-module call qualification context, active only on the code-gen
-    /// path. Maps an imported function name to the C# static class it is
-    /// emitted into (e.g. <c>Clamp</c> → <c>SharedFunctions</c>) and records
-    /// the set of import aliases so a <c>Shared.Clamp(...)</c> call can be
-    /// distinguished from a union-variant accessor. Held in thread-local
-    /// state because <see cref="RewriteModule"/> walks the whole tree through
-    /// many helpers; it is set for the duration of a single rewrite and
-    /// cleared afterwards. The semantic-analysis path leaves it null, so name
-    /// resolution there is unaffected.
+    /// path. <see cref="_importedFunctionClasses"/> maps an imported function
+    /// name to the C# static class it is emitted into (e.g. <c>Clamp</c> →
+    /// <c>SharedFunctions</c>), used for bare calls.
+    /// <see cref="_aliasQualifiedFunctionClasses"/> is keyed by
+    /// <c>(import-alias, function-name)</c> so an alias-qualified
+    /// <c>Shared.Clamp(...)</c> resolves to the class of the module that
+    /// alias actually names — two imported modules exporting a same-named
+    /// function therefore stay distinct. Held in thread-local state because
+    /// <see cref="RewriteModule"/> walks the whole tree through many helpers;
+    /// it is set for the duration of a single rewrite and cleared afterwards.
+    /// The semantic-analysis path leaves it null, so name resolution there is
+    /// unaffected.
     /// </summary>
     [ThreadStatic]
     private static IReadOnlyDictionary<string, string>? _importedFunctionClasses;
 
     [ThreadStatic]
-    private static HashSet<string>? _importAliases;
+    private static IReadOnlyDictionary<(string Alias, string Function), string>? _aliasQualifiedFunctionClasses;
 
     /// <summary>
     /// Build a reusable module-name lookup with first-wins semantics so duplicate
@@ -46,10 +50,10 @@ internal static class UfcsRewriter
         IReadOnlyList<ModuleDecl>? allModules = null,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
         IReadOnlyDictionary<string, string>? importedFunctionClasses = null,
-        HashSet<string>? importAliases = null)
+        IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses = null)
     {
         _importedFunctionClasses = importedFunctionClasses;
-        _importAliases = importAliases;
+        _aliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses;
         try
         {
             return RewriteModuleCore(module, symbols, allModules, moduleLookup);
@@ -57,7 +61,7 @@ internal static class UfcsRewriter
         finally
         {
             _importedFunctionClasses = null;
-            _importAliases = null;
+            _aliasQualifiedFunctionClasses = null;
         }
     }
 
@@ -693,13 +697,11 @@ internal static class UfcsRewriter
     /// </summary>
     private static CallExpr QualifyCrossModuleCall(CallExpr call)
     {
-        if (_importedFunctionClasses is null)
-            return call;
-
         switch (call.Target)
         {
             case IdentifierExpr id
-                when _importedFunctionClasses.TryGetValue(id.Name, out var functionsClass):
+                when _importedFunctionClasses is not null
+                    && _importedFunctionClasses.TryGetValue(id.Name, out var functionsClass):
                 return call with
                 {
                     Target = new QualifiedIdentifierExpr([functionsClass, id.Name], id.Location),
@@ -707,9 +709,9 @@ internal static class UfcsRewriter
 
             case QualifiedIdentifierExpr qid
                 when qid.Parts.Count == 2
-                    && _importAliases is not null
-                    && _importAliases.Contains(qid.Parts[0])
-                    && _importedFunctionClasses.TryGetValue(qid.Parts[1], out var aliasedClass):
+                    && _aliasQualifiedFunctionClasses is not null
+                    && _aliasQualifiedFunctionClasses.TryGetValue(
+                        (qid.Parts[0], qid.Parts[1]), out var aliasedClass):
                 return call with
                 {
                     Target = new QualifiedIdentifierExpr([aliasedClass, qid.Parts[1]], qid.Location),

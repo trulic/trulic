@@ -39,14 +39,14 @@ public static class CSharpEmitter
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
         HashSet<string>? eventUnionNames = null)
     {
-        var (importedFunctionClasses, importAliases) =
-            BuildCrossModuleFunctionContext(module, allModules);
+        var (importedFunctionClasses, aliasQualifiedFunctionClasses) =
+            BuildCrossModuleFunctionContext(module, allModules, moduleLookup);
         module = UfcsRewriter.RewriteModule(
             module,
             allModules: allModules,
             moduleLookup: moduleLookup,
             importedFunctionClasses: importedFunctionClasses,
-            importAliases: importAliases);
+            aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses);
         var ns = module.Name;
 
         // Imported modules become C# namespaces; emit a `using` for each so
@@ -204,41 +204,45 @@ public static class CSharpEmitter
     }
 
     /// <summary>
-    /// Builds the cross-module call-qualification context for <paramref name="module"/>:
-    /// a map from each imported function name to the C# static class it is
-    /// emitted into (<c><![CDATA[<Module>Functions]]></c>), and the set of
-    /// import aliases. Functions declared locally are excluded — a local
-    /// declaration shadows an import and needs no qualification. Returns
-    /// <c>(null, null)</c> when there is nothing to qualify so the rewriter
-    /// can skip the work entirely.
+    /// Builds the cross-module call-qualification context for <paramref name="module"/>.
+    /// The first map keys imported function names to their emitted
+    /// <c><![CDATA[<Module>Functions]]></c> class, for bare calls; functions
+    /// declared locally are excluded because a local declaration shadows an
+    /// import. The second map keys <c>(import-alias, function-name)</c> to the
+    /// same class so an alias-qualified call resolves to the module that alias
+    /// actually names — distinct modules exporting a same-named function do
+    /// not collide. The alias is the explicit <c>as</c> name or, when none is
+    /// given, the module path's last segment (matching the analyzer).
+    /// Returns <c>(null, null)</c> when there is nothing to qualify.
     /// </summary>
-    private static (IReadOnlyDictionary<string, string>?, HashSet<string>?)
-        BuildCrossModuleFunctionContext(ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules)
+    private static (
+        IReadOnlyDictionary<string, string>? FunctionToClass,
+        IReadOnlyDictionary<(string Alias, string Function), string>? AliasQualifiedToClass)
+        BuildCrossModuleFunctionContext(
+            ModuleDecl module,
+            IReadOnlyList<ModuleDecl>? allModules,
+            IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
     {
         if (allModules is null || module.Imports.Count == 0)
             return (null, null);
 
-        var moduleByName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
-        foreach (var m in allModules)
-            if (!moduleByName.ContainsKey(m.Name))
-                moduleByName[m.Name] = m;
+        var moduleByName = moduleLookup ?? BuildModuleLookup(allModules);
 
         var localFunctions = new HashSet<string>(
             module.Declarations.OfType<FunctionDecl>().Select(f => f.Name),
             StringComparer.Ordinal);
 
         var importedFunctionClasses = new Dictionary<string, string>(StringComparer.Ordinal);
-        var importAliases = new HashSet<string>(StringComparer.Ordinal);
+        var aliasQualifiedFunctionClasses = new Dictionary<(string, string), string>();
 
         foreach (var import in module.Imports)
         {
-            if (import.Alias is not null)
-                importAliases.Add(import.Alias);
-
             if (!moduleByName.TryGetValue(import.ModulePath, out var source))
                 continue;
 
-            var functionsClass = import.ModulePath.Split('.')[^1] + "Functions";
+            var shortName = import.ModulePath.Split('.')[^1];
+            var functionsClass = shortName + "Functions";
+            var alias = import.Alias ?? shortName;
 
             // An import with an explicit `{ ... }` list only brings in the
             // listed names; an empty list imports everything.
@@ -248,16 +252,20 @@ public static class CSharpEmitter
 
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
-                if (localFunctions.Contains(fn.Name))
-                    continue;
                 if (selected is not null && !selected.Contains(fn.Name))
                     continue;
-                importedFunctionClasses[fn.Name] = functionsClass;
+
+                // The alias-qualified form names the module explicitly, so it
+                // is registered even when a local function shadows the name.
+                aliasQualifiedFunctionClasses[(alias, fn.Name)] = functionsClass;
+
+                if (!localFunctions.Contains(fn.Name))
+                    importedFunctionClasses[fn.Name] = functionsClass;
             }
         }
 
         return (
             importedFunctionClasses.Count > 0 ? importedFunctionClasses : null,
-            importAliases.Count > 0 ? importAliases : null);
+            aliasQualifiedFunctionClasses.Count > 0 ? aliasQualifiedFunctionClasses : null);
     }
 }

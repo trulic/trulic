@@ -501,6 +501,70 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void CrossModuleFunctionCall_SameNamedImports_ResolveToTheirOwnModule()
+    {
+        // Two imported modules export a function with the same name. An
+        // alias-qualified call must resolve to the class of the module its
+        // alias names — a function-name-keyed lookup alone would collide and
+        // route both calls to whichever import was processed last.
+        var libA = TrulicParser.Parse("""
+            module Lib.A
+
+            pure Make(x: Integer): Integer { return x + 1; }
+            """);
+        var libB = TrulicParser.Parse("""
+            module Lib.B
+
+            pure Make(x: Integer): Integer { return x + 2; }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module App.Consumer
+
+            import Lib.A as A { Make }
+            import Lib.B as B { Make }
+
+            pure FromA(x: Integer): Integer { return A.Make(x); }
+            pure FromB(x: Integer): Integer { return B.Make(x); }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer, [libA, libB, consumer]).Select(o => o.SourceText));
+
+        Assert.Contains("AFunctions.Make(x)", output);
+        Assert.Contains("BFunctions.Make(x)", output);
+    }
+
+    [Fact]
+    public void CrossModuleFunctionCall_DefaultAlias_QualifiesByModuleShortName()
+    {
+        // An import without an explicit `as` is still addressable by the
+        // module's short name (the analyzer's default alias), so a
+        // `Shared.Clamp(...)` call must qualify even with no alias declared.
+        var shared = TrulicParser.Parse("""
+            module Lib.Shared
+
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer {
+              return value;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module App.Consumer
+
+            import Lib.Shared
+
+            pure Use(raw: Integer): Integer {
+              return Shared.Clamp(raw, 0, 10);
+            }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer, [shared, consumer]).Select(o => o.SourceText));
+
+        Assert.Contains("SharedFunctions.Clamp(raw, 0, 10)", output);
+        Assert.DoesNotContain("Shared.Clamp", output);
+    }
+
+    [Fact]
     public void LocalFunctionCall_IsNotQualified()
     {
         // A call within the same module resolves inside the module's own
