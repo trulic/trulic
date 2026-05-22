@@ -1,0 +1,43 @@
+module Snapshot.Verify
+
+// Pins the generated xUnit test class shape (attribute usage, method
+// naming, fixture pattern) emitted by XUnitTestEmitter — covering plain
+// equality, `rejects`, and `emits` verify expectations.
+
+pure Double(n: Integer): Integer
+  verify "Double value" {
+    (2) == 4
+    (5) == 10
+  }
+{
+  return n * 2;
+}
+
+error MathError {
+  NegativeInput
+}
+
+pure SafeRoot(n: Integer): Integer
+  rejects MathError
+  check n >= 0 rejects MathError.NegativeInput
+  verify "SafeRoot rejects negative" {
+    (-1) rejects MathError.NegativeInput
+  }
+{
+  return n;
+}
+
+union CounterEvent {
+  Incremented(By: Integer)
+}
+
+pure Increment(n: Integer): Integer
+  verify "Increment emits event" {
+    (1) == 2 emits [
+      CounterEvent.Incremented { By: 1 }
+    ]
+  }
+{
+  emit CounterEvent.Incremented(n);
+  return n + 1;
+}

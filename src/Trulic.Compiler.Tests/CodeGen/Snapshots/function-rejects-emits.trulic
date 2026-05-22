@@ -1,0 +1,20 @@
+module Snapshot.Events
+
+// Pins the emitted `Result<DomainOutcome<T>, E>`-shaped return for a
+// function that both `rejects` and emits events.
+
+union OrderEvent {
+  OrderConfirmed(OrderId: String)
+}
+
+error OrderError {
+  AlreadyConfirmed
+}
+
+pure Confirm(orderId: String, isDraft: Boolean): String
+  rejects OrderError
+  check isDraft rejects OrderError.AlreadyConfirmed
+{
+  emit OrderEvent.OrderConfirmed(orderId);
+  return orderId;
+}

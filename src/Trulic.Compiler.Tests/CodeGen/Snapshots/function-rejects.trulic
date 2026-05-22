@@ -1,0 +1,15 @@
+module Snapshot.Functions
+
+// Pins the emitted `Result<T, E>`-shaped return for a `pure` function with
+// a `rejects` clause and a function-level `check ... rejects`.
+
+error DivisionError {
+  DivideByZero(Attempted: Integer)
+}
+
+pure Divide(numerator: Integer, denominator: Integer): Integer
+  rejects DivisionError
+  check denominator != 0 rejects DivisionError.DivideByZero(numerator)
+{
+  return numerator / denominator;
+}

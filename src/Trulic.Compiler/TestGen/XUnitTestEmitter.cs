@@ -21,7 +21,7 @@ public static class XUnitTestEmitter
         foreach (var func in functions)
         {
             var sb = new StringBuilder();
-            EmitFileHeader(sb, ns);
+            EmitFileHeader(sb, ns, module);
             EmitTestClass(sb, func, module);
             sb.AppendLine("}");
 
@@ -30,12 +30,19 @@ public static class XUnitTestEmitter
         }
     }
 
-    private static void EmitFileHeader(StringBuilder sb, string ns)
+    private static void EmitFileHeader(StringBuilder sb, string ns, ModuleDecl module)
     {
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Collections.Generic;");
         sb.AppendLine("using Xunit;");
         sb.AppendLine("using Trulic.Runtime;");
+        // The host code lives in the module namespace: `using` it for the
+        // emitted domain types (errors, events) that assertions reference,
+        // and `using static` the <LastSegment>Functions class so the bare
+        // function calls resolve.
+        var functionsClass = module.Name.Split('.').Last() + "Functions";
+        sb.AppendLine($"using {module.Name};");
+        sb.AppendLine($"using static {module.Name}.{functionsClass};");
         sb.AppendLine();
         sb.AppendLine($"namespace {ns}.Tests;");
         sb.AppendLine();
@@ -172,6 +179,11 @@ public static class XUnitTestEmitter
         }
     }
 
+    // Union/error variants emit as nested records suffixed `_` (e.g.
+    // `OrderError.NotFound_`); the unsuffixed name is the static factory
+    // member, so `Assert.IsType<...>` must target the suffixed record type.
+    private static string VariantRecordType(string variantTypeName) => variantTypeName + "_";
+
     private static void EmitRejectsAssertion(
         StringBuilder sb, string callExpr, AstNode rejectsValue, FunctionDecl func)
     {
@@ -184,13 +196,13 @@ public static class XUnitTestEmitter
         {
             var variantName = qid.Parts[^1];
             var errorTypeName = string.Join(".", qid.Parts.Take(qid.Parts.Count - 1));
-            sb.AppendLine($"        Assert.IsType<{errorTypeName}.{variantName}>(result.Error);");
+            sb.AppendLine($"        Assert.IsType<{errorTypeName}.{VariantRecordType(variantName)}>(result.Error);");
         }
         else if (rejectsValue is CallExpr call && call.Target is QualifiedIdentifierExpr callQid)
         {
             var variantName = callQid.Parts[^1];
             var errorTypeName = string.Join(".", callQid.Parts.Take(callQid.Parts.Count - 1));
-            sb.AppendLine($"        Assert.IsType<{errorTypeName}.{variantName}>(result.Error);");
+            sb.AppendLine($"        Assert.IsType<{errorTypeName}.{VariantRecordType(variantName)}>(result.Error);");
         }
     }
 
@@ -233,7 +245,7 @@ public static class XUnitTestEmitter
             if (evt is ConstructExpr construct)
             {
                 var typeName = CommonEmitter.ResolveType(construct.Type);
-                sb.AppendLine($"        var evt{i} = Assert.IsType<{typeName}>(events[{i}]);");
+                sb.AppendLine($"        var evt{i} = Assert.IsType<{VariantRecordType(typeName)}>(events[{i}]);");
 
                 foreach (var field in construct.Assignments)
                 {
@@ -245,7 +257,7 @@ public static class XUnitTestEmitter
             else if (evt is QualifiedIdentifierExpr qid)
             {
                 var typeName = string.Join(".", qid.Parts);
-                sb.AppendLine($"        Assert.IsType<{typeName}>(events[{i}]);");
+                sb.AppendLine($"        Assert.IsType<{VariantRecordType(typeName)}>(events[{i}]);");
             }
         }
     }

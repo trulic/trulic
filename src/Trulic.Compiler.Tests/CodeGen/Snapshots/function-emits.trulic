@@ -1,0 +1,14 @@
+module Snapshot.Events
+
+// Pins the emitted `DomainOutcome<T>`-shaped return for a function whose
+// body contains an `emit` statement, plus the `IDomainEvent` marker the
+// referenced union must carry.
+
+union OrderEvent {
+  ItemAdded(Sku: String, Quantity: Integer)
+}
+
+pure AddItem(sku: String, quantity: Integer): String {
+  emit OrderEvent.ItemAdded(sku, quantity);
+  return sku;
+}

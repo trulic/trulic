@@ -1,0 +1,11 @@
+module Snapshot.Unions
+
+// Pins the emitted hierarchy for a discriminated `union` with both unit
+// variants and variants carrying payloads. This union is never referenced
+// from an `emit` statement, so it must stay a plain abstract record.
+
+union PaymentMethod {
+  Cash
+  Card(Last4: String)
+  BankTransfer(Iban: String, Reference: String)
+}

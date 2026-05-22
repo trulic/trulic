@@ -1,0 +1,10 @@
+module Snapshot.Capabilities
+
+// Pins capability codegen for a `contextual` function: capability interface
+// names, how they are injected, and member signatures.
+
+contextual Stamp(label: String): String
+  using [Moment, CauseId]
+{
+  return label;
+}
