@@ -305,6 +305,25 @@ public class CSharpEmitterTests
     // =========================================================================
 
     [Fact]
+    public void FunctionWithTraitParameter_ResolvesToInterface()
+    {
+        // A trait is emitted as `I<Name>`; a function parameter or return
+        // typed by the trait must resolve to that interface, not the bare
+        // (non-existent) trait name.
+        var output = EmitCombined("""
+            module Test.TraitParam
+            trait Billable {
+              Amount: Decimal
+            }
+            pure ChargeRate(b: Billable): Decimal {
+              return b.Amount;
+            }
+            """);
+        Assert.Contains("IBillable b", output);
+        Assert.DoesNotContain("(Billable b", output);
+    }
+
+    [Fact]
     public void ImplementBlock_EmitsInterfaceMapping()
     {
         var output = EmitCombined("""

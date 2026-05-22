@@ -66,6 +66,7 @@ public static class CSharpEmitter
         // Collect traits from all visible modules so imported traits resolve for alias emission
         var traitSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         var traits = traitSource.SelectMany(m => m.Declarations.OfType<TraitDecl>()).ToList();
+        var emitContext = EmitContext.Build(traitSource);
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
@@ -176,14 +177,14 @@ public static class CSharpEmitter
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
-                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits));
+                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext));
                 sb.AppendLine();
             }
             sb.AppendLine("}");
             yield return ($"{className}.g.cs", Wrap(sb.ToString()));
 
             // Emit input binding facade if any functions have typed-alias parameters
-            var facadeBody = FacadeEmitter.Emit(functions, types, className);
+            var facadeBody = FacadeEmitter.Emit(functions, types, className, emitContext);
             if (facadeBody is not null)
                 yield return ($"{className}Facade.g.cs", Wrap(facadeBody));
         }

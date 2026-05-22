@@ -28,26 +28,32 @@ public static class CommonEmitter
         _ => trulicType
     };
 
-    /// <summary>Resolves a TypeRef to its C# string representation.</summary>
-    public static string ResolveType(TypeRef typeRef)
+    /// <summary>
+    /// Resolves a TypeRef to its C# string representation. When
+    /// <paramref name="context"/> is supplied, a reference to a trait name
+    /// resolves to its emitted interface (<c>Billable</c> → <c>IBillable</c>).
+    /// </summary>
+    public static string ResolveType(TypeRef typeRef, EmitContext? context = null)
     {
         var baseName = MapType(typeRef.Name);
+        if (context is not null && context.TraitNames.Contains(typeRef.Name))
+            baseName = $"I{typeRef.Name}";
 
         if (typeRef.Name == "Option" && typeRef.TypeArgs.Count == 1)
-            return $"Option<{ResolveType(typeRef.TypeArgs[0])}>";
+            return $"Option<{ResolveType(typeRef.TypeArgs[0], context)}>";
 
         if (typeRef.Name == "Result" && typeRef.TypeArgs.Count == 2)
-            return $"Result<{ResolveType(typeRef.TypeArgs[0])}, {ResolveType(typeRef.TypeArgs[1])}>";
+            return $"Result<{ResolveType(typeRef.TypeArgs[0], context)}, {ResolveType(typeRef.TypeArgs[1], context)}>";
 
         if (typeRef.Name == "List" && typeRef.TypeArgs.Count == 1)
-            return $"TrulicList<{ResolveType(typeRef.TypeArgs[0])}>";
+            return $"TrulicList<{ResolveType(typeRef.TypeArgs[0], context)}>";
 
         if (typeRef.Name == "Map" && typeRef.TypeArgs.Count == 2)
-            return $"TrulicMap<{ResolveType(typeRef.TypeArgs[0])}, {ResolveType(typeRef.TypeArgs[1])}>";
+            return $"TrulicMap<{ResolveType(typeRef.TypeArgs[0], context)}, {ResolveType(typeRef.TypeArgs[1], context)}>";
 
         if (typeRef.TypeArgs.Count > 0)
         {
-            var args = string.Join(", ", typeRef.TypeArgs.Select(ResolveType));
+            var args = string.Join(", ", typeRef.TypeArgs.Select(a => ResolveType(a, context)));
             return $"{baseName}<{args}>";
         }
 

@@ -14,7 +14,7 @@ public static class FacadeEmitter
     /// Returns null if no facade is needed.
     /// </summary>
     public static string? Emit(IReadOnlyList<FunctionDecl> functions, IReadOnlyList<TypeAliasDecl> typeAliases,
-        string? functionsClassName = null)
+        string? functionsClassName = null, EmitContext? context = null)
     {
         // Build lookup of type alias → base type
         var aliasMap = new Dictionary<string, TypeAliasDecl>();
@@ -52,7 +52,7 @@ public static class FacadeEmitter
                 hasContent = true;
             }
 
-            EmitFacadeMethod(sb, func, aliasParams, aliasMap, functionsClassName);
+            EmitFacadeMethod(sb, func, aliasParams, aliasMap, functionsClassName, context);
         }
 
         if (hasContent)
@@ -66,7 +66,8 @@ public static class FacadeEmitter
         FunctionDecl func,
         List<(ParamDecl Param, TypeAliasDecl Alias)> aliasParams,
         Dictionary<string, TypeAliasDecl> aliasMap,
-        string? functionsClassName)
+        string? functionsClassName,
+        EmitContext? context)
     {
         // Build parameter list — replace alias types with their base types
         var parameters = new List<string>();
@@ -74,12 +75,12 @@ public static class FacadeEmitter
         {
             if (aliasMap.TryGetValue(p.Type.Name, out var alias))
             {
-                var baseType = CommonEmitter.ResolveType(alias.BaseType);
+                var baseType = CommonEmitter.ResolveType(alias.BaseType, context);
                 parameters.Add($"{baseType} {CommonEmitter.ToCamelCase(p.Name)}");
             }
             else
             {
-                var paramType = CommonEmitter.ResolveType(p.Type);
+                var paramType = CommonEmitter.ResolveType(p.Type, context);
                 parameters.Add($"{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
             }
         }
@@ -96,7 +97,7 @@ public static class FacadeEmitter
 
         // Error type: use object when function has rejects (preserves structured errors for pattern matching),
         // string otherwise (validation-only errors)
-        var returnType = CommonEmitter.ResolveType(func.ReturnType);
+        var returnType = CommonEmitter.ResolveType(func.ReturnType, context);
         var errorType = func.Rejects is not null ? "object" : "string";
         var fullReturnType = $"Result<{returnType}, {errorType}>";
 
