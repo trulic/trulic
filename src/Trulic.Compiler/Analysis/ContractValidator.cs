@@ -185,6 +185,9 @@ public sealed class ContractValidator
 
     private void CollectRejectVariantsFromNode(AstNode node, HashSet<string> variants)
     {
+        // Recurse through every node that can transitively hold a `reject`
+        // statement — a `reject` lives in a Block, and Blocks reach the body
+        // via match arms, if branches, and value-bearing statements.
         switch (node)
         {
             case RejectStatement reject:
@@ -192,14 +195,40 @@ public sealed class ContractValidator
                 if (name is not null)
                     variants.Add(name);
                 break;
+            case Block block:
+                CollectRejectVariantsFromBlock(block, variants);
+                break;
             case IfStatement ifStmt:
+                CollectRejectVariantsFromNode(ifStmt.Condition, variants);
                 CollectRejectVariantsFromBlock(ifStmt.ThenBlock, variants);
                 if (ifStmt.ElseBlock is not null)
                     CollectRejectVariantsFromBlock(ifStmt.ElseBlock, variants);
                 break;
+            case IfExpr ifExpr:
+                CollectRejectVariantsFromNode(ifExpr.Condition, variants);
+                CollectRejectVariantsFromNode(ifExpr.ThenBranch, variants);
+                CollectRejectVariantsFromNode(ifExpr.ElseBranch, variants);
+                break;
             case MatchExpr matchExpr:
+                CollectRejectVariantsFromNode(matchExpr.Subject, variants);
                 foreach (var arm in matchExpr.Arms)
+                {
+                    if (arm.Guard is not null)
+                        CollectRejectVariantsFromNode(arm.Guard, variants);
                     CollectRejectVariantsFromNode(arm.Body, variants);
+                }
+                break;
+            case LetStatement let:
+                CollectRejectVariantsFromNode(let.Value, variants);
+                break;
+            case ReturnStatement ret:
+                CollectRejectVariantsFromNode(ret.Value, variants);
+                break;
+            case EmitStatement emit:
+                CollectRejectVariantsFromNode(emit.Event, variants);
+                break;
+            case ExprStatement exprStmt:
+                CollectRejectVariantsFromNode(exprStmt.Expression, variants);
                 break;
         }
     }

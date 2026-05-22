@@ -77,6 +77,12 @@ public class ContractValidatorTests
     private static RejectStatement MakeRejectStatement(string errorType, string variant) =>
         new(new QualifiedIdentifierExpr([errorType, variant], Loc), Loc);
 
+    /// <summary>A single-arm <c>match</c> whose arm body is the given node.</summary>
+    private static MatchExpr MatchWithArm(AstNode armBody) =>
+        new(new IdentifierExpr("subject", Loc),
+            [new MatchArm(new IdentifierExpr("_", Loc), null, armBody, Loc)],
+            Loc);
+
     private static ModuleDecl MakeModule(params AstNode[] decls) =>
         new("Test.Module", Array.Empty<ImportDecl>(), decls, null, Loc);
 
@@ -195,6 +201,69 @@ public class ContractValidatorTests
         Assert.NotNull(deadMember);
         Assert.Equal(DiagnosticSeverity.Warning, deadMember.Severity);
         Assert.Contains("Expired", deadMember.Message);
+    }
+
+    // =========================================================================
+    // reject-variant traversal — a `reject` is reached through container
+    // nodes (match-arm blocks, returned/let-bound match expressions). If the
+    // traversal misses one, the variant drops out of `usedVariants`, which
+    // both hides TRULIC3002 and fabricates a TRULIC3003 dead-member warning.
+    // =========================================================================
+
+    [Fact]
+    public void RejectInsideMatchArmBlock_IsCollectedForRejectionObligations()
+    {
+        var error = MakeError("ProcessError", "Invalid");
+        var body = BlockWithStatements(
+            MatchWithArm(BlockWithStatements(MakeRejectStatement("ProcessError", "Invalid"))),
+            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
+        var func = MakeFunction("Process",
+            TypeRef.Simple("ProcessError"),
+            body,
+            [MakeVerifyBlock("happy-only", MakeHappyPathAssertion())]);
+
+        var diagnostics = ValidateModule(error, func);
+
+        // The variant IS used (inside the match-arm block) — so it must be
+        // reported as unverified, and never as a dead contract member.
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DeadContractMember);
+    }
+
+    [Fact]
+    public void RejectInsideReturnedMatch_IsCollectedForRejectionObligations()
+    {
+        var error = MakeError("ProcessError", "Invalid");
+        var body = BlockWithStatements(
+            new ReturnStatement(MatchWithArm(MakeRejectStatement("ProcessError", "Invalid")), Loc));
+        var func = MakeFunction("Process",
+            TypeRef.Simple("ProcessError"),
+            body,
+            [MakeVerifyBlock("happy-only", MakeHappyPathAssertion())]);
+
+        var diagnostics = ValidateModule(error, func);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DeadContractMember);
+    }
+
+    [Fact]
+    public void RejectInsideLetBoundMatch_IsCollectedForRejectionObligations()
+    {
+        var error = MakeError("ProcessError", "Invalid");
+        var body = BlockWithStatements(
+            new LetStatement("r", null,
+                MatchWithArm(MakeRejectStatement("ProcessError", "Invalid")), Loc),
+            new ReturnStatement(new IdentifierExpr("r", Loc), Loc));
+        var func = MakeFunction("Process",
+            TypeRef.Simple("ProcessError"),
+            body,
+            [MakeVerifyBlock("happy-only", MakeHappyPathAssertion())]);
+
+        var diagnostics = ValidateModule(error, func);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DeadContractMember);
     }
 
     // =========================================================================
