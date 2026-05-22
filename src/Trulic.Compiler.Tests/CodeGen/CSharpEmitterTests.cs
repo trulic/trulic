@@ -474,7 +474,7 @@ public class CSharpEmitterTests
         var output = string.Join("\n",
             CSharpEmitter.Emit(consumer, [shared, consumer]).Select(o => o.SourceText));
 
-        Assert.Contains("SharedFunctions.Clamp(raw, 0, 10)", output);
+        Assert.Contains("Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
         // Neither the unqualified name nor the import alias may survive.
         Assert.DoesNotContain("Shared.Clamp", output);
         Assert.DoesNotContain("return Clamp(", output);
@@ -530,8 +530,8 @@ public class CSharpEmitterTests
         var output = string.Join("\n",
             CSharpEmitter.Emit(consumer, [libA, libB, consumer]).Select(o => o.SourceText));
 
-        Assert.Contains("AFunctions.Make(x)", output);
-        Assert.Contains("BFunctions.Make(x)", output);
+        Assert.Contains("Lib.A.AFunctions.Make(x)", output);
+        Assert.Contains("Lib.B.BFunctions.Make(x)", output);
     }
 
     [Fact]
@@ -560,7 +560,7 @@ public class CSharpEmitterTests
         var output = string.Join("\n",
             CSharpEmitter.Emit(consumer, [shared, consumer]).Select(o => o.SourceText));
 
-        Assert.Contains("SharedFunctions.Clamp(raw, 0, 10)", output);
+        Assert.Contains("Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
         Assert.DoesNotContain("Shared.Clamp", output);
     }
 

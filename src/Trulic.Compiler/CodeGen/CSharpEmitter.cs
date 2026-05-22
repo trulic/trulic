@@ -207,15 +207,18 @@ public static class CSharpEmitter
 
     /// <summary>
     /// Builds the cross-module call-qualification context for <paramref name="module"/>.
-    /// The first map keys imported function names to their emitted
-    /// <c><![CDATA[<Module>Functions]]></c> class, for bare calls; functions
-    /// declared locally are excluded because a local declaration shadows an
-    /// import. The second map keys <c>(import-alias, function-name)</c> to the
-    /// same class so an alias-qualified call resolves to the module that alias
-    /// actually names — distinct modules exporting a same-named function do
-    /// not collide. The alias is the explicit <c>as</c> name or, when none is
-    /// given, the module path's last segment (matching the analyzer).
-    /// Returns <c>(null, null)</c> when there is nothing to qualify.
+    /// The class is the namespace-qualified
+    /// <c><![CDATA[<ModulePath>.<ShortName>Functions]]></c> so the reference
+    /// stays unambiguous even when two imported modules share a last path
+    /// segment. The first map keys imported function names to that class, for
+    /// bare calls; functions declared locally are excluded because a local
+    /// declaration shadows an import. The second map keys
+    /// <c>(import-alias, function-name)</c> to the same class so an
+    /// alias-qualified call resolves to the module that alias actually names —
+    /// distinct modules exporting a same-named function do not collide. The
+    /// alias is the explicit <c>as</c> name or, when none is given, the module
+    /// path's last segment (matching the analyzer). Returns <c>(null, null)</c>
+    /// when there is nothing to qualify.
     /// </summary>
     private static (
         IReadOnlyDictionary<string, string>? FunctionToClass,
@@ -243,7 +246,10 @@ public static class CSharpEmitter
                 continue;
 
             var shortName = import.ModulePath.Split('.')[^1];
-            var functionsClass = shortName + "Functions";
+            // Namespace-qualified so the reference is unambiguous even when
+            // two imported modules share a last path segment (and therefore
+            // emit a `<ShortName>Functions` class of the same simple name).
+            var functionsClass = $"{import.ModulePath}.{shortName}Functions";
             var alias = import.Alias ?? shortName;
 
             // An import with an explicit `{ ... }` list only brings in the
