@@ -379,6 +379,37 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void TransitionCheck_QualifiesBareShapeFieldReferences()
+    {
+        // Inside a transition, a bare field reference (`Total`) must resolve
+        // to `self.Total` — the generated method receives the shape as
+        // `self`. Transition parameters (`amount`) stay unqualified.
+        var output = EmitCombined("""
+            module Test.Trans
+            union OrderStatus {
+              Confirmed
+              Paid
+            }
+            error OrderError {
+              InvalidPayment(Expected: Decimal, Received: Decimal)
+            }
+            shape Order {
+              Total: Decimal
+              Status: OrderStatus
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects OrderError.InvalidPayment(Total, amount)
+                }
+              }
+            }
+            """);
+        Assert.Contains("self.Total", output);
+        Assert.Contains("amount", output);
+        Assert.DoesNotContain("== Total)", output);
+    }
+
+    [Fact]
     public void ImplementBlock_EmitsInterfaceMapping()
     {
         var output = EmitCombined("""

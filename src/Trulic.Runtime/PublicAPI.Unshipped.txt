@@ -1,1 +1,6 @@
 #nullable enable
+Trulic.Runtime.DivisionError
+Trulic.Runtime.DivisionError.DivisionError(string! Message) -> void
+Trulic.Runtime.DivisionError.Message.get -> string!
+Trulic.Runtime.DivisionError.Message.init -> void
+static readonly Trulic.Runtime.DivisionError.DivideByZero -> Trulic.Runtime.DivisionError!

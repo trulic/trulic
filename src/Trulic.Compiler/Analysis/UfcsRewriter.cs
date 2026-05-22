@@ -36,6 +36,19 @@ internal static class UfcsRewriter
     [ThreadStatic]
     private static Dictionary<string, HashSet<string>>? _unionVariants;
 
+    /// <summary>True while rewriting for code generation (no symbol table).</summary>
+    [ThreadStatic]
+    private static bool _codeGenPath;
+
+    /// <summary>
+    /// Shape field names that an unqualified identifier inside the current
+    /// transition entry should resolve to — rewritten to <c>self.&lt;field&gt;</c>
+    /// so the generated transition method (which receives the shape as
+    /// <c>self</c>) compiles. Null outside a transition entry.
+    /// </summary>
+    [ThreadStatic]
+    private static HashSet<string>? _transitionFieldRefs;
+
     /// <summary>
     /// Build a reusable module-name lookup with first-wins semantics so duplicate
     /// module names don't throw. Orchestrators that emit per-module should call
@@ -72,6 +85,8 @@ internal static class UfcsRewriter
             _importedFunctionClasses = null;
             _aliasQualifiedFunctionClasses = null;
             _unionVariants = null;
+            _codeGenPath = false;
+            _transitionFieldRefs = null;
         }
     }
 
@@ -149,6 +164,7 @@ internal static class UfcsRewriter
         // Only the code-gen path (no symbol table) performs this lowering;
         // the semantic-analysis path leaves patterns bare so the match
         // exhaustiveness analyzer keeps seeing variant names directly.
+        _codeGenPath = symbols is null;
         if (symbols is null)
         {
             var unionVariants = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
@@ -387,10 +403,22 @@ internal static class UfcsRewriter
         foreach (var param in entry.Params)
             scope[param.Name] = param.Type;
 
+        // Inside a transition, an unqualified shape-field reference must be
+        // rewritten to `self.<field>` for code gen. Transition parameters
+        // shadow fields and stay unqualified.
+        var prevFieldRefs = _transitionFieldRefs;
+        if (_codeGenPath)
+        {
+            var paramNames = new HashSet<string>(entry.Params.Select(p => p.Name), StringComparer.Ordinal);
+            _transitionFieldRefs = new HashSet<string>(
+                shapeFieldScope.Keys.Where(k => !paramNames.Contains(k)), StringComparer.Ordinal);
+        }
+
         var arrows = entry.Arrows
             .Select(a => RewriteTransitionArrow(a, scope, functionsByName, typeFieldsByName))
             .ToList();
 
+        _transitionFieldRefs = prevFieldRefs;
         return entry with { Arrows = arrows };
     }
 
@@ -516,6 +544,11 @@ internal static class UfcsRewriter
     {
         switch (expr)
         {
+            case IdentifierExpr fieldId
+                when _transitionFieldRefs is not null && _transitionFieldRefs.Contains(fieldId.Name):
+                return new MemberAccessExpr(
+                    new IdentifierExpr("self", fieldId.Location), fieldId.Name, fieldId.Location);
+
             case CallExpr call:
             {
                 var target = RewriteExpr(call.Target, scope, functionsByName, typeFieldsByName);
