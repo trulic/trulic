@@ -363,6 +363,15 @@ public static class ExpressionEmitter
             }
         }
 
+        // String split — coerce the receiver to string so a constrained
+        // string-alias receiver (e.g. Email) resolves via its implicit
+        // conversion; a plain string receiver casts to itself.
+        if (target.EndsWith(".split"))
+        {
+            var obj = target.Substring(0, target.Length - ".split".Length);
+            return $"((string)({obj})).Split({args})";
+        }
+
         // Property-style methods (.Length)
         if (target.EndsWith(".Length"))
             return target.Replace(".Length", ".Length");
@@ -557,7 +566,7 @@ public static class ExpressionEmitter
 
     private static string EmitTable(TableExpr table)
     {
-        var inputs = table.InputVars.Select(v => v.Name).ToList();
+        var inputs = table.InputVars.Select(Emit).ToList();
         var sb = new StringBuilder();
         var tupleExpr = inputs.Count == 1 ? inputs[0] : $"({string.Join(", ", inputs)})";
         sb.Append($"{tupleExpr} switch\n");

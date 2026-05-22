@@ -41,6 +41,15 @@ internal static class UfcsRewriter
     private static bool _codeGenPath;
 
     /// <summary>
+    /// Names of constrained type aliases visible to the module. A decision
+    /// table's input variable typed by an alias is rewritten to a
+    /// <c>.Value</c> access so the table's constant and relational patterns
+    /// match against the alias's primitive base type.
+    /// </summary>
+    [ThreadStatic]
+    private static HashSet<string>? _aliasNames;
+
+    /// <summary>
     /// Shape field names that an unqualified identifier inside the current
     /// transition entry should resolve to — rewritten to <c>self.&lt;field&gt;</c>
     /// so the generated transition method (which receives the shape as
@@ -87,6 +96,7 @@ internal static class UfcsRewriter
             _unionVariants = null;
             _codeGenPath = false;
             _transitionFieldRefs = null;
+            _aliasNames = null;
         }
     }
 
@@ -167,6 +177,13 @@ internal static class UfcsRewriter
         _codeGenPath = symbols is null;
         if (symbols is null)
         {
+            // Index alias names across every visible module (aliases are
+            // often declared in a shared module and used cross-module).
+            var aliasSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+            _aliasNames = new HashSet<string>(
+                aliasSource.SelectMany(m => m.Declarations.OfType<TypeAliasDecl>().Select(a => a.Name)),
+                StringComparer.Ordinal);
+
             var unionVariants = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
             foreach (var u in module.Declarations.OfType<UnionDecl>())
                 unionVariants[u.Name] = new HashSet<string>(
@@ -630,6 +647,9 @@ internal static class UfcsRewriter
             case TableExpr table:
                 return table with
                 {
+                    InputVars = table.InputVars
+                        .Select(v => RewriteTableInputVar(v, scope))
+                        .ToList(),
                     Rows = table.Rows
                         .Select(row => row with
                         {
@@ -760,6 +780,24 @@ internal static class UfcsRewriter
         if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
             return new QualifiedIdentifierExpr([unionName, id.Name + "_"], id.Location);
         return pattern;
+    }
+
+    /// <summary>
+    /// Rewrites a decision-table input variable typed by a constrained alias
+    /// into a <c>.Value</c> access on the alias's primitive base type, so the
+    /// table's constant and relational patterns (which C# only permits over
+    /// primitives) match. Non-alias variables are left untouched.
+    /// </summary>
+    private static AstNode RewriteTableInputVar(
+        AstNode inputVar, Dictionary<string, TypeRef> scope)
+    {
+        if (!_codeGenPath || _aliasNames is null)
+            return inputVar;
+        if (inputVar is IdentifierExpr id
+            && scope.TryGetValue(id.Name, out var type)
+            && _aliasNames.Contains(type.Name))
+            return new MemberAccessExpr(id, "Value", id.Location);
+        return inputVar;
     }
 
     private static bool TypeMatches(TypeRef left, TypeRef right) =>

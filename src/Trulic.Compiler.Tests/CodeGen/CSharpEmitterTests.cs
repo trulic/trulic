@@ -410,6 +410,41 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void SplitIntrinsic_CoercesReceiverToString()
+    {
+        // `split` lowers to string.Split with the receiver cast to string,
+        // so a constrained string-alias receiver resolves via its implicit
+        // conversion.
+        var output = EmitCombined("""
+            module Test.Split
+            type Email: String
+            pure DomainOf(e: Email): String {
+              return e.split("@")[1];
+            }
+            """);
+        Assert.Contains(".Split(", output);
+        Assert.Contains("(string)(", output);
+    }
+
+    [Fact]
+    public void DecisionTableOverAlias_MatchesAgainstBaseTypeValue()
+    {
+        // A table input variable typed by a constrained alias is matched on
+        // its `.Value` so constant and relational patterns compile.
+        var output = EmitCombined("""
+            module Test.Tbl
+            type Money: Decimal
+            pure Fee(amount: Money): Decimal {
+              return table (amount) {
+                (>= 100.00) => 0.00
+                (_) => 5.00
+              };
+            }
+            """);
+        Assert.Contains("amount.Value", output);
+    }
+
+    [Fact]
     public void ImplementBlock_EmitsInterfaceMapping()
     {
         var output = EmitCombined("""

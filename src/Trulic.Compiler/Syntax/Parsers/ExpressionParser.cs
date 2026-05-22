@@ -259,7 +259,7 @@ public static class ExpressionParser
         from _nl in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select (AstNode)new Ast.TableExpr(
-            inputs.Select(n => new IdentifierExpr(n, loc)).ToList(),
+            inputs.Select(n => (AstNode)new IdentifierExpr(n, loc)).ToList(),
             new[] { firstRow }.Concat(moreRows).ToList(),
             loc);
 
