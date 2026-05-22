@@ -91,7 +91,7 @@ public static class FacadeEmitter
             foreach (var cap in func.Capabilities)
             {
                 var capType = MapCapabilityType(cap);
-                parameters.Add($"{capType}? {CommonEmitter.ToCamelCase(cap)} = null");
+                parameters.Add($"{capType} {CommonEmitter.ToCamelCase(cap)} = default");
             }
         }
 

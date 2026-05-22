@@ -18,7 +18,7 @@ public static class CapabilitiesFunctions
     ///   <item><description>stamps a label: &quot;ready&quot; == &quot;ready&quot;</description></item>
     /// </list>
     /// </remarks>
-    public static string Stamp(string label, DateTimeOffset? moment = null, Guid? causeId = null)
+    public static string Stamp(string label, DateTimeOffset moment = default, Guid causeId = default)
     {
         return label;
     }

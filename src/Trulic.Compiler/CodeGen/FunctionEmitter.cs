@@ -73,7 +73,7 @@ public static class FunctionEmitter
             foreach (var cap in decl.Capabilities)
             {
                 var capType = MapCapabilityType(cap);
-                parameters.Add($"{capType}? {CommonEmitter.ToCamelCase(cap)} = null");
+                parameters.Add($"{capType} {CommonEmitter.ToCamelCase(cap)} = default");
             }
         }
 

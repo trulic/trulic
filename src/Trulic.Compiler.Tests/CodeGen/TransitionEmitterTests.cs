@@ -181,6 +181,6 @@ public class TransitionEmitterTests
             }
             """);
 
-        Assert.Contains("DateTimeOffset? moment = null", code);
+        Assert.Contains("DateTimeOffset moment = default", code);
     }
 }

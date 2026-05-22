@@ -56,7 +56,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("DateTimeOffset? moment = null", code);
+        Assert.Contains("DateTimeOffset moment = default", code);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("DateTimeOffset? moment = null", code);
+        Assert.Contains("DateTimeOffset moment = default", code);
         Assert.Contains("= moment;", code);
         Assert.DoesNotContain("= Moment;", code);
     }
@@ -91,7 +91,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("Guid? causeId = null", code);
+        Assert.Contains("Guid causeId = default", code);
     }
 
     [Fact]
@@ -335,7 +335,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("long? seed = null", code);
+        Assert.Contains("long seed = default", code);
     }
 
     // =========================================================================
@@ -406,8 +406,8 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("DateTimeOffset? moment = null", code);
-        Assert.Contains("long? seed = null", code);
+        Assert.Contains("DateTimeOffset moment = default", code);
+        Assert.Contains("long seed = default", code);
     }
 
     // =========================================================================
@@ -473,12 +473,12 @@ public class FunctionEmitterTests
             """);
 
         Assert.Contains("this Order order", code);
-        Assert.Contains("DateTimeOffset? moment = null", code);
-        Assert.Contains("long? seed = null", code);
+        Assert.Contains("DateTimeOffset moment = default", code);
+        Assert.Contains("long seed = default", code);
 
         // Receiver must come before any capability param in the signature.
         var thisIndex = code.IndexOf("this Order order", StringComparison.Ordinal);
-        var momentIndex = code.IndexOf("DateTimeOffset? moment", StringComparison.Ordinal);
+        var momentIndex = code.IndexOf("DateTimeOffset moment", StringComparison.Ordinal);
         Assert.True(
             thisIndex >= 0 && momentIndex >= 0 && thisIndex < momentIndex,
             $"Expected `this` receiver before capability param; got thisIndex={thisIndex}, momentIndex={momentIndex}");
