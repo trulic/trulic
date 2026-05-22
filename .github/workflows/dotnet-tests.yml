@@ -85,4 +85,7 @@ jobs:
             exit 1
           fi
 
-          echo "Coverage OK: line=${LINE_PCT}%, branch=${BRANCH_PCT}%"
+          printf '%s\n' \
+            "🧪 Coverage thresholds satisfied" \
+            "  Line:   ${LINE_PCT}% (minimum ${MIN_LINE_COVERAGE}%)" \
+            "  Branch: ${BRANCH_PCT}% (minimum ${MIN_BRANCH_COVERAGE}%)"
