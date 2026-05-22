@@ -372,13 +372,16 @@ public static class CommonEmitter
             // `property:` target: the field lowers to a record positional
             // parameter, where a bare attribute would bind to the parameter
             // (not the generated property) and the tag attribute is not valid.
+            // The tag name is escaped so a tag named after a C# keyword still
+            // emits a valid attribute usage.
+            var attrName = EscapeCSharpIdentifier(t.Name);
             if (t.Args.Count == 0)
-                parts.Add($"[property: {t.Name}]");
+                parts.Add($"[property: {attrName}]");
             else
             {
                 var args = string.Join(", ", t.Args.Select(a =>
                     $"{string.Join(".", a.Path)} = {ExpressionEmitter.Emit(a.Value)}"));
-                parts.Add($"[property: {t.Name}({args})]");
+                parts.Add($"[property: {attrName}({args})]");
             }
         }
         return string.Join(" ", parts) + " ";
