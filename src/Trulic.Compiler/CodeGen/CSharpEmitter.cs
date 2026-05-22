@@ -188,11 +188,13 @@ public static class CSharpEmitter
                 yield return ($"{className}Facade.g.cs", Wrap(facadeBody));
         }
 
-        // Emit projections
+        // Emit projections. The hint name carries the `Projection` suffix so
+        // it does not collide with the state shape's file — a projection and
+        // its state shape share a name by convention.
         foreach (var decl in projections)
         {
             var body = ProjectionEmitter.Emit(decl);
-            yield return ($"{decl.Name}.g.cs", Wrap(body));
+            yield return ($"{decl.Name}Projection.g.cs", Wrap(body));
         }
 
         // Emit tags as attribute classes

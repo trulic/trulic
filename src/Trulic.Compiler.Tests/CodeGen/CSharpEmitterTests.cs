@@ -565,6 +565,38 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void EmittedFiles_HaveUniqueHintNames()
+    {
+        // A projection and its state shape share a name by convention, so
+        // their emitted files must still receive distinct hint names —
+        // otherwise the source generator's AddSource throws on the duplicate.
+        var results = EmitAll("""
+            module Test.Hints
+
+            union MyEvent {
+              Created(At: DateTime)
+            }
+
+            shape Dashboard {
+              Count: Integer
+            }
+
+            projection Dashboard handles MyEvent {
+              init {
+                Count: 0,
+              }
+
+              when Created(evt) {
+                return state;
+              }
+            }
+            """);
+
+        var hintNames = results.Select(o => o.HintName).ToList();
+        Assert.Equal(hintNames.Count, hintNames.Distinct().Count());
+    }
+
+    [Fact]
     public void LocalFunctionCall_IsNotQualified()
     {
         // A call within the same module resolves inside the module's own
