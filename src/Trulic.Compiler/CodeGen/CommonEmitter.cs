@@ -363,13 +363,16 @@ public static class CommonEmitter
             }
             parts.Add($"[property: TrulicTag({string.Join(", ", trulicArgs)})]");
 
+            // `property:` target: the field lowers to a record positional
+            // parameter, where a bare attribute would bind to the parameter
+            // (not the generated property) and the tag attribute is not valid.
             if (t.Args.Count == 0)
-                parts.Add($"[{t.Name}]");
+                parts.Add($"[property: {t.Name}]");
             else
             {
                 var args = string.Join(", ", t.Args.Select(a =>
                     $"{string.Join(".", a.Path)} = {ExpressionEmitter.Emit(a.Value)}"));
-                parts.Add($"[{t.Name}({args})]");
+                parts.Add($"[property: {t.Name}({args})]");
             }
         }
         return string.Join(" ", parts) + " ";
