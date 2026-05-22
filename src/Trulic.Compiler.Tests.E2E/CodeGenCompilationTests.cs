@@ -860,9 +860,7 @@ public class CodeGenCompilationTests
         yield return ["AdvancedPatterns.trulic"];
     }
 
-    [Theory(Skip = "Blocked by #258: codegen defects (literal coercion, "
-        + "capability references) still break these example sets. Remove this "
-        + "Skip once #258 is fixed.")]
+    [Theory]
     [MemberData(nameof(BlockedMultiModuleExampleSets))]
     public void MultiModule_ExampleSet_EmittedCode_Compiles(string targetFile)
         => AssertExampleSetCompiles(targetFile, "Shared.trulic");
