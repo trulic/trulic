@@ -151,9 +151,8 @@ public class GeneratedTestExecutionTests
         => AssertGeneratedTestsPass(targetRelativePath, dependencyRelativePaths);
 
     [Theory(Skip = "Blocked by #258: codegen defects unrelated to #255 "
-        + "(literal coercion, trait/capability references, tag attribute "
-        + "targets, hex literals) still break these example sets. Remove this "
-        + "Skip once #258 is fixed.")]
+        + "(literal coercion, trait/capability references, variant patterns) "
+        + "still break these example sets. Remove this Skip once #258 is fixed.")]
     [MemberData(nameof(BlockedMultiModuleVerifyBearingSources))]
     public void GeneratedTests_FromBlockedMultiModuleExampleVerifyBlocks_AllPass(
         string targetRelativePath, string[] dependencyRelativePaths)
