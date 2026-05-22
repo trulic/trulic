@@ -310,6 +310,7 @@ public class TypeCheckerTests
             "OrderView", TypeRef.Simple("OrderEvent"),
             EmptyBlock(),
             [new WhenHandler("Created", "e", EmptyBlock(), Loc)],
+            [],
             Loc);
 
         var diagnostics = CheckModule(union, projection);
@@ -324,6 +325,7 @@ public class TypeCheckerTests
             "OrderView", TypeRef.Simple("GhostEvent"),
             EmptyBlock(),
             [new WhenHandler("Created", "e", EmptyBlock(), Loc)],
+            [],
             Loc);
 
         var diagnostics = CheckModule(projection);

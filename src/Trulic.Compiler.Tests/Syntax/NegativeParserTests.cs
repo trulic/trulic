@@ -958,6 +958,22 @@ import Examples.Shared { }
     }
 
     [Fact]
+    public void ProjectionVerify_MissingExpectation_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            union OrderEvent { Submitted }
+            projection Dashboard handles OrderEvent {
+              init { Count: 0 }
+              when Submitted(evt) { return state; }
+              verify "no expectation" {
+                [ OrderEvent.Submitted ]
+              }
+            }
+            """);
+    }
+
+    [Fact]
     public void ForbiddenBlock_EmptyBraces_Fails()
     {
         var diags = AssertParseFailureWithDiagnostics("""

@@ -39,6 +39,17 @@ public static class XUnitTestEmitter
 
             yield return ($"{ns}.{declName}TransitionsTests.g.cs", sb.ToString());
         }
+
+        foreach (var projection in module.Declarations.OfType<ProjectionDecl>()
+            .Where(p => p.VerifyBlocks.Count > 0))
+        {
+            var sb = new StringBuilder();
+            EmitFileHeader(sb, ns, module);
+            EmitProjectionTestClass(sb, projection, module);
+            sb.AppendLine("}");
+
+            yield return ($"{ns}.{projection.Name}ProjectionTests.g.cs", sb.ToString());
+        }
     }
 
     /// <summary>Shapes and entities whose transitions block carries verify blocks.</summary>
@@ -159,6 +170,104 @@ public static class XUnitTestEmitter
         return capOffset < transitions.Capabilities.Count
             ? CapabilityTypeRef(transitions.Capabilities[capOffset])
             : null;
+    }
+
+    private static void EmitProjectionTestClass(
+        StringBuilder sb, ProjectionDecl projection, ModuleDecl module)
+    {
+        sb.AppendLine($"public class {projection.Name}ProjectionTests");
+        sb.AppendLine("{");
+
+        foreach (var block in projection.VerifyBlocks)
+        {
+            for (int i = 0; i < block.Assertions.Count; i++)
+            {
+                var testName = SanitizeTestName(block.Name);
+                if (block.Assertions.Count > 1)
+                    testName += $"_Case{i + 1}";
+                EmitProjectionTestMethod(sb, projection.Name, block.Assertions[i], testName, module);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A projection verify case folds an event list from the projection's
+    /// <c>Initial</c> state through <c>Apply</c>, then asserts the resulting
+    /// state with an equality or pattern expectation.
+    /// </summary>
+    private static void EmitProjectionTestMethod(
+        StringBuilder sb, string projectionName, VerifyAssertion assertion, string testName, ModuleDecl module)
+    {
+        sb.AppendLine("    [Fact]");
+        sb.AppendLine($"    public void {testName}()");
+        sb.AppendLine("    {");
+
+        var events = ((ListExpr)assertion.Inputs[0]).Elements;
+        sb.AppendLine($"        var state = {projectionName}Projection.Initial;");
+        foreach (var evt in events)
+            sb.AppendLine(
+                $"        state = {projectionName}Projection.Apply(state, {EmitProjectionEvent(evt, module)});");
+
+        var expected = assertion.Expected;
+        if (expected.PatternFields is not null)
+        {
+            foreach (var field in expected.PatternFields)
+            {
+                var fieldType = field.Path.Count == 1
+                    ? ResolveFieldType(module, projectionName, field.Path[0])
+                    : null;
+                sb.AppendLine($"        {EmitEqual(field.Value, fieldType, $"state.{MapPath(field.Path)}")}");
+            }
+        }
+        else if (expected.EqualityValue is not null)
+        {
+            sb.AppendLine($"        {EmitEqual(expected.EqualityValue, null, "state")}");
+        }
+
+        sb.AppendLine("    }");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// Emits an event value for a projection fold. A braced event literal
+    /// (<c>OrderEvent.OrderSubmitted { ... }</c>) is lowered to the union's
+    /// positional factory, with each field ordered by its declaration and
+    /// coerced to its declared type; other forms are emitted as written.
+    /// </summary>
+    private static string EmitProjectionEvent(AstNode evt, ModuleDecl module)
+    {
+        if (evt is not ConstructExpr construct)
+            return EmitValue(evt);
+
+        var typeName = CommonEmitter.ResolveType(construct.Type);
+        var parts = typeName.Split('.');
+        var variant = parts.Length >= 2 ? ResolveVariant(module, parts[0], parts[^1]) : null;
+        if (variant is null)
+            return EmitConstruct(construct);
+
+        var byName = construct.Assignments
+            .Where(a => a.Path.Count == 1)
+            .ToDictionary(a => a.Path[0], a => a);
+        var args = variant.Fields.Select(f =>
+            byName.TryGetValue(f.Name, out var a) ? CoerceValue(a.Value, f.Type) : "default");
+        return $"{typeName}({string.Join(", ", args)})";
+    }
+
+    /// <summary>Resolves a union or error variant declaration within the module.</summary>
+    private static UnionVariant? ResolveVariant(ModuleDecl module, string unionName, string variantName)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var variants = decl switch
+            {
+                UnionDecl u when u.Name == unionName => u.Variants,
+                ErrorDecl e when e.Name == unionName => e.Variants,
+                _ => null,
+            };
+            if (variants is not null)
+                return variants.FirstOrDefault(v => v.Name == variantName);
+        }
+        return null;
     }
 
     private static void EmitFileHeader(StringBuilder sb, string ns, ModuleDecl module)

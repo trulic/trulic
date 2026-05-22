@@ -755,6 +755,41 @@ public class TestEmitterTests
     }
 
     [Fact]
+    public void ProjectionVerifyBlock_GeneratesProjectionTestClass()
+    {
+        var code = EmitTests("""
+            module Test.PV
+
+            union CountEvent {
+              Incremented(By: Integer)
+            }
+
+            shape Counter {
+              Total: Integer
+            }
+
+            projection Counter handles CountEvent {
+              init {
+                Total: 0
+              }
+
+              when Incremented(evt) {
+                return state with { Total: state.Total + evt.By };
+              }
+
+              verify "accumulates" {
+                [ CountEvent.Incremented { By: 5 } ] is { Total: 5 }
+              }
+            }
+            """);
+
+        Assert.Contains("public class CounterProjectionTests", code);
+        Assert.Contains("var state = CounterProjection.Initial;", code);
+        Assert.Contains("CounterProjection.Apply(state, CountEvent.Incremented(5))", code);
+        Assert.Contains("state.Total", code);
+    }
+
+    [Fact]
     public void VerifyWithBytesInput_CoercesListLiteralToByteArray()
     {
         var code = EmitTests("""

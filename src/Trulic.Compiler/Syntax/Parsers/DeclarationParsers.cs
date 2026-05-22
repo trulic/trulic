@@ -874,13 +874,47 @@ public static class DeclarationParsers
         from _nl2 in SkipNewlines
         from handlers in WhenHandler.SeparatedAndOptionallyTerminated(MemberSep)
         from _nl3 in SkipNewlines
+        from verifyBlocks in ProjectionVerifyBlock.Before(SkipNewlines).Many()
+        from _nl4 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
         select (AstNode)new Ast.ProjectionDecl(
             name,
             eventType,
             initBlock,
             handlers.ToList(),
+            verifyBlocks.ToList(),
             loc);
+
+    // A projection verify case: `[event, ...] <expectation>` — the events are
+    // folded from the projection's init state and the result is asserted.
+    // The bracketed list is parsed explicitly so a trailing `is`/`==` is read
+    // as the expectation rather than swallowed as a binary operator.
+    private static readonly TokenListParser<TokenKind, AstNode> ProjectionEventList = Parse.Ref(() =>
+        from loc in CurrentPos
+        from _lb in Tok(TokenKind.LBracket)
+        from _nl in SkipNewlines
+        from items in CommaSepTrailing(ExpressionParser.Expr)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBracket)
+        select (AstNode)new Ast.ListExpr(items.ToList(), loc));
+
+    private static readonly TokenListParser<TokenKind, VerifyAssertion> ProjectionVerifyAssertion = Parse.Ref(() =>
+        from loc in CurrentPos
+        from events in ProjectionEventList
+        from _nl in SkipNewlines
+        from expectation in VerifyExpectation
+        select new VerifyAssertion(new[] { events }, expectation, loc));
+
+    private static readonly TokenListParser<TokenKind, VerifyBlock> ProjectionVerifyBlock = Parse.Ref(() =>
+        from loc in CurrentPos
+        from _verify in Tok(TokenKind.Verify)
+        from name in TokValue(TokenKind.StringLiteral)
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from assertions in ProjectionVerifyAssertion.SeparatedAndOptionallyTerminated(Newline)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select new VerifyBlock(name, assertions.ToList(), Array.Empty<string>(), loc));
 
     private static readonly TokenListParser<TokenKind, Block> InitBlock = Parse.Ref(() => InitBlockImpl);
     private static TokenListParser<TokenKind, Block> InitBlockImpl =>

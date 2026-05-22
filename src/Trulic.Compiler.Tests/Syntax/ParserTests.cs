@@ -549,6 +549,39 @@ projection Dashboard handles OrderEvent {
         Assert.Equal("OrderEvent", decl.EventUnion.Name);
         Assert.Single(decl.Handlers);
         Assert.Equal("OrderSubmitted", decl.Handlers[0].EventVariantName);
+        Assert.Empty(decl.VerifyBlocks);
+    }
+
+    [Fact]
+    public void ProjectionVerifyBlock_Parses()
+    {
+        var module = Parse("""
+            module Test.Projections
+
+            projection Dashboard handles OrderEvent {
+              init {
+                Count: 0
+              }
+
+              when OrderSubmitted(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+
+              verify "counts submissions" {
+                [ OrderEvent.OrderSubmitted { Id: 1 } ] is { Count: 1 }
+                [ OrderEvent.OrderSubmitted { Id: 1 }, OrderEvent.OrderSubmitted { Id: 2 } ]
+                  is { Count: 2 }
+              }
+            }
+            """);
+        var decl = module.Declarations.OfType<ProjectionDecl>().Single();
+        var verify = Assert.Single(decl.VerifyBlocks);
+        Assert.Equal("counts submissions", verify.Name);
+        Assert.Equal(2, verify.Assertions.Count);
+
+        var events = Assert.IsType<ListExpr>(verify.Assertions[0].Inputs[0]);
+        Assert.Single(events.Elements);
+        Assert.NotNull(verify.Assertions[0].Expected.PatternFields);
     }
 
     // -----------------------------------------------------------------------
