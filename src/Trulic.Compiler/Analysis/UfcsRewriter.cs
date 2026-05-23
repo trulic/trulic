@@ -671,7 +671,19 @@ internal static class UfcsRewriter
             {
                 var nestedScope = CopyScope(scope);
                 nestedScope[lambda.Parameter] = UnknownLambdaParameterType;
-                return lambda with { Body = RewriteExpr(lambda.Body, nestedScope, functionsByName, typeFieldsByName) };
+                // A lambda parameter that shares a shape-field name must
+                // shadow the field for the duration of the body — without
+                // this the inner reference is silently retargeted from the
+                // lambda's argument to the surrounding shape.
+                var wasField = _transitionFieldRefs?.Remove(lambda.Parameter) ?? false;
+                try
+                {
+                    return lambda with { Body = RewriteExpr(lambda.Body, nestedScope, functionsByName, typeFieldsByName) };
+                }
+                finally
+                {
+                    if (wasField) _transitionFieldRefs!.Add(lambda.Parameter);
+                }
             }
             case RoundedDivisionExpr rounded:
                 return rounded with
