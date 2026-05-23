@@ -1,3 +1,4 @@
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
@@ -542,6 +543,53 @@ public class ExpressionEmitterTests
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.Contains("Result.Ok<int, TestError>(", code);
+    }
+
+    [Fact]
+    public void StatementShapedMatch_WithGuardedArm_EmitsCaseWithWhenClause()
+    {
+        // The parser does not currently produce guarded match arms, but the
+        // analyzer and rewriter layers do — so the statement-shaped
+        // lowering must carry `arm.Guard` through as a C# `when` clause.
+        // Without this, a guarded arm collapses to an unguarded case label,
+        // changing semantics (`_ when cond` becomes unconditional `default:`)
+        // and arms differing only by guard produce duplicate case labels.
+        var loc = new SourceLocation(0, 0);
+        var match = new MatchExpr(
+            new IdentifierExpr("x", loc),
+            [
+                new MatchArm(
+                    new LiteralExpr(LiteralKind.Integer, "0", loc),
+                    new BinaryExpr(
+                        new IdentifierExpr("y", loc), ">",
+                        new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
+                    new ReturnStatement(
+                        new LiteralExpr(LiteralKind.String, "positive-zero", loc), loc),
+                    loc),
+                new MatchArm(
+                    new IdentifierExpr("_", loc),
+                    new BinaryExpr(
+                        new IdentifierExpr("y", loc), "<",
+                        new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
+                    new ReturnStatement(
+                        new LiteralExpr(LiteralKind.String, "guarded-default", loc), loc),
+                    loc),
+                new MatchArm(
+                    new IdentifierExpr("_", loc),
+                    null,
+                    new ReturnStatement(
+                        new LiteralExpr(LiteralKind.String, "fallback", loc), loc),
+                    loc),
+            ],
+            loc);
+
+        var code = ExpressionEmitter.EmitStatement(match);
+
+        Assert.Contains("switch (x)", code);
+        Assert.Contains("case 0 when (y > 0):", code);
+        Assert.Contains("case _ when (y < 0):", code);
+        // Only the unguarded wildcard becomes the catch-all `default:`.
+        Assert.Contains("default:", code);
     }
 
     [Fact]

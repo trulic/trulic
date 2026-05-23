@@ -486,10 +486,26 @@ public static class ExpressionEmitter
         foreach (var arm in match.Arms)
         {
             var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
-            hasWildcard |= isWildcard;
-            sb.AppendLine(isWildcard
-                ? $"{indent}    default:"
-                : $"{indent}    case {EmitPattern(arm.Pattern)}:");
+            var hasGuard = arm.Guard is not null;
+
+            // Only an UNGUARDED wildcard is the catch-all. A guarded
+            // wildcard (`_ when cond`) becomes `case _ when cond:`, and
+            // a guarded concrete pattern carries its guard through as a
+            // C# pattern-match `when` clause — without this, guarded arms
+            // would collapse to unconditional matches and arms sharing a
+            // pattern but differing only by guard would emit duplicate
+            // case labels.
+            if (isWildcard && !hasGuard)
+            {
+                hasWildcard = true;
+                sb.AppendLine($"{indent}    default:");
+            }
+            else
+            {
+                var pattern = isWildcard ? "_" : EmitPattern(arm.Pattern);
+                var guard = hasGuard ? $" when {Emit(arm.Guard!)}" : "";
+                sb.AppendLine($"{indent}    case {pattern}{guard}:");
+            }
             sb.AppendLine($"{indent}    {{");
             var bodyIndent = indent + "        ";
             var exits = EmitArmBody(sb, arm.Body, bodyIndent,
