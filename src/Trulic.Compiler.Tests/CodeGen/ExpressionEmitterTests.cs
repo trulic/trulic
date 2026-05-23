@@ -593,6 +593,67 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
+    public void StatementShapedMatch_TrailingMatchWithNonExitingWildcard_OuterCaseStillBreaks()
+    {
+        // EmitArmBody used to treat any block with a TrailingExpr as
+        // "always exits", but a trailing statement-shaped match lowers to
+        // an inline switch whose unguarded wildcard arm can fall through
+        // — when that happens the outer case must still emit `break;`
+        // rather than fall through to the next case.
+        var loc = new SourceLocation(0, 0);
+        var innerWildcardBody = new Block(
+            [new ExprStatement(new LiteralExpr(LiteralKind.Integer, "0", loc), loc)],
+            null,
+            loc);
+        var innerMatch = new MatchExpr(
+            new IdentifierExpr("y", loc),
+            [
+                new MatchArm(
+                    new LiteralExpr(LiteralKind.Integer, "1", loc),
+                    null,
+                    new ReturnStatement(
+                        new LiteralExpr(LiteralKind.String, "one", loc), loc),
+                    loc),
+                new MatchArm(
+                    new IdentifierExpr("_", loc),
+                    null,
+                    innerWildcardBody,
+                    loc),
+            ],
+            loc);
+        var outerArmBlock = new Block([], innerMatch, loc);
+        var outerMatch = new MatchExpr(
+            new IdentifierExpr("x", loc),
+            [
+                new MatchArm(
+                    new LiteralExpr(LiteralKind.Integer, "0", loc),
+                    null,
+                    outerArmBlock,
+                    loc),
+                new MatchArm(
+                    new IdentifierExpr("_", loc),
+                    null,
+                    new ReturnStatement(
+                        new LiteralExpr(LiteralKind.String, "fallback", loc), loc),
+                    loc),
+            ],
+            loc);
+
+        var code = ExpressionEmitter.EmitStatement(outerMatch);
+
+        // The inner wildcard arm's block has no return and no trailing
+        // expression — its lowering ends with `break;` and the inner
+        // switch falls through. The OUTER case 0 must therefore still
+        // emit a trailing `break;` so the outer switch does not fall
+        // into the next arm. The marker `break;` followed by the outer
+        // case closing brace and the next outer case label proves the
+        // outer case did not fall through.
+        Assert.Contains(
+            "                break;\n            }\n            default:",
+            code);
+    }
+
+    [Fact]
     public void TrailingExpr_InRejectsFunction_WrapsInResultOk()
     {
         var source = """

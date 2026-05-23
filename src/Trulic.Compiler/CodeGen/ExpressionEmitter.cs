@@ -535,14 +535,51 @@ public static class ExpressionEmitter
         if (body is Block block)
         {
             sb.Append(EmitBlock(block, indent, resultReturnType, resultErrorType, rejectingFunctions));
-            return block.TrailingExpr is not null
-                || (block.Statements.Count > 0
-                    && block.Statements[^1] is ReturnStatement or RejectStatement);
+            return BlockAlwaysExits(block);
         }
 
         sb.Append(EmitStatement(body, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
-        return body is ReturnStatement or RejectStatement;
+        return AlwaysExits(body);
     }
+
+    /// <summary>
+    /// Conservative control-flow check: true when the emitted code for
+    /// <paramref name="body"/> is guaranteed to return or reject on every
+    /// path. Used by the switch-statement lowering to decide whether a
+    /// trailing <c>break;</c> is needed — without recursing into a trailing
+    /// statement-shaped match the caller would incorrectly skip the break
+    /// when the inner switch's wildcard arm can fall through.
+    /// </summary>
+    private static bool AlwaysExits(AstNode body) => body switch
+    {
+        ReturnStatement or RejectStatement => true,
+        Block block => BlockAlwaysExits(block),
+        MatchExpr match when IsStatementShaped(match) => MatchAlwaysExits(match),
+        ExprStatement { Expression: MatchExpr expr } when IsStatementShaped(expr) => MatchAlwaysExits(expr),
+        _ => false,
+    };
+
+    private static bool BlockAlwaysExits(Block block)
+    {
+        // A statement-shaped match as the trailing expression is emitted
+        // inline by EmitBlock — its arms drive control flow directly, and
+        // the block only exits when every arm exits. Any other trailing
+        // expression is wrapped in a `return ...;` and always exits.
+        if (block.TrailingExpr is not null)
+            return block.TrailingExpr is MatchExpr trailing && IsStatementShaped(trailing)
+                ? MatchAlwaysExits(trailing)
+                : true;
+
+        return block.Statements.Count > 0 && AlwaysExits(block.Statements[^1]);
+    }
+
+    /// <summary>
+    /// A statement-shaped match always exits when every arm body exits — the
+    /// synthetic <c>default: throw ...</c> emitted when no unguarded wildcard
+    /// is present is itself an exit, so it never re-introduces fall-through.
+    /// </summary>
+    private static bool MatchAlwaysExits(MatchExpr match) =>
+        match.Arms.All(a => AlwaysExits(a.Body));
 
     /// <summary>
     /// A match is statement-shaped when any arm body is a block or a
