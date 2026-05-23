@@ -46,13 +46,13 @@ public static class FunctionsFunctions
     ///   <item><description>rejects division by zero: (10, 0) rejects DivisionError.DivideByZero(10)</description></item>
     /// </list>
     /// </remarks>
-    public static Result<int, DivisionError> Divide(int numerator, int denominator)
+    public static Result<decimal, DivisionError> Divide(int numerator, int denominator)
     {
         if (!((denominator != 0)))
         {
-            return Result.Error<int, DivisionError>(DivisionError.DivideByZero(numerator));
+            return Result.Error<decimal, DivisionError>(DivisionError.DivideByZero(numerator));
         }
-        return Result.Ok<int, DivisionError>((numerator / denominator));
+        return Result.Ok<decimal, DivisionError>(((decimal)(numerator) / (denominator)));
     }
 
 }

@@ -265,6 +265,47 @@ public class CSharpEmitterTests
         Assert.Contains("Weight", output);
     }
 
+    [Fact]
+    public void HexByteLiteral_EmitsSinglePrefix()
+    {
+        var output = EmitCombined("""
+            module Test.Bytes
+            shape Attachment {
+              Content: Bytes
+              example Tiny {
+                Content: [0x48, 0x69]
+              }
+            }
+            """);
+        Assert.Contains("0x48", output);
+        Assert.Contains("0x69", output);
+        Assert.DoesNotContain("0x0x", output);
+    }
+
+    [Fact]
+    public void ExampleWithBuiltinTypedField_CoercesLiteral()
+    {
+        // String literals for `Uuid`/`DateTime` fields have no implicit C#
+        // conversion, so the example emitter wraps them at the field's type;
+        // a `Bytes` field's list literal becomes a `byte[]`.
+        var output = EmitCombined("""
+            module Test.Coerce
+            shape Record {
+              Id: Uuid
+              At: DateTime
+              Blob: Bytes
+              example Sample {
+                Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+                At: "2026-01-20T12:00:00Z"
+                Blob: [0x01, 0x02]
+              }
+            }
+            """);
+        Assert.Contains("new Guid(", output);
+        Assert.Contains("DateTimeOffset.Parse(", output);
+        Assert.Contains("new byte[]", output);
+    }
+
     // =========================================================================
     // v0.3 — User-defined generics codegen
     // =========================================================================
@@ -286,6 +327,122 @@ public class CSharpEmitterTests
     // =========================================================================
     // v0.3 — Trait field aliasing codegen
     // =========================================================================
+
+    [Fact]
+    public void FunctionWithTraitParameter_ResolvesToInterface()
+    {
+        // A trait is emitted as `I<Name>`; a function parameter or return
+        // typed by the trait must resolve to that interface, not the bare
+        // (non-existent) trait name.
+        var output = EmitCombined("""
+            module Test.TraitParam
+            trait Billable {
+              Amount: Decimal
+            }
+            pure ChargeRate(b: Billable): Decimal {
+              return b.Amount;
+            }
+            """);
+        Assert.Contains("IBillable b", output);
+        Assert.DoesNotContain("(Billable b", output);
+    }
+
+    [Fact]
+    public void StatementShapedMatch_EmitsSwitchStatementWithQualifiedVariantPatterns()
+    {
+        // A bare variant pattern resolves to the variant's nested record
+        // type (`Status.Draft_`); a match whose arms are blocks lowers to a
+        // C# switch statement, not a switch expression.
+        var output = EmitCombined("""
+            module Test.Match
+            union Status {
+              Draft
+              Active
+            }
+            shape Order {
+              State: Status
+            }
+            pure Advance(o: Order): Order {
+              match o.State {
+                Draft => {
+                  return o with { State: Status.Active };
+                }
+                _ => {
+                  return o;
+                }
+              };
+            }
+            """);
+        Assert.Contains("switch (", output);
+        Assert.Contains("case Status.Draft_:", output);
+        Assert.DoesNotContain("Draft =>", output);
+    }
+
+    [Fact]
+    public void TransitionCheck_QualifiesBareShapeFieldReferences()
+    {
+        // Inside a transition, a bare field reference (`Total`) must resolve
+        // to `self.Total` — the generated method receives the shape as
+        // `self`. Transition parameters (`amount`) stay unqualified.
+        var output = EmitCombined("""
+            module Test.Trans
+            union OrderStatus {
+              Confirmed
+              Paid
+            }
+            error OrderError {
+              InvalidPayment(Expected: Decimal, Received: Decimal)
+            }
+            shape Order {
+              Total: Decimal
+              Status: OrderStatus
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects OrderError.InvalidPayment(Total, amount)
+                }
+              }
+            }
+            """);
+        Assert.Contains("self.Total", output);
+        Assert.Contains("amount", output);
+        Assert.DoesNotContain("== Total)", output);
+    }
+
+    [Fact]
+    public void SplitIntrinsic_CoercesReceiverToString()
+    {
+        // `split` lowers to string.Split with the receiver cast to string,
+        // so a constrained string-alias receiver resolves via its implicit
+        // conversion.
+        var output = EmitCombined("""
+            module Test.Split
+            type Email: String
+            pure DomainOf(e: Email): String {
+              return e.split("@")[1];
+            }
+            """);
+        Assert.Contains(".Split(", output);
+        Assert.Contains("(string)(", output);
+    }
+
+    [Fact]
+    public void DecisionTableOverAlias_MatchesAgainstBaseTypeValue()
+    {
+        // A table input variable typed by a constrained alias is matched on
+        // its `.Value` so constant and relational patterns compile.
+        var output = EmitCombined("""
+            module Test.Tbl
+            type Money: Decimal
+            pure Fee(amount: Money): Decimal {
+              return table (amount) {
+                (>= 100.00) => 0.00
+                (_) => 5.00
+              };
+            }
+            """);
+        Assert.Contains("amount.Value", output);
+    }
 
     [Fact]
     public void ImplementBlock_EmitsInterfaceMapping()

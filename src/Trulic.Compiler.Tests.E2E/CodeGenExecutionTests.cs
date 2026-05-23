@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.CodeGen;
@@ -204,5 +205,205 @@ public class CodeGenExecutionTests
         var value = (int)box.GetType().GetProperty("Value")!.GetValue(box)!;
 
         Assert.Equal(12, value);
+    }
+
+    // -----------------------------------------------------------------
+    // Transitions — the emitter produces a `<Shape>Transitions` class of
+    // static `Result`-returning methods. Compilation tests only prove
+    // these build; here each transition outcome (valid move, invalid
+    // source state, failing guard) is executed and its result inspected.
+    // -----------------------------------------------------------------
+
+    private const string TransitionSpec = """
+        module Test.Trans
+
+        union Light {
+          Red
+          Green
+        }
+
+        error AccessError {
+          WrongPin
+        }
+
+        shape Signal {
+          State: Light
+
+          transitions on State {
+            Go() {
+              Red => Green
+            }
+          }
+        }
+
+        shape Vault {
+          State: Light
+          Pin: Integer
+
+          transitions on State {
+            Open(attempt: Integer) {
+              Red => Green
+                check attempt == Pin rejects AccessError.WrongPin
+                  because "the attempt must match the stored pin"
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void Transition_FromValidSourceState_MovesToTargetState()
+    {
+        var asm = CompileToAssembly(TransitionSpec);
+        var light = EmittedType(asm, "Test.Trans.Light");
+        var signal = EmittedType(asm, "Test.Trans.Signal");
+
+        var redSignal = Activator.CreateInstance(signal, StaticMember(light, "Red"));
+        var result = InvokeStatic(EmittedType(asm, "Test.Trans.SignalTransitions"), "Go", redSignal)!;
+
+        Assert.True((bool)PropertyOf(result, "IsOk")!);
+        var next = PropertyOf(result, "Value")!;
+        Assert.Equal(StaticMember(light, "Green"), PropertyOf(next, "State"));
+    }
+
+    [Fact]
+    public void Transition_FromInvalidSourceState_IsRejected()
+    {
+        // `Go` only declares `Red => Green`; invoked on a `Green` signal it
+        // must fall through to the `_ => Error` arm rather than silently
+        // producing a state.
+        var asm = CompileToAssembly(TransitionSpec);
+        var light = EmittedType(asm, "Test.Trans.Light");
+        var signal = EmittedType(asm, "Test.Trans.Signal");
+
+        var greenSignal = Activator.CreateInstance(signal, StaticMember(light, "Green"));
+        var result = InvokeStatic(EmittedType(asm, "Test.Trans.SignalTransitions"), "Go", greenSignal)!;
+
+        Assert.False((bool)PropertyOf(result, "IsOk")!);
+    }
+
+    [Fact]
+    public void Transition_WithGuard_RejectsWhenCheckFails_AndPassesWhenCheckHolds()
+    {
+        var asm = CompileToAssembly(TransitionSpec);
+        var light = EmittedType(asm, "Test.Trans.Light");
+        var vault = EmittedType(asm, "Test.Trans.Vault");
+        var transitions = EmittedType(asm, "Test.Trans.VaultTransitions");
+
+        var locked = Activator.CreateInstance(vault, StaticMember(light, "Red"), 1234);
+
+        var wrong = InvokeStatic(transitions, "Open", locked, 9999)!;
+        Assert.False((bool)PropertyOf(wrong, "IsOk")!);
+
+        var right = InvokeStatic(transitions, "Open", locked, 1234)!;
+        Assert.True((bool)PropertyOf(right, "IsOk")!);
+        Assert.Equal(StaticMember(light, "Green"), PropertyOf(PropertyOf(right, "Value")!, "State"));
+    }
+
+    // -----------------------------------------------------------------
+    // Projections — the emitter produces a `<Name>Projection` reducer with
+    // `Initial` and `Apply`. These execute the fold so a handler that
+    // mis-accumulates is caught, not merely a non-compiling reducer.
+    // -----------------------------------------------------------------
+
+    private const string ProjectionSpec = """
+        module Test.Proj
+
+        union CountEvent {
+          Incremented(By: Integer)
+          Reset
+        }
+
+        shape Counter {
+          Total: Integer
+        }
+
+        projection Counter handles CountEvent {
+          init {
+            Total: 0,
+          }
+
+          when Incremented(evt) {
+            return state with { Total: state.Total + evt.By };
+          }
+
+          when Reset(evt) {
+            return state with { Total: 0 };
+          }
+        }
+        """;
+
+    [Fact]
+    public void Projection_Initial_UsesDeclaredInitState()
+    {
+        var asm = CompileToAssembly(ProjectionSpec);
+        var initial = StaticMember(EmittedType(asm, "Test.Proj.CounterProjection"), "Initial")!;
+
+        Assert.Equal(0, PropertyOf(initial, "Total"));
+    }
+
+    [Fact]
+    public void Projection_Apply_FoldsEventSequenceIntoState()
+    {
+        var asm = CompileToAssembly(ProjectionSpec);
+        var projection = EmittedType(asm, "Test.Proj.CounterProjection");
+        var countEvent = EmittedType(asm, "Test.Proj.CountEvent");
+
+        object Apply(object state, object @event) => InvokeStatic(projection, "Apply", state, @event)!;
+        object Incremented(int by) => InvokeStatic(countEvent, "Incremented", by)!;
+
+        var state = StaticMember(projection, "Initial")!;
+        state = Apply(state, Incremented(5));
+        state = Apply(state, Incremented(3));
+        Assert.Equal(8, PropertyOf(state, "Total"));
+
+        state = Apply(state, StaticMember(countEvent, "Reset")!);
+        Assert.Equal(0, PropertyOf(state, "Total"));
+    }
+
+    private static Type EmittedType(Assembly asm, string fullName) =>
+        asm.GetType(fullName)
+        ?? throw new InvalidOperationException($"Type '{fullName}' not found in emitted assembly");
+
+    private static object? InvokeStatic(Type type, string method, params object?[] args)
+    {
+        var methodInfo = type.GetMethod(method, BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"Static method '{method}' not found on '{type}'");
+        return UnwrapReflectionException(() => methodInfo.Invoke(null, args));
+    }
+
+    private static object? StaticMember(Type type, string name)
+    {
+        var field = type.GetField(name, BindingFlags.Public | BindingFlags.Static);
+        if (field is not null) return UnwrapReflectionException(() => field.GetValue(null));
+        var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"Static member '{name}' not found on '{type}'");
+        return UnwrapReflectionException(() => property.GetValue(null));
+    }
+
+    private static object? PropertyOf(object instance, string name)
+    {
+        var property = instance.GetType().GetProperty(name)
+            ?? throw new InvalidOperationException($"Property '{name}' not found on '{instance.GetType()}'");
+        return UnwrapReflectionException(() => property.GetValue(instance));
+    }
+
+    /// <summary>
+    /// Reflection wraps exceptions thrown by the invoked member in
+    /// <see cref="TargetInvocationException"/>; rethrowing the inner
+    /// exception with its original stack trace makes a generated-code
+    /// failure surface in the test report as the actual exception
+    /// rather than a reflection wrapper.
+    /// </summary>
+    private static object? UnwrapReflectionException(Func<object?> action)
+    {
+        try
+        {
+            return action();
+        }
+        catch (TargetInvocationException ex) when (ex.InnerException is not null)
+        {
+            ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+            throw; // unreachable
+        }
     }
 }

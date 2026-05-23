@@ -210,7 +210,10 @@ public class ShapeEmitterTests
             """);
 
         Assert.Contains("[property: TrulicTag(\"PII\", Propagates = true)]", code);
-        Assert.Contains("[PII]", code);
+        // `property:` target — the field lowers to a record positional
+        // parameter where a bare `[PII]` would not be a valid attribute.
+        Assert.Contains("[property: PII]", code);
+        Assert.DoesNotContain(" [PII]", code);
     }
 
     [Fact]

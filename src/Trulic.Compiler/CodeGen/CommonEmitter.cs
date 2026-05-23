@@ -28,26 +28,32 @@ public static class CommonEmitter
         _ => trulicType
     };
 
-    /// <summary>Resolves a TypeRef to its C# string representation.</summary>
-    public static string ResolveType(TypeRef typeRef)
+    /// <summary>
+    /// Resolves a TypeRef to its C# string representation. When
+    /// <paramref name="context"/> is supplied, a reference to a trait name
+    /// resolves to its emitted interface (<c>Billable</c> → <c>IBillable</c>).
+    /// </summary>
+    public static string ResolveType(TypeRef typeRef, EmitContext? context = null)
     {
         var baseName = MapType(typeRef.Name);
+        if (context is not null && context.TraitNames.Contains(typeRef.Name))
+            baseName = $"I{typeRef.Name}";
 
         if (typeRef.Name == "Option" && typeRef.TypeArgs.Count == 1)
-            return $"Option<{ResolveType(typeRef.TypeArgs[0])}>";
+            return $"Option<{ResolveType(typeRef.TypeArgs[0], context)}>";
 
         if (typeRef.Name == "Result" && typeRef.TypeArgs.Count == 2)
-            return $"Result<{ResolveType(typeRef.TypeArgs[0])}, {ResolveType(typeRef.TypeArgs[1])}>";
+            return $"Result<{ResolveType(typeRef.TypeArgs[0], context)}, {ResolveType(typeRef.TypeArgs[1], context)}>";
 
         if (typeRef.Name == "List" && typeRef.TypeArgs.Count == 1)
-            return $"TrulicList<{ResolveType(typeRef.TypeArgs[0])}>";
+            return $"TrulicList<{ResolveType(typeRef.TypeArgs[0], context)}>";
 
         if (typeRef.Name == "Map" && typeRef.TypeArgs.Count == 2)
-            return $"TrulicMap<{ResolveType(typeRef.TypeArgs[0])}, {ResolveType(typeRef.TypeArgs[1])}>";
+            return $"TrulicMap<{ResolveType(typeRef.TypeArgs[0], context)}, {ResolveType(typeRef.TypeArgs[1], context)}>";
 
         if (typeRef.TypeArgs.Count > 0)
         {
-            var args = string.Join(", ", typeRef.TypeArgs.Select(ResolveType));
+            var args = string.Join(", ", typeRef.TypeArgs.Select(a => ResolveType(a, context)));
             return $"{baseName}<{args}>";
         }
 
@@ -363,13 +369,19 @@ public static class CommonEmitter
             }
             parts.Add($"[property: TrulicTag({string.Join(", ", trulicArgs)})]");
 
+            // `property:` target: the field lowers to a record positional
+            // parameter, where a bare attribute would bind to the parameter
+            // (not the generated property) and the tag attribute is not valid.
+            // The tag name is escaped so a tag named after a C# keyword still
+            // emits a valid attribute usage.
+            var attrName = EscapeCSharpIdentifier(t.Name);
             if (t.Args.Count == 0)
-                parts.Add($"[{t.Name}]");
+                parts.Add($"[property: {attrName}]");
             else
             {
                 var args = string.Join(", ", t.Args.Select(a =>
                     $"{string.Join(".", a.Path)} = {ExpressionEmitter.Emit(a.Value)}"));
-                parts.Add($"[{t.Name}({args})]");
+                parts.Add($"[property: {attrName}({args})]");
             }
         }
         return string.Join(" ", parts) + " ";

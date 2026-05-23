@@ -33,6 +33,23 @@ public static class CSharpEmitter
     public static HashSet<string> BuildEventUnionNames(IReadOnlyList<ModuleDecl> modules)
         => IntentInferrer.InferEventUnionNames(modules);
 
+    /// <summary>
+    /// Built-in error types the compiler accepts in <c>rejects</c> clauses
+    /// without an explicit declaration, mapped to their variant names. When
+    /// referenced but undeclared, code gen synthesizes the type.
+    /// </summary>
+    private static readonly (string Error, string[] Variants)[] BuiltInErrorVariants =
+    [
+        ("DivisionError", ["DivideByZero"]),
+    ];
+
+    /// <summary>True when any function or alias in the module rejects the named error.</summary>
+    private static bool ModuleRejects(ModuleDecl module, string errorName) =>
+        module.Declarations.OfType<FunctionDecl>()
+            .Any(f => f.Rejects is not null && string.Equals(f.Rejects.Name, errorName, StringComparison.Ordinal))
+        || module.Declarations.OfType<TypeAliasDecl>()
+            .Any(a => a.RejectsType is not null && string.Equals(a.RejectsType.Name, errorName, StringComparison.Ordinal));
+
     public static IEnumerable<(string HintName, string SourceText)> Emit(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules = null,
@@ -66,6 +83,7 @@ public static class CSharpEmitter
         // Collect traits from all visible modules so imported traits resolve for alias emission
         var traitSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         var traits = traitSource.SelectMany(m => m.Declarations.OfType<TraitDecl>()).ToList();
+        var emitContext = EmitContext.Build(traitSource);
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
@@ -107,6 +125,30 @@ public static class CSharpEmitter
         {
             var body = UnionEmitter.EmitError(decl);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
+        }
+
+        // Synthesize built-in error types (e.g. DivisionError) that a
+        // `rejects` clause references but no module declares. Emitted once —
+        // by the first visible module that needs it — to avoid a duplicate
+        // type across the compilation.
+        var visibleModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+        var declaredErrorNames = new HashSet<string>(
+            visibleModules
+                .SelectMany(m => m.Declarations.OfType<ErrorDecl>())
+                .Select(e => e.Name),
+            StringComparer.Ordinal);
+        foreach (var (errorName, variantNames) in BuiltInErrorVariants)
+        {
+            if (declaredErrorNames.Contains(errorName))
+                continue;
+            var canonical = visibleModules.FirstOrDefault(m => ModuleRejects(m, errorName));
+            if (canonical is null || !string.Equals(canonical.Name, module.Name, StringComparison.Ordinal))
+                continue;
+            var variants = variantNames
+                .Select(v => new UnionVariant(v, [], null, module.Location))
+                .ToList();
+            var synthetic = new ErrorDecl(errorName, variants, null, module.Location);
+            yield return ($"{errorName}.g.cs", Wrap(UnionEmitter.EmitError(synthetic)));
         }
 
         // Emit shapes
@@ -176,14 +218,14 @@ public static class CSharpEmitter
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
-                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits));
+                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext));
                 sb.AppendLine();
             }
             sb.AppendLine("}");
             yield return ($"{className}.g.cs", Wrap(sb.ToString()));
 
             // Emit input binding facade if any functions have typed-alias parameters
-            var facadeBody = FacadeEmitter.Emit(functions, types, className);
+            var facadeBody = FacadeEmitter.Emit(functions, types, className, emitContext);
             if (facadeBody is not null)
                 yield return ($"{className}Facade.g.cs", Wrap(facadeBody));
         }

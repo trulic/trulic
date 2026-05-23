@@ -62,7 +62,7 @@ public static class TransitionEmitter
         foreach (var cap in capabilities)
         {
             var capType = MapCapabilityType(cap);
-            parameters.Add($"{capType}? {CommonEmitter.ToCamelCase(cap)} = null");
+            parameters.Add($"{capType} {CommonEmitter.ToCamelCase(cap)} = default");
         }
 
         var paramStr = string.Join(", ", parameters);

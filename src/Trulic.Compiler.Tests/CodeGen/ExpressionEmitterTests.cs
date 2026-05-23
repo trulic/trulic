@@ -1,3 +1,4 @@
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
@@ -111,7 +112,7 @@ public class ExpressionEmitterTests
     {
         var code = EmitFunction("return x + 1;");
 
-        Assert.Contains("+", code);
+        Assert.Contains("(x + 1)", code);
     }
 
     [Fact]
@@ -127,7 +128,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("==", code);
+        Assert.Contains("(a == b)", code);
     }
 
     [Fact]
@@ -143,7 +144,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("!", code);
+        Assert.Contains("!(x)", code);
     }
 
     [Fact]
@@ -326,7 +327,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("?", code);
+        Assert.Contains("(a > b) ?", code);
     }
 
     [Fact]
@@ -542,6 +543,114 @@ public class ExpressionEmitterTests
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.Contains("Result.Ok<int, TestError>(", code);
+    }
+
+    [Fact]
+    public void StatementShapedMatch_WithGuardedArm_EmitsCaseWithWhenClause()
+    {
+        // The parser does not currently produce guarded match arms, but the
+        // analyzer and rewriter layers do — so the statement-shaped
+        // lowering must carry `arm.Guard` through as a C# `when` clause.
+        // Without this, a guarded arm collapses to an unguarded case label,
+        // changing semantics (`_ when cond` becomes unconditional `default:`)
+        // and arms differing only by guard produce duplicate case labels.
+        var loc = new SourceLocation(0, 0);
+        var match = new MatchExpr(
+            new IdentifierExpr("x", loc),
+            [
+                new MatchArm(
+                    new LiteralExpr(LiteralKind.Integer, "0", loc),
+                    new BinaryExpr(
+                        new IdentifierExpr("y", loc), ">",
+                        new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
+                    new ReturnStatement(
+                        new LiteralExpr(LiteralKind.String, "positive-zero", loc), loc),
+                    loc),
+                new MatchArm(
+                    new IdentifierExpr("_", loc),
+                    new BinaryExpr(
+                        new IdentifierExpr("y", loc), "<",
+                        new LiteralExpr(LiteralKind.Integer, "0", loc), loc),
+                    new ReturnStatement(
+                        new LiteralExpr(LiteralKind.String, "guarded-default", loc), loc),
+                    loc),
+                new MatchArm(
+                    new IdentifierExpr("_", loc),
+                    null,
+                    new ReturnStatement(
+                        new LiteralExpr(LiteralKind.String, "fallback", loc), loc),
+                    loc),
+            ],
+            loc);
+
+        var code = ExpressionEmitter.EmitStatement(match);
+
+        Assert.Contains("switch (x)", code);
+        Assert.Contains("case 0 when (y > 0):", code);
+        Assert.Contains("case _ when (y < 0):", code);
+        // Only the unguarded wildcard becomes the catch-all `default:`.
+        Assert.Contains("default:", code);
+    }
+
+    [Fact]
+    public void StatementShapedMatch_TrailingMatchWithNonExitingWildcard_OuterCaseStillBreaks()
+    {
+        // EmitArmBody used to treat any block with a TrailingExpr as
+        // "always exits", but a trailing statement-shaped match lowers to
+        // an inline switch whose unguarded wildcard arm can fall through
+        // — when that happens the outer case must still emit `break;`
+        // rather than fall through to the next case.
+        var loc = new SourceLocation(0, 0);
+        var innerWildcardBody = new Block(
+            [new ExprStatement(new LiteralExpr(LiteralKind.Integer, "0", loc), loc)],
+            null,
+            loc);
+        var innerMatch = new MatchExpr(
+            new IdentifierExpr("y", loc),
+            [
+                new MatchArm(
+                    new LiteralExpr(LiteralKind.Integer, "1", loc),
+                    null,
+                    new ReturnStatement(
+                        new LiteralExpr(LiteralKind.String, "one", loc), loc),
+                    loc),
+                new MatchArm(
+                    new IdentifierExpr("_", loc),
+                    null,
+                    innerWildcardBody,
+                    loc),
+            ],
+            loc);
+        var outerArmBlock = new Block([], innerMatch, loc);
+        var outerMatch = new MatchExpr(
+            new IdentifierExpr("x", loc),
+            [
+                new MatchArm(
+                    new LiteralExpr(LiteralKind.Integer, "0", loc),
+                    null,
+                    outerArmBlock,
+                    loc),
+                new MatchArm(
+                    new IdentifierExpr("_", loc),
+                    null,
+                    new ReturnStatement(
+                        new LiteralExpr(LiteralKind.String, "fallback", loc), loc),
+                    loc),
+            ],
+            loc);
+
+        var code = ExpressionEmitter.EmitStatement(outerMatch);
+
+        // The inner wildcard arm's block has no return and no trailing
+        // expression — its lowering ends with `break;` and the inner
+        // switch falls through. The OUTER case 0 must therefore still
+        // emit a trailing `break;` so the outer switch does not fall
+        // into the next arm. The marker `break;` followed by the outer
+        // case closing brace and the next outer case label proves the
+        // outer case did not fall through.
+        Assert.Contains(
+            "                break;\n            }\n            default:",
+            code);
     }
 
     [Fact]

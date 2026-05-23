@@ -106,9 +106,9 @@ public class FacadeEmitterTests
         var result = FacadeEmitter.Emit([func], [alias]);
 
         Assert.NotNull(result);
-        Assert.Contains("DateTimeOffset? moment = null", result);
-        Assert.Contains("Guid? causeId = null", result);
-        Assert.Contains("long? seed = null", result);
+        Assert.Contains("DateTimeOffset moment = default", result);
+        Assert.Contains("Guid causeId = default", result);
+        Assert.Contains("long seed = default", result);
     }
 
     [Fact]
@@ -202,6 +202,6 @@ public class FacadeEmitterTests
         var result = FacadeEmitter.Emit([func], [alias]);
 
         Assert.NotNull(result);
-        Assert.Contains($"{expectedType}?", result);
+        Assert.Contains($"{expectedType} ", result);
     }
 }

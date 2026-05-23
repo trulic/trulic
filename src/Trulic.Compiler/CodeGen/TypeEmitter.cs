@@ -25,8 +25,12 @@ public static class TypeEmitter
         // Validate method
         EmitValidateMethod(sb, decl, name, baseType);
 
-        // Implicit conversion to underlying type
+        // Implicit conversion to the underlying type, and from it — the
+        // latter lets an underlying-typed literal or expression (e.g. a
+        // `decimal` total, a `string` code) flow into an alias-typed field,
+        // parameter, or arithmetic result without an explicit wrap.
         sb.AppendLine($"    public static implicit operator {baseType}({name} self) => self.Value;");
+        sb.AppendLine($"    public static implicit operator {name}({baseType} value) => new {name}(value);");
         sb.AppendLine();
 
         // IComparable

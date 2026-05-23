@@ -8,6 +8,31 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class ExpressionEmitter
 {
+    /// <summary>
+    /// Emits an expression, coercing a literal whose target type is a
+    /// built-in that has no implicit conversion from the literal's C# type:
+    /// a string literal into a <c>Uuid</c>/<c>DateTime</c>/<c>Date</c>/
+    /// <c>Time</c>, or a list literal into <c>Bytes</c>. Constrained aliases
+    /// need no coercion here — they carry an implicit conversion from their
+    /// base type.
+    /// </summary>
+    public static string EmitCoerced(AstNode value, TypeRef? targetType)
+    {
+        if (targetType is not null && value is LiteralExpr { Kind: LiteralKind.String } strLit)
+        {
+            switch (targetType.Name)
+            {
+                case "Uuid": return $"new Guid({EmitLiteral(strLit)})";
+                case "DateTime": return $"DateTimeOffset.Parse({EmitLiteral(strLit)})";
+                case "Date": return $"DateOnly.Parse({EmitLiteral(strLit)})";
+                case "Time": return $"TimeOnly.Parse({EmitLiteral(strLit)})";
+            }
+        }
+        if (targetType is { Name: "Bytes" } && value is ListExpr list)
+            return $"new byte[] {{ {string.Join(", ", list.Elements.Select(Emit))} }}";
+        return Emit(value);
+    }
+
     /// <summary>Emits a C# expression from an AST node.</summary>
     public static string Emit(AstNode node) => node switch
     {
@@ -49,7 +74,12 @@ public static class ExpressionEmitter
         }
         if (block.TrailingExpr is not null)
         {
-            if (IsSameTypeRejectingCall(block.TrailingExpr, resultErrorType, rejectingFunctions))
+            // A statement-shaped match (arms that return/reject via blocks)
+            // lowers to a switch statement; its arms drive control flow
+            // directly, so it must not be wrapped in `return Result.Ok(...)`.
+            if (block.TrailingExpr is MatchExpr trailingMatch && IsStatementShaped(trailingMatch))
+                sb.Append(EmitMatchStatement(trailingMatch, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
+            else if (IsSameTypeRejectingCall(block.TrailingExpr, resultErrorType, rejectingFunctions))
                 sb.AppendLine($"{indent}return {Emit(block.TrailingExpr)};");
             else
                 sb.AppendLine($"{indent}return {EmitResultOk(block.TrailingExpr, resultReturnType, resultErrorType)};");
@@ -114,6 +144,14 @@ public static class ExpressionEmitter
                     sb.Append(EmitBlock(ifs.ElseBlock, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions));
                     sb.AppendLine($"{indent}}}");
                 }
+                break;
+
+            case MatchExpr matchStmt:
+                sb.Append(EmitMatchStatement(matchStmt, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
+                break;
+
+            case ExprStatement { Expression: MatchExpr matchExprStmt }:
+                sb.Append(EmitMatchStatement(matchExprStmt, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
                 break;
 
             case ExprStatement expr:
@@ -186,7 +224,8 @@ public static class ExpressionEmitter
         LiteralKind.Decimal => lit.RawValue + "m",
         LiteralKind.Boolean => lit.RawValue.ToLowerInvariant(),
         LiteralKind.None => "default",
-        LiteralKind.HexByte => $"0x{lit.RawValue}",
+        // RawValue already carries the `0x` prefix from the lexer.
+        LiteralKind.HexByte => lit.RawValue,
         _ => lit.RawValue
     };
 
@@ -209,6 +248,11 @@ public static class ExpressionEmitter
         "None" => "default",
         "true" => "true",
         "false" => "false",
+        // Contextual capabilities (a closed, reserved set) are emitted as
+        // camel-cased function parameters; a body reference must match.
+        "Moment" => "moment",
+        "CauseId" => "causeId",
+        "Seed" => "seed",
         _ => CommonEmitter.EscapeCSharpIdentifier(id.Name)
     };
 
@@ -217,6 +261,10 @@ public static class ExpressionEmitter
         var left = Emit(bin.Left);
         var right = Emit(bin.Right);
         var op = CommonEmitter.MapOperator(bin.Operator);
+        // Trulic `/` is real division (Integer / Integer yields a Decimal);
+        // cast the left operand so C# does not perform integer division.
+        if (bin.Operator == "/")
+            return $"((decimal)({left}) / ({right}))";
         return $"({left} {op} {right})";
     }
 
@@ -319,6 +367,15 @@ public static class ExpressionEmitter
             }
         }
 
+        // String split — coerce the receiver to string so a constrained
+        // string-alias receiver (e.g. Email) resolves via its implicit
+        // conversion; a plain string receiver casts to itself.
+        if (target.EndsWith(".split"))
+        {
+            var obj = target.Substring(0, target.Length - ".split".Length);
+            return $"((string)({obj})).Split({args})";
+        }
+
         // Property-style methods (.Length)
         if (target.EndsWith(".Length"))
             return target.Replace(".Length", ".Length");
@@ -412,6 +469,126 @@ public static class ExpressionEmitter
         return $"{path[0]} = {root}.{path[0]} with {{ {inner} }}";
     }
 
+    /// <summary>
+    /// Emits a <c>match</c> used in statement position as a C# <c>switch</c>
+    /// statement. A switch expression cannot host block-bodied arms (which
+    /// <c>emit</c>/<c>return</c>/<c>reject</c>), so statement-position matches
+    /// lower to a statement instead.
+    /// </summary>
+    private static string EmitMatchStatement(MatchExpr match, string indent,
+        string? resultReturnType, string? resultErrorType,
+        IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"{indent}switch ({Emit(match.Subject)})");
+        sb.AppendLine($"{indent}{{");
+        var hasWildcard = false;
+        foreach (var arm in match.Arms)
+        {
+            var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
+            var hasGuard = arm.Guard is not null;
+
+            // Only an UNGUARDED wildcard is the catch-all. A guarded
+            // wildcard (`_ when cond`) becomes `case _ when cond:`, and
+            // a guarded concrete pattern carries its guard through as a
+            // C# pattern-match `when` clause — without this, guarded arms
+            // would collapse to unconditional matches and arms sharing a
+            // pattern but differing only by guard would emit duplicate
+            // case labels.
+            if (isWildcard && !hasGuard)
+            {
+                hasWildcard = true;
+                sb.AppendLine($"{indent}    default:");
+            }
+            else
+            {
+                var pattern = isWildcard ? "_" : EmitPattern(arm.Pattern);
+                var guard = hasGuard ? $" when {Emit(arm.Guard!)}" : "";
+                sb.AppendLine($"{indent}    case {pattern}{guard}:");
+            }
+            sb.AppendLine($"{indent}    {{");
+            var bodyIndent = indent + "        ";
+            var exits = EmitArmBody(sb, arm.Body, bodyIndent,
+                resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter);
+            if (!exits)
+                sb.AppendLine($"{bodyIndent}break;");
+            sb.AppendLine($"{indent}    }}");
+        }
+        if (!hasWildcard)
+        {
+            sb.AppendLine($"{indent}    default:");
+            sb.AppendLine($"{indent}        throw new InvalidOperationException(\"Non-exhaustive match\");");
+        }
+        sb.AppendLine($"{indent}}}");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Emits a match-arm body inside a <c>switch</c> case. Returns whether the
+    /// body always exits (returns/rejects) — callers append a <c>break;</c>
+    /// only when it does not, to keep the case from falling through.
+    /// </summary>
+    private static bool EmitArmBody(StringBuilder sb, AstNode body, string indent,
+        string? resultReturnType, string? resultErrorType,
+        IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
+    {
+        if (body is Block block)
+        {
+            sb.Append(EmitBlock(block, indent, resultReturnType, resultErrorType, rejectingFunctions));
+            return BlockAlwaysExits(block);
+        }
+
+        sb.Append(EmitStatement(body, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
+        return AlwaysExits(body);
+    }
+
+    /// <summary>
+    /// Conservative control-flow check: true when the emitted code for
+    /// <paramref name="body"/> is guaranteed to return or reject on every
+    /// path. Used by the switch-statement lowering to decide whether a
+    /// trailing <c>break;</c> is needed — without recursing into a trailing
+    /// statement-shaped match the caller would incorrectly skip the break
+    /// when the inner switch's wildcard arm can fall through.
+    /// </summary>
+    private static bool AlwaysExits(AstNode body) => body switch
+    {
+        ReturnStatement or RejectStatement => true,
+        Block block => BlockAlwaysExits(block),
+        MatchExpr match when IsStatementShaped(match) => MatchAlwaysExits(match),
+        ExprStatement { Expression: MatchExpr expr } when IsStatementShaped(expr) => MatchAlwaysExits(expr),
+        _ => false,
+    };
+
+    private static bool BlockAlwaysExits(Block block)
+    {
+        // A statement-shaped match as the trailing expression is emitted
+        // inline by EmitBlock — its arms drive control flow directly, and
+        // the block only exits when every arm exits. Any other trailing
+        // expression is wrapped in a `return ...;` and always exits.
+        if (block.TrailingExpr is not null)
+            return block.TrailingExpr is MatchExpr trailing && IsStatementShaped(trailing)
+                ? MatchAlwaysExits(trailing)
+                : true;
+
+        return block.Statements.Count > 0 && AlwaysExits(block.Statements[^1]);
+    }
+
+    /// <summary>
+    /// A statement-shaped match always exits when every arm body exits — the
+    /// synthetic <c>default: throw ...</c> emitted when no unguarded wildcard
+    /// is present is itself an exit, so it never re-introduces fall-through.
+    /// </summary>
+    private static bool MatchAlwaysExits(MatchExpr match) =>
+        match.Arms.All(a => AlwaysExits(a.Body));
+
+    /// <summary>
+    /// A match is statement-shaped when any arm body is a block or a
+    /// <c>return</c>/<c>reject</c> statement — such arms cannot appear in a
+    /// C# switch expression and the match must lower to a switch statement.
+    /// </summary>
+    private static bool IsStatementShaped(MatchExpr match) =>
+        match.Arms.Any(a => a.Body is Block or ReturnStatement or RejectStatement);
+
     private static string EmitMatch(MatchExpr match)
     {
         var subject = Emit(match.Subject);
@@ -446,7 +623,7 @@ public static class ExpressionEmitter
 
     private static string EmitTable(TableExpr table)
     {
-        var inputs = table.InputVars.Select(v => v.Name).ToList();
+        var inputs = table.InputVars.Select(Emit).ToList();
         var sb = new StringBuilder();
         var tupleExpr = inputs.Count == 1 ? inputs[0] : $"({string.Join(", ", inputs)})";
         sb.Append($"{tupleExpr} switch\n");

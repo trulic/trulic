@@ -16,7 +16,7 @@ public static class IntrinsicMemberCalls
     private static readonly HashSet<string> Names = new(StringComparer.Ordinal)
     {
         "add", "contains", "containsKey", "get", "set",
-        "map", "filter", "sort",
+        "map", "filter", "sort", "split",
         "fold", "reduce", "any", "exists", "some", "all", "forall", "every",
         "head", "firstOrNone",
     };
