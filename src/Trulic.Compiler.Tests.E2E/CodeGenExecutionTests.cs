@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.CodeGen;
@@ -363,22 +364,46 @@ public class CodeGenExecutionTests
         asm.GetType(fullName)
         ?? throw new InvalidOperationException($"Type '{fullName}' not found in emitted assembly");
 
-    private static object? InvokeStatic(Type type, string method, params object?[] args) =>
-        (type.GetMethod(method, BindingFlags.Public | BindingFlags.Static)
-            ?? throw new InvalidOperationException($"Static method '{method}' not found on '{type}'"))
-            .Invoke(null, args);
+    private static object? InvokeStatic(Type type, string method, params object?[] args)
+    {
+        var methodInfo = type.GetMethod(method, BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"Static method '{method}' not found on '{type}'");
+        return UnwrapReflectionException(() => methodInfo.Invoke(null, args));
+    }
 
     private static object? StaticMember(Type type, string name)
     {
         var field = type.GetField(name, BindingFlags.Public | BindingFlags.Static);
-        if (field is not null) return field.GetValue(null);
-        return (type.GetProperty(name, BindingFlags.Public | BindingFlags.Static)
-            ?? throw new InvalidOperationException($"Static member '{name}' not found on '{type}'"))
-            .GetValue(null);
+        if (field is not null) return UnwrapReflectionException(() => field.GetValue(null));
+        var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"Static member '{name}' not found on '{type}'");
+        return UnwrapReflectionException(() => property.GetValue(null));
     }
 
-    private static object? PropertyOf(object instance, string name) =>
-        (instance.GetType().GetProperty(name)
-            ?? throw new InvalidOperationException($"Property '{name}' not found on '{instance.GetType()}'"))
-            .GetValue(instance);
+    private static object? PropertyOf(object instance, string name)
+    {
+        var property = instance.GetType().GetProperty(name)
+            ?? throw new InvalidOperationException($"Property '{name}' not found on '{instance.GetType()}'");
+        return UnwrapReflectionException(() => property.GetValue(instance));
+    }
+
+    /// <summary>
+    /// Reflection wraps exceptions thrown by the invoked member in
+    /// <see cref="TargetInvocationException"/>; rethrowing the inner
+    /// exception with its original stack trace makes a generated-code
+    /// failure surface in the test report as the actual exception
+    /// rather than a reflection wrapper.
+    /// </summary>
+    private static object? UnwrapReflectionException(Func<object?> action)
+    {
+        try
+        {
+            return action();
+        }
+        catch (TargetInvocationException ex) when (ex.InnerException is not null)
+        {
+            ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+            throw; // unreachable
+        }
+    }
 }
