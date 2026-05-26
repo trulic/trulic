@@ -7,6 +7,58 @@ internal static class UfcsRewriter
     private static readonly TypeRef UnknownLambdaParameterType = TypeRef.Simple("UnknownLambdaParam");
 
     /// <summary>
+    /// Cross-module call qualification context, active only on the code-gen
+    /// path. <see cref="_importedFunctionClasses"/> maps an imported function
+    /// name to the C# static class it is emitted into (e.g. <c>Clamp</c> →
+    /// <c>SharedFunctions</c>), used for bare calls.
+    /// <see cref="_aliasQualifiedFunctionClasses"/> is keyed by
+    /// <c>(import-alias, function-name)</c> so an alias-qualified
+    /// <c>Shared.Clamp(...)</c> resolves to the class of the module that
+    /// alias actually names — two imported modules exporting a same-named
+    /// function therefore stay distinct. Held in thread-local state because
+    /// <see cref="RewriteModule"/> walks the whole tree through many helpers;
+    /// it is set for the duration of a single rewrite and cleared afterwards.
+    /// The semantic-analysis path leaves it null, so name resolution there is
+    /// unaffected.
+    /// </summary>
+    [ThreadStatic]
+    private static IReadOnlyDictionary<string, string>? _importedFunctionClasses;
+
+    [ThreadStatic]
+    private static IReadOnlyDictionary<(string Alias, string Function), string>? _aliasQualifiedFunctionClasses;
+
+    /// <summary>
+    /// Maps each union name to its set of variant names, so a bare
+    /// identifier pattern in a <c>match</c> arm (e.g. <c>Draft</c>) can be
+    /// qualified to the C# type pattern <c>OrderStatus.Draft_</c>. Held in
+    /// thread-local state for the duration of a single rewrite.
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<string, HashSet<string>>? _unionVariants;
+
+    /// <summary>True while rewriting for code generation (no symbol table).</summary>
+    [ThreadStatic]
+    private static bool _codeGenPath;
+
+    /// <summary>
+    /// Names of constrained type aliases visible to the module. A decision
+    /// table's input variable typed by an alias is rewritten to a
+    /// <c>.Value</c> access so the table's constant and relational patterns
+    /// match against the alias's primitive base type.
+    /// </summary>
+    [ThreadStatic]
+    private static HashSet<string>? _aliasNames;
+
+    /// <summary>
+    /// Shape field names that an unqualified identifier inside the current
+    /// transition entry should resolve to — rewritten to <c>self.&lt;field&gt;</c>
+    /// so the generated transition method (which receives the shape as
+    /// <c>self</c>) compiles. Null outside a transition entry.
+    /// </summary>
+    [ThreadStatic]
+    private static HashSet<string>? _transitionFieldRefs;
+
+    /// <summary>
     /// Build a reusable module-name lookup with first-wins semantics so duplicate
     /// module names don't throw. Orchestrators that emit per-module should call
     /// this once and pass the result to <see cref="RewriteModule"/> via
@@ -27,7 +79,32 @@ internal static class UfcsRewriter
         ModuleDecl module,
         SymbolTable? symbols = null,
         IReadOnlyList<ModuleDecl>? allModules = null,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null)
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
+        IReadOnlyDictionary<string, string>? importedFunctionClasses = null,
+        IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses = null)
+    {
+        _importedFunctionClasses = importedFunctionClasses;
+        _aliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses;
+        try
+        {
+            return RewriteModuleCore(module, symbols, allModules, moduleLookup);
+        }
+        finally
+        {
+            _importedFunctionClasses = null;
+            _aliasQualifiedFunctionClasses = null;
+            _unionVariants = null;
+            _codeGenPath = false;
+            _transitionFieldRefs = null;
+            _aliasNames = null;
+        }
+    }
+
+    private static ModuleDecl RewriteModuleCore(
+        ModuleDecl module,
+        SymbolTable? symbols,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
     {
         // Include zero-arg pure functions: they can never be UFCS *targets*
         // (TryRewriteUfcsCall enforces Params.Count > 0), but TryResolveExprType
@@ -92,6 +169,27 @@ internal static class UfcsRewriter
             typeFieldsByName[s.Name] = s.Fields;
         foreach (var e in module.Declarations.OfType<EntityDecl>())
             typeFieldsByName[e.Name] = e.Fields;
+
+        // Index union variant names so bare `match` patterns can be qualified.
+        // Only the code-gen path (no symbol table) performs this lowering;
+        // the semantic-analysis path leaves patterns bare so the match
+        // exhaustiveness analyzer keeps seeing variant names directly.
+        _codeGenPath = symbols is null;
+        if (symbols is null)
+        {
+            // Index alias names across every visible module (aliases are
+            // often declared in a shared module and used cross-module).
+            var aliasSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+            _aliasNames = new HashSet<string>(
+                aliasSource.SelectMany(m => m.Declarations.OfType<TypeAliasDecl>().Select(a => a.Name)),
+                StringComparer.Ordinal);
+
+            var unionVariants = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            foreach (var u in module.Declarations.OfType<UnionDecl>())
+                unionVariants[u.Name] = new HashSet<string>(
+                    u.Variants.Select(v => v.Name), StringComparer.Ordinal);
+            _unionVariants = unionVariants;
+        }
 
         var declarations = module.Declarations
             .Select(decl => RewriteDeclaration(decl, functionsByName, typeFieldsByName))
@@ -322,10 +420,22 @@ internal static class UfcsRewriter
         foreach (var param in entry.Params)
             scope[param.Name] = param.Type;
 
+        // Inside a transition, an unqualified shape-field reference must be
+        // rewritten to `self.<field>` for code gen. Transition parameters
+        // shadow fields and stay unqualified.
+        var prevFieldRefs = _transitionFieldRefs;
+        if (_codeGenPath)
+        {
+            var paramNames = new HashSet<string>(entry.Params.Select(p => p.Name), StringComparer.Ordinal);
+            _transitionFieldRefs = new HashSet<string>(
+                shapeFieldScope.Keys.Where(k => !paramNames.Contains(k)), StringComparer.Ordinal);
+        }
+
         var arrows = entry.Arrows
             .Select(a => RewriteTransitionArrow(a, scope, functionsByName, typeFieldsByName))
             .ToList();
 
+        _transitionFieldRefs = prevFieldRefs;
         return entry with { Arrows = arrows };
     }
 
@@ -451,6 +561,11 @@ internal static class UfcsRewriter
     {
         switch (expr)
         {
+            case IdentifierExpr fieldId
+                when _transitionFieldRefs is not null && _transitionFieldRefs.Contains(fieldId.Name):
+                return new MemberAccessExpr(
+                    new IdentifierExpr("self", fieldId.Location), fieldId.Name, fieldId.Location);
+
             case CallExpr call:
             {
                 var target = RewriteExpr(call.Target, scope, functionsByName, typeFieldsByName);
@@ -461,10 +576,10 @@ internal static class UfcsRewriter
                 if (target is MemberAccessExpr memberAccess &&
                     TryRewriteUfcsCall(memberAccess, arguments, scope, functionsByName, typeFieldsByName, out var rewrittenCall))
                 {
-                    return rewrittenCall;
+                    return rewrittenCall is CallExpr ufcsCall ? QualifyCrossModuleCall(ufcsCall) : rewrittenCall;
                 }
 
-                return call with { Target = target, Arguments = arguments };
+                return QualifyCrossModuleCall(call with { Target = target, Arguments = arguments });
             }
             case MemberAccessExpr member:
                 return member with { Object = RewriteExpr(member.Object, scope, functionsByName, typeFieldsByName) };
@@ -512,20 +627,29 @@ internal static class UfcsRewriter
                     ElseBranch = RewriteExpr(ifExpr.ElseBranch, scope, functionsByName, typeFieldsByName),
                 };
             case MatchExpr match:
+            {
+                var subjectType = TryResolveExprType(match.Subject, scope, functionsByName, typeFieldsByName);
+                var variants = subjectType is not null && _unionVariants is not null
+                    && _unionVariants.TryGetValue(subjectType.Name, out var vs) ? vs : null;
                 return match with
                 {
                     Subject = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName),
                     Arms = match.Arms
                         .Select(arm => arm with
                         {
+                            Pattern = QualifyVariantPattern(arm.Pattern, subjectType?.Name, variants),
                             Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, scope, functionsByName, typeFieldsByName),
                             Body = RewriteExpr(arm.Body, scope, functionsByName, typeFieldsByName),
                         })
                         .ToList(),
                 };
+            }
             case TableExpr table:
                 return table with
                 {
+                    InputVars = table.InputVars
+                        .Select(v => RewriteTableInputVar(v, scope))
+                        .ToList(),
                     Rows = table.Rows
                         .Select(row => row with
                         {
@@ -547,7 +671,19 @@ internal static class UfcsRewriter
             {
                 var nestedScope = CopyScope(scope);
                 nestedScope[lambda.Parameter] = UnknownLambdaParameterType;
-                return lambda with { Body = RewriteExpr(lambda.Body, nestedScope, functionsByName, typeFieldsByName) };
+                // A lambda parameter that shares a shape-field name must
+                // shadow the field for the duration of the body — without
+                // this the inner reference is silently retargeted from the
+                // lambda's argument to the surrounding shape.
+                var wasField = _transitionFieldRefs?.Remove(lambda.Parameter) ?? false;
+                try
+                {
+                    return lambda with { Body = RewriteExpr(lambda.Body, nestedScope, functionsByName, typeFieldsByName) };
+                }
+                finally
+                {
+                    if (wasField) _transitionFieldRefs!.Add(lambda.Parameter);
+                }
             }
             case RoundedDivisionExpr rounded:
                 return rounded with
@@ -640,6 +776,79 @@ internal static class UfcsRewriter
         }
     }
 
+    /// <summary>
+    /// Rewrites a bare identifier pattern that names a variant of the match
+    /// subject's union (e.g. <c>Draft</c>) into the qualified C# type pattern
+    /// <c>OrderStatus.Draft_</c> — the variant is emitted as a nested record
+    /// named <c>&lt;Variant&gt;_</c>, so an unqualified name resolves to
+    /// nothing. The wildcard <c>_</c> and already-qualified patterns are
+    /// left untouched.
+    /// </summary>
+    private static AstNode QualifyVariantPattern(
+        AstNode pattern, string? unionName, HashSet<string>? variants)
+    {
+        if (unionName is null || variants is null)
+            return pattern;
+        if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
+            return new QualifiedIdentifierExpr([unionName, id.Name + "_"], id.Location);
+        return pattern;
+    }
+
+    /// <summary>
+    /// Rewrites a decision-table input variable typed by a constrained alias
+    /// into a <c>.Value</c> access on the alias's primitive base type, so the
+    /// table's constant and relational patterns (which C# only permits over
+    /// primitives) match. Non-alias variables are left untouched.
+    /// </summary>
+    private static AstNode RewriteTableInputVar(
+        AstNode inputVar, Dictionary<string, TypeRef> scope)
+    {
+        if (!_codeGenPath || _aliasNames is null)
+            return inputVar;
+        if (inputVar is IdentifierExpr id
+            && scope.TryGetValue(id.Name, out var type)
+            && _aliasNames.Contains(type.Name))
+            return new MemberAccessExpr(id, "Value", id.Location);
+        return inputVar;
+    }
+
     private static bool TypeMatches(TypeRef left, TypeRef right) =>
         TypeRef.StructurallyEquals(left, right);
+
+    /// <summary>
+    /// On the code-gen path, qualifies a call to a function imported from
+    /// another module with the C# static class that function is emitted into.
+    /// A bare <c>Clamp(...)</c> becomes <c>SharedFunctions.Clamp(...)</c>; an
+    /// alias-qualified <c>Shared.Clamp(...)</c> is rewritten the same way.
+    /// Without this the emitted call references a name that does not exist in
+    /// the consuming module's namespace. Calls to local functions and to
+    /// union-variant constructors are left untouched. A no-op when no
+    /// cross-module context is active (semantic analysis, test emitter).
+    /// </summary>
+    private static CallExpr QualifyCrossModuleCall(CallExpr call)
+    {
+        switch (call.Target)
+        {
+            case IdentifierExpr id
+                when _importedFunctionClasses is not null
+                    && _importedFunctionClasses.TryGetValue(id.Name, out var functionsClass):
+                return call with
+                {
+                    Target = new QualifiedIdentifierExpr([functionsClass, id.Name], id.Location),
+                };
+
+            case QualifiedIdentifierExpr qid
+                when qid.Parts.Count == 2
+                    && _aliasQualifiedFunctionClasses is not null
+                    && _aliasQualifiedFunctionClasses.TryGetValue(
+                        (qid.Parts[0], qid.Parts[1]), out var aliasedClass):
+                return call with
+                {
+                    Target = new QualifiedIdentifierExpr([aliasedClass, qid.Parts[1]], qid.Location),
+                };
+
+            default:
+                return call;
+        }
+    }
 }

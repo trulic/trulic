@@ -1,0 +1,167 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+public class UfcsRewriterTests
+{
+    private static SourceLocation Loc => new(0, 0);
+
+    [Fact]
+    public void TransitionFieldRewrite_RespectsLexicalShadowing()
+    {
+        // The codegen-path rewrite turns a bare reference to a shape field
+        // inside a transition into `self.<field>`. A lambda parameter (or
+        // any other local binding) that happens to share a field's name
+        // must shadow the field — without that, the lambda body's
+        // reference is silently retargeted to the surrounding shape.
+        var lambda = new LambdaExpr(
+            "Total",
+            new BinaryExpr(
+                new IdentifierExpr("Total", Loc),
+                ">",
+                new LiteralExpr(LiteralKind.Integer, "0", Loc),
+                Loc),
+            Loc);
+
+        var arrow = new TransitionArrow(
+            ["Confirmed"],
+            new IdentifierExpr("Paid", Loc),
+            [
+                new CheckClause(
+                    lambda,
+                    new IdentifierExpr("RateError", Loc),
+                    null,
+                    Loc),
+            ],
+            [],
+            [],
+            Loc);
+
+        var transitions = new TransitionsBlock(
+            "Status",
+            [],
+            [new TransitionEntry("Pay", [], [arrow], Loc)],
+            [],
+            Loc);
+
+        var shape = new ShapeDecl(
+            "Order",
+            [],
+            [],
+            [
+                new FieldDecl("Total", TypeRef.Simple("Decimal"), [], null, null, Loc),
+                new FieldDecl("Status", TypeRef.Simple("Status"), [], null, null, Loc),
+            ],
+            [],
+            transitions,
+            [],
+            [],
+            [],
+            null,
+            Loc);
+
+        var statusUnion = new UnionDecl(
+            "Status",
+            [],
+            [
+                new UnionVariant("Confirmed", [], null, Loc),
+                new UnionVariant("Paid", [], null, Loc),
+            ],
+            null,
+            Loc);
+
+        var module = new ModuleDecl(
+            "Test.Shadow",
+            [],
+            [shape, statusUnion],
+            null,
+            Loc);
+
+        var rewritten = UfcsRewriter.RewriteModule(module);
+        var rewrittenLambda = (LambdaExpr)rewritten
+            .Declarations.OfType<ShapeDecl>().Single()
+            .Transitions!.Entries[0].Arrows[0].Checks[0].Condition;
+        var body = (BinaryExpr)rewrittenLambda.Body;
+
+        // The shadowed `Total` inside the lambda body must stay as a plain
+        // identifier. Without the scope check it would have been rewritten
+        // to `MemberAccessExpr(self, Total)`.
+        var leftId = Assert.IsType<IdentifierExpr>(body.Left);
+        Assert.Equal("Total", leftId.Name);
+    }
+
+    [Fact]
+    public void TransitionFieldRewrite_QualifiesUnshadowedFieldReference()
+    {
+        // Sanity check that the rewrite still fires when no shadowing is
+        // in play — a bare `Total` outside any local binding becomes
+        // `self.Total` as before.
+        var arrow = new TransitionArrow(
+            ["Confirmed"],
+            new IdentifierExpr("Paid", Loc),
+            [
+                new CheckClause(
+                    new BinaryExpr(
+                        new IdentifierExpr("Total", Loc),
+                        ">",
+                        new LiteralExpr(LiteralKind.Integer, "0", Loc),
+                        Loc),
+                    new IdentifierExpr("RateError", Loc),
+                    null,
+                    Loc),
+            ],
+            [],
+            [],
+            Loc);
+
+        var transitions = new TransitionsBlock(
+            "Status",
+            [],
+            [new TransitionEntry("Pay", [], [arrow], Loc)],
+            [],
+            Loc);
+
+        var shape = new ShapeDecl(
+            "Order",
+            [],
+            [],
+            [
+                new FieldDecl("Total", TypeRef.Simple("Decimal"), [], null, null, Loc),
+                new FieldDecl("Status", TypeRef.Simple("Status"), [], null, null, Loc),
+            ],
+            [],
+            transitions,
+            [],
+            [],
+            [],
+            null,
+            Loc);
+
+        var statusUnion = new UnionDecl(
+            "Status",
+            [],
+            [
+                new UnionVariant("Confirmed", [], null, Loc),
+                new UnionVariant("Paid", [], null, Loc),
+            ],
+            null,
+            Loc);
+
+        var module = new ModuleDecl(
+            "Test.Unshadowed",
+            [],
+            [shape, statusUnion],
+            null,
+            Loc);
+
+        var rewritten = UfcsRewriter.RewriteModule(module);
+        var condition = (BinaryExpr)rewritten
+            .Declarations.OfType<ShapeDecl>().Single()
+            .Transitions!.Entries[0].Arrows[0].Checks[0].Condition;
+
+        var leftAccess = Assert.IsType<MemberAccessExpr>(condition.Left);
+        Assert.Equal("Total", leftAccess.MemberName);
+        Assert.Equal("self", Assert.IsType<IdentifierExpr>(leftAccess.Object).Name);
+    }
+}

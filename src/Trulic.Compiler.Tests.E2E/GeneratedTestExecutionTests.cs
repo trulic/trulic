@@ -97,6 +97,65 @@ public class GeneratedTestExecutionTests
         Assert.IsAssignableFrom<Xunit.Sdk.XunitException>(run.Failure);
     }
 
+    [Fact]
+    public void GeneratedTest_FractionalResult_MatchingExpectation_Passes()
+    {
+        // Real division yields a fractional Decimal (7 / 2 = 3.5). The
+        // generated equality assertion must compare with full precision.
+        var module = TrulicParser.Parse("""
+            module Test.GeneratedFraction
+
+            pure Half(n: Integer): Decimal
+              verify "halving yields a fractional result" {
+                (7) == 3.5
+              }
+            {
+              return n / 2;
+            }
+            """);
+
+        var (assembly, generatedTestCount) = CompileGeneratedTests(module, []);
+        Assert.Equal(1, generatedTestCount);
+
+        var run = Assert.Single(RunGeneratedTests(assembly));
+        Assert.True(run.Passed,
+            "The generated test for a true fractional verify block was reported "
+            + "as failing:\n" + FormatFailures(run.Passed ? [] : [run]));
+    }
+
+    [Fact]
+    public void GeneratedTest_FractionalResult_TruncatedIntegerExpectation_IsReportedAsFailure()
+    {
+        // Regression guard for the EmitEqual truncation bug. Half(7) is 3.5,
+        // not 3. If the generated assertion cast the Decimal result to int
+        // before comparing — `(int)3.5 == (int)3` — this false verify block
+        // would wrongly pass. The generated test MUST be observed to fail,
+        // proving the integer expectation is not silently truncating the
+        // fractional actual. A purely text-based emitter test cannot catch
+        // this; only executing the generated assertion does.
+        var module = TrulicParser.Parse("""
+            module Test.GeneratedFractionDrift
+
+            pure Half(n: Integer): Decimal
+              verify "integer expectation must not silently truncate" {
+                (7) == 3
+              }
+            {
+              return n / 2;
+            }
+            """);
+
+        var (assembly, generatedTestCount) = CompileGeneratedTests(module, []);
+        Assert.Equal(1, generatedTestCount);
+
+        var run = Assert.Single(RunGeneratedTests(assembly));
+        Assert.False(run.Passed,
+            "Half(7) is 3.5, not 3 — the generated test for this false verify "
+            + "block was reported as passing, so the Decimal result is being "
+            + "truncated to int before comparison.");
+        Assert.IsAssignableFrom<Xunit.Sdk.XunitException>(run.Failure);
+    }
+
     // -----------------------------------------------------------------
     // Breadth — verify blocks in the real examples/ and stdlib/ specs
     // are generated, executed, and required to pass.
@@ -113,18 +172,26 @@ public class GeneratedTestExecutionTests
     }
 
     /// <summary>
-    /// Multi-module example specs with verify blocks. Currently blocked: the
-    /// emitted cross-module C# does not compile (tracked in #255). Listed here
-    /// so the coverage guard accounts for them; executed by the skipped
-    /// theory below, which becomes live once the codegen bug is fixed.
+    /// Multi-module example specs with verify blocks whose emitted cross-module
+    /// C# compiles, so their generated tests can be executed.
     /// </summary>
     public static IEnumerable<object[]> MultiModuleVerifyBearingSources()
+    {
+        yield return Row("examples/FunctionImports.trulic", "examples/Shared.trulic");
+    }
+
+    /// <summary>
+    /// Multi-module example specs still blocked: their emitted C# does not
+    /// compile because of codegen defects unrelated to #255 (tracked in #258).
+    /// Listed here so the coverage guard accounts for them; executed by the
+    /// skipped theory below, which becomes live once #258 is fixed.
+    /// </summary>
+    public static IEnumerable<object[]> BlockedMultiModuleVerifyBearingSources()
     {
         yield return Row("examples/Core.trulic", "examples/Shared.trulic");
         yield return Row("examples/EventsAndProjections.trulic", "examples/Shared.trulic");
         yield return Row("examples/AdvancedPatterns.trulic", "examples/Shared.trulic");
         yield return Row("examples/Governance.trulic", "examples/Shared.trulic");
-        yield return Row("examples/FunctionImports.trulic", "examples/Shared.trulic");
     }
 
     private static object[] Row(string target, params string[] dependencies) =>
@@ -136,10 +203,15 @@ public class GeneratedTestExecutionTests
         string targetRelativePath, string[] dependencyRelativePaths)
         => AssertGeneratedTestsPass(targetRelativePath, dependencyRelativePaths);
 
-    [Theory(Skip = "Blocked by #255: emitted C# for multi-module projects "
-        + "does not compile. Remove this Skip once cross-module codegen is fixed.")]
+    [Theory]
     [MemberData(nameof(MultiModuleVerifyBearingSources))]
     public void GeneratedTests_FromMultiModuleExampleVerifyBlocks_AllPass(
+        string targetRelativePath, string[] dependencyRelativePaths)
+        => AssertGeneratedTestsPass(targetRelativePath, dependencyRelativePaths);
+
+    [Theory]
+    [MemberData(nameof(BlockedMultiModuleVerifyBearingSources))]
+    public void GeneratedTests_FromBlockedMultiModuleExampleVerifyBlocks_AllPass(
         string targetRelativePath, string[] dependencyRelativePaths)
         => AssertGeneratedTestsPass(targetRelativePath, dependencyRelativePaths);
 
@@ -171,6 +243,7 @@ public class GeneratedTestExecutionTests
         // be executed.
         var covered = SelfContainedVerifyBearingSources()
             .Concat(MultiModuleVerifyBearingSources())
+            .Concat(BlockedMultiModuleVerifyBearingSources())
             .Select(r => ((string)r[0]).Replace('\\', '/'))
             .ToHashSet(StringComparer.Ordinal);
 

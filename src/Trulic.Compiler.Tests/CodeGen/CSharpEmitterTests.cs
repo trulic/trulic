@@ -265,6 +265,47 @@ public class CSharpEmitterTests
         Assert.Contains("Weight", output);
     }
 
+    [Fact]
+    public void HexByteLiteral_EmitsSinglePrefix()
+    {
+        var output = EmitCombined("""
+            module Test.Bytes
+            shape Attachment {
+              Content: Bytes
+              example Tiny {
+                Content: [0x48, 0x69]
+              }
+            }
+            """);
+        Assert.Contains("0x48", output);
+        Assert.Contains("0x69", output);
+        Assert.DoesNotContain("0x0x", output);
+    }
+
+    [Fact]
+    public void ExampleWithBuiltinTypedField_CoercesLiteral()
+    {
+        // String literals for `Uuid`/`DateTime` fields have no implicit C#
+        // conversion, so the example emitter wraps them at the field's type;
+        // a `Bytes` field's list literal becomes a `byte[]`.
+        var output = EmitCombined("""
+            module Test.Coerce
+            shape Record {
+              Id: Uuid
+              At: DateTime
+              Blob: Bytes
+              example Sample {
+                Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+                At: "2026-01-20T12:00:00Z"
+                Blob: [0x01, 0x02]
+              }
+            }
+            """);
+        Assert.Contains("new Guid(", output);
+        Assert.Contains("DateTimeOffset.Parse(", output);
+        Assert.Contains("new byte[]", output);
+    }
+
     // =========================================================================
     // v0.3 — User-defined generics codegen
     // =========================================================================
@@ -286,6 +327,122 @@ public class CSharpEmitterTests
     // =========================================================================
     // v0.3 — Trait field aliasing codegen
     // =========================================================================
+
+    [Fact]
+    public void FunctionWithTraitParameter_ResolvesToInterface()
+    {
+        // A trait is emitted as `I<Name>`; a function parameter or return
+        // typed by the trait must resolve to that interface, not the bare
+        // (non-existent) trait name.
+        var output = EmitCombined("""
+            module Test.TraitParam
+            trait Billable {
+              Amount: Decimal
+            }
+            pure ChargeRate(b: Billable): Decimal {
+              return b.Amount;
+            }
+            """);
+        Assert.Contains("IBillable b", output);
+        Assert.DoesNotContain("(Billable b", output);
+    }
+
+    [Fact]
+    public void StatementShapedMatch_EmitsSwitchStatementWithQualifiedVariantPatterns()
+    {
+        // A bare variant pattern resolves to the variant's nested record
+        // type (`Status.Draft_`); a match whose arms are blocks lowers to a
+        // C# switch statement, not a switch expression.
+        var output = EmitCombined("""
+            module Test.Match
+            union Status {
+              Draft
+              Active
+            }
+            shape Order {
+              State: Status
+            }
+            pure Advance(o: Order): Order {
+              match o.State {
+                Draft => {
+                  return o with { State: Status.Active };
+                }
+                _ => {
+                  return o;
+                }
+              };
+            }
+            """);
+        Assert.Contains("switch (", output);
+        Assert.Contains("case Status.Draft_:", output);
+        Assert.DoesNotContain("Draft =>", output);
+    }
+
+    [Fact]
+    public void TransitionCheck_QualifiesBareShapeFieldReferences()
+    {
+        // Inside a transition, a bare field reference (`Total`) must resolve
+        // to `self.Total` — the generated method receives the shape as
+        // `self`. Transition parameters (`amount`) stay unqualified.
+        var output = EmitCombined("""
+            module Test.Trans
+            union OrderStatus {
+              Confirmed
+              Paid
+            }
+            error OrderError {
+              InvalidPayment(Expected: Decimal, Received: Decimal)
+            }
+            shape Order {
+              Total: Decimal
+              Status: OrderStatus
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects OrderError.InvalidPayment(Total, amount)
+                }
+              }
+            }
+            """);
+        Assert.Contains("self.Total", output);
+        Assert.Contains("amount", output);
+        Assert.DoesNotContain("== Total)", output);
+    }
+
+    [Fact]
+    public void SplitIntrinsic_CoercesReceiverToString()
+    {
+        // `split` lowers to string.Split with the receiver cast to string,
+        // so a constrained string-alias receiver resolves via its implicit
+        // conversion.
+        var output = EmitCombined("""
+            module Test.Split
+            type Email: String
+            pure DomainOf(e: Email): String {
+              return e.split("@")[1];
+            }
+            """);
+        Assert.Contains(".Split(", output);
+        Assert.Contains("(string)(", output);
+    }
+
+    [Fact]
+    public void DecisionTableOverAlias_MatchesAgainstBaseTypeValue()
+    {
+        // A table input variable typed by a constrained alias is matched on
+        // its `.Value` so constant and relational patterns compile.
+        var output = EmitCombined("""
+            module Test.Tbl
+            type Money: Decimal
+            pure Fee(amount: Money): Decimal {
+              return table (amount) {
+                (>= 100.00) => 0.00
+                (_) => 5.00
+              };
+            }
+            """);
+        Assert.Contains("amount.Value", output);
+    }
 
     [Fact]
     public void ImplementBlock_EmitsInterfaceMapping()
@@ -436,5 +593,180 @@ public class CSharpEmitterTests
 
         Assert.Contains("IsPositive(box)", output);
         Assert.DoesNotContain("box.IsPositive()", output);
+    }
+
+    // -----------------------------------------------------------------
+    // Cross-module references (#255)
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void CrossModuleFunctionCall_QualifiesWithImportedFunctionsClass()
+    {
+        // A call to a function imported from another module must be qualified
+        // with that module's `<Module>Functions` class. Both the bare form
+        // and the alias-qualified form lower to the same qualified call;
+        // without this the emitted name does not exist in the namespace.
+        var shared = TrulicParser.Parse("""
+            module Lib.Shared
+
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer {
+              if (value < min) { return min; }
+              return value;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module App.Consumer
+
+            import Lib.Shared as Shared { Clamp }
+
+            pure Bare(raw: Integer): Integer {
+              return Clamp(raw, 0, 10);
+            }
+
+            pure Qualified(raw: Integer): Integer {
+              return Shared.Clamp(raw, 0, 10);
+            }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer, [shared, consumer]).Select(o => o.SourceText));
+
+        Assert.Contains("Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
+        // Neither the unqualified name nor the import alias may survive.
+        Assert.DoesNotContain("Shared.Clamp", output);
+        Assert.DoesNotContain("return Clamp(", output);
+    }
+
+    [Fact]
+    public void ImportedModule_EmitsUsingDirective()
+    {
+        // Imported types resolve through a `using` directive for the imported
+        // module's namespace; the same directive makes the imported
+        // `<Module>Functions` classes visible.
+        var consumer = TrulicParser.Parse("""
+            module App.Consumer
+
+            import Lib.Shared
+
+            shape Box { Value: Integer }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer).Select(o => o.SourceText));
+
+        Assert.Contains("using Lib.Shared;", output);
+    }
+
+    [Fact]
+    public void CrossModuleFunctionCall_SameNamedImports_ResolveToTheirOwnModule()
+    {
+        // Two imported modules export a function with the same name. An
+        // alias-qualified call must resolve to the class of the module its
+        // alias names — a function-name-keyed lookup alone would collide and
+        // route both calls to whichever import was processed last.
+        var libA = TrulicParser.Parse("""
+            module Lib.A
+
+            pure Make(x: Integer): Integer { return x + 1; }
+            """);
+        var libB = TrulicParser.Parse("""
+            module Lib.B
+
+            pure Make(x: Integer): Integer { return x + 2; }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module App.Consumer
+
+            import Lib.A as A { Make }
+            import Lib.B as B { Make }
+
+            pure FromA(x: Integer): Integer { return A.Make(x); }
+            pure FromB(x: Integer): Integer { return B.Make(x); }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer, [libA, libB, consumer]).Select(o => o.SourceText));
+
+        Assert.Contains("Lib.A.AFunctions.Make(x)", output);
+        Assert.Contains("Lib.B.BFunctions.Make(x)", output);
+    }
+
+    [Fact]
+    public void CrossModuleFunctionCall_DefaultAlias_QualifiesByModuleShortName()
+    {
+        // An import without an explicit `as` is still addressable by the
+        // module's short name (the analyzer's default alias), so a
+        // `Shared.Clamp(...)` call must qualify even with no alias declared.
+        var shared = TrulicParser.Parse("""
+            module Lib.Shared
+
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer {
+              return value;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module App.Consumer
+
+            import Lib.Shared
+
+            pure Use(raw: Integer): Integer {
+              return Shared.Clamp(raw, 0, 10);
+            }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer, [shared, consumer]).Select(o => o.SourceText));
+
+        Assert.Contains("Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
+        Assert.DoesNotContain("Shared.Clamp", output);
+    }
+
+    [Fact]
+    public void EmittedFiles_HaveUniqueHintNames()
+    {
+        // A projection and its state shape share a name by convention, so
+        // their emitted files must still receive distinct hint names —
+        // otherwise the source generator's AddSource throws on the duplicate.
+        var results = EmitAll("""
+            module Test.Hints
+
+            union MyEvent {
+              Created(At: DateTime)
+            }
+
+            shape Dashboard {
+              Count: Integer
+            }
+
+            projection Dashboard handles MyEvent {
+              init {
+                Count: 0,
+              }
+
+              when Created(evt) {
+                return state;
+              }
+            }
+            """);
+
+        var hintNames = results.Select(o => o.HintName).ToList();
+        Assert.Equal(hintNames.Count, hintNames.Distinct().Count());
+    }
+
+    [Fact]
+    public void LocalFunctionCall_IsNotQualified()
+    {
+        // A call within the same module resolves inside the module's own
+        // `<Module>Functions` class — qualification applies to imports only.
+        var output = EmitCombined("""
+            module App.Local
+
+            pure Helper(x: Integer): Integer { return x; }
+
+            pure Caller(x: Integer): Integer { return Helper(x); }
+            """);
+
+        Assert.Contains("return Helper(x)", output);
+        Assert.DoesNotContain("LocalFunctions.Helper", output);
     }
 }

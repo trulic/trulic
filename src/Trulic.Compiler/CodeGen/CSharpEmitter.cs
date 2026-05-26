@@ -33,20 +33,57 @@ public static class CSharpEmitter
     public static HashSet<string> BuildEventUnionNames(IReadOnlyList<ModuleDecl> modules)
         => IntentInferrer.InferEventUnionNames(modules);
 
+    /// <summary>
+    /// Built-in error types the compiler accepts in <c>rejects</c> clauses
+    /// without an explicit declaration, mapped to their variant names. When
+    /// referenced but undeclared, code gen synthesizes the type.
+    /// </summary>
+    private static readonly (string Error, string[] Variants)[] BuiltInErrorVariants =
+    [
+        ("DivisionError", ["DivideByZero"]),
+    ];
+
+    /// <summary>True when any function or alias in the module rejects the named error.</summary>
+    private static bool ModuleRejects(ModuleDecl module, string errorName) =>
+        module.Declarations.OfType<FunctionDecl>()
+            .Any(f => f.Rejects is not null && string.Equals(f.Rejects.Name, errorName, StringComparison.Ordinal))
+        || module.Declarations.OfType<TypeAliasDecl>()
+            .Any(a => a.RejectsType is not null && string.Equals(a.RejectsType.Name, errorName, StringComparison.Ordinal));
+
     public static IEnumerable<(string HintName, string SourceText)> Emit(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules = null,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
         HashSet<string>? eventUnionNames = null)
     {
-        module = UfcsRewriter.RewriteModule(module, allModules: allModules, moduleLookup: moduleLookup);
-        var ns = module.Name.Replace(".", ".");
+        var (importedFunctionClasses, aliasQualifiedFunctionClasses) =
+            BuildCrossModuleFunctionContext(module, allModules, moduleLookup);
+        module = UfcsRewriter.RewriteModule(
+            module,
+            allModules: allModules,
+            moduleLookup: moduleLookup,
+            importedFunctionClasses: importedFunctionClasses,
+            aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses);
+        var ns = module.Name;
+
+        // Imported modules become C# namespaces; emit a `using` for each so
+        // imported types (and the `<Module>Functions` classes that imported
+        // functions resolve through) are visible in this module's files.
+        var importNamespaces = module.Imports
+            .Select(i => i.ModulePath)
+            .Distinct(StringComparer.Ordinal)
+            .Where(p => !string.Equals(p, module.Name, StringComparison.Ordinal))
+            .ToList();
+
+        string Wrap(string body) =>
+            CommonEmitter.WrapInNamespace(ns, body, importNamespaces);
 
         // Collect all declarations by type
         var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
         // Collect traits from all visible modules so imported traits resolve for alias emission
         var traitSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         var traits = traitSource.SelectMany(m => m.Declarations.OfType<TraitDecl>()).ToList();
+        var emitContext = EmitContext.Build(traitSource);
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
@@ -59,14 +96,14 @@ public static class CSharpEmitter
         foreach (var decl in types)
         {
             var body = TypeEmitter.Emit(decl);
-            yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, body));
+            yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
         // Emit traits as interfaces
         foreach (var decl in traits)
         {
             var body = TraitEmitter.Emit(decl);
-            yield return ($"I{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, body));
+            yield return ($"I{decl.Name}.g.cs", Wrap(body));
         }
 
         // Determine which unions are referenced from any `emit` statement
@@ -80,14 +117,38 @@ public static class CSharpEmitter
         foreach (var decl in unions)
         {
             var body = UnionEmitter.EmitUnion(decl, isDomainEvent: eventNames.Contains(decl.Name));
-            yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, body));
+            yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
         // Emit errors (same structure as unions)
         foreach (var decl in errors)
         {
             var body = UnionEmitter.EmitError(decl);
-            yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, body));
+            yield return ($"{decl.Name}.g.cs", Wrap(body));
+        }
+
+        // Synthesize built-in error types (e.g. DivisionError) that a
+        // `rejects` clause references but no module declares. Emitted once —
+        // by the first visible module that needs it — to avoid a duplicate
+        // type across the compilation.
+        var visibleModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+        var declaredErrorNames = new HashSet<string>(
+            visibleModules
+                .SelectMany(m => m.Declarations.OfType<ErrorDecl>())
+                .Select(e => e.Name),
+            StringComparer.Ordinal);
+        foreach (var (errorName, variantNames) in BuiltInErrorVariants)
+        {
+            if (declaredErrorNames.Contains(errorName))
+                continue;
+            var canonical = visibleModules.FirstOrDefault(m => ModuleRejects(m, errorName));
+            if (canonical is null || !string.Equals(canonical.Name, module.Name, StringComparison.Ordinal))
+                continue;
+            var variants = variantNames
+                .Select(v => new UnionVariant(v, [], null, module.Location))
+                .ToList();
+            var synthetic = new ErrorDecl(errorName, variants, null, module.Location);
+            yield return ($"{errorName}.g.cs", Wrap(UnionEmitter.EmitError(synthetic)));
         }
 
         // Emit shapes
@@ -111,7 +172,7 @@ public static class CSharpEmitter
                 sb.AppendLine("}");
             }
 
-            yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, sb.ToString()));
+            yield return ($"{decl.Name}.g.cs", Wrap(sb.ToString()));
         }
 
         // Emit entities with identity-based equality
@@ -133,7 +194,7 @@ public static class CSharpEmitter
                 sb.AppendLine("}");
             }
 
-            yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, sb.ToString()));
+            yield return ($"{decl.Name}.g.cs", Wrap(sb.ToString()));
         }
 
         // Emit functions as a static class per module
@@ -157,31 +218,104 @@ public static class CSharpEmitter
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
-                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits));
+                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext));
                 sb.AppendLine();
             }
             sb.AppendLine("}");
-            yield return ($"{className}.g.cs", CommonEmitter.WrapInNamespace(ns, sb.ToString()));
+            yield return ($"{className}.g.cs", Wrap(sb.ToString()));
 
             // Emit input binding facade if any functions have typed-alias parameters
-            var facadeBody = FacadeEmitter.Emit(functions, types, className);
+            var facadeBody = FacadeEmitter.Emit(functions, types, className, emitContext);
             if (facadeBody is not null)
-                yield return ($"{className}Facade.g.cs", CommonEmitter.WrapInNamespace(ns, facadeBody));
+                yield return ($"{className}Facade.g.cs", Wrap(facadeBody));
         }
 
-        // Emit projections
+        // Emit projections. The hint name carries the `Projection` suffix so
+        // it does not collide with the state shape's file — a projection and
+        // its state shape share a name by convention.
         foreach (var decl in projections)
         {
             var body = ProjectionEmitter.Emit(decl);
-            yield return ($"{decl.Name}.g.cs", CommonEmitter.WrapInNamespace(ns, body));
+            yield return ($"{decl.Name}Projection.g.cs", Wrap(body));
         }
 
         // Emit tags as attribute classes
         foreach (var decl in tags)
         {
             var body = TagEmitter.Emit(decl);
-            yield return ($"{decl.Name}Attribute.g.cs", CommonEmitter.WrapInNamespace(ns, body));
+            yield return ($"{decl.Name}Attribute.g.cs", Wrap(body));
         }
     }
 
+    /// <summary>
+    /// Builds the cross-module call-qualification context for <paramref name="module"/>.
+    /// The class is the namespace-qualified
+    /// <c><![CDATA[<ModulePath>.<ShortName>Functions]]></c> so the reference
+    /// stays unambiguous even when two imported modules share a last path
+    /// segment. The first map keys imported function names to that class, for
+    /// bare calls; functions declared locally are excluded because a local
+    /// declaration shadows an import. The second map keys
+    /// <c>(import-alias, function-name)</c> to the same class so an
+    /// alias-qualified call resolves to the module that alias actually names —
+    /// distinct modules exporting a same-named function do not collide. The
+    /// alias is the explicit <c>as</c> name or, when none is given, the module
+    /// path's last segment (matching the analyzer). Returns <c>(null, null)</c>
+    /// when there is nothing to qualify.
+    /// </summary>
+    private static (
+        IReadOnlyDictionary<string, string>? FunctionToClass,
+        IReadOnlyDictionary<(string Alias, string Function), string>? AliasQualifiedToClass)
+        BuildCrossModuleFunctionContext(
+            ModuleDecl module,
+            IReadOnlyList<ModuleDecl>? allModules,
+            IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        if (allModules is null || module.Imports.Count == 0)
+            return (null, null);
+
+        var moduleByName = moduleLookup ?? BuildModuleLookup(allModules);
+
+        var localFunctions = new HashSet<string>(
+            module.Declarations.OfType<FunctionDecl>().Select(f => f.Name),
+            StringComparer.Ordinal);
+
+        var importedFunctionClasses = new Dictionary<string, string>(StringComparer.Ordinal);
+        var aliasQualifiedFunctionClasses = new Dictionary<(string, string), string>();
+
+        foreach (var import in module.Imports)
+        {
+            if (!moduleByName.TryGetValue(import.ModulePath, out var source))
+                continue;
+
+            var shortName = import.ModulePath.Split('.')[^1];
+            // Namespace-qualified so the reference is unambiguous even when
+            // two imported modules share a last path segment (and therefore
+            // emit a `<ShortName>Functions` class of the same simple name).
+            var functionsClass = $"{import.ModulePath}.{shortName}Functions";
+            var alias = import.Alias ?? shortName;
+
+            // An import with an explicit `{ ... }` list only brings in the
+            // listed names; an empty list imports everything.
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+
+            foreach (var fn in source.Declarations.OfType<FunctionDecl>())
+            {
+                if (selected is not null && !selected.Contains(fn.Name))
+                    continue;
+
+                // The alias-qualified form names the module explicitly, so it
+                // is registered even when a local function shadows the name.
+                aliasQualifiedFunctionClasses[(alias, fn.Name)] = functionsClass;
+
+                if (!localFunctions.Contains(fn.Name))
+                    importedFunctionClasses[fn.Name] = functionsClass;
+            }
+        }
+
+        return (
+            importedFunctionClasses.Count > 0 ? importedFunctionClasses : null,
+            aliasQualifiedFunctionClasses.Count > 0 ? aliasQualifiedFunctionClasses : null);
+    }
 }

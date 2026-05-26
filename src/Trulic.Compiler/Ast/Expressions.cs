@@ -121,7 +121,7 @@ public record MatchArm(
 // ---------------------------------------------------------------------------
 
 public record TableExpr(
-    IReadOnlyList<IdentifierExpr> InputVars,
+    IReadOnlyList<AstNode> InputVars,
     IReadOnlyList<TableRow> Rows,
     SourceLocation Location
 ) : AstNode(Location);

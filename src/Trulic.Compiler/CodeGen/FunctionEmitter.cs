@@ -10,18 +10,19 @@ public static class FunctionEmitter
 {
     public static string Emit(FunctionDecl decl,
         IReadOnlyDictionary<string, string>? rejectingFunctions = null,
-        IReadOnlyDictionary<string, string>? inferredEmits = null)
+        IReadOnlyDictionary<string, string>? inferredEmits = null,
+        EmitContext? context = null)
     {
         var sb = new StringBuilder();
-        var returnType = BuildReturnType(decl, inferredEmits, out var emitsType);
-        var paramStr = string.Join(", ", BuildParameterList(decl));
+        var returnType = BuildReturnType(decl, inferredEmits, context, out var emitsType);
+        var paramStr = string.Join(", ", BuildParameterList(decl, context));
 
         sb.Append(CommonEmitter.EmitFunctionXmlDoc(decl.Doc, decl.VerifyBlocks, indent: "    "));
         sb.AppendLine($"    public static {returnType} {decl.Name}({paramStr})");
         sb.AppendLine("    {");
 
         // Emit body
-        EmitFunctionBody(sb, decl, "        ", rejectingFunctions, emitsType);
+        EmitFunctionBody(sb, decl, "        ", rejectingFunctions, emitsType, context);
 
         sb.AppendLine("    }");
         return sb.ToString();
@@ -29,17 +30,18 @@ public static class FunctionEmitter
 
     /// <summary>Emits a function in the context of a static class wrapper.</summary>
     public static string EmitStandalone(FunctionDecl decl,
-        IReadOnlyDictionary<string, string>? inferredEmits = null)
+        IReadOnlyDictionary<string, string>? inferredEmits = null,
+        EmitContext? context = null)
     {
         var sb = new StringBuilder();
-        var returnType = BuildReturnType(decl, inferredEmits, out var emitsType);
-        var paramStr = string.Join(", ", BuildParameterList(decl));
+        var returnType = BuildReturnType(decl, inferredEmits, context, out var emitsType);
+        var paramStr = string.Join(", ", BuildParameterList(decl, context));
 
         sb.Append(CommonEmitter.EmitFunctionXmlDoc(decl.Doc, decl.VerifyBlocks));
         sb.AppendLine($"public static {returnType} {decl.Name}({paramStr})");
         sb.AppendLine("{");
 
-        EmitFunctionBody(sb, decl, "    ", emitsType: emitsType);
+        EmitFunctionBody(sb, decl, "    ", emitsType: emitsType, context: context);
 
         sb.AppendLine("}");
         return sb.ToString();
@@ -51,14 +53,14 @@ public static class FunctionEmitter
     /// receiver emission, and appending nullable-optional capability params for
     /// contextual functions.
     /// </summary>
-    private static List<string> BuildParameterList(FunctionDecl decl)
+    private static List<string> BuildParameterList(FunctionDecl decl, EmitContext? context)
     {
         var parameters = new List<string>();
         var canHaveThis = decl.Kind != FunctionKind.Extern;
         var isFirstParam = true;
         foreach (var p in decl.Params)
         {
-            var paramType = CommonEmitter.ResolveType(p.Type);
+            var paramType = CommonEmitter.ResolveType(p.Type, context);
             var thisPrefix = isFirstParam && canHaveThis && IsEligibleForThisModifier(paramType)
                 ? "this " : "";
             parameters.Add($"{thisPrefix}{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
@@ -71,7 +73,7 @@ public static class FunctionEmitter
             foreach (var cap in decl.Capabilities)
             {
                 var capType = MapCapabilityType(cap);
-                parameters.Add($"{capType}? {CommonEmitter.ToCamelCase(cap)} = null");
+                parameters.Add($"{capType} {CommonEmitter.ToCamelCase(cap)} = default");
             }
         }
 
@@ -87,20 +89,21 @@ public static class FunctionEmitter
     private static string BuildReturnType(
         FunctionDecl decl,
         IReadOnlyDictionary<string, string>? inferredEmits,
+        EmitContext? context,
         out string? emitsType)
     {
         emitsType = inferredEmits is not null && inferredEmits.TryGetValue(decl.Name, out var et) ? et : null;
-        var t = CommonEmitter.ResolveType(decl.ReturnType);
+        var t = CommonEmitter.ResolveType(decl.ReturnType, context);
         if (emitsType is not null)
             t = $"DomainOutcome<{t}>";
         if (decl.Rejects is not null)
-            t = $"Result<{t}, {CommonEmitter.ResolveType(decl.Rejects)}>";
+            t = $"Result<{t}, {CommonEmitter.ResolveType(decl.Rejects, context)}>";
         return t;
     }
 
     private static void EmitFunctionBody(StringBuilder sb, FunctionDecl decl,
         string indent = "        ", IReadOnlyDictionary<string, string>? rejectingFunctions = null,
-        string? emitsType = null)
+        string? emitsType = null, EmitContext? context = null)
     {
         // Extern functions — emit placeholder for host-provided implementation
         if (decl.Kind == FunctionKind.Extern)
@@ -122,8 +125,8 @@ public static class FunctionEmitter
         string? resultErrorType = null;
         if (decl.Rejects is not null)
         {
-            resultReturnType = CommonEmitter.ResolveType(decl.ReturnType);
-            resultErrorType = CommonEmitter.ResolveType(decl.Rejects);
+            resultReturnType = CommonEmitter.ResolveType(decl.ReturnType, context);
+            resultErrorType = CommonEmitter.ResolveType(decl.Rejects, context);
         }
 
         // Emit precondition guards (check ... rejects ...) before the body.
@@ -158,9 +161,9 @@ public static class FunctionEmitter
             // pre-DomainOutcome shape — that way the inner code (which uses
             // `return` / `reject` over the unwrapped T or Result<T,E>) does
             // not need to know about the outer DomainOutcome wrapping.
-            var innerReturnType = resultReturnType ?? CommonEmitter.ResolveType(decl.ReturnType);
+            var innerReturnType = resultReturnType ?? CommonEmitter.ResolveType(decl.ReturnType, context);
             if (decl.Rejects is not null)
-                innerReturnType = $"Result<{innerReturnType}, {CommonEmitter.ResolveType(decl.Rejects)}>";
+                innerReturnType = $"Result<{innerReturnType}, {CommonEmitter.ResolveType(decl.Rejects, context)}>";
 
             sb.AppendLine($"{indent}{innerReturnType} __Inner()");
             sb.AppendLine($"{indent}{{");
@@ -173,15 +176,15 @@ public static class FunctionEmitter
                 // Reject path drops intents entirely — atomic outbox commit
                 // depends on intents only being observable when the function
                 // succeeds.
-                var t = CommonEmitter.ResolveType(decl.ReturnType);
-                var e = CommonEmitter.ResolveType(decl.Rejects);
+                var t = CommonEmitter.ResolveType(decl.ReturnType, context);
+                var e = CommonEmitter.ResolveType(decl.Rejects, context);
                 sb.AppendLine($"{indent}return __result.IsOk");
                 sb.AppendLine($"{indent}    ? Result.Ok<DomainOutcome<{t}>, {e}>(new DomainOutcome<{t}>(__result.Value, __intents))");
                 sb.AppendLine($"{indent}    : Result.Error<DomainOutcome<{t}>, {e}>(__result.Error);");
             }
             else
             {
-                var t = CommonEmitter.ResolveType(decl.ReturnType);
+                var t = CommonEmitter.ResolveType(decl.ReturnType, context);
                 sb.AppendLine($"{indent}return new DomainOutcome<{t}>(__result, __intents);");
             }
         }

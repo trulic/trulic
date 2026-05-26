@@ -47,7 +47,7 @@ public static class ShapeEmitter
         // Example static properties
         foreach (var example in decl.Examples)
         {
-            EmitExample(sb, name, example);
+            EmitExample(sb, name, example, decl.Fields);
         }
 
         sb.AppendLine("}");
@@ -111,7 +111,8 @@ public static class ShapeEmitter
         sb.AppendLine();
     }
 
-    private static void EmitExample(StringBuilder sb, string shapeName, ExampleBlock example)
+    private static void EmitExample(StringBuilder sb, string shapeName, ExampleBlock example,
+        IReadOnlyList<FieldDecl> fields)
     {
         sb.AppendLine($"    /// <summary>Example: {example.Name}{(example.Description is not null ? $" - {example.Description}" : "")}</summary>");
         sb.AppendLine($"    public static readonly {shapeName} {example.Name} = new(");
@@ -119,7 +120,10 @@ public static class ShapeEmitter
         var assignments = example.Assignments.Select(a =>
         {
             var path = string.Join(".", a.Path);
-            return $"        {path}: {ExpressionEmitter.Emit(a.Value)}";
+            var fieldType = a.Path.Count == 1
+                ? fields.FirstOrDefault(f => f.Name == a.Path[0])?.Type
+                : null;
+            return $"        {path}: {ExpressionEmitter.EmitCoerced(a.Value, fieldType)}";
         });
         sb.AppendLine(string.Join(",\n", assignments));
         sb.AppendLine("    );");

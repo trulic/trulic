@@ -79,8 +79,8 @@ public class TestEmitterTests
             }
             """);
 
-        Assert.Contains("Assert.Equal(1, value.X)", code);
-        Assert.Contains("Assert.Equal(2, value.Y)", code);
+        Assert.Contains("Assert.Equal((decimal)(1), (decimal)(value.X))", code);
+        Assert.Contains("Assert.Equal((decimal)(2), (decimal)(value.Y))", code);
     }
 
     [Fact]
@@ -314,9 +314,9 @@ public class TestEmitterTests
             }
             """);
 
-        Assert.Contains("Assert.Equal(1, value.X)", code);
-        Assert.Contains("Assert.Equal(2, value.Y)", code);
-        Assert.Contains("Assert.Equal(3, value.Z)", code);
+        Assert.Contains("Assert.Equal((decimal)(1), (decimal)(value.X))", code);
+        Assert.Contains("Assert.Equal((decimal)(2), (decimal)(value.Y))", code);
+        Assert.Contains("Assert.Equal((decimal)(3), (decimal)(value.Z))", code);
         Assert.DoesNotContain("IsOk", code);
     }
 
@@ -349,8 +349,8 @@ public class TestEmitterTests
             """);
 
         Assert.Contains("Assert.True(result.IsOk)", code);
-        Assert.Contains("Assert.Equal(1, value.A)", code);
-        Assert.Contains("Assert.Equal(2, value.B)", code);
+        Assert.Contains("Assert.Equal((decimal)(1), (decimal)(value.A))", code);
+        Assert.Contains("Assert.Equal((decimal)(2), (decimal)(value.B))", code);
     }
 
     // =========================================================================
@@ -552,7 +552,7 @@ public class TestEmitterTests
             }
             """);
 
-        Assert.Contains("Assert.Equal(9, result)", code);
+        Assert.Contains("Assert.Equal((decimal)(9), (decimal)(result))", code);
         Assert.DoesNotContain("IsOk", code);
         Assert.DoesNotContain("IsError", code);
     }
@@ -637,7 +637,26 @@ public class TestEmitterTests
     }
 
     [Fact]
-    public void VerifyWithListLiteral_GeneratesArrayInitializer()
+    public void VerifyWithBytesInput_CoercesListLiteralToByteArray()
+    {
+        var code = EmitTests("""
+            module Test.B
+
+            pure ByteCount(data: Bytes): Integer
+              verify "counts bytes" {
+                ([0x01, 0x02]) == 2
+              }
+            {
+              return data.length;
+            }
+            """);
+
+        Assert.Contains("new byte[]", code);
+        Assert.DoesNotContain("TrulicList.Of(0x01", code);
+    }
+
+    [Fact]
+    public void VerifyWithListLiteral_GeneratesTrulicListFactory()
     {
         var code = EmitTests("""
             module Test.V
@@ -651,6 +670,6 @@ public class TestEmitterTests
             }
             """);
 
-        Assert.Contains("new[]", code);
+        Assert.Contains("TrulicList.Of(", code);
     }
 }
