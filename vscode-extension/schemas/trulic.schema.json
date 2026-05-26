@@ -43,6 +43,11 @@
           "TRULIC4007": "none"
         }
       ]
+    },
+    "trulic_lang": {
+      "type": "string",
+      "description": "The Trulic language version this package was authored and tested against. Informational pre-1.0 — the compiler reads but does not gate on it. Post-1.0 this becomes the anchor for cross-version compatibility tooling.",
+      "examples": ["0.1", "0.2"]
     }
   },
   "examples": [

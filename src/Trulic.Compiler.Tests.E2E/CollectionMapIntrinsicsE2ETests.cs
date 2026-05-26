@@ -333,4 +333,21 @@ public class CollectionMapIntrinsicsE2ETests
         Assert.Equal(0, (int)method.Invoke(null, [TrulicList.Empty<int>()])!);
         Assert.Equal(3, (int)method.Invoke(null, [TrulicList.Of(1, 2, 3)])!);
     }
+
+    [Fact]
+    public void Length_OnMap_ReturnsEntryCount()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Size(m: Map<String, Integer>): Integer
+            {
+              return m.length;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Size");
+
+        Assert.Equal(0, (int)method.Invoke(null, [TrulicMap.Empty<string, int>()])!);
+        Assert.Equal(2, (int)method.Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
+    }
 }
