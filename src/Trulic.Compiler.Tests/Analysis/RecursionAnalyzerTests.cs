@@ -176,4 +176,95 @@ public class RecursionAnalyzerTests
         Assert.Contains(diags, d => d.Message.Contains("`C`"));
         Assert.Contains(diags, d => d.Message.Contains("`D`"));
     }
+
+    [Fact]
+    public void UfcsCall_StillCountsAsRecursion()
+    {
+        // UFCS form: `n.Loop()` desugars to `Loop(n)`. The recursion
+        // analyzer runs before UfcsRewriter, so it sees the pre-rewrite
+        // `CallExpr(MemberAccessExpr(...))` form. The fix in this commit
+        // teaches it to follow UFCS targets.
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            pure Loop(n: Integer): Integer {
+              return n.Loop();
+            }
+            """);
+
+        var diag = Assert.Single(diags);
+        Assert.Contains("Loop", diag.Message);
+    }
+
+    [Fact]
+    public void RecursionInCheckClause_IsRejected()
+    {
+        // Recursion hidden in a precondition `check` still breaks the
+        // termination guarantee — the analyzer must walk FunctionDecl.Checks
+        // in addition to the body.
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            pure IsValid(n: Integer): Boolean
+              check IsValid(n) rejects ValidationError
+            {
+              return n > 0;
+            }
+            error ValidationError { Bad }
+            """);
+
+        Assert.NotEmpty(diags);
+        Assert.Contains(diags, d => d.Message.Contains("`IsValid`"));
+    }
+
+    [Fact]
+    public void AliasedImport_QualifiedCall_IsResolvedToUnderlyingModule()
+    {
+        // `import Test.B as B; pure CallB() { return B.InB(0); }` —
+        // the qualifier `B` is an import alias, and must resolve to
+        // module `Test.B`. The other half of the cycle is in Test.B
+        // calling back into Test.A. Without alias handling the analyzer
+        // would fail to register the edge from Test.A.CallB → Test.B.InB.
+        var diags = AnalyzeSources(
+            """
+            module Test.A
+            import Test.B as B
+            pure CallB(n: Integer): Integer {
+              return B.InB(n);
+            }
+            """,
+            """
+            module Test.B
+            import Test.A
+            pure InB(n: Integer): Integer {
+              return CallB(n);
+            }
+            """);
+
+        Assert.Equal(2, diags.Count);
+        Assert.Contains(diags, d => d.Message.Contains("`CallB`"));
+        Assert.Contains(diags, d => d.Message.Contains("`InB`"));
+    }
+
+    [Fact]
+    public void CyclePath_ReflectsActualCallOrder()
+    {
+        // For A→B→C→A the message must show that path (in some rotation),
+        // not just an alphabetised name list. Pre-fix the cycle was
+        // rendered by sorting SCC members alphabetically, which could
+        // produce "A → B → C → A" even when the real call order was
+        // different.
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            pure A(n: Integer): Integer { return B(n); }
+            pure B(n: Integer): Integer { return C(n); }
+            pure C(n: Integer): Integer { return A(n); }
+            """);
+
+        Assert.Equal(3, diags.Count);
+        // The reconstructed path uses lexicographic start (A here) and
+        // follows actual edges. All three diagnostics share the same
+        // path string.
+        var path = diags[0].Message;
+        Assert.Contains("A → B → C → A", path);
+        Assert.All(diags, d => Assert.Contains("A → B → C → A", d.Message));
+    }
 }

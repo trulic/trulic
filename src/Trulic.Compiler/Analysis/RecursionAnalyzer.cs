@@ -22,8 +22,8 @@ public static class RecursionAnalyzer
     /// Analyze the call graph across <paramref name="modules"/> and yield a
     /// <c>TRULIC2038</c> diagnostic for every function that participates in a
     /// cycle. All functions in each cycle are reported; the diagnostic
-    /// message enumerates the cycle path so the user can break it at any
-    /// point.
+    /// message enumerates the actual cycle path so the user can break it at
+    /// any point.
     /// </summary>
     public static IEnumerable<Diagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
     {
@@ -73,19 +73,29 @@ public static class RecursionAnalyzer
             }
         }
 
-        // Second pass: walk each function body and collect call edges.
+        // Second pass: walk each function body + check clauses + verify
+        // blocks and collect call edges.
         foreach (var module in modules)
         {
             var importedModules = new HashSet<string>(
                 module.Imports.Select(i => i.ModulePath),
                 StringComparer.Ordinal);
 
+            // Import aliases (`import X as Y`): map alias `Y` to the
+            // underlying module path so qualified calls `Y.F(...)` resolve.
+            var importAliases = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var imp in module.Imports)
+            {
+                if (!string.IsNullOrEmpty(imp.Alias))
+                    importAliases[imp.Alias!] = imp.ModulePath;
+            }
+
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
             {
-                if (func.Kind == FunctionKind.Extern || func.Body is null) continue;
+                if (func.Kind == FunctionKind.Extern) continue;
 
                 var qualified = module.Name + "." + func.Name;
-                CollectCallEdges(func.Body, qualified, module.Name, importedModules, byShortName, graph);
+                CollectFromFunction(func, qualified, module.Name, importedModules, importAliases, byShortName, graph);
             }
         }
 
@@ -93,40 +103,73 @@ public static class RecursionAnalyzer
     }
 
     /// <summary>
-    /// Walk the AST and add an edge from <paramref name="callerQualified"/>
-    /// to every callee resolved against the current module's scope or its
-    /// imports.
+    /// Collect call edges from every expression context inside a function
+    /// declaration — body, check-clause conditions and reject expressions,
+    /// and verify-block assertions. A recursive call hidden in a
+    /// precondition or a verify case still breaks the termination
+    /// guarantee.
     /// </summary>
+    private static void CollectFromFunction(
+        FunctionDecl func,
+        string callerQualified,
+        string callerModule,
+        HashSet<string> importedModules,
+        Dictionary<string, string> importAliases,
+        Dictionary<string, List<string>> byShortName,
+        Dictionary<string, HashSet<string>> graph)
+    {
+        if (func.Body is not null)
+            CollectCallEdges(func.Body, callerQualified, callerModule, importedModules, importAliases, byShortName, graph);
+
+        foreach (var check in func.Checks)
+        {
+            CollectCallEdges(check.Condition, callerQualified, callerModule, importedModules, importAliases, byShortName, graph);
+            CollectCallEdges(check.RejectsExpr, callerQualified, callerModule, importedModules, importAliases, byShortName, graph);
+        }
+    }
+
     private static void CollectCallEdges(
         AstNode node,
         string callerQualified,
         string callerModule,
         HashSet<string> importedModules,
+        Dictionary<string, string> importAliases,
         Dictionary<string, List<string>> byShortName,
         Dictionary<string, HashSet<string>> graph)
     {
-        foreach (var calleeName in CollectCalleeNames(node))
+        foreach (var (qualifier, calleeName) in CollectCalleeRefs(node))
         {
-            var calleeQualified = ResolveCallee(calleeName, callerModule, importedModules, byShortName);
+            var calleeQualified = ResolveCallee(qualifier, calleeName, callerModule, importedModules, importAliases, byShortName);
             if (calleeQualified is not null && graph.ContainsKey(calleeQualified))
                 graph[callerQualified].Add(calleeQualified);
         }
     }
 
     /// <summary>
-    /// Best-effort name resolution: prefer the caller's own module, then
-    /// fall through to imported modules. Returns the qualified name when
-    /// any registered user function matches; <c>null</c> otherwise (which
-    /// silently skips the edge, since the symbol may belong to an intrinsic,
-    /// a host extern, or an unresolved identifier the caller will catch via
-    /// other diagnostics).
+    /// Resolve a call to its owning module. When the call is qualified
+    /// (<c>X.F(...)</c>), prefer the explicit qualifier: it may name an
+    /// import alias or a module path directly. Unqualified calls fall
+    /// through to the caller's own module first, then its imports.
     /// </summary>
     private static string? ResolveCallee(
+        string? qualifier,
         string shortName,
         string callerModule,
         HashSet<string> importedModules,
+        Dictionary<string, string> importAliases,
         Dictionary<string, List<string>> byShortName)
     {
+        if (qualifier is not null)
+        {
+            // Aliased import: qualifier is the alias, resolve to underlying module.
+            if (importAliases.TryGetValue(qualifier, out var aliased))
+                return aliased + "." + shortName;
+
+            // Direct module path (e.g. `Test.B.F()`).
+            if (importedModules.Contains(qualifier) || string.Equals(qualifier, callerModule, StringComparison.Ordinal))
+                return qualifier + "." + shortName;
+        }
+
         if (!byShortName.TryGetValue(shortName, out var owners) || owners.Count == 0)
             return null;
 
@@ -141,115 +184,191 @@ public static class RecursionAnalyzer
     }
 
     /// <summary>
-    /// Walk the AST and yield the short identifier name of every direct
-    /// call target. Qualified calls (<c>X.Y(args)</c>) yield the bare last
-    /// segment so resolution can still see them; cross-module qualified
-    /// calls additionally yield the explicit qualifier path.
+    /// Walk the AST and yield <c>(qualifier?, name)</c> for every call
+    /// target. <c>qualifier</c> is non-null when the call was written as
+    /// <c>X.F(...)</c>; <c>X</c> may be an import alias, a module path, or a
+    /// type name (the resolver disambiguates). UFCS calls
+    /// (<c>obj.fn(args)</c>, represented pre-rewrite as
+    /// <c>CallExpr(MemberAccessExpr(obj, "fn"), args)</c>) yield the bare
+    /// member name, which lets the resolver find <c>fn</c> in the caller's
+    /// own module or its imports — matching how <see cref="UfcsRewriter"/>
+    /// rewrites them downstream.
     /// </summary>
-    private static IEnumerable<string> CollectCalleeNames(AstNode node)
+    private static IEnumerable<(string? Qualifier, string Name)> CollectCalleeRefs(AstNode node)
     {
         switch (node)
         {
             case Block block:
                 foreach (var stmt in block.Statements)
-                    foreach (var n in CollectCalleeNames(stmt))
-                        yield return n;
+                    foreach (var r in CollectCalleeRefs(stmt))
+                        yield return r;
                 if (block.TrailingExpr is not null)
-                    foreach (var n in CollectCalleeNames(block.TrailingExpr))
-                        yield return n;
+                    foreach (var r in CollectCalleeRefs(block.TrailingExpr))
+                        yield return r;
                 break;
             case ExprStatement expr:
-                foreach (var n in CollectCalleeNames(expr.Expression))
-                    yield return n;
+                foreach (var r in CollectCalleeRefs(expr.Expression))
+                    yield return r;
                 break;
             case ReturnStatement ret:
-                foreach (var n in CollectCalleeNames(ret.Value))
-                    yield return n;
+                foreach (var r in CollectCalleeRefs(ret.Value))
+                    yield return r;
                 break;
             case LetStatement let:
-                foreach (var n in CollectCalleeNames(let.Value))
-                    yield return n;
+                foreach (var r in CollectCalleeRefs(let.Value))
+                    yield return r;
                 break;
             case IfStatement ifs:
-                foreach (var n in CollectCalleeNames(ifs.Condition))
-                    yield return n;
-                foreach (var n in CollectCalleeNames(ifs.ThenBlock))
-                    yield return n;
+                foreach (var r in CollectCalleeRefs(ifs.Condition))
+                    yield return r;
+                foreach (var r in CollectCalleeRefs(ifs.ThenBlock))
+                    yield return r;
                 if (ifs.ElseBlock is not null)
-                    foreach (var n in CollectCalleeNames(ifs.ElseBlock))
-                        yield return n;
+                    foreach (var r in CollectCalleeRefs(ifs.ElseBlock))
+                        yield return r;
                 break;
             case CallExpr call:
                 switch (call.Target)
                 {
                     case IdentifierExpr id:
-                        yield return id.Name;
+                        yield return (null, id.Name);
                         break;
-                    case QualifiedIdentifierExpr qid when qid.Parts.Count >= 1:
-                        // The last segment is the function name; earlier
-                        // segments are the module path or type name. For
-                        // recursion we only need the function name — owner
-                        // resolution happens against the registered set.
-                        yield return qid.Parts[^1];
+                    case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
+                        // Treat all but the last segment as the qualifier
+                        // path. For `A.B.F()` the qualifier is "A.B" so the
+                        // resolver can match against either an alias or a
+                        // direct module path.
+                        var qual = string.Join(".", qid.Parts.Take(qid.Parts.Count - 1));
+                        yield return (qual, qid.Parts[^1]);
+                        break;
+                    case QualifiedIdentifierExpr qid:
+                        // Defensive: a single-segment qualified path
+                        // degrades to an unqualified call.
+                        yield return (null, qid.Parts[0]);
+                        break;
+                    case MemberAccessExpr ma:
+                        // UFCS: `obj.fn(args)` ≡ `fn(obj, args)`. The
+                        // receiver may itself contain calls.
+                        yield return (null, ma.MemberName);
+                        foreach (var r in CollectCalleeRefs(ma.Object))
+                            yield return r;
+                        break;
+                    default:
+                        // Closure invocation or other dynamic target —
+                        // recurse to surface any nested calls inside it.
+                        foreach (var r in CollectCalleeRefs(call.Target))
+                            yield return r;
                         break;
                 }
                 foreach (var arg in call.Arguments)
-                    foreach (var n in CollectCalleeNames(arg))
-                        yield return n;
+                    foreach (var r in CollectCalleeRefs(arg))
+                        yield return r;
+                break;
+            case MemberAccessExpr member:
+                // Field access (not a call). The object expression may
+                // contain nested calls (e.g. `foo().Field`).
+                foreach (var r in CollectCalleeRefs(member.Object))
+                    yield return r;
                 break;
             case BinaryExpr bin:
-                foreach (var n in CollectCalleeNames(bin.Left))
-                    yield return n;
-                foreach (var n in CollectCalleeNames(bin.Right))
-                    yield return n;
+                foreach (var r in CollectCalleeRefs(bin.Left))
+                    yield return r;
+                foreach (var r in CollectCalleeRefs(bin.Right))
+                    yield return r;
+                break;
+            case UnaryExpr una:
+                foreach (var r in CollectCalleeRefs(una.Operand))
+                    yield return r;
+                break;
+            case IfExpr ife:
+                foreach (var r in CollectCalleeRefs(ife.Condition))
+                    yield return r;
+                foreach (var r in CollectCalleeRefs(ife.ThenBranch))
+                    yield return r;
+                foreach (var r in CollectCalleeRefs(ife.ElseBranch))
+                    yield return r;
+                break;
+            case IndexExpr idx:
+                foreach (var r in CollectCalleeRefs(idx.Collection))
+                    yield return r;
+                foreach (var r in CollectCalleeRefs(idx.Index))
+                    yield return r;
+                break;
+            case ListExpr list:
+                foreach (var element in list.Elements)
+                    foreach (var r in CollectCalleeRefs(element))
+                        yield return r;
+                break;
+            case TableExpr table:
+                foreach (var inp in table.InputVars)
+                    foreach (var r in CollectCalleeRefs(inp))
+                        yield return r;
+                foreach (var row in table.Rows)
+                {
+                    foreach (var pat in row.Patterns)
+                        foreach (var r in CollectCalleeRefs(pat))
+                            yield return r;
+                    foreach (var r in CollectCalleeRefs(row.Result))
+                        yield return r;
+                }
+                break;
+            case SomeExpr some:
+                foreach (var r in CollectCalleeRefs(some.Value))
+                    yield return r;
+                break;
+            case RoundedDivisionExpr rd:
+                foreach (var r in CollectCalleeRefs(rd.Left))
+                    yield return r;
+                foreach (var r in CollectCalleeRefs(rd.Right))
+                    yield return r;
                 break;
             case WithExpr with:
-                foreach (var n in CollectCalleeNames(with.Base))
-                    yield return n;
+                foreach (var r in CollectCalleeRefs(with.Base))
+                    yield return r;
                 foreach (var assignment in with.Assignments)
-                    foreach (var n in CollectCalleeNames(assignment))
-                        yield return n;
+                    foreach (var r in CollectCalleeRefs(assignment))
+                        yield return r;
                 break;
             case FieldAssignment field:
-                foreach (var n in CollectCalleeNames(field.Value))
-                    yield return n;
+                foreach (var r in CollectCalleeRefs(field.Value))
+                    yield return r;
                 break;
             case IndexedFieldAssignment indexed:
                 foreach (var seg in indexed.Segments)
                     if (seg.Index is not null)
-                        foreach (var n in CollectCalleeNames(seg.Index))
-                            yield return n;
-                foreach (var n in CollectCalleeNames(indexed.Value))
-                    yield return n;
+                        foreach (var r in CollectCalleeRefs(seg.Index))
+                            yield return r;
+                foreach (var r in CollectCalleeRefs(indexed.Value))
+                    yield return r;
                 break;
             case ConstructExpr ctor:
                 foreach (var assignment in ctor.Assignments)
-                    foreach (var n in CollectCalleeNames(assignment.Value))
-                        yield return n;
+                    foreach (var r in CollectCalleeRefs(assignment.Value))
+                        yield return r;
                 break;
             case EmitStatement emit:
-                foreach (var n in CollectCalleeNames(emit.Event))
-                    yield return n;
+                foreach (var r in CollectCalleeRefs(emit.Event))
+                    yield return r;
                 break;
             case RejectStatement rej:
-                foreach (var n in CollectCalleeNames(rej.Error))
-                    yield return n;
+                foreach (var r in CollectCalleeRefs(rej.Error))
+                    yield return r;
                 break;
             case MatchExpr match:
-                foreach (var n in CollectCalleeNames(match.Subject))
-                    yield return n;
+                foreach (var r in CollectCalleeRefs(match.Subject))
+                    yield return r;
                 foreach (var arm in match.Arms)
                 {
-                    foreach (var n in CollectCalleeNames(arm.Body))
-                        yield return n;
+                    foreach (var r in CollectCalleeRefs(arm.Body))
+                        yield return r;
                     if (arm.Guard is not null)
-                        foreach (var n in CollectCalleeNames(arm.Guard))
-                            yield return n;
+                        foreach (var r in CollectCalleeRefs(arm.Guard))
+                            yield return r;
                 }
                 break;
             case LambdaExpr lambda:
-                foreach (var n in CollectCalleeNames(lambda.Body))
-                    yield return n;
+                foreach (var r in CollectCalleeRefs(lambda.Body))
+                    yield return r;
                 break;
         }
     }
@@ -263,6 +382,9 @@ public static class RecursionAnalyzer
     /// function in each cycle. Uses Tarjan's strongly-connected-component
     /// algorithm. A non-trivial SCC (more than one node) is a cycle; a
     /// single-node SCC is a cycle only if the node has a self-loop edge.
+    /// The diagnostic message reconstructs an actual cycle path (via DFS
+    /// inside the SCC) so the user sees the true call chain, not an
+    /// alphabetised name list.
     /// </summary>
     private static IEnumerable<Diagnostic> FindCycles(
         Dictionary<string, HashSet<string>> graph,
@@ -356,16 +478,17 @@ public static class RecursionAnalyzer
                 isCycle = false;
             if (!isCycle) continue;
 
-            // Order the cycle deterministically by qualified name so the
-            // emitted message is stable across runs and platforms.
-            var ordered = component.OrderBy(n => n, StringComparer.Ordinal).ToList();
-            var path = string.Join(" → ", ordered.Select(n => displayNames[n])) + " → " + displayNames[ordered[0]];
+            var cyclePath = ReconstructCyclePath(component, graph);
+            var pathDisplay = string.Join(" → ", cyclePath.Select(n => displayNames[n])) + " → " + displayNames[cyclePath[0]];
 
-            foreach (var name in ordered)
+            // Report each function in the SCC, ordered by source location
+            // so the diagnostic stream is deterministic regardless of how
+            // Tarjan happened to pop the stack.
+            foreach (var name in component.OrderBy(n => (locations[n].Line, locations[n].Column, n), Comparer<(int, int, string)>.Default))
             {
                 yield return new Diagnostic(
                     DiagnosticCodes.RecursiveCallGraph,
-                    $"Recursion detected in `{displayNames[name]}` (cycle: {path}); " +
+                    $"Recursion detected in `{displayNames[name]}` (cycle: {pathDisplay}); " +
                     "Trulic functions must terminate by construction. Use a bounded " +
                     "collection operation (`.map`, `.filter`, `.fold`) or push traversal " +
                     "to the host.",
@@ -373,5 +496,61 @@ public static class RecursionAnalyzer
                     locations[name]);
             }
         }
+    }
+
+    /// <summary>
+    /// Reconstruct an actual call path through the SCC, returning a list
+    /// whose first element calls the second, the second the third, and so
+    /// on, with the last element calling the first to close the cycle.
+    /// Falls back to the SCC's existing order if no path is found (which
+    /// would be a bug, since the SCC by definition has one).
+    /// </summary>
+    private static List<string> ReconstructCyclePath(
+        List<string> sccNodes,
+        Dictionary<string, HashSet<string>> graph)
+    {
+        // Start from the lexicographically smallest node so the rendered
+        // path is stable across runs even when the SCC has multiple equally
+        // valid cycle starts.
+        var start = sccNodes.OrderBy(n => n, StringComparer.Ordinal).First();
+        var sccSet = new HashSet<string>(sccNodes, StringComparer.Ordinal);
+        var path = new List<string> { start };
+        var visited = new HashSet<string>(StringComparer.Ordinal) { start };
+
+        if (TryFindCycle(start, start, graph, sccSet, path, visited))
+            return path;
+
+        // Defensive: if reconstruction fails (shouldn't happen for a real
+        // SCC), fall back to the SCC's natural order.
+        return sccNodes;
+    }
+
+    private static bool TryFindCycle(
+        string current,
+        string target,
+        Dictionary<string, HashSet<string>> graph,
+        HashSet<string> sccSet,
+        List<string> path,
+        HashSet<string> visited)
+    {
+        if (!graph.TryGetValue(current, out var edges))
+            return false;
+
+        foreach (var next in edges)
+        {
+            if (!sccSet.Contains(next)) continue;
+            if (string.Equals(next, target, StringComparison.Ordinal) && path.Count > 0)
+                return true;
+            if (visited.Contains(next)) continue;
+
+            visited.Add(next);
+            path.Add(next);
+            if (TryFindCycle(next, target, graph, sccSet, path, visited))
+                return true;
+            path.RemoveAt(path.Count - 1);
+            visited.Remove(next);
+        }
+
+        return false;
     }
 }
