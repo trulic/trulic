@@ -345,15 +345,21 @@ public static class ExpressionEmitter
             }
         }
 
-        // Scalar-returning LINQ — no wrapping
+        // Scalar-returning LINQ — no wrapping. Aggregate expects an
+        // uncurried (acc, x) => ... but .fold / .reduce parse the binder as
+        // nested LambdaExpr (acc => x => ...); flatten the trailing lambda
+        // arg so the emitted C# matches Aggregate's delegate signature.
         foreach (var kvp in ScalarLinqMap)
         {
             if (target.EndsWith(kvp.Key))
             {
                 var obj = target.Substring(0, target.Length - kvp.Key.Length);
-                return string.IsNullOrEmpty(args)
+                var scalarArgs = kvp.Value == ".Aggregate"
+                    ? EmitAggregateArgs(call.Arguments)
+                    : args;
+                return string.IsNullOrEmpty(scalarArgs)
                     ? $"{obj}{kvp.Value}()"
-                    : $"{obj}{kvp.Value}({args})";
+                    : $"{obj}{kvp.Value}({scalarArgs})";
             }
         }
 
@@ -381,6 +387,35 @@ public static class ExpressionEmitter
             return target.Replace(".Length", ".Length");
 
         return $"{target}({args})";
+    }
+
+    private static string EmitAggregateArgs(IReadOnlyList<AstNode> arguments)
+    {
+        var parts = new string[arguments.Count];
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            parts[i] = i == arguments.Count - 1 && arguments[i] is LambdaExpr lam
+                ? EmitUncurriedBinaryLambda(lam)
+                : Emit(arguments[i]);
+        }
+        return string.Join(", ", parts);
+    }
+
+    private static string EmitUncurriedBinaryLambda(LambdaExpr lambda)
+    {
+        if (lambda.Body is not LambdaExpr inner)
+            return Emit(lambda);
+        var outerParam = CommonEmitter.EscapeCSharpIdentifier(lambda.Parameter);
+        var innerParam = CommonEmitter.EscapeCSharpIdentifier(inner.Parameter);
+        // When the curried lambda reuses the same name (`p => p => ...`) the
+        // inner shadows the outer, so the body references only the inner.
+        // Flattening to `(p, p) => ...` would be a C# error; rename the
+        // (unused) outer to a synthesized name that the body cannot collide
+        // with. The `_` discard case is included — `(_, _) => _` is parsed
+        // as discards and the body's `_` would not resolve.
+        if (outerParam == innerParam)
+            outerParam = "@__trulic_unused";
+        return $"({outerParam}, {innerParam}) => {Emit(inner.Body)}";
     }
 
     private static string EmitWith(WithExpr with)

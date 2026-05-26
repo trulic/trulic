@@ -186,8 +186,7 @@ public class CollectionMapIntrinsicsE2ETests
     // ScalarLinqMap — fold/reduce + any/all and their aliases.
     // -----------------------------------------------------------------
 
-    [Fact(Skip = "Blocked on #287: .fold emits the curried lambda verbatim but " +
-                 "LINQ Aggregate expects uncurried Func<int,int,int>. Re-enable when fixed.")]
+    [Fact]
     public void Fold_AccumulatesWithSeed()
     {
         var asm = CompileToAssembly("""
@@ -205,7 +204,7 @@ public class CollectionMapIntrinsicsE2ETests
         Assert.Equal(110, result);
     }
 
-    [Fact(Skip = "Blocked on #287: same Aggregate signature mismatch as .fold above.")]
+    [Fact]
     public void Reduce_AccumulatesWithoutSeed()
     {
         var asm = CompileToAssembly("""
