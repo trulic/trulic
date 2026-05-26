@@ -176,6 +176,11 @@ public static class RecursionAnalyzer
         if (owners.Contains(callerModule))
             return callerModule + "." + shortName;
 
+        // First-wins across imports. Safe in well-formed code because
+        // SymbolTable.ImportFrom rejects short-name conflicts upstream with
+        // TRULIC2003 (DuplicateDeclaration) — two imports that both expose
+        // the same short name into the caller's scope fail semantic
+        // analysis before recursion detection runs.
         foreach (var owner in owners)
             if (importedModules.Contains(owner))
                 return owner + "." + shortName;

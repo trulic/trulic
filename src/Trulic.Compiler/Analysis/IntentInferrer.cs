@@ -93,6 +93,13 @@ public static class IntentInferrer
                 return qualifier + "." + shortName;
         }
 
+        // Unresolvable short name — fall back to local qualification. The
+        // resulting FQN won't match any declared union, so CSharpEmitter
+        // simply doesn't mark anything as IDomainEvent for it. Reaching this
+        // branch implies an unresolved type reference, which is caught
+        // upstream by TRULIC2001 (UndefinedType) during semantic analysis;
+        // the fallback exists for analyzer robustness rather than for any
+        // well-formed program.
         if (!unionOwners.TryGetValue(shortName, out var owners) || owners.Count == 0)
             return emittingModule + "." + shortName;
 
