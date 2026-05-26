@@ -4,8 +4,10 @@
 
 > [!IMPORTANT]
 > **v0.1 is an early preview.** The generated C# ABI, the `Trulic.Runtime` ABI,
-> and the `trulic.json` schema may change before v0.2 without a migration path.
-> Pin a version and expect breaking changes between preview releases.
+> the `trulic.json` schema, and `.trulic` source compatibility may change before
+> v0.2 without a migration path. Pin a single Trulic toolchain version across
+> producers and consumers of `.trulic` packages; expect breaking changes
+> between preview releases.
 
 **Trulic** (from _Truth + Logic_) is a **domain-focused specification language** for expressing business rules and invariants as executable, verifiable logic.
 

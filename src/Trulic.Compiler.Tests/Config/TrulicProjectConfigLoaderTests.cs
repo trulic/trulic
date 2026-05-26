@@ -115,6 +115,27 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Fact]
+    public void Load_TrulicLang_ParsedAsInformational()
+    {
+        using var tmp = TempJson("""{ "trulic_lang": "0.1" }""");
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal("0.1", config.TrulicLang);
+    }
+
+    [Fact]
+    public void Load_TrulicLangNonString_EmitsError()
+    {
+        using var tmp = TempJson("""{ "trulic_lang": 1 }""");
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diags[0].Code);
+        Assert.Null(config.TrulicLang);
+    }
+
+    [Fact]
     public void Load_TrackerMissingIdPlaceholder_EmitsError()
     {
         using var tmp = TempJson("""

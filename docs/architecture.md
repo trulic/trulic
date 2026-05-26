@@ -57,3 +57,25 @@ Any public member missing from both files fails the build; any listed member tha
 
 Behavioral invariants that a signature baseline cannot express — for example, that the value types stay structs whose `default` is the empty / `None` case — are guarded by `RuntimeAbiTests` in `Trulic.Compiler.Tests`.
 
+## 6. Source Compatibility
+
+Pre-1.0, Trulic offers **no cross-version compatibility guarantees** for `.trulic` source. A package authored against one version cannot be assumed to parse, semantically resolve, or hash identically under another. Producers and consumers of shared `.trulic` source must pin the same Trulic toolchain version.
+
+Each package may declare the Trulic language version it targets in its manifest:
+
+```json
+{
+  "trulic_lang": "0.1"
+}
+```
+
+Semantics pre-1.0:
+
+- Informational only — the compiler reads the field but does not gate compilation on it.
+- Recommended for in-repo modules; required for any package published for cross-team consumption (post-package-manager).
+- Cross-team source sharing **requires global toolchain alignment**; the field is a record of what the source was tested against, not a forward-compatibility promise.
+
+Post-1.0 the field becomes the anchor for compatibility ranges (`trulic_lang_min` / `trulic_lang_max`) and the version-aware Logic Hash. That mechanism is out of scope here.
+
+The intent for post-1.0 is that most language changes will be backwards-compatible. Pre-1.0, that intent does not bind. The honest position is: pin the toolchain across producers and consumers; expect breakage on language updates.
+
