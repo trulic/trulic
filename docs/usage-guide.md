@@ -21,6 +21,8 @@ This guide walks through Trulic's features in the order you will typically use t
 - [12. Traits](#12-traits)
 - [13. Generic Types](#13-generic-types)
 - [14. Tags & Governance](#14-tags--governance)
+- [15. Boundary Patterns](#15-boundary-patterns)
+  - [15.1 Preconditions for Cross-Aggregate Facts](#151-preconditions-for-cross-aggregate-facts)
 
 ---
 
@@ -574,6 +576,81 @@ pure ExtractEmailDomain(email: @PII Email): String
   return email.split("@")[1];
 }
 ```
+
+---
+
+## 15. Boundary Patterns
+
+Some domain rules depend on facts that Trulic functions cannot compute themselves — uniqueness across an aggregate boundary, an authorization check against an identity service, an availability lookup. These facts require I/O, and Trulic's capability set is deliberately closed at `Moment` / `CauseId` / `Seed`. The patterns in this section show how the host supplies the missing data so the rule itself still lives in Trulic.
+
+### 15.1 Preconditions for Cross-Aggregate Facts
+
+Uniqueness, authorization, availability, rate limits, fraud signals — the most common kind of real-world domain rule cannot be expressed inside a `pure` or `contextual` function because the lookup it depends on is outside the closed capability set. The canonical pattern is:
+
+**The host pre-computes the fact and passes it as an input; the rule itself lives in Trulic as a `check`.**
+
+When a function depends on multiple facts, they are grouped into a `Preconditions` shape per function.
+
+```trulic
+shape CustomerPreconditions {
+  EmailUnique: Boolean
+  AddressValid: Boolean
+  CustomerBelowDailyLimit: Boolean
+}
+
+pure CreateCustomer(
+  email: Email,
+  name: String,
+  pre: CustomerPreconditions
+): Customer
+  rejects CustomerError
+  check pre.EmailUnique
+    rejects CustomerError.EmailTaken
+    because "Customer emails must be globally unique (Policy #14)"
+  check pre.AddressValid
+    rejects CustomerError.InvalidAddress
+  check pre.CustomerBelowDailyLimit
+    rejects CustomerError.DailyLimitExceeded
+{
+  return Customer { Email: email, Name: name };
+}
+```
+
+The rules stay in Trulic with `because` rationale, closed rejection set, and verify obligations. The lookups stay in the host:
+
+```csharp
+// Host orchestration
+var pre = new CustomerPreconditions(
+    EmailUnique: !await db.Customers.AnyAsync(c => c.Email == email),
+    AddressValid: await addressService.ValidateAsync(address),
+    CustomerBelowDailyLimit: await rateLimiter.CheckAsync(customerId));
+
+var result = Customers.CreateCustomer(email, name, pre);
+```
+
+#### When to use this
+
+- Any rule whose truth value depends on data outside the aggregate being decided on.
+- Any rule that needs an I/O capability Trulic does not provide (database, network, filesystem).
+- Any rule a security or compliance reviewer must trace through the spec — bundling it in a host service hides it.
+
+#### When *not* to use this
+
+- The rule is computable from the inputs themselves. Use a normal `check` predicate.
+- The fact is a capability Trulic provides (e.g. "now is past expiry" — use the `Moment` capability instead).
+
+#### Verification
+
+`Preconditions` shapes are ordinary Trulic shapes, so verification works without ceremony:
+
+```trulic
+verify "Rejects when email is taken" {
+  CreateCustomer("a@b.com", "Alice", CustomerPreconditions { EmailUnique: false, AddressValid: true, CustomerBelowDailyLimit: true })
+    rejects CustomerError.EmailTaken
+}
+```
+
+The spec is fully testable without any host integration.
 
 ---
 
