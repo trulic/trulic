@@ -10,19 +10,83 @@ namespace Trulic.Compiler.Analysis;
 public static class IntentInferrer
 {
     /// <summary>
-    /// Returns the set of union type names that appear as the target of
-    /// any <c>emit</c> statement anywhere in <paramref name="modules"/>.
+    /// Returns the set of <em>fully-qualified</em> union names
+    /// (<c>"ModuleName.UnionName"</c>) that appear as the target of any
+    /// <c>emit</c> statement anywhere in <paramref name="modules"/>.
     /// Used by codegen to decide which generated unions implement
     /// <c>IDomainEvent</c>.
+    /// <para>
+    /// Qualifying with the declaring module prevents cross-module false
+    /// positives when two modules declare a union with the same short name
+    /// and only one of them appears in an <c>emit</c> statement.
+    /// </para>
     /// </summary>
     public static HashSet<string> InferEventUnionNames(IReadOnlyList<ModuleDecl> modules)
     {
-        var result = new HashSet<string>();
+        // Build a lookup of which modules declare a union with a given short
+        // name, so we can resolve `emit T.Variant` to its owning module.
+        var unionOwners = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var m in modules)
+        {
+            foreach (var u in m.Declarations.OfType<UnionDecl>())
+            {
+                if (!unionOwners.TryGetValue(u.Name, out var owners))
+                {
+                    owners = [];
+                    unionOwners[u.Name] = owners;
+                }
+                owners.Add(m.Name);
+            }
+        }
+
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var m in modules)
+        {
+            var importedModules = new HashSet<string>(
+                m.Imports.Select(i => i.ModulePath),
+                StringComparer.Ordinal);
+
             foreach (var f in m.Declarations.OfType<FunctionDecl>())
-                if (f.Body is not null)
-                    result.UnionWith(FindAllDirectEmitTypes(f.Body));
+            {
+                if (f.Body is null) continue;
+
+                foreach (var shortName in FindAllDirectEmitTypes(f.Body))
+                {
+                    var qualified = ResolveOwningModule(shortName, m.Name, importedModules, unionOwners);
+                    result.Add(qualified);
+                }
+            }
+        }
         return result;
+    }
+
+    /// <summary>
+    /// Resolve an unqualified union name to <c>"OwningModule.UnionName"</c>
+    /// by checking the emitting module first, then its imports, and finally
+    /// falling back to assuming local ownership. The fallback preserves the
+    /// previous short-name semantics for sources where the union isn't
+    /// declared anywhere visible (the caller's lookup will simply miss).
+    /// </summary>
+    private static string ResolveOwningModule(
+        string shortName,
+        string emittingModule,
+        HashSet<string> importedModules,
+        Dictionary<string, List<string>> unionOwners)
+    {
+        if (!unionOwners.TryGetValue(shortName, out var owners) || owners.Count == 0)
+            return emittingModule + "." + shortName;
+
+        // Same-module wins (the common case).
+        if (owners.Contains(emittingModule))
+            return emittingModule + "." + shortName;
+
+        // Otherwise the first imported owner.
+        foreach (var owner in owners)
+            if (importedModules.Contains(owner))
+                return owner + "." + shortName;
+
+        // Unresolvable across imports — fall back to local qualification.
+        return emittingModule + "." + shortName;
     }
 
     /// <summary>

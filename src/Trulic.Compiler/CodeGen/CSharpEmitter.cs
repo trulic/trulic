@@ -108,6 +108,8 @@ public static class CSharpEmitter
 
         // Determine which unions are referenced from any `emit` statement
         // (across all visible modules) so they can be marked IDomainEvent.
+        // Keys are fully-qualified (Module.Union) so a same-named union in
+        // an unrelated module doesn't pick up a false positive marker.
         // Orchestrators emitting many modules should pre-compute this via
         // BuildEventUnionNames and pass it in to avoid O(N²) rescans.
         var eventNames = eventUnionNames
@@ -116,7 +118,8 @@ public static class CSharpEmitter
         // Emit unions
         foreach (var decl in unions)
         {
-            var body = UnionEmitter.EmitUnion(decl, isDomainEvent: eventNames.Contains(decl.Name));
+            var qualified = module.Name + "." + decl.Name;
+            var body = UnionEmitter.EmitUnion(decl, isDomainEvent: eventNames.Contains(qualified));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 

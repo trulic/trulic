@@ -567,6 +567,39 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void SameShortName_AcrossModules_OnlyEmittingModuleGetsIDomainEvent()
+    {
+        // Regression for #229: when two modules declare a union with the
+        // same short name and only one is referenced from an `emit`
+        // statement, only that module's union gets the IDomainEvent
+        // marker. Pre-fix the inferrer keyed on short names, so the union
+        // in the unrelated module picked up a spurious marker.
+        var emitting = TrulicParser.Parse("""
+            module App.Orders
+            union OrderEvent { ItemAdded(Sku: String) }
+            pure AddItem(sku: String): String {
+              emit OrderEvent.ItemAdded(sku);
+              return sku;
+            }
+            """);
+        var unrelated = TrulicParser.Parse("""
+            module App.Inventory
+            union OrderEvent { Restocked(Sku: String) }
+            """);
+
+        var emittingOutput = string.Join("\n",
+            CSharpEmitter.Emit(emitting, allModules: [emitting, unrelated])
+                .Select(o => o.SourceText));
+        var unrelatedOutput = string.Join("\n",
+            CSharpEmitter.Emit(unrelated, allModules: [emitting, unrelated])
+                .Select(o => o.SourceText));
+
+        Assert.Contains("public abstract record OrderEvent : IDomainEvent", emittingOutput);
+        Assert.Contains("public abstract record OrderEvent", unrelatedOutput);
+        Assert.DoesNotContain("OrderEvent : IDomainEvent", unrelatedOutput);
+    }
+
+    [Fact]
     public void FunctionCheckClause_WithUfcsCall_LowersToStaticInvocation()
     {
         // Regression: UfcsRewriter only walked FunctionDecl.Body and
