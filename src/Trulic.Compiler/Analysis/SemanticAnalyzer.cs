@@ -59,6 +59,11 @@ public sealed class SemanticAnalyzer
                 diagnostics.Add(table.Diagnostics[i]);
         }
 
+        // Phase 2.5: recursion detection on the original AST so the call
+        // targets are still bare IdentifierExpr / QualifiedIdentifierExpr
+        // before UFCS rewrites them into static method calls.
+        diagnostics.AddRange(RecursionAnalyzer.Analyze(modules));
+
         var rewrittenModules = modules
             .Select(m => UfcsRewriter.RewriteModule(m, tables[m.Name]))
             .ToList();

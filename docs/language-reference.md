@@ -1441,7 +1441,7 @@ For a complete example, see `examples/EventsAndProjections.trulic`.
 
 Trulic functions are pure or contextual, transparent, and translated by tooling.
 
-**Termination guarantee:** every Trulic function provably terminates. No function — `pure`, `contextual`, or `extern` — may call itself directly or transitively. The compiler rejects recursive call graphs with `TRULIC1xxx`. Iteration is reserved for built-in bounded operations: collection ops (`.map`, `.filter`, `.fold`, `.reduce` — see §3.12) terminate by collection length; `projections` and `transitions` are compiler-controlled bounded folds. Recursive *type* definitions are allowed (you may declare a self-referential `union`), but walking them is a host concern.
+**Termination guarantee:** every Trulic function provably terminates. No function — `pure`, `contextual`, or `extern` — may call itself directly or transitively. The compiler rejects recursive call graphs with `TRULIC2038`. Iteration is reserved for built-in bounded operations: collection ops (`.map`, `.filter`, `.fold`, `.reduce` — see §3.12) terminate by collection length; `projections` and `transitions` are compiler-controlled bounded folds. Recursive *type* definitions are allowed (you may declare a self-referential `union`), but walking them is a host concern.
 
 ## 4.1 Function Kinds
 

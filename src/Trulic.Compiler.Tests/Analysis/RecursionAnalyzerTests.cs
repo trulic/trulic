@@ -1,0 +1,179 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// Tests for <see cref="RecursionAnalyzer"/>. Trulic functions must terminate
+/// by construction — direct, indirect, and mutual recursion are all rejected
+/// with <c>TRULIC2038</c>, while recursive *type* definitions and non-recursive
+/// code remain accepted.
+/// </summary>
+public class RecursionAnalyzerTests
+{
+    private static List<Diagnostic> AnalyzeSources(params string[] sources)
+    {
+        var modules = sources.Select(TrulicParser.Parse).ToList();
+        return SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.RecursiveCallGraph)
+            .ToList();
+    }
+
+    [Fact]
+    public void NonRecursiveCode_ProducesNoDiagnostics()
+    {
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            pure Add(a: Integer, b: Integer): Integer { return a + b; }
+            pure Double(x: Integer): Integer { return Add(x, x); }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void DirectSelfCall_IsRejected()
+    {
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            pure Loop(n: Integer): Integer {
+              return Loop(n);
+            }
+            """);
+
+        var diag = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.RecursiveCallGraph, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("Loop", diag.Message);
+        Assert.Contains("terminate by construction", diag.Message);
+        Assert.True(diag.Location.Line > 0);
+    }
+
+    [Fact]
+    public void MutualRecursion_IsRejected_AllFunctionsInCycleReported()
+    {
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            pure A(n: Integer): Integer { return B(n); }
+            pure B(n: Integer): Integer { return A(n); }
+            """);
+
+        // Both A and B participate in the cycle and must be reported so the
+        // user can break the recursion at either point.
+        Assert.Equal(2, diags.Count);
+        Assert.Contains(diags, d => d.Message.Contains("`A`"));
+        Assert.Contains(diags, d => d.Message.Contains("`B`"));
+
+        // The cycle path must enumerate both functions.
+        Assert.All(diags, d => Assert.Contains("A", d.Message));
+        Assert.All(diags, d => Assert.Contains("B", d.Message));
+    }
+
+    [Fact]
+    public void IndirectRecursion_ThroughThreeHops_IsRejected()
+    {
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            pure A(n: Integer): Integer { return B(n); }
+            pure B(n: Integer): Integer { return C(n); }
+            pure C(n: Integer): Integer { return A(n); }
+            """);
+
+        Assert.Equal(3, diags.Count);
+        Assert.Contains(diags, d => d.Message.Contains("`A`"));
+        Assert.Contains(diags, d => d.Message.Contains("`B`"));
+        Assert.Contains(diags, d => d.Message.Contains("`C`"));
+    }
+
+    [Fact]
+    public void RecursiveTypeDefinition_IsAllowed()
+    {
+        // The ban applies only to call graphs; self-referential unions stay
+        // legal — the user simply cannot write a Trulic function that walks
+        // them recursively.
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            union Tree {
+              Leaf(Value: Integer)
+              Node(Left: Tree, Right: Tree)
+            }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void ContextualFunction_IsAlsoChecked()
+    {
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            contextual Loop(n: Integer): Integer using [Moment] {
+              return Loop(n);
+            }
+            """);
+
+        Assert.Single(diags);
+        Assert.Contains("Loop", diags[0].Message);
+    }
+
+    [Fact]
+    public void CrossModuleRecursion_IsRejected_WhenImportedThroughCallChain()
+    {
+        var diags = AnalyzeSources(
+            """
+            module Test.A
+            import Test.B
+            pure CallB(n: Integer): Integer {
+              return InB(n);
+            }
+            """,
+            """
+            module Test.B
+            import Test.A
+            pure InB(n: Integer): Integer {
+              return CallB(n);
+            }
+            """);
+
+        Assert.Equal(2, diags.Count);
+        Assert.Contains(diags, d => d.Message.Contains("`CallB`"));
+        Assert.Contains(diags, d => d.Message.Contains("`InB`"));
+    }
+
+    [Fact]
+    public void DisjointFunctions_NotInACycle_AreNotReported()
+    {
+        // Each function calls Helper but Helper does not call back, so
+        // Helper participates in no cycle. Only an actual cycle should
+        // surface a diagnostic.
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            pure Helper(n: Integer): Integer { return n + 1; }
+            pure First(n: Integer): Integer { return Helper(n); }
+            pure Second(n: Integer): Integer { return Helper(n); }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void MultipleCyclesInOneModule_AreAllReported()
+    {
+        // Two independent cycles A↔B and C↔D should both surface; the
+        // analyser must not report only the first cycle and stop.
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            pure A(n: Integer): Integer { return B(n); }
+            pure B(n: Integer): Integer { return A(n); }
+            pure C(n: Integer): Integer { return D(n); }
+            pure D(n: Integer): Integer { return C(n); }
+            """);
+
+        Assert.Equal(4, diags.Count);
+        Assert.Contains(diags, d => d.Message.Contains("`A`"));
+        Assert.Contains(diags, d => d.Message.Contains("`B`"));
+        Assert.Contains(diags, d => d.Message.Contains("`C`"));
+        Assert.Contains(diags, d => d.Message.Contains("`D`"));
+    }
+}
