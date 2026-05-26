@@ -504,6 +504,40 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
+    public void Fold_WithCurriedLambda_EmitsUncurriedAggregateArg()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(items: List<Integer>): Integer
+            {
+              return items.fold(100, acc => x => acc + x);
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains(".Aggregate(100, (acc, x) => (acc + x))", code);
+        Assert.DoesNotContain("acc => x =>", code);
+    }
+
+    [Fact]
+    public void Reduce_WithCurriedLambda_EmitsUncurriedAggregateArg()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(items: List<Integer>): Integer
+            {
+              return items.reduce(acc => x => acc + x);
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains(".Aggregate((acc, x) => (acc + x))", code);
+        Assert.DoesNotContain("acc => x =>", code);
+    }
+
+    [Fact]
     public void Lambda_ParameterConflictsWithCSharpKeyword_IsEscapedEverywhere()
     {
         // Lambda parameter name `params` collides with a C# reserved keyword.
