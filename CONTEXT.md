@@ -1,0 +1,176 @@
+# Trulic
+
+A domain-specification language (and the .NET tooling that compiles it) for expressing business rules as executable, verifiable logic. This glossary defines the vocabulary used when discussing the **Trulic language** and the **compiler/runtime** that supports it.
+
+Out of scope: general programming concepts (lexer, parser combinator, AST, source generator, etc.) and the full language reference, which lives in [docs/language-reference.md](docs/language-reference.md).
+
+## Language
+
+### Functions and capabilities
+
+**Pure function**:
+The default function kind. Cannot access time, identity, randomness, or any system state — outputs depend only on declared inputs. Marked with `pure`.
+_Avoid_: deterministic function, side-effect-free function.
+
+**Contextual function**:
+A boundary function that may read explicitly declared **capabilities** via a `using [...]` clause. Still deterministic given its inputs and capability values. Marked with `contextual`. Cannot be called from a pure function.
+_Avoid_: impure function, effectful function.
+
+**Extern function**:
+A signature-only declaration of a **domain primitive** — conceptually pure but with a body that cannot be expressed in Trulic (e.g. cryptographic hash). Permitted only inside an `extern module`. Marked with `extern`. See [ADR-0001](docs/adr/0001-extern-restricted-to-extern-modules.md).
+_Avoid_: FFI, intrinsic, native function.
+
+**Capability**:
+A named, host-supplied input passed implicitly to a contextual function — currently `Moment` (frozen now), `CauseId` (deterministic causality root), `Seed` (deterministic randomness root). Capabilities are *parameters*, never globals or ambient context.
+_Avoid_: effect, side effect, dependency, service.
+
+### Types
+
+**Shape**:
+A domain record with **structural equality**. Use for value objects whose meaning is defined entirely by their fields (`LineItem`, `Money`, `Flags`).
+_Avoid_: struct, record, DTO, value object.
+
+**Entity**:
+A record with **identity-based equality** — two instances are equal iff their identity field(s) match. Use for things that must be tracked across time (`Order`, `Customer`). Identity is inferred from `Id` / `{Name}Id`, or declared explicitly with `entity Foo(Field1, Field2) { ... }`.
+_Avoid_: aggregate, model, identifiable.
+
+**Trait**:
+A read-only data contract — a named subset of fields a shape/entity must possess. Implementation is **explicit** (`shape Order : Billable`), never structural/duck-typed. Field aliasing is available via an `implement` block. Cannot carry checks, transitions, or logic.
+_Avoid_: interface, mixin, protocol.
+
+**Constrained alias** (also: **type alias**, **alias**):
+A primitive given semantic meaning and validated by a `check` predicate. Always valid by construction within Trulic. Declared with `type Name: Base check ... rejects ...`.
+_Avoid_: newtype, branded type, refinement type.
+
+**Union**:
+A closed sum type — mutually exclusive variants, exhaustively matched. Declared with `union Name { Variant1, Variant2(Field: Type) }`.
+_Avoid_: enum, ADT, discriminated union, tagged union.
+
+**Error**:
+A union whose variants represent domain-level rejection kinds. Same syntax as `union`, distinct keyword to signal intent.
+_Avoid_: exception, fault.
+
+### Validity and rejection
+
+**Rejection**:
+The single, unified term for any domain-level "no" — type construction refusing an invalid value, a function returning an error, or a verify assertion expecting one. The verbs are `rejects` (declaring) and `reject` (statement).
+_Avoid_: failure, throw, exception, error (when describing the act).
+
+**`check`**:
+A predicate that declares an invariant on a type, shape field set, or transition. Failure produces a rejection. Validation is **fail-fast** in the domain core — only the first failing check is reported.
+_Avoid_: validate, assert, guard, predicate.
+
+**`because`**:
+A string-literal clause attached to a `check` or transition that records the *why* in source. Optional but strongly preferred for compliance-bearing constraints.
+_Avoid_: comment, annotation, note.
+
+**Rationale block**:
+A free-text block at the module level that captures high-level business context. Surfaced in generated docs, not in executable host artifacts.
+_Avoid_: docstring, header comment.
+
+**Closed rejection set**:
+The rule that a function may only reject with kinds declared in its contract (`rejects`). Undeclared rejection is a compile error.
+_Avoid_: checked exceptions, error contract.
+
+### State machines
+
+**Transitions block**:
+An inline `transitions on <StateField> { ... }` block inside a shape/entity declaring the valid state-machine arrows declaratively (`Draft => Submitted`). May carry `check`, `with`, `using [...]`, and per-transition `because`.
+_Avoid_: state machine, FSM, lifecycle (use these for the *concept*, "transitions block" for the construct).
+
+**Forbidden path**:
+A `forbidden From => To because "..."` declaration that hard-bans a transition, including transitively reachable ones. Violations are diagnostics `TRULIC2020` (direct) and `TRULIC2026` (transitive).
+_Avoid_: blocked transition, denied transition.
+
+### Verification
+
+**Verify block**:
+The `verify "Name" { ... }` construct attached to a function or transition that lists assertions (`(inputs) == value`, `(inputs) is { ... }`, `(inputs) rejects X`). These are executable specifications, not optional unit tests.
+_Avoid_: test, spec, unit test.
+
+**Verification obligation**:
+A *rule* (not a syntactic construct) requiring every public function to carry: (a) at least `1 + floor((TCC - 1) / 4)` happy-path verifications, and (b) at least one verification per declared rejection kind. Unmet obligations fail the build.
+_Avoid_: coverage requirement, test obligation.
+
+**TCC** (Trulic Cyclomatic Complexity):
+The complexity metric computed from the Trulic AST/IR (ignoring binding/guards), used to scale the number of required happy-path verifications.
+_Avoid_: cyclomatic complexity (qualify as TCC — it is computed on Trulic IR, not on emitted C#).
+
+**Proof**:
+A verification claim discharged by the SMT encoder (Z3) rather than by example. Statically refused for operations the encoder cannot model (e.g., `Decimal` rounding — see issue #268).
+
+**Conjecture**:
+A verification claim checked by sampled/randomized inputs rather than proven. Refused on inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead).
+
+**Refused** vs **unverified**:
+Distinct states. **Refused** means the toolchain reached a documented boundary and explicitly declined to discharge the claim (yellow signal in LSP). **Unverified** means the claim has not yet been attempted. Silent fallback between them is not allowed — see the "Refuse Rather Than Pretend" principle.
+
+**`fulfills`**:
+A clause linking a `verify`, `pure` function, or `transitions` declaration to one or more external specification references (issue IDs, URLs). Creates a traceable chain from requirement to verified behavior.
+_Avoid_: traces, references, satisfies.
+
+### Events, projections, and governance
+
+**Projection**:
+A pure `(State, Event) -> State` left-fold over an event stream. Declared with `projection <State> handles <EventUnion> { init { ... } when Variant(evt) { ... } }`. Must handle every event variant (exhaustiveness enforced by `TRULIC2029`).
+_Avoid_: reducer, read model, view.
+
+**Typed tag**:
+A governance marker attached to fields or values (e.g., `@PII`, `@Secret`) that propagates through code via taint accumulation, preventing accidental disclosure across projections, events, and emitted artifacts.
+_Avoid_: annotation, sensitivity label, classification.
+
+### Architecture vocabulary
+
+**Functional Core / Imperative Shell**:
+The architectural pattern Trulic enforces — Trulic owns deterministic domain logic (core); host code owns I/O, persistence, orchestration, and input validation (shell).
+
+**Boundary parser**:
+Host-layer code at the seam where raw input enters the domain. Two flavours: `Validate` (fail-fast, used by the core) and `ParseAccumulating` / `ValidateAll` (collects every error, used for UX/API responses).
+_Avoid_: parser, validator (qualify as boundary parser).
+
+**Living documentation**:
+The doctrine — and the artifacts — that generated docs (XML doc comments, `docs/generated/**`) are always derived from the same semantic model as the host code, so they cannot drift. Failure to satisfy a verification fails the build, so published docs always match verified behavior.
+
+## Compiler and runtime
+
+**`TRULICnnnn`**:
+A stable, append-only diagnostic code. Ranges: `1xxx` syntax, `2xxx` semantic, `3xxx` contract (verification obligations), `4xxx` config. Codes are never reused or renumbered — they are part of the user-facing contract via `trulic.json` and `.editorconfig`. See [docs/diagnostics.md](docs/diagnostics.md).
+
+**Runtime ABI**:
+The pinned public surface of `Trulic.Runtime` (`Option<T>`, `Result<T, E>`, `TrulicList<T>`, `TrulicMap<K, V>`, `ValidationError`, `DomainOutcome<T>`, `IDomainIntent`, `IDomainEvent`, `TrulicTagAttribute`). Enforced via `PublicAPI.Shipped.txt` + analyzer; behavioural invariants beyond signatures are guarded by `RuntimeAbiTests`. Any change is a breaking change for every consumer.
+_Avoid_: runtime API, public API (qualify as Runtime ABI).
+
+**Verification runner**:
+The host-side test artifact generated from `verify` blocks. Executes against the same emitted domain code that runs in production — there is no separate test path.
+_Avoid_: test runner, spec runner.
+
+**`trulic compile docs`**:
+The CLI command that emits the JSON + Markdown documentation artifacts. The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.
+
+## Flagged ambiguities
+
+**"Module"** — Trulic's `module` keyword (a namespace declaration in a `.trulic` file) is unrelated to .NET assemblies, DDD bounded contexts, or the `extern module` distinction. When ambiguous, qualify: *Trulic module*, *extern module*, *.NET project*.
+
+**"Verification"** — overloaded between (a) the *act* of asserting behavior, (b) the syntactic *verify block*, (c) the *verification obligation* (the rule), and (d) the *verification runner* (the tool). Always pick the precise term.
+
+**"Validation"** — overloaded between (a) the in-language `check` predicate (rejects on first failure), and (b) the host-side boundary parser (which may accumulate errors). The first lives inside the domain core; the second never does.
+
+## Example dialogue
+
+> **Maintainer A:** The new `Refund` transition on `Order` rejects with `RefundError.AlreadyShipped`, but I don't see that variant declared on the function. Build is going to fail.
+>
+> **Maintainer B:** Right — the closed rejection set. Either declare it in the contract or remove the `reject` statement.
+>
+> **A:** I'll add it. While I'm there — does this need to be `contextual`? It reads the current `Moment` to stamp `RefundedAt`.
+>
+> **B:** Yes. Declare `using [Moment]` on the transition. Keep the surrounding function `pure` if you can — only the transition needs the capability.
+>
+> **A:** And we have a `forbidden Shipped => Draft` already. The new `Refund` arrow goes `Shipped => Refunded`, so that's fine.
+>
+> **B:** Check for transitive paths too — if anything routes `Refunded => Draft`, you'll trip `TRULIC2026`. Also, add a `because` on the forbidden — auditors read those.
+>
+> **A:** Verify block — one happy path is enough? TCC is 2.
+>
+> **B:** One. But you'll need a verification per declared rejection kind on the function, or the contract obligation fails. And don't try to express the partial-refund amount as a `proof` — the encoder will refuse the `Decimal` rounding. Make it a `conjecture` or a worked verify example.
+>
+> **A:** Got it. I'll tag `RefundedAmount` `@PII` too — it propagates into the `CustomerLedger` projection.
