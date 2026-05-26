@@ -1,0 +1,66 @@
+{
+  "version": "0.6",
+  "modules": [
+    {
+      "name": "Test.Degenerate",
+      "imports": [],
+      "tags": [],
+      "types": [
+        {
+          "name": "Code",
+          "baseType": "String",
+          "checks": [
+            {
+              "condition": "value.length > 0",
+              "rejects": "EmptyCode"
+            }
+          ]
+        }
+      ],
+      "traits": [],
+      "unions": [
+        {
+          "name": "Mode",
+          "variants": [
+            {
+              "name": "Sole"
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "shapes": [
+        {
+          "name": "Tiny",
+          "fields": [
+            {
+              "name": "Id",
+              "type": "Uuid"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        }
+      ],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Identity",
+          "kind": "pure",
+          "returns": "Tiny",
+          "params": [
+            {
+              "name": "t",
+              "type": "Tiny"
+            }
+          ],
+          "verifications": []
+        }
+      ],
+      "projections": []
+    }
+  ],
+  "referenceIndex": [],
+  "requirements": [],
+  "tagGovernance": []
+}

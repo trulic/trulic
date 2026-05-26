@@ -1,0 +1,65 @@
+name: Docs Drift Check
+
+# Regenerates living documentation into a scratch directory and fails the
+# job if the output differs from what's committed in docs/generated/. Keeps
+# docs/generated/ honest without auto-committing — contributors regenerate
+# locally and commit the diff themselves.
+#
+# To resolve a failure locally:
+#   dotnet run --project src/Trulic.Cli -c Release -- \
+#     compile docs --input examples --output docs/generated/examples --deterministic
+#   dotnet run --project src/Trulic.Cli -c Release -- \
+#     compile docs --input stdlib --output docs/generated/stdlib --deterministic
+# then commit the result.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  drift-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore src/Trulic.sln
+
+      - name: Build CLI
+        run: dotnet build src/Trulic.Cli/Trulic.Cli.csproj --no-restore -c Release
+
+      - name: Regenerate docs into scratch directory
+        run: |
+          mkdir -p /tmp/docs-check
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- \
+            compile docs --input examples --output /tmp/docs-check/examples --deterministic
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- \
+            compile docs --input stdlib --output /tmp/docs-check/stdlib --deterministic
+
+      - name: Verify docs/generated matches source
+        run: |
+          if ! diff -ruN docs/generated/examples /tmp/docs-check/examples; then
+            echo "::error::docs/generated/examples is out of sync with examples/ source."
+            echo "::error::Run: trulic compile docs --input examples --output docs/generated/examples --deterministic"
+            echo "::error::Then commit the result."
+            exit 1
+          fi
+          if ! diff -ruN docs/generated/stdlib /tmp/docs-check/stdlib; then
+            echo "::error::docs/generated/stdlib is out of sync with stdlib/ source."
+            echo "::error::Run: trulic compile docs --input stdlib --output docs/generated/stdlib --deterministic"
+            echo "::error::Then commit the result."
+            exit 1
+          fi
+          echo "✅ docs/generated/ matches source"

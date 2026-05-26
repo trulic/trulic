@@ -147,6 +147,54 @@ trulic compile docs --input ./domain --output ./docs-out
 trulic init
 ```
 
+## Solution-Wide Documentation Generation
+
+For teams running Trulic across multiple `.csproj` files in one solution, `trulic compile docs --input <dir>` walks `*.trulic` files recursively under the given directory. Point it at the solution root and every module across every project is picked up in **one merged doc set**.
+
+Cross-module merge behaviour — requirements coverage, governance views, transition diagrams — only works when all modules are seen in a single invocation. Per-project invocations produce N disconnected outputs.
+
+### Pin the CLI version with `dotnet-tools.json`
+
+Commit `.config/dotnet-tools.json` to the repo so the CLI version is reproducible across local machines and CI:
+
+```json
+{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "trulic.cli": {
+      "version": "0.1.0",
+      "commands": ["trulic"]
+    }
+  }
+}
+```
+
+Then `dotnet tool restore` installs the pinned version on any machine, and `dotnet trulic ...` invokes it. This is the canonical .NET pattern for tool pinning — same shape as `csharpier`, `dotnet-coverage`, `paket`, and other team-shared CLI tools.
+
+### CI pattern
+
+```yaml
+- name: Restore .NET tools
+  run: dotnet tool restore
+
+- name: Compile check on every push
+  run: dotnet trulic compile check --input src
+
+- name: Generate merged documentation (release stage only)
+  if: github.ref == 'refs/heads/main'
+  run: dotnet trulic compile docs --input src --output docs-out --deterministic
+```
+
+Notes:
+
+- The `--deterministic` flag omits `generatedAt` from the JSON output so artifacts are byte-stable across runs.
+- Docs generation is a release-stage concern — the source generator already produces per-build code + tests + inline `///` XML docs. There's no need to regenerate the full doc artifact on every CI run.
+
+### Where `trulic.json` fits
+
+`trulic.json` (per-repo configuration) is auto-discovered by walking up from `--input`. Use it to declare issue-tracker URL templates (so `fulfills` IDs in `///` comments render as clickable links in the generated docs) and to adjust diagnostic severities. The `trulic_lang` field declares which Trulic toolchain version the source was authored against — informational pre-1.0, but it's the natural anchor for future compatibility tooling.
+
 ## Curated Examples
 
 The repository includes focused examples in the `examples/` directory:

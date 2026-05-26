@@ -118,6 +118,7 @@ public static class TrulicProjectConfigLoader
 
         var trackerMap = new Dictionary<string, string>(StringComparer.Ordinal);
         var severityMap = new Dictionary<string, ConfigSeverityOverride>(StringComparer.Ordinal);
+        string? trulicLang = null;
 
         foreach (var prop in root.EnumerateObject())
         {
@@ -134,6 +135,10 @@ public static class TrulicProjectConfigLoader
                     ParseDiagnostics(prop.Value, configPath, severityMap, diagnostics);
                     break;
 
+                case "trulic_lang":
+                    trulicLang = ParseTrulicLang(prop.Value, configPath, diagnostics);
+                    break;
+
                 default:
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ConfigUnknownField,
@@ -144,7 +149,28 @@ public static class TrulicProjectConfigLoader
             }
         }
 
-        return new TrulicProjectConfig(trackerMap, severityMap);
+        return new TrulicProjectConfig(trackerMap, severityMap, trulicLang);
+    }
+
+    private static string? ParseTrulicLang(
+        JsonElement element,
+        string configPath,
+        List<Diagnostic> diagnostics)
+    {
+        if (element.ValueKind != JsonValueKind.String)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigJsonParseError,
+                $"'trulic_lang' in '{configPath}' must be a string.",
+                DiagnosticSeverity.Error,
+                FileLocation));
+            return null;
+        }
+
+        // Informational field pre-1.0: the compiler reads it but does not gate
+        // compilation on it. Future tooling may use this for compatibility
+        // diagnostics or migrations.
+        return element.GetString();
     }
 
     private static void ParseTrackers(

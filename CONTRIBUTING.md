@@ -49,6 +49,40 @@ dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
 
 CI enforces **95% line coverage** and **92% branch coverage**.
 
+## Doc-Emitter Golden Tests
+
+`src/Trulic.Compiler.Tests/CodeGen/DocArtifactGoldenTests.cs` pins the full JSON and Markdown output of `DocumentationJsonEmitter` and `DocumentationMarkdownEmitter` against committed fixtures so any structural or spacing change in the pipeline surfaces as a reviewable diff:
+
+| Fixture | Purpose |
+|---------|---------|
+| `Fixtures/full-coverage.trulic` | Exercises every documented construct |
+| `Fixtures/degenerate.trulic` | Edge cases — minimal valid constructs, no doc comments, single-variant union |
+
+Both fixtures have committed `.doc.json` and `.doc.md` goldens; the tests do byte-for-byte comparison and fail on emission drift.
+
+**Regenerating goldens after an intentional emitter change**:
+
+```bash
+UPDATE_GOLDENS=1 dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --filter "FullyQualifiedName~DocArtifactGolden"
+```
+
+This overwrites the fixtures in `src/Trulic.Compiler.Tests/CodeGen/Fixtures/`. Review the diff, commit if intentional, revert if not. Running the tests **without** `UPDATE_GOLDENS` is the normal verification path — the test fails with the precise file that drifted.
+
+When adding a new fixture, also register it in `Trulic.Compiler.Tests.csproj` as a `Content` item with `CopyToOutputDirectory="PreserveNewest"`.
+
+## Regenerating Generated Docs
+
+`docs/generated/` is committed to the repo and must stay in sync with the `examples/` and `stdlib/` source. CI runs a drift check (`docs-drift.yml`) that fails the PR when the committed output differs from a fresh regeneration. To resolve:
+
+```bash
+dotnet run --project src/Trulic.Cli -c Release -- \
+  compile docs --input examples --output docs/generated/examples --deterministic
+dotnet run --project src/Trulic.Cli -c Release -- \
+  compile docs --input stdlib --output docs/generated/stdlib --deterministic
+```
+
+Then commit the resulting changes. The `--deterministic` flag omits `generatedAt` from the JSON output so regeneration produces identical bytes.
+
 ## Running Benchmarks
 
 ```bash

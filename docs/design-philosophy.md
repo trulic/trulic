@@ -221,6 +221,8 @@ A `refused` state surfaced to the developer (yellow decoration in the LSP, disti
 
 ### 7. Always-Up-to-Date Documentation
 
+Trulic separates audiences by artifact. Source code is authored by developers using a syntax tuned for rigour. Living documentation, generated from the same source, is the surface stakeholders read — rationale blocks, `because` clauses, fulfills IDs, and rendered narrative are designed for non-developer comprehension. The two audiences collaborate; they do not both author.
+
 Trulic generates **product-owner-friendly documentation** directly from the same source that produces host-language artifacts.
 
 - **Always Current**: Documentation is derived from the tooling semantic model (types, rules, functions, and verification blocks), so it stays in lockstep with the logic.

@@ -22,22 +22,14 @@ The Trulic tooling **is** a **.NET Source Generator** (v0.1 implementation in `s
 
 Trulic creates a "Functional Core" within an "Imperative Shell".
 
-## 3. Exposure Pattern (Facade & Implicit Entry)
+## 3. Exposure Pattern (Facade)
 
-To satisfy both performance and usability, the Source Generator would emit code in a "Dual Exposure" pattern.
+The Source Generator emits two parallel surfaces:
 
-1. **Static Core (Performance)**: The implementation would reside in a `public static partial class`.
-2. **Interface Facade (Ergonomics)**: The generator would emit an interface and default implementation that serves as the **Implicit Entry Point**.
+1. **Static Core**: A `public static partial class` containing the typed Trulic functions. Parameters use the validated Trulic types (`Email`, `Money`, custom shapes).
+2. **Static Facade**: For functions whose parameters use type aliases, a `public static class <ClassName>Facade` is emitted alongside the core. Facade methods accept the alias base types (e.g. `string` where the core takes `Email`), validate the input via the alias's `check` constraints, and delegate to the core. Invalid inputs are rejected through the standard `Result<T, ValidationError>` channel.
 
-- **Mechanism**: Methods in the Facade accept raw host types (e.g., `string`) or Trulic types. Raw inputs are wrapped and passed to the core. Any Trulic Alias or Shape arguments are validated via deep recursive validation before execution, and invalid inputs are rejected with the standard validation error result.
-
-```csharp
-// Illustrative Interface Facade
-public interface IOrderProcessing {
-    // Allows calling with raw "12345" string; Facade validates Trulic inputs before core execution.
-    Result<Order, OrderError> CreateOrder(string zip, string name);
-}
-```
+The facade exists to spare host code from constructing validated Trulic types when the input arrives as a primitive. Host code that already holds a validated Trulic value calls the core directly.
 
 ## 4. Serialization & Persistence
 
@@ -64,4 +56,26 @@ Any public member missing from both files fails the build; any listed member tha
 - *A deliberate breaking change* — edit `PublicAPI.Shipped.txt` directly. The diff is the record that an ABI break happened, and reviewers should treat it as such.
 
 Behavioral invariants that a signature baseline cannot express — for example, that the value types stay structs whose `default` is the empty / `None` case — are guarded by `RuntimeAbiTests` in `Trulic.Compiler.Tests`.
+
+## 6. Source Compatibility
+
+Pre-1.0, Trulic offers **no cross-version compatibility guarantees** for `.trulic` source. A package authored against one version cannot be assumed to parse, semantically resolve, or hash identically under another. Producers and consumers of shared `.trulic` source must pin the same Trulic toolchain version.
+
+Each package may declare the Trulic language version it targets in its manifest:
+
+```json
+{
+  "trulic_lang": "0.1"
+}
+```
+
+Semantics pre-1.0:
+
+- Informational only — the compiler reads the field but does not gate compilation on it.
+- Recommended for in-repo modules; required for any package published for cross-team consumption (post-package-manager).
+- Cross-team source sharing **requires global toolchain alignment**; the field is a record of what the source was tested against, not a forward-compatibility promise.
+
+Post-1.0 the field becomes the anchor for compatibility ranges (`trulic_lang_min` / `trulic_lang_max`) and the version-aware Logic Hash. That mechanism is out of scope here.
+
+The intent for post-1.0 is that most language changes will be backwards-compatible. Pre-1.0, that intent does not bind. The honest position is: pin the toolchain across producers and consumers; expect breakage on language updates.
 

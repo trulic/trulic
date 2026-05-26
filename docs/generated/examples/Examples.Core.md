@@ -118,6 +118,11 @@ Audit: Audit.Initial
 
 ```mermaid
 stateDiagram-v2
+    state Draft
+    state Confirmed
+    state Paid
+    state Shipped
+    state Cancelled
     Draft --> Confirmed : Confirm
     Confirmed --> Paid : Pay
     Paid --> Shipped : Ship
@@ -135,6 +140,10 @@ stateDiagram-v2
 ### `pure AddItem(order: Order, item: LineItem): Order`
 
 **Rejects:** `OrderError`
+
+**Preconditions:**
+
+- `order.Items.length < 10` rejects `OrderError.TooManyItems(order.Items.length + 1, 10)`
 
 **Verified behaviors:**
 

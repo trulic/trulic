@@ -10,19 +10,117 @@ namespace Trulic.Compiler.Analysis;
 public static class IntentInferrer
 {
     /// <summary>
-    /// Returns the set of union type names that appear as the target of
-    /// any <c>emit</c> statement anywhere in <paramref name="modules"/>.
+    /// Returns the set of <em>fully-qualified</em> union names
+    /// (<c>"ModuleName.UnionName"</c>) that appear as the target of any
+    /// <c>emit</c> statement anywhere in <paramref name="modules"/>.
     /// Used by codegen to decide which generated unions implement
     /// <c>IDomainEvent</c>.
+    /// <para>
+    /// Qualifying with the declaring module prevents cross-module false
+    /// positives when two modules declare a union with the same short name
+    /// and only one of them appears in an <c>emit</c> statement.
+    /// </para>
     /// </summary>
     public static HashSet<string> InferEventUnionNames(IReadOnlyList<ModuleDecl> modules)
     {
-        var result = new HashSet<string>();
+        // Build a lookup of which modules declare a union with a given short
+        // name, so we can resolve `emit T.Variant` to its owning module.
+        var unionOwners = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var m in modules)
+        {
+            foreach (var u in m.Declarations.OfType<UnionDecl>())
+            {
+                if (!unionOwners.TryGetValue(u.Name, out var owners))
+                {
+                    owners = [];
+                    unionOwners[u.Name] = owners;
+                }
+                owners.Add(m.Name);
+            }
+        }
+
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var m in modules)
+        {
+            var importedModules = new HashSet<string>(
+                m.Imports.Select(i => i.ModulePath),
+                StringComparer.Ordinal);
+
+            // Import aliases: every import implicitly aliases to the last
+            // segment of its module path (matching SymbolTable.ImportFrom);
+            // `import X as Y` overrides that with an explicit alias. Both
+            // forms must be tracked so `import App.Events` lets the user
+            // write `emit Events.Order.Created(...)` and
+            // `import App.Events as Ev` lets them write
+            // `emit Ev.Order.Created(...)`.
+            var importAliases = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var imp in m.Imports)
+            {
+                var alias = string.IsNullOrEmpty(imp.Alias)
+                    ? imp.ModulePath.Split('.').Last()
+                    : imp.Alias!;
+                importAliases[alias] = imp.ModulePath;
+            }
+
             foreach (var f in m.Declarations.OfType<FunctionDecl>())
-                if (f.Body is not null)
-                    result.UnionWith(FindAllDirectEmitTypes(f.Body));
+            {
+                if (f.Body is null) continue;
+
+                foreach (var (qualifier, shortName) in FindAllDirectEmitRefs(f.Body))
+                {
+                    var qualified = ResolveOwningModule(qualifier, shortName, m.Name, importedModules, importAliases, unionOwners);
+                    result.Add(qualified);
+                }
+            }
+        }
         return result;
+    }
+
+    /// <summary>
+    /// Resolve an <c>emit T.Variant</c> reference to <c>"OwningModule.T"</c>.
+    /// When the emit was written with an explicit qualifier
+    /// (<c>emit ModuleOrAlias.T.Variant</c>), the qualifier wins after alias
+    /// resolution. Unqualified emits prefer the emitting module, then a
+    /// visible import that declares <c>T</c>, then fall back to local
+    /// qualification.
+    /// </summary>
+    private static string ResolveOwningModule(
+        string? qualifier,
+        string shortName,
+        string emittingModule,
+        HashSet<string> importedModules,
+        Dictionary<string, string> importAliases,
+        Dictionary<string, List<string>> unionOwners)
+    {
+        if (qualifier is not null)
+        {
+            if (importAliases.TryGetValue(qualifier, out var aliased))
+                return aliased + "." + shortName;
+            if (importedModules.Contains(qualifier) || string.Equals(qualifier, emittingModule, StringComparison.Ordinal))
+                return qualifier + "." + shortName;
+        }
+
+        // Unresolvable short name — fall back to local qualification. The
+        // resulting FQN won't match any declared union, so CSharpEmitter
+        // simply doesn't mark anything as IDomainEvent for it. Reaching this
+        // branch implies an unresolved type reference, which is caught
+        // upstream by TRULIC2001 (UndefinedType) during semantic analysis;
+        // the fallback exists for analyzer robustness rather than for any
+        // well-formed program.
+        if (!unionOwners.TryGetValue(shortName, out var owners) || owners.Count == 0)
+            return emittingModule + "." + shortName;
+
+        // Same-module wins (the common case).
+        if (owners.Contains(emittingModule))
+            return emittingModule + "." + shortName;
+
+        // Otherwise the first imported owner.
+        foreach (var owner in owners)
+            if (importedModules.Contains(owner))
+                return owner + "." + shortName;
+
+        // Unresolvable across imports — fall back to local qualification.
+        return emittingModule + "." + shortName;
     }
 
     /// <summary>
@@ -98,70 +196,111 @@ public static class IntentInferrer
     }
 
     /// <summary>
-    /// Walks an AST node tree to find all EmitStatement nodes and collects
-    /// the distinct union type names from the emitted expressions.
+    /// Walks an AST node tree to find all <c>emit</c> statements and yields
+    /// the union reference each one targets as a (qualifier?, shortName)
+    /// pair. The qualifier preserves any explicit module-or-alias path the
+    /// author wrote, so resolution can honour aliased imports.
+    /// </summary>
+    private static List<(string?, string)> FindAllDirectEmitRefs(AstNode node)
+    {
+        var refs = new List<(string?, string)>();
+        CollectEmitRefs(node, refs);
+        return refs;
+    }
+
+    /// <summary>
+    /// Backwards-compatible helper retained for callers that only care
+    /// about union short names. Forwards to the qualifier-aware
+    /// collector and drops the qualifier.
     /// </summary>
     private static HashSet<string> FindAllDirectEmitTypes(AstNode node)
     {
-        var types = new HashSet<string>();
-        CollectEmitTypes(node, types);
+        var refs = new List<(string?, string)>();
+        CollectEmitRefs(node, refs);
+        var types = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (_, name) in refs)
+            types.Add(name);
         return types;
     }
 
-    private static void CollectEmitTypes(AstNode node, HashSet<string> types)
+    private static void CollectEmitRefs(AstNode node, List<(string?, string)> refs)
     {
         switch (node)
         {
             case EmitStatement emit:
-                var typeName = ExtractEmitTypeName(emit.Event);
-                if (typeName is not null)
-                    types.Add(typeName);
+                var emitRef = ExtractEmitRef(emit.Event);
+                if (emitRef is not null)
+                    refs.Add(emitRef.Value);
                 break;
 
             case Block block:
                 foreach (var stmt in block.Statements)
-                    CollectEmitTypes(stmt, types);
+                    CollectEmitRefs(stmt, refs);
                 if (block.TrailingExpr is not null)
-                    CollectEmitTypes(block.TrailingExpr, types);
+                    CollectEmitRefs(block.TrailingExpr, refs);
                 break;
 
             case IfStatement ifs:
-                CollectEmitTypes(ifs.ThenBlock, types);
+                CollectEmitRefs(ifs.ThenBlock, refs);
                 if (ifs.ElseBlock is not null)
-                    CollectEmitTypes(ifs.ElseBlock, types);
+                    CollectEmitRefs(ifs.ElseBlock, refs);
                 break;
 
             case MatchExpr match:
                 foreach (var arm in match.Arms)
-                    CollectEmitTypes(arm.Body, types);
+                    CollectEmitRefs(arm.Body, refs);
                 break;
         }
     }
 
     /// <summary>
-    /// Extracts the union type name from an emit expression.
-    /// e.g. OrderEvent.OrderSubmitted(...) → "OrderEvent"
-    /// e.g. OrderEvent.OrderSubmitted { ... } → "OrderEvent"
+    /// Extracts the union reference from an <c>emit</c> expression.
+    /// e.g. <c>OrderEvent.OrderSubmitted(...)</c> → <c>(null, "OrderEvent")</c>;
+    /// <c>App.Inventory.OrderEvent.OrderSubmitted(...)</c> → <c>("App.Inventory", "OrderEvent")</c>.
+    /// The optional qualifier preserves any module-or-alias path the
+    /// author wrote so the caller can resolve aliased imports.
     /// </summary>
-    private static string? ExtractEmitTypeName(AstNode eventExpr)
+    private static (string? Qualifier, string ShortName)? ExtractEmitRef(AstNode eventExpr)
     {
         switch (eventExpr)
         {
             // emit OrderEvent.OrderSubmitted(...) — CallExpr with QualifiedIdentifierExpr target
             case CallExpr { Target: QualifiedIdentifierExpr qid } when qid.Parts.Count >= 2:
-                return qid.Parts[0];
+                return ExtractQualifiedRef(qid.Parts);
 
             // emit OrderEvent.OrderSubmitted { ... } — ConstructExpr with dotted type name
             case ConstructExpr ctor when ctor.Type.Name.Contains('.'):
-                return ctor.Type.Name.Split('.')[0];
+                {
+                    var parts = ctor.Type.Name.Split('.');
+                    return ExtractQualifiedRef(parts);
+                }
 
             // emit OrderEvent.OrderSubmitted — bare QualifiedIdentifierExpr (no args)
             case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                return qid.Parts[0];
+                return ExtractQualifiedRef(qid.Parts);
 
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Given a dotted path of length ≥2 like
+    /// <c>["App", "Inventory", "OrderEvent", "OrderSubmitted"]</c>, return
+    /// <c>(qualifier, unionShortName)</c> where the qualifier is the module
+    /// (or alias) prefix if any. For a two-segment path
+    /// <c>["OrderEvent", "OrderSubmitted"]</c> the qualifier is null and the
+    /// short name is <c>"OrderEvent"</c>.
+    /// </summary>
+    private static (string? Qualifier, string ShortName) ExtractQualifiedRef(IReadOnlyList<string> parts)
+    {
+        // parts[^1] is the variant; parts[^2] is the union short name;
+        // everything before parts[^2] is the module/alias qualifier.
+        var shortName = parts[parts.Count - 2];
+        if (parts.Count == 2)
+            return (null, shortName);
+        var qualifier = string.Join(".", parts.Take(parts.Count - 2));
+        return (qualifier, shortName);
     }
 
     /// <summary>

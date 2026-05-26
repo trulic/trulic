@@ -21,6 +21,9 @@ This guide walks through Trulic's features in the order you will typically use t
 - [12. Traits](#12-traits)
 - [13. Generic Types](#13-generic-types)
 - [14. Tags & Governance](#14-tags--governance)
+- [15. Boundary Patterns](#15-boundary-patterns)
+  - [15.1 Preconditions for Cross-Aggregate Facts](#151-preconditions-for-cross-aggregate-facts)
+  - [15.2 Time-Based Rules and Scheduled Triggers](#152-time-based-rules-and-scheduled-triggers)
 
 ---
 
@@ -574,6 +577,176 @@ pure ExtractEmailDomain(email: @PII Email): String
   return email.split("@")[1];
 }
 ```
+
+---
+
+## 15. Boundary Patterns
+
+Some domain rules depend on facts that Trulic functions cannot compute themselves — uniqueness across an aggregate boundary, an authorization check against an identity service, an availability lookup. These facts require I/O, and Trulic's capability set is deliberately closed at `Moment` / `CauseId` / `Seed`. The patterns in this section show how the host supplies the missing data so the rule itself still lives in Trulic.
+
+### 15.1 Preconditions for Cross-Aggregate Facts
+
+Uniqueness, authorization, availability, rate limits, fraud signals — the most common kind of real-world domain rule cannot be expressed inside a `pure` or `contextual` function because the lookup it depends on is outside the closed capability set. The canonical pattern is:
+
+**The host pre-computes the fact and passes it as an input; the rule itself lives in Trulic as a `check`.**
+
+When a function depends on multiple facts, they are grouped into a `Preconditions` shape per function.
+
+```trulic
+shape CustomerPreconditions {
+  EmailUnique: Boolean
+  AddressValid: Boolean
+  CustomerBelowDailyLimit: Boolean
+}
+
+pure CreateCustomer(
+  email: Email,
+  name: String,
+  pre: CustomerPreconditions
+): Customer
+  rejects CustomerError
+  check pre.EmailUnique
+    rejects CustomerError.EmailTaken
+    because "Customer emails must be globally unique (Policy #14)"
+  check pre.AddressValid
+    rejects CustomerError.InvalidAddress
+  check pre.CustomerBelowDailyLimit
+    rejects CustomerError.DailyLimitExceeded
+{
+  return Customer { Email: email, Name: name };
+}
+```
+
+The rules stay in Trulic with `because` rationale, closed rejection set, and verify obligations. The lookups stay in the host:
+
+```csharp
+// Host orchestration
+var pre = new CustomerPreconditions(
+    EmailUnique: !await db.Customers.AnyAsync(c => c.Email == email),
+    AddressValid: await addressService.ValidateAsync(address),
+    CustomerBelowDailyLimit: await rateLimiter.CheckAsync(customerId));
+
+var result = Customers.CreateCustomer(email, name, pre);
+```
+
+#### When to use this
+
+- Any rule whose truth value depends on data outside the aggregate being decided on.
+- Any rule that needs an I/O capability Trulic does not provide (database, network, filesystem).
+- Any rule a security or compliance reviewer must trace through the spec — bundling it in a host service hides it.
+
+#### When *not* to use this
+
+- The rule is computable from the inputs themselves. Use a normal `check` predicate.
+- The fact is a capability Trulic provides (e.g. "now is past expiry" — use the `Moment` capability instead).
+
+#### Verification
+
+`Preconditions` shapes are ordinary Trulic shapes, so verification works without ceremony — tuple inputs feed the function under verification:
+
+```trulic
+verify "Rejects when email is taken" {
+  ("a@b.com", "Alice", CustomerPreconditions { EmailUnique: false, AddressValid: true, CustomerBelowDailyLimit: true })
+    rejects CustomerError.EmailTaken
+}
+```
+
+The spec is fully testable without any host integration.
+
+### 15.2 Time-Based Rules and Scheduled Triggers
+
+Many domain rules are not triggered by a synchronous user action — they're triggered by time advancing. Subscriptions renewing at period end, trials expiring after 30 days, pending orders auto-cancelling after 24 hours, customers being marked dormant after 90 days of inactivity. Each is a real domain rule with rejections, invariants, and transitions.
+
+The canonical pattern splits the rule across two surfaces:
+
+**Trulic owns** the predicate and the transition. The host owns the cadence, the query, and the orchestration.
+
+#### What Trulic owns
+
+1. **A predicate function** — `pure <Action>ShouldFire(entity: T, now: DateTime): Boolean` — answering "is this entity due for this rule right now?"
+2. **The transition itself** — the existing `pure` function or `transitions` block that performs the state change when the rule fires.
+
+#### What the host owns
+
+1. **The cadence** — how often the scheduler wakes up (every 5 min, hourly, daily at 02:00 UTC).
+2. **The query** — which entities to load on each wake-up (`SELECT WHERE status = 'Active' AND activated_at < NOW() - 30 days`).
+3. **The orchestration** — load matching entities, call the predicate, call the transition on those that fire, persist.
+
+#### Example: trial expiry
+
+```trulic
+shape Trial {
+  Id: Uuid
+  Status: TrialStatus
+  ActivatedAt: DateTime
+  Plan: Plan
+
+  example Active {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Status: TrialStatus.Active
+    ActivatedAt: "2026-01-01T00:00:00Z"
+    Plan: Plan.Standard
+  }
+
+  example Cancelled {
+    Id: "22222222-2222-2222-2222-222222222222"
+    Status: TrialStatus.Cancelled
+    ActivatedAt: "2026-01-01T00:00:00Z"
+    Plan: Plan.Standard
+  }
+}
+
+union TrialStatus { Active, Expired, Cancelled }
+
+pure TrialShouldExpire(trial: Trial, now: DateTime): Boolean {
+  return trial.Status == TrialStatus.Active
+      && now >= trial.ActivatedAt + 30.days;
+}
+
+pure ExpireTrial(trial: Trial): Trial
+  rejects TrialError
+  check trial.Status == TrialStatus.Active
+    rejects TrialError.AlreadyExpired
+{
+  return trial with { Status: TrialStatus.Expired };
+}
+```
+
+Host orchestration runs on its own cadence:
+
+```csharp
+// runs hourly via Hangfire / Quartz / cron
+var now = DateTimeOffset.UtcNow;
+var candidates = await db.Trials.Where(t => t.Status == TrialStatus.Active).ToListAsync();
+
+foreach (var trial in candidates) {
+    if (Trials.TrialShouldExpire(trial, now)) {
+        var result = Trials.ExpireTrial(trial);
+        if (result.IsOk) await db.SaveAsync(result.Value);
+    }
+}
+```
+
+The schedule, the SQL query, and the retry policy stay in the host where they belong. The "what is the rule" question — when does a trial expire, what state change does that produce, what rejections protect against double-expiry — lives entirely in Trulic and shows up in the generated living documentation.
+
+#### Why two functions
+
+The predicate is its own function so verification can exercise it directly. Verify blocks take tuple inputs and override example fields via `with`:
+
+```trulic
+verify "Active trial expires after 30 days" {
+  (Trial.Active with { ActivatedAt: "2026-01-01T00:00:00Z" }, "2026-01-31T00:00:00Z") == true
+  (Trial.Active with { ActivatedAt: "2026-01-01T00:00:00Z" }, "2026-01-30T00:00:00Z") == false
+  (Trial.Cancelled, "2030-01-01T00:00:00Z") == false
+}
+```
+
+A predicate that conflates "is it time?" with "do the side-effects" would be untestable without a fake clock and a fake state machine.
+
+#### Related
+
+- `Recurrence` as a first-class value type — distinct concern (what schedules look like as data); see backlog.
+- For recurring rules that need cron-like cadence in the *spec*, capture the recurrence as input data the predicate reads, not as embedded scheduling logic.
 
 ---
 

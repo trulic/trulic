@@ -567,6 +567,76 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void SameShortName_AcrossModules_OnlyEmittingModuleGetsIDomainEvent()
+    {
+        // Regression for #229: when two modules declare a union with the
+        // same short name and only one is referenced from an `emit`
+        // statement, only that module's union gets the IDomainEvent
+        // marker. Pre-fix the inferrer keyed on short names, so the union
+        // in the unrelated module picked up a spurious marker.
+        var emitting = TrulicParser.Parse("""
+            module App.Orders
+            union OrderEvent { ItemAdded(Sku: String) }
+            pure AddItem(sku: String): String {
+              emit OrderEvent.ItemAdded(sku);
+              return sku;
+            }
+            """);
+        var unrelated = TrulicParser.Parse("""
+            module App.Inventory
+            union OrderEvent { Restocked(Sku: String) }
+            """);
+
+        var emittingOutput = string.Join("\n",
+            CSharpEmitter.Emit(emitting, allModules: [emitting, unrelated])
+                .Select(o => o.SourceText));
+        var unrelatedOutput = string.Join("\n",
+            CSharpEmitter.Emit(unrelated, allModules: [emitting, unrelated])
+                .Select(o => o.SourceText));
+
+        Assert.Contains("public abstract record OrderEvent : IDomainEvent", emittingOutput);
+        Assert.Contains("public abstract record OrderEvent", unrelatedOutput);
+        Assert.DoesNotContain("OrderEvent : IDomainEvent", unrelatedOutput);
+    }
+
+    [Fact]
+    public void AliasedImport_QualifiedEmit_MarksOnlyTheAliasedModulesUnion()
+    {
+        // `import Lib.Events as Ev; emit Ev.OrderEvent.OrderSubmitted(...)`
+        // The qualifier `Ev` is an alias for `Lib.Events`, so the
+        // IDomainEvent marker must land on Lib.Events.OrderEvent — not on
+        // a similarly-named union in any other module. Without alias
+        // handling the inferrer would either fail to resolve or attach
+        // the marker to the wrong owner.
+        var emitter = TrulicParser.Parse("""
+            module App.Orders
+            import Lib.Events as Ev
+            pure AddItem(sku: String): String {
+              emit Ev.OrderEvent.OrderSubmitted(sku);
+              return sku;
+            }
+            """);
+        var library = TrulicParser.Parse("""
+            module Lib.Events
+            union OrderEvent { OrderSubmitted(Sku: String) }
+            """);
+        var unrelated = TrulicParser.Parse("""
+            module App.Inventory
+            union OrderEvent { Restocked(Sku: String) }
+            """);
+
+        var libraryOutput = string.Join("\n",
+            CSharpEmitter.Emit(library, allModules: [emitter, library, unrelated])
+                .Select(o => o.SourceText));
+        var unrelatedOutput = string.Join("\n",
+            CSharpEmitter.Emit(unrelated, allModules: [emitter, library, unrelated])
+                .Select(o => o.SourceText));
+
+        Assert.Contains("public abstract record OrderEvent : IDomainEvent", libraryOutput);
+        Assert.DoesNotContain("OrderEvent : IDomainEvent", unrelatedOutput);
+    }
+
+    [Fact]
     public void FunctionCheckClause_WithUfcsCall_LowersToStaticInvocation()
     {
         // Regression: UfcsRewriter only walked FunctionDecl.Body and

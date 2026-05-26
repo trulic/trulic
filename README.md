@@ -4,8 +4,10 @@
 
 > [!IMPORTANT]
 > **v0.1 is an early preview.** The generated C# ABI, the `Trulic.Runtime` ABI,
-> and the `trulic.json` schema may change before v0.2 without a migration path.
-> Pin a version and expect breaking changes between preview releases.
+> the `trulic.json` schema, and `.trulic` source compatibility may change before
+> v0.2 without a migration path. Pin a single Trulic toolchain version across
+> producers and consumers of `.trulic` packages; expect breaking changes
+> between preview releases.
 
 **Trulic** (from _Truth + Logic_) is a **domain-focused specification language** for expressing business rules and invariants as executable, verifiable logic.
 
@@ -16,6 +18,8 @@ The intended output is host-language code (for example, C#), embedded inside a l
 ---
 
 ## What is Trulic?
+
+Trulic is a **developer-authored domain specification language**. Developers write `.trulic` source; stakeholders (analysts, product owners, compliance reviewers) read the generated living documentation. The language design centres on making the source rigorous for one audience and the output legible for the other.
 
 Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. Verification blocks are executable assertions that prevent business-logic drift.
 

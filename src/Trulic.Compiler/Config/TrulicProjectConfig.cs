@@ -6,7 +6,8 @@ namespace Trulic.Compiler.Config;
 /// </summary>
 public sealed record TrulicProjectConfig(
     IReadOnlyDictionary<string, string> Trackers,
-    IReadOnlyDictionary<string, ConfigSeverityOverride> Diagnostics)
+    IReadOnlyDictionary<string, ConfigSeverityOverride> Diagnostics,
+    string? TrulicLang = null)
 {
     /// <summary>Default config used when no <c>trulic.json</c> is found.</summary>
     public static readonly TrulicProjectConfig Empty = new(

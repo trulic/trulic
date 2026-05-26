@@ -41,6 +41,10 @@ Currency: "EUR"
 
 **Rejects:** `MoneyError`
 
+**Preconditions:**
+
+- `a.Currency == b.Currency` rejects `MoneyError.CurrencyMismatch(a.Currency, b.Currency)`
+
 **Verified behaviors:**
 
 - **Same currency adds**
@@ -51,6 +55,10 @@ Currency: "EUR"
 ### `pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue`
 
 **Rejects:** `MoneyError`
+
+**Preconditions:**
+
+- `a.Currency == b.Currency` rejects `MoneyError.CurrencyMismatch(a.Currency, b.Currency)`
 
 **Verified behaviors:**
 

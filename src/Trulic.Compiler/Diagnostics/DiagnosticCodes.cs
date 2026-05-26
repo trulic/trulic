@@ -83,6 +83,9 @@ public static class DiagnosticCodes
     // Mermaid diagram state validation
     public const string UnknownTransitionState = "TRULIC2037";
 
+    // Recursive call graphs — Trulic functions must terminate by construction
+    public const string RecursiveCallGraph = "TRULIC2038";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
