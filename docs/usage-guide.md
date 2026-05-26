@@ -23,6 +23,7 @@ This guide walks through Trulic's features in the order you will typically use t
 - [14. Tags & Governance](#14-tags--governance)
 - [15. Boundary Patterns](#15-boundary-patterns)
   - [15.1 Preconditions for Cross-Aggregate Facts](#151-preconditions-for-cross-aggregate-facts)
+  - [15.2 Time-Based Rules and Scheduled Triggers](#152-time-based-rules-and-scheduled-triggers)
 
 ---
 
@@ -651,6 +652,87 @@ verify "Rejects when email is taken" {
 ```
 
 The spec is fully testable without any host integration.
+
+### 15.2 Time-Based Rules and Scheduled Triggers
+
+Many domain rules are not triggered by a synchronous user action — they're triggered by time advancing. Subscriptions renewing at period end, trials expiring after 30 days, pending orders auto-cancelling after 24 hours, customers being marked dormant after 90 days of inactivity. Each is a real domain rule with rejections, invariants, and transitions.
+
+The canonical pattern splits the rule across two surfaces:
+
+**Trulic owns** the predicate and the transition. The host owns the cadence, the query, and the orchestration.
+
+#### What Trulic owns
+
+1. **A predicate function** — `pure <Action>ShouldFire(entity: T, now: DateTime): Boolean` — answering "is this entity due for this rule right now?"
+2. **The transition itself** — the existing `pure` function or `transitions` block that performs the state change when the rule fires.
+
+#### What the host owns
+
+1. **The cadence** — how often the scheduler wakes up (every 5 min, hourly, daily at 02:00 UTC).
+2. **The query** — which entities to load on each wake-up (`SELECT WHERE status = 'Active' AND activated_at < NOW() - 30 days`).
+3. **The orchestration** — load matching entities, call the predicate, call the transition on those that fire, persist.
+
+#### Example: trial expiry
+
+```trulic
+shape Trial {
+  Id: Uuid
+  Status: TrialStatus
+  ActivatedAt: DateTime
+  Plan: Plan
+}
+
+union TrialStatus { Active, Expired, Cancelled }
+
+pure TrialShouldExpire(trial: Trial, now: DateTime): Boolean {
+  return trial.Status == TrialStatus.Active
+      && now >= trial.ActivatedAt + 30.days;
+}
+
+pure ExpireTrial(trial: Trial): Trial
+  rejects TrialError
+  check trial.Status == TrialStatus.Active
+    rejects TrialError.AlreadyExpired
+{
+  return trial with { Status: TrialStatus.Expired };
+}
+```
+
+Host orchestration runs on its own cadence:
+
+```csharp
+// runs hourly via Hangfire / Quartz / cron
+var now = DateTimeOffset.UtcNow;
+var candidates = await db.Trials.Where(t => t.Status == TrialStatus.Active).ToListAsync();
+
+foreach (var trial in candidates) {
+    if (Trials.TrialShouldExpire(trial, now)) {
+        var result = Trials.ExpireTrial(trial);
+        if (result.IsOk) await db.SaveAsync(result.Value);
+    }
+}
+```
+
+The schedule, the SQL query, and the retry policy stay in the host where they belong. The "what is the rule" question — when does a trial expire, what state change does that produce, what rejections protect against double-expiry — lives entirely in Trulic and shows up in the generated living documentation.
+
+#### Why two functions
+
+The predicate is its own function so verification can exercise it directly:
+
+```trulic
+verify "Active trial expires after 30 days" {
+  TrialShouldExpire(Trial.Active(activatedAt: "2026-01-01T00:00:00Z"), "2026-01-31T00:00:00Z") == true
+  TrialShouldExpire(Trial.Active(activatedAt: "2026-01-01T00:00:00Z"), "2026-01-30T00:00:00Z") == false
+  TrialShouldExpire(Trial.Cancelled, "2030-01-01T00:00:00Z") == false
+}
+```
+
+A predicate that conflates "is it time?" with "do the side-effects" would be untestable without a fake clock and a fake state machine.
+
+#### Related
+
+- `Recurrence` as a first-class value type — distinct concern (what schedules look like as data); see backlog.
+- For recurring rules that need cron-like cadence in the *spec*, capture the recurrence as input data the predicate reads, not as embedded scheduling logic.
 
 ---
 
