@@ -22,22 +22,14 @@ The Trulic tooling **is** a **.NET Source Generator** (v0.1 implementation in `s
 
 Trulic creates a "Functional Core" within an "Imperative Shell".
 
-## 3. Exposure Pattern (Facade & Implicit Entry)
+## 3. Exposure Pattern (Facade)
 
-To satisfy both performance and usability, the Source Generator would emit code in a "Dual Exposure" pattern.
+The Source Generator emits two parallel surfaces:
 
-1. **Static Core (Performance)**: The implementation would reside in a `public static partial class`.
-2. **Interface Facade (Ergonomics)**: The generator would emit an interface and default implementation that serves as the **Implicit Entry Point**.
+1. **Static Core**: A `public static partial class` containing the typed Trulic functions. Parameters use the validated Trulic types (`Email`, `Money`, custom shapes).
+2. **Static Facade**: For functions whose parameters use type aliases, a `public static class <ClassName>Facade` is emitted alongside the core. Facade methods accept the alias base types (e.g. `string` where the core takes `Email`), validate the input via the alias's `check` constraints, and delegate to the core. Invalid inputs are rejected through the standard `Result<T, ValidationError>` channel.
 
-- **Mechanism**: Methods in the Facade accept raw host types (e.g., `string`) or Trulic types. Raw inputs are wrapped and passed to the core. Any Trulic Alias or Shape arguments are validated via deep recursive validation before execution, and invalid inputs are rejected with the standard validation error result.
-
-```csharp
-// Illustrative Interface Facade
-public interface IOrderProcessing {
-    // Allows calling with raw "12345" string; Facade validates Trulic inputs before core execution.
-    Result<Order, OrderError> CreateOrder(string zip, string name);
-}
-```
+The facade exists to spare host code from constructing validated Trulic types when the input arrives as a primitive. Host code that already holds a validated Trulic value calls the core directly.
 
 ## 4. Serialization & Persistence
 
