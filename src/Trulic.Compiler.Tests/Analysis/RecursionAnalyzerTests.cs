@@ -290,6 +290,79 @@ public class RecursionAnalyzerTests
     }
 
     [Fact]
+    public void RecursionInVerifyBlock_IsRejected()
+    {
+        // Recursive calls hidden inside a verify assertion still break the
+        // termination guarantee — the analyzer must walk func.VerifyBlocks
+        // alongside func.Body and func.Checks.
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            pure Loop(n: Integer): Integer
+              verify "self-call hidden in a verify input" {
+                (Loop(0)) == 0
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.NotEmpty(diags);
+        Assert.Contains(diags, d => d.Message.Contains("`Loop`"));
+    }
+
+    [Fact]
+    public void UnionVariantConstructor_DoesNotCreateFalseRecursionEdge()
+    {
+        // Regression: `Status.Cancelled(arg)` is a union variant constructor
+        // (the qualifier is the type, not a module). Pre-fix, ResolveCallee
+        // would fall through to look up the bare short name `Cancelled` and
+        // find any same-named function in scope — adding a spurious edge
+        // that could materialise as a self-loop diagnostic. Post-fix, an
+        // unresolved qualifier returns null and no edge is added.
+        var diags = AnalyzeSources("""
+            module Test.Rec
+
+            union Status {
+              Cancelled(Reason: String)
+            }
+
+            pure Cancelled(s: String): String { return s; }
+            pure Caller(s: String): Status { return Status.Cancelled(s); }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void DefaultAliasImport_QualifiedCall_IsResolved()
+    {
+        // `import Test.B` implicitly aliases as `B`, so a qualified call
+        // `B.InB(...)` should resolve to `Test.B.InB`. Pre-fix, only
+        // explicit `as`-aliases were tracked; default aliases fell through
+        // to the unqualified lookup and could mis-resolve in ambiguous
+        // multi-import scenarios.
+        var diags = AnalyzeSources(
+            """
+            module Test.A
+            import Test.B
+            pure CallB(n: Integer): Integer {
+              return B.InB(n);
+            }
+            """,
+            """
+            module Test.B
+            import Test.A
+            pure InB(n: Integer): Integer {
+              return CallB(n);
+            }
+            """);
+
+        Assert.Equal(2, diags.Count);
+        Assert.Contains(diags, d => d.Message.Contains("`CallB`"));
+        Assert.Contains(diags, d => d.Message.Contains("`InB`"));
+    }
+
+    [Fact]
     public void IntrinsicCall_DoesNotCreateSpuriousEdges()
     {
         // Built-in collection ops (.map, .filter, etc.) are not user

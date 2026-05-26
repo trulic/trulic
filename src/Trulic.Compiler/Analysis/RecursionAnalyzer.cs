@@ -81,13 +81,19 @@ public static class RecursionAnalyzer
                 module.Imports.Select(i => i.ModulePath),
                 StringComparer.Ordinal);
 
-            // Import aliases (`import X as Y`): map alias `Y` to the
-            // underlying module path so qualified calls `Y.F(...)` resolve.
+            // Import aliases: every import implicitly aliases to the last
+            // segment of its module path (matching SymbolTable.ImportFrom);
+            // `import X as Y` overrides that with an explicit alias. Both
+            // forms must be tracked so `import App.Inventory` lets the user
+            // write `Inventory.F(...)` and `import App.Events as Ev` lets
+            // them write `Ev.F(...)`.
             var importAliases = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var imp in module.Imports)
             {
-                if (!string.IsNullOrEmpty(imp.Alias))
-                    importAliases[imp.Alias!] = imp.ModulePath;
+                var alias = string.IsNullOrEmpty(imp.Alias)
+                    ? imp.ModulePath.Split('.').Last()
+                    : imp.Alias!;
+                importAliases[alias] = imp.ModulePath;
             }
 
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
@@ -105,9 +111,9 @@ public static class RecursionAnalyzer
     /// <summary>
     /// Collect call edges from every expression context inside a function
     /// declaration — body, check-clause conditions and reject expressions,
-    /// and verify-block assertions. A recursive call hidden in a
-    /// precondition or a verify case still breaks the termination
-    /// guarantee.
+    /// and verify-block assertions (both inputs and expectation values).
+    /// A recursive call hidden in a precondition or a verify case still
+    /// breaks the termination guarantee.
     /// </summary>
     private static void CollectFromFunction(
         FunctionDecl func,
@@ -118,13 +124,35 @@ public static class RecursionAnalyzer
         Dictionary<string, List<string>> byShortName,
         Dictionary<string, HashSet<string>> graph)
     {
+        void Walk(AstNode node) =>
+            CollectCallEdges(node, callerQualified, callerModule, importedModules, importAliases, byShortName, graph);
+
         if (func.Body is not null)
-            CollectCallEdges(func.Body, callerQualified, callerModule, importedModules, importAliases, byShortName, graph);
+            Walk(func.Body);
 
         foreach (var check in func.Checks)
         {
-            CollectCallEdges(check.Condition, callerQualified, callerModule, importedModules, importAliases, byShortName, graph);
-            CollectCallEdges(check.RejectsExpr, callerQualified, callerModule, importedModules, importAliases, byShortName, graph);
+            Walk(check.Condition);
+            Walk(check.RejectsExpr);
+        }
+
+        foreach (var verify in func.VerifyBlocks)
+        {
+            foreach (var assertion in verify.Assertions)
+            {
+                foreach (var input in assertion.Inputs)
+                    Walk(input);
+
+                var expected = assertion.Expected;
+                if (expected.EqualityValue is not null) Walk(expected.EqualityValue);
+                if (expected.RejectsValue is not null) Walk(expected.RejectsValue);
+                if (expected.PatternFields is not null)
+                    foreach (var field in expected.PatternFields)
+                        Walk(field);
+                if (expected.EmitsValues is not null)
+                    foreach (var emit in expected.EmitsValues)
+                        Walk(emit);
+            }
         }
     }
 
@@ -168,6 +196,14 @@ public static class RecursionAnalyzer
             // Direct module path (e.g. `Test.B.F()`).
             if (importedModules.Contains(qualifier) || string.Equals(qualifier, callerModule, StringComparison.Ordinal))
                 return qualifier + "." + shortName;
+
+            // A qualifier that doesn't match any module or alias is most
+            // likely a union/error variant constructor (e.g.
+            // `Status.Cancelled(arg)`). Returning null prevents a spurious
+            // edge to any function that happens to share the short name —
+            // which would otherwise surface as a false-positive recursion
+            // diagnostic.
+            return null;
         }
 
         if (!byShortName.TryGetValue(shortName, out var owners) || owners.Count == 0)

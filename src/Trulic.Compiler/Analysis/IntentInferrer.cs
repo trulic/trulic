@@ -46,13 +46,20 @@ public static class IntentInferrer
                 m.Imports.Select(i => i.ModulePath),
                 StringComparer.Ordinal);
 
-            // Import aliases (`import X as Y`): map alias → underlying
-            // module so `emit Y.Variant(...)` resolves to X's union.
+            // Import aliases: every import implicitly aliases to the last
+            // segment of its module path (matching SymbolTable.ImportFrom);
+            // `import X as Y` overrides that with an explicit alias. Both
+            // forms must be tracked so `import App.Events` lets the user
+            // write `emit Events.Order.Created(...)` and
+            // `import App.Events as Ev` lets them write
+            // `emit Ev.Order.Created(...)`.
             var importAliases = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var imp in m.Imports)
             {
-                if (!string.IsNullOrEmpty(imp.Alias))
-                    importAliases[imp.Alias!] = imp.ModulePath;
+                var alias = string.IsNullOrEmpty(imp.Alias)
+                    ? imp.ModulePath.Split('.').Last()
+                    : imp.Alias!;
+                importAliases[alias] = imp.ModulePath;
             }
 
             foreach (var f in m.Declarations.OfType<FunctionDecl>())
