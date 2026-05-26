@@ -1,0 +1,74 @@
+name: Bug report
+description: A defect — the compiler, tooling, or generated code does the wrong thing
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. The more concrete the report, the faster the fix.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One-sentence description of what's broken.
+      placeholder: e.g. "Compiler accepts `pure F() { return F(); }` instead of rejecting recursion."
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Minimal Trulic source (or CLI command) that triggers the bug. Smaller is better.
+      render: trulic
+      placeholder: |
+        module Bug.Repro
+        pure F(n: Integer): Integer {
+          return F(n);
+        }
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should have happened.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What actually happened. Include diagnostic codes, error messages, or generated C# if relevant.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Trulic version
+      description: Output of `trulic --version`, or the commit SHA if building from source.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where the bug surfaces
+      multiple: true
+      options:
+        - CLI (compile run / check / docs)
+        - Source generator (NuGet)
+        - LSP / IDE
+        - Generated C# (runtime behavior)
+        - Generated documentation
+        - Other / not sure
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Anything else that helps — workarounds, related issues, screenshots, logs.
