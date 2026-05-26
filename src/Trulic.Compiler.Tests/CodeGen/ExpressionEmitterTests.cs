@@ -521,6 +521,26 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
+    public void Fold_WithCollidingCurriedParamNames_RenamesOuterToAvoidCSharpError()
+    {
+        // `x => x => x * 2` shadows the outer x; flattening to `(x, x) => ...`
+        // would be a C# duplicate-parameter error. The outer must be renamed
+        // since the body references only the (shadowed) inner.
+        var source = """
+            module Test.Expr
+            pure Fn(items: List<Integer>): Integer
+            {
+              return items.fold(0, x => x => x * 2);
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.DoesNotContain(".Aggregate(0, (x, x)", code);
+        Assert.Contains(".Aggregate(0, (@__trulic_unused, x) => (x * 2))", code);
+    }
+
+    [Fact]
     public void Reduce_WithCurriedLambda_EmitsUncurriedAggregateArg()
     {
         var source = """

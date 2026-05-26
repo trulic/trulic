@@ -407,6 +407,14 @@ public static class ExpressionEmitter
             return Emit(lambda);
         var outerParam = CommonEmitter.EscapeCSharpIdentifier(lambda.Parameter);
         var innerParam = CommonEmitter.EscapeCSharpIdentifier(inner.Parameter);
+        // When the curried lambda reuses the same name (`p => p => ...`) the
+        // inner shadows the outer, so the body references only the inner.
+        // Flattening to `(p, p) => ...` would be a C# error; rename the
+        // (unused) outer to a synthesized name that the body cannot collide
+        // with. The `_` discard case is included — `(_, _) => _` is parsed
+        // as discards and the body's `_` would not resolve.
+        if (outerParam == innerParam)
+            outerParam = "@__trulic_unused";
         return $"({outerParam}, {innerParam}) => {Emit(inner.Body)}";
     }
 
