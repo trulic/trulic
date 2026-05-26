@@ -17,6 +17,8 @@ The intended output is host-language code (for example, C#), embedded inside a l
 
 ## What is Trulic?
 
+Trulic is a **developer-authored domain specification language**. Developers write `.trulic` source; stakeholders (analysts, product owners, compliance reviewers) read the generated living documentation. The language design centres on making the source rigorous for one audience and the output legible for the other.
+
 Trulic is a **Domain-Specific Language (DSL)** for modeling domain complexity. Verification blocks are executable assertions that prevent business-logic drift.
 
 Write critical rules in `.trulic` files, and tooling translates them into host-language artifacts (for example, C#) to execute them.

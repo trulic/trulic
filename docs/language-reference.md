@@ -202,9 +202,7 @@ contextual ProcessOrder(
 
 ## 2.2 Documentation (Living Documentation)
 
-> **Since v0.1** — comments and rationale parsed | **Full generation in v0.4**
-
-Trulic promotes documentation to a **first-class language feature** to support "Living Documentation" for both Business Analysts and Developers. This solves three key problems:
+Trulic promotes documentation to a **first-class language feature** to support both audiences the language serves. Developers author and consume `///` doc comments alongside the source. Business analysts and other stakeholders read the rendered living documentation produced from the same source. Both audiences benefit from the same artifacts; they engage with them differently. This solves three key problems:
 
 1. **Lost Context**: Business rationale and domain rules are preserved through compilation
 2. **Context Switching**: Developers see domain specifications directly in their IDE via IntelliSense
