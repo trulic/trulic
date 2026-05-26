@@ -642,11 +642,11 @@ var result = Customers.CreateCustomer(email, name, pre);
 
 #### Verification
 
-`Preconditions` shapes are ordinary Trulic shapes, so verification works without ceremony:
+`Preconditions` shapes are ordinary Trulic shapes, so verification works without ceremony — tuple inputs feed the function under verification:
 
 ```trulic
 verify "Rejects when email is taken" {
-  CreateCustomer("a@b.com", "Alice", CustomerPreconditions { EmailUnique: false, AddressValid: true, CustomerBelowDailyLimit: true })
+  ("a@b.com", "Alice", CustomerPreconditions { EmailUnique: false, AddressValid: true, CustomerBelowDailyLimit: true })
     rejects CustomerError.EmailTaken
 }
 ```
@@ -680,6 +680,20 @@ shape Trial {
   Status: TrialStatus
   ActivatedAt: DateTime
   Plan: Plan
+
+  example Active {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Status: TrialStatus.Active
+    ActivatedAt: "2026-01-01T00:00:00Z"
+    Plan: Plan.Standard
+  }
+
+  example Cancelled {
+    Id: "22222222-2222-2222-2222-222222222222"
+    Status: TrialStatus.Cancelled
+    ActivatedAt: "2026-01-01T00:00:00Z"
+    Plan: Plan.Standard
+  }
 }
 
 union TrialStatus { Active, Expired, Cancelled }
@@ -717,13 +731,13 @@ The schedule, the SQL query, and the retry policy stay in the host where they be
 
 #### Why two functions
 
-The predicate is its own function so verification can exercise it directly:
+The predicate is its own function so verification can exercise it directly. Verify blocks take tuple inputs and override example fields via `with`:
 
 ```trulic
 verify "Active trial expires after 30 days" {
-  TrialShouldExpire(Trial.Active(activatedAt: "2026-01-01T00:00:00Z"), "2026-01-31T00:00:00Z") == true
-  TrialShouldExpire(Trial.Active(activatedAt: "2026-01-01T00:00:00Z"), "2026-01-30T00:00:00Z") == false
-  TrialShouldExpire(Trial.Cancelled, "2030-01-01T00:00:00Z") == false
+  (Trial.Active with { ActivatedAt: "2026-01-01T00:00:00Z" }, "2026-01-31T00:00:00Z") == true
+  (Trial.Active with { ActivatedAt: "2026-01-01T00:00:00Z" }, "2026-01-30T00:00:00Z") == false
+  (Trial.Cancelled, "2030-01-01T00:00:00Z") == false
 }
 ```
 
