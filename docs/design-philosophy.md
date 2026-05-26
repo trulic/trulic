@@ -18,6 +18,8 @@ Capabilities are never global or ambient. They are explicitly declared per `cont
 
 This keeps the domain core predictable and testable while still allowing controlled interaction at the boundary when required.
 
+**Termination by construction:** every Trulic function provably terminates. User functions cannot recurse, directly or transitively — the compiler rejects recursive call graphs. Iteration is reserved for built-in bounded operations: collection ops over finite collections, and compiler-controlled `projections` / `transitions` over event streams and state machines. This removes a class of correctness risk (non-termination, stack overflow) from the domain core and lets the verifier discharge claims without termination proofs. Recursive *type* definitions remain allowed for modeling self-referential domains; their traversal is a host concern.
+
 ### 2. Contract-First (Valid by Construction)
 
 Behavior is defined via explicit preconditions and data invariants (`check`).
@@ -202,7 +204,22 @@ Verifications focus on **meaningful domain outcomes**, not exhaustive execution 
 
 ---
 
-### 6. Always-Up-to-Date Documentation
+### 6. Refuse Rather Than Pretend
+
+When Trulic's tooling cannot give a meaningful answer, it refuses rather than producing a misleading one.
+
+Examples of this principle in action:
+
+- **User recursion**: the verifier has no general termination check, so the language rejects user-written recursion outright rather than silently assuming termination.
+- **`conjecture` on raw `String`**: random Unicode sampling gives false confidence on a function whose interesting inputs depend on lexical structure. The language refuses the claim and asks for a constrained alias (`Email`, `CountryCode`, etc.) with a generator derived from its `check` predicate.
+- **`Decimal` rounding ops in `proof` discharge**: SMT reals cannot model banker's rounding, so the encoder statically refuses to discharge proofs over rounding-bearing operations; the claim downgrades to `conjecture`.
+- **Unprovable claims**: a `proof` block the compiler cannot discharge is a hard error, not a polite warning. The author must restrict the claim, downgrade to `conjecture`, or wait for the toolchain to widen.
+
+A `refused` state surfaced to the developer (yellow decoration in the LSP, distinct from `unverified`) is the honest signal that a tool reached a documented boundary. Silent fallbacks corrode trust in the rest of the verification surface.
+
+---
+
+### 7. Always-Up-to-Date Documentation
 
 Trulic generates **product-owner-friendly documentation** directly from the same source that produces host-language artifacts.
 

@@ -511,7 +511,7 @@ Example C# mapping:
 | Trulic Type | Example C# Type        | Notes                                              |
 | :---------- | :--------------------- | :------------------------------------------------- |
 | `Integer`   | `long`                 | 64-bit signed. Guarded arithmetic.                 |
-| `Decimal`   | `decimal`              | 128-bit financial precision.                       |
+| `Decimal`   | `decimal`              | 128-bit financial precision. In `proof` discharge, encoded as exact rationals: faithful on `+`, `-`, `*`, comparison within range; rounding-bearing ops are refused; overflow and non-terminating division become explicit side-conditions. |
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
 | `String`    | `string`               | UTF-8 text. **Cannot be null.**                    |
@@ -1480,6 +1480,8 @@ For a complete example, see `examples/EventsAndProjections.trulic`.
 ## 4. Functions & Execution Model
 
 Trulic functions are pure or contextual, transparent, and translated by tooling.
+
+**Termination guarantee:** every Trulic function provably terminates. No function — `pure`, `contextual`, or `extern` — may call itself directly or transitively. The compiler rejects recursive call graphs with `TRULIC1xxx`. Iteration is reserved for built-in bounded operations: collection ops (`.map`, `.filter`, `.fold`, `.reduce`) terminate by collection length; `projections` and `transitions` are compiler-controlled bounded folds. Recursive *type* definitions are allowed (you may declare a self-referential `union`), but walking them is a host concern.
 
 ## 4.1 Function Kinds
 
