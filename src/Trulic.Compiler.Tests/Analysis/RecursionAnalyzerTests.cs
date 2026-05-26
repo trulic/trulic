@@ -245,6 +245,68 @@ public class RecursionAnalyzerTests
     }
 
     [Fact]
+    public void RecursionThroughBinaryAndIfAndMatch_IsRejected()
+    {
+        // Covers the BinaryExpr / IfStatement / MatchExpr arms of
+        // CollectCalleeRefs in one shot — recursion hidden in any
+        // structural position must still surface.
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            pure Loop(n: Integer): Integer {
+              return match n {
+                0 => Loop(n) + 1,
+                _ => if (n > 0) { Loop(n - 1) } else { 0 },
+              };
+            }
+            """);
+
+        Assert.Single(diags);
+        Assert.Contains("Loop", diags[0].Message);
+    }
+
+    [Fact]
+    public void QualifiedCall_DirectModulePath_ResolvesWithoutAlias()
+    {
+        // Qualifier matches an imported module path directly (no alias).
+        // Exercises the `importedModules.Contains(qualifier)` branch of
+        // ResolveCallee.
+        var diags = AnalyzeSources(
+            """
+            module Test.A
+            import Test.B
+            pure Hop(n: Integer): Integer {
+              return Test.B.Back(n);
+            }
+            """,
+            """
+            module Test.B
+            import Test.A
+            pure Back(n: Integer): Integer {
+              return Hop(n);
+            }
+            """);
+
+        Assert.Equal(2, diags.Count);
+    }
+
+    [Fact]
+    public void IntrinsicCall_DoesNotCreateSpuriousEdges()
+    {
+        // Built-in collection ops (.map, .filter, etc.) are not user
+        // functions, so they shouldn't register call edges. A function
+        // that uses them with a lambda whose body is non-recursive must
+        // produce zero diagnostics.
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            pure Doubled(items: List<Integer>): List<Integer> {
+              return items.map(x => x * 2);
+            }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
     public void CyclePath_ReflectsActualCallOrder()
     {
         // For A→B→C→A the message must show that path (in some rotation),
