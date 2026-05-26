@@ -247,6 +247,12 @@
             }
           ],
           "rejects": "MoneyError",
+          "checks": [
+            {
+              "condition": "a.Currency == b.Currency",
+              "rejects": "MoneyError.CurrencyMismatch(a.Currency, b.Currency)"
+            }
+          ],
           "verifications": [
             {
               "name": "Same currency adds",
@@ -304,6 +310,12 @@
             }
           ],
           "rejects": "MoneyError",
+          "checks": [
+            {
+              "condition": "a.Currency == b.Currency",
+              "rejects": "MoneyError.CurrencyMismatch(a.Currency, b.Currency)"
+            }
+          ],
           "verifications": [
             {
               "name": "Same currency subtracts",
