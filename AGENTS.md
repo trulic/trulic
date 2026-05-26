@@ -36,3 +36,17 @@ Trulic generates always up to date documentation from the source.
 - Runtime: CA1716, CA1715 — `Option` and `Result<T, E>` are intentional domain names matching Trulic language constructs
 - Compiler: CA1305, CA1310, CA1720 — code gen emits C# source text, not locale-sensitive user-facing strings
 - Test/Benchmark projects: CA1707, CA1861, CA1822 — test naming conventions, inline test data, xUnit instance methods
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in `trulic/trulic` on GitHub, accessed via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Canonical triage role names, with `needs-info` mapped to the existing `needs-detail` label. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout — one `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
