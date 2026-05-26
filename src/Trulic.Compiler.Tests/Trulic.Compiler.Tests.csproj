@@ -37,6 +37,9 @@
     <Content Include="CodeGen/Fixtures/full-coverage.trulic" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="CodeGen/Fixtures/full-coverage.doc.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.json')" />
     <Content Include="CodeGen/Fixtures/full-coverage.doc.md" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/full-coverage.doc.md')" />
+    <Content Include="CodeGen/Fixtures/degenerate.trulic" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="CodeGen/Fixtures/degenerate.doc.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/degenerate.doc.json')" />
+    <Content Include="CodeGen/Fixtures/degenerate.doc.md" CopyToOutputDirectory="PreserveNewest" Condition="Exists('CodeGen/Fixtures/degenerate.doc.md')" />
     <!-- Codegen snapshot fixtures + goldens; read from the same relative
          path under AppContext.BaseDirectory, so no LinkBase. -->
     <Content Include="CodeGen/Snapshots/**/*.trulic" CopyToOutputDirectory="PreserveNewest" />

@@ -1,0 +1,23 @@
+module Test.Degenerate
+
+// Degenerate fixture for the documentation emitters: minimal valid
+// constructs with no doc comments, single-variant unions, and no
+// rationale block. Paired with `degenerate.doc.json` / `degenerate.doc.md`
+// as a golden snapshot to pin emitter output for edge cases that the
+// full-coverage fixture doesn't exercise.
+
+type Code: String
+  check value.length > 0
+  rejects EmptyCode
+
+union Mode {
+  Sole
+}
+
+shape Tiny {
+  Id: Uuid
+}
+
+pure Identity(t: Tiny): Tiny {
+  return t;
+}

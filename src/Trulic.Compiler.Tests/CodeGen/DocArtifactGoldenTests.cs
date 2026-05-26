@@ -74,9 +74,9 @@ public class DocArtifactGoldenTests
         Environment.GetEnvironmentVariable("UPDATE_GOLDENS") is { } v
         && (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
 
-    private static (string json, string markdown) EmitFromFixture()
+    private static (string json, string markdown) EmitFromFixture(string fixtureFileName)
     {
-        var source = File.ReadAllText(Path.Combine(FixturesDir, "full-coverage.trulic"));
+        var source = File.ReadAllText(Path.Combine(FixturesDir, fixtureFileName));
         var module = TrulicParser.Parse(source);
         var result = SemanticAnalyzer.Analyze([module]);
         var json = DocumentationJsonEmitter.Emit([module], result, omitTimestamp: true);
@@ -138,14 +138,28 @@ public class DocArtifactGoldenTests
     [Fact]
     public void JsonGolden_MatchesCommittedArtifact()
     {
-        var (json, _) = EmitFromFixture();
+        var (json, _) = EmitFromFixture("full-coverage.trulic");
         CompareOrUpdate(json, "full-coverage.doc.json");
     }
 
     [Fact]
     public void MarkdownGolden_MatchesCommittedArtifact()
     {
-        var (_, md) = EmitFromFixture();
+        var (_, md) = EmitFromFixture("full-coverage.trulic");
         CompareOrUpdate(md, "full-coverage.doc.md");
+    }
+
+    [Fact]
+    public void Degenerate_JsonGolden_MatchesCommittedArtifact()
+    {
+        var (json, _) = EmitFromFixture("degenerate.trulic");
+        CompareOrUpdate(json, "degenerate.doc.json");
+    }
+
+    [Fact]
+    public void Degenerate_MarkdownGolden_MatchesCommittedArtifact()
+    {
+        var (_, md) = EmitFromFixture("degenerate.trulic");
+        CompareOrUpdate(md, "degenerate.doc.md");
     }
 }
