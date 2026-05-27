@@ -700,6 +700,30 @@ public class TestEmitterTests
     }
 
     [Fact]
+    public void VerifyBlock_NestedPathPattern_CoercesStringToDateTime()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            shape Inner { When: DateTime }
+            shape Outer { Nested: Inner }
+
+            pure Make(t: DateTime): Outer
+              verify "makes" {
+                ("2026-01-01T00:00:00Z") is { Nested.When: "2026-01-01T00:00:00Z" }
+              }
+            {
+              return Outer { Nested: Inner { When: t } };
+            }
+            """);
+
+        // Nested path Nested.When resolves to DateTime, so the string
+        // literal coerces via DateTimeOffset.Parse rather than comparing as
+        // a raw string.
+        Assert.Contains("DateTimeOffset.Parse(\"2026-01-01T00:00:00Z\")", code);
+    }
+
+    [Fact]
     public void VerifyWithBytesInput_CoercesListLiteralToByteArray()
     {
         var code = EmitTests("""

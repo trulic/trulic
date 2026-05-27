@@ -105,9 +105,7 @@ public static class XUnitTestEmitter
             sb.AppendLine("        var value = result.Value;");
             foreach (var field in expected.PatternFields)
             {
-                var fieldType = field.Path.Count == 1
-                    ? ResolveFieldType(module, declName, field.Path[0])
-                    : null;
+                var fieldType = ResolvePathType(module, declName, field.Path);
                 sb.AppendLine($"        {EmitEqual(field.Value, fieldType, $"value.{MapPath(field.Path)}")}");
             }
         }
@@ -286,12 +284,7 @@ public static class XUnitTestEmitter
         foreach (var field in fields)
         {
             var path = MapPath(field.Path);
-            // Resolve the leaf field's type only for a single-segment path;
-            // deeper paths fall back to no coercion (the common case there
-            // is a primitive that needs none).
-            var fieldType = field.Path.Count == 1
-                ? ResolveFieldType(module, func.ReturnType.Name, field.Path[0])
-                : null;
+            var fieldType = ResolvePathType(module, func.ReturnType.Name, field.Path);
             sb.AppendLine($"        {EmitEqual(field.Value, fieldType, $"value.{path}")}");
         }
     }
@@ -507,6 +500,28 @@ public static class XUnitTestEmitter
                 return fields.FirstOrDefault(f => f.Name == fieldName)?.Type;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Resolves the type of a (possibly nested) field path against a root
+    /// shape/entity. Each segment must resolve to a known field; if any
+    /// segment fails to resolve (e.g. the intermediate type is not a
+    /// shape/entity in this module), returns null and the caller falls back
+    /// to uncoerced emission.
+    /// </summary>
+    private static TypeRef? ResolvePathType(
+        ModuleDecl module, string rootTypeName, IReadOnlyList<string> path)
+    {
+        var currentType = rootTypeName;
+        TypeRef? lastResolved = null;
+        foreach (var segment in path)
+        {
+            lastResolved = ResolveFieldType(module, currentType, segment);
+            if (lastResolved is null)
+                return null;
+            currentType = lastResolved.Name;
+        }
+        return lastResolved;
     }
 
     /// <summary>Resolves a union/error variant field's declared type within the module.</summary>
