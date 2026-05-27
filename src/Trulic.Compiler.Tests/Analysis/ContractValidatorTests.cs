@@ -296,7 +296,7 @@ public class ContractValidatorTests
         Assert.DoesNotContain(diagnostics,
             d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
         Assert.DoesNotContain(diagnostics,
-            d => d.Code == DiagnosticCodes.InsufficientHappyPathVerification);
+            d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces);
     }
 
     [Fact]
@@ -326,7 +326,7 @@ public class ContractValidatorTests
         var diagnostics = ValidateModule(func);
 
         Assert.Contains(diagnostics,
-            d => d.Code == DiagnosticCodes.InsufficientHappyPathVerification);
+            d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces);
     }
 
     // =========================================================================
@@ -347,7 +347,7 @@ public class ContractValidatorTests
 
         var diagnostics = ValidateModule(error, func);
 
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathVerification);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces);
     }
 
     [Fact]
@@ -364,7 +364,7 @@ public class ContractValidatorTests
 
         var diagnostics = ValidateModule(error, func);
 
-        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathVerification);
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces);
     }
 
     // =========================================================================

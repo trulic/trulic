@@ -3,7 +3,6 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.TestGen;
 
 namespace Trulic.Benchmarks;
 
@@ -53,12 +52,12 @@ public class CodeGenBenchmarks
     [Benchmark]
     public object Emit_Large() => CSharpEmitter.Emit(_largeModule).ToList();
 
-    // XUnitTestEmitter — with actual verify blocks
+    // ManifestEmitter — with actual verify blocks (replaces XUnitTestEmitter)
     [Benchmark]
-    public object TestEmit_WithVerify() => XUnitTestEmitter.Emit(_withVerifyModule).ToList();
+    public object ManifestEmit_WithVerify() => ManifestEmitter.Emit(_withVerifyModule).ToList();
 
     [Benchmark]
-    public object TestEmit_NoVerify() => XUnitTestEmitter.Emit(_sharedModule).ToList();
+    public object ManifestEmit_NoVerify() => ManifestEmitter.Emit(_sharedModule).ToList();
 
     // v0.3: generics, implement blocks, indexed paths, emits
     [Benchmark]

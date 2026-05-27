@@ -159,7 +159,9 @@ public static class FacadeEmitter
     {
         "Moment" => "DateTimeOffset",
         "CauseId" => "Guid",
-        "Seed" => "long",
+        // ulong matches IVerificationRunContext.Seed and VerifyEntry.LogicHash
+        // so the verification runtime can forward ctx.Seed without casting.
+        "Seed" => "ulong",
         _ => "object"
     };
 }

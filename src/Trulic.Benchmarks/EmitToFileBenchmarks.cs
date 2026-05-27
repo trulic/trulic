@@ -2,7 +2,6 @@ using BenchmarkDotNet.Attributes;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.TestGen;
 
 namespace Trulic.Benchmarks;
 
@@ -47,7 +46,7 @@ public class EmitToFileBenchmarks
     }
 
     [Benchmark]
-    public int EmitToFile_WithTests_Shared()
+    public int EmitToFile_WithManifest_Shared()
     {
         Directory.CreateDirectory(_outputDir);
         var count = 0;
@@ -56,7 +55,7 @@ public class EmitToFileBenchmarks
             File.WriteAllText(Path.Combine(_outputDir, hintName), sourceText);
             count++;
         }
-        foreach (var (hintName, sourceText) in XUnitTestEmitter.Emit(_sharedModule))
+        foreach (var (hintName, sourceText) in ManifestEmitter.Emit(_sharedModule))
         {
             File.WriteAllText(Path.Combine(_outputDir, hintName), sourceText);
             count++;

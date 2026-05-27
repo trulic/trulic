@@ -10,19 +10,26 @@ app.Configure(config =>
 
     config.AddBranch("compile", compile =>
     {
-        compile.SetDescription("Compile .trulic source files");
+        compile.SetDescription("Compile and verify .trulic source files");
 
-        compile.AddCommand<CompileRunCommand>("run")
-            .WithDescription("Compile and emit C# source and test files")
-            .WithExample("compile", "run", "--input", "./domain", "--output", "./Generated");
+        compile.AddCommand<CompileVerifyCommand>("verify")
+            .WithDescription("Run the unified verification runtime over the .trulic source tree (ADR-0002)")
+            .WithExample("compile", "verify", "--input", "./domain");
 
         compile.AddCommand<CompileCheckCommand>("check")
-            .WithDescription("Parse and analyze without emitting code")
+            .WithDescription("Parse and analyze without executing verifications")
             .WithExample("compile", "check", "--input", "./domain");
 
         compile.AddCommand<CompileDocsCommand>("docs")
             .WithDescription("Render living documentation (JSON + Markdown + Mermaid) from .trulic sources")
             .WithExample("compile", "docs", "--input", "./domain", "--output", "./docs-out");
+
+        // `compile run` was removed in v0.2; keep the slot wired to a
+        // stub command that prints a friendly redirect so users running
+        // the old command get a clear next step rather than an
+        // unknown-command error.
+        compile.AddCommand<CompileRunCommand>("run")
+            .WithDescription("[deprecated] Use 'compile verify' instead");
     });
 
     config.AddCommand<InitCommand>("init")

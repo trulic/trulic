@@ -15,10 +15,14 @@ dotnet tool install --global Trulic.Cli
 ## Usage
 
 ```bash
-# Compile .trulic files and emit C# source + tests
-trulic compile run --input ./domain --output ./Generated
+# Run all verifications through the unified runtime (ADR-0002)
+trulic compile verify --input ./domain
 
-# Parse and analyze without emitting code
+# Emit TRX / JUnit XML for CI integration
+trulic compile verify --input ./domain --logger trx
+trulic compile verify --input ./domain --logger junit
+
+# Parse and analyze without executing verifications
 trulic compile check --input ./domain
 
 # Initialize a new Trulic project

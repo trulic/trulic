@@ -1,0 +1,187 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using Spectre.Console;
+using Spectre.Console.Cli;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Verification;
+
+namespace Trulic.Cli.Commands;
+
+/// <summary>
+/// The canonical Trulic verification command (ADR-0002 #264). Drives
+/// the in-process pipeline: parse → analyze → emit → Roslyn compile →
+/// manifest load → execute. Exits non-zero on parse / semantic errors,
+/// failed verifications, or unverified outcomes; <c>refused</c> is
+/// warning-level by default.
+/// </summary>
+public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings>
+{
+    public sealed class Settings : CommandSettings
+    {
+        [CommandOption("-i|--input <DIR>")]
+        [Description("Directory containing .trulic source files")]
+        public required string InputDir { get; init; }
+
+        [CommandOption("--config <PATH>")]
+        [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
+        public string? ConfigPath { get; init; }
+
+        [CommandOption("-v|--verbose")]
+        [Description("Show every verify entry's status, not just failures")]
+        public bool Verbose { get; init; }
+
+        [CommandOption("--logger <FORMAT>")]
+        [Description("Emit results in 'trx' or 'junit' format to the file given by --logger-file")]
+        public string? Logger { get; init; }
+
+        [CommandOption("--logger-file <PATH>")]
+        [Description("Output file for --logger (defaults to trulic-results.trx / trulic-results.xml)")]
+        public string? LoggerFile { get; init; }
+    }
+
+    public override int Execute(CommandContext context, Settings settings)
+    {
+        if (!Directory.Exists(settings.InputDir))
+        {
+            AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{settings.InputDir}[/]");
+            return 1;
+        }
+
+        // Discover or load trulic.json — same flow as `compile check` /
+        // `compile docs`. Without this, projects relying on per-diagnostic
+        // overrides (e.g. demoting TRULIC3005 to warning while a function
+        // is in flight) saw `compile verify` fail on diagnostics they had
+        // explicitly configured as non-errors.
+        var (config, configDiagnostics) = settings.ConfigPath is not null
+            ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
+            : TrulicProjectConfigLoader.Discover(settings.InputDir);
+
+        foreach (var diag in configDiagnostics)
+            RenderDiagnostic(diag);
+
+        var sw = Stopwatch.StartNew();
+        var run = VerifyRunner.Run(settings.InputDir);
+        sw.Stop();
+
+        var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config);
+
+        var anyErrors = false;
+        foreach (var diag in effectiveDiagnostics)
+        {
+            RenderDiagnostic(diag);
+            if (diag.Severity == DiagnosticSeverity.Error)
+                anyErrors = true;
+        }
+
+        if (anyErrors)
+        {
+            AnsiConsole.MarkupLine("[red]Verification aborted due to compilation errors.[/]");
+            return 1;
+        }
+
+        var (verified, failed, unverified, refused) = run.Counts();
+
+        if (settings.Logger is not null)
+        {
+            WriteLoggerOutput(settings, run);
+        }
+
+        foreach (var result in run.Results)
+        {
+            if (result.State == VerificationState.Verified && !settings.Verbose)
+                continue;
+            RenderResult(result);
+        }
+
+        var summary = new Table().Border(TableBorder.Rounded);
+        summary.AddColumn("State");
+        summary.AddColumn(new TableColumn("Count").RightAligned());
+        summary.AddRow("[green]Verified[/]", $"{verified}");
+        if (failed > 0) summary.AddRow("[red]Failed[/]", $"{failed}");
+        if (unverified > 0) summary.AddRow("[red]Unverified[/]", $"{unverified}");
+        if (refused > 0) summary.AddRow("[yellow]Refused[/]", $"{refused}");
+        summary.AddRow("Total", $"{run.Results.Count}");
+        summary.AddRow("Time", $"{sw.ElapsedMilliseconds}ms");
+        AnsiConsole.Write(summary);
+
+        if (run.HasFailures)
+        {
+            AnsiConsole.MarkupLine("[red]Verification failed.[/]");
+            return 1;
+        }
+
+        // Refused outcomes are warning-level by default per ADR-0002 and do
+        // not flip HasFailures. The summary message must still flag them so
+        // an "all passed" line isn't misleading.
+        if (refused > 0)
+        {
+            AnsiConsole.MarkupLine($"[green]All verifications passed[/] [yellow]({refused} refused — see warnings above)[/].");
+        }
+        else
+        {
+            AnsiConsole.MarkupLine("[green]All verifications passed.[/]");
+        }
+        return 0;
+    }
+
+    private static void WriteLoggerOutput(Settings settings, VerifyRun run)
+    {
+        var format = settings.Logger?.ToLowerInvariant();
+        switch (format)
+        {
+            case "trx":
+                {
+                    var path = settings.LoggerFile ?? "trulic-results.trx";
+                    File.WriteAllText(path, TrxExporter.ToTrx(run.Results), new System.Text.UTF8Encoding(false));
+                    AnsiConsole.MarkupLine($"[dim]TRX written:[/] {Markup.Escape(path)}");
+                    break;
+                }
+            case "junit":
+                {
+                    var path = settings.LoggerFile ?? "trulic-results.xml";
+                    File.WriteAllText(path, JUnitExporter.ToJUnitXml(run.Results), new System.Text.UTF8Encoding(false));
+                    AnsiConsole.MarkupLine($"[dim]JUnit XML written:[/] {Markup.Escape(path)}");
+                    break;
+                }
+            default:
+                AnsiConsole.MarkupLine($"[yellow]Unknown --logger format '{settings.Logger}'. Use 'trx' or 'junit'.[/]");
+                break;
+        }
+    }
+
+    private static void RenderResult(VerificationResult result)
+    {
+        var (color, label) = result.State switch
+        {
+            VerificationState.Verified => ("green", "PASS"),
+            VerificationState.Failed => ("red", "FAIL"),
+            VerificationState.Unverified => ("red", "UNV "),
+            VerificationState.Refused => ("yellow", "REF "),
+            _ => ("blue", "?   "),
+        };
+
+        var loc = $"{result.SourceFile}({result.Line},{result.Column})";
+        AnsiConsole.MarkupLine($"  [{color}]{label}[/] [dim]{Markup.Escape(loc)}[/] {Markup.Escape(result.EntryName)}");
+        if (result.State == VerificationState.Failed && (result.Actual is not null || result.Expected is not null))
+        {
+            AnsiConsole.MarkupLine($"       expected [green]{Markup.Escape(result.Expected ?? "?")}[/]");
+            AnsiConsole.MarkupLine($"       actual   [red]{Markup.Escape(result.Actual ?? "?")}[/]");
+        }
+        if (result.Message is not null && result.State != VerificationState.Verified)
+        {
+            AnsiConsole.MarkupLine($"       {Markup.Escape(result.Message)}");
+        }
+    }
+
+    private static void RenderDiagnostic(Diagnostic diag)
+    {
+        var (color, prefix) = diag.Severity switch
+        {
+            DiagnosticSeverity.Error => ("red", "ERR"),
+            DiagnosticSeverity.Warning => ("yellow", "WRN"),
+            _ => ("blue", "INF"),
+        };
+        AnsiConsole.MarkupLine($"  [{color}]{prefix} {diag.Code}[/] ({diag.Location.Line},{diag.Location.Column}): {Markup.Escape(diag.Message)}");
+    }
+}

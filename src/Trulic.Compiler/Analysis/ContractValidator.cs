@@ -317,13 +317,20 @@ public sealed class ContractValidator
             }
             else
             {
-                // Obligation 1b: TCC-scaled happy-path requirements
-                var requiredHappy = ComplexityAnalyzer.RequiredHappyPaths(func);
-                if (happyPathCount < requiredHappy)
+                // Obligation 1b: TCC-scaled distinct-trace requirement (#42).
+                // Count-based check here is the *necessary precondition* —
+                // N distinct execution traces require at least N verify rows.
+                // The runtime complement (CheckDistinctTraceCoverage in
+                // VerifyRunner) walks the actually-recorded trace hashes
+                // after execution and emits TRULIC3005 when distinct
+                // traces fall short, catching the case where enough rows
+                // exist but they all exercise the same branch.
+                var requiredDistinctTraces = ComplexityAnalyzer.RequiredDistinctTraces(func);
+                if (happyPathCount < requiredDistinctTraces)
                 {
                     _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.InsufficientHappyPathVerification,
-                        $"Function '{func.Name}' requires {requiredHappy} happy-path verification(s) (TCC-scaled) but has {happyPathCount}",
+                        DiagnosticCodes.InsufficientHappyPathDistinctTraces,
+                        $"Function '{func.Name}' requires {requiredDistinctTraces} distinct happy-path execution trace(s) (TCC-scaled) but has only {happyPathCount} verify row(s); add row(s) exercising different paths",
                         DiagnosticSeverity.Error,
                         func.Location));
                 }

@@ -3,7 +3,6 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.TestGen;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using CompilerSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 
@@ -53,12 +52,18 @@ public sealed class TrulicGenerator : IIncrementalGenerator
         {
             var allDiagnostics = new System.Collections.Generic.List<CompilerDiagnostic>();
             var parsedModules = new System.Collections.Generic.List<ModuleDecl>();
+            // Parallel list of source-file paths so ManifestEmitter can
+            // stamp every VerifyEntry with the originating .trulic path.
+            var modulePaths = new System.Collections.Generic.List<string>();
 
             foreach (var entry in modules)
             {
                 allDiagnostics.AddRange(entry.Diagnostics);
                 if (entry.Module != null)
+                {
                     parsedModules.Add(entry.Module);
+                    modulePaths.Add(entry.Path);
+                }
             }
 
             // Run semantic analysis
@@ -99,10 +104,15 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 }
             }
 
-            // Emit xUnit tests
-            foreach (var module in parsedModules)
+            // Emit verification manifest (unified runtime, ADR-0002 #264).
+            // Each module emits one __TrulicVerificationManifest.g.cs the
+            // runtime walks. parsedModules is passed so projection-event
+            // resolution can walk imported event unions; modulePaths[i]
+            // stamps the originating .trulic path onto every VerifyEntry.
+            for (int i = 0; i < parsedModules.Count; i++)
             {
-                foreach (var (hintName, sourceText) in XUnitTestEmitter.Emit(module))
+                foreach (var (hintName, sourceText) in
+                    ManifestEmitter.Emit(parsedModules[i], parsedModules, modulePaths[i]))
                 {
                     spc.AddSource(hintName, sourceText);
                 }

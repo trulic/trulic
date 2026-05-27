@@ -1,0 +1,498 @@
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.CodeGen;
+
+/// <summary>
+/// Tests for <see cref="ManifestEmitter"/>. The emitter produces a
+/// per-module <c>__TrulicVerificationManifest</c> static class whose
+/// <c>VerifyEntries</c> array is walked by the unified verification
+/// runtime (ADR-0002) to execute each verify assertion.
+/// </summary>
+public class ManifestEmitterTests
+{
+    private static string EmitManifest(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var outputs = ManifestEmitter.Emit(module).ToList();
+        return string.Join("\n", outputs.Select(o => o.SourceText));
+    }
+
+    [Fact]
+    public void Emits_Single_File_Per_Module()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.V
+
+            pure Double(n: Integer): Integer
+              verify "Double value" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+
+            pure Triple(n: Integer): Integer
+              verify "Triple value" {
+                (3) == 9
+              }
+            {
+              return n * 3;
+            }
+            """);
+
+        var outputs = ManifestEmitter.Emit(module).ToList();
+
+        Assert.Single(outputs);
+        Assert.EndsWith("__TrulicVerificationManifest.g.cs", outputs[0].HintName);
+    }
+
+    [Fact]
+    public void Emits_Manifest_Class_With_VerifyEntries()
+    {
+        var code = EmitManifest("""
+            module Test.V
+
+            pure Double(n: Integer): Integer
+              verify "Double value" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        Assert.Contains("__TrulicVerificationManifest", code);
+        Assert.Contains("VerifyEntries", code);
+        Assert.Contains("Trulic.Runtime.Verification", code);
+    }
+
+    [Fact]
+    public void Equality_Verify_Calls_Pass_Or_Fail_On_RunContext()
+    {
+        var code = EmitManifest("""
+            module Test.V
+
+            pure Double(n: Integer): Integer
+              verify "Double value" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        // Run delegate must invoke the function under test and dispatch
+        // pass/fail through the RunContext, not throw Xunit assertions.
+        Assert.Contains("ctx.Pass()", code);
+        Assert.Contains("ctx.Fail(", code);
+        Assert.Contains("Double(", code);
+        Assert.DoesNotContain("[Fact]", code);
+        Assert.DoesNotContain("Assert.Equal", code);
+    }
+
+    [Fact]
+    public void Manifest_Entry_Carries_Source_Span()
+    {
+        var code = EmitManifest("""
+            module Test.V
+
+            pure Double(n: Integer): Integer
+              verify "Double value" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        // Each entry's Name / Block / Line / Column are populated so
+        // the runtime can point diagnostics at the .trulic source.
+        Assert.Contains("Name:", code);
+        Assert.Contains("Block:", code);
+        Assert.Contains("Line:", code);
+        Assert.Contains("Column:", code);
+    }
+
+    [Fact]
+    public void LogicHash_Is_Placeholder_Zero_In_V02()
+    {
+        var code = EmitManifest("""
+            module Test.V
+
+            pure Double(n: Integer): Integer
+              verify "Double value" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        // Per ADR-0002 and #207, LogicHash population is deferred to
+        // #207's cache work. Until then the field is shipped at 0 so the
+        // manifest contract is locked.
+        Assert.Contains("LogicHash: 0UL", code);
+    }
+
+    [Fact]
+    public void Rejection_Verify_Asserts_Result_Is_Error_With_Variant()
+    {
+        var code = EmitManifest("""
+            module Test.V
+
+            error DivError {
+              DivByZero
+            }
+
+            pure SafeDiv(a: Integer, b: Integer): Integer
+              rejects DivError
+              verify "Rejects on zero" {
+                (10, 0) rejects DivError.DivByZero
+              }
+            {
+              return a / b;
+            }
+            """);
+
+        Assert.Contains("ctx.Pass()", code);
+        Assert.Contains("ctx.Fail(", code);
+        Assert.Contains("DivByZero", code);
+        Assert.Contains("SafeDiv(", code);
+    }
+
+    [Fact]
+    public void Module_Without_Verifies_Emits_Nothing()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.V
+
+            pure Double(n: Integer): Integer
+            {
+              return n * 2;
+            }
+            """);
+
+        var outputs = ManifestEmitter.Emit(module).ToList();
+
+        Assert.Empty(outputs);
+    }
+
+    [Fact]
+    public void Multiple_Assertions_In_Block_Produce_Separate_Entries()
+    {
+        var code = EmitManifest("""
+            module Test.V
+
+            pure Double(n: Integer): Integer
+              verify "Double value" {
+                (2) == 4
+                (5) == 10
+                (0) == 0
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        // Three assertions = three VerifyEntry instances. Counting
+        // `new VerifyEntry(` (with the open paren) avoids matching the
+        // array declaration `new VerifyEntry[]`.
+        var occurrences = 0;
+        var index = 0;
+        while ((index = code.IndexOf("new VerifyEntry(", index, System.StringComparison.Ordinal)) != -1)
+        {
+            occurrences++;
+            index++;
+        }
+        Assert.Equal(3, occurrences);
+    }
+
+    [Fact]
+    public void Pattern_Verify_Emits_Per_Field_Equality_With_Type_Coercion()
+    {
+        // Pattern expectations exercise ResolvePathType + CoerceValue +
+        // LiteralCastType — the alias-aware equality path that the equality
+        // verify also uses but only through a single field.
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Point {
+              X: Integer
+              Y: Integer
+            }
+
+            pure Origin(): Point
+              verify "origin" {
+                () is { X: 0, Y: 0 }
+              }
+            {
+              return Point { X: 0, Y: 0 };
+            }
+            """);
+
+        Assert.Contains("__mismatch", code);
+        Assert.Contains("EqualityComparer", code);
+        Assert.Contains("ctx.Pass()", code);
+        Assert.Contains("ctx.Fail(", code);
+    }
+
+    [Fact]
+    public void Emits_Verify_With_Construct_Event_Per_Field_Checks()
+    {
+        // Emits-verify with ConstructExpr events exercises EmitEmitsCheck's
+        // per-field equality emitter, including ResolveVariantFieldType.
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Item {
+              Sku: String
+              Qty: Integer
+            }
+
+            union ItemEvent {
+              Reserved(Sku: String, Qty: Integer)
+            }
+
+            contextual Reserve(item: Item): Item
+              verify "emits Reserved" {
+                (Item { Sku: "A", Qty: 1 })
+                  == Item { Sku: "A", Qty: 1 }
+                  emits [
+                    ItemEvent.Reserved {
+                      Sku: "A",
+                      Qty: 1,
+                    }
+                  ]
+              }
+            {
+              emit ItemEvent.Reserved(item.Sku, item.Qty);
+              return item;
+            }
+            """);
+
+        Assert.Contains("__events", code);
+        Assert.Contains("__evt0", code);
+        Assert.Contains("Reserved_", code);
+        Assert.Contains("ctx.Pass()", code);
+    }
+
+    [Fact]
+    public void Projection_Verify_With_Pattern_Folds_Events_And_Asserts_Fields()
+    {
+        // Exercises EmitProjectionEntries + EmitProjectionRunBody (pattern
+        // branch) + EmitProjectionEvent (ConstructExpr → factory call) +
+        // ResolveVariantAcrossModules (local hit).
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Dashboard {
+              Submissions: Integer
+            }
+
+            union OrderEvent {
+              Submitted(Id: Integer)
+            }
+
+            projection Dashboard handles OrderEvent {
+              init {
+                Submissions: 0,
+              }
+
+              when Submitted(evt) {
+                return state with { Submissions: state.Submissions + 1 };
+              }
+
+              verify "counts submissions" {
+                [
+                  OrderEvent.Submitted { Id: 1 },
+                  OrderEvent.Submitted { Id: 2 },
+                ] is { Submissions: 2 }
+              }
+            }
+            """);
+
+        Assert.Contains("DashboardProjection.Initial", code);
+        Assert.Contains("DashboardProjection.Apply", code);
+        Assert.Contains("__state", code);
+        Assert.Contains("__mismatch", code);
+        Assert.Contains("ctx.Pass()", code);
+    }
+
+    [Fact]
+    public void Projection_Verify_With_Equality_Compares_Final_State_Directly()
+    {
+        // Exercises EmitProjectionRunBody's equality branch (vs the pattern
+        // branch covered above).
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Counter {
+              N: Integer
+            }
+
+            union Tick {
+              Inc
+            }
+
+            projection Counter handles Tick {
+              init {
+                N: 0,
+              }
+
+              when Inc(evt) {
+                return state with { N: state.N + 1 };
+              }
+
+              verify "increments" {
+                [Tick.Inc, Tick.Inc, Tick.Inc] == Counter { N: 3 }
+              }
+            }
+            """);
+
+        Assert.Contains("__expected", code);
+        Assert.Contains("EqualityComparer", code);
+        Assert.Contains("ctx.Pass()", code);
+        Assert.Contains("ctx.Fail(", code);
+    }
+
+    [Fact]
+    public void Contextual_Verify_Without_Capability_Forwards_RunContext_Defaults()
+    {
+        // Regression: when a contextual function's verify row omits a
+        // capability input, the emitter must forward ctx.Now/ctx.CauseId/
+        // ctx.Seed rather than fall through to C#'s `= default`. Otherwise
+        // the function runs with default(DateTimeOffset)/Guid.Empty/0
+        // instead of CapabilityDefaults.{Moment,CauseId,Seed}.
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Box {
+              Id: Integer
+            }
+
+            contextual Process(box: Box): Integer
+              using [Moment, CauseId, Seed]
+              verify "no capabilities supplied" {
+                (Box { Id: 1 }) == 1
+              }
+            {
+              return box.Id;
+            }
+            """);
+
+        Assert.Contains("moment: ctx.Now", code);
+        Assert.Contains("causeId: ctx.CauseId", code);
+        Assert.Contains("seed: ctx.Seed", code);
+    }
+
+    [Fact]
+    public void Contextual_Verify_With_Explicit_Moment_Does_Not_Double_Forward()
+    {
+        // When the verify row supplies a capability explicitly, the emitter
+        // must NOT also forward ctx.Now for that same capability — would
+        // produce a duplicate-named-argument C# error.
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Box {
+              Id: Integer
+            }
+
+            contextual Process(box: Box): Integer
+              using [Moment, CauseId]
+              verify "moment supplied, causeId omitted" {
+                (Box { Id: 1 }, moment: "2026-01-20T12:00:00Z") == 1
+              }
+            {
+              return box.Id;
+            }
+            """);
+
+        // moment supplied → uses the literal, NOT ctx.Now
+        Assert.Contains("moment: ", code);
+        Assert.Contains("2026-01-20", code);
+        Assert.DoesNotContain("moment: ctx.Now", code);
+        // causeId omitted → forwarded from ctx
+        Assert.Contains("causeId: ctx.CauseId", code);
+    }
+
+    [Fact]
+    public void Match_Expression_Body_Includes_WithBranch_Wrappers()
+    {
+        // #42 instrumentation regression: match-as-expression arms with
+        // simple value bodies (`Draft => 0`) must compile. The arm-body
+        // parser wraps these in ExprStatement under the hood; the emitter
+        // has to unwrap before wrapping in WithBranch<T>.
+        var module = TrulicParser.Parse("""
+            module Test.M
+
+            union Status {
+              Draft
+              Submitted
+            }
+
+            pure Describe(s: Status): Integer
+              verify "draft" {
+                (Status.Draft) == 0
+              }
+            {
+              return match s {
+                Draft => 0
+                _ => -1
+              };
+            }
+            """);
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var code = string.Join("\n", emitted.Select(e => e.SourceText));
+
+        Assert.Contains("WithBranch(", code);
+        Assert.DoesNotContain("/* unsupported expr", code);
+    }
+
+    [Fact]
+    public void Cross_Module_Projection_Event_Resolves_Via_Imported_Module()
+    {
+        // Exercises ResolveVariantAcrossModules's imported-fallback branch.
+        // Local module declares the projection; imported module declares
+        // the event union. The emitter must walk imports to find the
+        // variant's positional factory.
+        var eventsModule = TrulicParser.Parse("""
+            module Bar
+
+            union OrderEvent {
+              Submitted(Id: Integer)
+            }
+            """);
+        var projectionModule = TrulicParser.Parse("""
+            module Foo
+
+            import Bar
+
+            shape Dashboard {
+              Submissions: Integer
+            }
+
+            projection Dashboard handles OrderEvent {
+              init {
+                Submissions: 0,
+              }
+
+              when Submitted(evt) {
+                return state with { Submissions: state.Submissions + 1 };
+              }
+
+              verify "counts" {
+                [OrderEvent.Submitted { Id: 1 }] is { Submissions: 1 }
+              }
+            }
+            """);
+
+        var outputs = ManifestEmitter.Emit(projectionModule, new[] { eventsModule }).ToList();
+        var code = string.Join("\n", outputs.Select(o => o.SourceText));
+
+        // The factory call uses the resolved variant's positional form.
+        Assert.Contains("OrderEvent.Submitted(", code);
+        Assert.Contains("DashboardProjection.Apply", code);
+    }
+}

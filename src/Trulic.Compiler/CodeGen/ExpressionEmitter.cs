@@ -9,6 +9,45 @@ namespace Trulic.Compiler.CodeGen;
 public static class ExpressionEmitter
 {
     /// <summary>
+    /// Per-function branch-ID counter for #42 trace fingerprinting. Reset
+    /// by <see cref="ResetBranchCounter"/> at the start of every emitted
+    /// function body; incremented by IfStatement / MatchExpr emission so
+    /// each branch site gets a unique 0-based ID in AST-traversal order
+    /// — the same order <c>BranchSites.Enumerate</c> uses.
+    /// <para>
+    /// <c>ThreadStatic</c> rather than a threaded parameter to avoid
+    /// changing the public emit signatures the source generator and
+    /// CompileVerifyCommand already build against.
+    /// </para>
+    /// </summary>
+    [System.ThreadStatic]
+    private static int _branchIdCounter;
+
+    /// <summary>
+    /// Whether the emitter should inject branch-recording calls. Off by
+    /// default; <see cref="FunctionEmitter"/> enables it when emitting
+    /// the body of a function that has verify blocks.
+    /// </summary>
+    [System.ThreadStatic]
+    private static bool _emitBranchTracking;
+
+    /// <summary>
+    /// Resets the per-function branch counter. Called by
+    /// <see cref="FunctionEmitter"/> at the start of every function body.
+    /// </summary>
+    public static void ResetBranchCounter() => _branchIdCounter = 0;
+
+    /// <summary>Enables / disables branch-tracking emission.</summary>
+    public static void SetBranchTrackingEnabled(bool enabled) => _emitBranchTracking = enabled;
+
+    private static int NextBranchId() => _branchIdCounter++;
+
+    private static string RecordBranchCall(int branchId, int outcomeId, string indent) =>
+        _emitBranchTracking
+            ? $"{indent}Trulic.Runtime.Verification.VerificationContext.RecordBranch({branchId}, {outcomeId});\n"
+            : string.Empty;
+
+    /// <summary>
     /// Emits an expression, coercing a literal whose target type is a
     /// built-in that has no implicit conversion from the literal's C# type:
     /// a string literal into a <c>Uuid</c>/<c>DateTime</c>/<c>Date</c>/
@@ -55,6 +94,11 @@ public static class ExpressionEmitter
         RoundedDivisionExpr rd => EmitRoundedDivision(rd),
         FieldAssignment fa => EmitFieldAssignment(fa),
         LambdaExpr lambda => $"{CommonEmitter.EscapeCSharpIdentifier(lambda.Parameter)} => {Emit(lambda.Body)}",
+        // The match-arm parser fallbacks (StatementParser.Statement.Try())
+        // wrap any expression body in an ExprStatement before falling
+        // through to the bare Expr branch — so `Draft => 0` arms arrive
+        // here as ExprStatement(LiteralExpr 0). Transparently unwrap.
+        ExprStatement es => Emit(es.Expression),
         _ => $"/* unsupported expr: {node.GetType().Name} */"
     };
 
@@ -133,15 +177,32 @@ public static class ExpressionEmitter
                 break;
 
             case IfStatement ifs:
+                // #42 branch instrumentation — same ID for then and else;
+                // outcome distinguishes (1 = then taken, 0 = else taken).
+                // The branch ID is allocated up-front before recursing so
+                // nested branches get larger IDs than this one.
+                var ifBranchId = _emitBranchTracking ? NextBranchId() : 0;
                 sb.AppendLine($"{indent}if ({Emit(ifs.Condition)})");
                 sb.AppendLine($"{indent}{{");
+                sb.Append(RecordBranchCall(ifBranchId, 1, indent + "    "));
                 sb.Append(EmitBlock(ifs.ThenBlock, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions));
                 sb.AppendLine($"{indent}}}");
                 if (ifs.ElseBlock is not null)
                 {
                     sb.AppendLine($"{indent}else");
                     sb.AppendLine($"{indent}{{");
+                    sb.Append(RecordBranchCall(ifBranchId, 0, indent + "    "));
                     sb.Append(EmitBlock(ifs.ElseBlock, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions));
+                    sb.AppendLine($"{indent}}}");
+                }
+                else if (_emitBranchTracking)
+                {
+                    // No else block — still need to record the "else"
+                    // outcome when the condition is false. Use a single
+                    // else block carrying just the RecordBranch call.
+                    sb.AppendLine($"{indent}else");
+                    sb.AppendLine($"{indent}{{");
+                    sb.Append(RecordBranchCall(ifBranchId, 0, indent + "    "));
                     sb.AppendLine($"{indent}}}");
                 }
                 break;
@@ -514,12 +575,17 @@ public static class ExpressionEmitter
         string? resultReturnType, string? resultErrorType,
         IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
     {
+        // #42 branch instrumentation: one branch ID per match, outcome =
+        // arm index. Allocated up-front so any nested branches in the
+        // subject or arm bodies get larger IDs.
+        var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
         var sb = new StringBuilder();
         sb.AppendLine($"{indent}switch ({Emit(match.Subject)})");
         sb.AppendLine($"{indent}{{");
         var hasWildcard = false;
-        foreach (var arm in match.Arms)
+        for (int armIndex = 0; armIndex < match.Arms.Count; armIndex++)
         {
+            var arm = match.Arms[armIndex];
             var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
             var hasGuard = arm.Guard is not null;
 
@@ -543,6 +609,11 @@ public static class ExpressionEmitter
             }
             sb.AppendLine($"{indent}    {{");
             var bodyIndent = indent + "        ";
+            // Record this arm being taken BEFORE the arm body runs. If the
+            // body returns / rejects, the recording still happens because
+            // it's emitted first. Guards don't get separate recording —
+            // arm-index suffices to differentiate execution paths.
+            sb.Append(RecordBranchCall(matchBranchId, armIndex, bodyIndent));
             var exits = EmitArmBody(sb, arm.Body, bodyIndent,
                 resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter);
             if (!exits)
@@ -626,18 +697,38 @@ public static class ExpressionEmitter
 
     private static string EmitMatch(MatchExpr match)
     {
+        // #42 branch instrumentation: one branch ID per match, outcome =
+        // arm index. Allocated before subject emission so nested
+        // branching inside the subject gets larger IDs in walker order.
+        var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
         var subject = Emit(match.Subject);
         var sb = new StringBuilder();
         sb.Append($"{subject} switch\n");
         sb.AppendLine("        {");
-        foreach (var arm in match.Arms)
+        var hasWildcard = false;
+        for (int armIndex = 0; armIndex < match.Arms.Count; armIndex++)
         {
+            var arm = match.Arms[armIndex];
+            var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
+            var hasGuard = arm.Guard is not null;
+            if (isWildcard && !hasGuard) hasWildcard = true;
             var pattern = EmitPattern(arm.Pattern);
-            var guard = arm.Guard is not null ? $" when {Emit(arm.Guard)}" : "";
+            var guard = hasGuard ? $" when {Emit(arm.Guard!)}" : "";
             var body = Emit(arm.Body);
-            sb.AppendLine($"            {pattern}{guard} => {body},");
+            // Inject recording inline via WithBranch<T> so the switch
+            // expression's type inference still works on the arm result.
+            var recordedBody = _emitBranchTracking
+                ? $"Trulic.Runtime.Verification.VerificationContext.WithBranch({matchBranchId}, {armIndex}, {body})"
+                : body;
+            sb.AppendLine($"            {pattern}{guard} => {recordedBody},");
         }
-        sb.Append("            _ => throw new InvalidOperationException(\"Non-exhaustive match\")\n");
+        // Only synthesise the non-exhaustive fallback when the source
+        // didn't already include an unguarded `_` arm — otherwise C#
+        // flags the duplicate wildcard as an unreachable pattern.
+        if (!hasWildcard)
+        {
+            sb.Append("            _ => throw new InvalidOperationException(\"Non-exhaustive match\")\n");
+        }
         sb.Append("        }");
         return sb.ToString();
     }
@@ -658,18 +749,27 @@ public static class ExpressionEmitter
 
     private static string EmitTable(TableExpr table)
     {
+        // #42 branch instrumentation: one branch ID per table, outcome =
+        // row index. Tables emit as switch expressions so we wrap each
+        // row Result in WithBranch<T> (same shape as EmitMatch above).
+        var tableBranchId = _emitBranchTracking ? NextBranchId() : 0;
         var inputs = table.InputVars.Select(Emit).ToList();
         var sb = new StringBuilder();
         var tupleExpr = inputs.Count == 1 ? inputs[0] : $"({string.Join(", ", inputs)})";
         sb.Append($"{tupleExpr} switch\n");
         sb.AppendLine("        {");
-        foreach (var row in table.Rows)
+        for (int rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
         {
+            var row = table.Rows[rowIndex];
             var patterns = row.Patterns.Select(EmitPattern).ToList();
             var patternStr = patterns.Count == 1
                 ? patterns[0]
                 : $"({string.Join(", ", patterns)})";
-            sb.AppendLine($"            {patternStr} => {Emit(row.Result)},");
+            var result = Emit(row.Result);
+            var recordedResult = _emitBranchTracking
+                ? $"Trulic.Runtime.Verification.VerificationContext.WithBranch({tableBranchId}, {rowIndex}, {result})"
+                : result;
+            sb.AppendLine($"            {patternStr} => {recordedResult},");
         }
         sb.Append("        }");
         return sb.ToString();

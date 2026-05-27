@@ -285,7 +285,7 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
-    public void TestGen_NoVerifyBlocks_ProducesNoTests()
+    public void ManifestEmitter_NoVerifyBlocks_ProducesNoManifest()
     {
         var source = """
             module Test.TG
@@ -296,8 +296,8 @@ public class CodeGenCompilationTests
             """;
 
         var module = TrulicParser.Parse(source);
-        var tests = TestGen.XUnitTestEmitter.Emit(module).ToList();
-        Assert.Empty(tests);
+        var outputs = ManifestEmitter.Emit(module).ToList();
+        Assert.Empty(outputs);
     }
 
     [Fact]
@@ -604,7 +604,7 @@ public class CodeGenCompilationTests
 
             var order = new Order(42);
             var now = DateTimeOffset.UtcNow;
-            long seed = 7L;
+            ulong seed = 7UL;
 
             // Static form, capabilities omitted (defaults to null).
             int r1 = CtxFunctions.Process(order);

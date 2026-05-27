@@ -1,25 +1,43 @@
 ---
 status: accepted
 date: 2026-05-27
+amended: 2026-05-27
 ---
 
 # Unified verification runtime
 
-The four verification kinds (`verify`, `proof`, `conjecture`, whole-module VCs) share one **verification runtime** — an in-process executor in a new `Trulic.Verification` project (net10.0) — that compiles emitted domain code with Roslyn, loads the resulting assembly, executes assertions, dispatches `proof` / module-VC discharge through a `Trulic-AST→Z3` encoder, and reports results as `TRULIC3xxx` diagnostics under a single four-state model (`verified` / `failed` / `unverified` / `refused`). xUnit emission becomes an opt-in export format (`<TrulicEmitXUnit>true</TrulicEmitXUnit>` in the adopter's csproj), not the runtime. `trulic compile verify` is the canonical command; `compile run` is removed in the same release. This ADR records the substrate; the specific whole-module VC claim catalog (#201) and language-surface details of `proof`/`conjecture` (#200) remain owned by their issues.
+> **Amendment 2026-05-27 (post-grilling).** The original ADR committed to keeping
+> xUnit emission as an opt-in export format (`<TrulicEmitXUnit>true</TrulicEmitXUnit>`)
+> with an equivalence harness as permanent CI gate. A subsequent grilling
+> (issue #264) established that under any honest mapping of the four-state model
+> to xUnit's binary pass/fail, the export reduces to either a thin shell around
+> the runtime (offering no durable value beyond IDE Test Explorer integration)
+> or a duplicated implementation that compounds maintenance tax — and either way
+> cannot express `proof` / `conjecture` once #200 lands. The amendment **drops
+> xUnit emission from the runtime cutover entirely** and replaces its CI-consumer
+> role with TRX and JUnit XML exporters on `compile verify`. Test Explorer
+> integration is deferred to its own `area: tooling` follow-up. The affected
+> sections below (**xUnit export — opt-in via csproj**, **Equivalence harness —
+> permanent CI gate**) are superseded by the **xUnit emission — dropped** and
+> **TRX / JUnit exporters on `compile verify`** sections added under Decisions,
+> and the related Consequences bullet is rewritten. Bundled #264+#42 PR
+> implements the amended decision.
+
+The four verification kinds (`verify`, `proof`, `conjecture`, whole-module VCs) share one **verification runtime** — an in-process executor in a new `Trulic.Verification` project (net10.0) — that compiles emitted domain code with Roslyn, loads the resulting assembly, executes assertions, dispatches `proof` / module-VC discharge through a `Trulic-AST→Z3` encoder, and reports results as `TRULIC3xxx` diagnostics under a single four-state model (`verified` / `failed` / `unverified` / `refused`). `trulic compile verify` is the canonical command; `compile run` is removed in the same release. TRX and JUnit XML exporters on `compile verify` cover CI-consumer integrations that previously relied on `dotnet test`. This ADR records the substrate; the specific whole-module VC claim catalog (#201) and language-surface details of `proof`/`conjecture` (#200) remain owned by their issues.
 
 ## Scope
 
 This ADR covers the v0.2 verification-cluster substrate:
 
-- **#264** — the runtime itself, command-line surface, build integration, equivalence policy.
+- **#264** — the runtime itself, command-line surface, build integration, exporter policy.
 - **#200** — the four-state failure model, narrow SMT tier (linear integer arithmetic, booleans, datatypes, equality on strings), Decimal-as-Real-with-refusal encoding, Z3-always-bundled packaging, single-axis cache key `{logicHash, trulicVersion}`, the recursion ban (no induction), refusal of `conjecture` on raw `String`.
 - **#201** — encoder reuse and severity defaults only. The specific catalog of synthesized module-level VCs (rejection completeness, invariant preservation, forbidden-state unreachability per the issue's stated examples) is decided separately on #201 before implementation.
 
 ## Decisions
 
-### Branch C — replace xUnit immediately
+### Branch C — replace xUnit immediately (and, per amendment, drop xUnit emission)
 
-xUnit shifts from being the runtime to being an export format. There is no parallel-runtime release-cycle window; the in-process runtime is *the* runtime from the day the cut-over PR lands. Branch B (parallel runtimes during a transition cycle) was rejected as ongoing maintenance tax. Branch A (keep xUnit indefinitely) was rejected as locking in an asymmetry that gets worse with every new verification feature. v0.x's explicit "breaking changes permitted" posture makes Branch C affordable; the user base is small enough that a clean cut-over costs less than dual maintenance.
+xUnit ceases to be part of the Trulic toolchain. The original Branch C kept xUnit as an opt-in export format; the 2026-05-27 amendment dropped this in favor of TRX/JUnit XML exporters on `compile verify`. There is no parallel-runtime release-cycle window; the in-process runtime is *the* runtime from the day the cut-over PR lands. Branch B (parallel runtimes during a transition cycle) was rejected as ongoing maintenance tax. Branch A (keep xUnit indefinitely) was rejected as locking in an asymmetry that gets worse with every new verification feature. v0.x's explicit "breaking changes permitted" posture makes Branch C affordable; the user base is small enough that a clean cut-over costs less than dual maintenance.
 
 ### Project layout — `Trulic.Verification` (net10.0)
 
@@ -38,13 +56,17 @@ A new project hosts the runtime: Roslyn host, the four-state `VerificationResult
 
 `dotnet build` of an adopter's host project emits domain `.g.cs` (via the source generator) and that is the entire build-time work. Verifications are not executed during `dotnet build`. Editor-time signal comes from the LSP (#276); CI runs `compile verify` as an explicit step. The MSBuild-target alternative (build-time gating via `<TrulicVerifyOnBuild>`) is deferred to its own ADR — see #294.
 
-### xUnit export — opt-in via csproj
+### xUnit emission — dropped (amended 2026-05-27)
 
-`<TrulicEmitXUnit>true</TrulicEmitXUnit>` in the adopter's csproj activates the source generator's xUnit emission, producing the same `[Fact]` `.g.cs` files as v0.1. Default off. Adopters who relied on `dotnet test`-based CI in v0.1 either add the property and keep their existing workflow, or migrate CI to `compile verify`. The source generator stays netstandard2.0 — opting in adds a conditional branch to its code generation, no new dependencies.
+The source generator does not emit xUnit `[Fact]` files. `Trulic.Compiler/TestGen/XUnitTestEmitter.cs` is deleted alongside the cutover PR. The `<TrulicEmitXUnit>` csproj property is not introduced. Rationale: under the in-process runtime, an xUnit export is either a thin shell delegating to the manifest (offering no durable value past Test Explorer integration, and pulling Z3 native binaries into the adopter's `dotnet test` runtime), or a duplicated implementation that compounds the maintenance tax Branch C set out to eliminate. Either path is foreclosed once #200 lands because `proof` and `conjecture` cannot be expressed as xUnit `[Fact]`s at all. The simpler stance is to commit fully to the runtime and serve the CI-consumer use case directly via exporters.
 
-### Equivalence harness — permanent CI gate
+### TRX / JUnit XML exporters on `compile verify` (amended 2026-05-27)
 
-The equivalence harness runs `compile verify` and `compile verify --emit-xunit && dotnet test` over `examples/` + `stdlib/` and fails on divergence. It is **not** a transitional Branch-B-style gate. It is a permanent contract that the export format agrees with the runtime indefinitely. This forces `--emit-xunit` to stay honest as an export rather than rotting into an unmaintained fork the first time the runtime evolves and the exporter doesn't.
+`compile verify` accepts `--logger trx` and `--logger junit` flags that serialize the run's `VerificationResult` records to TRX or JUnit XML for consumption by Azure DevOps, GitHub Actions, Octopus, and other CI test-result aggregators. The exporters serialize from the unified `VerificationResult`, so they cover all four verification kinds, not only `verify` rows. Output path defaults match `dotnet test --logger`'s conventions for least migration friction.
+
+### IDE Test Explorer — deferred to follow-up
+
+Adopters who relied on IDE Test Explorer green/red icons must use `compile verify` watch mode or LSP decorations (#276) until a dedicated Trulic Test Explorer adapter ships under `area: tooling`. The v0.2 changelog flags this gap explicitly.
 
 ### Four-state model
 
@@ -113,13 +135,14 @@ A formal JSON schema in `docs/spec/` from day one (mirroring `doc-artifact.schem
 
 ## Consequences
 
-- Adopters' v0.1 `dotnet test`-based CI breaks unless they add `<TrulicEmitXUnit>true</TrulicEmitXUnit>` to their csproj *or* migrate CI to `compile verify`. The v0.2 changelog calls out the migration prominently; the v0.x preview banner stays.
+- Adopters' v0.1 `dotnet test`-based CI breaks. Migration path is `compile verify` (with optional `--logger trx` / `--logger junit` for existing aggregator integrations). The v0.2 changelog calls out the migration prominently; the v0.x preview banner stays.
+- IDE Test Explorer integration is unavailable until a dedicated Trulic Test Explorer adapter ships. Adopters bridge the gap with `compile verify` watch mode or LSP decorations (#276).
 - `Trulic.Cli` and `Trulic.Lsp` both gain a transitive dependency on Z3. The installed `trulic` tool grows by Z3's native binary size (~30–50 MB per RID).
-- The equivalence harness adds CI time roughly equal to running `dotnet test` over generated `.g.cs` projects for the `examples/` + `stdlib/` corpus.
 - `compile check` stays cheap and Z3-free; the on-save / pre-commit story is unchanged.
-- The runtime becomes the convergence point for the v0.2 verification cluster: #268's Decimal refusal predicate, #42's trace fingerprinting (incremental targeting), #207's proof discharge + caching, and #276's live LSP feedback all consume or extend the same runtime surface.
+- The runtime becomes the convergence point for the v0.2 verification cluster: #268's Decimal refusal predicate, #42's trace fingerprinting (now bundled into the same PR per the 2026-05-27 grilling), #207's proof discharge + caching, and #276's live LSP feedback all consume or extend the same runtime surface.
 - The pre-1.0 schema-pinning debt (#293) is taken on knowingly.
 - The MSBuild-integration question (#294) is deferred, not foreclosed.
+- `XUnitTestEmitter.cs` and `GeneratedTestExecutionTests.cs` are deleted in the cutover PR. The `Trulic.Compiler/TestGen/` directory shrinks to support code for any future exporters; no test-generation logic remains in `Trulic.Compiler`.
 
 ## Open questions deferred to implementation
 

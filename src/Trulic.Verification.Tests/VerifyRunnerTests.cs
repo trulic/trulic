@@ -1,0 +1,537 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+using Xunit;
+
+namespace Trulic.Verification.Tests;
+
+/// <summary>
+/// End-to-end tests for <see cref="VerifyRunner"/>: parse → analyze →
+/// emit → Roslyn compile → manifest discover → execute, all from a
+/// .trulic source file on disk.
+/// </summary>
+public class VerifyRunnerTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public VerifyRunnerTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "trulic-verify-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_tempDir, recursive: true); }
+        catch (IOException) { /* best-effort */ }
+        catch (UnauthorizedAccessException) { /* best-effort */ }
+        GC.SuppressFinalize(this);
+    }
+
+    [Fact]
+    public void Empty_Input_Directory_Returns_Empty_Run()
+    {
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.Results);
+        Assert.False(run.HasFailures);
+    }
+
+    [Fact]
+    public void Passing_Verify_Yields_Verified_Result()
+    {
+        WriteSource("test.trulic", """
+            module Test.E
+
+            pure Double(n: Integer): Integer
+              verify "Double value" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures);
+        Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Verified, run.Results[0].State);
+        var (verified, _, _, _) = run.Counts();
+        Assert.Equal(1, verified);
+    }
+
+    [Fact]
+    public void Failing_Verify_Yields_Failed_Result_With_Actual_And_Expected()
+    {
+        WriteSource("test.trulic", """
+            module Test.F
+
+            pure Double(n: Integer): Integer
+              verify "Double value" {
+                (2) == 5
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.True(run.HasFailures);
+        Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Failed, run.Results[0].State);
+        Assert.Equal("4", run.Results[0].Actual);
+        Assert.Equal("5", run.Results[0].Expected);
+    }
+
+    [Fact]
+    public void Multiple_Verifies_All_Execute()
+    {
+        WriteSource("test.trulic", """
+            module Test.M
+
+            pure Double(n: Integer): Integer
+              verify "value 1" {
+                (1) == 2
+              }
+              verify "value 2" {
+                (3) == 6
+              }
+              verify "value 3" {
+                (5) == 10
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures);
+        Assert.Equal(3, run.Results.Count);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Fact]
+    public void Parse_Error_Is_Surfaced_As_Diagnostic_With_No_Results()
+    {
+        WriteSource("test.trulic", "this is not valid trulic");
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.True(run.HasFailures);
+        Assert.NotEmpty(run.Diagnostics);
+        Assert.Empty(run.Results);
+    }
+
+    [Fact]
+    public void Semantic_Error_Halts_Pipeline_Before_Emit()
+    {
+        // Reference to an undeclared shape produces a semantic error. The
+        // pipeline must surface it as a diagnostic and skip emit/execute —
+        // this exercises the post-analyzer HasErrors early-return branch.
+        WriteSource("test.trulic", """
+            module Test.SemanticErr
+
+            pure NoSuchShape(x: NotDeclared): Integer
+              verify "v" { (0) == 0 }
+            { return 0; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.True(run.HasFailures);
+        Assert.NotEmpty(run.Diagnostics);
+        Assert.Contains(run.Diagnostics, d =>
+            d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Empty(run.Results);
+    }
+
+    [Fact]
+    public void Cancellation_Mid_Parse_Throws_OperationCanceledException()
+    {
+        // Cancellation between file reads is the early bail-out path. We
+        // write enough files that the cancellation token has time to fire
+        // before parse completes.
+        for (int i = 0; i < 5; i++)
+        {
+            WriteSource($"f{i}.trulic", $$"""
+                module Test.Cancel{{i}}
+                pure F(): Integer
+                  verify "v" { () == 1 }
+                { return 1; }
+                """);
+        }
+
+        using var cts = new System.Threading.CancellationTokenSource();
+        cts.Cancel();
+
+        Assert.Throws<System.OperationCanceledException>(
+            () => VerifyRunner.Run(_tempDir, cts.Token));
+    }
+
+    [Fact]
+    public void Distinct_Trace_Aggregation_Fires_TRULIC3005_When_All_Rows_Hit_Same_Branch()
+    {
+        // Function has TCC=5 (4 if-decisions on n) → RequiredDistinctTraces=2.
+        // The static analyzer sees 2 verify rows and is satisfied. Both
+        // rows pass n=10 → both compute the correct result (Verified) but
+        // exercise the same execution trace. The runtime check must flag
+        // this: distinct traces = 1, required = 2.
+        WriteSource("test.trulic", """
+            module Test.D
+
+            pure Classify(n: Integer): Integer
+              verify "row 1" {
+                (10) == 1
+              }
+              verify "row 2" {
+                (10) == 1
+              }
+            {
+              if (n > 100) { return 4; }
+              if (n > 50)  { return 3; }
+              if (n > 25)  { return 2; }
+              if (n > 0)   { return 1; }
+              return 0;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.True(run.HasFailures);
+        Assert.Contains(run.Diagnostics, d =>
+            d.Code == "TRULIC3005"
+            && d.Message.Contains("only 1", System.StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Distinct_Trace_Aggregation_Passes_When_Rows_Hit_Distinct_Branches()
+    {
+        // Same shape as above but rows pass different inputs (n=10 vs n=200)
+        // that hit different branches. Distinct trace count = 2, meets the
+        // required floor.
+        WriteSource("test.trulic", """
+            module Test.D
+
+            pure Classify(n: Integer): Integer
+              verify "small" {
+                (10) == 1
+              }
+              verify "large" {
+                (200) == 4
+              }
+            {
+              if (n > 100) { return 4; }
+              if (n > 50)  { return 3; }
+              if (n > 25)  { return 2; }
+              if (n > 0)   { return 1; }
+              return 0;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3005");
+    }
+
+    [Fact]
+    public void Distinct_Trace_Aggregation_Differentiates_Match_Arms()
+    {
+        // Regression for the #42 emitter-instrumentation gap: a function
+        // that branches only via match expressions (no `if`) must still
+        // produce distinct trace hashes per arm, so the runtime check
+        // can satisfy RequiredDistinctTraces. Before MatchArm
+        // instrumentation, all rows produced null/empty traces → distinct
+        // = 1 → false-positive TRULIC3005.
+        WriteSource("match.trulic", """
+            module Test.M
+
+            union Status {
+              Draft
+              Submitted
+              Paid
+              Refunded
+              Cancelled
+            }
+
+            pure Describe(s: Status): Integer
+              verify "draft" {
+                (Status.Draft) == 0
+              }
+              verify "submitted" {
+                (Status.Submitted) == 1
+              }
+            {
+              return match s {
+                Draft => 0
+                Submitted => 1
+                Paid => 2
+                Refunded => 3
+                _ => -1
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        // Two rows hit different arms → distinct = 2 → required = 2 → no diag.
+        var detail = string.Join("; ",
+            run.Diagnostics.Select(d => $"{d.Code}:{d.Message}")
+                .Concat(run.Results.Select(r => $"{r.EntryName}={r.State} actual={r.Actual} expected={r.Expected}")));
+        Assert.False(run.HasFailures, detail);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3005");
+    }
+
+    [Fact]
+    public void Distinct_Trace_Aggregation_Fires_When_Match_Rows_Hit_Same_Arm()
+    {
+        // Counterpart: same TCC, but both verify rows hit the Draft arm.
+        // Runtime check must catch this redundancy.
+        WriteSource("match.trulic", """
+            module Test.M
+
+            union Status {
+              Draft
+              Submitted
+              Paid
+              Refunded
+              Cancelled
+            }
+
+            pure Describe(s: Status): Integer
+              verify "draft 1" {
+                (Status.Draft) == 0
+              }
+              verify "draft 2" {
+                (Status.Draft) == 0
+              }
+            {
+              return match s {
+                Draft => 0
+                Submitted => 1
+                Paid => 2
+                Refunded => 3
+                _ => -1
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.True(run.HasFailures);
+        Assert.Contains(run.Diagnostics, d =>
+            d.Code == "TRULIC3005"
+            && d.Message.Contains("only 1", System.StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Distinct_Trace_Aggregation_Differentiates_Table_Rows()
+    {
+        // Table-only branching: a decision table has one branch ID, with
+        // outcome = row index. Four verify rows hitting the four distinct
+        // RHS values must produce four distinct trace hashes — the table
+        // complexity axis requires one row per distinct RHS.
+        WriteSource("table.trulic", """
+            module Test.T
+
+            pure ShippingFee(zip: Integer): Decimal
+              verify "premium" {
+                (90210) == 15.00
+              }
+              verify "free" {
+                (10001) == 0.00
+              }
+              verify "standard" {
+                (30301) == 10.00
+              }
+              verify "other" {
+                (99999) == 5.00
+              }
+            {
+              return table (zip) {
+                (90210) => 15.00
+                (10001) => 0.00
+                (30301) => 10.00
+                (_) => 5.00
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var detail = string.Join("; ",
+            run.Diagnostics.Select(d => $"{d.Code}:{d.Message}")
+                .Concat(run.Results.Select(r => $"{r.EntryName}={r.State} a={r.Actual} e={r.Expected} m={r.Message}")));
+        Assert.False(run.HasFailures, detail);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3005");
+    }
+
+    [Fact]
+    public void Verify_Runner_Handles_Rich_Source_With_Match_Reject_And_With_Update()
+    {
+        // Comprehensive shape: union, error, contextual function with
+        // capabilities, pattern-match dispatch, reject + with-update + emit
+        // — exercises many ManifestEmitter and walker branches in one
+        // end-to-end test.
+        WriteSource("rich.trulic", """
+            module Test.Rich
+
+            union OrderStatus {
+              Draft
+              Submitted
+              Paid
+            }
+
+            shape Order {
+              Id: Integer
+              Status: OrderStatus
+            }
+
+            error OrderError {
+              InvalidStateTransition(From: OrderStatus, To: OrderStatus)
+            }
+
+            contextual Submit(o: Order): Order
+              rejects OrderError
+              using [Moment]
+              verify "draft submits" {
+                (Order { Id: 1, Status: OrderStatus.Draft }) == Order { Id: 1, Status: OrderStatus.Submitted }
+              }
+            {
+              match o.Status {
+                Draft => {
+                  return o with { Status: OrderStatus.Submitted };
+                }
+                _ => reject OrderError.InvalidStateTransition(o.Status, OrderStatus.Submitted)
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures, string.Join("; ",
+            run.Diagnostics.Select(d => $"{d.Code}:{d.Message}")
+                .Concat(run.Results.Where(r => r.State != VerificationState.Verified)
+                    .Select(r => $"{r.EntryName}={r.State}"))));
+        Assert.Single(run.Results);
+    }
+
+    [Fact]
+    public void Result_SourceFile_Is_Populated_From_Originating_Trulic_Path()
+    {
+        // Regression for the previously-empty SourceFile field. The
+        // VerifyRunner reads the file path itself, so it stamps the
+        // originating .trulic path onto every VerifyEntry — failure
+        // renderers, TRX descriptions, and JUnit `file` attrs now carry
+        // a navigable path.
+        var path = Path.Combine(_tempDir, "navigable.trulic");
+        File.WriteAllText(path, """
+            module Test.SF
+
+            pure One(): Integer
+              verify "value" {
+                () == 1
+              }
+            { return 1; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Single(run.Results);
+        Assert.Equal(path, run.Results[0].SourceFile);
+        Assert.NotEqual(string.Empty, run.Results[0].SourceFile);
+    }
+
+    [Fact]
+    public void Multiple_Files_Discover_All_Manifests()
+    {
+        WriteSource("a.trulic", """
+            module Test.A
+
+            pure One(): Integer
+              verify "a" { () == 1 }
+            { return 1; }
+            """);
+        WriteSource("b.trulic", """
+            module Test.B
+
+            pure Two(): Integer
+              verify "b" { () == 2 }
+            { return 2; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures);
+        Assert.Equal(2, run.Results.Count);
+    }
+
+    [Fact]
+    public void Verify_Run_Uses_Collectible_AssemblyLoadContext_That_GC_Reclaims()
+    {
+        WriteSource("test.trulic", """
+            module Test.ALC
+
+            pure One(): Integer
+              verify "one" {
+                () == 1
+              }
+            {
+              return 1;
+            }
+            """);
+
+        // Run the pipeline inside a NoInlining frame and return only a
+        // WeakReference to the ALC. If the runner correctly loads into a
+        // collectible ALC and calls Unload(), then after GC the ALC has no
+        // strong roots and becomes reclaimable.
+        var alcRef = RunAndGetLoadContextWeakRef(_tempDir);
+
+        for (int i = 0; i < 10 && alcRef.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+
+        Assert.False(alcRef.IsAlive,
+            "VerifyRunner's AssemblyLoadContext should be collectible and " +
+            "reclaimed by GC after Unload — otherwise repeated runs leak.");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference RunAndGetLoadContextWeakRef(string dir)
+    {
+        // Hook into VerifyRunner so we observe the ALC before Unload + GC
+        // collapses it. Returning only a WeakReference is the standard
+        // collectible-ALC test pattern from the BCL — strong references
+        // would defeat the GC reclamation we're trying to prove.
+        AssemblyLoadContext? captured = null;
+        void Handler(AssemblyLoadContext alc) => captured = alc;
+        VerifyRunner.__LoadContextCreatedForTests += Handler;
+        try
+        {
+            VerifyRunner.Run(dir);
+        }
+        finally
+        {
+            VerifyRunner.__LoadContextCreatedForTests -= Handler;
+        }
+
+        Assert.NotNull(captured);
+        Assert.True(captured!.IsCollectible,
+            "Runner's ALC must be created with isCollectible: true");
+        var weak = new WeakReference(captured);
+        captured = null;
+        return weak;
+    }
+
+    private void WriteSource(string fileName, string content) =>
+        File.WriteAllText(Path.Combine(_tempDir, fileName), content);
+}

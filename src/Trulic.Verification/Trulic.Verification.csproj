@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Trulic.Verification</RootNamespace>
+    <PackageId>Trulic.Verification</PackageId>
+    <Description>Unified verification runtime for Trulic — in-process executor for verify / proof / conjecture / whole-module VCs (ADR-0002). Compiles emitted domain code with Roslyn, loads the assembly, executes assertions, and dispatches proof discharge through a Trulic-AST→Z3 encoder.</Description>
+    <PackageTags>trulic;dsl;domain;verification;runtime</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
+    <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.13.0" />
+    <PackageReference Include="System.IO.Hashing" Version="9.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Trulic.Verification.Tests" />
+  </ItemGroup>
+</Project>

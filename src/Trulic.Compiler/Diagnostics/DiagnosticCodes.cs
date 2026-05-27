@@ -25,7 +25,16 @@ public static class DiagnosticCodes
     public const string MissingRejectionVerification = "TRULIC3002";
     public const string DeadContractMember = "TRULIC3003";
     public const string ClosedRejectionSetViolation = "TRULIC3004";
-    public const string InsufficientHappyPathVerification = "TRULIC3005";
+    /// <summary>
+    /// Fires when the analyzer's count-based precondition for distinct-trace
+    /// coverage is not met (verify-row count &lt; <c>RequiredDistinctTraces</c>),
+    /// or when the runtime observes <c>distinct(traceHashes) &lt; required</c>
+    /// after executing verifies. Renamed from <c>InsufficientHappyPathVerification</c>
+    /// per the 2026-05-27 grilling on #42 — the semantic shifted from
+    /// counting verify rows to counting distinct execution-trace
+    /// fingerprints, but the diagnostic slot is reused.
+    /// </summary>
+    public const string InsufficientHappyPathDistinctTraces = "TRULIC3005";
 
     // Transition warnings (TRULIC2xxx)
     public const string TransitionNotExhaustive = "TRULIC2011";

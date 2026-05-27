@@ -4,7 +4,6 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.TestGen;
 
 namespace Trulic.Compiler.Tests.CodeGen;
 
@@ -89,17 +88,11 @@ public class CodegenSnapshotTests
         CompareOrUpdate(emitted, form + ".cs");
     }
 
-    /// <summary>
-    /// The <c>verify</c> form: <see cref="XUnitTestEmitter"/> turns verify
-    /// blocks into xUnit test classes. Pins the generated test-class shape.
-    /// </summary>
-    [Fact]
-    public void VerifyBlock_TestClass_MatchesGolden()
-    {
-        var module = ParseAndAnalyze(ReadFixture("verify"));
-        var emitted = Format(XUnitTestEmitter.Emit(module));
-        CompareOrUpdate(emitted, "verify.tests.cs");
-    }
+    // VerifyBlock_TestClass_MatchesGolden snapshot was tied to the
+    // removed XUnitTestEmitter (ADR-0002 amendment). The ManifestEmitter
+    // golden is exercised by Trulic.Compiler.Tests.CodeGen.ManifestEmitterTests
+    // and by the end-to-end VerifyRunnerTests; no separate snapshot
+    // pin is needed here.
 
     /// <summary>
     /// <c>module X.Y</c> → C# namespace is a structural mapping rule rather

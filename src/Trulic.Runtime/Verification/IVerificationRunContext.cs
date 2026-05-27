@@ -1,0 +1,88 @@
+using System;
+using System.Threading;
+
+namespace Trulic.Runtime.Verification;
+
+/// <summary>
+/// The contract the unified verification runtime supplies to each
+/// manifest <c>Run</c> delegate. Lives in <c>Trulic.Runtime</c>
+/// (netstandard2.0) so emitted manifest code in adopter assemblies can
+/// reference it without a transitive dependency on <c>Trulic.Verification</c>
+/// or Z3.
+/// <para>
+/// The runtime implements this interface privately, captures the calls
+/// into a <c>VerificationResult</c>, and reports diagnostics. Manifest
+/// delegates are written against this surface only.
+/// </para>
+/// <para>
+/// See ADR-0002 (unified verification runtime) for the architecture and
+/// the four-state result model.
+/// </para>
+/// </summary>
+public interface IVerificationRunContext
+{
+    /// <summary>
+    /// Capability default for the <c>Moment</c> input. Returns
+    /// <see cref="DateTimeOffset"/> to align with how Trulic's
+    /// <c>DateTime</c> type is emitted as C# (see the type-coercion
+    /// rules in <c>CommonEmitter</c>).
+    /// </summary>
+    DateTimeOffset Now { get; }
+
+    /// <summary>Capability default for the <c>CauseId</c> input.</summary>
+    Guid CauseId { get; }
+
+    /// <summary>
+    /// Deterministic seed for any stochastic operation (e.g.
+    /// <c>conjecture</c> sampling in #200). Derived from
+    /// <c>{logicHash, trulicVersion}</c> per ADR-0002.
+    /// </summary>
+    ulong Seed { get; }
+
+    /// <summary>
+    /// Cancellation propagated by the runtime (SMT timeout in #200, LSP
+    /// stale-keystroke cancellation in #276).
+    /// </summary>
+    CancellationToken CancellationToken { get; }
+
+    /// <summary>Reports the assertion held (state: <c>verified</c>).</summary>
+    void Pass();
+
+    /// <summary>
+    /// Reports the assertion did not hold (state: <c>failed</c>). The
+    /// runtime formats <paramref name="actual"/> and <paramref name="expected"/>
+    /// for diagnostics; <paramref name="message"/> is an optional caller
+    /// label, typically the verify block's title.
+    /// </summary>
+    void Fail(string actual, string expected, string? message = null);
+
+    /// <summary>
+    /// Reports an unverified outcome (state: <c>unverified</c>) — runtime
+    /// timeout, encoder defect, or undischargeable proof.
+    /// </summary>
+    void Unverified(string reason);
+
+    /// <summary>
+    /// Reports a refused outcome (state: <c>refused</c>) — the runtime or
+    /// encoder deliberately declined (e.g. Decimal rounding refusal in
+    /// #268, raw-<c>String</c> conjecture refusal in #200).
+    /// </summary>
+    void Refused(string reason);
+
+    /// <summary>
+    /// Records a branch-site visit for execution-trace fingerprinting
+    /// (#42). The runtime collects the sequence of
+    /// (<paramref name="branchId"/>, <paramref name="outcomeId"/>) pairs
+    /// per verify execution and hashes them into a 64-bit trace identifier
+    /// used by the <c>InsufficientHappyPathDistinctTraces</c> analyzer.
+    /// <para>
+    /// Branch IDs are assigned by AST traversal order in the source
+    /// generator, are stable across rebuilds for the same source, and
+    /// are zero-based per function. Outcome IDs encode which path was
+    /// taken at the branch site (e.g. 0/1 for <c>if</c> taken/not-taken,
+    /// arm index for <c>match</c>, 0/1 for <c>&amp;&amp;</c>/<c>||</c>
+    /// short-circuit outcome).
+    /// </para>
+    /// </summary>
+    void RecordBranch(int branchId, int outcomeId);
+}
