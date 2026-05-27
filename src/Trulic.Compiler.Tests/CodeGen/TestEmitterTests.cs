@@ -700,6 +700,37 @@ public class TestEmitterTests
     }
 
     [Fact]
+    public void TransitionVerifyBlock_PositionalArg_CoercesStringToDateTime()
+    {
+        var code = EmitTests("""
+            module Test.TV
+
+            union Light {
+              Red
+              Green
+            }
+
+            shape Signal {
+              State: Light
+              transitions on State {
+                Mark(stamp: DateTime) {
+                  Red => Green
+                }
+                verify "marks" {
+                  Mark(Signal.Resting, "2026-01-01T00:00:00Z") == Signal.Resting
+                }
+              }
+              example Resting { State: Light.Red }
+            }
+            """);
+
+        // The DateTime parameter receives a string literal in the verify
+        // call; it must be coerced via DateTimeOffset.Parse, not passed
+        // through as a raw string.
+        Assert.Contains("DateTimeOffset.Parse(\"2026-01-01T00:00:00Z\")", code);
+    }
+
+    [Fact]
     public void VerifyBlock_NestedPathPattern_CoercesStringToDateTime()
     {
         var code = EmitTests("""

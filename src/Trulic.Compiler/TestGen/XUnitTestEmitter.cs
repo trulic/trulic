@@ -71,7 +71,7 @@ public static class XUnitTestEmitter
                 var testName = SanitizeTestName(block.Name);
                 if (block.Assertions.Count > 1)
                     testName += $"_Case{i + 1}";
-                EmitTransitionTestMethod(sb, declName, block.Assertions[i], testName, module);
+                EmitTransitionTestMethod(sb, declName, transitions, block.Assertions[i], testName, module);
             }
         }
     }
@@ -82,7 +82,8 @@ public static class XUnitTestEmitter
     /// equality, pattern, or rejection expectation against that result.
     /// </summary>
     private static void EmitTransitionTestMethod(
-        StringBuilder sb, string declName, VerifyAssertion assertion, string testName, ModuleDecl module)
+        StringBuilder sb, string declName, TransitionsBlock transitions,
+        VerifyAssertion assertion, string testName, ModuleDecl module)
     {
         sb.AppendLine("    [Fact]");
         sb.AppendLine($"    public void {testName}()");
@@ -90,7 +91,23 @@ public static class XUnitTestEmitter
 
         var call = (CallExpr)assertion.Inputs[0];
         var transitionName = ((IdentifierExpr)call.Target).Name;
-        var args = string.Join(", ", call.Arguments.Select(EmitTransitionArg));
+        var entry = transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
+        var emittedArgs = new List<string>();
+        var positionalIndex = 0;
+        foreach (var arg in call.Arguments)
+        {
+            if (arg is FieldAssignment fa)
+            {
+                emittedArgs.Add($"{CommonEmitter.ToCamelCase(fa.Path[0])}: {CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))}");
+            }
+            else
+            {
+                var paramType = ResolveTransitionPositionalType(positionalIndex, declName, entry, transitions);
+                emittedArgs.Add(CoerceValue(arg, paramType));
+                positionalIndex++;
+            }
+        }
+        var args = string.Join(", ", emittedArgs);
         var callExpr = $"{declName}Transitions.{transitionName}({args})";
 
         var expected = assertion.Expected;
@@ -121,14 +138,28 @@ public static class XUnitTestEmitter
     }
 
     /// <summary>
-    /// Emits one transition-call argument. A named argument (<c>moment: ...</c>)
-    /// targets an optional capability parameter and is coerced to the
-    /// capability's C# type; positional arguments are emitted as written.
+    /// Resolves the declared type of a positional argument to an emitted
+    /// transition method. Position 0 is the entity itself; positions
+    /// 1..(N+M) cover the transition's declared parameters followed by the
+    /// trailing capability parameters in declaration order. Returns null
+    /// when no entry matches or the position is out of range (the caller
+    /// then falls back to uncoerced emission).
     /// </summary>
-    private static string EmitTransitionArg(AstNode arg) =>
-        arg is FieldAssignment fa
-            ? $"{CommonEmitter.ToCamelCase(fa.Path[0])}: {CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))}"
-            : EmitValue(arg);
+    private static TypeRef? ResolveTransitionPositionalType(
+        int positionalIndex, string declName, TransitionEntry? entry, TransitionsBlock transitions)
+    {
+        if (positionalIndex == 0)
+            return TypeRef.Simple(declName);
+        if (entry is null)
+            return null;
+        var paramOffset = positionalIndex - 1;
+        if (paramOffset < entry.Params.Count)
+            return entry.Params[paramOffset].Type;
+        var capOffset = paramOffset - entry.Params.Count;
+        return capOffset < transitions.Capabilities.Count
+            ? CapabilityTypeRef(transitions.Capabilities[capOffset])
+            : null;
+    }
 
     private static void EmitFileHeader(StringBuilder sb, string ns, ModuleDecl module)
     {
