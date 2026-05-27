@@ -11,7 +11,7 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public enum BranchKind
 {
-    /// <summary>An <c>if</c> or <c>else if</c> condition.</summary>
+    /// <summary>An <c>if</c> or <c>else if</c> condition (statement or expression form).</summary>
     If,
 
     /// <summary>An <c>&amp;&amp;</c> short-circuit operator in a condition.</summary>
@@ -51,6 +51,14 @@ public sealed record BranchSite(int Id, BranchKind Kind, SourceLocation Location
 /// </list>
 /// Without a shared enumerator the two would drift, and the runtime's
 /// trace-hash count could never satisfy the analyzer's required count.
+/// <para>
+/// Traversal walks every container expression (binary operators, calls,
+/// constructors, with-updates, lists, indexers, etc.) so a <c>match</c>
+/// or <c>table</c> nested inside <c>Some(match …)</c>, <c>f(match …)</c>,
+/// or <c>arr[match …]</c> is correctly counted. <see cref="LambdaExpr"/>
+/// bodies are deliberately NOT walked — their branches belong to the
+/// callee scope (modular-reasoning argument, #42 grilling Q5).
+/// </para>
 /// </summary>
 public static class BranchSites
 {
@@ -97,6 +105,15 @@ public static class BranchSites
                 }
                 break;
 
+            case IfExpr ifExpr:
+                // Ternary-style if as a value-producing expression. Same
+                // cyclomatic weight as IfStatement (+1 for the decision).
+                sites.Add(new BranchSite(0, BranchKind.If, ifExpr.Location));
+                CollectFromCondition(ifExpr.Condition, sites);
+                CollectFromNode(ifExpr.ThenBranch, sites);
+                CollectFromNode(ifExpr.ElseBranch, sites);
+                break;
+
             case MatchExpr matchExpr:
                 // ComputeTCC counts (arms - 1) — first arm is the natural
                 // through-path. Branch sites mirror that count exactly.
@@ -104,6 +121,9 @@ public static class BranchSites
                 {
                     sites.Add(new BranchSite(0, BranchKind.MatchArm, matchExpr.Location));
                 }
+                // Walk the subject — `match f(match …) { … }` must count
+                // the inner match's arms too.
+                CollectFromNode(matchExpr.Subject, sites);
                 foreach (var arm in matchExpr.Arms)
                 {
                     if (arm.Guard is not null)
@@ -116,9 +136,12 @@ public static class BranchSites
                 break;
 
             case TableExpr table:
+                foreach (var iv in table.InputVars)
+                    CollectFromNode(iv, sites);
                 foreach (var row in table.Rows)
                 {
                     sites.Add(new BranchSite(0, BranchKind.TableRow, row.Location));
+                    CollectFromNode(row.Result, sites);
                 }
                 break;
 
@@ -130,6 +153,14 @@ public static class BranchSites
                 CollectFromNode(ret.Value, sites);
                 break;
 
+            case RejectStatement rej:
+                CollectFromNode(rej.Error, sites);
+                break;
+
+            case EmitStatement emit:
+                CollectFromNode(emit.Event, sites);
+                break;
+
             case ExprStatement expr:
                 CollectFromNode(expr.Expression, sites);
                 break;
@@ -138,28 +169,99 @@ public static class BranchSites
                 CollectFromBlock(block, sites);
                 break;
 
-            // Calls into other Trulic functions are explicitly NOT
-            // recursed through (#42 grilling Q5: trace explosion +
-            // modular-reasoning argument). Arithmetic / member access
-            // / literals carry no decision points.
+            // -- Container expressions: recurse but introduce no sites --
+
+            case BinaryExpr bin:
+                // `&&` / `||` outside an if/while condition or arm guard do
+                // NOT add a branch site (TCC scopes boolean-short-circuit
+                // counting to conditions). Operands may still contain
+                // nested match / table / if-expressions.
+                CollectFromNode(bin.Left, sites);
+                CollectFromNode(bin.Right, sites);
+                break;
+
+            case UnaryExpr unary:
+                CollectFromNode(unary.Operand, sites);
+                break;
+
+            case CallExpr call:
+                // Per #42 grilling Q5: calls into other Trulic functions
+                // do not get traced through. Target is just the identifier;
+                // arguments are the caller's expressions and DO get walked.
+                CollectFromNode(call.Target, sites);
+                foreach (var arg in call.Arguments)
+                    CollectFromNode(arg, sites);
+                break;
+
+            case MemberAccessExpr m:
+                CollectFromNode(m.Object, sites);
+                break;
+
+            case IndexExpr ix:
+                CollectFromNode(ix.Collection, sites);
+                CollectFromNode(ix.Index, sites);
+                break;
+
+            case WithExpr with:
+                CollectFromNode(with.Base, sites);
+                foreach (var a in with.Assignments)
+                    CollectFromNode(a, sites);
+                break;
+
+            case FieldAssignment fa:
+                CollectFromNode(fa.Value, sites);
+                break;
+
+            case IndexedFieldAssignment ifa:
+                foreach (var seg in ifa.Segments)
+                    if (seg.Index is not null) CollectFromNode(seg.Index, sites);
+                CollectFromNode(ifa.Value, sites);
+                break;
+
+            case ConstructExpr ce:
+                foreach (var a in ce.Assignments)
+                    CollectFromNode(a, sites);
+                break;
+
+            case SomeExpr some:
+                CollectFromNode(some.Value, sites);
+                break;
+
+            case ListExpr list:
+                foreach (var el in list.Elements)
+                    CollectFromNode(el, sites);
+                break;
+
+            case RoundedDivisionExpr rd:
+                CollectFromNode(rd.Left, sites);
+                CollectFromNode(rd.Right, sites);
+                break;
+
+            // LambdaExpr.Body deliberately NOT walked — branches inside
+            // belong to the lambda's own (callee) scope, not the lexical
+            // caller. Same modular-reasoning argument as CallExpr targets.
+            // Literals, identifiers, qualified identifiers, NoneExpr: no
+            // children that could carry branch sites.
         }
     }
 
     private static void CollectFromCondition(AstNode condition, List<BranchSite> sites)
     {
-        if (condition is BinaryExpr bin)
+        if (condition is BinaryExpr bin
+            && (bin.Operator == "&&" || bin.Operator == "||"))
         {
-            switch (bin.Operator)
-            {
-                case "&&":
-                    sites.Add(new BranchSite(0, BranchKind.AndOperator, bin.Location));
-                    break;
-                case "||":
-                    sites.Add(new BranchSite(0, BranchKind.OrOperator, bin.Location));
-                    break;
-            }
+            sites.Add(new BranchSite(
+                0,
+                bin.Operator == "&&" ? BranchKind.AndOperator : BranchKind.OrOperator,
+                bin.Location));
             CollectFromCondition(bin.Left, sites);
             CollectFromCondition(bin.Right, sites);
+            return;
         }
+
+        // Non-boolean condition (a function call, a match expression that
+        // evaluates to Boolean, etc.) — fall back to the general walker so
+        // nested branching constructs still get counted.
+        CollectFromNode(condition, sites);
     }
 }

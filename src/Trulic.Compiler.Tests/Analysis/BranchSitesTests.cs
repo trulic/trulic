@@ -271,6 +271,124 @@ public class BranchSitesTests
     }
 
     [Fact]
+    public void Match_Nested_In_Call_Argument_Is_Counted()
+    {
+        // Regression for the Gemini-flagged traversal gap: a match
+        // expression passed as a call argument must contribute its arms
+        // to the caller's branch site count (and to ComputeTCC).
+        var func = ParseFunction("""
+            module Test.B
+            pure Pick(n: Integer): Option<Integer>
+            {
+              return Some(match n {
+                0 => 0
+                1 => 1
+                _ => -1
+              });
+            }
+            """);
+
+        var sites = BranchSites.Enumerate(func).ToList();
+        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+
+        // 3 arms → 2 MatchArm sites
+        Assert.Equal(2, sites.Count(s => s.Kind == BranchKind.MatchArm));
+        // Invariant must still hold: TCC == sites + 1
+        Assert.Equal(tcc, sites.Count + 1);
+    }
+
+    [Fact]
+    public void Match_Inside_If_Condition_Is_Counted()
+    {
+        // A match expression that evaluates to Boolean and appears as the
+        // condition of an if must contribute its arms. The old walker
+        // only handled BinaryExpr inside CollectFromCondition; everything
+        // else (including a match) was silently dropped.
+        var func = ParseFunction("""
+            module Test.B
+            pure Classify(n: Integer): Integer
+            {
+              if (match n {
+                  0 => true
+                  _ => false
+                }) { return 1; }
+              return 0;
+            }
+            """);
+
+        var sites = BranchSites.Enumerate(func).ToList();
+        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+
+        // 1 If site + 1 MatchArm site (2 arms - 1) = 2 total.
+        Assert.Contains(sites, s => s.Kind == BranchKind.If);
+        Assert.Contains(sites, s => s.Kind == BranchKind.MatchArm);
+        Assert.Equal(tcc, sites.Count + 1);
+    }
+
+    [Fact]
+    public void Match_Inside_With_Update_Field_Is_Counted()
+    {
+        // `record with { Field: match … }` — value inside a with-update
+        // must be walked. Previously dropped because WithExpr wasn't in
+        // CollectFromNode's switch.
+        var func = ParseFunction("""
+            module Test.B
+
+            shape Order {
+              Id: Integer
+              Status: Integer
+            }
+
+            pure UpdateStatus(o: Order, n: Integer): Order
+            {
+              return o with {
+                Status: match n {
+                  0 => 0
+                  _ => 1
+                }
+              };
+            }
+            """);
+
+        var sites = BranchSites.Enumerate(func).ToList();
+        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+
+        Assert.Equal(1, sites.Count(s => s.Kind == BranchKind.MatchArm));
+        Assert.Equal(tcc, sites.Count + 1);
+    }
+
+    [Fact]
+    public void Site_Count_Aligns_With_ComputeTCC_For_Nested_Container_Shapes()
+    {
+        // Invariant: the equality `tcc == branchSites + 1` must hold even
+        // after extending traversal to container expressions. If either
+        // walker drifts (one walks a node the other doesn't), the runtime
+        // can never satisfy the analyzer's required-distinct-traces count.
+        var func = ParseFunction("""
+            module Test.B
+            pure Mix(a: Integer, b: Integer): Option<Integer>
+            {
+              if (a > 0 && (match b {
+                  0 => true
+                  _ => false
+                })) {
+                return Some(match a {
+                  1 => 1
+                  2 => 2
+                  _ => -1
+                });
+              }
+              return None;
+            }
+            """);
+
+        var siteCount = BranchSites.Enumerate(func).Count();
+        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+
+        Assert.Equal(tcc, siteCount + 1);
+    }
+
+    [Fact]
     public void Function_Calls_Are_Not_Traced()
     {
         // Per the 2026-05-27 grilling Q5: function calls into other
