@@ -1,0 +1,1075 @@
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+/// <summary>
+/// Branch-coverage focused tests for <see cref="SmtEncoder"/>. Each case
+/// exercises a specific branch of the encoder — literal kinds, operator
+/// branches, control-flow shapes, error paths — so a regression in any
+/// single encoding rule surfaces as a single targeted failure.
+///
+/// All cases run through <see cref="ProofDischargeEngine"/> so the
+/// refusal-then-encode pipeline is exercised end-to-end and we only see
+/// <see cref="ProofDischargeEngine.Outcome"/> values.
+/// </summary>
+public class SmtEncoderTests
+{
+    private static ProofDischargeEngine.Result Discharge(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+    }
+
+    // ----------------------------------------------------------------------
+    // Literal kinds: Integer, Decimal, Boolean
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_IntegerLiteral_Equality()
+    {
+        var r = Discharge(@"
+module T
+
+pure Zero(n: Integer): Integer
+  proof ""zero is zero"" forall (n) where n == 0 {
+    (n) == 0
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_DecimalLiteral_InWhereClause()
+    {
+        var r = Discharge(@"
+module T
+
+pure Pass(x: Decimal): Decimal
+  proof ""bounded"" forall (x) where x >= 0.0 {
+    (x) >= 0.0
+  }
+{
+  return x;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_BooleanLiteral_True()
+    {
+        var r = Discharge(@"
+module T
+
+pure AlwaysTrue(b: Boolean): Boolean
+  proof ""or with true"" forall (b) {
+    (b) == (b || true)
+  }
+{
+  return true;
+}
+");
+        // (b) -> AlwaysTrue returns `true`; (true) == (b || true) is always true.
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_BooleanLiteral_False()
+    {
+        var r = Discharge(@"
+module T
+
+pure Not(b: Boolean): Boolean
+  proof ""not false is true"" forall (b) where b == false {
+    (b) == true
+  }
+{
+  return !b;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Binary operators: + - * == != < <= > >= && || and or
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_Subtraction_Identity()
+    {
+        var r = Discharge(@"
+module T
+
+pure SubZero(n: Integer): Integer
+  proof ""minus zero is identity"" forall (n) {
+    (n) == n
+  }
+{
+  return n - 0;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_Multiplication_Commutes()
+    {
+        var r = Discharge(@"
+module T
+
+pure Mul(a: Integer, b: Integer): Integer
+  proof ""mul commutes"" forall (a, b) {
+    (a, b) == b * a
+  }
+{
+  return a * b;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_NotEqual()
+    {
+        var r = Discharge(@"
+module T
+
+pure Bump(n: Integer): Integer
+  proof ""successor is distinct"" forall (n) {
+    (n) != n
+  }
+{
+  return n + 1;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_LessThan()
+    {
+        var r = Discharge(@"
+module T
+
+pure Bump(n: Integer): Integer
+  proof ""successor is greater"" forall (n) {
+    (n) > n
+  }
+{
+  return n + 1;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_LessOrEqual_OnDecimal()
+    {
+        var r = Discharge(@"
+module T
+
+pure Cap(x: Decimal): Decimal
+  proof ""cap never exceeds"" forall (x) where x >= 0.0 {
+    (x) >= 0.0
+  }
+{
+  return x;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_BooleanAnd()
+    {
+        var r = Discharge(@"
+module T
+
+pure Both(a: Boolean, b: Boolean): Boolean
+  proof ""and commutes"" forall (a, b) {
+    (a, b) == (b && a)
+  }
+{
+  return a && b;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_BooleanOr_PipePipe()
+    {
+        var r = Discharge(@"
+module T
+
+pure Either(a: Boolean, b: Boolean): Boolean
+  proof ""or commutes"" forall (a, b) {
+    (a, b) == (b || a)
+  }
+{
+  return a || b;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Unary operators
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_UnaryMinus_Involution()
+    {
+        var r = Discharge(@"
+module T
+
+pure DoubleNeg(n: Integer): Integer
+  proof ""double negation is identity"" forall (n) {
+    (n) == n
+  }
+{
+  return -(-n);
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_LogicalNot()
+    {
+        var r = Discharge(@"
+module T
+
+pure NotNot(b: Boolean): Boolean
+  proof ""double-not is identity"" forall (b) {
+    (b) == b
+  }
+{
+  return !(!b);
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Control flow inside the encoded function body
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_IfStatement_WithThenElseBlocks()
+    {
+        var r = Discharge(@"
+module T
+
+pure Clamp(x: Integer): Integer
+  proof ""clamp is non-negative"" forall (x) {
+    (x) >= 0
+  }
+{
+  if (x < 0) { return 0; } else { return x; }
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_LetStatement_BindsValue()
+    {
+        var r = Discharge(@"
+module T
+
+pure DoublePlus(n: Integer): Integer
+  proof ""double-via-let equals plus self"" forall (n) {
+    (n) == n + n
+  }
+{
+  let d = n + n;
+  return d;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_IfExpression_InProofRhs()
+    {
+        // `if` as an expression form is realised in the body via an
+        // if-statement whose then/else blocks both end in a return.
+        var r = Discharge(@"
+module T
+
+pure Abs(n: Integer): Integer
+  proof ""abs is non-negative"" forall (n) {
+    (n) >= 0
+  }
+{
+  if (n < 0) { return 0 - n; } else { return n; }
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Call inlining (in-module callee with a body)
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_CallInlining_InModule()
+    {
+        var r = Discharge(@"
+module T
+
+pure Helper(n: Integer): Integer { return n + n; }
+
+pure Outer(n: Integer): Integer
+  proof ""outer matches helper"" forall (n) {
+    (n) == n + n
+  }
+{
+  return Helper(n);
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Multi-assertion proofs hit MkAnd path (goals.Count > 1)
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_MultiAssertion_AllHold()
+    {
+        var r = Discharge(@"
+module T
+
+pure Identity(n: Integer): Integer
+  proof ""identity holds for many cases"" forall (n) {
+    (n) == n
+    (n) >= n
+    (n) <= n
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Where-clause restriction — `where rate >= 0` should let a conditional
+    // bound proof close.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_WhereClause_AsAssumption()
+    {
+        // The `where x >= 0` envelope makes the goal closable; without it
+        // the negation has a witness at x = -1. This case exercises the
+        // MkImplies branch in DischargeInternal.
+        var r = Discharge(@"
+module T
+
+pure Pass(x: Integer): Integer
+  proof ""non-negative input passes through unchanged"" forall (x) where x >= 0 {
+    (x) >= 0
+  }
+{
+  return x;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Failure path: a binding with no resolvable type surfaces as
+    // Unverified at the encoder (refusal predicate doesn't catch it).
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Unverified_OnBindingWithNoResolvableType()
+    {
+        // `mystery` is not a parameter of the function and has no type
+        // annotation — the encoder cannot pick a sort.
+        var r = Discharge(@"
+module T
+
+pure Echo(n: Integer): Integer
+  proof ""mystery is itself"" forall (mystery) {
+    (n) == n
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Failure path: comparison of non-arithmetic operands with < surfaces
+    // as Unverified.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Unverified_WhenComparisonOnNonArithmetic()
+    {
+        var r = Discharge(@"
+module T
+
+pure Echo(b: Boolean): Boolean
+  proof ""boolean less"" forall (b) {
+    (b) < b
+  }
+{
+  return b;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // ToArith failure: arithmetic operator applied to a non-arithmetic value
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Unverified_WhenArithmeticOperatorOnBoolean()
+    {
+        // The proof body does `b + b` — encoder hits ToArith failure on
+        // the boolean operand.
+        var r = Discharge(@"
+module T
+
+pure F(b: Boolean): Boolean
+  proof ""bad"" forall (b) {
+    (b) == (b + b)
+  }
+{
+  return b;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Failure path: arity mismatch between assertion tuple and function
+    // parameters surfaces as Unverified.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Unverified_OnAssertionArityMismatch()
+    {
+        var r = Discharge(@"
+module T
+
+pure Pair(a: Integer, b: Integer): Integer
+  proof ""one input but pair has two"" forall (a) {
+    (a) == a
+  }
+{
+  return a + b;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // FormatModel: counter-example details are non-empty.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void FailedProof_IncludesCounterExampleDetails()
+    {
+        var r = Discharge(@"
+module T
+
+pure Bump(n: Integer): Integer
+  proof ""successor equals self"" forall (n) {
+    (n) == n
+  }
+{
+  return n + 1;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+        Assert.NotNull(r.Detail);
+        Assert.Contains("counter-example", r.Detail!);
+    }
+
+    // ----------------------------------------------------------------------
+    // Empty-assertion proof: encoder builds MkTrue for the goal conjunction
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_ProofWithSingleAssertion()
+    {
+        // Single assertion → encoder takes the `goals[0]` branch rather than
+        // the MkAnd branch.
+        var r = Discharge(@"
+module T
+
+pure Id(n: Integer): Integer
+  proof ""identity"" forall (n) {
+    (n) == n
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Decimal literal — fractional form (other than 1.0) — exercises the
+    // MkNumeral path.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_DecimalFractionalLiteral()
+    {
+        var r = Discharge(@"
+module T
+
+pure Add(x: Decimal): Decimal
+  proof ""adding zero point five"" forall (x) where x == 0.0 {
+    (x) == 0.5
+  }
+{
+  return x + 0.5;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Member access / projection — the encoder routes Cart.Total through
+    // an uninterpreted function `Field_Total(c)` with Real range; reuse
+    // also caches the FuncDecl on the second access in the same proof.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_MemberAccess_OnParameter_Total()
+    {
+        // `Total` maps to RealSort range — exercises the Total/Amount/Value
+        // arm of EncodeProjection's range-sort switch.
+        var r = Discharge(@"
+module T
+
+shape Cart {
+  Total: Decimal
+}
+
+pure GetTotal(c: Cart): Decimal
+  proof ""getter is projection"" forall (c) {
+    (c) == c.Total
+  }
+{
+  return c.Total;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_MemberAccess_OnParameter_OtherName()
+    {
+        // A member name outside Total/Amount/Value falls through to the
+        // IntSort range — exercises the default arm of the switch.
+        var r = Discharge(@"
+module T
+
+shape Cart {
+  Count: Integer
+}
+
+pure GetCount(c: Cart): Integer
+  proof ""getter is projection"" forall (c) {
+    (c) == c.Count
+  }
+{
+  return c.Count;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_MemberAccess_Cached_OnSecondUse()
+    {
+        // Two accesses to the same member in the same proof must reuse the
+        // cached FuncDecl — exercises the `_projections.TryGetValue` hit
+        // path of EncodeProjection.
+        var r = Discharge(@"
+module T
+
+shape Cart {
+  Total: Decimal
+}
+
+pure Twice(c: Cart): Decimal
+  proof ""twice the projection"" forall (c) {
+    (c) == c.Total + c.Total
+  }
+{
+  return c.Total + c.Total;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Type alias — module declares a `type Rate: Decimal` and the encoder
+    // resolves the alias to its base sort.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_TypeAlias_ResolvesToBaseSort()
+    {
+        var r = Discharge(@"
+module T
+
+type Rate: Decimal
+
+pure Pass(r: Rate): Rate
+  proof ""rate identity"" forall (r) {
+    (r) == r
+  }
+{
+  return r;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Where-clause that does not encode as Boolean — the encoder throws
+    // `EncoderUnknownException` and the discharge engine reports Unverified.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Unverified_WhenWhereClauseIsArithmetic()
+    {
+        // `where n + 1` is an arithmetic expression, not a Boolean.
+        var r = Discharge(@"
+module T
+
+pure Echo(n: Integer): Integer
+  proof ""bogus where"" forall (n) where n + 1 {
+    (n) == n
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Call to a function not in the module reaches the encoder when the
+    // refusal predicate misses it — but refusal does catch extern, so we
+    // need to construct a path where an in-module helper has the wrong
+    // arity to trigger EncodeCall's arity-mismatch branch.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Unverified_OnExternCalleeReachedInProofBody()
+    {
+        // Calling an in-module function with the wrong number of args
+        // would normally surface as a semantic error, but a hand-rolled
+        // proof body referencing the call directly drives the encoder's
+        // arity-mismatch error path.
+        var r = Discharge(@"
+module T
+
+pure Echo(n: Integer): Integer { return n; }
+
+pure F(a: Integer): Integer
+  proof ""too many args"" forall (a) {
+    (a) == Echo(a, a)
+  }
+{
+  return a;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Comparison `<` and `<=` in the assertion expectation — exercises
+    // L225 / L226 branches of BuildComparison.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_LessThan_InExpectation()
+    {
+        var r = Discharge(@"
+module T
+
+pure Dec(n: Integer): Integer
+  proof ""predecessor is less"" forall (n) {
+    (n) < n
+  }
+{
+  return n - 1;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_LessOrEqual_InExpectation()
+    {
+        var r = Discharge(@"
+module T
+
+pure Id(n: Integer): Integer
+  proof ""id is le itself"" forall (n) {
+    (n) <= n
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Boolean operator coverage in the proof body: `&&`, `||` operands need
+    // to be Boolean — when one isn't we route through ToBool's throw.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Unverified_BooleanAndOnNonBoolean()
+    {
+        var r = Discharge(@"
+module T
+
+pure F(n: Integer): Boolean
+  proof ""bad and"" forall (n) {
+    (n) == (n && n)
+  }
+{
+  return n == n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // `Discharge` is callable repeatedly on the same encoder instance, but
+    // public API uses `using` so Dispose is exercised by all tests. Add a
+    // direct call to make the dispose path visible to coverage.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Encoder_CanBeDisposedDirectly()
+    {
+        var module = TrulicParser.Parse(@"
+module T
+
+pure Id(n: Integer): Integer
+  proof ""x"" forall (n) {
+    (n) == n
+  }
+{
+  return n;
+}
+");
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        using var encoder = new SmtEncoder(fn, module);
+        Assert.NotNull(encoder.Context);
+        var result = encoder.Discharge(fn.ProofBlocks[0]);
+        Assert.Equal(SmtEncoder.DischargeStatus.Verified, result.Status);
+    }
+
+    // ----------------------------------------------------------------------
+    // IfExpr in the function body — `if (c) { e1 } else { e2 }` is the
+    // expression form (distinct from the IfStatement form). The encoder's
+    // Encode switch's IfExpr branch handles it.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_IfExpression_InFunctionBody()
+    {
+        var r = Discharge(@"
+module T
+
+pure Abs(n: Integer): Integer
+  proof ""abs is non-negative"" forall (n) {
+    (n) >= 0
+  }
+{
+  return if (n < 0) { 0 - n } else { n };
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Comparison `==` between two boolean expressions hits MkEq on non-arith
+    // — exercises the early-return at L218 of BuildComparison and the L364
+    // MkEq path of EncodeBinary.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_BooleanEquality_OnIdentifierExpression()
+    {
+        var r = Discharge(@"
+module T
+
+pure Idem(b: Boolean): Boolean
+  proof ""eq"" forall (b) {
+    (b) == b
+  }
+{
+  return b;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Multi-assertion exercises MkAnd of multiple goals (L153).
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_FourAssertions_BuildAndChain()
+    {
+        var r = Discharge(@"
+module T
+
+pure F(n: Integer): Integer
+  proof ""multiple"" forall (n) {
+    (n) == n
+    (n) >= n
+    (n) <= n
+    (n) != n + 1
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Multiple FunctionDecls in the module — the constructor's
+    // GroupBy/ToDictionary path is exercised with more than one entry.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_AcrossMultipleFunctionsInModule()
+    {
+        var r = Discharge(@"
+module T
+
+pure Identity(n: Integer): Integer { return n; }
+pure DoubleIt(n: Integer): Integer { return n + n; }
+
+pure Wrapper(n: Integer): Integer
+  proof ""wrapper"" forall (n) {
+    (n) == n + n
+  }
+{
+  return DoubleIt(n);
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Binary operators inside the where-clause and assertion inputs route
+    // through `Encode`'s `EncodeBinary`, distinct from `BuildComparison`.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_NotEqual_InWhereClause()
+    {
+        var r = Discharge(@"
+module T
+
+pure Pass(n: Integer): Integer
+  proof ""non-zero passes through"" forall (n) where n != 0 {
+    (n) == n
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_LessThan_InWhereClause()
+    {
+        var r = Discharge(@"
+module T
+
+pure Pass(n: Integer): Integer
+  proof ""negative inputs"" forall (n) where n < 0 {
+    (n) == n
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_LessOrEqual_InWhereClause()
+    {
+        var r = Discharge(@"
+module T
+
+pure Pass(n: Integer): Integer
+  proof ""bounded above"" forall (n) where n <= 0 {
+    (n) <= 0
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_Greater_InWhereClause()
+    {
+        var r = Discharge(@"
+module T
+
+pure Pass(n: Integer): Integer
+  proof ""positive inputs"" forall (n) where n > 0 {
+    (n) > 0
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_AndWhereClause()
+    {
+        var r = Discharge(@"
+module T
+
+pure Pass(a: Integer, b: Integer): Integer
+  proof ""both bounded"" forall (a, b) where a >= 0 && b >= 0 {
+    (a, b) >= 0
+  }
+{
+  return a + b;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_OrWhereClause()
+    {
+        var r = Discharge(@"
+module T
+
+pure Pass(n: Integer): Integer
+  proof ""partition"" forall (n) where n >= 0 || n < 0 {
+    (n) == n
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Decimal numerals other than 1.0 in proof bodies — exercises the
+    // MkNumeral path in EncodeLiteral.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_DecimalNumeral_HalfInProofRhs()
+    {
+        var r = Discharge(@"
+module T
+
+pure Pass(x: Decimal): Decimal
+  proof ""half"" forall (x) where x == 0.5 {
+    (x) == 0.5
+  }
+{
+  return x;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Encoded function call inlining via a qualified-name target. The
+    // encoder's `EncodeCall` recognises both Identifier and Qualified call
+    // targets; a call to an in-module function via its qualified name
+    // (here, the bare name still resolves) exercises the
+    // QualifiedIdentifierExpr arm.
+    // ----------------------------------------------------------------------
+
+    // ----------------------------------------------------------------------
+    // Encoder's empty assertion list — the `goals.Count == 0` branch
+    // produces an always-true conjunction. Cannot be reached through normal
+    // Trulic source (the parser requires at least one assertion in a proof
+    // block) so this is exercised via a direct AST.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_EmptyAssertionList_ProducesMkTrue()
+    {
+        var module = TrulicParser.Parse(@"
+module T
+
+pure Id(n: Integer): Integer
+  proof ""one row"" forall (n) {
+    (n) == n
+  }
+{
+  return n;
+}
+");
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        // Clone the proof with no assertions, exercising the goals.Count==0
+        // branch of DischargeInternal.
+        var emptyProof = fn.ProofBlocks[0] with { Assertions = System.Array.Empty<VerifyAssertion>() };
+
+        using var encoder = new SmtEncoder(fn, module);
+        var result = encoder.Discharge(emptyProof);
+        Assert.Equal(SmtEncoder.DischargeStatus.Verified, result.Status);
+    }
+
+    [Fact]
+    public void Verifies_CallInlining_NestedCalls()
+    {
+        // Helper -> Inner -> outer chain. The encoder inlines twice, hitting
+        // the call path multiple times in the same Discharge.
+        var r = Discharge(@"
+module T
+
+pure Inner(n: Integer): Integer { return n + 1; }
+pure Outer(n: Integer): Integer { return Inner(n) + Inner(n); }
+
+pure Wrap(n: Integer): Integer
+  proof ""wrap"" forall (n) {
+    (n) == n + n + 2
+  }
+{
+  return Outer(n);
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+}

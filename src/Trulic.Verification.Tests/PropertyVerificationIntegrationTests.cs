@@ -157,4 +157,94 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Contains(run.Diagnostics,
             d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForallBindingUnresolved);
     }
+
+    [Fact]
+    public void Conjecture_With_False_Claim_Surfaces_As_Failed()
+    {
+        WriteSource("test.trulic", """
+            module Test.CF
+
+            pure Square(n: Integer): Integer
+              verify "concrete" { (3) == 9 }
+              conjecture "square equals double" forall (n) {
+                (n) == n + n
+              }
+            { return n * n; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var conj = run.Results.Single(r =>
+            r.EntryName.Contains("square_equals_double", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Failed, conj.State);
+    }
+
+    [Fact]
+    public void Conjecture_Over_RawString_Surfaces_As_Refused()
+    {
+        WriteSource("test.trulic", """
+            module Test.CR
+
+            pure Echo(s: String): String
+              verify "concrete" { ("hi") == "hi" }
+              conjecture "string identity" forall (s) {
+                (s) == s
+              }
+            { return s; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var conj = run.Results.Single(r =>
+            r.EntryName.Contains("string_identity", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Refused, conj.State);
+    }
+
+    [Fact]
+    public void Conjecture_With_Body_Returning_List_Surfaces_As_Unverified()
+    {
+        // The conjecture sampler interpreter doesn't evaluate ListExpr —
+        // routes to InterpreterUnknownException → Unverified, distinct
+        // from the SMT encoder's path.
+        WriteSource("test.trulic", """
+            module Test.CU
+
+            pure Wrap(n: Integer): List<Integer>
+              verify "concrete" { (0) == [0] }
+              conjecture "wrap" forall (n) {
+                (n) == [n]
+              }
+            { return [n]; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var conj = run.Results.Single(r =>
+            r.EntryName.Contains("wrap", StringComparison.Ordinal) &&
+            r.EntryName.Contains("Wrap_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Unverified, conj.State);
+    }
+
+    [Fact]
+    public void Proof_With_Unsupported_Body_Surfaces_As_Unverified()
+    {
+        // The encoder cannot represent a List-returning function, so the
+        // discharge step throws EncoderUnknownException → Unverified.
+        WriteSource("test.trulic", """
+            module Test.PU
+
+            pure Wrap(n: Integer): List<Integer>
+              verify "concrete" { (1) == [1] }
+              proof "list identity" forall (n) {
+                (n) == [n]
+              }
+            { return [n]; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var proof = run.Results.Single(r =>
+            r.EntryName.Contains("list_identity", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Unverified, proof.State);
+    }
 }
