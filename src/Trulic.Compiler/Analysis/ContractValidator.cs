@@ -318,11 +318,13 @@ public sealed class ContractValidator
             else
             {
                 // Obligation 1b: TCC-scaled distinct-trace requirement (#42).
-                // Count-based check here is a *necessary precondition* for
-                // distinct-trace coverage — N distinct execution traces require
-                // at least N verify rows. The runtime side of TRULIC3005 (in
-                // compile verify) checks the actual distinct(traceHashes)
-                // count after execution.
+                // Count-based check here is the *necessary precondition* —
+                // N distinct execution traces require at least N verify rows.
+                // The runtime complement (CheckDistinctTraceCoverage in
+                // VerifyRunner) walks the actually-recorded trace hashes
+                // after execution and emits TRULIC3005 when distinct
+                // traces fall short, catching the case where enough rows
+                // exist but they all exercise the same branch.
                 var requiredDistinctTraces = ComplexityAnalyzer.RequiredDistinctTraces(func);
                 if (happyPathCount < requiredDistinctTraces)
                 {

@@ -137,6 +137,11 @@ public static class ManifestEmitter
                     // failing row point at the row, not the block header.
                     assertion.Location.Line,
                     assertion.Location.Column,
+                    // TargetFunction groups sibling rows for the runtime
+                    // distinct-trace aggregator. Use the fully-qualified
+                    // name (module.Function) so two functions named the
+                    // same in different modules don't collide.
+                    $"{module.Name}.{func.Name}",
                     () => EmitFunctionRunBody(sb, func, assertion, module, functionsClass));
             }
         }
@@ -161,6 +166,8 @@ public static class ManifestEmitter
                     sourceFile,
                     assertion.Location.Line,
                     assertion.Location.Column,
+                    // Transition verifies group under the declaring shape/entity.
+                    $"{module.Name}.{declName}",
                     () => EmitTransitionRunBody(sb, declName, transitions, assertion, module));
             }
         }
@@ -173,6 +180,7 @@ public static class ManifestEmitter
         string sourceFile,
         int line,
         int column,
+        string targetFunction,
         Action emitRunBody)
     {
         sb.AppendLine("        new VerifyEntry(");
@@ -197,7 +205,8 @@ public static class ManifestEmitter
         sb.AppendLine("                {");
         sb.AppendLine("                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);");
         sb.AppendLine("                }");
-        sb.AppendLine("            }),");
+        sb.AppendLine("            },");
+        sb.AppendLine($"            TargetFunction: \"{Escape(targetFunction)}\"),");
     }
 
     private static void EmitFunctionRunBody(
@@ -835,6 +844,8 @@ public static class ManifestEmitter
                     sourceFile,
                     assertion.Location.Line,
                     assertion.Location.Column,
+                    // Projections aggregate per-projection.
+                    $"{module.Name}.{projection.Name}",
                     () => EmitProjectionRunBody(sb, projection, assertion, module, importedModules));
             }
         }

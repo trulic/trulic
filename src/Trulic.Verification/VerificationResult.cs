@@ -59,7 +59,8 @@ public sealed record VerificationResult(
     string? Message = null,
     string? Actual = null,
     string? Expected = null,
-    IReadOnlyList<ulong>? TraceHashes = null)
+    IReadOnlyList<ulong>? TraceHashes = null,
+    string TargetFunction = "")
 {
     /// <summary>
     /// Value equality on every property, with element-wise comparison of
@@ -81,6 +82,7 @@ public sealed record VerificationResult(
             && Message == other.Message
             && Actual == other.Actual
             && Expected == other.Expected
+            && TargetFunction == other.TargetFunction
             && TraceHashesEqual(TraceHashes, other.TraceHashes);
     }
 
@@ -95,6 +97,7 @@ public sealed record VerificationResult(
         hash.Add(Message);
         hash.Add(Actual);
         hash.Add(Expected);
+        hash.Add(TargetFunction);
         if (TraceHashes is not null)
         {
             foreach (var h in TraceHashes)

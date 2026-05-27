@@ -175,6 +175,72 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Distinct_Trace_Aggregation_Fires_TRULIC3005_When_All_Rows_Hit_Same_Branch()
+    {
+        // Function has TCC=5 (4 if-decisions on n) → RequiredDistinctTraces=2.
+        // The static analyzer sees 2 verify rows and is satisfied. Both
+        // rows pass n=10 → both compute the correct result (Verified) but
+        // exercise the same execution trace. The runtime check must flag
+        // this: distinct traces = 1, required = 2.
+        WriteSource("test.trulic", """
+            module Test.D
+
+            pure Classify(n: Integer): Integer
+              verify "row 1" {
+                (10) == 1
+              }
+              verify "row 2" {
+                (10) == 1
+              }
+            {
+              if (n > 100) { return 4; }
+              if (n > 50)  { return 3; }
+              if (n > 25)  { return 2; }
+              if (n > 0)   { return 1; }
+              return 0;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.True(run.HasFailures);
+        Assert.Contains(run.Diagnostics, d =>
+            d.Code == "TRULIC3005"
+            && d.Message.Contains("only 1", System.StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Distinct_Trace_Aggregation_Passes_When_Rows_Hit_Distinct_Branches()
+    {
+        // Same shape as above but rows pass different inputs (n=10 vs n=200)
+        // that hit different branches. Distinct trace count = 2, meets the
+        // required floor.
+        WriteSource("test.trulic", """
+            module Test.D
+
+            pure Classify(n: Integer): Integer
+              verify "small" {
+                (10) == 1
+              }
+              verify "large" {
+                (200) == 4
+              }
+            {
+              if (n > 100) { return 4; }
+              if (n > 50)  { return 3; }
+              if (n > 25)  { return 2; }
+              if (n > 0)   { return 1; }
+              return 0;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3005");
+    }
+
+    [Fact]
     public void Result_SourceFile_Is_Populated_From_Originating_Trulic_Path()
     {
         // Regression for the previously-empty SourceFile field. The

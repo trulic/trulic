@@ -109,6 +109,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext
             Message: message,
             Actual: _actual,
             Expected: _expected,
-            TraceHashes: hashes);
+            TraceHashes: hashes,
+            TargetFunction: entry.TargetFunction);
     }
 }
