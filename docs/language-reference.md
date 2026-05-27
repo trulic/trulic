@@ -2462,9 +2462,12 @@ pure CalculateShipping(zip: ZipCode, weight: Weight): Money {
 
 The build fails if any of the following conditions are not met:
 
-1. **Missing Happy Verifications** (TRULIC2001):
-   - A function has fewer happy-path verifications than required by its TCC.
-   - Example: `TRULIC2001: Function ShipOrder has TCC=9 → requires 3 happy verifications; found 1.`
+1. **Insufficient Happy-Path Distinct Traces** (TRULIC3005):
+   - A function has fewer distinct execution traces than required by its TCC.
+     At analyze time fires when `verify-row count < RequiredDistinctTraces(func)`
+     (a necessary precondition — N distinct traces require at least N rows);
+     at runtime fires when `distinct(traceHashes) < required` after execution.
+   - Example: `TRULIC3005: Function ShipOrder requires 3 distinct happy-path execution trace(s) (TCC-scaled) but has only 1 verify row(s); add row(s) exercising different paths.`
 
 2. **Dead Contract Member** (TRULIC2002):
    - A function declares a rejection kind that is not demonstrated by any verification.
