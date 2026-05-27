@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -26,6 +28,14 @@ namespace Trulic.Verification;
 /// </summary>
 public static class VerifyRunner
 {
+    /// <summary>
+    /// Test-only hook: fired with the collectible <see cref="AssemblyLoadContext"/>
+    /// the runner creates per <see cref="RunFiles"/> invocation, before
+    /// <c>Unload</c> is called. Lets tests assert IsCollectible and capture
+    /// a <see cref="WeakReference"/> to verify GC reclamation.
+    /// </summary>
+    internal static event Action<AssemblyLoadContext>? __LoadContextCreatedForTests;
+
     /// <summary>
     /// Runs the full verification pipeline over every <c>.trulic</c>
     /// file recursively found under <paramref name="inputDir"/>.
@@ -71,19 +81,39 @@ public static class VerifyRunner
         // trees so Phase 4 can hand them to Roslyn.
         var sources = EmitAll(parsedModules);
 
-        // Phase 4: Compile in-memory and load the resulting assembly
-        var (assembly, compileDiagnostics) = CompileInMemory(sources, cancellationToken);
+        // Phase 4: Compile in-memory and load the resulting assembly into a
+        // collectible AssemblyLoadContext so repeated runs (LSP, watch mode,
+        // long-lived hosts) don't accumulate in the default ALC.
+        var (assembly, loadContext, compileDiagnostics) = CompileInMemory(sources, cancellationToken);
         diagnostics.AddRange(compileDiagnostics);
-        if (assembly is null || HasErrors(diagnostics))
+        if (assembly is null || loadContext is null || HasErrors(diagnostics))
             return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());
 
-        // Phase 5: Discover manifest entries
-        var entries = ManifestLoader.DiscoverEntries(assembly);
+        __LoadContextCreatedForTests?.Invoke(loadContext);
 
-        // Phase 6: Execute
-        var results = VerificationExecutor.Run(entries, cancellationToken);
+        IReadOnlyList<VerificationResult> results;
+        try
+        {
+            // Phase 5 + 6: Discover manifest entries and execute. Kept in a
+            // NoInlining helper so the JIT doesn't keep loaded-ALC references
+            // alive on the RunFiles stack frame past Unload (otherwise the
+            // collectible ALC can't actually be reclaimed by GC).
+            results = DiscoverAndExecute(assembly, cancellationToken);
+        }
+        finally
+        {
+            loadContext.Unload();
+        }
 
         return new VerifyRun(diagnostics, results);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static IReadOnlyList<VerificationResult> DiscoverAndExecute(
+        Assembly assembly, CancellationToken cancellationToken)
+    {
+        var entries = ManifestLoader.DiscoverEntries(assembly);
+        return VerificationExecutor.Run(entries, cancellationToken);
     }
 
     private static bool HasErrors(IEnumerable<CompilerDiagnostic> diagnostics) =>
@@ -108,12 +138,12 @@ public static class VerifyRunner
         return sources;
     }
 
-    private static (Assembly? Assembly, IReadOnlyList<CompilerDiagnostic> Diagnostics) CompileInMemory(
+    private static (Assembly? Assembly, AssemblyLoadContext? LoadContext, IReadOnlyList<CompilerDiagnostic> Diagnostics) CompileInMemory(
         List<(string HintName, string SourceText)> sources,
         CancellationToken cancellationToken)
     {
         if (sources.Count == 0)
-            return (null, Array.Empty<CompilerDiagnostic>());
+            return (null, null, Array.Empty<CompilerDiagnostic>());
 
         var syntaxTrees = sources
             .Select(s => CSharpSyntaxTree.ParseText(
@@ -152,11 +182,17 @@ public static class VerifyRunner
                         Location: new SourceLocation(line, col));
                 })
                 .ToList();
-            return (null, compileDiagnostics);
+            return (null, null, compileDiagnostics);
         }
 
         ms.Seek(0, SeekOrigin.Begin);
-        return (Assembly.Load(ms.ToArray()), Array.Empty<CompilerDiagnostic>());
+        // Collectible so repeated runs don't leak into the default ALC.
+        // Caller is responsible for calling Unload() once execution finishes.
+        var alc = new AssemblyLoadContext(
+            name: "Trulic.Verification.InProcess_" + Guid.NewGuid().ToString("N"),
+            isCollectible: true);
+        var assembly = alc.LoadFromStream(ms);
+        return (assembly, alc, Array.Empty<CompilerDiagnostic>());
     }
 
     /// <summary>

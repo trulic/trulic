@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -148,6 +150,66 @@ public class VerifyRunnerTests : IDisposable
 
         Assert.False(run.HasFailures);
         Assert.Equal(2, run.Results.Count);
+    }
+
+    [Fact]
+    public void Verify_Run_Uses_Collectible_AssemblyLoadContext_That_GC_Reclaims()
+    {
+        WriteSource("test.trulic", """
+            module Test.ALC
+
+            pure One(): Integer
+              verify "one" {
+                () == 1
+              }
+            {
+              return 1;
+            }
+            """);
+
+        // Run the pipeline inside a NoInlining frame and return only a
+        // WeakReference to the ALC. If the runner correctly loads into a
+        // collectible ALC and calls Unload(), then after GC the ALC has no
+        // strong roots and becomes reclaimable.
+        var alcRef = RunAndGetLoadContextWeakRef(_tempDir);
+
+        for (int i = 0; i < 10 && alcRef.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+
+        Assert.False(alcRef.IsAlive,
+            "VerifyRunner's AssemblyLoadContext should be collectible and " +
+            "reclaimed by GC after Unload — otherwise repeated runs leak.");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference RunAndGetLoadContextWeakRef(string dir)
+    {
+        // Hook into VerifyRunner so we observe the ALC before Unload + GC
+        // collapses it. Returning only a WeakReference is the standard
+        // collectible-ALC test pattern from the BCL — strong references
+        // would defeat the GC reclamation we're trying to prove.
+        AssemblyLoadContext? captured = null;
+        void Handler(AssemblyLoadContext alc) => captured = alc;
+        VerifyRunner.__LoadContextCreatedForTests += Handler;
+        try
+        {
+            VerifyRunner.Run(dir);
+        }
+        finally
+        {
+            VerifyRunner.__LoadContextCreatedForTests -= Handler;
+        }
+
+        Assert.NotNull(captured);
+        Assert.True(captured!.IsCollectible,
+            "Runner's ALC must be created with isCollectible: true");
+        var weak = new WeakReference(captured);
+        captured = null;
+        return weak;
     }
 
     private void WriteSource(string fileName, string content) =>
