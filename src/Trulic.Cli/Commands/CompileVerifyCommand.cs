@@ -25,6 +25,14 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         [CommandOption("-v|--verbose")]
         [Description("Show every verify entry's status, not just failures")]
         public bool Verbose { get; init; }
+
+        [CommandOption("--logger <FORMAT>")]
+        [Description("Emit results in 'trx' or 'junit' format to the file given by --logger-file")]
+        public string? Logger { get; init; }
+
+        [CommandOption("--logger-file <PATH>")]
+        [Description("Output file for --logger (defaults to trulic-results.trx / trulic-results.xml)")]
+        public string? LoggerFile { get; init; }
     }
 
     public override int Execute(CommandContext context, Settings settings)
@@ -55,6 +63,11 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
 
         var (verified, failed, unverified, refused) = run.Counts();
 
+        if (settings.Logger is not null)
+        {
+            WriteLoggerOutput(settings, run);
+        }
+
         foreach (var result in run.Results)
         {
             if (result.State == VerificationState.Verified && !settings.Verbose)
@@ -81,6 +94,31 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
 
         AnsiConsole.MarkupLine("[green]All verifications passed.[/]");
         return 0;
+    }
+
+    private static void WriteLoggerOutput(Settings settings, VerifyRun run)
+    {
+        var format = settings.Logger?.ToLowerInvariant();
+        switch (format)
+        {
+            case "trx":
+                {
+                    var path = settings.LoggerFile ?? "trulic-results.trx";
+                    File.WriteAllText(path, TrxExporter.ToTrx(run.Results), new System.Text.UTF8Encoding(false));
+                    AnsiConsole.MarkupLine($"[dim]TRX written:[/] {Markup.Escape(path)}");
+                    break;
+                }
+            case "junit":
+                {
+                    var path = settings.LoggerFile ?? "trulic-results.xml";
+                    File.WriteAllText(path, JUnitExporter.ToJUnitXml(run.Results), new System.Text.UTF8Encoding(false));
+                    AnsiConsole.MarkupLine($"[dim]JUnit XML written:[/] {Markup.Escape(path)}");
+                    break;
+                }
+            default:
+                AnsiConsole.MarkupLine($"[yellow]Unknown --logger format '{settings.Logger}'. Use 'trx' or 'junit'.[/]");
+                break;
+        }
     }
 
     private static void RenderResult(VerificationResult result)
