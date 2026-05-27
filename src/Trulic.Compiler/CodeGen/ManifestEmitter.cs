@@ -179,6 +179,15 @@ public static class ManifestEmitter
         {
             EmitRejectsCheck(sb, call, expected.RejectsValue);
         }
+        else if (expected.EmitsValues is not null)
+        {
+            // emits-shape verifies must be checked BEFORE equality:
+            // an emits verify may also carry an equality value (the result
+            // payload alongside events), and the call returns DomainOutcome<T>
+            // (or Result<DomainOutcome<T>, E>) — we need to unwrap before
+            // checking equality. Match XUnitTestEmitter's dispatch order.
+            EmitEmitsCheck(sb, call, expected, func, returnsResult);
+        }
         else if (expected.EqualityValue is not null)
         {
             EmitEqualityCheck(sb, call, expected.EqualityValue, returnsResult, func);
@@ -187,16 +196,57 @@ public static class ManifestEmitter
         {
             EmitPatternCheck(sb, call, expected.PatternFields, returnsResult, func, module);
         }
-        else if (expected.EmitsValues is not null)
-        {
-            // Initial scope: emits-shape verifies emit a Pass for now;
-            // proper handling lands in a follow-on commit on this PR.
-            sb.AppendLine($"                    var __r = {call};");
-            sb.AppendLine("                    ctx.Pass(); // TODO: full emits-shape verification");
-        }
         else
         {
             sb.AppendLine($"                    _ = {call};");
+            sb.AppendLine("                    ctx.Pass();");
+        }
+    }
+
+    /// <summary>
+    /// Emits-shape verify: the function returns <c>DomainOutcome&lt;T&gt;</c>
+    /// (or <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c> when rejecting). Unwrap
+    /// the DomainOutcome wrapper, then check the equality value (if any)
+    /// against its Result property. Event count + per-event checking is a
+    /// follow-on commit; for now this lifts the dispatch so result-equality
+    /// works correctly on emits-bearing functions.
+    /// </summary>
+    private static void EmitEmitsCheck(
+        StringBuilder sb, string callExpr, VerifyExpectation expected,
+        FunctionDecl func, bool returnsResult)
+    {
+        sb.AppendLine($"                    var __outcome = {callExpr};");
+        if (returnsResult)
+        {
+            sb.AppendLine("                    if (__outcome.IsError)");
+            sb.AppendLine("                    {");
+            sb.AppendLine("                        ctx.Fail(__outcome.Error?.ToString() ?? \"<error>\", \"<value>\");");
+            sb.AppendLine("                        return;");
+            sb.AppendLine("                    }");
+            sb.AppendLine("                    var __actual = __outcome.Value.Result;");
+        }
+        else
+        {
+            sb.AppendLine("                    var __actual = __outcome.Result;");
+        }
+
+        if (expected.EqualityValue is not null)
+        {
+            var expectedCode = CoerceValue(expected.EqualityValue, func.ReturnType);
+            var castType = LiteralCastType(expected.EqualityValue, func.ReturnType);
+            var actualCast = castType is not null ? $"({castType})(__actual)" : "(object?)__actual";
+            var expectedCast = castType is not null ? $"({castType})(__expected)" : "(object?)__expected";
+
+            sb.AppendLine($"                    var __expected = {expectedCode};");
+            sb.AppendLine($"                    if (System.Collections.Generic.EqualityComparer<{castType ?? "object?"}>.Default.Equals({actualCast}, {expectedCast}))");
+            sb.AppendLine("                        ctx.Pass();");
+            sb.AppendLine("                    else");
+            sb.AppendLine("                        ctx.Fail(((object?)__actual)?.ToString() ?? \"null\", ((object?)__expected)?.ToString() ?? \"null\");");
+        }
+        else
+        {
+            // emits-only verify (no equality on result) — pass for now.
+            // TODO: check event count + per-event field equality
             sb.AppendLine("                    ctx.Pass();");
         }
     }
@@ -214,24 +264,47 @@ public static class ManifestEmitter
         VerifyAssertion assertion, FunctionDecl func, string functionsClass)
     {
         var args = new List<string>();
+        var capabilityArgs = new List<(string Name, string Value)>();
         var paramIndex = 0;
         foreach (var input in assertion.Inputs)
         {
             switch (input)
             {
                 case FieldAssignment fa:
-                    args.Add(EmitValue(fa.Value));
+                    // Capability input like Moment: "2026-01-20T12:00:00Z"
+                    capabilityArgs.Add((fa.Path[0], CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))));
                     break;
                 default:
                     TypeRef? paramType = paramIndex < func.Params.Count
                         ? func.Params[paramIndex].Type
-                        : null;
+                        : paramIndex - func.Params.Count < func.Capabilities.Count
+                            ? CapabilityTypeRef(func.Capabilities[paramIndex - func.Params.Count])
+                            : null;
                     args.Add(CoerceValue(input, paramType));
                     paramIndex++;
                     break;
             }
         }
-        return $"{functionsClass}.{func.Name}({string.Join(", ", args)})";
+
+        var allArgs = new List<string>(args);
+        foreach (var (name, value) in capabilityArgs)
+            allArgs.Add($"{CommonEmitter.ToCamelCase(name)}: {value}");
+
+        return $"{functionsClass}.{func.Name}({string.Join(", ", allArgs)})";
+    }
+
+    /// <summary>
+    /// The TypeRef a contextual capability resolves to. Matched
+    /// case-insensitively — a verify block labels its capability inputs
+    /// in camelCase (moment:), the declaration in PascalCase.
+    /// </summary>
+    private static TypeRef CapabilityTypeRef(string capability)
+    {
+        if (string.Equals(capability, "Moment", StringComparison.OrdinalIgnoreCase))
+            return TypeRef.Simple("DateTime");
+        if (string.Equals(capability, "CauseId", StringComparison.OrdinalIgnoreCase))
+            return TypeRef.Simple("Uuid");
+        return TypeRef.Simple(capability);
     }
 
     private static void EmitEqualityCheck(
@@ -253,14 +326,45 @@ public static class ManifestEmitter
         }
 
         var expectedCode = CoerceValue(expectedValue, func.ReturnType);
+        // Match XUnitTestEmitter's cast-to-common-primitive — handles
+        // constrained-alias equality (e.g. Money over Decimal) where boxed
+        // equality on object fails even when underlying values match.
+        var castType = LiteralCastType(expectedValue, func.ReturnType);
+        var actualCast = castType is not null ? $"({castType})(__actual)" : "(object?)__actual";
+        var expectedCast = castType is not null ? $"({castType})(__expected)" : "(object?)__expected";
+
         sb.AppendLine($"                    var __expected = {expectedCode};");
-        sb.AppendLine("                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals(__actual, __expected))");
+        sb.AppendLine($"                    if (System.Collections.Generic.EqualityComparer<{castType ?? "object?"}>.Default.Equals({actualCast}, {expectedCast}))");
         sb.AppendLine("                        ctx.Pass();");
         sb.AppendLine("                    else");
-        // Cast to object first so null-conditional works for both value and
-        // reference types (a verify-equality function may return int, decimal,
-        // a record, etc.) — bug surfaced by VerifyRunner end-to-end tests.
         sb.AppendLine("                        ctx.Fail(((object?)__actual)?.ToString() ?? \"null\", ((object?)__expected)?.ToString() ?? \"null\");");
+    }
+
+    /// <summary>
+    /// Picks the common primitive C# type to cast both sides of an
+    /// equality comparison to, so a verify whose actual is a constrained
+    /// alias (e.g. <c>Money</c> over <c>Decimal</c>) and expected is a
+    /// literal (raw <c>decimal</c>) still equals. Mirrors
+    /// <c>XUnitTestEmitter.EmitEqual</c>'s cast logic.
+    /// </summary>
+    private static string? LiteralCastType(AstNode expectedNode, TypeRef? targetType)
+    {
+        if (expectedNode is not LiteralExpr lit) return null;
+        return lit.Kind switch
+        {
+            LiteralKind.Decimal => "decimal",
+            LiteralKind.Integer => "decimal",
+            LiteralKind.Boolean => "bool",
+            LiteralKind.String => targetType?.Name switch
+            {
+                "Uuid" => "Guid",
+                "DateTime" => "DateTimeOffset",
+                "Date" => "DateOnly",
+                "Time" => "TimeOnly",
+                _ => "string",
+            },
+            _ => null,
+        };
     }
 
     private static void EmitRejectsCheck(StringBuilder sb, string callExpr, AstNode rejectsValue)
@@ -307,11 +411,25 @@ public static class ManifestEmitter
         sb.AppendLine("                    var __mismatch = (string?)null;");
         foreach (var field in fields)
         {
-            var path = string.Join(".", field.Path);
+            var path = MapPath(field.Path);
             var expectedCode = EmitValue(field.Value);
-            // Cast to object so EqualityComparer<object?> works regardless of
-            // whether the field is a value type or reference type.
-            sb.AppendLine($"                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__value.{path}, (object?){expectedCode}))");
+            // For literal expectations, cast to the common primitive
+            // (decimal for numerics, etc.) so constrained-alias actuals
+            // compare through their base type. Otherwise box to object.
+            var castType = LiteralCastType(field.Value, null);
+            string actualCast, expectedCast;
+            if (castType is not null)
+            {
+                actualCast = $"({castType})(__value.{path})";
+                expectedCast = $"({castType})({expectedCode})";
+            }
+            else
+            {
+                actualCast = $"(object?)__value.{path}";
+                expectedCast = $"(object?){expectedCode}";
+            }
+            var cmpType = castType ?? "object?";
+            sb.AppendLine($"                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
             sb.AppendLine($"                        __mismatch = \"{Escape(path)}\";");
         }
         sb.AppendLine("                    if (__mismatch is null) ctx.Pass();");
@@ -340,51 +458,24 @@ public static class ManifestEmitter
         }
     }
 
-    private static string EmitValue(AstNode node)
-    {
-        return node switch
-        {
-            LiteralExpr lit => EmitLiteral(lit),
-            QualifiedIdentifierExpr qid => string.Join(".", qid.Parts),
-            IdentifierExpr id => id.Name,
-            BinaryExpr bin => $"({EmitValue(bin.Left)} {bin.Operator} {EmitValue(bin.Right)})",
-            UnaryExpr unary => $"{unary.Operator}{EmitValue(unary.Operand)}",
-            MemberAccessExpr m => $"{EmitValue(m.Object)}.{m.MemberName}",
-            CallExpr call => $"{EmitValue(call.Target)}({string.Join(", ", call.Arguments.Select(EmitValue))})",
-            _ => node.ToString() ?? "default"
-        };
-    }
+    /// <summary>
+    /// Value emission for verify-block inputs and expectations. Delegates
+    /// to <see cref="ExpressionEmitter.EmitCoerced"/> — the same code path
+    /// the production C# emitter uses — so verify-side and runtime-side
+    /// emission agree on construct / with-expression / list / capability
+    /// shapes by construction.
+    /// </summary>
+    private static string EmitValue(AstNode node) => ExpressionEmitter.Emit(node);
 
-    private static string EmitLiteral(LiteralExpr lit)
-    {
-        return lit.Kind switch
-        {
-            LiteralKind.String => $"\"{CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"",
-            LiteralKind.Integer => lit.RawValue,
-            LiteralKind.Decimal => $"{lit.RawValue}m",
-            LiteralKind.Boolean => lit.RawValue.ToLowerInvariant(),
-            LiteralKind.None => "null",
-            LiteralKind.HexByte => lit.RawValue,
-            _ => lit.RawValue,
-        };
-    }
+    private static string CoerceValue(AstNode value, TypeRef? targetType) =>
+        ExpressionEmitter.EmitCoerced(value, targetType);
 
-    private static string CoerceValue(AstNode value, TypeRef? targetType)
-    {
-        var emitted = EmitValue(value);
-        if (targetType is not null && value is LiteralExpr { Kind: LiteralKind.String })
-        {
-            return targetType.Name switch
-            {
-                "Uuid" => $"new Guid({emitted})",
-                "DateTime" => $"DateTimeOffset.Parse({emitted})",
-                "Date" => $"DateOnly.Parse({emitted})",
-                "Time" => $"TimeOnly.Parse({emitted})",
-                _ => emitted,
-            };
-        }
-        return emitted;
-    }
+    /// <summary>Maps a Trulic intrinsic member name to its C# equivalent.</summary>
+    private static string MapMemberName(string name) => name == "length" ? "Length" : name;
+
+    /// <summary>Joins a field path, mapping each segment's intrinsic names.</summary>
+    private static string MapPath(IReadOnlyList<string> path) =>
+        string.Join(".", path.Select(MapMemberName));
 
     private static string SanitizeName(string name)
     {
