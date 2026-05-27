@@ -502,7 +502,7 @@ public class BranchSitesTests
         // branches in real code.
         Assert.Empty(sites);
         Assert.Equal(1, tcc);
-        // RequiredHappyPaths exercises CollectTables on the function body
+        // RequiredDistinctTraces exercises CollectTables on the function body
         // too, walking the same containers.
         Assert.True(ComplexityAnalyzer.RequiredDistinctTraces(func) >= 1);
     }

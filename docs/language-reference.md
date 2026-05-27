@@ -2417,6 +2417,8 @@ So:
 - TCC 13–16 → 4 happy verifications
 - … and so on
 
+**Why `/ 4`.** The step width keeps routine branching (TCC ≤ 4) at one obligation and adds one per cognitive jump beyond that; calibrated to the example corpus, may be revisited if #273 reveals a better ratio.
+
 **No Overrides**: No annotations, caps, or exemptions are supported in this model.
 
 **TableComplexity (Decision Tables)**
@@ -2432,6 +2434,8 @@ TableComplexity(per table) = Count(Distinct_Right_Hand_Side_Values)
 - **Single table, no other control flow**: `requiredHappy = TableComplexity`
 - **Multiple tables in one function**: `requiredHappy = sum(TableComplexity for each table)`
 - **Table(s) with other control flow (if/match/etc.)**: `requiredHappy = max(TCC-based, sum(TableComplexity))`
+
+**Why `max` (not `+`).** Both measures bound the same coverage requirement — distinct traces through the function — so the stricter bound wins; summing would double-count, since every table outcome is reached through some control-flow branch.
 
 This ensures that every distinct outcome a table can produce is verified at least once.
 
