@@ -10,6 +10,9 @@ namespace Trulic.Compiler.Analysis;
 /// - Each rejection kind used in a reject statement must have a verification demonstrating it
 /// - Closed rejection set: reject statements can only use variants from the declared rejects type
 /// - Dead contract members: warn if a rejection variant is declared but never used
+/// - Every transition entry whose arrows carry a guard or `with` update must have
+///   at least one happy-path verify, plus a rejection verify per declared check.
+///   No TCC scaling — an arrow is structurally bounded.
 /// </summary>
 public sealed class ContractValidator
 {
@@ -25,14 +28,141 @@ public sealed class ContractValidator
     {
         foreach (var decl in module.Declarations)
         {
-            if (decl is FunctionDecl func)
+            switch (decl)
             {
-                ValidateFunction(func);
-                ValidateFulfills(func);
+                case FunctionDecl func:
+                    ValidateFunction(func);
+                    ValidateFulfills(func);
+                    break;
+                case ShapeDecl shape when shape.Transitions is not null:
+                    ValidateTransitions(shape.Name, shape.Transitions);
+                    break;
+                case EntityDecl entity when entity.Transitions is not null:
+                    ValidateTransitions(entity.Name, entity.Transitions);
+                    break;
             }
         }
 
         return _diagnostics;
+    }
+
+    /// <summary>
+    /// Per-entry verify obligation for transitions. An entry is "non-trivial"
+    /// if any of its arrows carries a <c>check</c> clause or a <c>with</c>
+    /// update — only these introduce behavior that example-based verification
+    /// can guard against drift. Pure arrows like <c>Draft =&gt; Submitted</c>
+    /// are tautological and produce no obligation. No TCC scaling: a
+    /// transition arrow is structurally bounded (a few checks plus one
+    /// <c>with</c>), so a single happy-path verify per non-trivial entry
+    /// plus one verify per declared rejection kind gives strong coverage
+    /// without taxing CRUD-style lifecycles.
+    /// </summary>
+    private void ValidateTransitions(string declName, TransitionsBlock transitions)
+    {
+        var verifyIndex = BuildTransitionVerifyIndex(transitions);
+
+        foreach (var entry in transitions.Entries)
+        {
+            var hasGuard = entry.Arrows.Any(a => a.Checks.Count > 0);
+            var hasWith = entry.Arrows.Any(a => a.WithUpdates.Count > 0);
+            if (!hasGuard && !hasWith)
+                continue; // tautological — no obligation
+
+            var tally = verifyIndex.TryGetValue(entry.Name, out var v) ? v : new VerifyTally();
+
+            if (tally.HappyPathCount == 0)
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.MissingHappyPathVerification,
+                    $"Transition '{declName}.{entry.Name}' has guard or with-update logic but no happy-path verification",
+                    DiagnosticSeverity.Error,
+                    entry.Location));
+            }
+
+            foreach (var (variant, rejectsLocation) in CollectArrowRejectionVariants(entry))
+            {
+                if (!tally.Rejections.Contains(variant))
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.MissingRejectionVerification,
+                        $"Rejection '{variant}' is declared on transition '{declName}.{entry.Name}' but has no verification",
+                        DiagnosticSeverity.Warning,
+                        rejectsLocation));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Single pass over a transitions block's verify assertions, indexed by
+    /// transition name. Avoids re-scanning per entry (O(entries × assertions)
+    /// becomes O(entries) + O(assertions)). Uses <see cref="ExtractVariantName"/>
+    /// for the call target so qualified call expressions (e.g.
+    /// <c>QualifiedIdentifierExpr</c>) are handled the same as plain identifiers.
+    /// </summary>
+    private static Dictionary<string, VerifyTally> BuildTransitionVerifyIndex(TransitionsBlock transitions)
+    {
+        var index = new Dictionary<string, VerifyTally>();
+        foreach (var verify in transitions.VerifyBlocks)
+        {
+            foreach (var assertion in verify.Assertions)
+            {
+                if (assertion.Inputs.Count == 0 || assertion.Inputs[0] is not CallExpr call)
+                    continue;
+                var transitionName = ExtractVariantName(call.Target);
+                if (transitionName is null)
+                    continue;
+
+                if (!index.TryGetValue(transitionName, out var tally))
+                {
+                    tally = new VerifyTally();
+                    index[transitionName] = tally;
+                }
+
+                if (assertion.Expected.RejectsValue is not null)
+                {
+                    var variantName = ExtractVariantName(assertion.Expected.RejectsValue);
+                    if (variantName is not null)
+                        tally.Rejections.Add(variantName);
+                }
+                else
+                {
+                    tally.HappyPathCount++;
+                }
+            }
+        }
+        return index;
+    }
+
+    /// <summary>
+    /// Tally of verify assertions targeting one transition entry: happy-path
+    /// count and the set of rejection variants that were verified.
+    /// </summary>
+    private sealed class VerifyTally
+    {
+        public int HappyPathCount;
+        public readonly HashSet<string> Rejections = new();
+    }
+
+    /// <summary>
+    /// Collects rejection variants declared by <c>check ... rejects ...</c> clauses
+    /// across the entry's arrows, paired with the source location of the
+    /// <c>rejects</c> expression so each diagnostic points at the clause it
+    /// names (helpful when an entry has multiple checks). When the same variant
+    /// is declared on multiple arrows, the first location wins.
+    /// </summary>
+    private static IEnumerable<(string Variant, SourceLocation Location)> CollectArrowRejectionVariants(TransitionEntry entry)
+    {
+        var seen = new HashSet<string>();
+        foreach (var arrow in entry.Arrows)
+        {
+            foreach (var check in arrow.Checks)
+            {
+                var name = ExtractVariantName(check.RejectsExpr);
+                if (name is not null && seen.Add(name))
+                    yield return (name, check.RejectsExpr.Location);
+            }
+        }
     }
 
     private void ValidateFulfills(FunctionDecl func)

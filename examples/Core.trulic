@@ -112,12 +112,39 @@ entity Order : Billable {
       Shipped => Draft because "Audit trail violation: shipped orders cannot be reverted"
       Cancelled => Paid because "Payment cannot process on cancelled orders"
     }
+
+    verify "lifecycle transitions" {
+      Pay(Order.Confirmed, 20.00) is { Status: OrderStatus.Paid }
+      Pay(Order.Confirmed, 19.99) rejects OrderError.InvalidPayment
+      Ship(Order.Paid) is { Status: OrderStatus.Shipped }
+      Cancel(Order.Draft, "customer request") is { Status: OrderStatus.Cancelled("customer request") }
+    }
   }
 
   example Draft {
     Id: "11111111-1111-1111-1111-111111111111"
     CustomerEmail: "customer@example.com"
     Status: OrderStatus.Draft
+    Items: [LineItem.Standard]
+    Total: 20.00
+    Flags: Flags.Default
+    Audit: Audit.Initial
+  }
+
+  example Confirmed {
+    Id: "11111111-1111-1111-1111-111111111111"
+    CustomerEmail: "customer@example.com"
+    Status: OrderStatus.Confirmed
+    Items: [LineItem.Standard]
+    Total: 20.00
+    Flags: Flags.Default
+    Audit: Audit.Initial
+  }
+
+  example Paid {
+    Id: "11111111-1111-1111-1111-111111111111"
+    CustomerEmail: "customer@example.com"
+    Status: OrderStatus.Paid
     Items: [LineItem.Standard]
     Total: 20.00
     Flags: Flags.Default

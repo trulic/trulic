@@ -114,6 +114,30 @@ Flags: Flags.Default
 Audit: Audit.Initial
 ```
 
+**Example `Confirmed`**
+
+```trulic
+Id: "11111111-1111-1111-1111-111111111111"
+CustomerEmail: "customer@example.com"
+Status: OrderStatus.Confirmed
+Items: [LineItem.Standard]
+Total: 20.00
+Flags: Flags.Default
+Audit: Audit.Initial
+```
+
+**Example `Paid`**
+
+```trulic
+Id: "11111111-1111-1111-1111-111111111111"
+CustomerEmail: "customer@example.com"
+Status: OrderStatus.Paid
+Items: [LineItem.Standard]
+Total: 20.00
+Flags: Flags.Default
+Audit: Audit.Initial
+```
+
 **State transitions:**
 
 ```mermaid
