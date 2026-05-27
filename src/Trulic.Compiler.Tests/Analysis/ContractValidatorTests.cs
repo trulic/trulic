@@ -617,4 +617,139 @@ public class ContractValidatorTests
         // No rejection variants declared — no TRULIC3002 either.
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
     }
+
+    // =========================================================================
+    // Projection verification obligation (#262)
+    // =========================================================================
+
+    /// <summary>An accumulating handler body — non-trivial.</summary>
+    private static Block NonTrivialHandlerBody()
+    {
+        var withUpdate = new WithExpr(
+            new IdentifierExpr("state", Loc),
+            [new FieldAssignment(new[] { "Count" },
+                new BinaryExpr(
+                    new MemberAccessExpr(new IdentifierExpr("state", Loc), "Count", Loc),
+                    "+",
+                    new LiteralExpr(LiteralKind.Integer, "1", Loc),
+                    Loc),
+                Loc)],
+            Loc);
+        return new Block([new ReturnStatement(withUpdate, Loc)], null, Loc);
+    }
+
+    /// <summary>The trivial passthrough body: exactly <c>return state;</c>.</summary>
+    private static Block TrivialPassthroughBody() =>
+        new([new ReturnStatement(new IdentifierExpr("state", Loc), Loc)], null, Loc);
+
+    private static VerifyAssertion ProjectionVerifyAssertion(params string[] eventVariantNames)
+    {
+        var elements = eventVariantNames
+            .Select<string, AstNode>(name => new ConstructExpr(
+                new TypeRef($"OrderEvent.{name}", [], Loc),
+                [], Loc))
+            .ToArray();
+        return new VerifyAssertion(
+            [new ListExpr(elements, Loc)],
+            new VerifyExpectation(
+                null,
+                [new FieldAssignment(new[] { "Count" },
+                    new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc)],
+                null, null, null, Loc),
+            Loc);
+    }
+
+    [Fact]
+    public void Projection_NonTrivialHandler_Verified_NoError()
+    {
+        var projection = new ProjectionDecl(
+            "Dashboard",
+            new TypeRef("OrderEvent", [], Loc),
+            new Block([], null, Loc),
+            [new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc)],
+            [MakeVerifyBlock("ok", ProjectionVerifyAssertion("Submitted"))],
+            Loc);
+
+        var diagnostics = ValidateModule(projection);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
+    }
+
+    [Fact]
+    public void Projection_NonTrivialHandler_NoVerify_ProducesTRULIC3001()
+    {
+        var projection = new ProjectionDecl(
+            "Dashboard",
+            new TypeRef("OrderEvent", [], Loc),
+            new Block([], null, Loc),
+            [new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc)],
+            [], Loc);
+
+        var diagnostics = ValidateModule(projection);
+
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.MissingHappyPathVerification &&
+            d.Message.Contains("Dashboard") &&
+            d.Message.Contains("Submitted"));
+    }
+
+    [Fact]
+    public void Projection_TrivialPassthroughHandler_NoVerify_NoError()
+    {
+        var projection = new ProjectionDecl(
+            "Dashboard",
+            new TypeRef("OrderEvent", [], Loc),
+            new Block([], null, Loc),
+            [new WhenHandler("InventoryReserved", "evt", TrivialPassthroughBody(), Loc)],
+            [], Loc);
+
+        var diagnostics = ValidateModule(projection);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
+    }
+
+    [Fact]
+    public void Projection_MultiEventVerify_CoversAllMentionedHandlers()
+    {
+        // A single verify case with a list of events covers every handler
+        // whose variant appears in the list. Adopters don't have to write
+        // one verify per handler when one fold already touches all of them.
+        var projection = new ProjectionDecl(
+            "Dashboard",
+            new TypeRef("OrderEvent", [], Loc),
+            new Block([], null, Loc),
+            [
+                new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc),
+                new WhenHandler("PaymentCaptured", "evt", NonTrivialHandlerBody(), Loc),
+            ],
+            [MakeVerifyBlock("multi", ProjectionVerifyAssertion("Submitted", "PaymentCaptured"))],
+            Loc);
+
+        var diagnostics = ValidateModule(projection);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
+    }
+
+    [Fact]
+    public void Projection_MixOfHandlers_OnlyNonTrivialUnverifiedFires()
+    {
+        // Two handlers — one non-trivial without verify (should fire), one
+        // trivial passthrough (exempt). Exactly one TRULIC3001.
+        var projection = new ProjectionDecl(
+            "Dashboard",
+            new TypeRef("OrderEvent", [], Loc),
+            new Block([], null, Loc),
+            [
+                new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc),
+                new WhenHandler("InventoryReserved", "evt", TrivialPassthroughBody(), Loc),
+            ],
+            [], Loc);
+
+        var diagnostics = ValidateModule(projection);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.MissingHappyPathVerification &&
+            d.Message.Contains("Submitted"));
+    }
 }

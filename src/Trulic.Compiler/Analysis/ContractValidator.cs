@@ -13,6 +13,9 @@ namespace Trulic.Compiler.Analysis;
 /// - Every transition entry whose arrows carry a guard or `with` update must have
 ///   at least one happy-path verify, plus a rejection verify per declared check.
 ///   No TCC scaling — an arrow is structurally bounded.
+/// - Every non-trivial projection `when` handler must be exercised by at least one
+///   verify event sequence. A handler is trivial iff its body is exactly
+///   <c>return state;</c>. No rejections (projections are total) and no TCC scaling.
 /// </summary>
 public sealed class ContractValidator
 {
@@ -39,6 +42,9 @@ public sealed class ContractValidator
                     break;
                 case EntityDecl entity when entity.Transitions is not null:
                     ValidateTransitions(entity.Name, entity.Transitions);
+                    break;
+                case ProjectionDecl projection:
+                    ValidateProjection(projection);
                     break;
             }
         }
@@ -163,6 +169,98 @@ public sealed class ContractValidator
                     yield return (name, check.RejectsExpr.Location);
             }
         }
+    }
+
+    /// <summary>
+    /// Per-handler verify obligation for projections. A <c>when</c> handler is
+    /// "non-trivial" if its body does anything beyond <c>return state;</c> — a
+    /// pass-through has no behavior to drift against. Each non-trivial handler
+    /// must be exercised by at least one verify event sequence (a list whose
+    /// elements include an event of the handler's variant). No rejections —
+    /// projections are total folds; no TCC scaling — a single-event reducer
+    /// step is structurally bounded.
+    /// </summary>
+    private void ValidateProjection(ProjectionDecl projection)
+    {
+        if (projection.Handlers.Count == 0)
+            return;
+
+        var verifiedVariants = CollectProjectionVerifiedVariants(projection);
+
+        foreach (var handler in projection.Handlers)
+        {
+            if (IsTrivialPassthrough(handler.Body))
+                continue;
+
+            if (!verifiedVariants.Contains(handler.EventVariantName))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.MissingHappyPathVerification,
+                    $"Projection '{projection.Name}' handler for '{handler.EventVariantName}' has non-trivial body but no verify case exercises it",
+                    DiagnosticSeverity.Error,
+                    handler.Location));
+            }
+        }
+    }
+
+    /// <summary>
+    /// A trivial pass-through handler body is exactly <c>return state;</c> with
+    /// no preceding statements and no trailing expression — pattern-matching
+    /// stricter than "any body returning state" because anything else
+    /// (intermediate <c>let</c>s, conditional state, even an inline
+    /// <c>state with { ... }</c> update) is real logic that benefits from a
+    /// verify.
+    /// </summary>
+    private static bool IsTrivialPassthrough(Block body)
+    {
+        if (body.TrailingExpr is not null) return false;
+        if (body.Statements.Count != 1) return false;
+        return body.Statements[0] is ReturnStatement { Value: IdentifierExpr { Name: "state" } };
+    }
+
+    /// <summary>
+    /// Collects the set of event-variant names referenced by any element of any
+    /// verify event-list assertion on the projection. A single multi-event
+    /// verify case covers each handler whose variant appears in its list.
+    /// </summary>
+    private static HashSet<string> CollectProjectionVerifiedVariants(ProjectionDecl projection)
+    {
+        var variants = new HashSet<string>();
+        foreach (var verify in projection.VerifyBlocks)
+        {
+            foreach (var assertion in verify.Assertions)
+            {
+                if (assertion.Inputs.Count == 0 || assertion.Inputs[0] is not ListExpr eventList)
+                    continue;
+                foreach (var evt in eventList.Elements)
+                {
+                    var name = ExtractEventVariantName(evt);
+                    if (name is not null)
+                        variants.Add(name);
+                }
+            }
+        }
+        return variants;
+    }
+
+    /// <summary>
+    /// Extracts the variant name from an event literal. Construct expressions
+    /// (<c>OrderEvent.OrderSubmitted { ... }</c>) carry the qualified union+variant
+    /// in their <see cref="TypeRef.Name"/>; qualified identifiers
+    /// (<c>CountEvent.Reset</c>) carry their parts list. The last segment is the
+    /// variant.
+    /// </summary>
+    private static string? ExtractEventVariantName(AstNode node) => node switch
+    {
+        ConstructExpr c => LastSegment(c.Type.Name),
+        QualifiedIdentifierExpr q => q.Parts[^1],
+        _ => null,
+    };
+
+    private static string LastSegment(string qualified)
+    {
+        var idx = qualified.LastIndexOf('.');
+        return idx < 0 ? qualified : qualified[(idx + 1)..];
     }
 
     private void ValidateFulfills(FunctionDecl func)
