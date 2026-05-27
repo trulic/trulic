@@ -1,0 +1,42 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Verification;
+
+/// <summary>
+/// Aggregate result of one <see cref="VerifyRunner.Run"/> invocation:
+/// the compiler diagnostics from parse + semantic analysis, plus the
+/// per-entry verification results produced by the in-process executor.
+/// </summary>
+/// <param name="Diagnostics">Parse and semantic-analysis diagnostics.</param>
+/// <param name="Results">One per executed <see cref="VerifyEntry"/>.</param>
+public sealed record VerifyRun(
+    IReadOnlyList<Diagnostic> Diagnostics,
+    IReadOnlyList<VerificationResult> Results)
+{
+    /// <summary>
+    /// True when any compiler error or verification failure/unverified
+    /// state is present. Drives <c>compile verify</c>'s exit code.
+    /// </summary>
+    public bool HasFailures =>
+        Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error) ||
+        Results.Any(r => r.State is VerificationState.Failed or VerificationState.Unverified);
+
+    /// <summary>Count of results in each four-state category.</summary>
+    public (int Verified, int Failed, int Unverified, int Refused) Counts()
+    {
+        var v = 0; var f = 0; var u = 0; var r = 0;
+        foreach (var result in Results)
+        {
+            switch (result.State)
+            {
+                case VerificationState.Verified: v++; break;
+                case VerificationState.Failed: f++; break;
+                case VerificationState.Unverified: u++; break;
+                case VerificationState.Refused: r++; break;
+            }
+        }
+        return (v, f, u, r);
+    }
+}

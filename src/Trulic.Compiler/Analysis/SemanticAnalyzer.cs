@@ -158,8 +158,13 @@ public sealed class SemanticAnalyzer
             diagnostics.AddRange(EntityIdentityAnalyzer.Analyze(module, out _));
         }
 
-        // Return the symbol table for the first module in input order
-        var primaryTable = tables[modules[0].Name];
+        // Return the symbol table for the first module in input order, or
+        // an empty one when there are no modules to analyze (callers like
+        // VerifyRunner pass empty lists when the input directory has no
+        // .trulic files).
+        var primaryTable = modules.Count > 0
+            ? tables[modules[0].Name]
+            : new SymbolTable("");
         return new AnalysisResult(primaryTable, diagnostics);
     }
 }

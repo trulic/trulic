@@ -10,6 +10,20 @@ public class SemanticAnalyzerTests
     private static ModuleDecl ParseModule(string source) =>
         TrulicParser.Parse(source);
 
+    [Fact]
+    public void Analyze_Empty_Module_List_Returns_Empty_Result_Without_Throwing()
+    {
+        // Regression: SemanticAnalyzer.Analyze previously threw
+        // ArgumentOutOfRangeException on an empty modules list when it
+        // tried to index tables[modules[0].Name] for the "primary"
+        // symbol table. Callers like VerifyRunner pass empty lists when
+        // the input directory has no .trulic files.
+        var result = SemanticAnalyzer.Analyze(System.Array.Empty<ModuleDecl>());
+
+        Assert.NotNull(result);
+        Assert.Empty(result.Diagnostics);
+    }
+
     // =========================================================================
     // Single valid module
     // =========================================================================

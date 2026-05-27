@@ -257,7 +257,10 @@ public static class ManifestEmitter
         sb.AppendLine("                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals(__actual, __expected))");
         sb.AppendLine("                        ctx.Pass();");
         sb.AppendLine("                    else");
-        sb.AppendLine("                        ctx.Fail(__actual?.ToString() ?? \"null\", __expected?.ToString() ?? \"null\");");
+        // Cast to object first so null-conditional works for both value and
+        // reference types (a verify-equality function may return int, decimal,
+        // a record, etc.) — bug surfaced by VerifyRunner end-to-end tests.
+        sb.AppendLine("                        ctx.Fail(((object?)__actual)?.ToString() ?? \"null\", ((object?)__expected)?.ToString() ?? \"null\");");
     }
 
     private static void EmitRejectsCheck(StringBuilder sb, string callExpr, AstNode rejectsValue)
@@ -306,7 +309,9 @@ public static class ManifestEmitter
         {
             var path = string.Join(".", field.Path);
             var expectedCode = EmitValue(field.Value);
-            sb.AppendLine($"                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<object?>.Default.Equals(__value.{path}, {expectedCode}))");
+            // Cast to object so EqualityComparer<object?> works regardless of
+            // whether the field is a value type or reference type.
+            sb.AppendLine($"                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__value.{path}, (object?){expectedCode}))");
             sb.AppendLine($"                        __mismatch = \"{Escape(path)}\";");
         }
         sb.AppendLine("                    if (__mismatch is null) ctx.Pass();");
