@@ -89,3 +89,8 @@ LastActivityAt: None
 | `PaymentCaptured` | `evt` | 1 |
 | `InventoryReserved` | `evt` | 1 |
 
+**Verified behaviors:**
+
+- **counts submissions and accumulates payments**
+  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]` is { OrdersSubmitted: 1, TotalPaid: 25.50 }
+

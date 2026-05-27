@@ -294,6 +294,7 @@ public record ProjectionDecl(
     TypeRef EventUnion,
     Block InitBlock,
     IReadOnlyList<WhenHandler> Handlers,
+    IReadOnlyList<VerifyBlock> VerifyBlocks,
     SourceLocation Location
 ) : AstNode(Location);
 

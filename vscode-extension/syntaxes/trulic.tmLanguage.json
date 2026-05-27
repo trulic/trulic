@@ -1010,6 +1010,9 @@
           "include": "#comments"
         },
         {
+          "include": "#verify"
+        },
+        {
           "include": "#block"
         },
         {

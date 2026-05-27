@@ -101,10 +101,11 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             // Emit verification manifest (unified runtime, ADR-0002 #264).
             // Each module emits one __TrulicVerificationManifest.g.cs the
             // runtime walks. xUnit emission was removed per the 2026-05-27
-            // amendment in this same PR.
+            // amendment in this same PR. parsedModules is passed so
+            // projection-event resolution can walk imported event unions.
             foreach (var module in parsedModules)
             {
-                foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module))
+                foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, parsedModules))
                 {
                     spc.AddSource(hintName, sourceText);
                 }

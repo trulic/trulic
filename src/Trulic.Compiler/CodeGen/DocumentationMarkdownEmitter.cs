@@ -499,24 +499,36 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("```\n\n");
             }
 
-            if (p.Handlers.Count == 0)
-                continue;
-
-            sb.Append("| Event | Binding | Body size |\n");
-            sb.Append("|-------|---------|:---------:|\n");
-            foreach (var h in p.Handlers)
+            if (p.Handlers.Count > 0)
             {
-                // A Block can carry a non-null TrailingExpr (implicit return),
-                // so the displayed body size combines both statements and
-                // any trailing expression — a handler whose body is just
-                // `return state with { ... }` has one trailing expression
-                // and zero statements, and should show as 1, not 0.
-                var bodySize = h.Body.Statements.Count + (h.Body.TrailingExpr is not null ? 1 : 0);
-                sb.Append("| `").Append(h.EventVariantName).Append("` | `")
-                  .Append(h.BindingName).Append("` | ")
-                  .Append(bodySize).Append(" |\n");
+                sb.Append("| Event | Binding | Body size |\n");
+                sb.Append("|-------|---------|:---------:|\n");
+                foreach (var h in p.Handlers)
+                {
+                    // A Block can carry a non-null TrailingExpr (implicit return),
+                    // so the displayed body size combines both statements and
+                    // any trailing expression — a handler whose body is just
+                    // `return state with { ... }` has one trailing expression
+                    // and zero statements, and should show as 1, not 0.
+                    var bodySize = h.Body.Statements.Count + (h.Body.TrailingExpr is not null ? 1 : 0);
+                    sb.Append("| `").Append(h.EventVariantName).Append("` | `")
+                      .Append(h.BindingName).Append("` | ")
+                      .Append(bodySize).Append(" |\n");
+                }
+                sb.Append('\n');
             }
-            sb.Append('\n');
+
+            if (p.VerifyBlocks.Count > 0)
+            {
+                sb.Append("**Verified behaviors:**\n\n");
+                foreach (var v in p.VerifyBlocks)
+                {
+                    sb.Append("- **").Append(v.Name).Append("**\n");
+                    foreach (var assertion in v.Assertions)
+                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
+                }
+                sb.Append('\n');
+            }
         }
     }
 

@@ -99,7 +99,10 @@ public static class VerifyRunner
         {
             foreach (var emit in CSharpEmitter.Emit(module, modules, moduleLookup, eventUnionNames))
                 sources.Add(emit);
-            foreach (var emit in ManifestEmitter.Emit(module))
+            // Pass the full module set so projection verifies can resolve
+            // variants in cross-module event unions (e.g. a projection in
+            // module Foo that handles Bar.OrderEvent).
+            foreach (var emit in ManifestEmitter.Emit(module, modules))
                 sources.Add(emit);
         }
         return sources;

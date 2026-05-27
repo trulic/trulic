@@ -21,7 +21,17 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class ManifestEmitter
 {
-    public static IEnumerable<(string HintName, string SourceText)> Emit(ModuleDecl module)
+    /// <summary>
+    /// Convenience overload that emits the manifest with no imported-module
+    /// context. Equivalent to passing an empty list; projection verifies that
+    /// fold cross-module event unions still emit but fall back to less
+    /// precise variant resolution.
+    /// </summary>
+    public static IEnumerable<(string HintName, string SourceText)> Emit(ModuleDecl module) =>
+        Emit(module, Array.Empty<ModuleDecl>());
+
+    public static IEnumerable<(string HintName, string SourceText)> Emit(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         module = UfcsRewriter.RewriteModule(module);
 
@@ -30,7 +40,10 @@ public static class ManifestEmitter
 
         var transitionsWithVerify = TransitionDeclsWithVerify(module).ToList();
 
-        if (functions.Count == 0 && transitionsWithVerify.Count == 0)
+        var projectionsWithVerify = module.Declarations.OfType<ProjectionDecl>()
+            .Where(p => p.VerifyBlocks.Count > 0).ToList();
+
+        if (functions.Count == 0 && transitionsWithVerify.Count == 0 && projectionsWithVerify.Count == 0)
             yield break;
 
         var sb = new StringBuilder();
@@ -50,6 +63,11 @@ public static class ManifestEmitter
         foreach (var (declName, transitions) in transitionsWithVerify)
         {
             EmitTransitionEntries(sb, declName, transitions, module);
+        }
+
+        foreach (var projection in projectionsWithVerify)
+        {
+            EmitProjectionEntries(sb, projection, module, importedModules);
         }
 
         sb.AppendLine("    };");
@@ -734,4 +752,156 @@ public static class ManifestEmitter
     /// the lexer stores as raw characters) become their escape forms.
     /// </summary>
     private static string Escape(string s) => CommonEmitter.EscapeStringLiteral(s);
+
+    // ----------------------------------------------------------------------
+    // Projection verify entries (#262, brought in from main via merge)
+    // ----------------------------------------------------------------------
+
+    /// <summary>
+    /// A projection verify case folds an event list from the projection's
+    /// <c>Initial</c> state through <c>Apply</c> and asserts the resulting
+    /// state with an equality or pattern expectation. Emitted as one entry
+    /// per assertion; the Run delegate materialises the fold inline.
+    /// </summary>
+    private static void EmitProjectionEntries(
+        StringBuilder sb, ProjectionDecl projection, ModuleDecl module,
+        IReadOnlyList<ModuleDecl> importedModules)
+    {
+        foreach (var block in projection.VerifyBlocks)
+        {
+            for (int i = 0; i < block.Assertions.Count; i++)
+            {
+                var assertion = block.Assertions[i];
+                var caseSuffix = block.Assertions.Count > 1 ? $"_Case{i + 1}" : string.Empty;
+                var entryName = $"{projection.Name}_{SanitizeName(block.Name)}{caseSuffix}";
+
+                EmitVerifyEntry(
+                    sb,
+                    entryName,
+                    block.Name,
+                    assertion.Location.Line,
+                    assertion.Location.Column,
+                    () => EmitProjectionRunBody(sb, projection, assertion, module, importedModules));
+            }
+        }
+    }
+
+    private static void EmitProjectionRunBody(
+        StringBuilder sb, ProjectionDecl projection, VerifyAssertion assertion,
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+    {
+        var events = ((ListExpr)assertion.Inputs[0]).Elements;
+        sb.AppendLine($"                    var __state = {projection.Name}Projection.Initial;");
+        foreach (var evt in events)
+        {
+            var emittedEvent = EmitProjectionEvent(evt, module, importedModules);
+            sb.AppendLine(
+                $"                    __state = {projection.Name}Projection.Apply(__state, {emittedEvent});");
+        }
+
+        var expected = assertion.Expected;
+        if (expected.PatternFields is not null)
+        {
+            sb.AppendLine("                    var __mismatch = (string?)null;");
+            foreach (var field in expected.PatternFields)
+            {
+                var path = MapPath(field.Path);
+                var fieldType = ResolvePathType(module, projection.Name, field.Path);
+                var expectedCode = CoerceValue(field.Value, fieldType);
+                var castType = LiteralCastType(field.Value, fieldType);
+                string actualCast, expectedCast;
+                if (castType is not null)
+                {
+                    actualCast = $"({castType})(__state.{path})";
+                    expectedCast = $"({castType})({expectedCode})";
+                }
+                else
+                {
+                    actualCast = $"(object?)__state.{path}";
+                    expectedCast = $"(object?){expectedCode}";
+                }
+                var cmpType = castType ?? "object?";
+                sb.AppendLine($"                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
+                sb.AppendLine($"                        __mismatch = \"{Escape(path)}\";");
+            }
+            sb.AppendLine("                    if (__mismatch is null) ctx.Pass();");
+            sb.AppendLine("                    else ctx.Fail($\"mismatch at {__mismatch}\", \"<pattern>\");");
+        }
+        else if (expected.EqualityValue is not null)
+        {
+            var expectedCode = EmitValue(expected.EqualityValue);
+            sb.AppendLine($"                    var __expected = {expectedCode};");
+            sb.AppendLine("                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__state, (object?)__expected))");
+            sb.AppendLine("                        ctx.Pass();");
+            sb.AppendLine("                    else");
+            sb.AppendLine("                        ctx.Fail(((object?)__state)?.ToString() ?? \"null\", ((object?)__expected)?.ToString() ?? \"null\");");
+        }
+        else
+        {
+            sb.AppendLine("                    ctx.Pass();");
+        }
+    }
+
+    /// <summary>
+    /// Emits an event value for a projection fold. A braced event literal
+    /// (<c>OrderEvent.OrderSubmitted { ... }</c>) is lowered to the union's
+    /// positional factory, with each field ordered by its declaration and
+    /// coerced to its declared type; other forms are emitted as written.
+    /// The variant lookup walks the local module first, then falls back to
+    /// imported modules so a cross-module event union still emits a valid
+    /// factory call.
+    /// </summary>
+    private static string EmitProjectionEvent(
+        AstNode evt, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+    {
+        if (evt is not ConstructExpr construct)
+            return EmitValue(evt);
+
+        var typeName = CommonEmitter.ResolveType(construct.Type);
+        var parts = typeName.Split('.');
+        var variant = parts.Length >= 2
+            ? ResolveVariantAcrossModules(module, importedModules, parts[0], parts[^1])
+            : null;
+        if (variant is null)
+            return EmitValue(evt);
+
+        var byName = construct.Assignments
+            .Where(a => a.Path.Count == 1)
+            .ToDictionary(a => a.Path[0], a => a);
+        var args = variant.Fields.Select(f =>
+            byName.TryGetValue(f.Name, out var a) ? CoerceValue(a.Value, f.Type) : "default");
+        return $"{typeName}({string.Join(", ", args)})";
+    }
+
+    private static UnionVariant? ResolveVariantAcrossModules(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
+        string unionName, string variantName)
+    {
+        var local = ResolveVariantIn(module, unionName, variantName);
+        if (local is not null)
+            return local;
+        foreach (var imported in importedModules)
+        {
+            var found = ResolveVariantIn(imported, unionName, variantName);
+            if (found is not null)
+                return found;
+        }
+        return null;
+    }
+
+    private static UnionVariant? ResolveVariantIn(ModuleDecl module, string unionName, string variantName)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var variants = decl switch
+            {
+                UnionDecl u when u.Name == unionName => u.Variants,
+                ErrorDecl e when e.Name == unionName => e.Variants,
+                _ => null,
+            };
+            if (variants is not null)
+                return variants.FirstOrDefault(v => v.Name == variantName);
+        }
+        return null;
+    }
 }
