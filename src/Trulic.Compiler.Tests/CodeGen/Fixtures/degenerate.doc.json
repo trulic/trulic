@@ -3,6 +3,7 @@
   "modules": [
     {
       "name": "Test.Degenerate",
+      "isExtern": false,
       "imports": [],
       "tags": [],
       "types": [

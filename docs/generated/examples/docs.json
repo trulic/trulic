@@ -3,6 +3,7 @@
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
+      "isExtern": false,
       "rationale": "This file keeps common advanced patterns in one place: contextual\ncapabilities, generic envelopes, and small binary payload handling.",
       "imports": [
         {
@@ -275,6 +276,7 @@
     },
     {
       "name": "Examples.Core",
+      "isExtern": false,
       "rationale": "This file groups core Trulic modeling patterns in one place:\ntraits, constrained types, attached examples, declarative state\ntransitions, decision-table logic, deep path immutable updates,\nand division/rounding strategies.\n\nThe goal is clarity over coverage: this is intentionally concise,\nnot an exhaustive catalog.",
       "imports": [
         {
@@ -919,6 +921,7 @@
     },
     {
       "name": "Examples.EventsAndProjections",
+      "isExtern": false,
       "rationale": "This file groups event emission and projection patterns in one compact,\nend-to-end example. It demonstrates write-side events and read-side\naggregation without attempting exhaustive coverage.",
       "imports": [
         {
@@ -1168,6 +1171,7 @@
     },
     {
       "name": "Examples.FunctionImports",
+      "isExtern": false,
       "rationale": "Demonstrates cross-module function imports and the two call forms\navailable after importing: direct call and UFCS (Uniform Function Call\nSyntax), which allows calling a function as if it were a method on its\nfirst argument.",
       "imports": [
         {
@@ -1299,6 +1303,7 @@
     },
     {
       "name": "Examples.Governance",
+      "isExtern": false,
       "rationale": "This file groups typed tags, governance metadata, and safe boundary\ntransformations. It keeps a small set of representative patterns.",
       "imports": [
         {
@@ -1512,6 +1517,7 @@
     },
     {
       "name": "Examples.Shared",
+      "isExtern": false,
       "rationale": "Shared aliases used across examples to demonstrate module imports\nand avoid repeating core primitives in every file.",
       "imports": [],
       "tags": [],

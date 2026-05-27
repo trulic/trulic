@@ -3,6 +3,7 @@
   "modules": [
     {
       "name": "Standard.Encoding",
+      "isExtern": true,
       "rationale": "Safe, explicit conversion between Bytes and String formats prevents\nencoding confusion bugs and \"String as Bytes\" anti-patterns.\nAll conversions are pure and deterministic.",
       "imports": [],
       "tags": [],
@@ -151,6 +152,7 @@
     },
     {
       "name": "Standard.Money",
+      "isExtern": false,
       "rationale": "Currency-safe monetary operations prevent accidental cross-currency\narithmetic. All operations enforce currency matching at the domain level.",
       "imports": [],
       "tags": [],
@@ -404,6 +406,7 @@
     },
     {
       "name": "Standard.Security",
+      "isExtern": true,
       "rationale": "Security operations require deterministic, pure implementations for \ndata integrity, password handling, and legacy system interoperability.\nAll randomness (salts, nonces) must be provided by the caller to \nmaintain purity and testability.",
       "imports": [],
       "tags": [],

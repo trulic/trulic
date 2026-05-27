@@ -76,8 +76,110 @@ public class DocumentationGenerationTests
         {
             var md = DocumentationMarkdownEmitter.Emit(module);
             Assert.False(string.IsNullOrWhiteSpace(md));
-            Assert.Contains($"# Module: {module.Name}", md);
+            var expectedHeader = module.IsExtern
+                ? $"# Extern module: {module.Name}"
+                : $"# Module: {module.Name}";
+            Assert.Contains(expectedHeader, md);
         }
+    }
+
+    // =========================================================================
+    // Committed-snapshot guard for docs/generated/
+    //
+    // The repo commits the rendered docs under docs/generated/ as a working
+    // demonstration of the pipeline. These tests catch drift when either:
+    //   (a) a stdlib/example source changed without regenerating the docs, or
+    //   (b) an emitter change altered the output shape.
+    // On failure the test prints the regen command so the fix is obvious.
+    // =========================================================================
+
+    [Fact]
+    public void StdlibGeneratedDocs_MatchEmitterOutput()
+    {
+        AssertGeneratedDocsAreFresh(
+            sourceDir: Path.Combine(RepoRoot(), "stdlib"),
+            generatedDir: Path.Combine(RepoRoot(), "docs", "generated", "stdlib"),
+            regenInputArg: "./stdlib",
+            regenOutputArg: "./docs/generated/stdlib");
+    }
+
+    [Fact]
+    public void ExamplesGeneratedDocs_MatchEmitterOutput()
+    {
+        AssertGeneratedDocsAreFresh(
+            sourceDir: Path.Combine(RepoRoot(), "examples"),
+            generatedDir: Path.Combine(RepoRoot(), "docs", "generated", "examples"),
+            regenInputArg: "./examples",
+            regenOutputArg: "./docs/generated/examples");
+    }
+
+    private static void AssertGeneratedDocsAreFresh(
+        string sourceDir,
+        string generatedDir,
+        string regenInputArg,
+        string regenOutputArg)
+    {
+        var modules = LoadAll(sourceDir).ToList();
+        var result = SemanticAnalyzer.Analyze(modules);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+
+        // docs.json — emitted with omitTimestamp=true to match --deterministic.
+        var freshJson = NormalizeLineEndings(
+            DocumentationJsonEmitter.Emit(modules, result, omitTimestamp: true));
+        var committedJsonPath = Path.Combine(generatedDir, "docs.json");
+        var committedJson = NormalizeLineEndings(File.ReadAllText(committedJsonPath));
+        AssertEqualWithRegenHint(committedJson, freshJson, committedJsonPath, regenInputArg, regenOutputArg);
+
+        // Per-module Markdown.
+        foreach (var module in modules)
+        {
+            var committedMdPath = Path.Combine(generatedDir, $"{module.Name}.md");
+            Assert.True(
+                File.Exists(committedMdPath),
+                $"Missing committed Markdown for module '{module.Name}': {committedMdPath}. " +
+                $"Regenerate with: dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid");
+
+            var freshMd = NormalizeLineEndings(DocumentationMarkdownEmitter.Emit(module));
+            var committedMd = NormalizeLineEndings(File.ReadAllText(committedMdPath));
+            AssertEqualWithRegenHint(committedMd, freshMd, committedMdPath, regenInputArg, regenOutputArg);
+        }
+    }
+
+    private static void AssertEqualWithRegenHint(
+        string committed,
+        string fresh,
+        string committedPath,
+        string regenInputArg,
+        string regenOutputArg)
+    {
+        if (committed == fresh) return;
+
+        Assert.Fail(
+            $"Generated documentation drift in {committedPath}: " +
+            "the committed file no longer matches what the emitter produces from current source. " +
+            "Regenerate with:\n\n" +
+            $"  dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid\n\n" +
+            "Then commit the diff. See docs/generated/README.md.");
+    }
+
+    private static string NormalizeLineEndings(string text) =>
+        text.Replace("\r\n", "\n");
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (Directory.Exists(Path.Combine(dir.FullName, "src"))
+                && Directory.Exists(Path.Combine(dir.FullName, "docs")))
+            {
+                return dir.FullName;
+            }
+            dir = dir.Parent;
+        }
+
+        throw new InvalidOperationException(
+            "Could not locate repo root (a directory containing both 'src' and 'docs').");
     }
 
     // =========================================================================

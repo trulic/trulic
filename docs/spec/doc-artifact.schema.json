@@ -44,6 +44,10 @@
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string", "description": "Fully-qualified module name (e.g. `Examples.Core`)." },
+        "isExtern": {
+          "type": "boolean",
+          "description": "True when the module was declared `extern module Foo` (ADR-0001). An extern module contains only `extern` function declarations plus the error and union types referenced in their signatures. Optional for backwards compatibility with artifacts emitted by compilers predating this field; current compilers always emit it."
+        },
         "rationale": {
           "type": "string",
           "description": "Raw `rationale { ... }` body text, with common-prefix dedent applied. Absent when the module declares no rationale block."

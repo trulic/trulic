@@ -16,6 +16,20 @@ When the shape changes:
 
 ## 0.6 — 2026-04 (current)
 
+### 2026-05 — `module.isExtern` field (backwards-compatible addition)
+
+- Each `modules[]` entry now carries an `isExtern` boolean reflecting
+  whether the source was declared `extern module Foo` (ADR-0001). The
+  field is declared optional in the schema for backwards compatibility
+  with artifacts produced by compilers predating it; the current
+  compiler always emits it.
+- This is a purely additive change to a non-required field. No version
+  bump: existing 0.6 consumers that ignore unknown fields continue to
+  work; consumers that want to surface the distinction can now do so
+  without re-parsing source.
+
+### Initial 0.6 — governance views
+
 Adds derived governance views so renderers can produce Requirements
 Coverage and Tag Governance pages without traversing the per-module
 bodies themselves.
