@@ -916,6 +916,48 @@ import Examples.Shared { }
     }
 
     [Fact]
+    public void TransitionVerify_EmitsExpectation_Fails()
+    {
+        // emits [...] is a valid function-verify expectation but the
+        // transition test emitter has no way to discharge it; accepting it
+        // at parse time would produce vacuously passing tests.
+        AssertParseFailure("""
+            module Test.Bad
+            union Status { Draft Active }
+            event StatusEvent { Activated }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() { Draft => Active }
+                verify "emits not supported" {
+                  Activate(Order.Pending) == Order.Pending emits [StatusEvent.Activated]
+                }
+              }
+            }
+            """);
+    }
+
+    [Fact]
+    public void TransitionVerify_TaggedExpectation_Fails()
+    {
+        // is <value> tagged [...] is a valid function-verify expectation
+        // but unsupported in the transition test emitter; reject at parse.
+        AssertParseFailure("""
+            module Test.Bad
+            union Status { Draft Active }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() { Draft => Active }
+                verify "tagged not supported" {
+                  Activate(Order.Pending) is Order.Pending tagged [@PII]
+                }
+              }
+            }
+            """);
+    }
+
+    [Fact]
     public void ForbiddenBlock_EmptyBraces_Fails()
     {
         var diags = AssertParseFailureWithDiagnostics("""

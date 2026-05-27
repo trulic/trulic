@@ -454,11 +454,25 @@ public static class DeclarationParsers
         from _rp in Tok(TokenKind.RParen)
         select (AstNode)new Ast.CallExpr(new Ast.IdentifierExpr(name, loc), args, loc));
 
+    /// <summary>
+    /// The expectation forms a transition verify case may use: equality
+    /// (<c>==</c>), pattern (<c>is { ... }</c>), and rejection
+    /// (<c>rejects ...</c>). The wider <see cref="VerifyExpectation"/> set
+    /// also includes <c>emits [...]</c> and <c>is &lt;value&gt; tagged [...]</c>,
+    /// which the transition test emitter has no way to discharge — accepting
+    /// them at the parser would yield <c>[Fact]</c>s with no assertions and
+    /// silently passing tests, so reject them at the parse layer.
+    /// </summary>
+    private static readonly TokenListParser<TokenKind, VerifyExpectation> TransitionVerifyExpectation = Parse.Ref(() =>
+        IsPatternExpectation.Try()
+            .Or(EqualityExpectation.Try())
+            .Or(RejectsExpectation.Try()));
+
     private static readonly TokenListParser<TokenKind, VerifyAssertion> TransitionVerifyAssertion = Parse.Ref(() =>
         from loc in CurrentPos
         from call in TransitionVerifyCall
         from _nl in SkipNewlines
-        from expectation in VerifyExpectation
+        from expectation in TransitionVerifyExpectation
         select new VerifyAssertion(new[] { call }, expectation, loc));
 
     private static readonly TokenListParser<TokenKind, VerifyBlock> TransitionVerifyBlock = Parse.Ref(() =>
