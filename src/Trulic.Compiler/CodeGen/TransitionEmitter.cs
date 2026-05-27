@@ -149,7 +149,8 @@ public static class TransitionEmitter
     {
         "Moment" => "DateTimeOffset",
         "CauseId" => "Guid",
-        "Seed" => "long",
+        // ulong matches IVerificationRunContext.Seed and VerifyEntry.LogicHash.
+        "Seed" => "ulong",
         _ => "object"
     };
 }

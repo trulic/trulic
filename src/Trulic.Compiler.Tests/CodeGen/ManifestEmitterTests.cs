@@ -357,6 +357,67 @@ public class ManifestEmitterTests
     }
 
     [Fact]
+    public void Contextual_Verify_Without_Capability_Forwards_RunContext_Defaults()
+    {
+        // Regression: when a contextual function's verify row omits a
+        // capability input, the emitter must forward ctx.Now/ctx.CauseId/
+        // ctx.Seed rather than fall through to C#'s `= default`. Otherwise
+        // the function runs with default(DateTimeOffset)/Guid.Empty/0
+        // instead of CapabilityDefaults.{Moment,CauseId,Seed}.
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Box {
+              Id: Integer
+            }
+
+            contextual Process(box: Box): Integer
+              using [Moment, CauseId, Seed]
+              verify "no capabilities supplied" {
+                (Box { Id: 1 }) == 1
+              }
+            {
+              return box.Id;
+            }
+            """);
+
+        Assert.Contains("moment: ctx.Now", code);
+        Assert.Contains("causeId: ctx.CauseId", code);
+        Assert.Contains("seed: ctx.Seed", code);
+    }
+
+    [Fact]
+    public void Contextual_Verify_With_Explicit_Moment_Does_Not_Double_Forward()
+    {
+        // When the verify row supplies a capability explicitly, the emitter
+        // must NOT also forward ctx.Now for that same capability — would
+        // produce a duplicate-named-argument C# error.
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Box {
+              Id: Integer
+            }
+
+            contextual Process(box: Box): Integer
+              using [Moment, CauseId]
+              verify "moment supplied, causeId omitted" {
+                (Box { Id: 1 }, moment: "2026-01-20T12:00:00Z") == 1
+              }
+            {
+              return box.Id;
+            }
+            """);
+
+        // moment supplied → uses the literal, NOT ctx.Now
+        Assert.Contains("moment: ", code);
+        Assert.Contains("2026-01-20", code);
+        Assert.DoesNotContain("moment: ctx.Now", code);
+        // causeId omitted → forwarded from ctx
+        Assert.Contains("causeId: ctx.CauseId", code);
+    }
+
+    [Fact]
     public void Cross_Module_Projection_Event_Resolves_Via_Imported_Module()
     {
         // Exercises ResolveVariantAcrossModules's imported-fallback branch.

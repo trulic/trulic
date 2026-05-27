@@ -604,7 +604,7 @@ public class CodeGenCompilationTests
 
             var order = new Order(42);
             var now = DateTimeOffset.UtcNow;
-            long seed = 7L;
+            ulong seed = 7UL;
 
             // Static form, capabilities omitted (defaults to null).
             int r1 = CtxFunctions.Process(order);

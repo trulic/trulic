@@ -493,6 +493,7 @@ public static class ManifestEmitter
     {
         var args = new List<string>();
         var capabilityArgs = new List<(string Name, string Value)>();
+        var providedCapabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var paramIndex = 0;
         foreach (var input in assertion.Inputs)
         {
@@ -501,6 +502,7 @@ public static class ManifestEmitter
                 case FieldAssignment fa:
                     // Capability input like Moment: "2026-01-20T12:00:00Z"
                     capabilityArgs.Add((fa.Path[0], CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))));
+                    providedCapabilities.Add(fa.Path[0]);
                     break;
                 default:
                     TypeRef? paramType = paramIndex < func.Params.Count
@@ -509,8 +511,33 @@ public static class ManifestEmitter
                             ? CapabilityTypeRef(func.Capabilities[paramIndex - func.Params.Count])
                             : null;
                     args.Add(CoerceValue(input, paramType));
+                    // Positional args beyond the declared params consume
+                    // capabilities in declaration order — track them so we
+                    // don't double-forward from ctx.
+                    if (paramIndex >= func.Params.Count
+                        && paramIndex - func.Params.Count < func.Capabilities.Count)
+                    {
+                        providedCapabilities.Add(func.Capabilities[paramIndex - func.Params.Count]);
+                    }
                     paramIndex++;
                     break;
+            }
+        }
+
+        // Forward IVerificationRunContext defaults (ctx.Now / ctx.CauseId /
+        // ctx.Seed) for any declared capability the verify row didn't
+        // supply. Without this, the emitted call falls through to C#'s
+        // `= default` parameter default — which makes contextual verifies
+        // nondeterministic relative to the unified-runtime contract.
+        if (func.Kind == FunctionKind.Contextual)
+        {
+            foreach (var cap in func.Capabilities)
+            {
+                if (providedCapabilities.Contains(cap))
+                    continue;
+                var ctxAccess = CapabilityContextAccess(cap);
+                if (ctxAccess is null) continue;
+                capabilityArgs.Add((cap, ctxAccess));
             }
         }
 
@@ -520,6 +547,19 @@ public static class ManifestEmitter
 
         return $"{functionsClass}.{func.Name}({string.Join(", ", allArgs)})";
     }
+
+    /// <summary>
+    /// C# expression that pulls a capability default from the active
+    /// <c>IVerificationRunContext</c>, or <c>null</c> for unknown
+    /// capabilities (which fall back to the C# parameter default).
+    /// </summary>
+    private static string? CapabilityContextAccess(string capability) => capability switch
+    {
+        "Moment" => "ctx.Now",
+        "CauseId" => "ctx.CauseId",
+        "Seed" => "ctx.Seed",
+        _ => null,
+    };
 
     /// <summary>
     /// The TypeRef a contextual capability resolves to. Matched

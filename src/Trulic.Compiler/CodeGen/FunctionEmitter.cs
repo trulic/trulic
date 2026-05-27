@@ -220,7 +220,10 @@ public static class FunctionEmitter
     {
         "Moment" => "DateTimeOffset",
         "CauseId" => "Guid",
-        "Seed" => "long",
+        // `ulong` matches IVerificationRunContext.Seed and VerifyEntry.LogicHash
+        // (both ulong), so the runtime can forward ctx.Seed straight into
+        // emitted contextual calls without an unsafe cast.
+        "Seed" => "ulong",
         _ => "object"
     };
 
