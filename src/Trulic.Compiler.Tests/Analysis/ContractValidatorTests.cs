@@ -731,6 +731,39 @@ public class ContractValidatorTests
     }
 
     [Fact]
+    public void Projection_PositionalCallEventForm_CountsAsCoverage()
+    {
+        // A verify event written as the union's positional factory call
+        // (`OrderEvent.Submitted(arg)`) parses as a CallExpr whose target is
+        // a qualified identifier. The validator must credit this form so
+        // adopters who write fielded events via positional syntax don't get
+        // false-positive TRULIC3001s on handlers that are actually exercised.
+        var callEvent = new CallExpr(
+            new QualifiedIdentifierExpr(new[] { "OrderEvent", "Submitted" }, Loc),
+            [new LiteralExpr(LiteralKind.Integer, "1", Loc)],
+            Loc);
+        var assertion = new VerifyAssertion(
+            [new ListExpr(new AstNode[] { callEvent }, Loc)],
+            new VerifyExpectation(
+                null,
+                [new FieldAssignment(new[] { "Count" },
+                    new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc)],
+                null, null, null, Loc),
+            Loc);
+        var projection = new ProjectionDecl(
+            "Dashboard",
+            new TypeRef("OrderEvent", [], Loc),
+            new Block([], null, Loc),
+            [new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc)],
+            [MakeVerifyBlock("ok", assertion)],
+            Loc);
+
+        var diagnostics = ValidateModule(projection);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
+    }
+
+    [Fact]
     public void Projection_MixOfHandlers_OnlyNonTrivialUnverifiedFires()
     {
         // Two handlers — one non-trivial without verify (should fire), one
