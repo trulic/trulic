@@ -19,4 +19,7 @@
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\examples\PropertyVerification.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

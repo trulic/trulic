@@ -247,4 +247,50 @@ public class PropertyVerificationIntegrationTests : IDisposable
             r.EntryName.Contains("list_identity", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Unverified, proof.State);
     }
+
+    /// <summary>
+    /// The example file in <c>examples/PropertyVerification.trulic</c> is the
+    /// developer-facing reference for `proof` and `conjecture`. It must go
+    /// through the full pipeline cleanly: every verify row must pass, every
+    /// proof must close through Z3 with outcome <c>Verified</c>, and the
+    /// conjecture's sampler must report no counter-example. If this test
+    /// breaks, the example is no longer a working demonstration of the
+    /// feature and the rendered docs underneath it are lying to readers.
+    /// </summary>
+    [Fact]
+    public void PropertyVerification_Example_AllResultsVerified()
+    {
+        var examplePath = Path.Combine(
+            AppContext.BaseDirectory, "examples", "PropertyVerification.trulic");
+        Assert.True(File.Exists(examplePath),
+            $"Example file missing at {examplePath}; ensure the .csproj copies it.");
+
+        var run = VerifyRunner.RunFiles(new[] { examplePath });
+
+        Assert.False(run.HasFailures,
+            "Expected no failures. Diagnostics + results:\n" +
+            string.Join("\n",
+                run.Diagnostics.Select(d => $"  {d.Code}: {d.Message}")
+                    .Concat(run.Results.Select(r => $"  {r.EntryName} = {r.State} ({r.Message})"))));
+
+        // Every claim --- verify, proof, conjecture --- must end in
+        // VerificationState.Verified. The example is curated so none of
+        // them should land in Failed, Refused, or Unverified; if they do
+        // the example needs a fix, not the test.
+        Assert.NotEmpty(run.Results);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+
+        // The four functions in the example each contribute at least one
+        // entry to the result list. Spot-check the proof and conjecture
+        // dispatch by name --- the manifest entry names are derived from
+        // the module / function / block triple via the existing slug rule.
+        Assert.Contains(run.Results,
+            r => r.EntryName.Contains("doubling_equals_self_addition", StringComparison.Ordinal));
+        Assert.Contains(run.Results,
+            r => r.EntryName.Contains("addition_commutes", StringComparison.Ordinal));
+        Assert.Contains(run.Results,
+            r => r.EntryName.Contains("non_negative_input_passes_through_unchanged", StringComparison.Ordinal));
+        Assert.Contains(run.Results,
+            r => r.EntryName.Contains("non_negative_rate_never_inflates_a_non_negative_amount", StringComparison.Ordinal));
+    }
 }

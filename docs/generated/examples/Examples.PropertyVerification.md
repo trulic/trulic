@@ -1,0 +1,95 @@
+# Module: Examples.PropertyVerification
+
+## Rationale
+
+> `proof` and `conjecture` are Trulic's two property-based
+> verification surfaces. Both let you state a forall claim over a
+> function's inputs; they differ in how the claim is discharged.
+> 
+> - `proof` is dispatched to the SMT solver under the encoding
+>   `Decimal` -> `Real`, `Integer` -> `Int`. A claim is either
+>   verified, failed (with a counter-example model), or refused
+>   when the body contains a non-exact operation (rounded
+>   division, division over Decimal, opaque external call).
+> - `conjecture` is dispatched to a randomised sampler with a
+>   deterministic seed. A verified conjecture means "no
+>   counter-example in N seeded cases", never "proven".
+> 
+> Together they extend `verify`'s by-row enumeration to whole
+> input domains without leaving the language.
+
+## Functions
+
+### `pure Double(n: Integer): Integer`
+
+Doubling is the same as adding a number to itself --- a linear
+identity SMT discharges in microseconds.
+
+**Verified behaviors:**
+
+- **concrete case**
+  - `3` == 6
+
+**Proofs:**
+
+- **doubling equals self addition** — `forall (n)`
+  - `n` == n + n
+
+### `pure Sum(a: Decimal, b: Decimal): Decimal`
+
+Decimal addition over the Real encoding is commutative, and zero
+is the additive identity. Both proofs are dispatched without a
+`where` clause because they hold over the entire domain.
+
+**Verified behaviors:**
+
+- **concrete case**
+  - `(1.50, 2.50)` == 4.00
+
+**Proofs:**
+
+- **addition commutes** — `forall (a, b)`
+  - `(a, b)` == b + a
+- **zero is the additive identity** — `forall (a)`
+  - `(a, 0.0)` == a
+
+### `pure Abs(n: Integer): Integer`
+
+`where` narrows the universe the claim quantifies over: a
+non-negative input must pass through `Abs` unchanged. The
+explicitly typed binding form (`n: Integer`) is how to
+quantify over a type that isn't a parameter of the function.
+
+**Verified behaviors:**
+
+- **negative input flips sign**
+  - `-5` == 5
+
+**Proofs:**
+
+- **non-negative input passes through unchanged** — `forall (n: Integer) where n >= 0`
+  - `n` == n
+
+### `pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal`
+
+Conjecture sampling fits cases where the property is true but
+outside the SMT tier --- here, that a discount never inflates a
+non-negative amount when the rate sits in `[0.0, 1.0]`. The
+seed is derived deterministically from the module, function,
+and block name so the same counter-example surfaces on reruns.
+
+**Verified behaviors:**
+
+- **10% off 100**
+  - `(100.00, 0.10)` == 90.00
+
+**Proofs:**
+
+- **zero rate is the identity** — `forall (amount)`
+  - `(amount, 0.0)` == amount
+
+**Conjectures:**
+
+- **non-negative rate never inflates a non-negative amount** — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
+  - `(amount, rate)` <= amount
+

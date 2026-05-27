@@ -1607,6 +1607,282 @@
       "projections": []
     },
     {
+      "name": "Examples.PropertyVerification",
+      "isExtern": false,
+      "rationale": "`proof` and `conjecture` are Trulic's two property-based\nverification surfaces. Both let you state a forall claim over a\nfunction's inputs; they differ in how the claim is discharged.\n\n- `proof` is dispatched to the SMT solver under the encoding\n  `Decimal` -> `Real`, `Integer` -> `Int`. A claim is either\n  verified, failed (with a counter-example model), or refused\n  when the body contains a non-exact operation (rounded\n  division, division over Decimal, opaque external call).\n- `conjecture` is dispatched to a randomised sampler with a\n  deterministic seed. A verified conjecture means \"no\n  counter-example in N seeded cases\", never \"proven\".\n\nTogether they extend `verify`'s by-row enumeration to whole\ninput domains without leaving the language.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Double",
+          "docs": "Doubling is the same as adding a number to itself --- a linear\nidentity SMT discharges in microseconds.",
+          "kind": "pure",
+          "returns": "Integer",
+          "params": [
+            {
+              "name": "n",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "concrete case",
+              "assertions": [
+                {
+                  "inputs": [
+                    "3"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "6"
+                  }
+                }
+              ]
+            }
+          ],
+          "proofs": [
+            {
+              "name": "doubling equals self addition",
+              "bindings": [
+                {
+                  "name": "n"
+                }
+              ],
+              "assertions": [
+                {
+                  "inputs": [
+                    "n"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "n + n"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Sum",
+          "docs": "Decimal addition over the Real encoding is commutative, and zero\nis the additive identity. Both proofs are dispatched without a\n`where` clause because they hold over the entire domain.",
+          "kind": "pure",
+          "returns": "Decimal",
+          "params": [
+            {
+              "name": "a",
+              "type": "Decimal"
+            },
+            {
+              "name": "b",
+              "type": "Decimal"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "concrete case",
+              "assertions": [
+                {
+                  "inputs": [
+                    "1.50",
+                    "2.50"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "4.00"
+                  }
+                }
+              ]
+            }
+          ],
+          "proofs": [
+            {
+              "name": "addition commutes",
+              "bindings": [
+                {
+                  "name": "a"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "assertions": [
+                {
+                  "inputs": [
+                    "a",
+                    "b"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "b + a"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "zero is the additive identity",
+              "bindings": [
+                {
+                  "name": "a"
+                }
+              ],
+              "assertions": [
+                {
+                  "inputs": [
+                    "a",
+                    "0.0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "a"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Abs",
+          "docs": "`where` narrows the universe the claim quantifies over: a\nnon-negative input must pass through `Abs` unchanged. The\nexplicitly typed binding form (`n: Integer`) is how to\nquantify over a type that isn't a parameter of the function.",
+          "kind": "pure",
+          "returns": "Integer",
+          "params": [
+            {
+              "name": "n",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "negative input flips sign",
+              "assertions": [
+                {
+                  "inputs": [
+                    "-5"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "5"
+                  }
+                }
+              ]
+            }
+          ],
+          "proofs": [
+            {
+              "name": "non-negative input passes through unchanged",
+              "bindings": [
+                {
+                  "name": "n",
+                  "type": "Integer"
+                }
+              ],
+              "where": "n >= 0",
+              "assertions": [
+                {
+                  "inputs": [
+                    "n"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "n"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ApplyDiscount",
+          "docs": "Conjecture sampling fits cases where the property is true but\noutside the SMT tier --- here, that a discount never inflates a\nnon-negative amount when the rate sits in `[0.0, 1.0]`. The\nseed is derived deterministically from the module, function,\nand block name so the same counter-example surfaces on reruns.",
+          "kind": "pure",
+          "returns": "Decimal",
+          "params": [
+            {
+              "name": "amount",
+              "type": "Decimal"
+            },
+            {
+              "name": "rate",
+              "type": "Decimal"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "10% off 100",
+              "assertions": [
+                {
+                  "inputs": [
+                    "100.00",
+                    "0.10"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "90.00"
+                  }
+                }
+              ]
+            }
+          ],
+          "proofs": [
+            {
+              "name": "zero rate is the identity",
+              "bindings": [
+                {
+                  "name": "amount"
+                }
+              ],
+              "assertions": [
+                {
+                  "inputs": [
+                    "amount",
+                    "0.0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "amount"
+                  }
+                }
+              ]
+            }
+          ],
+          "conjectures": [
+            {
+              "name": "non-negative rate never inflates a non-negative amount",
+              "bindings": [
+                {
+                  "name": "amount"
+                },
+                {
+                  "name": "rate"
+                }
+              ],
+              "where": "amount >= 0.0 && rate >= 0.0 && rate <= 1.0",
+              "assertions": [
+                {
+                  "inputs": [
+                    "amount",
+                    "rate"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "amount",
+                    "comparisonOp": "<="
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
       "name": "Examples.Shared",
       "isExtern": false,
       "rationale": "Shared aliases used across examples to demonstrate module imports\nand avoid repeating core primitives in every file.",
