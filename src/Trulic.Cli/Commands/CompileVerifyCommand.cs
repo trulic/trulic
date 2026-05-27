@@ -1,0 +1,120 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using Spectre.Console;
+using Spectre.Console.Cli;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Verification;
+
+namespace Trulic.Cli.Commands;
+
+/// <summary>
+/// The canonical Trulic verification command (ADR-0002 #264). Drives
+/// the in-process pipeline: parse → analyze → emit → Roslyn compile →
+/// manifest load → execute. Exits non-zero on parse / semantic errors,
+/// failed verifications, or unverified outcomes; <c>refused</c> is
+/// warning-level by default.
+/// </summary>
+public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings>
+{
+    public sealed class Settings : CommandSettings
+    {
+        [CommandOption("-i|--input <DIR>")]
+        [Description("Directory containing .trulic source files")]
+        public required string InputDir { get; init; }
+
+        [CommandOption("-v|--verbose")]
+        [Description("Show every verify entry's status, not just failures")]
+        public bool Verbose { get; init; }
+    }
+
+    public override int Execute(CommandContext context, Settings settings)
+    {
+        if (!Directory.Exists(settings.InputDir))
+        {
+            AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{settings.InputDir}[/]");
+            return 1;
+        }
+
+        var sw = Stopwatch.StartNew();
+        var run = VerifyRunner.Run(settings.InputDir);
+        sw.Stop();
+
+        var anyErrors = false;
+        foreach (var diag in run.Diagnostics)
+        {
+            RenderDiagnostic(diag);
+            if (diag.Severity == DiagnosticSeverity.Error)
+                anyErrors = true;
+        }
+
+        if (anyErrors)
+        {
+            AnsiConsole.MarkupLine("[red]Verification aborted due to compilation errors.[/]");
+            return 1;
+        }
+
+        var (verified, failed, unverified, refused) = run.Counts();
+
+        foreach (var result in run.Results)
+        {
+            if (result.State == VerificationState.Verified && !settings.Verbose)
+                continue;
+            RenderResult(result);
+        }
+
+        var summary = new Table().Border(TableBorder.Rounded);
+        summary.AddColumn("State");
+        summary.AddColumn(new TableColumn("Count").RightAligned());
+        summary.AddRow("[green]Verified[/]", $"{verified}");
+        if (failed > 0) summary.AddRow("[red]Failed[/]", $"{failed}");
+        if (unverified > 0) summary.AddRow("[red]Unverified[/]", $"{unverified}");
+        if (refused > 0) summary.AddRow("[yellow]Refused[/]", $"{refused}");
+        summary.AddRow("Total", $"{run.Results.Count}");
+        summary.AddRow("Time", $"{sw.ElapsedMilliseconds}ms");
+        AnsiConsole.Write(summary);
+
+        if (run.HasFailures)
+        {
+            AnsiConsole.MarkupLine("[red]Verification failed.[/]");
+            return 1;
+        }
+
+        AnsiConsole.MarkupLine("[green]All verifications passed.[/]");
+        return 0;
+    }
+
+    private static void RenderResult(VerificationResult result)
+    {
+        var (color, label) = result.State switch
+        {
+            VerificationState.Verified => ("green", "PASS"),
+            VerificationState.Failed => ("red", "FAIL"),
+            VerificationState.Unverified => ("red", "UNV "),
+            VerificationState.Refused => ("yellow", "REF "),
+            _ => ("blue", "?   "),
+        };
+
+        var loc = $"{result.SourceFile}({result.Line},{result.Column})";
+        AnsiConsole.MarkupLine($"  [{color}]{label}[/] [dim]{Markup.Escape(loc)}[/] {Markup.Escape(result.EntryName)}");
+        if (result.State == VerificationState.Failed && (result.Actual is not null || result.Expected is not null))
+        {
+            AnsiConsole.MarkupLine($"       expected [green]{Markup.Escape(result.Expected ?? "?")}[/]");
+            AnsiConsole.MarkupLine($"       actual   [red]{Markup.Escape(result.Actual ?? "?")}[/]");
+        }
+        if (result.Message is not null && result.State != VerificationState.Verified)
+        {
+            AnsiConsole.MarkupLine($"       {Markup.Escape(result.Message)}");
+        }
+    }
+
+    private static void RenderDiagnostic(Diagnostic diag)
+    {
+        var (color, prefix) = diag.Severity switch
+        {
+            DiagnosticSeverity.Error => ("red", "ERR"),
+            DiagnosticSeverity.Warning => ("yellow", "WRN"),
+            _ => ("blue", "INF"),
+        };
+        AnsiConsole.MarkupLine($"  [{color}]{prefix} {diag.Code}[/] ({diag.Location.Line},{diag.Location.Column}): {Markup.Escape(diag.Message)}");
+    }
+}
