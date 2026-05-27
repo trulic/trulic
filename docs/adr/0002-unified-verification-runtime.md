@@ -1,0 +1,144 @@
+---
+status: accepted
+date: 2026-05-27
+---
+
+# Unified verification runtime
+
+The four verification kinds (`verify`, `proof`, `conjecture`, whole-module VCs) share one **verification runtime** — an in-process executor in a new `Trulic.Verification` project (net10.0) — that compiles emitted domain code with Roslyn, loads the resulting assembly, executes assertions, dispatches `proof` / module-VC discharge through a `Trulic-AST→Z3` encoder, and reports results as `TRULIC3xxx` diagnostics under a single four-state model (`verified` / `failed` / `unverified` / `refused`). xUnit emission becomes an opt-in export format (`<TrulicEmitXUnit>true</TrulicEmitXUnit>` in the adopter's csproj), not the runtime. `trulic compile verify` is the canonical command; `compile run` is removed in the same release. This ADR records the substrate; the specific whole-module VC claim catalog (#201) and language-surface details of `proof`/`conjecture` (#200) remain owned by their issues.
+
+## Scope
+
+This ADR covers the v0.2 verification-cluster substrate:
+
+- **#264** — the runtime itself, command-line surface, build integration, equivalence policy.
+- **#200** — the four-state failure model, narrow SMT tier (linear integer arithmetic, booleans, datatypes, equality on strings), Decimal-as-Real-with-refusal encoding, Z3-always-bundled packaging, single-axis cache key `{logicHash, trulicVersion}`, the recursion ban (no induction), refusal of `conjecture` on raw `String`.
+- **#201** — encoder reuse and severity defaults only. The specific catalog of synthesized module-level VCs (rejection completeness, invariant preservation, forbidden-state unreachability per the issue's stated examples) is decided separately on #201 before implementation.
+
+## Decisions
+
+### Branch C — replace xUnit immediately
+
+xUnit shifts from being the runtime to being an export format. There is no parallel-runtime release-cycle window; the in-process runtime is *the* runtime from the day the cut-over PR lands. Branch B (parallel runtimes during a transition cycle) was rejected as ongoing maintenance tax. Branch A (keep xUnit indefinitely) was rejected as locking in an asymmetry that gets worse with every new verification feature. v0.x's explicit "breaking changes permitted" posture makes Branch C affordable; the user base is small enough that a clean cut-over costs less than dual maintenance.
+
+### Project layout — `Trulic.Verification` (net10.0)
+
+A new project hosts the runtime: Roslyn host, the four-state `VerificationResult` record, the Z3 encoder, the cache. Referenced by `Trulic.Cli` (for `compile verify`) and `Trulic.Lsp` (for #276 live verification decorations). A peer test project `Trulic.Verification.Tests` houses the equivalence harness. The runtime cannot live in `Trulic.Compiler` or `Trulic.SourceGenerator` — both target netstandard2.0 and must remain native-dep-free, but the runtime needs Z3 native bindings and net10.0 to execute emitted user code. The runtime is distinct from `Trulic.Runtime` in purpose: `Trulic.Runtime` is the **ABI** generated code references at the adopter's host; `Trulic.Verification` is **tooling** that compiles, loads, invokes, and discharges that code at build / edit time.
+
+### CLI surface
+
+- `compile verify` — the canonical command: codegen-if-stale + execute through the in-process runtime; exits non-zero on `failed` or `unverified`; `refused` is warning-level by default; overridable via `trulic.json` or `--fail-on`.
+- `compile run` — **removed in the same release.** No alias.
+- `compile check` — unchanged; analyze-only, no execution. Stays fast and Z3-free for editor-on-save and pre-commit use.
+- `compile docs` — unchanged.
+
+`init` and `lsp` remain top-level commands. `verify` does not become top-level — it is a build output, and the `compile X` family is the right home.
+
+### Build integration — manual
+
+`dotnet build` of an adopter's host project emits domain `.g.cs` (via the source generator) and that is the entire build-time work. Verifications are not executed during `dotnet build`. Editor-time signal comes from the LSP (#276); CI runs `compile verify` as an explicit step. The MSBuild-target alternative (build-time gating via `<TrulicVerifyOnBuild>`) is deferred to its own ADR — see #294.
+
+### xUnit export — opt-in via csproj
+
+`<TrulicEmitXUnit>true</TrulicEmitXUnit>` in the adopter's csproj activates the source generator's xUnit emission, producing the same `[Fact]` `.g.cs` files as v0.1. Default off. Adopters who relied on `dotnet test`-based CI in v0.1 either add the property and keep their existing workflow, or migrate CI to `compile verify`. The source generator stays netstandard2.0 — opting in adds a conditional branch to its code generation, no new dependencies.
+
+### Equivalence harness — permanent CI gate
+
+The equivalence harness runs `compile verify` and `compile verify --emit-xunit && dotnet test` over `examples/` + `stdlib/` and fails on divergence. It is **not** a transitional Branch-B-style gate. It is a permanent contract that the export format agrees with the runtime indefinitely. This forces `--emit-xunit` to stay honest as an export rather than rotting into an unmaintained fork the first time the runtime evolves and the exporter doesn't.
+
+### Four-state model
+
+Locked by #200's grilling (2026-05-26):
+
+| State | Meaning | Default severity (`verify` / author-`proof` / module-VC) |
+|---|---|---|
+| `verified` | Runner executed and assertion held | — / — / — |
+| `failed` | Runner executed and assertion did not hold | error / error / error |
+| `unverified` | Runner timeout, runtime defect inside an assertion body, or undischargeable `proof` | error / error / warning |
+| `refused` | Encoder or runner deliberately declined (e.g. Decimal rounding refusal, raw-`String` `conjecture`) | warning / warning / warning |
+
+All severities overridable per #194.
+
+### Cache — `{logicHash, trulicVersion}`, shared with #207
+
+Single-axis version key. No separate `z3Version` or `encoderVersion` — the simplicity is bought by accepting one re-discharge per Trulic patch release, traded against the silent re-trust failure mode that per-axis versioning invites. Cache directory layout shared with #207's proof cache.
+
+### Z3 always bundled
+
+Single `trulic` package; Z3 native binaries present unconditionally. No `trulic.proof` split, no graceful-degradation mode. This is what makes "the SMT tier is always available" a credible promise instead of an aspiration.
+
+### Recursion banned
+
+User-defined recursion in Trulic functions is rejected by semantic analysis. Termination is by-construction for every Trulic function. Cascading consequences: removes structural induction from the discharge table, removes #201's termination-heuristic requirement, removes any need for `decreases` syntax.
+
+### Result format — C# record only for v0.2
+
+`VerificationResult` is a C# record in `Trulic.Verification` with `System.Text.Json` serialization for non-TTY output. No JSON schema file in `docs/spec/` for v0.2. External consumers parse at their own risk through v0.x. Pre-1.0 follow-up #293 pins the schema with the same discipline as `docs/spec/doc-artifact.schema.json` before v1.0 ships.
+
+### Capability defaults — centralized
+
+Default values for `Moment` / `CauseId` / `Seed` during verification come from a single source in `Trulic.Verification`. The equivalence harness enforces that the in-process runtime and the xUnit-emitted code observe identical defaults. Specific values are documented in `language-reference.md`, not here.
+
+### Source mapping — emitter responsibility
+
+The C# emitter includes source-span metadata in generated code so that runtime failures point at `.trulic` source (file, line, column, function name, block name), never at `.g.cs`. The specific mechanism (attributes on emitted members vs. a sidecar mapping file) is decided in implementation.
+
+## Considered options
+
+### Execution-model branches
+
+| Branch | Description | Why rejected / chosen |
+|---|---|---|
+| A | Keep xUnit indefinitely; live with the asymmetry | Two formats, two caches, two debugging stories forever — tax that compounds with every verification feature. |
+| B | In-process runtime alongside xUnit, default flip after a release cycle of equivalence-harness green | Lower up-front churn but maintains the dual-runtime tax for a release cycle and requires a second cut-over PR. v0.x's breaking-change posture makes the gentler path unnecessary. |
+| C ✓ | Replace xUnit immediately; emit-xunit as opt-in from day one | Selected. |
+
+### Project-layout options
+
+Folding the runtime into `Trulic.Cli` (with `Trulic.Lsp` depending on `Trulic.Cli`) was rejected for inverting today's natural dependency direction — Cli and Lsp are peers and should stay peers. Splitting into `Trulic.Verification.Core` + `Trulic.Verification.Smt` was rejected for optimizing a flexibility that #200's grilling already foreclosed (Z3 always bundled, single package).
+
+### CLI-surface options
+
+- A top-level `trulic verify` (as the issue framed it) was rejected for breaking the `compile X` build-output convention (`init` and `lsp` are *project lifecycle* commands, not build outputs).
+- Folding verification into `compile check` was rejected for making `compile check` slow and Z3-dependent — bad for editor-on-save and pre-commit flows where `compile check` is the natural gate.
+- Keeping a single `compile run` was rejected for preserving a misleading verb post-Branch-C; `verify` is the honest description.
+
+### Build-integration options
+
+A2 (MSBuild target, default-on) and A3 (MSBuild target, opt-in) were deferred — see #294. Both add Z3 native deps to every adopter's `dotnet build`, raise the build-time SDK floor to net10.0, and require substantial MSBuild authoring; these costs deserve their own design moment, not a side effect of this ADR.
+
+### Result-schema options
+
+A formal JSON schema in `docs/spec/` from day one (mirroring `doc-artifact.schema.json`'s discipline) was rejected for v0.2 — field churn is expected during the four-state model's first deployment, and version-bump-per-change overhead is not worth paying during v0.x. A code-first generated schema was rejected as premature optimization. Pure C# record for v0.2 + pinned schema by v1.0 (#293) is the honest path.
+
+## Consequences
+
+- Adopters' v0.1 `dotnet test`-based CI breaks unless they add `<TrulicEmitXUnit>true</TrulicEmitXUnit>` to their csproj *or* migrate CI to `compile verify`. The v0.2 changelog calls out the migration prominently; the v0.x preview banner stays.
+- `Trulic.Cli` and `Trulic.Lsp` both gain a transitive dependency on Z3. The installed `trulic` tool grows by Z3's native binary size (~30–50 MB per RID).
+- The equivalence harness adds CI time roughly equal to running `dotnet test` over generated `.g.cs` projects for the `examples/` + `stdlib/` corpus.
+- `compile check` stays cheap and Z3-free; the on-save / pre-commit story is unchanged.
+- The runtime becomes the convergence point for the v0.2 verification cluster: #268's Decimal refusal predicate, #42's trace fingerprinting (incremental targeting), #207's proof discharge + caching, and #276's live LSP feedback all consume or extend the same runtime surface.
+- The pre-1.0 schema-pinning debt (#293) is taken on knowingly.
+- The MSBuild-integration question (#294) is deferred, not foreclosed.
+
+## Open questions deferred to implementation
+
+- **Parallelism model** — recommended approach is parallel execution with results stably sorted by source location (file, line, column) before rendering, for diagnostic stability. Decided in implementation.
+- **Debugger attach point** — `compile verify --debug` is the entry point when specified; specifics deferred until the runtime stabilizes.
+- **Conjecture sampling parameters** — seed is fixed per build, derived from `{logicHash, trulicVersion}` for reproducibility; default case count and distribution decided in implementation.
+- **SMT discharge timeout** — per-`proof` timeout exists; exceeding it produces `unverified`; default duration decided in implementation.
+- **Source-mapping mechanism** — attributes on emitted members vs. sidecar mapping file. Decided in implementation.
+- **Whole-module VC claim catalog (#201)** — what claims the compiler synthesizes (rejection completeness, invariant preservation, forbidden-state unreachability per the issue's stated examples). Decided on #201 before implementation begins.
+
+## Related
+
+- **#264** — primary issue this ADR resolves.
+- **#200** — property-based verification surface; the 2026-05-26 grilling locked the four-state model, cache axes, Z3 packaging, recursion ban, narrow SMT tier, Decimal encoding, and string-generator boundary. ADR-0002 inherits these without restating their derivations.
+- **#201** — whole-module formal verification; ADR-0002 commits to encoder substrate and severity defaults; #201 owns claim catalog.
+- **#207** — proof runner; shares cache directory layout established here.
+- **#42** — trace fingerprinting; feeds incremental targeting under the runtime.
+- **#268** — Decimal SMT encoding with refusal predicate; consumes the runtime's `refused` state.
+- **#276** — live LSP verification; consumes runtime results directly through the `Trulic.Verification` API.
+- **#293** — pre-1.0 follow-up: pin `VerificationResult` schema in `docs/spec/`.
+- **#294** — follow-up: revisit MSBuild build-time gating (A2).
+- **ADR-0001** — `extern module` discipline; orthogonal v0.2-scoped architectural decision.
