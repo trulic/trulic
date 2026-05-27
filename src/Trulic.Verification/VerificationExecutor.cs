@@ -64,7 +64,11 @@ public static class VerificationExecutor
         {
             // Last-line-of-defense: emitted Run delegates have their own
             // try/catch but extension or external Run sources may not.
-            exceptionMessage = ex.Message;
+            // Capture the full ToString() (type + message + stack + inners)
+            // so Unverified results carry actionable debugging detail —
+            // dropping the type and stack made it impossible to diagnose
+            // generator regressions from CI logs.
+            exceptionMessage = ex.ToString();
         }
 
         return ctx.ToResult(entry, exceptionMessage);

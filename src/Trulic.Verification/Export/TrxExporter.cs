@@ -8,15 +8,34 @@ namespace Trulic.Verification;
 
 /// <summary>
 /// Serializes <see cref="VerificationResult"/> records into Visual
-/// Studio TRX format. TRX has a binary pass/fail vocabulary so the
-/// four-state model collapses to <c>Passed</c> for <c>Verified</c> and
-/// <c>Failed</c> for everything else; the underlying state is preserved
-/// in the message text so CI surface tooling still sees the detail.
+/// Studio TRX format. Mapping (per-test <c>outcome</c> attribute):
+/// <list type="bullet">
+///   <item><see cref="VerificationState.Verified"/> → <c>Passed</c></item>
+///   <item><see cref="VerificationState.Failed"/> → <c>Failed</c></item>
+///   <item><see cref="VerificationState.Unverified"/> → <c>Failed</c>
+///   (matches the CLI: unverified flips exit code)</item>
+///   <item><see cref="VerificationState.Refused"/> → <c>NotExecuted</c>
+///   (warning-level per ADR-0002; must not break CI)</item>
+/// </list>
+/// Counters align: <c>passed</c> = Verified, <c>failed</c> = Failed +
+/// Unverified, <c>notExecuted</c> = Refused. Per-test outcome and
+/// summary stay internally consistent and CI consumers see refusals as
+/// skipped rather than build-breaking failures.
 /// </summary>
 public static class TrxExporter
 {
     private static readonly XNamespace Ns =
         "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";
+
+    private static string OutcomeFor(VerificationState state) => state switch
+    {
+        VerificationState.Verified => "Passed",
+        VerificationState.Failed => "Failed",
+        VerificationState.Unverified => "Failed",
+        // Refused → NotExecuted so TRX consumers treat it as skipped
+        // rather than build-breaking. CLI also keeps exit-code 0 here.
+        _ => "NotExecuted",
+    };
 
     /// <summary>
     /// Emits a TRX-shaped XML document. Returns the serialized string;
@@ -39,17 +58,26 @@ public static class TrxExporter
             results.Select((r, i) => new XElement(Ns + "UnitTestResult",
                 new XAttribute("testId", DeterministicGuid(r.EntryName, i)),
                 new XAttribute("testName", r.EntryName),
-                new XAttribute("outcome", r.State == VerificationState.Verified ? "Passed" : "Failed"),
+                new XAttribute("outcome", OutcomeFor(r.State)),
                 new XElement(Ns + "Output",
                     new XElement(Ns + "StdOut", BuildOutputMessage(r))))));
 
+        // Summary is Failed iff any per-test outcome is Failed (Failed or
+        // Unverified). Refused does not flip the build status — same as
+        // the CLI's exit-code policy.
+        var hasFailures = results.Any(r =>
+            r.State is VerificationState.Failed or VerificationState.Unverified);
+
         var summary = new XElement(Ns + "ResultSummary",
-            new XAttribute("outcome", results.Any(r => r.State != VerificationState.Verified) ? "Failed" : "Passed"),
+            new XAttribute("outcome", hasFailures ? "Failed" : "Passed"),
             new XElement(Ns + "Counters",
                 new XAttribute("total", results.Count.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("passed", results.Count(r => r.State == VerificationState.Verified).ToString(CultureInfo.InvariantCulture)),
-                new XAttribute("failed", results.Count(r => r.State == VerificationState.Failed).ToString(CultureInfo.InvariantCulture)),
-                new XAttribute("notExecuted", results.Count(r => r.State is VerificationState.Refused or VerificationState.Unverified).ToString(CultureInfo.InvariantCulture))));
+                // failed counter includes both Failed and Unverified — matches
+                // the per-test outcome mapping above so the summary and the
+                // individual rows tell the same story.
+                new XAttribute("failed", results.Count(r => r.State is VerificationState.Failed or VerificationState.Unverified).ToString(CultureInfo.InvariantCulture)),
+                new XAttribute("notExecuted", results.Count(r => r.State == VerificationState.Refused).ToString(CultureInfo.InvariantCulture))));
 
         var doc = new XDocument(
             new XDeclaration("1.0", "utf-8", null),

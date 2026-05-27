@@ -38,23 +38,57 @@ public class ResultExportersTests
     }
 
     [Fact]
-    public void Trx_Export_Encodes_Each_Result_State_Distinctly()
+    public void Trx_Export_Encodes_Each_Result_State_With_CLI_Aligned_Outcome()
     {
         var trx = TrxExporter.ToTrx(SampleResults);
         var doc = XDocument.Parse(trx);
         var ns = doc.Root!.Name.Namespace;
 
-        var unitTestResults = doc.Descendants(ns + "UnitTestResult").ToList();
+        var byOutcome = doc.Descendants(ns + "UnitTestResult")
+            .GroupBy(e => (string?)e.Attribute("outcome"))
+            .ToDictionary(g => g.Key!, g => g.Count());
 
-        Assert.Equal(4, unitTestResults.Count);
-        // Verified → "Passed"; Failed/Unverified → "Failed" (TRX has no
-        // four-state vocabulary so collapse to its binary plus the message
-        // detail surfaces the actual state).
-        var outcomes = unitTestResults
-            .Select(e => (string?)e.Attribute("outcome"))
-            .ToList();
-        Assert.Contains("Passed", outcomes);
-        Assert.Contains("Failed", outcomes);
+        // Verified → Passed; Failed + Unverified → Failed (CLI-failure);
+        // Refused → NotExecuted (warning-level per ADR-0002).
+        Assert.Equal(1, byOutcome["Passed"]);
+        Assert.Equal(2, byOutcome["Failed"]);        // Failed + Unverified
+        Assert.Equal(1, byOutcome["NotExecuted"]);   // Refused
+    }
+
+    [Fact]
+    public void Trx_Summary_Counters_Match_Per_Test_Outcomes()
+    {
+        // Regression: previously the per-test outcome marked Refused as
+        // Failed, but the summary counted Refused as notExecuted — TRX
+        // was internally inconsistent and broke CI builds on refusals.
+        var trx = TrxExporter.ToTrx(SampleResults);
+        var doc = XDocument.Parse(trx);
+        var ns = doc.Root!.Name.Namespace;
+        var counters = doc.Descendants(ns + "Counters").Single();
+
+        Assert.Equal("4", (string?)counters.Attribute("total"));
+        Assert.Equal("1", (string?)counters.Attribute("passed"));
+        Assert.Equal("2", (string?)counters.Attribute("failed"));        // Failed + Unverified
+        Assert.Equal("1", (string?)counters.Attribute("notExecuted"));   // Refused only
+    }
+
+    [Fact]
+    public void Trx_Summary_Outcome_Is_Passed_When_Only_Refusals_Present()
+    {
+        // Refused must NOT flip TRX summary to Failed — matches the CLI
+        // policy where refused is warning-level and exit code stays 0.
+        var refusalsOnly = new[]
+        {
+            new VerificationResult("OK", "f.trulic", 1, 1, VerificationState.Verified),
+            new VerificationResult("Skipped", "f.trulic", 2, 1, VerificationState.Refused, Message: "decimal rounding"),
+        };
+
+        var trx = TrxExporter.ToTrx(refusalsOnly);
+        var doc = XDocument.Parse(trx);
+        var ns = doc.Root!.Name.Namespace;
+        var summary = doc.Descendants(ns + "ResultSummary").Single();
+
+        Assert.Equal("Passed", (string?)summary.Attribute("outcome"));
     }
 
     [Fact]

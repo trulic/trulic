@@ -5,28 +5,42 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// What kind of branch decision a <see cref="BranchSite"/> represents.
-/// Mirrors the constructs <see cref="ComplexityAnalyzer.ComputeTCC"/>
-/// counts so the two stay aligned by construction (see the
-/// <c>Site_Count_Aligns_With_ComputeTCC</c> invariant test).
+/// Two groups:
+/// <list type="bullet">
+///   <item>TCC-counted decision points (<see cref="If"/>,
+///   <see cref="AndOperator"/>, <see cref="OrOperator"/>,
+///   <see cref="MatchArm"/>, <see cref="MatchGuard"/>) — these satisfy
+///   the invariant <c>(siteCount excluding TableRow) + 1 == TCC</c>,
+///   verified by the <c>Site_Count_Aligns_With_ComputeTCC</c> test.</item>
+///   <item>Table rows (<see cref="TableRow"/>) — recorded for runtime
+///   trace-fingerprinting but counted on a separate axis by
+///   <see cref="ComplexityAnalyzer.ComputeTableComplexity"/>, NOT by
+///   <see cref="ComplexityAnalyzer.ComputeTCC"/>. The
+///   <c>RequiredHappyPaths</c> formula combines both axes.</item>
+/// </list>
 /// </summary>
 public enum BranchKind
 {
-    /// <summary>An <c>if</c> or <c>else if</c> condition (statement or expression form).</summary>
+    /// <summary>An <c>if</c> or <c>else if</c> condition (statement or expression form). Counted by TCC.</summary>
     If,
 
-    /// <summary>An <c>&amp;&amp;</c> short-circuit operator in a condition.</summary>
+    /// <summary>An <c>&amp;&amp;</c> short-circuit operator in a condition. Counted by TCC.</summary>
     AndOperator,
 
-    /// <summary>An <c>||</c> short-circuit operator in a condition.</summary>
+    /// <summary>An <c>||</c> short-circuit operator in a condition. Counted by TCC.</summary>
     OrOperator,
 
-    /// <summary>A <c>match</c> arm beyond the first.</summary>
+    /// <summary>A <c>match</c> arm beyond the first. Counted by TCC.</summary>
     MatchArm,
 
-    /// <summary>A <c>when</c>-clause guard on a match arm.</summary>
+    /// <summary>A <c>when</c>-clause guard on a match arm. Counted by TCC.</summary>
     MatchGuard,
 
-    /// <summary>A row in a <c>table</c> expression — recorded on a separate axis.</summary>
+    /// <summary>
+    /// A row in a <c>table</c> expression. Recorded on a separate axis —
+    /// table rows do NOT contribute to TCC; they're counted by
+    /// <see cref="ComplexityAnalyzer.ComputeTableComplexity"/>.
+    /// </summary>
     TableRow,
 }
 

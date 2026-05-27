@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using Spectre.Console;
 using Spectre.Console.Cli;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
 
@@ -21,6 +22,10 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         [CommandOption("-i|--input <DIR>")]
         [Description("Directory containing .trulic source files")]
         public required string InputDir { get; init; }
+
+        [CommandOption("--config <PATH>")]
+        [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
+        public string? ConfigPath { get; init; }
 
         [CommandOption("-v|--verbose")]
         [Description("Show every verify entry's status, not just failures")]
@@ -43,12 +48,26 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             return 1;
         }
 
+        // Discover or load trulic.json — same flow as `compile check` /
+        // `compile docs`. Without this, projects relying on per-diagnostic
+        // overrides (e.g. demoting TRULIC3005 to warning while a function
+        // is in flight) saw `compile verify` fail on diagnostics they had
+        // explicitly configured as non-errors.
+        var (config, configDiagnostics) = settings.ConfigPath is not null
+            ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
+            : TrulicProjectConfigLoader.Discover(settings.InputDir);
+
+        foreach (var diag in configDiagnostics)
+            RenderDiagnostic(diag);
+
         var sw = Stopwatch.StartNew();
         var run = VerifyRunner.Run(settings.InputDir);
         sw.Stop();
 
+        var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config);
+
         var anyErrors = false;
-        foreach (var diag in run.Diagnostics)
+        foreach (var diag in effectiveDiagnostics)
         {
             RenderDiagnostic(diag);
             if (diag.Severity == DiagnosticSeverity.Error)
