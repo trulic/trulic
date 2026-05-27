@@ -12,6 +12,7 @@ Trulic generates always up to date documentation from the source.
 - Do not mention alternatives that were considered
 - Do not create inconsistencies
 - Do not review examples for absolute correctness, they are primarily used to show the syntax, capabilities and how to verify.
+- Favor a larger PR with some scope expansion over a half-implemented feature plus/or follow-ups. If finishing the job cleanly means pulling in adjacent work (a small refactor, the missing test surface, a related diagnostic), do it in the same PR rather than leaving a trail of "TODO" / "follow-up issue" stubs.
 
 ## Compiler
 
