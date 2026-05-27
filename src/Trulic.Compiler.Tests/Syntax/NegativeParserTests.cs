@@ -974,6 +974,55 @@ import Examples.Shared { }
     }
 
     [Fact]
+    public void ProjectionVerify_RejectsExpectation_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            error E { Bad }
+            union OrderEvent { Submitted }
+            projection Dashboard handles OrderEvent {
+              init { Count: 0 }
+              when Submitted(evt) { return state with { Count: state.Count + 1 } }
+              verify "rejects not supported" {
+                [ OrderEvent.Submitted ] rejects E.Bad
+              }
+            }
+            """);
+    }
+
+    [Fact]
+    public void ProjectionVerify_EmitsExpectation_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            union OrderEvent { Submitted }
+            projection Dashboard handles OrderEvent {
+              init { Count: 0 }
+              when Submitted(evt) { return state with { Count: state.Count + 1 } }
+              verify "emits not supported" {
+                [ OrderEvent.Submitted ] == { Count: 1 } emits [ OrderEvent.Submitted ]
+              }
+            }
+            """);
+    }
+
+    [Fact]
+    public void ProjectionVerify_TaggedExpectation_Fails()
+    {
+        AssertParseFailure("""
+            module Test.Bad
+            union OrderEvent { Submitted }
+            projection Dashboard handles OrderEvent {
+              init { Count: 0 }
+              when Submitted(evt) { return state with { Count: state.Count + 1 } }
+              verify "tagged not supported" {
+                [ OrderEvent.Submitted ] is { Count: 1 } tagged [@PII]
+              }
+            }
+            """);
+    }
+
+    [Fact]
     public void ForbiddenBlock_EmptyBraces_Fails()
     {
         var diags = AssertParseFailureWithDiagnostics("""

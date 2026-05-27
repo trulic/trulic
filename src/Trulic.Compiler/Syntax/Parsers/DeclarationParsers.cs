@@ -898,11 +898,28 @@ public static class DeclarationParsers
         from _rb in Tok(TokenKind.RBracket)
         select (AstNode)new Ast.ListExpr(items.ToList(), loc));
 
+    /// <summary>
+    /// The expectation forms a projection verify case may use: equality
+    /// (<c>==</c>) and pattern (<c>is { ... }</c>). The wider
+    /// <see cref="VerifyExpectation"/> set also includes <c>rejects ...</c>,
+    /// <c>emits [...]</c>, and <c>is &lt;value&gt; tagged [...]</c>, none of
+    /// which the projection test emitter can discharge — <c>rejects</c> is
+    /// semantically meaningless for total event folds, and the others have
+    /// no projection-state analogue. Accepting them at the parser would
+    /// yield <c>[Fact]</c>s with no assertions and silently passing tests
+    /// (and would also let the TRULIC3001 handler-coverage obligation be
+    /// satisfied by a verify that asserts nothing), so reject them at the
+    /// parse layer.
+    /// </summary>
+    private static readonly TokenListParser<TokenKind, VerifyExpectation> ProjectionVerifyExpectation = Parse.Ref(() =>
+        IsPatternExpectation.Try()
+            .Or(EqualityExpectation.Try()));
+
     private static readonly TokenListParser<TokenKind, VerifyAssertion> ProjectionVerifyAssertion = Parse.Ref(() =>
         from loc in CurrentPos
         from events in ProjectionEventList
         from _nl in SkipNewlines
-        from expectation in VerifyExpectation
+        from expectation in ProjectionVerifyExpectation
         select new VerifyAssertion(new[] { events }, expectation, loc));
 
     private static readonly TokenListParser<TokenKind, VerifyBlock> ProjectionVerifyBlock = Parse.Ref(() =>
