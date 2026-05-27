@@ -213,9 +213,7 @@ public static class XUnitTestEmitter
         {
             foreach (var field in expected.PatternFields)
             {
-                var fieldType = field.Path.Count == 1
-                    ? ResolveFieldType(module, projectionName, field.Path[0])
-                    : null;
+                var fieldType = ResolvePathType(module, projectionName, field.Path);
                 sb.AppendLine($"        {EmitEqual(field.Value, fieldType, $"state.{MapPath(field.Path)}")}");
             }
         }

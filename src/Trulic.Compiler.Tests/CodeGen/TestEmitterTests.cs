@@ -790,6 +790,48 @@ public class TestEmitterTests
     }
 
     [Fact]
+    public void ProjectionVerifyBlock_NestedPatternPath_CoercesLeafType()
+    {
+        // Regression for projection pattern assertions on nested paths: the
+        // leaf type must be resolved recursively so string literals are
+        // coerced (e.g. to Uuid/DateTimeOffset). Without recursion the
+        // emitter falls back to uncoerced `==` which fails to compile.
+        var code = EmitTests("""
+            module Test.PVN
+
+            union OrderEvent {
+              Created(OrderId: Uuid)
+            }
+
+            shape Latest {
+              OrderId: Uuid
+            }
+
+            shape Dashboard {
+              Latest: Latest
+            }
+
+            projection Dashboard handles OrderEvent {
+              init {
+                Latest: Latest { OrderId: "00000000-0000-0000-0000-000000000000" }
+              }
+
+              when Created(evt) {
+                return state with { Latest: Latest { OrderId: evt.OrderId } };
+              }
+
+              verify "records latest order" {
+                [ OrderEvent.Created { OrderId: "11111111-1111-1111-1111-111111111111" } ]
+                  is { Latest.OrderId: "11111111-1111-1111-1111-111111111111" }
+              }
+            }
+            """);
+
+        Assert.Contains("state.Latest.OrderId", code);
+        Assert.Contains("new Guid(\"11111111-1111-1111-1111-111111111111\")", code);
+    }
+
+    [Fact]
     public void VerifyWithBytesInput_CoercesListLiteralToByteArray()
     {
         var code = EmitTests("""
