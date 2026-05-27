@@ -25,3 +25,7 @@ Trulic.Runtime.Verification.VerifyEntry.Run.init -> void
 Trulic.Runtime.Verification.VerifyEntry.SourceFile.get -> string!
 Trulic.Runtime.Verification.VerifyEntry.SourceFile.init -> void
 Trulic.Runtime.Verification.VerifyEntry.VerifyEntry(string! Name, string! SourceFile, int Line, int Column, string! Block, ulong LogicHash, System.Action<Trulic.Runtime.Verification.IVerificationRunContext!>! Run) -> void
+static Trulic.Runtime.Verification.VerificationContext.Current.get -> Trulic.Runtime.Verification.IVerificationRunContext?
+static Trulic.Runtime.Verification.VerificationContext.RecordBranch(int branchId, int outcomeId) -> void
+static Trulic.Runtime.Verification.VerificationContext.SetCurrent(Trulic.Runtime.Verification.IVerificationRunContext? context) -> void
+Trulic.Runtime.Verification.VerificationContext

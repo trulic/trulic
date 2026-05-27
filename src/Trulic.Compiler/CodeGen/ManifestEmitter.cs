@@ -151,6 +151,7 @@ public static class ManifestEmitter
         sb.AppendLine("            LogicHash: 0UL,");
         sb.AppendLine("            Run: ctx =>");
         sb.AppendLine("            {");
+        sb.AppendLine("                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);");
         sb.AppendLine("                try");
         sb.AppendLine("                {");
         emitRunBody();
@@ -158,6 +159,10 @@ public static class ManifestEmitter
         sb.AppendLine("                catch (Exception __ex)");
         sb.AppendLine("                {");
         sb.AppendLine("                    ctx.Unverified(__ex.Message);");
+        sb.AppendLine("                }");
+        sb.AppendLine("                finally");
+        sb.AppendLine("                {");
+        sb.AppendLine("                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);");
         sb.AppendLine("                }");
         sb.AppendLine("            }),");
     }
