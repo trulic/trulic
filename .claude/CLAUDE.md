@@ -44,6 +44,7 @@ Trulic generates always up to date documentation from the source.
   - Error messages mention the offending name (type, field, module) so users can locate the issue
   - Error locations (line/column) are populated and accurate
   - All errors are reported, not just the first one
+- When code maps an N-state model to an M-state vocabulary (state → outcome, severity → exit code, AST kind → emit form, etc.), assert the full mapping — every input state to its expected output **and** exact counts. Existence assertions like `Assert.Contains("Failed", outcomes)` pass even when an extra state is mis-mapped into the same bucket; prefer `Assert.Equal(N, count_of_X)` or `byOutcome[X] == N`. Also assert cross-element consistency where the format has redundancy (e.g. TRX's per-test `outcome=` must agree with `ResultSummary/Counters`). See `Trx_Summary_Counters_Match_Per_Test_Outcomes` for the pattern.
 - For parser changes: add negative tests in `NegativeParserTests.cs` for invalid syntax the parser should reject (missing semicolons, unclosed braces, malformed declarations)
 - For analysis/semantic changes: add tests in the relevant analyzer test class verifying the diagnostic code and message content
 - For codegen changes: add tests verifying both the generated output and that invalid inputs are handled
