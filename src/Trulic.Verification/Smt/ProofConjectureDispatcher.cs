@@ -1,0 +1,116 @@
+using System.Collections.Generic;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Verification.Smt;
+
+/// <summary>
+/// Walks a set of parsed modules, dispatches every <c>proof</c> through the
+/// SMT discharge engine and every <c>conjecture</c> through the randomised
+/// sampler, and returns one <see cref="VerificationResult"/> per attached
+/// claim. The output set is appended to the manifest-derived results in
+/// <see cref="VerifyRunner"/>, so every kind of verification flows through
+/// the same four-state pipeline downstream.
+///
+/// <para>The dispatcher does not parse, compile, or emit C# — those phases
+/// already ran. It reads the AST in-memory and uses the same logic the
+/// stand-alone unit tests exercise, so behaviour parity between in-process
+/// runs and CI is contractual.</para>
+/// </summary>
+public static class ProofConjectureDispatcher
+{
+    /// <summary>
+    /// Derive a seed for the conjecture sampler that is stable across runs
+    /// of the same source. ADR-0002 calls for <c>{logicHash, trulicVersion}</c>;
+    /// until <c>logicHash</c> ships (a follow-up tracked alongside #207),
+    /// we hash the module + function + block name with FNV-1a, which gives
+    /// us reproducibility per source location.
+    /// </summary>
+    internal static ulong SeedFor(string moduleName, string functionName, string blockName)
+    {
+        unchecked
+        {
+            ulong h = 0xcbf29ce484222325UL;
+            foreach (var c in moduleName) { h ^= c; h *= 0x100000001b3UL; }
+            h ^= 0x2eUL; h *= 0x100000001b3UL; // '.'
+            foreach (var c in functionName) { h ^= c; h *= 0x100000001b3UL; }
+            h ^= 0x2fUL; h *= 0x100000001b3UL; // '/'
+            foreach (var c in blockName) { h ^= c; h *= 0x100000001b3UL; }
+            return h;
+        }
+    }
+
+    public static IReadOnlyList<VerificationResult> Run(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths)
+    {
+        var results = new List<VerificationResult>();
+
+        for (int i = 0; i < modules.Count; i++)
+        {
+            var module = modules[i];
+            var sourceFile = modulePaths[i];
+
+            foreach (var decl in module.Declarations)
+            {
+                if (decl is not FunctionDecl fn) continue;
+
+                foreach (var proof in fn.ProofBlocks)
+                {
+                    var entryName = $"{fn.Name}_{Sanitize(proof.Name)}";
+                    var targetFunction = $"{module.Name}.{fn.Name}";
+                    var dischargeResult = ProofDischargeEngine.Discharge(proof, fn, module);
+                    var state = dischargeResult.Outcome switch
+                    {
+                        ProofDischargeEngine.Outcome.Verified => VerificationState.Verified,
+                        ProofDischargeEngine.Outcome.Failed => VerificationState.Failed,
+                        ProofDischargeEngine.Outcome.Refused => VerificationState.Refused,
+                        _ => VerificationState.Unverified,
+                    };
+                    results.Add(new VerificationResult(
+                        EntryName: entryName,
+                        SourceFile: sourceFile,
+                        Line: proof.Location.Line,
+                        Column: proof.Location.Column,
+                        State: state,
+                        Message: dischargeResult.Detail,
+                        TargetFunction: targetFunction));
+                }
+
+                foreach (var conjecture in fn.ConjectureBlocks)
+                {
+                    var entryName = $"{fn.Name}_{Sanitize(conjecture.Name)}";
+                    var targetFunction = $"{module.Name}.{fn.Name}";
+                    var seed = SeedFor(module.Name, fn.Name, conjecture.Name);
+                    var sampleResult = ConjectureSampler.Sample(conjecture, fn, module, seed);
+                    var state = sampleResult.Outcome switch
+                    {
+                        ConjectureSampler.Outcome.Verified => VerificationState.Verified,
+                        ConjectureSampler.Outcome.Failed => VerificationState.Failed,
+                        ConjectureSampler.Outcome.Refused => VerificationState.Refused,
+                        _ => VerificationState.Unverified,
+                    };
+                    results.Add(new VerificationResult(
+                        EntryName: entryName,
+                        SourceFile: sourceFile,
+                        Line: conjecture.Location.Line,
+                        Column: conjecture.Location.Column,
+                        State: state,
+                        Message: sampleResult.Detail,
+                        TargetFunction: targetFunction));
+                }
+            }
+        }
+
+        return results;
+    }
+
+    private static string Sanitize(string name)
+    {
+        var sb = new System.Text.StringBuilder(name.Length);
+        foreach (var c in name)
+        {
+            sb.Append(char.IsLetterOrDigit(c) ? c : '_');
+        }
+        return sb.ToString();
+    }
+}

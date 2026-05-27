@@ -1,0 +1,462 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Verification.Smt;
+
+/// <summary>
+/// Randomised-sampling discharge for <c>conjecture</c> blocks. A conjecture
+/// is never labelled "proven"; this sampler reports either a counter-example
+/// (state <c>failed</c>) or "sampled N cases" with the seed for
+/// reproducibility (state <c>verified</c> only in the conjecture-specific
+/// sense — the unified outcome stays <c>verified</c> but the entry name
+/// keeps the conjecture distinction so reporting can call it out).
+///
+/// <para>Day-one generator set, aligned with ADR-0002:</para>
+/// <list type="bullet">
+///   <item><c>Integer</c> — boundary values plus uniform random in
+///   <c>[-1024, 1024]</c>.</item>
+///   <item><c>Decimal</c> — boundary values plus random fractions with
+///   small denominators; exact under string serialisation.</item>
+///   <item><c>Boolean</c> — both values.</item>
+///   <item><c>String</c> — refused per #279.</item>
+///   <item>Other types — refused; the entry reports the missing generator.</item>
+/// </list>
+///
+/// <para>The interpreter walks the same AST as the SMT encoder; it inlines
+/// in-module function calls, evaluates arithmetic over <see cref="decimal"/>
+/// for both <c>Integer</c> and <c>Decimal</c> sources, and short-circuits
+/// boolean operators. Constructs it cannot evaluate trigger an Unverified
+/// result rather than a crash.</para>
+/// </summary>
+public sealed class ConjectureSampler
+{
+    public const int DefaultCaseCount = 200;
+
+    public enum Outcome
+    {
+        Verified,   // No counter-example in any sample; reports case count and seed
+        Failed,     // A sample produced a counter-example
+        Unverified, // Interpreter could not evaluate (out-of-scope construct)
+        Refused,    // Domain refused (raw String, unknown type)
+    }
+
+    public readonly record struct Result(
+        Outcome Outcome,
+        string Detail,
+        ulong Seed,
+        int CasesRun);
+
+    public static Result Sample(
+        ConjectureBlock conjecture,
+        FunctionDecl enclosingFunction,
+        ModuleDecl module,
+        ulong seed,
+        int caseCount = DefaultCaseCount)
+    {
+        ArgumentNullException.ThrowIfNull(conjecture);
+        ArgumentNullException.ThrowIfNull(enclosingFunction);
+        ArgumentNullException.ThrowIfNull(module);
+
+        var functionsByName = module.Declarations
+            .OfType<FunctionDecl>()
+            .GroupBy(f => f.Name)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        var aliasByName = module.Declarations
+            .OfType<TypeAliasDecl>()
+            .ToDictionary(a => a.Name, a => a, StringComparer.Ordinal);
+
+        // Resolve each binding's effective type. Raw String is refused
+        // per the day-one generator scope.
+        var bindings = new List<(string Name, string TypeName)>();
+        foreach (var b in conjecture.Bindings)
+        {
+            var typeRef = b.Type ?? enclosingFunction.Params
+                .FirstOrDefault(p => p.Name == b.Name)?.Type;
+            if (typeRef is null)
+            {
+                return new Result(Outcome.Refused,
+                    $"binding `{b.Name}` has no resolvable type", seed, 0);
+            }
+            var baseName = aliasByName.TryGetValue(typeRef.Name, out var alias)
+                ? alias.BaseType.Name
+                : typeRef.Name;
+            if (baseName == "String")
+            {
+                return new Result(Outcome.Refused,
+                    $"binding `{b.Name}` is `String`; raw String is not in the day-one generator set (#279)",
+                    seed, 0);
+            }
+            if (baseName is not ("Integer" or "Decimal" or "Boolean"))
+            {
+                return new Result(Outcome.Refused,
+                    $"binding `{b.Name}` is of type `{typeRef.Name}` for which no generator exists yet",
+                    seed, 0);
+            }
+            bindings.Add((b.Name, baseName));
+        }
+
+        var rng = new Random(unchecked((int)seed));
+        var interpreter = new Interpreter(enclosingFunction, functionsByName);
+
+        for (int caseIdx = 0; caseIdx < caseCount; caseIdx++)
+        {
+            var assignment = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var (name, typeName) in bindings)
+            {
+                assignment[name] = Sample(typeName, rng, caseIdx);
+            }
+
+            try
+            {
+                // Where clause acts as a filter: skip samples that don't
+                // satisfy it. The case count covers attempts (filtered or not)
+                // — a generator producing mostly-filtered samples is a
+                // signal the conjecture's domain is thin.
+                if (conjecture.Where is not null)
+                {
+                    var w = interpreter.Eval(conjecture.Where, assignment);
+                    if (w is not bool wb || !wb) continue;
+                }
+
+                foreach (var assertion in conjecture.Assertions)
+                {
+                    var holds = EvaluateAssertion(assertion, enclosingFunction, assignment, interpreter);
+                    if (!holds)
+                    {
+                        return new Result(Outcome.Failed,
+                            $"counter-example at case {caseIdx}: " + FormatAssignment(assignment),
+                            seed, caseIdx + 1);
+                    }
+                }
+            }
+            catch (InterpreterUnknownException ex)
+            {
+                return new Result(Outcome.Unverified,
+                    $"interpreter could not evaluate: {ex.Message}", seed, caseIdx);
+            }
+        }
+
+        return new Result(Outcome.Verified,
+            $"sampled {caseCount} cases, seed 0x{seed:X8}, no counter-example",
+            seed, caseCount);
+    }
+
+    private static bool EvaluateAssertion(
+        VerifyAssertion assertion,
+        FunctionDecl fn,
+        Dictionary<string, object> binding,
+        Interpreter interp)
+    {
+        // Build the implicit call site: bind each parameter to the
+        // corresponding tuple input expression's evaluated value.
+        if (assertion.Inputs.Count != fn.Params.Count)
+        {
+            throw new InterpreterUnknownException(
+                $"assertion tuple has {assertion.Inputs.Count} input(s) but function expects {fn.Params.Count}");
+        }
+
+        var callEnv = new Dictionary<string, object>(binding, StringComparer.Ordinal);
+        for (int i = 0; i < fn.Params.Count; i++)
+        {
+            callEnv[fn.Params[i].Name] = interp.Eval(assertion.Inputs[i], binding);
+        }
+
+        var lhs = interp.EvalBlock(fn.Body ?? throw new InterpreterUnknownException(
+            $"function `{fn.Name}` has no body"), callEnv);
+
+        if (assertion.Expected.EqualityValue is null)
+        {
+            throw new InterpreterUnknownException("non-equality / non-comparison expectations are out of scope for conjecture day-one");
+        }
+
+        var rhs = interp.Eval(assertion.Expected.EqualityValue, binding);
+        return Compare(lhs, rhs, assertion.Expected.ComparisonOp);
+    }
+
+    private static bool Compare(object lhs, object rhs, string op)
+    {
+        if (op == "==") return ValueEquals(lhs, rhs);
+        if (op == "!=") return !ValueEquals(lhs, rhs);
+        var cmp = ValueCompare(lhs, rhs);
+        return op switch
+        {
+            "<" => cmp < 0,
+            "<=" => cmp <= 0,
+            ">" => cmp > 0,
+            ">=" => cmp >= 0,
+            _ => throw new InterpreterUnknownException($"unsupported op `{op}`"),
+        };
+    }
+
+    private static bool ValueEquals(object a, object b)
+    {
+        if (a is bool ab && b is bool bb) return ab == bb;
+        return ValueCompare(a, b) == 0;
+    }
+
+    private static int ValueCompare(object a, object b)
+    {
+        var da = ToDecimal(a);
+        var db = ToDecimal(b);
+        return da.CompareTo(db);
+    }
+
+    private static decimal ToDecimal(object v) => v switch
+    {
+        long l => l,
+        decimal d => d,
+        int i => i,
+        bool bb => bb ? 1 : 0,
+        _ => throw new InterpreterUnknownException($"cannot compare value of type {v.GetType().Name}"),
+    };
+
+    private static object Sample(string typeName, Random rng, int caseIdx)
+    {
+        // Boundary-first: the first few cases hit the obvious special values
+        // so failures find them deterministically; then drift into uniform
+        // random territory.
+        return typeName switch
+        {
+            "Integer" => caseIdx switch
+            {
+                0 => 0L,
+                1 => 1L,
+                2 => -1L,
+                3 => long.MaxValue / 2,
+                4 => long.MinValue / 2,
+                _ => (long)(rng.Next(-1024, 1025)),
+            },
+            "Decimal" => caseIdx switch
+            {
+                0 => 0m,
+                1 => 1m,
+                2 => -1m,
+                3 => 0.5m,
+                4 => -0.5m,
+                _ => RandomDecimal(rng),
+            },
+            "Boolean" => caseIdx % 2 == 0,
+            _ => throw new InvalidOperationException($"no generator for {typeName}"),
+        };
+    }
+
+    private static decimal RandomDecimal(Random rng)
+    {
+        // Build a fraction with a small denominator so the value is exactly
+        // representable as a Decimal (avoids the precision-mismatch class
+        // of false failures conjecture must not surface).
+        var numerator = rng.Next(-1024, 1025);
+        var denom = rng.Next(1, 17);
+        return (decimal)numerator / denom;
+    }
+
+    private static string FormatAssignment(Dictionary<string, object> a) =>
+        string.Join(", ", a.Select(kv => $"{kv.Key} = {kv.Value}"));
+
+    /// <summary>
+    /// Tiny tree-walking interpreter — covers the same expression surface as
+    /// the SMT encoder, but produces concrete CLR values instead of Z3
+    /// formulas.
+    /// </summary>
+    private sealed class Interpreter
+    {
+        private readonly FunctionDecl _enclosing;
+        private readonly Dictionary<string, FunctionDecl> _functionsByName;
+
+        public Interpreter(FunctionDecl enclosing, Dictionary<string, FunctionDecl> functionsByName)
+        {
+            _enclosing = enclosing;
+            _functionsByName = functionsByName;
+        }
+
+        public object Eval(AstNode node, Dictionary<string, object> env)
+        {
+            switch (node)
+            {
+                case LiteralExpr lit:
+                    return EvalLiteral(lit);
+                case IdentifierExpr id:
+                    if (!env.TryGetValue(id.Name, out var v))
+                    {
+                        throw new InterpreterUnknownException($"unbound `{id.Name}`");
+                    }
+                    return v;
+                case BinaryExpr b:
+                    return EvalBinary(b, env);
+                case UnaryExpr u:
+                    return EvalUnary(u, env);
+                case IfExpr ife:
+                    var c = Eval(ife.Condition, env);
+                    if (c is not bool cb) throw new InterpreterUnknownException("if condition not bool");
+                    return Eval(cb ? ife.ThenBranch : ife.ElseBranch, env);
+                case CallExpr call:
+                    return EvalCall(call, env);
+                case ReturnStatement ret:
+                    return Eval(ret.Value, env);
+                default:
+                    throw new InterpreterUnknownException($"expression form `{node.GetType().Name}`");
+            }
+        }
+
+        public object EvalBlock(Block block, Dictionary<string, object> env)
+        {
+            var local = new Dictionary<string, object>(env, StringComparer.Ordinal);
+            foreach (var stmt in block.Statements)
+            {
+                switch (stmt)
+                {
+                    case LetStatement let:
+                        local[let.Name] = Eval(let.Value, local);
+                        break;
+                    case ReturnStatement ret:
+                        return Eval(ret.Value, local);
+                    case IfStatement ifs:
+                        var c = Eval(ifs.Condition, local);
+                        if (c is not bool cb) throw new InterpreterUnknownException("if condition not bool");
+                        if (cb)
+                        {
+                            // Then-branch may early-return; reuse EvalBlock
+                            // and propagate the value out of this block.
+                            return EvalBlock(ifs.ThenBlock, local);
+                        }
+                        else if (ifs.ElseBlock is not null)
+                        {
+                            return EvalBlock(ifs.ElseBlock, local);
+                        }
+                        break;
+                    default:
+                        throw new InterpreterUnknownException($"statement `{stmt.GetType().Name}`");
+                }
+            }
+            if (block.TrailingExpr is null)
+            {
+                throw new InterpreterUnknownException("block has no trailing value");
+            }
+            return Eval(block.TrailingExpr, local);
+        }
+
+        private static object EvalLiteral(LiteralExpr lit) => lit.Kind switch
+        {
+            LiteralKind.Integer => (object)long.Parse(lit.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture),
+            LiteralKind.Decimal => decimal.Parse(lit.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture),
+            LiteralKind.Boolean => lit.RawValue is "true" or "True",
+            _ => throw new InterpreterUnknownException($"literal kind {lit.Kind}"),
+        };
+
+        private object EvalBinary(BinaryExpr b, Dictionary<string, object> env)
+        {
+            // Short-circuit boolean operators
+            if (b.Operator is "&&" or "and")
+            {
+                var l = Eval(b.Left, env);
+                if (l is not bool lb) throw new InterpreterUnknownException("non-bool && operand");
+                if (!lb) return false;
+                var r = Eval(b.Right, env);
+                return r is bool rb ? rb : throw new InterpreterUnknownException("non-bool && operand");
+            }
+            if (b.Operator is "||" or "or")
+            {
+                var l = Eval(b.Left, env);
+                if (l is not bool lb) throw new InterpreterUnknownException("non-bool || operand");
+                if (lb) return true;
+                var r = Eval(b.Right, env);
+                return r is bool rb ? rb : throw new InterpreterUnknownException("non-bool || operand");
+            }
+
+            var left = Eval(b.Left, env);
+            var right = Eval(b.Right, env);
+
+            switch (b.Operator)
+            {
+                case "+": return Add(left, right);
+                case "-": return Sub(left, right);
+                case "*": return Mul(left, right);
+                case "/": return Div(left, right);
+                case "==": return ValueEquals(left, right);
+                case "!=": return !ValueEquals(left, right);
+                case "<": return ValueCompare(left, right) < 0;
+                case "<=": return ValueCompare(left, right) <= 0;
+                case ">": return ValueCompare(left, right) > 0;
+                case ">=": return ValueCompare(left, right) >= 0;
+                default: throw new InterpreterUnknownException($"op `{b.Operator}`");
+            }
+        }
+
+        private object EvalUnary(UnaryExpr u, Dictionary<string, object> env)
+        {
+            var v = Eval(u.Operand, env);
+            return u.Operator switch
+            {
+                "-" => Neg(v),
+                "!" or "not" => v is bool bb ? !bb : throw new InterpreterUnknownException("non-bool !"),
+                _ => throw new InterpreterUnknownException($"unary `{u.Operator}`"),
+            };
+        }
+
+        private object EvalCall(CallExpr call, Dictionary<string, object> env)
+        {
+            var name = call.Target switch
+            {
+                IdentifierExpr i => i.Name,
+                QualifiedIdentifierExpr q => q.Parts[^1],
+                _ => throw new InterpreterUnknownException("call target not name"),
+            };
+            if (!_functionsByName.TryGetValue(name, out var callee))
+            {
+                throw new InterpreterUnknownException($"call to `{name}` not in module");
+            }
+            if (callee.Body is null)
+            {
+                throw new InterpreterUnknownException($"`{name}` has no body");
+            }
+            var callEnv = new Dictionary<string, object>(env, StringComparer.Ordinal);
+            for (int i = 0; i < callee.Params.Count; i++)
+            {
+                callEnv[callee.Params[i].Name] = Eval(call.Arguments[i], env);
+            }
+            return EvalBlock(callee.Body, callEnv);
+        }
+
+        private static object Add(object a, object b)
+        {
+            if (a is long la && b is long lb) return la + lb;
+            return ToDecimal(a) + ToDecimal(b);
+        }
+        private static object Sub(object a, object b)
+        {
+            if (a is long la && b is long lb) return la - lb;
+            return ToDecimal(a) - ToDecimal(b);
+        }
+        private static object Mul(object a, object b)
+        {
+            if (a is long la && b is long lb) return la * lb;
+            return ToDecimal(a) * ToDecimal(b);
+        }
+        private static object Div(object a, object b)
+        {
+            if (a is long la && b is long lb)
+            {
+                if (lb == 0) throw new InterpreterUnknownException("integer division by zero");
+                return la / lb;
+            }
+            var db = ToDecimal(b);
+            if (db == 0) throw new InterpreterUnknownException("division by zero");
+            return ToDecimal(a) / db;
+        }
+        private static object Neg(object v)
+        {
+            if (v is long l) return -l;
+            if (v is decimal d) return -d;
+            throw new InterpreterUnknownException($"cannot negate {v.GetType().Name}");
+        }
+    }
+}
+
+internal sealed class InterpreterUnknownException : Exception
+{
+    public InterpreterUnknownException(string message) : base(message) { }
+}

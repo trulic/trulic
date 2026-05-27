@@ -36,6 +36,8 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [4.8 Arithmetic Division](#48-arithmetic-division-safe--decorated-strategies)
 - [5. With Expressions & Immutable Updates](#5-with-expressions--immutable-updates)
 - [6. Verification & Attached Verification Blocks](#6-verification--attached-verification-blocks)
+  - [6.9 The `proof` Block](#69-the-proof-block-universal-claims)
+  - [6.10 The `conjecture` Block](#610-the-conjecture-block-sampled-claims)
 - [7. Domain Events](#7-domain-events-first-class-event-emission)
 - [8. Attached Examples](#8-attached-examples)
 - [9. Typed Tags & Governance Metadata](#9-typed-tags--governance-metadata)
@@ -1857,6 +1859,18 @@ let result = 5 / 2 rounded Floor to 0  // = 2
 - `(-0.001) / 1 rounded TowardsZero to 2` results in `0.00` (truncates toward zero)
 - `(-0.001) / 1 rounded AwayFromZero to 2` results in `-0.01` (rounds away from zero)
 
+### 4.8.8 SMT Discharge Boundary (Decimal in `proof`)
+
+The proof discharge engine (§6.9) encodes `Decimal` and `Money` as Z3 `Real`. Under that encoding most laws over money — bounds, additive identities, scaling by constants, monotonicity — are linear and discharge cleanly. Two construct classes do not: any `/` whose operands are not statically exact, and any `rounded` operator in any mode. The Z3 `Real` model would let the solver accept witnesses the runtime would round or reject, so the SMT tier **refuses** a `proof` whose body (or whose enclosing function body, transitively) reaches either construct.
+
+A refused proof reports `TRULIC3006` and produces the `refused` verification outcome (ADR-0002, §6.9.3). Refusal is by design, not a missing tier — the soundness gate runs as a pure AST walk before any solver invocation. Options when a proof is refused:
+
+- Downgrade the claim to a `conjecture` if randomised sampling is enough evidence.
+- Tighten the law with a `where` clause that restricts the operands to a range where exactness holds (e.g. `where item.Total.value % 2 == 0`).
+- Keep the claim as concrete `verify` rows.
+
+`Money` is encoded as `Real` over an opaque `Currency` sort, so cross-currency comparisons fail by sort distinction rather than by silently unifying. `Integer` arithmetic maps to Z3 `Int` and is unaffected by the refusal predicate.
+
 ## 5. With Expressions & Immutable Updates
 
 Trulic embraces **immutability** as a core principle. All data structures (shapes, unions, aliases) are immutable by default. To update values, Trulic provides the **`with` expression**, which creates a modified copy of an existing value while preserving the original.
@@ -2613,6 +2627,80 @@ shape Order {
 - The compiler extracts all `fulfills` references and includes them in the JSON documentation artifact.
 - CI tooling can cross-reference `fulfills` IDs against a project plan (e.g., SpecKit) and automatically reopen tasks whose linked verifications fail.
 - If a `fulfills` ID appears on a `pure` function or `transitions` declaration but no `verify` block is present for that function, the compiler emits a warning that the requirement link is unverified.
+
+## 6.9 The `proof` Block (Universal Claims)
+
+`verify` rows are example-based. A `proof` block asserts a **universal** claim — the law must hold for every input in the bindings' domain — and the compiler is obligated to discharge it. An undischargeable `proof` is an error (`TRULIC3007`); a `proof` the SMT tier deliberately declines to attempt is a refusal (`TRULIC3006`).
+
+```trulic
+pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
+  verify "concrete" {
+    (100.00, 0.10) == 90.00
+  }
+  proof "zero rate is identity" forall (item) {
+    (item, 0.0) == item
+  }
+  proof "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
+    (item, rate) <= item
+  }
+{
+  return item * (1.0 - rate);
+}
+```
+
+### 6.9.1 Syntax
+
+```
+proof "<label>" forall (<binding>, ...) [ where <condition> ] {
+  ( <args> ) <op> <expr>
+  ...
+}
+```
+
+- The enclosing function is implicit; each row's `(args)` tuple is the call site, exactly as in `verify`.
+- A binding by name (`item`) inherits the type of the matching parameter of the enclosing function. A fresh binding (`x: Bytes`) is annotated explicitly.
+- The optional `where` clause restricts the domain to inputs satisfying the predicate.
+- `<op>` is one of `==`, `!=`, `<`, `<=`, `>`, `>=`. `verify` rows accept only `==` / `is` / `rejects` / `emits`; `proof` adds the ordering forms.
+
+### 6.9.2 Discharge
+
+The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. Function calls inside the body or the enclosing function are inlined for visible in-module functions; calls into externs or imports are refused because their bodies are opaque under the encoding.
+
+`Decimal` and `Money` encode as Z3 `Real` (§4.8.8). Non-exact division and any `rounded` operator trigger refusal before any solver invocation.
+
+### 6.9.3 Four-state outcome
+
+| State | Meaning | Default severity |
+|---|---|---|
+| `verified` | Solver discharged the negated goal as unsatisfiable | — |
+| `failed` | Solver produced a counter-example | error |
+| `unverified` | Solver returned `unknown` or timed out | error |
+| `refused` | Refusal predicate declined (Decimal `/`, `rounded`, opaque callee) | warning |
+
+Severities are overridable via `trulic.json` per the #194 policy.
+
+### 6.9.4 Relationship to obligations
+
+A `proof` of a rejection law discharges the matching declared-rejection obligation (it is stronger evidence than a `verify` example). Neither `proof` nor `conjecture` discharges happy-path obligations: a universal claim is vacuously satisfiable by a function that rejects every input, so at least one concrete `verify` row must demonstrate a reachable success.
+
+## 6.10 The `conjecture` Block (Sampled Claims)
+
+A `conjecture` is the explicit fallback when no discharge tier closes the claim. Same syntax as `proof`, with the `conjecture` keyword:
+
+```trulic
+pure Decode(data: Bytes): Bytes
+  verify "roundtrip" { (Encode(Bytes.empty)) == Bytes.empty }
+  conjecture "decoding inverts encoding" forall (data: Bytes) {
+    (Encode(data)) == data
+  }
+{ ... }
+```
+
+Conjectures discharge by randomised sampling within each binding's domain. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness.
+
+A conjecture is **never** labelled "proven" — the outcome stays `verified` for unified reporting, but its message keeps the "sampled N cases" framing so the epistemic difference from a `proof` stays visible.
+
+Day-one generators cover `Integer`, `Decimal`, and `Boolean` bindings, plus constrained aliases over those primitives. Raw `String` bindings are refused (`TRULIC3008`) per the day-one generator scope; string conjectures need a recognised predicate on a constrained alias to be sampled (see #279 for the planned widening).
 
 ## 7. Domain Events (First-Class Event Emission)
 
