@@ -232,3 +232,11 @@ Trulic generates **product-owner-friendly documentation** directly from the same
   - **IDE Integration**: XML doc comments emitted into generated C# for IntelliSense. Functions carry a `<remarks>` block listing their verified behaviors.
   - **Static Artifacts**: JSON and Markdown produced by `trulic compile docs`. The JSON shape is locked to a versioned schema (`docs/spec/doc-artifact.schema.json`) for stable downstream consumption.
 
+---
+
+### 8. Unify Mechanism, Distinguish Meaning
+
+Trulic unifies the mechanism, distinguishes the meaning. Two constructs that share an underlying mechanism but expose a distinction the language is **about** — capability contract, refusal tier, equality semantics, verification metric — stay distinct, because the distinction is the value. Two constructs that share both mechanism **and** user-visible meaning collapse to one. New features are evaluated on both axes before being added: does this introduce a new mechanism, a new meaning, or just a sibling of something we already have?
+
+This explains, for example, why `pure` / `contextual` / `extern` stay three keywords (distinct capability contracts), why `verify` / `proof` / `conjecture` stay three keywords (distinct refusal tiers), and why `shape` / `entity` stay distinct (distinct equality semantics) — while `check` collapses across attachment sites, intents flatten into a single `IDomainIntent` bag, and division modes coexist under one `/` operator.
+

@@ -1690,6 +1690,8 @@ When to use `match`:
 - Union type discrimination
 - Linear decision flow
 
+`match`, `table`, and the `is` predicate used in `verify` blocks (§6.3) form a **pattern-matching family**: shared mental model (patterns describing data), distinct mechanisms (single-input case analysis, multi-input combinatorial lookup, shape-level predicate). See Design Principle #8 in [design-philosophy.md](./design-philosophy.md) for why they stay distinct.
+
 ## 4.8 Arithmetic Division (Safe & Decorated Strategies)
 
 Trulic formalizes arithmetic division to eliminate "penny-shaving" bugs and enforce domain correctness. Division uses a **Multi-Mode Division Model** with three strategies:
@@ -2265,6 +2267,8 @@ Success cases implicitly unwrap `Ok(Value)`, eliminating strict `Result` handlin
 ```
 
 ## 6.3 Pattern Matching in Verifications
+
+The `is` operator is the shape-predicate member of Trulic's pattern-matching family — alongside `match` (single-input case analysis) and `table` (§4.7, multi-input combinatorial lookup). Same mental model, distinct mechanisms.
 
 For complex return types (shapes, unions), you can use pattern matching:
 
