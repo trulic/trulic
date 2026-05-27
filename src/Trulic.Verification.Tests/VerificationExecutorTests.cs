@@ -3,38 +3,39 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// Tests for the in-process executor (#264). Skipped placeholders pin
-/// the substrate that subsequent commits in this PR fill in:
-/// <list type="bullet">
-///   <item>Roslyn host loads emitted manifest assembly</item>
-///   <item>Executor walks <c>__TrulicVerificationManifest.VerifyEntries</c></item>
-///   <item>Each entry's <c>Run</c> delegate receives an <c>IVerificationRunContext</c></item>
-///   <item>Four-state result is collected per entry</item>
-///   <item>Trace hashes (#42) are collected from <c>RecordBranch</c> calls</item>
-/// </list>
+/// Smoke tests for <see cref="VerificationExecutor"/>. Detailed coverage
+/// lives in <see cref="CapturingRunContextTests"/> (state mapping, trace
+/// hashing, capability defaults) and <see cref="ManifestLoaderTests"/>
+/// (assembly loading + end-to-end discover→execute).
 /// </summary>
 public class VerificationExecutorTests
 {
-    [Fact(Skip = "Requires #264: Roslyn host loader for emitted manifest")]
-    public void Executor_Loads_Manifest_From_Emitted_Assembly()
+    [Fact]
+    public void Run_Returns_Empty_For_Empty_Input()
     {
-        // Pending: compile a fixture .trulic file → emit C# → compile with Roslyn
-        // → load assembly → invoke executor → assert it discovers the manifest's
-        // VerifyEntries array.
+        var results = VerificationExecutor.Run(System.Array.Empty<Trulic.Runtime.Verification.VerifyEntry>());
+
+        Assert.Empty(results);
     }
 
-    [Fact(Skip = "Requires #264: in-process Run delegate invocation")]
-    public void Executor_Invokes_Run_Delegate_With_RunContext()
+    [Fact]
+    public void Run_Preserves_Entry_Order_In_Results()
     {
-        // Pending: assert that each VerifyEntry.Run is called once with an
-        // IVerificationRunContext whose Now/CauseId/Seed match CapabilityDefaults.
-    }
+        var entries = new[]
+        {
+            new Trulic.Runtime.Verification.VerifyEntry(
+                "First", "f.trulic", 1, 1, "blk", 0UL, ctx => ctx.Pass()),
+            new Trulic.Runtime.Verification.VerifyEntry(
+                "Second", "f.trulic", 2, 1, "blk", 0UL, ctx => ctx.Pass()),
+            new Trulic.Runtime.Verification.VerifyEntry(
+                "Third", "f.trulic", 3, 1, "blk", 0UL, ctx => ctx.Pass()),
+        };
 
-    [Fact(Skip = "Requires #264+#42: trace hash collection per entry")]
-    public void Executor_Collects_Trace_Hashes_Per_Entry()
-    {
-        // Pending: assert that calls to ctx.RecordBranch(branchId, outcomeId)
-        // during a Run invocation are accumulated into a single ulong trace
-        // hash (xxHash64) attached to the resulting VerificationResult.
+        var results = VerificationExecutor.Run(entries);
+
+        Assert.Equal(3, results.Count);
+        Assert.Equal("First", results[0].EntryName);
+        Assert.Equal("Second", results[1].EntryName);
+        Assert.Equal("Third", results[2].EntryName);
     }
 }
