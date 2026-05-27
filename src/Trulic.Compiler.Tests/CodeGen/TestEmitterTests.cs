@@ -13,6 +13,12 @@ public class TestEmitterTests
         return string.Join("\n", outputs.Select(o => o.SourceText));
     }
 
+    private static string EmitTestsForModule(ModuleDecl target, params ModuleDecl[] allModules)
+    {
+        var outputs = XUnitTestEmitter.Emit(target, allModules).ToList();
+        return string.Join("\n", outputs.Select(o => o.SourceText));
+    }
+
     [Fact]
     public void FunctionWithEqualityVerify_GeneratesAssertEqual()
     {
@@ -752,6 +758,130 @@ public class TestEmitterTests
         // literal coerces via DateTimeOffset.Parse rather than comparing as
         // a raw string.
         Assert.Contains("DateTimeOffset.Parse(\"2026-01-01T00:00:00Z\")", code);
+    }
+
+    [Fact]
+    public void ProjectionVerifyBlock_GeneratesProjectionTestClass()
+    {
+        var code = EmitTests("""
+            module Test.PV
+
+            union CountEvent {
+              Incremented(By: Integer)
+            }
+
+            shape Counter {
+              Total: Integer
+            }
+
+            projection Counter handles CountEvent {
+              init {
+                Total: 0
+              }
+
+              when Incremented(evt) {
+                return state with { Total: state.Total + evt.By };
+              }
+
+              verify "accumulates" {
+                [ CountEvent.Incremented { By: 5 } ] is { Total: 5 }
+              }
+            }
+            """);
+
+        Assert.Contains("public class CounterProjectionTests", code);
+        Assert.Contains("var state = CounterProjection.Initial;", code);
+        Assert.Contains("CounterProjection.Apply(state, CountEvent.Incremented(5))", code);
+        Assert.Contains("state.Total", code);
+    }
+
+    [Fact]
+    public void ProjectionVerifyBlock_CrossModuleEvent_ResolvesImportedVariant()
+    {
+        // Projection in module A handles an event union declared in module B.
+        // A braced verify event literal must resolve the imported variant
+        // and emit the static factory call (not `new ...(field: ...)`,
+        // which would not compile against the abstract record + factory
+        // shape unions emit). The generated test must also `using` the
+        // imported module's namespace.
+        var sharedModule = TrulicParser.Parse("""
+            module Shared.Events
+
+            union CountEvent {
+              Incremented(By: Integer)
+            }
+            """);
+        var projectionModule = TrulicParser.Parse("""
+            module Test.Cross
+
+            import Shared.Events
+
+            shape Counter {
+              Total: Integer
+            }
+
+            projection Counter handles CountEvent {
+              init {
+                Total: 0
+              }
+
+              when Incremented(evt) {
+                return state with { Total: state.Total + evt.By };
+              }
+
+              verify "accumulates" {
+                [ CountEvent.Incremented { By: 5 } ] is { Total: 5 }
+              }
+            }
+            """);
+
+        var code = EmitTestsForModule(projectionModule, projectionModule, sharedModule);
+
+        Assert.Contains("using Shared.Events;", code);
+        Assert.Contains("CountEvent.Incremented(5)", code);
+        Assert.DoesNotContain("new CountEvent.Incremented(", code);
+    }
+
+    [Fact]
+    public void ProjectionVerifyBlock_NestedPatternPath_CoercesLeafType()
+    {
+        // Regression for projection pattern assertions on nested paths: the
+        // leaf type must be resolved recursively so string literals are
+        // coerced (e.g. to Uuid/DateTimeOffset). Without recursion the
+        // emitter falls back to uncoerced `==` which fails to compile.
+        var code = EmitTests("""
+            module Test.PVN
+
+            union OrderEvent {
+              Created(OrderId: Uuid)
+            }
+
+            shape Latest {
+              OrderId: Uuid
+            }
+
+            shape Dashboard {
+              Latest: Latest
+            }
+
+            projection Dashboard handles OrderEvent {
+              init {
+                Latest: Latest { OrderId: "00000000-0000-0000-0000-000000000000" }
+              }
+
+              when Created(evt) {
+                return state with { Latest: Latest { OrderId: evt.OrderId } };
+              }
+
+              verify "records latest order" {
+                [ OrderEvent.Created { OrderId: "11111111-1111-1111-1111-111111111111" } ]
+                  is { Latest.OrderId: "11111111-1111-1111-1111-111111111111" }
+              }
+            }
+            """);
+
+        Assert.Contains("state.Latest.OrderId", code);
+        Assert.Contains("new Guid(\"11111111-1111-1111-1111-111111111111\")", code);
     }
 
     [Fact]

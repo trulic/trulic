@@ -389,6 +389,24 @@ public static class DocumentationJsonEmitter
             w.WriteEndObject();
         }
         w.WriteEndArray();
+
+        // Verifications mirror the function shape: each verify block carries
+        // a name and a list of assertions reconstructed via the shared
+        // WriteVerifyAssertion helper. Surfaced unconditionally (empty array
+        // when absent) so consumers see a stable schema.
+        w.WriteStartArray("verifications");
+        foreach (var v in projection.VerifyBlocks)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", v.Name);
+            w.WriteStartArray("assertions");
+            foreach (var a in v.Assertions)
+                WriteVerifyAssertion(w, a);
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+
         w.WriteEndObject();
     }
 

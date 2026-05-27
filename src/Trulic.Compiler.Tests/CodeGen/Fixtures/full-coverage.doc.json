@@ -333,6 +333,27 @@
               "binding": "evt",
               "statements": 1
             }
+          ],
+          "verifications": [
+            {
+              "name": "counts placements",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[OrderEvent.OrderPlaced { OrderId: \"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\" }]"
+                  ],
+                  "expected": {
+                    "kind": "pattern",
+                    "fields": [
+                      {
+                        "path": "Total",
+                        "value": "1"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
           ]
         }
       ]

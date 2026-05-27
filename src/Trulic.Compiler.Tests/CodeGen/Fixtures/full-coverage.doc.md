@@ -166,3 +166,8 @@ Total: 0
 |-------|---------|:---------:|
 | `OrderPlaced` | `evt` | 1 |
 
+**Verified behaviors:**
+
+- **counts placements**
+  - `[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]` is { Total: 1 }
+

@@ -324,7 +324,7 @@
     },
     "projection": {
       "type": "object",
-      "required": ["name", "handles", "init", "handlers"],
+      "required": ["name", "handles", "init", "handlers", "verifications"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
@@ -350,6 +350,23 @@
               }
             }
           }
+        },
+        "verifications": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "assertions"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "description": "Verify block name as written in the source." },
+              "assertions": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/verifyAssertion" },
+                "description": "Each assertion folds the input event list through the projection from its initial state and asserts on the result."
+              }
+            }
+          },
+          "description": "Verify blocks declared inside the projection. Each block fixes the expected state for one or more event sequences and is also discharged as a generated xUnit test."
         }
       }
     },

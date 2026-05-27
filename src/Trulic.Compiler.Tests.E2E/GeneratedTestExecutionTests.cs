@@ -254,6 +254,109 @@ public class GeneratedTestExecutionTests
     }
 
     // -----------------------------------------------------------------
+    // Projection verify blocks — a `verify` section inside a projection
+    // generates xUnit tests that fold an event list through the reducer.
+    // -----------------------------------------------------------------
+
+    private const string ProjectionVerifySpec = """
+        module Test.GeneratedProjection
+
+        union CountEvent {
+          Incremented(By: Integer)
+          Reset
+        }
+
+        shape Counter {
+          Total: Integer
+        }
+
+        projection Counter handles CountEvent {
+          init {
+            Total: 0,
+          }
+
+          when Incremented(evt) {
+            return state with { Total: state.Total + evt.By };
+          }
+
+          when Reset(evt) {
+            return state with { Total: 0 };
+          }
+
+          verify "accumulates increments" {
+            [ CountEvent.Incremented { By: 5 }, CountEvent.Incremented { By: 3 } ]
+              is { Total: 8 }
+          }
+          verify "reset clears the running total" {
+            [ CountEvent.Incremented { By: 9 }, CountEvent.Reset ]
+              is { Total: 0 }
+          }
+        }
+        """;
+
+    [Fact]
+    public void GeneratedProjectionVerify_PassingCases_Execute_AndPass()
+    {
+        var module = TrulicParser.Parse(ProjectionVerifySpec);
+        var (assembly, generatedTestCount) = CompileGeneratedTests(module, []);
+        Assert.Equal(2, generatedTestCount);
+
+        var runs = RunGeneratedTests(assembly);
+        var failures = runs.Where(r => !r.Passed).ToList();
+        Assert.True(failures.Count == 0,
+            "Generated projection verify tests were reported as failing:\n"
+            + FormatFailures(failures));
+    }
+
+    [Fact]
+    public void GeneratedProjectionVerify_FalseClaim_IsReportedAsFailure()
+    {
+        // Folding two increments of 5 and 3 yields 8, not 99. The generated
+        // projection test MUST be observed to fail — proving it executes the
+        // reducer rather than trivially passing.
+        var module = TrulicParser.Parse("""
+            module Test.GeneratedProjectionDrift
+
+            union CountEvent {
+              Incremented(By: Integer)
+              Reset
+            }
+
+            shape Counter {
+              Total: Integer
+            }
+
+            projection Counter handles CountEvent {
+              init {
+                Total: 0,
+              }
+
+              when Incremented(evt) {
+                return state with { Total: state.Total + evt.By };
+              }
+
+              when Reset(evt) {
+                return state;
+              }
+
+              verify "deliberately false claim" {
+                [ CountEvent.Incremented { By: 5 }, CountEvent.Incremented { By: 3 } ]
+                  is { Total: 99 }
+              }
+            }
+            """);
+
+        var (assembly, generatedTestCount) = CompileGeneratedTests(module, []);
+        Assert.Equal(1, generatedTestCount);
+
+        var run = Assert.Single(RunGeneratedTests(assembly));
+        Assert.False(run.Passed,
+            "The generated test for a false projection verify block was reported "
+            + "as passing — the reducer execution path cannot detect spec drift.");
+        Assert.IsAssignableFrom<Xunit.Sdk.XunitException>(run.Failure);
+    }
+
+    // -----------------------------------------------------------------
     // Breadth — verify blocks in the real examples/ and stdlib/ specs
     // are generated, executed, and required to pass.
     // -----------------------------------------------------------------
