@@ -418,6 +418,39 @@ public class ManifestEmitterTests
     }
 
     [Fact]
+    public void Match_Expression_Body_Includes_WithBranch_Wrappers()
+    {
+        // #42 instrumentation regression: match-as-expression arms with
+        // simple value bodies (`Draft => 0`) must compile. The arm-body
+        // parser wraps these in ExprStatement under the hood; the emitter
+        // has to unwrap before wrapping in WithBranch<T>.
+        var module = TrulicParser.Parse("""
+            module Test.M
+
+            union Status {
+              Draft
+              Submitted
+            }
+
+            pure Describe(s: Status): Integer
+              verify "draft" {
+                (Status.Draft) == 0
+              }
+            {
+              return match s {
+                Draft => 0
+                _ => -1
+              };
+            }
+            """);
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var code = string.Join("\n", emitted.Select(e => e.SourceText));
+
+        Assert.Contains("WithBranch(", code);
+        Assert.DoesNotContain("/* unsupported expr", code);
+    }
+
+    [Fact]
     public void Cross_Module_Projection_Event_Resolves_Via_Imported_Module()
     {
         // Exercises ResolveVariantAcrossModules's imported-fallback branch.

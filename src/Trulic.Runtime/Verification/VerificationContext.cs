@@ -41,4 +41,19 @@ public static class VerificationContext
     /// </summary>
     public static void RecordBranch(int branchId, int outcomeId) =>
         _current.Value?.RecordBranch(branchId, outcomeId);
+
+    /// <summary>
+    /// Records a branch visit and returns <paramref name="value"/>
+    /// unchanged. Lets emitted code inject recording inside expression
+    /// positions (switch-expression arms, table rows) where a void
+    /// <see cref="RecordBranch(int, int)"/> call won't compile:
+    /// <code>
+    /// subject switch { Draft =&gt; WithBranch(id, 0, 0), … }
+    /// </code>
+    /// </summary>
+    public static T WithBranch<T>(int branchId, int outcomeId, T value)
+    {
+        _current.Value?.RecordBranch(branchId, outcomeId);
+        return value;
+    }
 }

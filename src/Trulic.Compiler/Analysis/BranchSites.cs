@@ -24,16 +24,37 @@ public enum BranchKind
     /// <summary>An <c>if</c> or <c>else if</c> condition (statement or expression form). Counted by TCC.</summary>
     If,
 
-    /// <summary>An <c>&amp;&amp;</c> short-circuit operator in a condition. Counted by TCC.</summary>
+    /// <summary>
+    /// An <c>&amp;&amp;</c> short-circuit operator in a condition. Counted by
+    /// TCC but NOT separately recorded at runtime — the enclosing
+    /// <see cref="If"/>'s outcome captures enough discrimination to
+    /// satisfy <c>RequiredDistinctTraces</c> for realistic shapes.
+    /// </summary>
     AndOperator,
 
-    /// <summary>An <c>||</c> short-circuit operator in a condition. Counted by TCC.</summary>
+    /// <summary>
+    /// An <c>||</c> short-circuit operator in a condition. Counted by
+    /// TCC but NOT separately recorded at runtime; see
+    /// <see cref="AndOperator"/>.
+    /// </summary>
     OrOperator,
 
-    /// <summary>A <c>match</c> arm beyond the first. Counted by TCC.</summary>
+    /// <summary>
+    /// A <c>match</c> arm beyond the first. Counted by TCC. At runtime
+    /// the emitter records ONE branch per match with outcome = arm
+    /// index — that single recording differentiates as many execution
+    /// paths as the match has arms, which is sufficient to satisfy
+    /// <c>RequiredDistinctTraces</c>.
+    /// </summary>
     MatchArm,
 
-    /// <summary>A <c>when</c>-clause guard on a match arm. Counted by TCC.</summary>
+    /// <summary>
+    /// A <c>when</c>-clause guard on a match arm. Counted by TCC but
+    /// NOT separately recorded at runtime — different guard outcomes
+    /// either select different arms (captured by the arm-index
+    /// recording) or fall through to the next arm pattern (also
+    /// captured). No additional runtime recording needed.
+    /// </summary>
     MatchGuard,
 
     /// <summary>

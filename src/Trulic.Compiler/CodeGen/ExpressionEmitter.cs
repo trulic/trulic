@@ -94,6 +94,11 @@ public static class ExpressionEmitter
         RoundedDivisionExpr rd => EmitRoundedDivision(rd),
         FieldAssignment fa => EmitFieldAssignment(fa),
         LambdaExpr lambda => $"{CommonEmitter.EscapeCSharpIdentifier(lambda.Parameter)} => {Emit(lambda.Body)}",
+        // The match-arm parser fallbacks (StatementParser.Statement.Try())
+        // wrap any expression body in an ExprStatement before falling
+        // through to the bare Expr branch — so `Draft => 0` arms arrive
+        // here as ExprStatement(LiteralExpr 0). Transparently unwrap.
+        ExprStatement es => Emit(es.Expression),
         _ => $"/* unsupported expr: {node.GetType().Name} */"
     };
 
@@ -570,12 +575,17 @@ public static class ExpressionEmitter
         string? resultReturnType, string? resultErrorType,
         IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
     {
+        // #42 branch instrumentation: one branch ID per match, outcome =
+        // arm index. Allocated up-front so any nested branches in the
+        // subject or arm bodies get larger IDs.
+        var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
         var sb = new StringBuilder();
         sb.AppendLine($"{indent}switch ({Emit(match.Subject)})");
         sb.AppendLine($"{indent}{{");
         var hasWildcard = false;
-        foreach (var arm in match.Arms)
+        for (int armIndex = 0; armIndex < match.Arms.Count; armIndex++)
         {
+            var arm = match.Arms[armIndex];
             var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
             var hasGuard = arm.Guard is not null;
 
@@ -599,6 +609,11 @@ public static class ExpressionEmitter
             }
             sb.AppendLine($"{indent}    {{");
             var bodyIndent = indent + "        ";
+            // Record this arm being taken BEFORE the arm body runs. If the
+            // body returns / rejects, the recording still happens because
+            // it's emitted first. Guards don't get separate recording —
+            // arm-index suffices to differentiate execution paths.
+            sb.Append(RecordBranchCall(matchBranchId, armIndex, bodyIndent));
             var exits = EmitArmBody(sb, arm.Body, bodyIndent,
                 resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter);
             if (!exits)
@@ -682,18 +697,38 @@ public static class ExpressionEmitter
 
     private static string EmitMatch(MatchExpr match)
     {
+        // #42 branch instrumentation: one branch ID per match, outcome =
+        // arm index. Allocated before subject emission so nested
+        // branching inside the subject gets larger IDs in walker order.
+        var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
         var subject = Emit(match.Subject);
         var sb = new StringBuilder();
         sb.Append($"{subject} switch\n");
         sb.AppendLine("        {");
-        foreach (var arm in match.Arms)
+        var hasWildcard = false;
+        for (int armIndex = 0; armIndex < match.Arms.Count; armIndex++)
         {
+            var arm = match.Arms[armIndex];
+            var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
+            var hasGuard = arm.Guard is not null;
+            if (isWildcard && !hasGuard) hasWildcard = true;
             var pattern = EmitPattern(arm.Pattern);
-            var guard = arm.Guard is not null ? $" when {Emit(arm.Guard)}" : "";
+            var guard = hasGuard ? $" when {Emit(arm.Guard!)}" : "";
             var body = Emit(arm.Body);
-            sb.AppendLine($"            {pattern}{guard} => {body},");
+            // Inject recording inline via WithBranch<T> so the switch
+            // expression's type inference still works on the arm result.
+            var recordedBody = _emitBranchTracking
+                ? $"Trulic.Runtime.Verification.VerificationContext.WithBranch({matchBranchId}, {armIndex}, {body})"
+                : body;
+            sb.AppendLine($"            {pattern}{guard} => {recordedBody},");
         }
-        sb.Append("            _ => throw new InvalidOperationException(\"Non-exhaustive match\")\n");
+        // Only synthesise the non-exhaustive fallback when the source
+        // didn't already include an unguarded `_` arm — otherwise C#
+        // flags the duplicate wildcard as an unreachable pattern.
+        if (!hasWildcard)
+        {
+            sb.Append("            _ => throw new InvalidOperationException(\"Non-exhaustive match\")\n");
+        }
         sb.Append("        }");
         return sb.ToString();
     }
@@ -714,18 +749,27 @@ public static class ExpressionEmitter
 
     private static string EmitTable(TableExpr table)
     {
+        // #42 branch instrumentation: one branch ID per table, outcome =
+        // row index. Tables emit as switch expressions so we wrap each
+        // row Result in WithBranch<T> (same shape as EmitMatch above).
+        var tableBranchId = _emitBranchTracking ? NextBranchId() : 0;
         var inputs = table.InputVars.Select(Emit).ToList();
         var sb = new StringBuilder();
         var tupleExpr = inputs.Count == 1 ? inputs[0] : $"({string.Join(", ", inputs)})";
         sb.Append($"{tupleExpr} switch\n");
         sb.AppendLine("        {");
-        foreach (var row in table.Rows)
+        for (int rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
         {
+            var row = table.Rows[rowIndex];
             var patterns = row.Patterns.Select(EmitPattern).ToList();
             var patternStr = patterns.Count == 1
                 ? patterns[0]
                 : $"({string.Join(", ", patterns)})";
-            sb.AppendLine($"            {patternStr} => {Emit(row.Result)},");
+            var result = Emit(row.Result);
+            var recordedResult = _emitBranchTracking
+                ? $"Trulic.Runtime.Verification.VerificationContext.WithBranch({tableBranchId}, {rowIndex}, {result})"
+                : result;
+            sb.AppendLine($"            {patternStr} => {recordedResult},");
         }
         sb.Append("        }");
         return sb.ToString();

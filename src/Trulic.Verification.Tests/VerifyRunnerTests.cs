@@ -241,6 +241,138 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Distinct_Trace_Aggregation_Differentiates_Match_Arms()
+    {
+        // Regression for the #42 emitter-instrumentation gap: a function
+        // that branches only via match expressions (no `if`) must still
+        // produce distinct trace hashes per arm, so the runtime check
+        // can satisfy RequiredDistinctTraces. Before MatchArm
+        // instrumentation, all rows produced null/empty traces → distinct
+        // = 1 → false-positive TRULIC3005.
+        WriteSource("match.trulic", """
+            module Test.M
+
+            union Status {
+              Draft
+              Submitted
+              Paid
+              Refunded
+              Cancelled
+            }
+
+            pure Describe(s: Status): Integer
+              verify "draft" {
+                (Status.Draft) == 0
+              }
+              verify "submitted" {
+                (Status.Submitted) == 1
+              }
+            {
+              return match s {
+                Draft => 0
+                Submitted => 1
+                Paid => 2
+                Refunded => 3
+                _ => -1
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        // Two rows hit different arms → distinct = 2 → required = 2 → no diag.
+        var detail = string.Join("; ",
+            run.Diagnostics.Select(d => $"{d.Code}:{d.Message}")
+                .Concat(run.Results.Select(r => $"{r.EntryName}={r.State} actual={r.Actual} expected={r.Expected}")));
+        Assert.False(run.HasFailures, detail);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3005");
+    }
+
+    [Fact]
+    public void Distinct_Trace_Aggregation_Fires_When_Match_Rows_Hit_Same_Arm()
+    {
+        // Counterpart: same TCC, but both verify rows hit the Draft arm.
+        // Runtime check must catch this redundancy.
+        WriteSource("match.trulic", """
+            module Test.M
+
+            union Status {
+              Draft
+              Submitted
+              Paid
+              Refunded
+              Cancelled
+            }
+
+            pure Describe(s: Status): Integer
+              verify "draft 1" {
+                (Status.Draft) == 0
+              }
+              verify "draft 2" {
+                (Status.Draft) == 0
+              }
+            {
+              return match s {
+                Draft => 0
+                Submitted => 1
+                Paid => 2
+                Refunded => 3
+                _ => -1
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.True(run.HasFailures);
+        Assert.Contains(run.Diagnostics, d =>
+            d.Code == "TRULIC3005"
+            && d.Message.Contains("only 1", System.StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Distinct_Trace_Aggregation_Differentiates_Table_Rows()
+    {
+        // Table-only branching: a decision table has one branch ID, with
+        // outcome = row index. Four verify rows hitting the four distinct
+        // RHS values must produce four distinct trace hashes — the table
+        // complexity axis requires one row per distinct RHS.
+        WriteSource("table.trulic", """
+            module Test.T
+
+            pure ShippingFee(zip: Integer): Decimal
+              verify "premium" {
+                (90210) == 15.00
+              }
+              verify "free" {
+                (10001) == 0.00
+              }
+              verify "standard" {
+                (30301) == 10.00
+              }
+              verify "other" {
+                (99999) == 5.00
+              }
+            {
+              return table (zip) {
+                (90210) => 15.00
+                (10001) => 0.00
+                (30301) => 10.00
+                (_) => 5.00
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var detail = string.Join("; ",
+            run.Diagnostics.Select(d => $"{d.Code}:{d.Message}")
+                .Concat(run.Results.Select(r => $"{r.EntryName}={r.State} a={r.Actual} e={r.Expected} m={r.Message}")));
+        Assert.False(run.HasFailures, detail);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3005");
+    }
+
+    [Fact]
     public void Verify_Runner_Handles_Rich_Source_With_Match_Reject_And_With_Update()
     {
         // Comprehensive shape: union, error, contextual function with
