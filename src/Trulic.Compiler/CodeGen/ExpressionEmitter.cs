@@ -9,6 +9,45 @@ namespace Trulic.Compiler.CodeGen;
 public static class ExpressionEmitter
 {
     /// <summary>
+    /// Per-function branch-ID counter for #42 trace fingerprinting. Reset
+    /// by <see cref="ResetBranchCounter"/> at the start of every emitted
+    /// function body; incremented by IfStatement / MatchExpr emission so
+    /// each branch site gets a unique 0-based ID in AST-traversal order
+    /// — the same order <c>BranchSites.Enumerate</c> uses.
+    /// <para>
+    /// <c>ThreadStatic</c> rather than a threaded parameter to avoid
+    /// changing the public emit signatures the source generator and
+    /// CompileVerifyCommand already build against.
+    /// </para>
+    /// </summary>
+    [System.ThreadStatic]
+    private static int _branchIdCounter;
+
+    /// <summary>
+    /// Whether the emitter should inject branch-recording calls. Off by
+    /// default; <see cref="FunctionEmitter"/> enables it when emitting
+    /// the body of a function that has verify blocks.
+    /// </summary>
+    [System.ThreadStatic]
+    private static bool _emitBranchTracking;
+
+    /// <summary>
+    /// Resets the per-function branch counter. Called by
+    /// <see cref="FunctionEmitter"/> at the start of every function body.
+    /// </summary>
+    public static void ResetBranchCounter() => _branchIdCounter = 0;
+
+    /// <summary>Enables / disables branch-tracking emission.</summary>
+    public static void SetBranchTrackingEnabled(bool enabled) => _emitBranchTracking = enabled;
+
+    private static int NextBranchId() => _branchIdCounter++;
+
+    private static string RecordBranchCall(int branchId, int outcomeId, string indent) =>
+        _emitBranchTracking
+            ? $"{indent}Trulic.Runtime.Verification.VerificationContext.RecordBranch({branchId}, {outcomeId});\n"
+            : string.Empty;
+
+    /// <summary>
     /// Emits an expression, coercing a literal whose target type is a
     /// built-in that has no implicit conversion from the literal's C# type:
     /// a string literal into a <c>Uuid</c>/<c>DateTime</c>/<c>Date</c>/
@@ -133,15 +172,32 @@ public static class ExpressionEmitter
                 break;
 
             case IfStatement ifs:
+                // #42 branch instrumentation — same ID for then and else;
+                // outcome distinguishes (1 = then taken, 0 = else taken).
+                // The branch ID is allocated up-front before recursing so
+                // nested branches get larger IDs than this one.
+                var ifBranchId = _emitBranchTracking ? NextBranchId() : 0;
                 sb.AppendLine($"{indent}if ({Emit(ifs.Condition)})");
                 sb.AppendLine($"{indent}{{");
+                sb.Append(RecordBranchCall(ifBranchId, 1, indent + "    "));
                 sb.Append(EmitBlock(ifs.ThenBlock, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions));
                 sb.AppendLine($"{indent}}}");
                 if (ifs.ElseBlock is not null)
                 {
                     sb.AppendLine($"{indent}else");
                     sb.AppendLine($"{indent}{{");
+                    sb.Append(RecordBranchCall(ifBranchId, 0, indent + "    "));
                     sb.Append(EmitBlock(ifs.ElseBlock, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions));
+                    sb.AppendLine($"{indent}}}");
+                }
+                else if (_emitBranchTracking)
+                {
+                    // No else block — still need to record the "else"
+                    // outcome when the condition is false. Use a single
+                    // else block carrying just the RecordBranch call.
+                    sb.AppendLine($"{indent}else");
+                    sb.AppendLine($"{indent}{{");
+                    sb.Append(RecordBranchCall(ifBranchId, 0, indent + "    "));
                     sb.AppendLine($"{indent}}}");
                 }
                 break;

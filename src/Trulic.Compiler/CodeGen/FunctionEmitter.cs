@@ -105,6 +105,28 @@ public static class FunctionEmitter
         string indent = "        ", IReadOnlyDictionary<string, string>? rejectingFunctions = null,
         string? emitsType = null, EmitContext? context = null)
     {
+        // #42 branch instrumentation: enabled for any function with verify
+        // blocks (a function under verification, where trace fingerprinting
+        // matters). Reset the per-function ID counter so IDs are stable
+        // 0-based per function, matching BranchSites.Enumerate's numbering.
+        var trackBranches = decl.VerifyBlocks.Count > 0 && decl.Body is not null;
+        ExpressionEmitter.SetBranchTrackingEnabled(trackBranches);
+        if (trackBranches) ExpressionEmitter.ResetBranchCounter();
+
+        try
+        {
+            EmitFunctionBodyCore(sb, decl, indent, rejectingFunctions, emitsType, context);
+        }
+        finally
+        {
+            ExpressionEmitter.SetBranchTrackingEnabled(false);
+        }
+    }
+
+    private static void EmitFunctionBodyCore(StringBuilder sb, FunctionDecl decl,
+        string indent, IReadOnlyDictionary<string, string>? rejectingFunctions,
+        string? emitsType, EmitContext? context)
+    {
         // Extern functions — emit placeholder for host-provided implementation
         if (decl.Kind == FunctionKind.Extern)
         {
