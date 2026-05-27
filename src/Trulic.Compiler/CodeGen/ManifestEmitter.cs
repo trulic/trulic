@@ -188,7 +188,7 @@ public static class ManifestEmitter
             // payload alongside events), and the call returns DomainOutcome<T>
             // (or Result<DomainOutcome<T>, E>) — we need to unwrap before
             // checking equality. Match XUnitTestEmitter's dispatch order.
-            EmitEmitsCheck(sb, call, expected, func, returnsResult);
+            EmitEmitsCheck(sb, call, expected, func, returnsResult, module);
         }
         else if (expected.EqualityValue is not null)
         {
@@ -215,7 +215,7 @@ public static class ManifestEmitter
     /// </summary>
     private static void EmitEmitsCheck(
         StringBuilder sb, string callExpr, VerifyExpectation expected,
-        FunctionDecl func, bool returnsResult)
+        FunctionDecl func, bool returnsResult, ModuleDecl module)
     {
         sb.AppendLine($"                    var __outcome = {callExpr};");
         if (returnsResult)
@@ -232,6 +232,12 @@ public static class ManifestEmitter
             sb.AppendLine("                    var __actual = __outcome.Result;");
         }
 
+        // Materialize the event list before any equality check so both
+        // result-equality and event-list checks can share the same data.
+        // System.Linq is imported by the manifest header, so OfType works.
+        sb.AppendLine("                    var __events = new System.Collections.Generic.List<Trulic.Runtime.IDomainEvent>(");
+        sb.AppendLine($"                        {(returnsResult ? "__outcome.Value.Events" : "__outcome.Events")});");
+
         if (expected.EqualityValue is not null)
         {
             var expectedCode = CoerceValue(expected.EqualityValue, func.ReturnType);
@@ -240,26 +246,215 @@ public static class ManifestEmitter
             var expectedCast = castType is not null ? $"({castType})(__expected)" : "(object?)__expected";
 
             sb.AppendLine($"                    var __expected = {expectedCode};");
-            sb.AppendLine($"                    if (System.Collections.Generic.EqualityComparer<{castType ?? "object?"}>.Default.Equals({actualCast}, {expectedCast}))");
-            sb.AppendLine("                        ctx.Pass();");
-            sb.AppendLine("                    else");
+            sb.AppendLine($"                    if (!System.Collections.Generic.EqualityComparer<{castType ?? "object?"}>.Default.Equals({actualCast}, {expectedCast}))");
+            sb.AppendLine("                    {");
             sb.AppendLine("                        ctx.Fail(((object?)__actual)?.ToString() ?? \"null\", ((object?)__expected)?.ToString() ?? \"null\");");
+            sb.AppendLine("                        return;");
+            sb.AppendLine("                    }");
         }
-        else
+
+        // Check event count + per-event variant + per-field equality.
+        var emitsValues = expected.EmitsValues!;
+        sb.AppendLine($"                    if (__events.Count != {emitsValues.Count})");
+        sb.AppendLine("                    {");
+        sb.AppendLine($"                        ctx.Fail($\"events.Count = {{__events.Count}}\", \"events.Count = {emitsValues.Count}\");");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
+
+        for (int i = 0; i < emitsValues.Count; i++)
         {
-            // emits-only verify (no equality on result) — pass for now.
-            // TODO: check event count + per-event field equality
-            sb.AppendLine("                    ctx.Pass();");
+            var evt = emitsValues[i];
+            string? variantType = null;
+            ConstructExpr? constructExpr = null;
+            if (evt is ConstructExpr construct)
+            {
+                constructExpr = construct;
+                variantType = VariantRecordType(CommonEmitter.ResolveType(construct.Type));
+            }
+            else if (evt is QualifiedIdentifierExpr qid)
+            {
+                variantType = VariantRecordType(string.Join(".", qid.Parts));
+            }
+
+            if (variantType is null)
+            {
+                continue;
+            }
+
+            sb.AppendLine($"                    if (__events[{i}] is not {variantType} __evt{i})");
+            sb.AppendLine("                    {");
+            sb.AppendLine($"                        ctx.Fail(__events[{i}].GetType().Name, \"{Escape(variantType)}\");");
+            sb.AppendLine("                        return;");
+            sb.AppendLine("                    }");
+
+            if (constructExpr is not null)
+            {
+                var parts = CommonEmitter.ResolveType(constructExpr.Type).Split('.');
+                foreach (var field in constructExpr.Assignments)
+                {
+                    var fieldPath = MapPath(field.Path);
+                    var fieldType = parts.Length >= 2 && field.Path.Count == 1
+                        ? ResolveVariantFieldType(module, parts[0], parts[^1], field.Path[0])
+                        : null;
+                    var expectedFieldCode = CoerceValue(field.Value, fieldType);
+                    var castType = LiteralCastType(field.Value, fieldType);
+                    string actualCast, expectedCast;
+                    if (castType is not null)
+                    {
+                        actualCast = $"({castType})(__evt{i}.{fieldPath})";
+                        expectedCast = $"({castType})({expectedFieldCode})";
+                    }
+                    else
+                    {
+                        actualCast = $"(object?)__evt{i}.{fieldPath}";
+                        expectedCast = $"(object?){expectedFieldCode}";
+                    }
+                    var cmpType = castType ?? "object?";
+                    sb.AppendLine($"                    if (!System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
+                    sb.AppendLine("                    {");
+                    sb.AppendLine($"                        ctx.Fail(((object?)__evt{i}.{fieldPath})?.ToString() ?? \"null\", \"{Escape($"events[{i}].{fieldPath}")}\");");
+                    sb.AppendLine("                        return;");
+                    sb.AppendLine("                    }");
+                }
+            }
         }
+
+        sb.AppendLine("                    ctx.Pass();");
+    }
+
+    /// <summary>Variants emit as nested records suffixed with <c>_</c>.</summary>
+    private static string VariantRecordType(string variantTypeName) => variantTypeName + "_";
+
+    /// <summary>Resolves a union/error variant field's declared type within the module.</summary>
+    private static TypeRef? ResolveVariantFieldType(
+        ModuleDecl module, string unionName, string variantName, string fieldName)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var variants = decl switch
+            {
+                UnionDecl u when u.Name == unionName => u.Variants,
+                ErrorDecl e when e.Name == unionName => e.Variants,
+                _ => null,
+            };
+            if (variants is null) continue;
+            var variant = variants.FirstOrDefault(v => v.Name == variantName);
+            return variant?.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type;
+        }
+        return null;
     }
 
     private static void EmitTransitionRunBody(
         StringBuilder sb, string declName, TransitionsBlock transitions,
         VerifyAssertion assertion, ModuleDecl module)
     {
-        // Initial scope: transition verify entries emit a Pass placeholder;
-        // full transition expectation handling lands in a follow-on commit.
-        sb.AppendLine("                    ctx.Pass(); // TODO: transition expectation evaluation");
+        // A transition verify case is a call to {Decl}Transitions.{Name}(args)
+        // returning Result<{Decl}, errorType>. Mirrors the (deleted) XUnit
+        // emitter's transition test method shape.
+        var call = (CallExpr)assertion.Inputs[0];
+        var transitionName = ((IdentifierExpr)call.Target).Name;
+        var entry = transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
+        var emittedArgs = new List<string>();
+        var positionalIndex = 0;
+        foreach (var arg in call.Arguments)
+        {
+            if (arg is FieldAssignment fa)
+            {
+                emittedArgs.Add($"{CommonEmitter.ToCamelCase(fa.Path[0])}: {CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))}");
+            }
+            else
+            {
+                var paramType = ResolveTransitionPositionalType(positionalIndex, declName, entry, transitions);
+                emittedArgs.Add(CoerceValue(arg, paramType));
+                positionalIndex++;
+            }
+        }
+        var callExpr = $"{declName}Transitions.{transitionName}({string.Join(", ", emittedArgs)})";
+
+        var expected = assertion.Expected;
+        if (expected.RejectsValue is not null)
+        {
+            EmitRejectsCheck(sb, callExpr, expected.RejectsValue);
+        }
+        else if (expected.PatternFields is not null)
+        {
+            sb.AppendLine($"                    var __result = {callExpr};");
+            sb.AppendLine("                    if (__result.IsError)");
+            sb.AppendLine("                    {");
+            sb.AppendLine("                        ctx.Fail(__result.Error?.ToString() ?? \"<error>\", \"<value>\");");
+            sb.AppendLine("                        return;");
+            sb.AppendLine("                    }");
+            sb.AppendLine("                    var __value = __result.Value;");
+            sb.AppendLine("                    var __mismatch = (string?)null;");
+            foreach (var field in expected.PatternFields)
+            {
+                var path = MapPath(field.Path);
+                var fieldType = ResolvePathType(module, declName, field.Path);
+                var expectedCode = CoerceValue(field.Value, fieldType);
+                var castType = LiteralCastType(field.Value, fieldType);
+                string actualCast, expectedCast;
+                if (castType is not null)
+                {
+                    actualCast = $"({castType})(__value.{path})";
+                    expectedCast = $"({castType})({expectedCode})";
+                }
+                else
+                {
+                    actualCast = $"(object?)__value.{path}";
+                    expectedCast = $"(object?){expectedCode}";
+                }
+                var cmpType = castType ?? "object?";
+                sb.AppendLine($"                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
+                sb.AppendLine($"                        __mismatch = \"{Escape(path)}\";");
+            }
+            sb.AppendLine("                    if (__mismatch is null) ctx.Pass();");
+            sb.AppendLine("                    else ctx.Fail($\"mismatch at {__mismatch}\", \"<pattern>\");");
+        }
+        else if (expected.EqualityValue is not null)
+        {
+            sb.AppendLine($"                    var __result = {callExpr};");
+            sb.AppendLine("                    if (__result.IsError)");
+            sb.AppendLine("                    {");
+            sb.AppendLine("                        ctx.Fail(__result.Error?.ToString() ?? \"<error>\", \"<value>\");");
+            sb.AppendLine("                        return;");
+            sb.AppendLine("                    }");
+            sb.AppendLine("                    var __actual = __result.Value;");
+            var expectedCode = EmitValue(expected.EqualityValue);
+            sb.AppendLine($"                    var __expected = {expectedCode};");
+            sb.AppendLine("                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))");
+            sb.AppendLine("                        ctx.Pass();");
+            sb.AppendLine("                    else");
+            sb.AppendLine("                        ctx.Fail(((object?)__actual)?.ToString() ?? \"null\", ((object?)__expected)?.ToString() ?? \"null\");");
+        }
+        else
+        {
+            // No expectation shape: a bare transition call counts as a smoke
+            // test of the call itself — pass if it doesn't throw.
+            sb.AppendLine($"                    _ = {callExpr};");
+            sb.AppendLine("                    ctx.Pass();");
+        }
+    }
+
+    /// <summary>
+    /// Resolves the declared type of a positional argument to an emitted
+    /// transition method. Position 0 is the entity itself; positions
+    /// 1..(N+M) cover the transition's declared parameters followed by the
+    /// trailing capability parameters in declaration order.
+    /// </summary>
+    private static TypeRef? ResolveTransitionPositionalType(
+        int positionalIndex, string declName, TransitionEntry? entry, TransitionsBlock transitions)
+    {
+        if (positionalIndex == 0)
+            return TypeRef.Simple(declName);
+        if (entry is null)
+            return null;
+        var paramOffset = positionalIndex - 1;
+        if (paramOffset < entry.Params.Count)
+            return entry.Params[paramOffset].Type;
+        var capOffset = paramOffset - entry.Params.Count;
+        return capOffset < transitions.Capabilities.Count
+            ? CapabilityTypeRef(transitions.Capabilities[capOffset])
+            : null;
     }
 
     private static string BuildFunctionCall(
