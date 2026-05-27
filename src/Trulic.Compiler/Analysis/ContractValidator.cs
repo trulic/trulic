@@ -10,6 +10,9 @@ namespace Trulic.Compiler.Analysis;
 /// - Each rejection kind used in a reject statement must have a verification demonstrating it
 /// - Closed rejection set: reject statements can only use variants from the declared rejects type
 /// - Dead contract members: warn if a rejection variant is declared but never used
+/// - Every transition entry whose arrows carry a guard or `with` update must have
+///   at least one happy-path verify, plus a rejection verify per declared check.
+///   No TCC scaling — an arrow is structurally bounded.
 /// </summary>
 public sealed class ContractValidator
 {
@@ -25,14 +28,121 @@ public sealed class ContractValidator
     {
         foreach (var decl in module.Declarations)
         {
-            if (decl is FunctionDecl func)
+            switch (decl)
             {
-                ValidateFunction(func);
-                ValidateFulfills(func);
+                case FunctionDecl func:
+                    ValidateFunction(func);
+                    ValidateFulfills(func);
+                    break;
+                case ShapeDecl shape when shape.Transitions is not null:
+                    ValidateTransitions(shape.Name, shape.Transitions);
+                    break;
+                case EntityDecl entity when entity.Transitions is not null:
+                    ValidateTransitions(entity.Name, entity.Transitions);
+                    break;
             }
         }
 
         return _diagnostics;
+    }
+
+    /// <summary>
+    /// Per-entry verify obligation for transitions. An entry is "non-trivial"
+    /// if any of its arrows carries a <c>check</c> clause or a <c>with</c>
+    /// update — only these introduce behavior that example-based verification
+    /// can guard against drift. Pure arrows like <c>Draft =&gt; Submitted</c>
+    /// are tautological and produce no obligation. No TCC scaling: a
+    /// transition arrow is structurally bounded (a few checks plus one
+    /// <c>with</c>), so a single happy-path verify per non-trivial entry
+    /// plus one verify per declared rejection kind gives strong coverage
+    /// without taxing CRUD-style lifecycles.
+    /// </summary>
+    private void ValidateTransitions(string declName, TransitionsBlock transitions)
+    {
+        foreach (var entry in transitions.Entries)
+        {
+            var hasGuard = entry.Arrows.Any(a => a.Checks.Count > 0);
+            var hasWith = entry.Arrows.Any(a => a.WithUpdates.Count > 0);
+            if (!hasGuard && !hasWith)
+                continue; // tautological — no obligation
+
+            var (happyPathCount, verifiedRejections) =
+                CountTransitionVerifications(transitions, entry.Name);
+
+            if (happyPathCount == 0)
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.MissingHappyPathVerification,
+                    $"Transition '{declName}.{entry.Name}' has guard or with-update logic but no happy-path verification",
+                    DiagnosticSeverity.Error,
+                    entry.Location));
+            }
+
+            var declaredRejections = CollectArrowRejectionVariants(entry);
+            foreach (var used in declaredRejections)
+            {
+                if (!verifiedRejections.Contains(used))
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.MissingRejectionVerification,
+                        $"Rejection '{used}' is declared on transition '{declName}.{entry.Name}' but has no verification",
+                        DiagnosticSeverity.Warning,
+                        entry.Location));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Counts happy-path and rejection assertions in the transitions block's
+    /// verify blocks that target the given entry by transition-name match.
+    /// </summary>
+    private static (int HappyPathCount, HashSet<string> Rejections) CountTransitionVerifications(
+        TransitionsBlock transitions, string entryName)
+    {
+        var happyPathCount = 0;
+        var verifiedRejections = new HashSet<string>();
+        foreach (var verify in transitions.VerifyBlocks)
+        {
+            foreach (var assertion in verify.Assertions)
+            {
+                if (assertion.Inputs.Count == 0 || assertion.Inputs[0] is not CallExpr call)
+                    continue;
+                if (call.Target is not IdentifierExpr id || id.Name != entryName)
+                    continue;
+
+                if (assertion.Expected.RejectsValue is not null)
+                {
+                    var variantName = ExtractVariantName(assertion.Expected.RejectsValue);
+                    if (variantName is not null)
+                        verifiedRejections.Add(variantName);
+                }
+                else
+                {
+                    happyPathCount++;
+                }
+            }
+        }
+        return (happyPathCount, verifiedRejections);
+    }
+
+    /// <summary>
+    /// Collects rejection variant names from every <c>check ... rejects ...</c>
+    /// clause across the entry's arrows.
+    /// </summary>
+    private static HashSet<string> CollectArrowRejectionVariants(TransitionEntry entry)
+    {
+        var rejections = new HashSet<string>();
+        foreach (var arrow in entry.Arrows)
+        {
+            foreach (var check in arrow.Checks)
+            {
+                var name = ExtractVariantName(check.RejectsExpr);
+                if (name is not null)
+                    rejections.Add(name);
+            }
+        }
+        return rejections;
     }
 
     private void ValidateFulfills(FunctionDecl func)
