@@ -32,6 +32,22 @@ public static class ComplexityAnalyzer
     }
 
     /// <summary>
+    /// Computes the required number of distinct execution traces a
+    /// function's happy-path verifies must collectively exercise
+    /// (#42). For TCC-only functions: <c>1 + floor((TCC - 1) / 4)</c>.
+    /// For functions with a single table expression at TCC=1: the
+    /// table's distinct-RHS count. For mixed shapes: the max of both.
+    /// <para>
+    /// Renamed from <see cref="RequiredHappyPaths"/> per the
+    /// 2026-05-27 grilling — the semantic shifted from counting verify
+    /// rows to counting distinct execution-trace fingerprints. The
+    /// formula is unchanged; only the obligation interpretation moved.
+    /// </para>
+    /// </summary>
+    public static int RequiredDistinctTraces(FunctionDecl func) =>
+        RequiredHappyPaths(func);
+
+    /// <summary>
     /// Computes the required number of happy-path verifications for a function.
     /// </summary>
     public static int RequiredHappyPaths(FunctionDecl func)
