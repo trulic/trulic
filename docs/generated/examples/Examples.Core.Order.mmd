@@ -1,0 +1,16 @@
+stateDiagram-v2
+    state Draft
+    state Confirmed
+    state Paid
+    state Shipped
+    state Cancelled
+    Draft --> Confirmed : Confirm
+    Confirmed --> Paid : Pay
+    Paid --> Shipped : Ship
+    Draft --> Cancelled : Cancel
+    Confirmed --> Cancelled : Cancel
+    Paid --> Cancelled : Cancel
+    Shipped --> Draft : [forbidden] Audit trail violation: shipped orders cannot be reverted
+    Cancelled --> Paid : [forbidden] Payment cannot process on cancelled orders
+    linkStyle 6 stroke:red,stroke-dasharray: 5 5
+    linkStyle 7 stroke:red,stroke-dasharray: 5 5
