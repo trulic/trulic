@@ -175,6 +175,32 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Result_SourceFile_Is_Populated_From_Originating_Trulic_Path()
+    {
+        // Regression for the previously-empty SourceFile field. The
+        // VerifyRunner reads the file path itself, so it stamps the
+        // originating .trulic path onto every VerifyEntry — failure
+        // renderers, TRX descriptions, and JUnit `file` attrs now carry
+        // a navigable path.
+        var path = Path.Combine(_tempDir, "navigable.trulic");
+        File.WriteAllText(path, """
+            module Test.SF
+
+            pure One(): Integer
+              verify "value" {
+                () == 1
+              }
+            { return 1; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Single(run.Results);
+        Assert.Equal(path, run.Results[0].SourceFile);
+        Assert.NotEqual(string.Empty, run.Results[0].SourceFile);
+    }
+
+    [Fact]
     public void Multiple_Files_Discover_All_Manifests()
     {
         WriteSource("a.trulic", """

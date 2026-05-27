@@ -59,15 +59,23 @@ public static class VerifyRunner
 
         var diagnostics = new List<CompilerDiagnostic>();
         var parsedModules = new List<ModuleDecl>();
+        var modulePaths = new List<string>();
 
-        // Phase 1: Parse
+        // Phase 1: Parse. Track the originating file path alongside each
+        // module so the emitter can stamp it on every VerifyEntry —
+        // failure renderers, TRX descriptions, and JUnit `file` attrs all
+        // depend on this for IDE/CI navigation.
         foreach (var path in filePaths)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var source = File.ReadAllText(path);
             var (module, fileDiagnostics) = TrulicParser.TryParse(source);
             diagnostics.AddRange(fileDiagnostics);
-            if (module is not null) parsedModules.Add(module);
+            if (module is not null)
+            {
+                parsedModules.Add(module);
+                modulePaths.Add(path);
+            }
         }
 
         if (HasErrors(diagnostics)) return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());
@@ -79,7 +87,7 @@ public static class VerifyRunner
 
         // Phase 3: Emit C# (domain + manifests). Materialise into syntax
         // trees so Phase 4 can hand them to Roslyn.
-        var sources = EmitAll(parsedModules);
+        var sources = EmitAll(parsedModules, modulePaths);
 
         // Phase 4: Compile in-memory and load the resulting assembly into a
         // collectible AssemblyLoadContext so repeated runs (LSP, watch mode,
@@ -119,20 +127,24 @@ public static class VerifyRunner
     private static bool HasErrors(IEnumerable<CompilerDiagnostic> diagnostics) =>
         diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
 
-    private static List<(string HintName, string SourceText)> EmitAll(IReadOnlyList<ModuleDecl> modules)
+    private static List<(string HintName, string SourceText)> EmitAll(
+        List<ModuleDecl> modules, List<string> modulePaths)
     {
         var sources = new List<(string, string)>();
         var moduleLookup = CSharpEmitter.BuildModuleLookup(modules);
         var eventUnionNames = CSharpEmitter.BuildEventUnionNames(modules);
 
-        foreach (var module in modules)
+        for (int i = 0; i < modules.Count; i++)
         {
+            var module = modules[i];
+            var sourceFile = modulePaths[i];
             foreach (var emit in CSharpEmitter.Emit(module, modules, moduleLookup, eventUnionNames))
                 sources.Add(emit);
             // Pass the full module set so projection verifies can resolve
             // variants in cross-module event unions (e.g. a projection in
-            // module Foo that handles Bar.OrderEvent).
-            foreach (var emit in ManifestEmitter.Emit(module, modules))
+            // module Foo that handles Bar.OrderEvent). The source-file path
+            // is stamped onto every VerifyEntry for diagnostic navigation.
+            foreach (var emit in ManifestEmitter.Emit(module, modules, sourceFile))
                 sources.Add(emit);
         }
         return sources;

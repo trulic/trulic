@@ -52,12 +52,18 @@ public sealed class TrulicGenerator : IIncrementalGenerator
         {
             var allDiagnostics = new System.Collections.Generic.List<CompilerDiagnostic>();
             var parsedModules = new System.Collections.Generic.List<ModuleDecl>();
+            // Parallel list of source-file paths so ManifestEmitter can
+            // stamp every VerifyEntry with the originating .trulic path.
+            var modulePaths = new System.Collections.Generic.List<string>();
 
             foreach (var entry in modules)
             {
                 allDiagnostics.AddRange(entry.Diagnostics);
                 if (entry.Module != null)
+                {
                     parsedModules.Add(entry.Module);
+                    modulePaths.Add(entry.Path);
+                }
             }
 
             // Run semantic analysis
@@ -100,12 +106,13 @@ public sealed class TrulicGenerator : IIncrementalGenerator
 
             // Emit verification manifest (unified runtime, ADR-0002 #264).
             // Each module emits one __TrulicVerificationManifest.g.cs the
-            // runtime walks. xUnit emission was removed per the 2026-05-27
-            // amendment in this same PR. parsedModules is passed so
-            // projection-event resolution can walk imported event unions.
-            foreach (var module in parsedModules)
+            // runtime walks. parsedModules is passed so projection-event
+            // resolution can walk imported event unions; modulePaths[i]
+            // stamps the originating .trulic path onto every VerifyEntry.
+            for (int i = 0; i < parsedModules.Count; i++)
             {
-                foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, parsedModules))
+                foreach (var (hintName, sourceText) in
+                    ManifestEmitter.Emit(parsedModules[i], parsedModules, modulePaths[i]))
                 {
                     spc.AddSource(hintName, sourceText);
                 }

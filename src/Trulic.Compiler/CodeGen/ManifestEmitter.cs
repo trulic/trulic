@@ -28,10 +28,18 @@ public static class ManifestEmitter
     /// precise variant resolution.
     /// </summary>
     public static IEnumerable<(string HintName, string SourceText)> Emit(ModuleDecl module) =>
-        Emit(module, Array.Empty<ModuleDecl>());
+        Emit(module, Array.Empty<ModuleDecl>(), sourceFile: string.Empty);
 
+    /// <summary>
+    /// Emits the per-module manifest. <paramref name="sourceFile"/> is
+    /// stamped onto every <c>VerifyEntry</c> so failures can be located
+    /// in the originating <c>.trulic</c> file. Callers that don't have a
+    /// path (snapshot tests, benchmarks) may pass <c>string.Empty</c>.
+    /// </summary>
     public static IEnumerable<(string HintName, string SourceText)> Emit(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl> importedModules,
+        string sourceFile = "")
     {
         module = UfcsRewriter.RewriteModule(module);
 
@@ -57,17 +65,17 @@ public static class ManifestEmitter
 
         foreach (var func in functions)
         {
-            EmitFunctionEntries(sb, func, module, functionsClass);
+            EmitFunctionEntries(sb, func, module, functionsClass, sourceFile);
         }
 
         foreach (var (declName, transitions) in transitionsWithVerify)
         {
-            EmitTransitionEntries(sb, declName, transitions, module);
+            EmitTransitionEntries(sb, declName, transitions, module, sourceFile);
         }
 
         foreach (var projection in projectionsWithVerify)
         {
-            EmitProjectionEntries(sb, projection, module, importedModules);
+            EmitProjectionEntries(sb, projection, module, importedModules, sourceFile);
         }
 
         sb.AppendLine("    };");
@@ -109,7 +117,8 @@ public static class ManifestEmitter
     }
 
     private static void EmitFunctionEntries(
-        StringBuilder sb, FunctionDecl func, ModuleDecl module, string functionsClass)
+        StringBuilder sb, FunctionDecl func, ModuleDecl module, string functionsClass,
+        string sourceFile)
     {
         foreach (var block in func.VerifyBlocks)
         {
@@ -123,6 +132,7 @@ public static class ManifestEmitter
                     sb,
                     entryName,
                     block.Name,
+                    sourceFile,
                     // Use the assertion's own location so diagnostics for a
                     // failing row point at the row, not the block header.
                     assertion.Location.Line,
@@ -133,7 +143,8 @@ public static class ManifestEmitter
     }
 
     private static void EmitTransitionEntries(
-        StringBuilder sb, string declName, TransitionsBlock transitions, ModuleDecl module)
+        StringBuilder sb, string declName, TransitionsBlock transitions, ModuleDecl module,
+        string sourceFile)
     {
         foreach (var block in transitions.VerifyBlocks)
         {
@@ -147,6 +158,7 @@ public static class ManifestEmitter
                     sb,
                     entryName,
                     block.Name,
+                    sourceFile,
                     assertion.Location.Line,
                     assertion.Location.Column,
                     () => EmitTransitionRunBody(sb, declName, transitions, assertion, module));
@@ -158,13 +170,14 @@ public static class ManifestEmitter
         StringBuilder sb,
         string entryName,
         string blockTitle,
+        string sourceFile,
         int line,
         int column,
         Action emitRunBody)
     {
         sb.AppendLine("        new VerifyEntry(");
         sb.AppendLine($"            Name: \"{Escape(entryName)}\",");
-        sb.AppendLine($"            SourceFile: \"\",");
+        sb.AppendLine($"            SourceFile: \"{Escape(sourceFile)}\",");
         sb.AppendLine($"            Line: {line},");
         sb.AppendLine($"            Column: {column},");
         sb.AppendLine($"            Block: \"{Escape(blockTitle)}\",");
@@ -765,7 +778,7 @@ public static class ManifestEmitter
     /// </summary>
     private static void EmitProjectionEntries(
         StringBuilder sb, ProjectionDecl projection, ModuleDecl module,
-        IReadOnlyList<ModuleDecl> importedModules)
+        IReadOnlyList<ModuleDecl> importedModules, string sourceFile)
     {
         foreach (var block in projection.VerifyBlocks)
         {
@@ -779,6 +792,7 @@ public static class ManifestEmitter
                     sb,
                     entryName,
                     block.Name,
+                    sourceFile,
                     assertion.Location.Line,
                     assertion.Location.Column,
                     () => EmitProjectionRunBody(sb, projection, assertion, module, importedModules));
