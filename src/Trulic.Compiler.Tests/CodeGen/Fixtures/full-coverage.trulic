@@ -162,4 +162,8 @@ projection OrderCount handles OrderEvent {
   when OrderPlaced(evt) {
     return state with { Total: state.Total + 1 };
   }
+
+  verify "counts placements" {
+    [ OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" } ] is { Total: 1 }
+  }
 }

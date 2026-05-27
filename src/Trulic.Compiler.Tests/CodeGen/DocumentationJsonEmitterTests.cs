@@ -702,6 +702,65 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
+    public void Projection_VerifyBlocks_EmitsVerificationsArray()
+    {
+        var json = EmitJson("""
+            module Test.ProjectionVerify
+
+            union OrderEvent {
+              Submitted(Id: Uuid)
+            }
+
+            shape Dashboard {
+              Count: Integer
+            }
+
+            projection Dashboard handles OrderEvent {
+              init { Count: 0 }
+
+              when Submitted(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+
+              verify "counts submissions" {
+                [ OrderEvent.Submitted { Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" } ] is { Count: 1 }
+              }
+            }
+            """);
+        var doc = ParseJson(json);
+        var proj = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("projections")[0];
+        var verifications = proj.GetProperty("verifications");
+        Assert.Equal(1, verifications.GetArrayLength());
+        var v = verifications[0];
+        Assert.Equal("counts submissions", v.GetProperty("name").GetString());
+        var assertions = v.GetProperty("assertions");
+        Assert.Equal(1, assertions.GetArrayLength());
+        var assertion = assertions[0];
+        Assert.Equal("pattern", assertion.GetProperty("expected").GetProperty("kind").GetString());
+    }
+
+    [Fact]
+    public void Projection_NoVerifyBlocks_EmitsEmptyVerificationsArray()
+    {
+        var json = EmitJson("""
+            module Test.NoVerify
+
+            union Evt { A }
+            shape State { Count: Integer }
+
+            projection State handles Evt {
+              init { Count: 0 }
+              when A(evt) { return state; }
+            }
+            """);
+        var doc = ParseJson(json);
+        var proj = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("projections")[0];
+        Assert.Equal(0, proj.GetProperty("verifications").GetArrayLength());
+    }
+
+    [Fact]
     public void Projection_InitBlock_EmitsAssignmentsFromConstructExpr()
     {
         // Regression for the Codex P1 on the previous revision: the parser
