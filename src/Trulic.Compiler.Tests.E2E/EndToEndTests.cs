@@ -2,7 +2,6 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.TestGen;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -279,11 +278,12 @@ public class EndToEndTests
     }
 
     [Fact]
-    public void TestGen_Core_GeneratesTestClasses()
+    public void ManifestEmitter_Core_GeneratesManifest()
     {
         var module = TrulicParser.Parse(LoadExample("Core.trulic"));
-        var outputs = XUnitTestEmitter.Emit(module).ToList();
+        var outputs = ManifestEmitter.Emit(module).ToList();
         Assert.NotEmpty(outputs);
+        Assert.All(outputs, o => Assert.Contains("__TrulicVerificationManifest", o.SourceText));
     }
 
     // =========================================================================

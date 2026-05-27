@@ -3,14 +3,13 @@ using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.TestGen;
 
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// Compiles the C# emitted for every codegen snapshot fixture — host code
-/// and the xUnit test code generated from <c>verify</c> blocks — with
-/// Roslyn. The <see cref="Trulic.Compiler.Tests"/> snapshot suite pins the
+/// and the generated verification manifest — with Roslyn. The
+/// <see cref="Trulic.Compiler.Tests"/> snapshot suite pins the
 /// emitted text byte-for-byte; this suite proves that pinned text is also
 /// buildable, so an ABI golden can never be a non-compiling artifact.
 /// </summary>
@@ -51,11 +50,12 @@ public class CodegenSnapshotCompilationTests
             $"Snapshot fixture '{fixture}' failed semantic analysis:\n" +
             string.Join(Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
 
-        // Emit the host code and the generated verify tests together: the
-        // test code references the emitted functions and domain types, so
-        // they only form a valid compilation as one unit.
+        // Emit the host code and the generated verification manifest
+        // together: the manifest's Run delegates reference the emitted
+        // functions and domain types, so they only form a valid
+        // compilation as one unit.
         var emitted = CSharpEmitter.Emit(module)
-            .Concat(XUnitTestEmitter.Emit(module))
+            .Concat(ManifestEmitter.Emit(module))
             .ToList();
 
         Assert.NotEmpty(emitted);
@@ -64,16 +64,10 @@ public class CodegenSnapshotCompilationTests
             .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
             .ToList();
 
-        var xunitReferences = new[]
-        {
-            typeof(Xunit.FactAttribute).Assembly.Location,
-            typeof(Xunit.Assert).Assembly.Location,
-        }.Select(p => (MetadataReference)MetadataReference.CreateFromFile(p));
-
         var compilation = CSharpCompilation.Create(
             "SnapshotAssembly",
             syntaxTrees,
-            RoslynReferences.Shared.Concat(xunitReferences),
+            RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         var errors = compilation.GetDiagnostics()
