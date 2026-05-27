@@ -29,6 +29,136 @@ public static class XUnitTestEmitter
             var hintName = $"{ns}.{func.Name}Tests.g.cs";
             yield return (hintName, sb.ToString());
         }
+
+        foreach (var (declName, transitions) in TransitionDeclsWithVerify(module))
+        {
+            var sb = new StringBuilder();
+            EmitFileHeader(sb, ns, module);
+            EmitTransitionTestClass(sb, declName, transitions, module);
+            sb.AppendLine("}");
+
+            yield return ($"{ns}.{declName}TransitionsTests.g.cs", sb.ToString());
+        }
+    }
+
+    /// <summary>Shapes and entities whose transitions block carries verify blocks.</summary>
+    private static IEnumerable<(string Name, TransitionsBlock Transitions)> TransitionDeclsWithVerify(
+        ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var (name, transitions) = decl switch
+            {
+                ShapeDecl s => (s.Name, s.Transitions),
+                EntityDecl e => (e.Name, e.Transitions),
+                _ => (null, null),
+            };
+            if (name is not null && transitions is { VerifyBlocks.Count: > 0 })
+                yield return (name, transitions);
+        }
+    }
+
+    private static void EmitTransitionTestClass(
+        StringBuilder sb, string declName, TransitionsBlock transitions, ModuleDecl module)
+    {
+        sb.AppendLine($"public class {declName}TransitionsTests");
+        sb.AppendLine("{");
+
+        foreach (var block in transitions.VerifyBlocks)
+        {
+            for (int i = 0; i < block.Assertions.Count; i++)
+            {
+                var testName = SanitizeTestName(block.Name);
+                if (block.Assertions.Count > 1)
+                    testName += $"_Case{i + 1}";
+                EmitTransitionTestMethod(sb, declName, transitions, block.Assertions[i], testName, module);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A transition verify case is a call to a <c>{Decl}Transitions</c> method
+    /// (which returns <c>Result&lt;Decl, object&gt;</c>), followed by an
+    /// equality, pattern, or rejection expectation against that result.
+    /// </summary>
+    private static void EmitTransitionTestMethod(
+        StringBuilder sb, string declName, TransitionsBlock transitions,
+        VerifyAssertion assertion, string testName, ModuleDecl module)
+    {
+        sb.AppendLine("    [Fact]");
+        sb.AppendLine($"    public void {testName}()");
+        sb.AppendLine("    {");
+
+        var call = (CallExpr)assertion.Inputs[0];
+        var transitionName = ((IdentifierExpr)call.Target).Name;
+        var entry = transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
+        var emittedArgs = new List<string>();
+        var positionalIndex = 0;
+        foreach (var arg in call.Arguments)
+        {
+            if (arg is FieldAssignment fa)
+            {
+                emittedArgs.Add($"{CommonEmitter.ToCamelCase(fa.Path[0])}: {CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))}");
+            }
+            else
+            {
+                var paramType = ResolveTransitionPositionalType(positionalIndex, declName, entry, transitions);
+                emittedArgs.Add(CoerceValue(arg, paramType));
+                positionalIndex++;
+            }
+        }
+        var args = string.Join(", ", emittedArgs);
+        var callExpr = $"{declName}Transitions.{transitionName}({args})";
+
+        var expected = assertion.Expected;
+        if (expected.RejectsValue is not null)
+        {
+            EmitRejectsAssertion(sb, callExpr, expected.RejectsValue);
+        }
+        else if (expected.PatternFields is not null)
+        {
+            sb.AppendLine($"        var result = {callExpr};");
+            sb.AppendLine("        Assert.True(result.IsOk);");
+            sb.AppendLine("        var value = result.Value;");
+            foreach (var field in expected.PatternFields)
+            {
+                var fieldType = ResolvePathType(module, declName, field.Path);
+                sb.AppendLine($"        {EmitEqual(field.Value, fieldType, $"value.{MapPath(field.Path)}")}");
+            }
+        }
+        else if (expected.EqualityValue is not null)
+        {
+            sb.AppendLine($"        var result = {callExpr};");
+            sb.AppendLine("        Assert.True(result.IsOk);");
+            sb.AppendLine($"        {EmitEqual(expected.EqualityValue, null, "result.Value")}");
+        }
+
+        sb.AppendLine("    }");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// Resolves the declared type of a positional argument to an emitted
+    /// transition method. Position 0 is the entity itself; positions
+    /// 1..(N+M) cover the transition's declared parameters followed by the
+    /// trailing capability parameters in declaration order. Returns null
+    /// when no entry matches or the position is out of range (the caller
+    /// then falls back to uncoerced emission).
+    /// </summary>
+    private static TypeRef? ResolveTransitionPositionalType(
+        int positionalIndex, string declName, TransitionEntry? entry, TransitionsBlock transitions)
+    {
+        if (positionalIndex == 0)
+            return TypeRef.Simple(declName);
+        if (entry is null)
+            return null;
+        var paramOffset = positionalIndex - 1;
+        if (paramOffset < entry.Params.Count)
+            return entry.Params[paramOffset].Type;
+        var capOffset = paramOffset - entry.Params.Count;
+        return capOffset < transitions.Capabilities.Count
+            ? CapabilityTypeRef(transitions.Capabilities[capOffset])
+            : null;
     }
 
     private static void EmitFileHeader(StringBuilder sb, string ns, ModuleDecl module)
@@ -127,7 +257,7 @@ public static class XUnitTestEmitter
 
         if (expected.RejectsValue is not null)
         {
-            EmitRejectsAssertion(sb, callExpr, expected.RejectsValue, func);
+            EmitRejectsAssertion(sb, callExpr, expected.RejectsValue);
         }
         else if (expected.EmitsValues is not null)
         {
@@ -185,12 +315,7 @@ public static class XUnitTestEmitter
         foreach (var field in fields)
         {
             var path = MapPath(field.Path);
-            // Resolve the leaf field's type only for a single-segment path;
-            // deeper paths fall back to no coercion (the common case there
-            // is a primitive that needs none).
-            var fieldType = field.Path.Count == 1
-                ? ResolveFieldType(module, func.ReturnType.Name, field.Path[0])
-                : null;
+            var fieldType = ResolvePathType(module, func.ReturnType.Name, field.Path);
             sb.AppendLine($"        {EmitEqual(field.Value, fieldType, $"value.{path}")}");
         }
     }
@@ -201,7 +326,7 @@ public static class XUnitTestEmitter
     private static string VariantRecordType(string variantTypeName) => variantTypeName + "_";
 
     private static void EmitRejectsAssertion(
-        StringBuilder sb, string callExpr, AstNode rejectsValue, FunctionDecl func)
+        StringBuilder sb, string callExpr, AstNode rejectsValue)
     {
         sb.AppendLine($"        var result = {callExpr};");
         sb.AppendLine("        Assert.True(result.IsError);");
@@ -406,6 +531,28 @@ public static class XUnitTestEmitter
                 return fields.FirstOrDefault(f => f.Name == fieldName)?.Type;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Resolves the type of a (possibly nested) field path against a root
+    /// shape/entity. Each segment must resolve to a known field; if any
+    /// segment fails to resolve (e.g. the intermediate type is not a
+    /// shape/entity in this module), returns null and the caller falls back
+    /// to uncoerced emission.
+    /// </summary>
+    private static TypeRef? ResolvePathType(
+        ModuleDecl module, string rootTypeName, IReadOnlyList<string> path)
+    {
+        var currentType = rootTypeName;
+        TypeRef? lastResolved = null;
+        foreach (var segment in path)
+        {
+            lastResolved = ResolveFieldType(module, currentType, segment);
+            if (lastResolved is null)
+                return null;
+            currentType = lastResolved.Name;
+        }
+        return lastResolved;
     }
 
     /// <summary>Resolves a union/error variant field's declared type within the module.</summary>

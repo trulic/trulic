@@ -157,6 +157,103 @@ public class GeneratedTestExecutionTests
     }
 
     // -----------------------------------------------------------------
+    // Transition verify blocks — a `verify` section inside a transitions
+    // block generates xUnit tests that invoke the emitted state machine.
+    // -----------------------------------------------------------------
+
+    private const string TransitionVerifySpec = """
+        module Test.GeneratedTransition
+
+        union Light {
+          Red
+          Green
+        }
+
+        shape Signal {
+          State: Light
+
+          transitions on State {
+            Go() {
+              Red => Green
+            }
+
+            verify "Go advances Red to Green" {
+              Go(Signal.Resting) == Signal.Resting with { State: Light.Green }
+            }
+            verify "Go is rejected from Green" {
+              Go(Signal.Active) rejects "Invalid state transition"
+            }
+          }
+
+          example Resting {
+            State: Light.Red
+          }
+
+          example Active {
+            State: Light.Green
+          }
+        }
+        """;
+
+    [Fact]
+    public void GeneratedTransitionVerify_PassingCases_Execute_AndPass()
+    {
+        var module = TrulicParser.Parse(TransitionVerifySpec);
+        var (assembly, generatedTestCount) = CompileGeneratedTests(module, []);
+        Assert.Equal(2, generatedTestCount);
+
+        var runs = RunGeneratedTests(assembly);
+        var failures = runs.Where(r => !r.Passed).ToList();
+        Assert.True(failures.Count == 0,
+            "Generated transition verify tests were reported as failing:\n"
+            + FormatFailures(failures));
+    }
+
+    [Fact]
+    public void GeneratedTransitionVerify_FalseClaim_IsReportedAsFailure()
+    {
+        // `Go` moves Red to Green; this verify block falsely claims the
+        // result stays Red. The generated transition test MUST be observed
+        // to fail — proving it executes the emitted state machine rather
+        // than trivially passing.
+        var module = TrulicParser.Parse("""
+            module Test.GeneratedTransitionDrift
+
+            union Light {
+              Red
+              Green
+            }
+
+            shape Signal {
+              State: Light
+
+              transitions on State {
+                Go() {
+                  Red => Green
+                }
+
+                verify "deliberately false claim" {
+                  Go(Signal.Resting) == Signal.Resting with { State: Light.Red }
+                }
+              }
+
+              example Resting {
+                State: Light.Red
+              }
+            }
+            """);
+
+        var (assembly, generatedTestCount) = CompileGeneratedTests(module, []);
+        Assert.Equal(1, generatedTestCount);
+
+        var run = Assert.Single(RunGeneratedTests(assembly));
+        Assert.False(run.Passed,
+            "The generated test for a false transition verify block was reported "
+            + "as passing — the transition execution path cannot detect spec drift.");
+        Assert.IsAssignableFrom<Xunit.Sdk.XunitException>(run.Failure);
+    }
+
+    // -----------------------------------------------------------------
     // Breadth — verify blocks in the real examples/ and stdlib/ specs
     // are generated, executed, and required to pass.
     // -----------------------------------------------------------------

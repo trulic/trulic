@@ -704,7 +704,7 @@ public class ExpressionEmitterTests
         // outer case did not fall through.
         Assert.Contains(
             "                break;\n            }\n            default:",
-            code);
+            code.Replace("\r\n", "\n"));
     }
 
     [Fact]

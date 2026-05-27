@@ -1357,6 +1357,75 @@ pure Greet(user: User): String
     }
 
     [Fact]
+    public void TransitionVerifyBlock_Parses()
+    {
+        var module = Parse("""
+            module Test.TransitionVerify
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+
+                verify "activation rules" {
+                  Activate(Order.Pending) == Order.Pending with { Status: Status.Active }
+                  Activate(Order.Running) rejects "Invalid state transition"
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var verify = Assert.Single(shape.Transitions!.VerifyBlocks);
+        Assert.Equal("activation rules", verify.Name);
+        Assert.Equal(2, verify.Assertions.Count);
+
+        var firstCall = Assert.IsType<CallExpr>(verify.Assertions[0].Inputs[0]);
+        Assert.Equal("Activate", Assert.IsType<IdentifierExpr>(firstCall.Target).Name);
+        Assert.NotNull(verify.Assertions[0].Expected.EqualityValue);
+        Assert.NotNull(verify.Assertions[1].Expected.RejectsValue);
+    }
+
+    [Fact]
+    public void TransitionVerifyBlock_MultipleBlocks_AllParsed()
+    {
+        var module = Parse("""
+            module Test.TransitionVerify
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+
+                verify "happy path" {
+                  Activate(Order.Pending) is { Status: Status.Active }
+                }
+                verify "rejection path" {
+                  Activate(Order.Running) rejects "Invalid state transition"
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        Assert.Equal(2, shape.Transitions!.VerifyBlocks.Count);
+        Assert.Single(shape.Transitions.Entries);
+        Assert.NotNull(shape.Transitions.VerifyBlocks[0].Assertions[0].Expected.PatternFields);
+    }
+
+    [Fact]
     public void ForbiddenTransition_FlatLocation_StartsAtForbiddenKeyword()
     {
         var module = Parse("""

@@ -266,6 +266,9 @@
           "include": "#comments"
         },
         {
+          "include": "#verify"
+        },
+        {
           "include": "#transitionFunctions"
         },
         {

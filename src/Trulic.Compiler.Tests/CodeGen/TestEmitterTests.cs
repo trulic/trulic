@@ -637,6 +637,124 @@ public class TestEmitterTests
     }
 
     [Fact]
+    public void TransitionVerifyBlock_GeneratesTransitionTestClass()
+    {
+        var code = EmitTests("""
+            module Test.TV
+
+            union Light {
+              Red
+              Green
+            }
+
+            shape Signal {
+              State: Light
+              transitions on State {
+                Go() {
+                  Red => Green
+                }
+                verify "advances" {
+                  Go(Signal.Resting) == Signal.Resting with { State: Light.Green }
+                  Go(Signal.Active) rejects "Invalid state transition"
+                }
+              }
+              example Resting { State: Light.Red }
+              example Active { State: Light.Green }
+            }
+            """);
+
+        Assert.Contains("public class SignalTransitionsTests", code);
+        Assert.Contains("SignalTransitions.Go(Signal.Resting)", code);
+        Assert.Contains("SignalTransitions.Go(Signal.Active)", code);
+        Assert.Contains("Assert.True(result.IsOk)", code);
+        Assert.Contains("Assert.True(result.IsError)", code);
+    }
+
+    [Fact]
+    public void TransitionVerifyBlock_WithPatternExpectation_AssertsResultFields()
+    {
+        var code = EmitTests("""
+            module Test.TV
+
+            union Light {
+              Red
+              Green
+            }
+
+            shape Signal {
+              State: Light
+              transitions on State {
+                Go() {
+                  Red => Green
+                }
+                verify "advances" {
+                  Go(Signal.Resting) is { State: Light.Green }
+                }
+              }
+              example Resting { State: Light.Red }
+            }
+            """);
+
+        Assert.Contains("var value = result.Value;", code);
+        Assert.Contains("value.State", code);
+    }
+
+    [Fact]
+    public void TransitionVerifyBlock_PositionalArg_CoercesStringToDateTime()
+    {
+        var code = EmitTests("""
+            module Test.TV
+
+            union Light {
+              Red
+              Green
+            }
+
+            shape Signal {
+              State: Light
+              transitions on State {
+                Mark(stamp: DateTime) {
+                  Red => Green
+                }
+                verify "marks" {
+                  Mark(Signal.Resting, "2026-01-01T00:00:00Z") == Signal.Resting
+                }
+              }
+              example Resting { State: Light.Red }
+            }
+            """);
+
+        // The DateTime parameter receives a string literal in the verify
+        // call; it must be coerced via DateTimeOffset.Parse, not passed
+        // through as a raw string.
+        Assert.Contains("DateTimeOffset.Parse(\"2026-01-01T00:00:00Z\")", code);
+    }
+
+    [Fact]
+    public void VerifyBlock_NestedPathPattern_CoercesStringToDateTime()
+    {
+        var code = EmitTests("""
+            module Test.V
+
+            shape Inner { When: DateTime }
+            shape Outer { Nested: Inner }
+
+            pure Make(t: DateTime): Outer
+              verify "makes" {
+                ("2026-01-01T00:00:00Z") is { Nested.When: "2026-01-01T00:00:00Z" }
+              }
+            {
+              return Outer { Nested: Inner { When: t } };
+            }
+            """);
+
+        // Nested path Nested.When resolves to DateTime, so the string
+        // literal coerces via DateTimeOffset.Parse rather than comparing as
+        // a raw string.
+        Assert.Contains("DateTimeOffset.Parse(\"2026-01-01T00:00:00Z\")", code);
+    }
+
+    [Fact]
     public void VerifyWithBytesInput_CoercesListLiteralToByteArray()
     {
         var code = EmitTests("""

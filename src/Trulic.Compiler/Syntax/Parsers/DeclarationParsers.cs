@@ -386,9 +386,13 @@ public static class DeclarationParsers
 
     public static readonly TokenListParser<TokenKind, TransitionsBlock> TransitionsBlock = Parse.Ref(() => TransitionsBlockImpl);
 
-    // Helper to hold either a TransitionEntry or a list of ForbiddenTransitionEntries.
-    // Both flat `forbidden A => B` and block `forbidden { A => B \n C => D }` map to the list field.
-    private sealed record TransitionsBlockMember(TransitionEntry? Entry, IReadOnlyList<Ast.ForbiddenTransitionEntry>? ForbiddenEntries);
+    // Helper to hold a TransitionEntry, a list of ForbiddenTransitionEntries,
+    // or a verify block. Both flat `forbidden A => B` and block
+    // `forbidden { A => B \n C => D }` map to the list field.
+    private sealed record TransitionsBlockMember(
+        TransitionEntry? Entry,
+        IReadOnlyList<Ast.ForbiddenTransitionEntry>? ForbiddenEntries,
+        VerifyBlock? Verify);
 
     private static readonly TokenListParser<TokenKind, string> BecauseReason =
         from _kw in Tok(TokenKind.Because)
@@ -422,7 +426,7 @@ public static class DeclarationParsers
         from _trailingSep in MemberSep.Try().Optional()
         from _nl2 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
-        select new TransitionsBlockMember(null, [first, .. more]);
+        select new TransitionsBlockMember(null, [first, .. more], null);
 
     // Flat form: `forbidden A => B [because "..."]`
     private static readonly TokenListParser<TokenKind, TransitionsBlockMember> ForbiddenFlatMember =
@@ -431,13 +435,65 @@ public static class DeclarationParsers
         from loc in CurrentPos
         from _kw in Tok(TokenKind.Forbidden)
         from entry in ForbiddenEntryAt(loc)
-        select new TransitionsBlockMember(null, new[] { entry });
+        select new TransitionsBlockMember(null, new[] { entry }, null);
 
     private static readonly TokenListParser<TokenKind, TransitionsBlockMember> EntryMember =
-        Parse.Ref(() => TransitionEntry.Select(e => new TransitionsBlockMember(e, null)));
+        Parse.Ref(() => TransitionEntry.Select(e => new TransitionsBlockMember(e, null, null)));
+
+    // A transition verify case: `TransitionName(self, args...) <expectation>`.
+    // The leading call names the transition; its first argument is the
+    // starting shape value. A dedicated call parser (rather than a general
+    // expression) stops cleanly at the closing paren, so the trailing
+    // `== ...` / `is ...` / `rejects ...` is parsed as the expectation
+    // instead of being swallowed as a binary operator.
+    private static readonly TokenListParser<TokenKind, AstNode> TransitionVerifyCall = Parse.Ref(() =>
+        from loc in CurrentPos
+        from name in CommonParsers.TypeIdentifier
+        from _lp in Tok(TokenKind.LParen)
+        from args in CommaSep(VerifyInput)
+        from _rp in Tok(TokenKind.RParen)
+        select (AstNode)new Ast.CallExpr(new Ast.IdentifierExpr(name, loc), args, loc));
+
+    /// <summary>
+    /// The expectation forms a transition verify case may use: equality
+    /// (<c>==</c>), pattern (<c>is { ... }</c>), and rejection
+    /// (<c>rejects ...</c>). The wider <see cref="VerifyExpectation"/> set
+    /// also includes <c>emits [...]</c> and <c>is &lt;value&gt; tagged [...]</c>,
+    /// which the transition test emitter has no way to discharge — accepting
+    /// them at the parser would yield <c>[Fact]</c>s with no assertions and
+    /// silently passing tests, so reject them at the parse layer.
+    /// </summary>
+    private static readonly TokenListParser<TokenKind, VerifyExpectation> TransitionVerifyExpectation = Parse.Ref(() =>
+        IsPatternExpectation.Try()
+            .Or(EqualityExpectation.Try())
+            .Or(RejectsExpectation.Try()));
+
+    private static readonly TokenListParser<TokenKind, VerifyAssertion> TransitionVerifyAssertion = Parse.Ref(() =>
+        from loc in CurrentPos
+        from call in TransitionVerifyCall
+        from _nl in SkipNewlines
+        from expectation in TransitionVerifyExpectation
+        select new VerifyAssertion(new[] { call }, expectation, loc));
+
+    private static readonly TokenListParser<TokenKind, VerifyBlock> TransitionVerifyBlock = Parse.Ref(() =>
+        from loc in CurrentPos
+        from _verify in Tok(TokenKind.Verify)
+        from name in TokValue(TokenKind.StringLiteral)
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl in SkipNewlines
+        from assertions in TransitionVerifyAssertion.SeparatedAndOptionallyTerminated(Newline)
+        from _nl2 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select new VerifyBlock(name, assertions.ToList(), Array.Empty<string>(), loc));
+
+    private static readonly TokenListParser<TokenKind, TransitionsBlockMember> VerifyTransitionMember =
+        Parse.Ref(() => TransitionVerifyBlock.Select(v => new TransitionsBlockMember(null, null, v)));
 
     private static readonly TokenListParser<TokenKind, TransitionsBlockMember> TransitionsMember =
-        Parse.Ref(() => ForbiddenBlockMember.Try().Or(ForbiddenFlatMember.Try()).Or(EntryMember));
+        Parse.Ref(() => ForbiddenBlockMember.Try()
+            .Or(ForbiddenFlatMember.Try())
+            .Or(VerifyTransitionMember.Try())
+            .Or(EntryMember));
 
     private static TokenListParser<TokenKind, TransitionsBlock> TransitionsBlockImpl =>
         from loc in CurrentPos
@@ -456,6 +512,7 @@ public static class DeclarationParsers
             caps.HasValue ? caps.Value : Array.Empty<string>(),
             memberList.Where(m => m.Entry is not null).Select(m => m.Entry!).ToList(),
             memberList.Where(m => m.ForbiddenEntries is not null).SelectMany(m => m.ForbiddenEntries!).ToList(),
+            memberList.Where(m => m.Verify is not null).Select(m => m.Verify!).ToList(),
             loc);
 
     private static readonly TokenListParser<TokenKind, TransitionEntry> TransitionEntry = Parse.Ref(() => TransitionEntryImpl);

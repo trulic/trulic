@@ -43,6 +43,7 @@ public class UfcsRewriterTests
             [],
             [new TransitionEntry("Pay", [], [arrow], Loc)],
             [],
+            [],
             Loc);
 
         var shape = new ShapeDecl(
@@ -119,6 +120,7 @@ public class UfcsRewriterTests
             "Status",
             [],
             [new TransitionEntry("Pay", [], [arrow], Loc)],
+            [],
             [],
             Loc);
 
