@@ -9,3 +9,19 @@ Trulic.Runtime.Verification.IVerificationRunContext.RecordBranch(int branchId, i
 Trulic.Runtime.Verification.IVerificationRunContext.Refused(string! reason) -> void
 Trulic.Runtime.Verification.IVerificationRunContext.Seed.get -> ulong
 Trulic.Runtime.Verification.IVerificationRunContext.Unverified(string! reason) -> void
+Trulic.Runtime.Verification.VerifyEntry
+Trulic.Runtime.Verification.VerifyEntry.Block.get -> string!
+Trulic.Runtime.Verification.VerifyEntry.Block.init -> void
+Trulic.Runtime.Verification.VerifyEntry.Column.get -> int
+Trulic.Runtime.Verification.VerifyEntry.Column.init -> void
+Trulic.Runtime.Verification.VerifyEntry.Line.get -> int
+Trulic.Runtime.Verification.VerifyEntry.Line.init -> void
+Trulic.Runtime.Verification.VerifyEntry.LogicHash.get -> ulong
+Trulic.Runtime.Verification.VerifyEntry.LogicHash.init -> void
+Trulic.Runtime.Verification.VerifyEntry.Name.get -> string!
+Trulic.Runtime.Verification.VerifyEntry.Name.init -> void
+Trulic.Runtime.Verification.VerifyEntry.Run.get -> System.Action<Trulic.Runtime.Verification.IVerificationRunContext!>!
+Trulic.Runtime.Verification.VerifyEntry.Run.init -> void
+Trulic.Runtime.Verification.VerifyEntry.SourceFile.get -> string!
+Trulic.Runtime.Verification.VerifyEntry.SourceFile.init -> void
+Trulic.Runtime.Verification.VerifyEntry.VerifyEntry(string! Name, string! SourceFile, int Line, int Column, string! Block, ulong LogicHash, System.Action<Trulic.Runtime.Verification.IVerificationRunContext!>! Run) -> void
