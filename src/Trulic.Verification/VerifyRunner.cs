@@ -129,13 +129,25 @@ public static class VerifyRunner
         var emitResult = compilation.Emit(ms, cancellationToken: cancellationToken);
         if (!emitResult.Success)
         {
+            // Preserve the generated source's file (hint name) + line/column
+            // so users debugging a generator regression can locate the
+            // offending emitted file. The Trulic SourceLocation type only
+            // carries line+column, so the hint name is folded into the
+            // message text.
             var compileDiagnostics = emitResult.Diagnostics
                 .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
-                .Select(d => new CompilerDiagnostic(
-                    Code: "TRULIC0001",
-                    Message: $"Generated C# compilation failed: {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}",
-                    Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                    Location: new SourceLocation(0, 0)))
+                .Select(d =>
+                {
+                    var span = d.Location.GetLineSpan();
+                    var path = string.IsNullOrEmpty(span.Path) ? "<unknown>" : span.Path;
+                    var line = span.StartLinePosition.Line + 1;
+                    var col = span.StartLinePosition.Character + 1;
+                    return new CompilerDiagnostic(
+                        Code: "TRULIC0001",
+                        Message: $"Generated C# compilation failed in {path}({line},{col}): {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}",
+                        Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                        Location: new SourceLocation(line, col));
+                })
                 .ToList();
             return (null, compileDiagnostics);
         }
@@ -147,18 +159,42 @@ public static class VerifyRunner
     /// <summary>
     /// Roslyn metadata references needed to compile the source generator's
     /// emitted code. Pulls trusted-platform-assemblies for BCL coverage,
-    /// then explicitly adds <c>Trulic.Runtime</c> and the netstandard.dll
-    /// surface the emitted types reference.
+    /// then explicitly adds <c>Trulic.Runtime</c> and a deterministic
+    /// fallback reference set when TPA is unavailable (e.g. some hosting
+    /// / single-file / native-AOT publishing modes that don't surface it).
     /// </summary>
     private static MetadataReference[] BuildReferences()
     {
-        var trusted = (string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES");
         var list = new List<MetadataReference>();
+        var trusted = (string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES");
         if (!string.IsNullOrEmpty(trusted))
         {
             foreach (var p in trusted!.Split(Path.PathSeparator))
             {
                 if (p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                    list.Add(MetadataReference.CreateFromFile(p));
+            }
+        }
+        else
+        {
+            // Deterministic fallback — emitted code requires at minimum
+            // System.Runtime, netstandard, System.Linq, System.Collections,
+            // System.Collections.Immutable. We pull them from the same
+            // directory as the BCL's object type (which always exists).
+            var runtimeDir = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+            string[] fallbackDlls =
+            {
+                typeof(object).Assembly.Location,
+                Path.Combine(runtimeDir, "System.Runtime.dll"),
+                Path.Combine(runtimeDir, "netstandard.dll"),
+                Path.Combine(runtimeDir, "System.Linq.dll"),
+                Path.Combine(runtimeDir, "System.Collections.dll"),
+                Path.Combine(runtimeDir, "System.Collections.Immutable.dll"),
+                Path.Combine(runtimeDir, "System.Console.dll"),
+            };
+            foreach (var p in fallbackDlls)
+            {
+                if (File.Exists(p))
                     list.Add(MetadataReference.CreateFromFile(p));
             }
         }

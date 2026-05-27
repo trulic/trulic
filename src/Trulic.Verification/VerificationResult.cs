@@ -43,9 +43,12 @@ public enum VerificationState
 /// <param name="Actual">Actual value rendered for <c>failed</c> outcomes; null otherwise.</param>
 /// <param name="Expected">Expected value rendered for <c>failed</c> outcomes; null otherwise.</param>
 /// <param name="TraceHashes">
-/// xxHash64 trace hashes recorded during execution (#42). Empty for non-traced runs.
-/// Used by the <c>InsufficientHappyPathDistinctTraces</c> analyzer when aggregating
-/// across the verify-block siblings sharing the same target function.
+/// xxHash64 trace hashes recorded during execution (#42). <see langword="null"/>
+/// when the Run delegate emitted no <c>RecordBranch</c> calls (a function
+/// without branch sites or whose verify did not trigger any branch).
+/// Used by the <c>InsufficientHappyPathDistinctTraces</c> analyzer when
+/// aggregating across the verify-block siblings sharing the same target
+/// function.
 /// </param>
 public sealed record VerificationResult(
     string EntryName,

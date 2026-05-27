@@ -92,7 +92,17 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             return 1;
         }
 
-        AnsiConsole.MarkupLine("[green]All verifications passed.[/]");
+        // Refused outcomes are warning-level by default per ADR-0002 and do
+        // not flip HasFailures. The summary message must still flag them so
+        // an "all passed" line isn't misleading.
+        if (refused > 0)
+        {
+            AnsiConsole.MarkupLine($"[green]All verifications passed[/] [yellow]({refused} refused — see warnings above)[/].");
+        }
+        else
+        {
+            AnsiConsole.MarkupLine("[green]All verifications passed.[/]");
+        }
         return 0;
     }
 

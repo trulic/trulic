@@ -105,8 +105,10 @@ public static class ManifestEmitter
                     sb,
                     entryName,
                     block.Name,
-                    block.Location.Line,
-                    block.Location.Column,
+                    // Use the assertion's own location so diagnostics for a
+                    // failing row point at the row, not the block header.
+                    assertion.Location.Line,
+                    assertion.Location.Column,
                     () => EmitFunctionRunBody(sb, func, assertion, module, functionsClass));
             }
         }
@@ -127,8 +129,8 @@ public static class ManifestEmitter
                     sb,
                     entryName,
                     block.Name,
-                    block.Location.Line,
-                    block.Location.Column,
+                    assertion.Location.Line,
+                    assertion.Location.Column,
                     () => EmitTransitionRunBody(sb, declName, transitions, assertion, module));
             }
         }
@@ -412,11 +414,13 @@ public static class ManifestEmitter
         foreach (var field in fields)
         {
             var path = MapPath(field.Path);
-            var expectedCode = EmitValue(field.Value);
-            // For literal expectations, cast to the common primitive
-            // (decimal for numerics, etc.) so constrained-alias actuals
-            // compare through their base type. Otherwise box to object.
-            var castType = LiteralCastType(field.Value, null);
+            // Resolve the declared field type (walking through nested paths
+            // like Result.Items.length) so string literals coerce correctly
+            // into DateTime/Uuid/etc. — matches what the equality check
+            // does at the top level.
+            var fieldType = ResolvePathType(module, func.ReturnType.Name, field.Path);
+            var expectedCode = CoerceValue(field.Value, fieldType);
+            var castType = LiteralCastType(field.Value, fieldType);
             string actualCast, expectedCast;
             if (castType is not null)
             {
@@ -473,6 +477,42 @@ public static class ManifestEmitter
     /// <summary>Maps a Trulic intrinsic member name to its C# equivalent.</summary>
     private static string MapMemberName(string name) => name == "length" ? "Length" : name;
 
+    /// <summary>Resolves a shape or entity field's declared type within the module.</summary>
+    private static TypeRef? ResolveFieldType(ModuleDecl module, string typeName, string fieldName)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var fields = decl switch
+            {
+                ShapeDecl s when s.Name == typeName => s.Fields,
+                EntityDecl e when e.Name == typeName => e.Fields,
+                _ => null,
+            };
+            if (fields is not null)
+                return fields.FirstOrDefault(f => f.Name == fieldName)?.Type;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Resolves the type of a (possibly nested) field path against a root
+    /// shape/entity. Each segment must resolve; if any segment fails the
+    /// caller falls back to uncoerced emission.
+    /// </summary>
+    private static TypeRef? ResolvePathType(
+        ModuleDecl module, string rootTypeName, IReadOnlyList<string> path)
+    {
+        var currentType = rootTypeName;
+        TypeRef? lastResolved = null;
+        foreach (var segment in path)
+        {
+            lastResolved = ResolveFieldType(module, currentType, segment);
+            if (lastResolved is null) return null;
+            currentType = lastResolved.Name;
+        }
+        return lastResolved;
+    }
+
     /// <summary>Joins a field path, mapping each segment's intrinsic names.</summary>
     private static string MapPath(IReadOnlyList<string> path) =>
         string.Join(".", path.Select(MapMemberName));
@@ -492,5 +532,11 @@ public static class ManifestEmitter
         return sb.ToString();
     }
 
-    private static string Escape(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"");
+    /// <summary>
+    /// Escapes a string for safe embedding in a C# string literal.
+    /// Delegates to <see cref="CommonEmitter.EscapeStringLiteral"/> so
+    /// newlines / carriage returns / tabs in verify block titles (which
+    /// the lexer stores as raw characters) become their escape forms.
+    /// </summary>
+    private static string Escape(string s) => CommonEmitter.EscapeStringLiteral(s);
 }
