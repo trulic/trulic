@@ -129,6 +129,52 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Semantic_Error_Halts_Pipeline_Before_Emit()
+    {
+        // Reference to an undeclared shape produces a semantic error. The
+        // pipeline must surface it as a diagnostic and skip emit/execute —
+        // this exercises the post-analyzer HasErrors early-return branch.
+        WriteSource("test.trulic", """
+            module Test.SemanticErr
+
+            pure NoSuchShape(x: NotDeclared): Integer
+              verify "v" { (0) == 0 }
+            { return 0; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.True(run.HasFailures);
+        Assert.NotEmpty(run.Diagnostics);
+        Assert.Contains(run.Diagnostics, d =>
+            d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Empty(run.Results);
+    }
+
+    [Fact]
+    public void Cancellation_Mid_Parse_Throws_OperationCanceledException()
+    {
+        // Cancellation between file reads is the early bail-out path. We
+        // write enough files that the cancellation token has time to fire
+        // before parse completes.
+        for (int i = 0; i < 5; i++)
+        {
+            WriteSource($"f{i}.trulic", $$"""
+                module Test.Cancel{{i}}
+                pure F(): Integer
+                  verify "v" { () == 1 }
+                { return 1; }
+                """);
+        }
+
+        using var cts = new System.Threading.CancellationTokenSource();
+        cts.Cancel();
+
+        Assert.Throws<System.OperationCanceledException>(
+            () => VerifyRunner.Run(_tempDir, cts.Token));
+    }
+
+    [Fact]
     public void Multiple_Files_Discover_All_Manifests()
     {
         WriteSource("a.trulic", """

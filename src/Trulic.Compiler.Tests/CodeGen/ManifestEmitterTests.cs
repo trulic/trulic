@@ -207,4 +207,198 @@ public class ManifestEmitterTests
         }
         Assert.Equal(3, occurrences);
     }
+
+    [Fact]
+    public void Pattern_Verify_Emits_Per_Field_Equality_With_Type_Coercion()
+    {
+        // Pattern expectations exercise ResolvePathType + CoerceValue +
+        // LiteralCastType — the alias-aware equality path that the equality
+        // verify also uses but only through a single field.
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Point {
+              X: Integer
+              Y: Integer
+            }
+
+            pure Origin(): Point
+              verify "origin" {
+                () is { X: 0, Y: 0 }
+              }
+            {
+              return Point { X: 0, Y: 0 };
+            }
+            """);
+
+        Assert.Contains("__mismatch", code);
+        Assert.Contains("EqualityComparer", code);
+        Assert.Contains("ctx.Pass()", code);
+        Assert.Contains("ctx.Fail(", code);
+    }
+
+    [Fact]
+    public void Emits_Verify_With_Construct_Event_Per_Field_Checks()
+    {
+        // Emits-verify with ConstructExpr events exercises EmitEmitsCheck's
+        // per-field equality emitter, including ResolveVariantFieldType.
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Item {
+              Sku: String
+              Qty: Integer
+            }
+
+            union ItemEvent {
+              Reserved(Sku: String, Qty: Integer)
+            }
+
+            contextual Reserve(item: Item): Item
+              verify "emits Reserved" {
+                (Item { Sku: "A", Qty: 1 })
+                  == Item { Sku: "A", Qty: 1 }
+                  emits [
+                    ItemEvent.Reserved {
+                      Sku: "A",
+                      Qty: 1,
+                    }
+                  ]
+              }
+            {
+              emit ItemEvent.Reserved(item.Sku, item.Qty);
+              return item;
+            }
+            """);
+
+        Assert.Contains("__events", code);
+        Assert.Contains("__evt0", code);
+        Assert.Contains("Reserved_", code);
+        Assert.Contains("ctx.Pass()", code);
+    }
+
+    [Fact]
+    public void Projection_Verify_With_Pattern_Folds_Events_And_Asserts_Fields()
+    {
+        // Exercises EmitProjectionEntries + EmitProjectionRunBody (pattern
+        // branch) + EmitProjectionEvent (ConstructExpr → factory call) +
+        // ResolveVariantAcrossModules (local hit).
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Dashboard {
+              Submissions: Integer
+            }
+
+            union OrderEvent {
+              Submitted(Id: Integer)
+            }
+
+            projection Dashboard handles OrderEvent {
+              init {
+                Submissions: 0,
+              }
+
+              when Submitted(evt) {
+                return state with { Submissions: state.Submissions + 1 };
+              }
+
+              verify "counts submissions" {
+                [
+                  OrderEvent.Submitted { Id: 1 },
+                  OrderEvent.Submitted { Id: 2 },
+                ] is { Submissions: 2 }
+              }
+            }
+            """);
+
+        Assert.Contains("DashboardProjection.Initial", code);
+        Assert.Contains("DashboardProjection.Apply", code);
+        Assert.Contains("__state", code);
+        Assert.Contains("__mismatch", code);
+        Assert.Contains("ctx.Pass()", code);
+    }
+
+    [Fact]
+    public void Projection_Verify_With_Equality_Compares_Final_State_Directly()
+    {
+        // Exercises EmitProjectionRunBody's equality branch (vs the pattern
+        // branch covered above).
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Counter {
+              N: Integer
+            }
+
+            union Tick {
+              Inc
+            }
+
+            projection Counter handles Tick {
+              init {
+                N: 0,
+              }
+
+              when Inc(evt) {
+                return state with { N: state.N + 1 };
+              }
+
+              verify "increments" {
+                [Tick.Inc, Tick.Inc, Tick.Inc] == Counter { N: 3 }
+              }
+            }
+            """);
+
+        Assert.Contains("__expected", code);
+        Assert.Contains("EqualityComparer", code);
+        Assert.Contains("ctx.Pass()", code);
+        Assert.Contains("ctx.Fail(", code);
+    }
+
+    [Fact]
+    public void Cross_Module_Projection_Event_Resolves_Via_Imported_Module()
+    {
+        // Exercises ResolveVariantAcrossModules's imported-fallback branch.
+        // Local module declares the projection; imported module declares
+        // the event union. The emitter must walk imports to find the
+        // variant's positional factory.
+        var eventsModule = TrulicParser.Parse("""
+            module Bar
+
+            union OrderEvent {
+              Submitted(Id: Integer)
+            }
+            """);
+        var projectionModule = TrulicParser.Parse("""
+            module Foo
+
+            import Bar
+
+            shape Dashboard {
+              Submissions: Integer
+            }
+
+            projection Dashboard handles OrderEvent {
+              init {
+                Submissions: 0,
+              }
+
+              when Submitted(evt) {
+                return state with { Submissions: state.Submissions + 1 };
+              }
+
+              verify "counts" {
+                [OrderEvent.Submitted { Id: 1 }] is { Submissions: 1 }
+              }
+            }
+            """);
+
+        var outputs = ManifestEmitter.Emit(projectionModule, new[] { eventsModule }).ToList();
+        var code = string.Join("\n", outputs.Select(o => o.SourceText));
+
+        // The factory call uses the resolved variant's positional form.
+        Assert.Contains("OrderEvent.Submitted(", code);
+        Assert.Contains("DashboardProjection.Apply", code);
+    }
 }
