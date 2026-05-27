@@ -8,7 +8,7 @@ public class CapabilityDefaultsTests
     [Fact]
     public void Moment_Is_Deterministic_Utc()
     {
-        Assert.Equal(DateTimeKind.Utc, CapabilityDefaults.Moment.Kind);
+        Assert.Equal(TimeSpan.Zero, CapabilityDefaults.Moment.Offset);
         Assert.Equal(2026, CapabilityDefaults.Moment.Year);
     }
 

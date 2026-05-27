@@ -21,8 +21,13 @@ namespace Trulic.Runtime.Verification;
 /// </summary>
 public interface IVerificationRunContext
 {
-    /// <summary>Capability default for the <c>Moment</c> input.</summary>
-    DateTime Now { get; }
+    /// <summary>
+    /// Capability default for the <c>Moment</c> input. Returns
+    /// <see cref="DateTimeOffset"/> to align with how Trulic's
+    /// <c>DateTime</c> type is emitted as C# (see the type-coercion
+    /// rules in <c>CommonEmitter</c>).
+    /// </summary>
+    DateTimeOffset Now { get; }
 
     /// <summary>Capability default for the <c>CauseId</c> input.</summary>
     Guid CauseId { get; }

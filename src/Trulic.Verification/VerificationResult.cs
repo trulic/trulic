@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Trulic.Verification;
@@ -55,4 +56,59 @@ public sealed record VerificationResult(
     string? Message = null,
     string? Actual = null,
     string? Expected = null,
-    IReadOnlyList<ulong>? TraceHashes = null);
+    IReadOnlyList<ulong>? TraceHashes = null)
+{
+    /// <summary>
+    /// Value equality on every property, with element-wise comparison of
+    /// <see cref="TraceHashes"/>. The compiler-generated record equality
+    /// falls back to reference equality on <c>IReadOnlyList&lt;T&gt;</c>,
+    /// which would defeat the <c>InsufficientHappyPathDistinctTraces</c>
+    /// analyzer (#42) when it aggregates results across verify-block
+    /// siblings that produce identical trace sequences in fresh lists.
+    /// </summary>
+    public bool Equals(VerificationResult? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        return EntryName == other.EntryName
+            && SourceFile == other.SourceFile
+            && Line == other.Line
+            && Column == other.Column
+            && State == other.State
+            && Message == other.Message
+            && Actual == other.Actual
+            && Expected == other.Expected
+            && TraceHashesEqual(TraceHashes, other.TraceHashes);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(EntryName);
+        hash.Add(SourceFile);
+        hash.Add(Line);
+        hash.Add(Column);
+        hash.Add(State);
+        hash.Add(Message);
+        hash.Add(Actual);
+        hash.Add(Expected);
+        if (TraceHashes is not null)
+        {
+            foreach (var h in TraceHashes)
+                hash.Add(h);
+        }
+        return hash.ToHashCode();
+    }
+
+    private static bool TraceHashesEqual(IReadOnlyList<ulong>? a, IReadOnlyList<ulong>? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null) return false;
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i] != b[i]) return false;
+        }
+        return true;
+    }
+}

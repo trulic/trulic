@@ -3,7 +3,7 @@ Trulic.Runtime.Verification.IVerificationRunContext
 Trulic.Runtime.Verification.IVerificationRunContext.CancellationToken.get -> System.Threading.CancellationToken
 Trulic.Runtime.Verification.IVerificationRunContext.CauseId.get -> System.Guid
 Trulic.Runtime.Verification.IVerificationRunContext.Fail(string! actual, string! expected, string? message = null) -> void
-Trulic.Runtime.Verification.IVerificationRunContext.Now.get -> System.DateTime
+Trulic.Runtime.Verification.IVerificationRunContext.Now.get -> System.DateTimeOffset
 Trulic.Runtime.Verification.IVerificationRunContext.Pass() -> void
 Trulic.Runtime.Verification.IVerificationRunContext.RecordBranch(int branchId, int outcomeId) -> void
 Trulic.Runtime.Verification.IVerificationRunContext.Refused(string! reason) -> void

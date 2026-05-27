@@ -13,10 +13,11 @@ public static class CapabilityDefaults
     /// <summary>
     /// The default <c>Moment</c> observed by <c>contextual</c> verifies.
     /// Fixed timestamp so verification outcomes are deterministic across
-    /// runs and machines.
+    /// runs and machines. Uses <see cref="DateTimeOffset"/> to match
+    /// how Trulic's <c>DateTime</c> type is emitted as C#.
     /// </summary>
-    public static DateTime Moment { get; } =
-        new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    public static DateTimeOffset Moment { get; } =
+        new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>
     /// The default <c>CauseId</c> observed by <c>contextual</c> verifies.
