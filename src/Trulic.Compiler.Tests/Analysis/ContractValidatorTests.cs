@@ -533,6 +533,68 @@ public class ContractValidatorTests
     }
 
     [Fact]
+    public void Transition_RejectionDiagnostic_PointsAtRejectsExprLocation()
+    {
+        // Each `check ... rejects <Variant>` clause carries its own source
+        // location; an unverified rejection should be reported at that
+        // location rather than at the entry header. This makes the
+        // diagnostic actionable when an entry has multiple checks.
+        var rejectsLoc = new SourceLocation(42, 7);
+        var arrow = new TransitionArrow(
+            ["Draft"],
+            new IdentifierExpr("Active", Loc),
+            [new CheckClause(
+                new IdentifierExpr("ok", Loc),
+                new QualifiedIdentifierExpr(["OrderError", "InvalidPayment"], rejectsLoc),
+                null, Loc)],
+            [],
+            [], Loc);
+        var transitions = new TransitionsBlock(
+            "Status", [],
+            [new TransitionEntry("Pay", [], [arrow], Loc)],
+            [],
+            [MakeVerifyBlock("happy-only", TransitionHappyAssertion("Pay"))],
+            Loc);
+        var shape = ShapeWithTransitions(transitions);
+
+        var diagnostics = ValidateModule(shape);
+
+        var rejectionDiag = diagnostics.Single(d => d.Code == DiagnosticCodes.MissingRejectionVerification);
+        Assert.Equal(rejectsLoc, rejectionDiag.Location);
+    }
+
+    [Fact]
+    public void Transition_QualifiedCallTarget_StillCountsAsVerification()
+    {
+        // The parser today produces IdentifierExpr for transition-call
+        // targets, but ExtractVariantName handles QualifiedIdentifierExpr
+        // uniformly. Constructing the assertion AST directly with a
+        // qualified target confirms the validator picks it up rather than
+        // silently skipping it.
+        var qualifiedHappy = new VerifyAssertion(
+            [new CallExpr(
+                new QualifiedIdentifierExpr(["Order", "Pay"], Loc),
+                [new QualifiedIdentifierExpr(["Order", "Draft"], Loc)],
+                Loc)],
+            new VerifyExpectation(
+                new QualifiedIdentifierExpr(["Order", "Draft"], Loc),
+                null, null, null, null, Loc),
+            Loc);
+        var transitions = new TransitionsBlock(
+            "Status", [],
+            [new TransitionEntry("Pay", [], [NonTrivialArrow()], Loc)],
+            [],
+            [MakeVerifyBlock("qualified", qualifiedHappy,
+                TransitionRejectionAssertion("Pay", "InvalidPayment"))],
+            Loc);
+        var shape = ShapeWithTransitions(transitions);
+
+        var diagnostics = ValidateModule(shape);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
+    }
+
+    [Fact]
     public void Transition_WithOnlyArrow_NoVerify_ProducesTRULIC3001()
     {
         // A `with` update without any check is still non-trivial — the update

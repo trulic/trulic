@@ -59,6 +59,8 @@ public sealed class ContractValidator
     /// </summary>
     private void ValidateTransitions(string declName, TransitionsBlock transitions)
     {
+        var verifyIndex = BuildTransitionVerifyIndex(transitions);
+
         foreach (var entry in transitions.Entries)
         {
             var hasGuard = entry.Arrows.Any(a => a.Checks.Count > 0);
@@ -66,10 +68,9 @@ public sealed class ContractValidator
             if (!hasGuard && !hasWith)
                 continue; // tautological — no obligation
 
-            var (happyPathCount, verifiedRejections) =
-                CountTransitionVerifications(transitions, entry.Name);
+            var tally = verifyIndex.TryGetValue(entry.Name, out var v) ? v : new VerifyTally();
 
-            if (happyPathCount == 0)
+            if (tally.HappyPathCount == 0)
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.MissingHappyPathVerification,
@@ -78,71 +79,90 @@ public sealed class ContractValidator
                     entry.Location));
             }
 
-            var declaredRejections = CollectArrowRejectionVariants(entry);
-            foreach (var used in declaredRejections)
+            foreach (var (variant, rejectsLocation) in CollectArrowRejectionVariants(entry))
             {
-                if (!verifiedRejections.Contains(used))
+                if (!tally.Rejections.Contains(variant))
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.MissingRejectionVerification,
-                        $"Rejection '{used}' is declared on transition '{declName}.{entry.Name}' but has no verification",
+                        $"Rejection '{variant}' is declared on transition '{declName}.{entry.Name}' but has no verification",
                         DiagnosticSeverity.Warning,
-                        entry.Location));
+                        rejectsLocation));
                 }
             }
         }
     }
 
     /// <summary>
-    /// Counts happy-path and rejection assertions in the transitions block's
-    /// verify blocks that target the given entry by transition-name match.
+    /// Single pass over a transitions block's verify assertions, indexed by
+    /// transition name. Avoids re-scanning per entry (O(entries × assertions)
+    /// becomes O(entries) + O(assertions)). Uses <see cref="ExtractVariantName"/>
+    /// for the call target so qualified call expressions (e.g.
+    /// <c>QualifiedIdentifierExpr</c>) are handled the same as plain identifiers.
     /// </summary>
-    private static (int HappyPathCount, HashSet<string> Rejections) CountTransitionVerifications(
-        TransitionsBlock transitions, string entryName)
+    private static Dictionary<string, VerifyTally> BuildTransitionVerifyIndex(TransitionsBlock transitions)
     {
-        var happyPathCount = 0;
-        var verifiedRejections = new HashSet<string>();
+        var index = new Dictionary<string, VerifyTally>();
         foreach (var verify in transitions.VerifyBlocks)
         {
             foreach (var assertion in verify.Assertions)
             {
                 if (assertion.Inputs.Count == 0 || assertion.Inputs[0] is not CallExpr call)
                     continue;
-                if (call.Target is not IdentifierExpr id || id.Name != entryName)
+                var transitionName = ExtractVariantName(call.Target);
+                if (transitionName is null)
                     continue;
+
+                if (!index.TryGetValue(transitionName, out var tally))
+                {
+                    tally = new VerifyTally();
+                    index[transitionName] = tally;
+                }
 
                 if (assertion.Expected.RejectsValue is not null)
                 {
                     var variantName = ExtractVariantName(assertion.Expected.RejectsValue);
                     if (variantName is not null)
-                        verifiedRejections.Add(variantName);
+                        tally.Rejections.Add(variantName);
                 }
                 else
                 {
-                    happyPathCount++;
+                    tally.HappyPathCount++;
                 }
             }
         }
-        return (happyPathCount, verifiedRejections);
+        return index;
     }
 
     /// <summary>
-    /// Collects rejection variant names from every <c>check ... rejects ...</c>
-    /// clause across the entry's arrows.
+    /// Tally of verify assertions targeting one transition entry: happy-path
+    /// count and the set of rejection variants that were verified.
     /// </summary>
-    private static HashSet<string> CollectArrowRejectionVariants(TransitionEntry entry)
+    private sealed class VerifyTally
     {
-        var rejections = new HashSet<string>();
+        public int HappyPathCount;
+        public readonly HashSet<string> Rejections = new();
+    }
+
+    /// <summary>
+    /// Collects rejection variants declared by <c>check ... rejects ...</c> clauses
+    /// across the entry's arrows, paired with the source location of the
+    /// <c>rejects</c> expression so each diagnostic points at the clause it
+    /// names (helpful when an entry has multiple checks). When the same variant
+    /// is declared on multiple arrows, the first location wins.
+    /// </summary>
+    private static IEnumerable<(string Variant, SourceLocation Location)> CollectArrowRejectionVariants(TransitionEntry entry)
+    {
+        var seen = new HashSet<string>();
         foreach (var arrow in entry.Arrows)
         {
             foreach (var check in arrow.Checks)
             {
                 var name = ExtractVariantName(check.RejectsExpr);
-                if (name is not null)
-                    rejections.Add(name);
+                if (name is not null && seen.Add(name))
+                    yield return (name, check.RejectsExpr.Location);
             }
         }
-        return rejections;
     }
 
     private void ValidateFulfills(FunctionDecl func)
