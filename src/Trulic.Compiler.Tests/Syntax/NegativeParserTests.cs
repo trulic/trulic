@@ -58,6 +58,18 @@ import Examples.Shared { }
     }
 
     [Fact]
+    public void ExternModule_WithoutName_Fails()
+    {
+        AssertParseFailure("extern module");
+    }
+
+    [Fact]
+    public void ExternModule_MalformedName_Fails()
+    {
+        AssertParseFailure("extern module 123Bad");
+    }
+
+    [Fact]
     public void CompletelyEmptyInput_Fails()
     {
         AssertParseFailure("");

@@ -5,6 +5,7 @@ Trulic is a Domain-Specific Language (DSL) for modeling domain complexity. Verif
 Trulic generates always up to date documentation from the source.
 
 - The repository includes a VS Code syntax-highlighting extension in `vscode-extension/`; keep it up to date with language and grammar changes
+- When you add or extend a language construct that's user-visible (a new AST field, declaration kind, or modifier — e.g. `module.IsExtern`), also surface it in (a) the doc emitters in `src/Trulic.Compiler/CodeGen/` (`DocumentationMarkdownEmitter`, `DocumentationJsonEmitter`) and (b) the JSON artifact schema at `docs/spec/doc-artifact.schema.json`. Otherwise the construct ships invisible to anyone reading the generated docs.
 - Keep descriptions concise, avoid verbosity
 - Do not create examples for everything, prefer fewer examples with better descriptions
 - Do not mention older versions or iterations
@@ -18,12 +19,14 @@ Trulic generates always up to date documentation from the source.
   - `Trulic.Runtime` — Option, Result, TrulicList, TrulicMap (used by generated code)
   - `Trulic.Compiler` — Lexer, Parser (Superpower), AST, Analysis, Code Gen, Test Gen
   - `Trulic.SourceGenerator` — IIncrementalGenerator wrapper (must target netstandard2.0)
-  - `Trulic.Cli` — Spectre.Console CLI (`compile run/check`, `init`, `lsp`)
+  - `Trulic.Cli` — Spectre.Console CLI (`compile run/check/docs`, `init`, `lsp`)
+  - `Trulic.Lsp` — Language server (definition, hover, completion, document symbols, diagnostics)
   - `Trulic.Compiler.Tests` — Fast unit tests (no file I/O)
   - `Trulic.Compiler.Tests.E2E` — Full pipeline tests on real .trulic files
+  - `Trulic.Lsp.Tests` — LSP handler tests against an in-memory workspace
   - `Trulic.Benchmarks` — BenchmarkDotNet with [MemoryDiagnoser]
-- Targets .NET 10 with C# 14, warnings-as-errors, and analyzers enabled via `Directory.Build.props`
-- Tests requiring unsupported parser syntax are marked `[Fact(Skip = "Requires v0.2: ...")]` with milestone reason
+- `Trulic.Compiler`, `Trulic.Runtime`, and `Trulic.SourceGenerator` target netstandard2.0 (for source generator compatibility); all other projects target net10.0 via `Directory.Build.props`
+- Tests blocked on an unimplemented feature are marked `[Fact(Skip = "Requires #NNN: <short reason>")]` with the tracking issue number
 
 ## Parser
 
@@ -33,22 +36,34 @@ Trulic generates always up to date documentation from the source.
 - `ParserExtensions.cs` provides Pidgin-equivalent combinators missing from Superpower: `Before()`, `IgnoreMany()`, `SeparatedAndOptionallyTerminated()`, `Optional()` returning `Maybe<T>`
 - Parser is the performance bottleneck (~93% of pipeline time); if optimization is needed, target the parser first
 
+## Testing guidelines
+
+- Every feature or change needs both happy-path and error-path tests
+- Error-path tests must verify:
+  - The correct diagnostic code is produced (e.g., `TRULIC1001`, `TRULIC2001`)
+  - Error messages mention the offending name (type, field, module) so users can locate the issue
+  - Error locations (line/column) are populated and accurate
+  - All errors are reported, not just the first one
+- For parser changes: add negative tests in `NegativeParserTests.cs` for invalid syntax the parser should reject (missing semicolons, unclosed braces, malformed declarations)
+- For analysis/semantic changes: add tests in the relevant analyzer test class verifying the diagnostic code and message content
+- For codegen changes: add tests verifying both the generated output and that invalid inputs are handled
+- E2E tests (`Trulic.Compiler.Tests.E2E`) exercise the full pipeline on real `.trulic` files from `examples/` and `stdlib/`:
+  - `EndToEndTests` — runs source through Lexer → Parser → SemanticAnalyzer → CSharpEmitter and verifies no errors and non-empty output; also tests cross-module imports and verify/test generation
+  - `CodeGenCompilationTests` — feeds emitted C# into Roslyn and asserts it compiles without diagnostics
+  - Add E2E tests when: introducing a new language feature end-to-end, adding or modifying an example `.trulic` file, or changing codegen in ways that could produce invalid C#
+  - Unit tests cover individual components in isolation; E2E tests catch integration issues across the pipeline (e.g., parser produces AST that the emitter mishandles)
+
+## Running tests and benchmarks
+
+- Requires .NET 10 SDK (`dotnet --version` should show 10.x); if `dotnet` is not on PATH, use the full path (e.g., `/root/.dotnet/dotnet`)
+- Unit tests: `dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj`
+- E2E tests: `dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj`
+- Benchmarks: `dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release -- --filter '*'`
+- BenchmarkDotNet requires `dotnet` on PATH; if installed in a non-standard location, prepend: `PATH="/root/.dotnet:$PATH"`
+- Filter specific benchmarks: `--filter '*ParserBenchmarks*'`
+
 ## Analyzer suppressions
 
 - Runtime: CA1716, CA1715 — `Option` and `Result<T, E>` are intentional domain names matching Trulic language constructs
 - Compiler: CA1305, CA1310, CA1720 — code gen emits C# source text, not locale-sensitive user-facing strings
 - Test/Benchmark projects: CA1707, CA1861, CA1822 — test naming conventions, inline test data, xUnit instance methods
-
-## Agent skills
-
-### Issue tracker
-
-Issues live in `trulic/trulic` on GitHub, accessed via the `gh` CLI. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Canonical triage role names, with `needs-info` mapped to the existing `needs-detail` label. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context layout — one `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

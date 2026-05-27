@@ -1,4 +1,4 @@
-module Standard.Security
+extern module Standard.Security
 
 rationale {
   Security operations require deterministic, pure implementations for 

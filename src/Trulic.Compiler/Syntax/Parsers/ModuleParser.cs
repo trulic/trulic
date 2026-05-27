@@ -18,7 +18,7 @@ public static class ModuleParser
     private static TokenListParser<TokenKind, ModuleDecl> ModuleImpl =>
         from _nl1 in SkipNewlines
         from loc in CurrentPos
-        from moduleName in DeclarationParsers.ModuleDecl
+        from header in DeclarationParsers.ModuleHeader
         from _nl2 in SkipNewlines
         from imports in ImportSection
         from rationale in RationaleSection
@@ -26,11 +26,12 @@ public static class ModuleParser
         from _nl3 in SkipNewlines
         from _eof in Tok(TokenKind.Eof)
         select new ModuleDecl(
-            moduleName,
+            header.Name,
             imports,
             declarations,
             rationale,
-            loc);
+            loc,
+            header.IsExtern);
 
     /// <summary>
     /// Skips newlines and stray doc comments that appear between sections.

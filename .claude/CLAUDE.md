@@ -5,6 +5,7 @@ Trulic is a Domain-Specific Language (DSL) for modeling domain complexity. Verif
 Trulic generates always up to date documentation from the source.
 
 - The repository includes a VS Code syntax-highlighting extension in `vscode-extension/`; keep it up to date with language and grammar changes
+- When you add or extend a language construct that's user-visible (a new AST field, declaration kind, or modifier — e.g. `module.IsExtern`), also surface it in (a) the doc emitters in `src/Trulic.Compiler/CodeGen/` (`DocumentationMarkdownEmitter`, `DocumentationJsonEmitter`) and (b) the JSON artifact schema at `docs/spec/doc-artifact.schema.json`. Otherwise the construct ships invisible to anyone reading the generated docs.
 - Keep descriptions concise, avoid verbosity
 - Do not create examples for everything, prefer fewer examples with better descriptions
 - Do not mention older versions or iterations
@@ -18,12 +19,14 @@ Trulic generates always up to date documentation from the source.
   - `Trulic.Runtime` — Option, Result, TrulicList, TrulicMap (used by generated code)
   - `Trulic.Compiler` — Lexer, Parser (Superpower), AST, Analysis, Code Gen, Test Gen
   - `Trulic.SourceGenerator` — IIncrementalGenerator wrapper (must target netstandard2.0)
-  - `Trulic.Cli` — Spectre.Console CLI (`compile run/check`, `init`, `lsp`)
+  - `Trulic.Cli` — Spectre.Console CLI (`compile run/check/docs`, `init`, `lsp`)
+  - `Trulic.Lsp` — Language server (definition, hover, completion, document symbols, diagnostics)
   - `Trulic.Compiler.Tests` — Fast unit tests (no file I/O)
   - `Trulic.Compiler.Tests.E2E` — Full pipeline tests on real .trulic files
+  - `Trulic.Lsp.Tests` — LSP handler tests against an in-memory workspace
   - `Trulic.Benchmarks` — BenchmarkDotNet with [MemoryDiagnoser]
-- `Trulic.Compiler` and `Trulic.Runtime` target netstandard2.0 (for source generator compatibility); all other projects target net10.0 via `Directory.Build.props`
-- Tests requiring unsupported parser syntax are marked `[Fact(Skip = "Requires v0.2: ...")]` with milestone reason
+- `Trulic.Compiler`, `Trulic.Runtime`, and `Trulic.SourceGenerator` target netstandard2.0 (for source generator compatibility); all other projects target net10.0 via `Directory.Build.props`
+- Tests blocked on an unimplemented feature are marked `[Fact(Skip = "Requires #NNN: <short reason>")]` with the tracking issue number
 
 ## Parser
 

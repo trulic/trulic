@@ -180,6 +180,7 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", module.Name);
+        w.WriteBoolean("isExtern", module.IsExtern);
 
         if (module.Rationale is not null)
             w.WriteString("rationale", module.Rationale.Text.Trim());

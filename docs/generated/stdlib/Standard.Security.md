@@ -1,4 +1,4 @@
-# Module: Standard.Security
+# Extern module: Standard.Security
 
 ## Rationale
 

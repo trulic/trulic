@@ -3,6 +3,7 @@
   "modules": [
     {
       "name": "Test.FullCoverage",
+      "isExtern": false,
       "rationale": "Full-coverage fixture for the documentation pipeline.\nEvery construct declared below should round-trip through the emitter\nwith its docs, fields, and verify assertions intact.",
       "imports": [],
       "tags": [

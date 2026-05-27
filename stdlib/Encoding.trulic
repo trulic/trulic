@@ -1,4 +1,4 @@
-module Standard.Encoding
+extern module Standard.Encoding
 
 rationale {
   Safe, explicit conversion between Bytes and String formats prevents

@@ -22,6 +22,12 @@ public sealed class SemanticAnalyzer
     {
         var diagnostics = new List<Diagnostic>();
 
+        // Phase 0: ADR-0001 — extern declarations are only legal inside an
+        // 'extern module', and an extern module may contain only extern
+        // declarations plus their supporting error and union types.
+        foreach (var module in modules)
+            diagnostics.AddRange(ExternModuleAnalyzer.Analyze(module));
+
         // Phase 1: build a symbol table per module
         var tables = new Dictionary<string, SymbolTable>();
         foreach (var module in modules)

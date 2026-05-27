@@ -179,7 +179,8 @@ public static class DocumentationMarkdownEmitter
     private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, List<Diagnostic> diagnostics)
     {
         var sb = new StringBuilder();
-        sb.Append("# Module: ").Append(module.Name).Append("\n\n");
+        var header = module.IsExtern ? "# Extern module: " : "# Module: ";
+        sb.Append(header).Append(module.Name).Append("\n\n");
 
         if (module.Rationale is not null)
         {

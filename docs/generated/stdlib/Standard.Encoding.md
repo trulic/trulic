@@ -1,4 +1,4 @@
-# Module: Standard.Encoding
+# Extern module: Standard.Encoding
 
 ## Rationale
 

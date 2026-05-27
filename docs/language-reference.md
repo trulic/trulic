@@ -1493,14 +1493,27 @@ public static Result<AuditLog, LogError> RecordTransfer(
 
 ### Extern Functions
 
-Extern functions declare a signature without a body. The host runtime must provide the implementation via partial classes or dependency injection. They are used for stdlib intrinsics (cryptography, encoding) and other host-provided operations.
+Extern functions declare **domain primitives** — operations that are conceptually pure (deterministic, no side effects, no ambient input) but whose body cannot be expressed in Trulic source, such as cryptographic hashes or encoding routines. The host runtime provides the implementation via partial classes or dependency injection.
+
+**Where extern declarations are allowed.** Extern declarations are only legal inside a module introduced as `extern module Foo.Bar`. Such a module may contain only extern declarations and the supporting `error` and `union` types referenced in their signatures — no `pure` or `contextual` functions, no shapes, no entities. Application code never declares extern; needs are met by importing an extern module from the stdlib or a trusted library.
 
 ```trulic
-extern HashSha256(data: String): String
-extern Base64Encode(data: String): String
+extern module Standard.Encoding
+
+extern ToHex(data: Bytes): String
+extern FromHex(text: String): Result<Bytes, EncodingError>
+
+error EncodingError {
+  InvalidHexCharacter(Position: Integer, Character: String)
+  InvalidHexLength(Length: Integer)
+}
 ```
 
-Extern functions cannot have clauses (`rejects`, `using`, `emits`), verify blocks, or bodies. `pure` and `contextual` functions always require a body.
+**Conceptual purity.** An extern function must behave as if it were pure: the same inputs must produce the same outputs, with no observable side effects and no access to ambient state (time, randomness, identifiers, the network). Nondeterminism is the job of **capabilities** (`Moment`, `Seed`, `CauseId`) on contextual functions, not extern.
+
+**No clauses, no body.** Extern functions cannot have `rejects`, `using`, or `emits` clauses, verify blocks, or bodies. Errors are expressed in the return type — typically `Result<T, SomeError>`. `pure` and `contextual` functions always require a body.
+
+**Why the restriction.** Extern is a library-author tool for declaring domain primitives, not an application-author tool for calling host code. Restricting extern to dedicated modules prevents it from being used as a backdoor FFI that bypasses capabilities and undermines the "no ambient access" rule. See [ADR-0001](adr/0001-extern-restricted-to-extern-modules.md).
 
 ## 4.2 Signature & Return Types
 
