@@ -14,14 +14,18 @@ namespace Trulic.Compiler.Syntax.Parsers;
 public static class DeclarationParsers
 {
     // -------------------------------------------------------------------------
-    // Module declaration: module Dotted.Name
+    // Module declaration: [extern] module Dotted.Name
     // -------------------------------------------------------------------------
 
-    public static readonly TokenListParser<TokenKind, string> ModuleDecl = Parse.Ref(() => ModuleDeclImpl);
-    private static TokenListParser<TokenKind, string> ModuleDeclImpl =>
+    public record ModuleHeaderInfo(string Name, bool IsExtern);
+
+    public static readonly TokenListParser<TokenKind, ModuleHeaderInfo> ModuleHeader =
+        Parse.Ref(() => ModuleHeaderImpl);
+    private static TokenListParser<TokenKind, ModuleHeaderInfo> ModuleHeaderImpl =>
+        from externKw in Tok(TokenKind.Extern).Optional()
         from _mod in Tok(TokenKind.Module)
         from name in QualifiedNameString
-        select name;
+        select new ModuleHeaderInfo(name, externKw.HasValue);
 
     // -------------------------------------------------------------------------
     // Import declaration

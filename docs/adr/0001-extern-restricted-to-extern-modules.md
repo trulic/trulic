@@ -1,5 +1,5 @@
 ---
-status: proposed (not yet enforced by the compiler — see #284)
+status: accepted
 ---
 
 # Restrict `extern` to dedicated extern modules

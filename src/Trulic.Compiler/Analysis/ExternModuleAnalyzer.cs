@@ -1,0 +1,84 @@
+using System.Collections.Generic;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// Enforces ADR-0001: <c>extern</c> declarations are only legal inside modules
+/// introduced as <c>extern module Foo</c>, and an extern module may contain only
+/// extern declarations plus the error and union types referenced in their
+/// signatures.
+/// </summary>
+public static class ExternModuleAnalyzer
+{
+    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
+    {
+        var diagnostics = new List<Diagnostic>();
+
+        if (module.IsExtern)
+        {
+            foreach (var decl in module.Declarations)
+            {
+                switch (decl)
+                {
+                    case FunctionDecl fn when fn.Kind == FunctionKind.Extern:
+                    case ErrorDecl:
+                    case UnionDecl:
+                        break;
+                    case FunctionDecl fn:
+                        diagnostics.Add(NonExternMember(
+                            fn.Name,
+                            fn.Kind == FunctionKind.Pure ? "pure" : "contextual",
+                            "function",
+                            fn.Location));
+                        break;
+                    case ShapeDecl shape:
+                        diagnostics.Add(NonExternMember(shape.Name, "shape", "declaration", shape.Location));
+                        break;
+                    case EntityDecl entity:
+                        diagnostics.Add(NonExternMember(entity.Name, "entity", "declaration", entity.Location));
+                        break;
+                    case TraitDecl trait:
+                        diagnostics.Add(NonExternMember(trait.Name, "trait", "declaration", trait.Location));
+                        break;
+                    case TypeAliasDecl alias:
+                        diagnostics.Add(NonExternMember(alias.Name, "type alias", "declaration", alias.Location));
+                        break;
+                    case TagDecl tag:
+                        diagnostics.Add(NonExternMember(tag.Name, "tag", "declaration", tag.Location));
+                        break;
+                    case ProjectionDecl projection:
+                        diagnostics.Add(NonExternMember(projection.Name, "projection", "declaration", projection.Location));
+                        break;
+                }
+            }
+        }
+        else
+        {
+            foreach (var decl in module.Declarations)
+            {
+                if (decl is FunctionDecl fn && fn.Kind == FunctionKind.Extern)
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.ExternOutsideExternModule,
+                        $"'extern' declaration '{fn.Name}' is only allowed in an 'extern module'. " +
+                        "To use host primitives, import an extern module from the stdlib or a trusted library; " +
+                        "do not declare new externs in application code.",
+                        DiagnosticSeverity.Error,
+                        fn.Location));
+                }
+            }
+        }
+
+        return diagnostics;
+    }
+
+    private static Diagnostic NonExternMember(string name, string kindLabel, string noun, SourceLocation location) =>
+        new(
+            DiagnosticCodes.ExternModuleHasNonExternMember,
+            $"'extern module' may contain only extern declarations, error types, and unions; " +
+            $"'{name}' is a {kindLabel} {noun}.",
+            DiagnosticSeverity.Error,
+            location);
+}

@@ -9,7 +9,8 @@ public record ModuleDecl(
     IReadOnlyList<ImportDecl> Imports,
     IReadOnlyList<AstNode> Declarations,
     RationaleBlock? Rationale,
-    SourceLocation Location
+    SourceLocation Location,
+    bool IsExtern = false
 ) : AstNode(Location);
 
 public record ImportDecl(

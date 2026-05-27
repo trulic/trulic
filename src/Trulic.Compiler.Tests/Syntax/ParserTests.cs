@@ -25,6 +25,51 @@ public class ParserTests
         Assert.Empty(module.Declarations);
     }
 
+    [Fact]
+    public void ModuleDeclaration_IsExternFalseByDefault()
+    {
+        var module = Parse("module Test.Plain");
+        Assert.False(module.IsExtern);
+    }
+
+    [Fact]
+    public void ExternModuleDeclaration_SetsIsExternTrue()
+    {
+        var module = Parse("extern module Standard.Encoding");
+        Assert.Equal("Standard.Encoding", module.Name);
+        Assert.True(module.IsExtern);
+    }
+
+    [Fact]
+    public void ExternModule_AcceptsExternDeclarations()
+    {
+        var module = Parse(@"
+extern module Test.Externs
+
+extern Sha256(data: Bytes): Bytes
+");
+        Assert.True(module.IsExtern);
+        Assert.Single(module.Declarations);
+        var fn = Assert.IsType<FunctionDecl>(module.Declarations[0]);
+        Assert.Equal(FunctionKind.Extern, fn.Kind);
+        Assert.Equal("Sha256", fn.Name);
+    }
+
+    [Fact]
+    public void NonExternModule_StillAcceptsExternDeclarationAtParseLevel()
+    {
+        // The parser must accept this so the analyser can report the semantic error.
+        var module = Parse(@"
+module Test.App
+
+extern Sha256(data: Bytes): Bytes
+");
+        Assert.False(module.IsExtern);
+        Assert.Single(module.Declarations);
+        var fn = Assert.IsType<FunctionDecl>(module.Declarations[0]);
+        Assert.Equal(FunctionKind.Extern, fn.Kind);
+    }
+
     // -----------------------------------------------------------------------
     // Import
     // -----------------------------------------------------------------------

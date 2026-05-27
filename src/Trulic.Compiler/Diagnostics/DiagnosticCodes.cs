@@ -86,6 +86,10 @@ public static class DiagnosticCodes
     // Recursive call graphs — Trulic functions must terminate by construction
     public const string RecursiveCallGraph = "TRULIC2038";
 
+    // ADR-0001: 'extern' declarations restricted to dedicated 'extern module' files
+    public const string ExternOutsideExternModule = "TRULIC2039";
+    public const string ExternModuleHasNonExternMember = "TRULIC2040";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

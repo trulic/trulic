@@ -42,6 +42,8 @@ TRULIC2035	EntityCollectionIdentityField
 TRULIC2036	DuplicateFieldName
 TRULIC2037	UnknownTransitionState
 TRULIC2038	RecursiveCallGraph
+TRULIC2039	ExternOutsideExternModule
+TRULIC2040	ExternModuleHasNonExternMember
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
