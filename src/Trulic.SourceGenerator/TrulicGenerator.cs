@@ -99,7 +99,21 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 }
             }
 
-            // Emit xUnit tests
+            // Emit verification manifest (unified runtime, ADR-0002 #264).
+            // Each module emits one __TrulicVerificationManifest.g.cs the
+            // runtime walks. xUnit emission below is being removed in the
+            // same PR; for now both coexist so the existing E2E tests stay
+            // green during incremental development.
+            foreach (var module in parsedModules)
+            {
+                foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module))
+                {
+                    spc.AddSource(hintName, sourceText);
+                }
+            }
+
+            // Emit xUnit tests (slated for removal in the same PR; see
+            // ADR-0002 2026-05-27 amendment in this branch).
             foreach (var module in parsedModules)
             {
                 foreach (var (hintName, sourceText) in XUnitTestEmitter.Emit(module))
