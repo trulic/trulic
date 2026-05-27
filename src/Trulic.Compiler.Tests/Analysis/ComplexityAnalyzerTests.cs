@@ -110,7 +110,7 @@ public class ComplexityAnalyzerTests
     }
 
     [Fact]
-    public void RequiredHappyPaths_Linear_Returns1()
+    public void RequiredDistinctTraces_Linear_Returns1()
     {
         var func = ParseFunction("""
             module Test.TCC
@@ -119,11 +119,11 @@ public class ComplexityAnalyzerTests
               return a + b;
             }
             """);
-        Assert.Equal(1, ComplexityAnalyzer.RequiredHappyPaths(func));
+        Assert.Equal(1, ComplexityAnalyzer.RequiredDistinctTraces(func));
     }
 
     [Fact]
-    public void RequiredHappyPaths_TCC5_Returns2()
+    public void RequiredDistinctTraces_TCC5_Returns2()
     {
         // TCC=5: 1 + floor((5-1)/4) = 1 + 1 = 2
         var func = ParseFunction("""
@@ -151,21 +151,21 @@ public class ComplexityAnalyzerTests
             """);
         var tcc = ComplexityAnalyzer.ComputeTCC(func);
         Assert.True(tcc >= 5, $"Expected TCC >= 5, got {tcc}");
-        Assert.Equal(1 + (tcc - 1) / 4, ComplexityAnalyzer.RequiredHappyPaths(func));
+        Assert.Equal(1 + (tcc - 1) / 4, ComplexityAnalyzer.RequiredDistinctTraces(func));
     }
 
     [Fact]
-    public void RequiredHappyPaths_Extern_Returns0()
+    public void RequiredDistinctTraces_Extern_Returns0()
     {
         var func = ParseFunction("""
             module Test.TCC
             extern Intrinsic(data: String): String
             """);
-        Assert.Equal(0, ComplexityAnalyzer.RequiredHappyPaths(func));
+        Assert.Equal(0, ComplexityAnalyzer.RequiredDistinctTraces(func));
     }
 
     [Fact]
-    public void RequiredHappyPaths_TableOnly_ReturnsDistinctValues()
+    public void RequiredDistinctTraces_TableOnly_ReturnsDistinctValues()
     {
         var func = ParseFunction("""
             module Test.TCC
@@ -179,7 +179,7 @@ public class ComplexityAnalyzerTests
             }
             """);
         // TCC=1, table-only, 3 distinct RHS values
-        Assert.Equal(3, ComplexityAnalyzer.RequiredHappyPaths(func));
+        Assert.Equal(3, ComplexityAnalyzer.RequiredDistinctTraces(func));
     }
 
     [Fact]
@@ -197,7 +197,7 @@ public class ComplexityAnalyzerTests
             }
             """);
         // x+1, x*2, x-3 are 3 distinct RHS values
-        Assert.Equal(3, ComplexityAnalyzer.RequiredHappyPaths(func));
+        Assert.Equal(3, ComplexityAnalyzer.RequiredDistinctTraces(func));
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public class ComplexityAnalyzerTests
             }
             """);
         // x+1 appears twice, x*2 once → 2 distinct
-        Assert.Equal(2, ComplexityAnalyzer.RequiredHappyPaths(func));
+        Assert.Equal(2, ComplexityAnalyzer.RequiredDistinctTraces(func));
     }
 
     [Fact]
@@ -233,7 +233,7 @@ public class ComplexityAnalyzerTests
             }
             """);
         // literal 10, binary x+1, identifier x → 3 distinct
-        Assert.Equal(3, ComplexityAnalyzer.RequiredHappyPaths(func));
+        Assert.Equal(3, ComplexityAnalyzer.RequiredDistinctTraces(func));
     }
 
     [Fact]
@@ -344,7 +344,7 @@ public class ComplexityAnalyzerTests
             }
             """);
         // Compute(x) twice (dedup), Other(x) once → 2 distinct
-        Assert.Equal(2, ComplexityAnalyzer.RequiredHappyPaths(func));
+        Assert.Equal(2, ComplexityAnalyzer.RequiredDistinctTraces(func));
     }
 
     [Fact]
@@ -360,7 +360,7 @@ public class ComplexityAnalyzerTests
               };
             }
             """);
-        Assert.Equal(2, ComplexityAnalyzer.RequiredHappyPaths(func));
+        Assert.Equal(2, ComplexityAnalyzer.RequiredDistinctTraces(func));
     }
 
     [Fact]
@@ -383,6 +383,6 @@ public class ComplexityAnalyzerTests
         // match with 2 arms: TCC = 1 + (2-1) = 2
         // table inside match arm has 3 distinct RHS values
         // mixed: max(1 + (2-1)/4, 3) = max(1, 3) = 3
-        Assert.Equal(3, ComplexityAnalyzer.RequiredHappyPaths(func));
+        Assert.Equal(3, ComplexityAnalyzer.RequiredDistinctTraces(func));
     }
 }

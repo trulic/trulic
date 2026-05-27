@@ -56,7 +56,7 @@ Trulic uses **Contract-Based Verification Obligations** to ensure completeness:
   - **Happy Path Obligation**: At least one verification must exist where the function returns a success outcome.
   - **Contract Rejection Obligations**: For each declared rejection kind in the function's signature/contract, at least one verification must exist where the function returns that rejection kind.
   - **Closed Rejection Set**: It is a compile/verifier error if a function rejects with a kind not declared in its contract.
-- **Trulic Cyclomatic Complexity (TCC)**: The number of required happy-path verifications increases based on cyclomatic complexity computed from the Trulic AST/IR (not emitted host artifacts), using the formula: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
+- **Trulic Cyclomatic Complexity (TCC)**: The number of required distinct execution traces increases based on cyclomatic complexity computed from the Trulic AST/IR (not emitted host artifacts), using the formula: `requiredDistinctTraces = 1 + floor((TCC - 1) / 4)` (see language-reference §6.6.2 for the rationale behind the step width).
 - **No Dead Contract Members**: Every declared rejection kind must be reachable and demonstrated by at least one verification.
 - **Build Enforcement**: The build pipeline fails if any function lacks required verifications or declares rejection kinds without proof.
 

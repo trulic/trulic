@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Analysis;
 ///   trace-fingerprinting but counted on a separate axis by
 ///   <see cref="ComplexityAnalyzer.ComputeTableComplexity"/>, NOT by
 ///   <see cref="ComplexityAnalyzer.ComputeTCC"/>. The
-///   <c>RequiredHappyPaths</c> formula combines both axes.</item>
+///   <c>RequiredDistinctTraces</c> formula combines both axes.</item>
 /// </list>
 /// </summary>
 public enum BranchKind
