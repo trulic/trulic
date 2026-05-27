@@ -1830,6 +1830,161 @@ public class DocumentationJsonEmitterTests
         Assert.Equal("Log", blocks[1].GetString());
     }
 
+    // =========================================================================
+    // #200 / #303 — proof and conjecture surface in the artifact
+    // =========================================================================
+
+    [Fact]
+    public void Function_WithProof_EmitsProofsArrayWithBindingsAndAssertions()
+    {
+        var json = EmitJson("""
+            module Test.Proofs
+
+            pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
+              proof "zero rate is identity" forall (item) {
+                (item, 0.0) == item
+              }
+              proof "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
+                (item, rate) <= item
+              }
+            {
+              return item * (1.0 - rate);
+            }
+            """);
+        var doc = ParseJson(json);
+        var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+        Assert.True(func.TryGetProperty("proofs", out var proofs));
+        Assert.Equal(2, proofs.GetArrayLength());
+
+        var identity = proofs[0];
+        Assert.Equal("zero rate is identity", identity.GetProperty("name").GetString());
+        var bindings = identity.GetProperty("bindings");
+        Assert.Equal(1, bindings.GetArrayLength());
+        Assert.Equal("item", bindings[0].GetProperty("name").GetString());
+        // Bindings that inherit the enclosing parameter's type omit `type`.
+        Assert.False(bindings[0].TryGetProperty("type", out _));
+        // The first proof has no `where` clause, so the field is absent.
+        Assert.False(identity.TryGetProperty("where", out _));
+        var firstAssertion = identity.GetProperty("assertions")[0];
+        Assert.Equal("equality", firstAssertion.GetProperty("expected").GetProperty("kind").GetString());
+        Assert.Equal("item", firstAssertion.GetProperty("expected").GetProperty("value").GetString());
+        // Default `==` operator is omitted so artifacts stay byte-identical
+        // for verify-only callers.
+        Assert.False(firstAssertion.GetProperty("expected").TryGetProperty("comparisonOp", out _));
+
+        var bounded = proofs[1];
+        Assert.Equal("discount never exceeds the input", bounded.GetProperty("name").GetString());
+        Assert.Equal(2, bounded.GetProperty("bindings").GetArrayLength());
+        Assert.Contains(">= 0.0", bounded.GetProperty("where").GetString());
+        var boundedExpected = bounded.GetProperty("assertions")[0].GetProperty("expected");
+        Assert.Equal("equality", boundedExpected.GetProperty("kind").GetString());
+        // Ordering operators on proof rows surface via `comparisonOp`.
+        Assert.Equal("<=", boundedExpected.GetProperty("comparisonOp").GetString());
+        Assert.Equal("item", boundedExpected.GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public void Function_WithConjecture_EmitsConjecturesArrayAndTypedBinding()
+    {
+        var json = EmitJson("""
+            module Test.Conjectures
+
+            pure Square(n: Integer): Integer
+              conjecture "always non-negative" forall (n) {
+                (n) >= 0
+              }
+            {
+              return n * n;
+            }
+            """);
+        var doc = ParseJson(json);
+        var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+        Assert.True(func.TryGetProperty("conjectures", out var conjectures));
+        Assert.Equal(1, conjectures.GetArrayLength());
+
+        var c = conjectures[0];
+        Assert.Equal("always non-negative", c.GetProperty("name").GetString());
+        var expected = c.GetProperty("assertions")[0].GetProperty("expected");
+        Assert.Equal(">=", expected.GetProperty("comparisonOp").GetString());
+        Assert.Equal("0", expected.GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public void Function_WithoutProofOrConjecture_OmitsThoseArrays()
+    {
+        // Existing verify-only functions must not gain new fields — the
+        // 0.6 byte-stable contract guarantees additive optional fields
+        // appear only when the source uses them.
+        var json = EmitJson("""
+            module Test.PlainVerify
+
+            pure Identity(n: Integer): Integer
+              verify "trivial" { (1) == 1 }
+            {
+              return n;
+            }
+            """);
+        var doc = ParseJson(json);
+        var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+        Assert.False(func.TryGetProperty("proofs", out _));
+        Assert.False(func.TryGetProperty("conjectures", out _));
+    }
+
+    [Fact]
+    public void Function_FunctionLevelFulfills_AppearAlongsideProof()
+    {
+        // A `fulfills(...)` clause at the function level still surfaces
+        // even when the function also declares `proof` / `conjecture`
+        // blocks, so governance views keep working under the new shape.
+        var json = EmitJson("""
+            module Test.ProofFulfills
+
+            pure Doubler(n: Integer): Integer
+              fulfills("REQ-501")
+              proof "is double" forall (n) {
+                (n) == n + n
+              }
+            {
+              return n + n;
+            }
+            """);
+        var doc = ParseJson(json);
+        var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+        var fulfills = func.GetProperty("fulfills");
+        Assert.Equal(1, fulfills.GetArrayLength());
+        Assert.Equal("REQ-501", fulfills[0].GetString());
+
+        // The governance view should pick the claim up via `requirements[]`.
+        var requirements = doc.RootElement.GetProperty("requirements");
+        Assert.Equal(1, requirements.GetArrayLength());
+        Assert.Equal("REQ-501", requirements[0].GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public void Function_TypedForallBinding_EmitsTypeField()
+    {
+        // Fresh `forall (x: T)` bindings (not matching an enclosing
+        // parameter) must serialize their explicit type annotation.
+        var json = EmitJson("""
+            module Test.TypedBinding
+
+            pure Constant(): Integer
+              conjecture "any integer round-trips" forall (x: Integer) {
+                () == 0
+              }
+            {
+              return 0;
+            }
+            """);
+        var doc = ParseJson(json);
+        var binding = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0]
+            .GetProperty("conjectures")[0]
+            .GetProperty("bindings")[0];
+        Assert.Equal("x", binding.GetProperty("name").GetString());
+        Assert.Equal("Integer", binding.GetProperty("type").GetString());
+    }
+
     [Fact]
     public void TagGovernance_SurfacesAppliedTagsEvenWhenUndeclared()
     {

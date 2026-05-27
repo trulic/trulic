@@ -111,6 +111,34 @@ public class DocArtifactSchemaTests
     }
 
     [Fact]
+    public void ProofAndConjectureArtifact_ConformsToSchema()
+    {
+        // Proof / conjecture blocks are not yet exercised by the
+        // examples or stdlib corpora, so the existing conformance
+        // checks above can't see them. This case keeps the schema
+        // entries for `proofs`, `conjectures`, `propertyBlock`,
+        // `forallBinding`, and the new `comparisonOp` field honest.
+        var module = TrulicParser.Parse("""
+            module Test.PropertyBlocks
+
+            pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
+              proof "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
+                (item, rate) <= item
+              }
+              conjecture "fresh binding samples a domain" forall (x: Integer) {
+                (item, rate) == item
+              }
+            {
+              return item * (1.0 - rate);
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var json = DocumentationJsonEmitter.Emit([module], result);
+
+        AssertConformsToSchema(json);
+    }
+
+    [Fact]
     public void SchemaVersion_MatchesEmitterVersion()
     {
         // Force a test failure when the version constant in the emitter is

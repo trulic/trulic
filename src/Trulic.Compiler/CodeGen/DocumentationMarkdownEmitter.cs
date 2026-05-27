@@ -410,7 +410,12 @@ public static class DocumentationMarkdownEmitter
                 sb.Append('\n');
             }
 
-            var allFulfills = f.Fulfills.Concat(f.VerifyBlocks.SelectMany(v => v.Fulfills)).Distinct().ToList();
+            var allFulfills = f.Fulfills
+                .Concat(f.VerifyBlocks.SelectMany(v => v.Fulfills))
+                .Concat(f.ProofBlocks.SelectMany(p => p.Fulfills))
+                .Concat(f.ConjectureBlocks.SelectMany(c => c.Fulfills))
+                .Distinct()
+                .ToList();
             if (allFulfills.Count > 0)
             {
                 var rendered = allFulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, f.Location));
@@ -437,7 +442,68 @@ public static class DocumentationMarkdownEmitter
                 }
                 sb.Append('\n');
             }
+
+            if (f.ProofBlocks.Count > 0)
+                WritePropertyBlockSection(sb, "Proofs", f.ProofBlocks
+                    .Select(p => new PropertyBlockView(p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills, p.Location)),
+                    config, diagnostics);
+
+            if (f.ConjectureBlocks.Count > 0)
+                WritePropertyBlockSection(sb, "Conjectures", f.ConjectureBlocks
+                    .Select(c => new PropertyBlockView(c.Name, c.Bindings, c.Where, c.Assertions, c.Fulfills, c.Location)),
+                    config, diagnostics);
         }
+    }
+
+    /// <summary>
+    /// Lightweight, format-agnostic view that lets the markdown emitter
+    /// render `proof` and `conjecture` blocks through one method. The two
+    /// AST records carry identical fields but are distinct types, so a
+    /// shared view keeps the rendering logic in a single place.
+    /// </summary>
+    private readonly record struct PropertyBlockView(
+        string Name,
+        IReadOnlyList<ForallBinding> Bindings,
+        AstNode? Where,
+        IReadOnlyList<VerifyAssertion> Assertions,
+        IReadOnlyList<string> Fulfills,
+        SourceLocation Location);
+
+    /// <summary>
+    /// Renders a "Proofs:" / "Conjectures:" section. Each block lists its
+    /// name, forall-binding list (with explicit type annotation when the
+    /// source supplied one), optional `where` clause, optional `fulfills`,
+    /// and each assertion through the shared verify formatter — the
+    /// expectation formatter honours the assertion's comparison operator,
+    /// so `<= item` / `>= 0` round-trip faithfully.
+    /// </summary>
+    private static void WritePropertyBlockSection(
+        StringBuilder sb,
+        string heading,
+        IEnumerable<PropertyBlockView> blocks,
+        TrulicProjectConfig config,
+        List<Diagnostic> diagnostics)
+    {
+        sb.Append("**").Append(heading).Append(":**\n\n");
+        foreach (var block in blocks)
+        {
+            var bindingList = string.Join(", ", block.Bindings.Select(b =>
+                b.Type is null ? b.Name : $"{b.Name}: {b.Type.Format()}"));
+            sb.Append("- **").Append(block.Name).Append("** — `forall (")
+              .Append(bindingList).Append(')');
+            if (block.Where is not null)
+                sb.Append(" where ").Append(TrulicExpressionFormatter.Format(block.Where));
+            sb.Append('`');
+            if (block.Fulfills.Count > 0)
+            {
+                var rendered = block.Fulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, block.Location));
+                sb.Append(" — fulfills ").Append(string.Join(", ", rendered));
+            }
+            sb.Append('\n');
+            foreach (var assertion in block.Assertions)
+                sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
+        }
+        sb.Append('\n');
     }
 
     /// <summary>

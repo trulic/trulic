@@ -328,4 +328,55 @@ public class DocumentationMarkdownEmitterTests
             """);
         Assert.DoesNotContain("**Preconditions:**", md);
     }
+
+    [Fact]
+    public void Function_WithProofAndConjecture_RendersBothSections()
+    {
+        // Both kinds of property block render under distinct headings,
+        // with the forall-binding list, optional `where`, and the
+        // comparison operator surfacing in each assertion bullet.
+        var md = EmitMarkdown("""
+            module Test.PropertyBlocks
+
+            pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
+              proof "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
+                (item, rate) <= item
+              }
+              conjecture "non-negative when bounded" forall (item, rate) where rate >= 0.0 {
+                (item, rate) >= 0.0
+              }
+            {
+              return item * (1.0 - rate);
+            }
+            """);
+
+        Assert.Contains("**Proofs:**", md);
+        Assert.Contains("**discount never exceeds the input**", md);
+        Assert.Contains("forall (item, rate) where rate >= 0.0", md);
+        Assert.Contains("<= item", md);
+
+        Assert.Contains("**Conjectures:**", md);
+        Assert.Contains("**non-negative when bounded**", md);
+        Assert.Contains(">= 0.0", md);
+    }
+
+    [Fact]
+    public void Function_TypedForallBinding_RendersTypeAnnotation()
+    {
+        // A fresh `forall (x: T)` binding that does not match an
+        // enclosing parameter must show its explicit type annotation in
+        // the rendered binding list.
+        var md = EmitMarkdown("""
+            module Test.TypedBinding
+
+            pure Identity(): Integer
+              conjecture "round-trip" forall (x: Integer) {
+                () == 0
+              }
+            {
+              return 0;
+            }
+            """);
+        Assert.Contains("forall (x: Integer)", md);
+    }
 }
