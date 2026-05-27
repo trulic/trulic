@@ -389,6 +389,156 @@ public class BranchSitesTests
     }
 
     [Fact]
+    public void Walker_Handles_All_Common_Container_Shapes_Without_Drift()
+    {
+        // Exercise as many of the container-expression cases as possible in
+        // one realistic shape: emit statement, member access, index, list,
+        // construct, with-update, unary, rounded division. None of these
+        // introduce branch sites on their own; the test is here as a smoke
+        // guard so adding new container kinds isn't silently dropped.
+        var func = ParseFunction("""
+            module Test.B
+
+            shape Order {
+              Id: Integer
+              Total: Decimal
+              Items: List<Integer>
+            }
+
+            union OrderEvent {
+              Paid(Total: Decimal)
+            }
+
+            contextual Touch(o: Order): Order
+              using [Moment]
+            {
+              let avg = o.Total / 4;
+              let neg = -o.Id;
+              let first = o.Items[0];
+              let evt = OrderEvent.Paid(avg);
+              emit evt;
+              return o with { Total: avg };
+            }
+            """);
+
+        var sites = BranchSites.Enumerate(func).ToList();
+        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+
+        // No branching constructs → 0 sites and TCC=1. The test exists to
+        // exercise the container-recursion code paths; if any container
+        // case throws or under-walks, this fails or drifts.
+        Assert.Empty(sites);
+        Assert.Equal(1, tcc);
+    }
+
+    [Fact]
+    public void Walker_Handles_If_Expression_And_Branching_Containers()
+    {
+        // Combine an IfExpr (value-producing ternary form) with a nested
+        // MatchExpr inside the with-update assignment value. Confirms both
+        // the IfExpr branch case and the with-recursion find nested decisions.
+        var func = ParseFunction("""
+            module Test.B
+
+            shape Box { Id: Integer }
+
+            pure Pick(box: Box, flag: Boolean): Box
+            {
+              return box with {
+                Id: if (flag) {
+                  match box.Id {
+                    0 => 100
+                    _ => box.Id + 1
+                  }
+                } else {
+                  0
+                }
+              };
+            }
+            """);
+
+        var sites = BranchSites.Enumerate(func).ToList();
+        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+
+        // IfExpr (+1) + MatchExpr 2 arms (+1) = 2 branch sites.
+        Assert.Equal(2, sites.Count);
+        Assert.Contains(sites, s => s.Kind == BranchKind.If);
+        Assert.Contains(sites, s => s.Kind == BranchKind.MatchArm);
+        Assert.Equal(tcc, sites.Count + 1);
+    }
+
+    [Fact]
+    public void Walker_Handles_Indexed_Field_Assignment_And_Lists()
+    {
+        // IndexedFieldAssignment (`o with { Items[0]: x }`) and ListExpr
+        // are both container shapes the walker must recurse through.
+        // Coverage gap regression: the foreach loops in those cases were
+        // never visited because no test exercised either AST shape.
+        var func = ParseFunction("""
+            module Test.B
+
+            shape Order {
+              Id: Integer
+              Items: List<Integer>
+            }
+
+            pure Update(o: Order, n: Integer): Order
+              verify "two-element list" {
+                (Order { Id: 1, Items: [1, 2] }, 99)
+                  == Order { Id: 1, Items: [99, 2] }
+              }
+            {
+              return o with { Items[0]: n };
+            }
+            """);
+
+        var sites = BranchSites.Enumerate(func).ToList();
+        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+
+        // No branching constructs → 0 sites, TCC=1. The test exists to
+        // exercise the recursion paths for IndexedFieldAssignment and
+        // ListExpr; if either is missed (no recursion into the segment
+        // index or list elements), the walker silently drops nested
+        // branches in real code.
+        Assert.Empty(sites);
+        Assert.Equal(1, tcc);
+        // RequiredHappyPaths exercises CollectTables on the function body
+        // too, walking the same containers.
+        Assert.True(ComplexityAnalyzer.RequiredDistinctTraces(func) >= 1);
+    }
+
+    [Fact]
+    public void Walker_Handles_Reject_And_Emit_Statement_Children()
+    {
+        // RejectStatement.Error and EmitStatement.Event can themselves
+        // contain nested branching (e.g. reject (match status { … }) ).
+        // Walker must recurse to count those arms.
+        var func = ParseFunction("""
+            module Test.B
+
+            error E {
+              Bad(Reason: Integer)
+            }
+
+            pure Throw(n: Integer): Integer
+              rejects E
+            {
+              reject E.Bad(match n {
+                0 => 1
+                _ => 2
+              });
+            }
+            """);
+
+        var sites = BranchSites.Enumerate(func).ToList();
+        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+
+        // 2 arms → 1 MatchArm site. Confirms RejectStatement walked into.
+        Assert.Equal(1, sites.Count(s => s.Kind == BranchKind.MatchArm));
+        Assert.Equal(tcc, sites.Count + 1);
+    }
+
+    [Fact]
     public void Function_Calls_Are_Not_Traced()
     {
         // Per the 2026-05-27 grilling Q5: function calls into other

@@ -241,6 +241,56 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Verify_Runner_Handles_Rich_Source_With_Match_Reject_And_With_Update()
+    {
+        // Comprehensive shape: union, error, contextual function with
+        // capabilities, pattern-match dispatch, reject + with-update + emit
+        // — exercises many ManifestEmitter and walker branches in one
+        // end-to-end test.
+        WriteSource("rich.trulic", """
+            module Test.Rich
+
+            union OrderStatus {
+              Draft
+              Submitted
+              Paid
+            }
+
+            shape Order {
+              Id: Integer
+              Status: OrderStatus
+            }
+
+            error OrderError {
+              InvalidStateTransition(From: OrderStatus, To: OrderStatus)
+            }
+
+            contextual Submit(o: Order): Order
+              rejects OrderError
+              using [Moment]
+              verify "draft submits" {
+                (Order { Id: 1, Status: OrderStatus.Draft }) == Order { Id: 1, Status: OrderStatus.Submitted }
+              }
+            {
+              match o.Status {
+                Draft => {
+                  return o with { Status: OrderStatus.Submitted };
+                }
+                _ => reject OrderError.InvalidStateTransition(o.Status, OrderStatus.Submitted)
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures, string.Join("; ",
+            run.Diagnostics.Select(d => $"{d.Code}:{d.Message}")
+                .Concat(run.Results.Where(r => r.State != VerificationState.Verified)
+                    .Select(r => $"{r.EntryName}={r.State}"))));
+        Assert.Single(run.Results);
+    }
+
+    [Fact]
     public void Result_SourceFile_Is_Populated_From_Originating_Trulic_Path()
     {
         // Regression for the previously-empty SourceFile field. The
