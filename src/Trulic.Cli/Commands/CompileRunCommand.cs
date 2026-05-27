@@ -159,7 +159,7 @@ public sealed class CompileRunCommand : Command<CompileRunCommand.Settings>
 
         foreach (var module in parsedModules)
         {
-            foreach (var (hintName, sourceText) in XUnitTestEmitter.Emit(module))
+            foreach (var (hintName, sourceText) in XUnitTestEmitter.Emit(module, parsedModules))
             {
                 var path = Path.Combine(testsDir, hintName);
                 File.WriteAllText(path, sourceText);

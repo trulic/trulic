@@ -13,6 +13,12 @@ public class TestEmitterTests
         return string.Join("\n", outputs.Select(o => o.SourceText));
     }
 
+    private static string EmitTestsForModule(ModuleDecl target, params ModuleDecl[] allModules)
+    {
+        var outputs = XUnitTestEmitter.Emit(target, allModules).ToList();
+        return string.Join("\n", outputs.Select(o => o.SourceText));
+    }
+
     [Fact]
     public void FunctionWithEqualityVerify_GeneratesAssertEqual()
     {
@@ -787,6 +793,53 @@ public class TestEmitterTests
         Assert.Contains("var state = CounterProjection.Initial;", code);
         Assert.Contains("CounterProjection.Apply(state, CountEvent.Incremented(5))", code);
         Assert.Contains("state.Total", code);
+    }
+
+    [Fact]
+    public void ProjectionVerifyBlock_CrossModuleEvent_ResolvesImportedVariant()
+    {
+        // Projection in module A handles an event union declared in module B.
+        // A braced verify event literal must resolve the imported variant
+        // and emit the static factory call (not `new ...(field: ...)`,
+        // which would not compile against the abstract record + factory
+        // shape unions emit). The generated test must also `using` the
+        // imported module's namespace.
+        var sharedModule = TrulicParser.Parse("""
+            module Shared.Events
+
+            union CountEvent {
+              Incremented(By: Integer)
+            }
+            """);
+        var projectionModule = TrulicParser.Parse("""
+            module Test.Cross
+
+            import Shared.Events
+
+            shape Counter {
+              Total: Integer
+            }
+
+            projection Counter handles CountEvent {
+              init {
+                Total: 0
+              }
+
+              when Incremented(evt) {
+                return state with { Total: state.Total + evt.By };
+              }
+
+              verify "accumulates" {
+                [ CountEvent.Incremented { By: 5 } ] is { Total: 5 }
+              }
+            }
+            """);
+
+        var code = EmitTestsForModule(projectionModule, projectionModule, sharedModule);
+
+        Assert.Contains("using Shared.Events;", code);
+        Assert.Contains("CountEvent.Incremented(5)", code);
+        Assert.DoesNotContain("new CountEvent.Incremented(", code);
     }
 
     [Fact]

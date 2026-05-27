@@ -11,18 +11,29 @@ namespace Trulic.Compiler.TestGen;
 /// </summary>
 public static class XUnitTestEmitter
 {
-    public static IEnumerable<(string HintName, string SourceText)> Emit(ModuleDecl module)
+    /// <summary>
+    /// Emit xUnit test files for the verify blocks in <paramref name="module"/>.
+    /// When <paramref name="allModules"/> is provided, cross-module symbol
+    /// resolution kicks in — currently used by projection verify generation
+    /// to resolve event variants declared in an imported module and to emit
+    /// the imported namespace as a <c>using</c> directive so the generated
+    /// tests compile. When omitted, only declarations in <paramref name="module"/>
+    /// are visible (back-compat for single-module callers).
+    /// </summary>
+    public static IEnumerable<(string HintName, string SourceText)> Emit(
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null)
     {
         module = UfcsRewriter.RewriteModule(module);
         var ns = module.Name.Replace(".", "_");
         var functionsClass = module.Name.Split('.').Last() + "Functions";
         var functions = module.Declarations.OfType<FunctionDecl>()
             .Where(f => f.VerifyBlocks.Count > 0);
+        var importedModules = ResolveImportedModules(module, allModules);
 
         foreach (var func in functions)
         {
             var sb = new StringBuilder();
-            EmitFileHeader(sb, ns, module);
+            EmitFileHeader(sb, ns, module, importedModules);
             EmitTestClass(sb, func, module, functionsClass);
             sb.AppendLine("}");
 
@@ -33,7 +44,7 @@ public static class XUnitTestEmitter
         foreach (var (declName, transitions) in TransitionDeclsWithVerify(module))
         {
             var sb = new StringBuilder();
-            EmitFileHeader(sb, ns, module);
+            EmitFileHeader(sb, ns, module, importedModules);
             EmitTransitionTestClass(sb, declName, transitions, module);
             sb.AppendLine("}");
 
@@ -44,12 +55,32 @@ public static class XUnitTestEmitter
             .Where(p => p.VerifyBlocks.Count > 0))
         {
             var sb = new StringBuilder();
-            EmitFileHeader(sb, ns, module);
-            EmitProjectionTestClass(sb, projection, module);
+            EmitFileHeader(sb, ns, module, importedModules);
+            EmitProjectionTestClass(sb, projection, module, importedModules);
             sb.AppendLine("}");
 
             yield return ($"{ns}.{projection.Name}ProjectionTests.g.cs", sb.ToString());
         }
+    }
+
+    /// <summary>
+    /// Resolve the subset of <paramref name="allModules"/> referenced by
+    /// <paramref name="module"/>'s import list. Returns an empty list when
+    /// <paramref name="allModules"/> is null (single-module compilation).
+    /// </summary>
+    private static IReadOnlyList<ModuleDecl> ResolveImportedModules(
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules)
+    {
+        if (allModules is null || module.Imports.Count == 0)
+            return Array.Empty<ModuleDecl>();
+        var lookup = allModules
+            .Where(m => !ReferenceEquals(m, module))
+            .ToDictionary(m => m.Name);
+        return module.Imports
+            .Select(i => lookup.TryGetValue(i.ModulePath, out var m) ? m : null)
+            .Where(m => m is not null)
+            .Select(m => m!)
+            .ToList();
     }
 
     /// <summary>Shapes and entities whose transitions block carries verify blocks.</summary>
@@ -173,7 +204,8 @@ public static class XUnitTestEmitter
     }
 
     private static void EmitProjectionTestClass(
-        StringBuilder sb, ProjectionDecl projection, ModuleDecl module)
+        StringBuilder sb, ProjectionDecl projection, ModuleDecl module,
+        IReadOnlyList<ModuleDecl> importedModules)
     {
         sb.AppendLine($"public class {projection.Name}ProjectionTests");
         sb.AppendLine("{");
@@ -185,7 +217,8 @@ public static class XUnitTestEmitter
                 var testName = SanitizeTestName(block.Name);
                 if (block.Assertions.Count > 1)
                     testName += $"_Case{i + 1}";
-                EmitProjectionTestMethod(sb, projection.Name, block.Assertions[i], testName, module);
+                EmitProjectionTestMethod(
+                    sb, projection.Name, block.Assertions[i], testName, module, importedModules);
             }
         }
     }
@@ -196,7 +229,8 @@ public static class XUnitTestEmitter
     /// state with an equality or pattern expectation.
     /// </summary>
     private static void EmitProjectionTestMethod(
-        StringBuilder sb, string projectionName, VerifyAssertion assertion, string testName, ModuleDecl module)
+        StringBuilder sb, string projectionName, VerifyAssertion assertion, string testName,
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         sb.AppendLine("    [Fact]");
         sb.AppendLine($"    public void {testName}()");
@@ -206,7 +240,7 @@ public static class XUnitTestEmitter
         sb.AppendLine($"        var state = {projectionName}Projection.Initial;");
         foreach (var evt in events)
             sb.AppendLine(
-                $"        state = {projectionName}Projection.Apply(state, {EmitProjectionEvent(evt, module)});");
+                $"        state = {projectionName}Projection.Apply(state, {EmitProjectionEvent(evt, module, importedModules)});");
 
         var expected = assertion.Expected;
         if (expected.PatternFields is not null)
@@ -231,15 +265,21 @@ public static class XUnitTestEmitter
     /// (<c>OrderEvent.OrderSubmitted { ... }</c>) is lowered to the union's
     /// positional factory, with each field ordered by its declaration and
     /// coerced to its declared type; other forms are emitted as written.
+    /// The variant lookup walks the local module first, then falls back to
+    /// imported modules so a cross-module event union still emits a valid
+    /// factory call.
     /// </summary>
-    private static string EmitProjectionEvent(AstNode evt, ModuleDecl module)
+    private static string EmitProjectionEvent(
+        AstNode evt, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         if (evt is not ConstructExpr construct)
             return EmitValue(evt);
 
         var typeName = CommonEmitter.ResolveType(construct.Type);
         var parts = typeName.Split('.');
-        var variant = parts.Length >= 2 ? ResolveVariant(module, parts[0], parts[^1]) : null;
+        var variant = parts.Length >= 2
+            ? ResolveVariant(module, importedModules, parts[0], parts[^1])
+            : null;
         if (variant is null)
             return EmitConstruct(construct);
 
@@ -251,8 +291,29 @@ public static class XUnitTestEmitter
         return $"{typeName}({string.Join(", ", args)})";
     }
 
-    /// <summary>Resolves a union or error variant declaration within the module.</summary>
-    private static UnionVariant? ResolveVariant(ModuleDecl module, string unionName, string variantName)
+    /// <summary>
+    /// Resolves a union or error variant declaration in <paramref name="module"/>
+    /// first, then falls back to <paramref name="importedModules"/> so a
+    /// cross-module event union (e.g. a projection in <c>Foo</c> that
+    /// <c>handles Bar.OrderEvent</c>) still resolves its variants.
+    /// </summary>
+    private static UnionVariant? ResolveVariant(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
+        string unionName, string variantName)
+    {
+        var local = ResolveVariantIn(module, unionName, variantName);
+        if (local is not null)
+            return local;
+        foreach (var imported in importedModules)
+        {
+            var found = ResolveVariantIn(imported, unionName, variantName);
+            if (found is not null)
+                return found;
+        }
+        return null;
+    }
+
+    private static UnionVariant? ResolveVariantIn(ModuleDecl module, string unionName, string variantName)
     {
         foreach (var decl in module.Declarations)
         {
@@ -268,7 +329,9 @@ public static class XUnitTestEmitter
         return null;
     }
 
-    private static void EmitFileHeader(StringBuilder sb, string ns, ModuleDecl module)
+    private static void EmitFileHeader(
+        StringBuilder sb, string ns, ModuleDecl module,
+        IReadOnlyList<ModuleDecl> importedModules)
     {
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Collections.Generic;");
@@ -278,6 +341,11 @@ public static class XUnitTestEmitter
         // emitted domain types (errors, events) that assertions reference.
         // Function calls are class-qualified, so no `using static` is needed.
         sb.AppendLine($"using {module.Name};");
+        // Imported modules contribute domain types (event unions, errors)
+        // that verify blocks can reference unqualified, so add a `using`
+        // for each so the generated test compiles.
+        foreach (var imported in importedModules)
+            sb.AppendLine($"using {imported.Name};");
         sb.AppendLine();
         sb.AppendLine($"namespace {ns}.Tests;");
         sb.AppendLine();
