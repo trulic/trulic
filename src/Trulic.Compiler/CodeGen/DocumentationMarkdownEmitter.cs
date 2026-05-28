@@ -518,9 +518,13 @@ public static class DocumentationMarkdownEmitter
         List<Diagnostic> diagnostics,
         SourceLocation location)
     {
-        // Try to apply configured tracker link substitution.
+        // Try to apply configured tracker link substitution. Compare by
+        // content, not reference: Regex.Replace always returns a fresh
+        // string instance when it invokes the evaluator, so a reference
+        // check would treat "matched but no template configured" as
+        // "substituted" and skip the missing-tracker diagnostic below.
         var substituted = TrackerLinkSubstitution.Apply(id, config.Trackers);
-        if (!ReferenceEquals(substituted, id))
+        if (!string.Equals(substituted, id, StringComparison.Ordinal))
             return substituted;
 
         // The string was not substituted. Check if it looks like a tracker

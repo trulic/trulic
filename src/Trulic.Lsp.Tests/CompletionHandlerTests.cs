@@ -307,6 +307,43 @@ public class CompletionHandlerTests
         Assert.Contains(completions, c => c.Label == "Total" && c.Kind == CompKind.Field);
     }
 
+    // --- Token-based fallback when AST parse fails ---
+    //
+    // While the user is mid-edit the parser often fails to produce a
+    // module, so the AST-driven branch in DetermineContext bails out and
+    // we fall back to inspecting the previous token. Every keyword that
+    // a function body can plausibly continue ("after `return `, `let `,
+    // `else `, `emit `, `reject `, `==`, `!=`") must steer the
+    // completion into FunctionBody so users keep getting body keywords
+    // and function names — not the top-level keyword list.
+
+    [Theory]
+    [InlineData("return ", "return")]
+    [InlineData("let ", "let")]
+    [InlineData("else ", "else")]
+    [InlineData("emit ", "emit")]
+    [InlineData("reject ", "reject")]
+    [InlineData("x == ", "return")]
+    [InlineData("x != ", "return")]
+    public void Handle_AfterBodyKeyword_WithUnparseableSource_ReturnsBodyContext(
+        string snippet, string expectedBodyKeyword)
+    {
+        // No `module` declaration, so the parser fails; the AST path is
+        // skipped and DetermineContext falls through to the token-based
+        // heuristic on the last non-whitespace token.
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///fallback.trulic", snippet);
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///fallback.trulic", line: 1, column: snippet.Length + 1);
+
+        Assert.Contains(completions, c => c.Label == expectedBodyKeyword && c.Kind == CompKind.Keyword);
+        // FunctionBody surfaces body keywords; the top-level "module"
+        // keyword must not leak in (that would mean we fell into the
+        // default TopLevel branch).
+        Assert.DoesNotContain(completions, c => c.Label == "module");
+    }
+
     [Fact]
     public void Handle_ParametersFromOtherFunctions_DoNotLeak()
     {

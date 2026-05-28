@@ -192,4 +192,73 @@ public class ExternModuleAnalyzerTests
         Assert.Contains(violations, d => d.Message.Contains("Order"));
         Assert.Contains(violations, d => d.Message.Contains("Helper"));
     }
+
+    [Fact]
+    public void ExternModuleWithEachForbiddenDeclarationKind_AllReportedWithKindLabel()
+    {
+        // Per CLAUDE.md: when code maps an N-state model to an M-state
+        // vocabulary, assert the full mapping. The analyzer rejects
+        // seven declaration kinds with distinct kind labels — every
+        // one must produce a diagnostic that names both the offender
+        // and the kind so users know what to remove.
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample
+
+            extern Hash(data: Bytes): Bytes
+
+            pure PureFn(x: Integer): Integer { return x; }
+
+            contextual ContextualFn(): Integer
+              using [Moment] { return 0; }
+
+            shape SomeShape { Id: String }
+
+            entity SomeEntity { Id: String, Name: String }
+
+            trait SomeTrait { Total: Decimal }
+
+            type Money: Decimal
+              check value >= 0.0 rejects InvalidMoney("must be non-negative")
+
+            tag SomeTag
+
+            union Evt {
+              A
+              B
+            }
+
+            shape ProjState { Count: Integer }
+
+            projection ProjState handles Evt {
+              init { Count: 0 }
+              when A(evt) { return state with { Count: state.Count + 1 }; }
+              when B(evt) { return state; }
+            }
+            """);
+
+        var violations = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.ExternModuleHasNonExternMember)
+            .ToList();
+
+        Assert.Equal(9, violations.Count);
+        AssertViolation(violations, "PureFn", "a pure function");
+        AssertViolation(violations, "ContextualFn", "a contextual function");
+        AssertViolation(violations, "SomeShape", "a shape declaration");
+        AssertViolation(violations, "SomeEntity", "a entity declaration");
+        AssertViolation(violations, "SomeTrait", "a trait declaration");
+        AssertViolation(violations, "Money", "a type alias declaration");
+        AssertViolation(violations, "SomeTag", "a tag declaration");
+        AssertViolation(violations, "ProjState", "a shape declaration");
+        AssertViolation(violations, "ProjState", "a projection declaration");
+
+        // Every diagnostic must be an error with a real location.
+        foreach (var d in violations)
+        {
+            Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+            Assert.True(d.Location.Line > 0, "diagnostic missing line: " + d.Message);
+        }
+    }
+
+    private static void AssertViolation(IReadOnlyList<Diagnostic> violations, string offender, string kindPhrase) =>
+        Assert.Single(violations, d => d.Message.Contains($"'{offender}'") && d.Message.Contains(kindPhrase));
 }
