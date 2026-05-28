@@ -120,6 +120,35 @@ public sealed class ProofStatusTests : IDisposable
     }
 
     [Fact]
+    public void ExportSidecar_KeepsSameNamedClaimsFromDifferentModules()
+    {
+        // Two modules each define `Double` with identically-labelled proof
+        // and conjecture blocks. Their EntryName (proof_Double_… /
+        // conjecture_Double_…) is identical across modules; only the
+        // module-qualified TargetFunction (Test.A.Double vs Test.B.Double)
+        // differs. Keying the sidecar by EntryName alone would collapse the
+        // four claims into two and undercount; the module-qualified key keeps
+        // all four.
+        var moduleA = Source.Replace("module Test.S", "module Test.A");
+        var moduleB = Source.Replace("module Test.S", "module Test.B");
+
+        var pathA = Path.Combine(_root, "a.trulic");
+        var pathB = Path.Combine(_root, "b.trulic");
+        File.WriteAllText(pathA, moduleA);
+        File.WriteAllText(pathB, moduleB);
+
+        VerifyRunner.RunFiles(new[] { pathA, pathB }, cacheRoot: _root);
+
+        var outPath = Path.Combine(_root, "verify", "proof-status.json");
+        var count = ProofStatus.ExportSidecar(_root, outPath);
+
+        Assert.Equal(4, count);
+        var json = File.ReadAllText(outPath);
+        Assert.Contains("Test.A.Double", json);
+        Assert.Contains("Test.B.Double", json);
+    }
+
+    [Fact]
     public void ExportSidecar_EmptyCache_WritesEmptyClaims()
     {
         var outPath = Path.Combine(_root, "proof-status.json");

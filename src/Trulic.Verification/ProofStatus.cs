@@ -111,7 +111,13 @@ public static class ProofStatus
         var claims = new SortedDictionary<string, SidecarClaim>(StringComparer.Ordinal);
         foreach (var entry in entries)
         {
-            claims[entry.Claim.EntryName] = new SidecarClaim
+            // Key by the module-qualified claim identity, not EntryName alone:
+            // EntryName (proof_<fn>_<label>) omits the module, so two modules
+            // that each define a same-named function with the same proof /
+            // conjecture label would collide and silently drop a claim from
+            // the sidecar (and the returned count), defeating the CI diff gate.
+            var key = $"{entry.Claim.TargetFunction}/{entry.Claim.EntryName}";
+            claims[key] = new SidecarClaim
             {
                 Target = entry.Claim.TargetFunction,
                 ClaimHash = entry.ClaimKey.ToString("x16", CultureInfo.InvariantCulture),
