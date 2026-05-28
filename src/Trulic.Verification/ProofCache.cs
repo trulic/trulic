@@ -96,7 +96,9 @@ public sealed class ProofCache
     public bool TryGetClaim(string moduleName, ulong claimKey, out CachedClaim claim)
     {
         var file = LoadModule(moduleName);
-        if (file.Version == _version && file.Entries.TryGetValue(Key(claimKey), out var found))
+        // `found is not null` guards a hand-corrupted file with a null claim
+        // value under an otherwise-valid key.
+        if (file.Version == _version && file.Entries.TryGetValue(Key(claimKey), out var found) && found is not null)
         {
             claim = found;
             return true;
@@ -117,7 +119,24 @@ public sealed class ProofCache
             file.Version = _version;
             file.Entries.Clear();
         }
-        file.Entries[Key(claimKey)] = claim;
+
+        var key = Key(claimKey);
+        // A claim's identity is its module-qualified target + entry name; its
+        // cache key is the logic hash. When the logic drifts the key changes,
+        // so drop any prior entry for the same identity under a different key
+        // before storing the replacement — otherwise the old hash lingers and
+        // `compile proof status` reports it as stale forever (and the sidecar
+        // keeps the dead entry).
+        var superseded = file.Entries
+            .Where(kv => kv.Key != key
+                && kv.Value is not null
+                && kv.Value.TargetFunction == claim.TargetFunction
+                && kv.Value.EntryName == claim.EntryName)
+            .Select(kv => kv.Key)
+            .ToList();
+        foreach (var k in superseded) file.Entries.Remove(k);
+
+        file.Entries[key] = claim;
         _dirtyModules.Add(moduleName);
     }
 
@@ -128,14 +147,22 @@ public sealed class ProofCache
     {
         if (_dirtyModules.Count == 0) return;
 
-        Directory.CreateDirectory(_cacheDir);
-
-        foreach (var moduleName in _dirtyModules)
+        try
         {
-            var path = Path.Combine(_cacheDir, SanitizeFileName(moduleName) + ".json");
-            File.WriteAllText(path, JsonSerializer.Serialize(_modules[moduleName], JsonOptions));
+            Directory.CreateDirectory(_cacheDir);
+
+            foreach (var moduleName in _dirtyModules)
+            {
+                var path = Path.Combine(_cacheDir, SanitizeFileName(moduleName) + ".json");
+                File.WriteAllText(path, JsonSerializer.Serialize(_modules[moduleName], JsonOptions));
+            }
+            _dirtyModules.Clear();
         }
-        _dirtyModules.Clear();
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or JsonException)
+        {
+            // A cache write failure (disk full, locked file, permission issue)
+            // must never break the build — the cache is best-effort.
+        }
     }
 
     /// <summary>
@@ -161,7 +188,7 @@ public sealed class ProofCache
             var file = ReadJson<ModuleCacheFile>(path);
             if (file is null || file.Version != version) continue;
             foreach (var kv in file.Entries)
-                if (ulong.TryParse(kv.Key, System.Globalization.NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var key))
+                if (kv.Value is not null && ulong.TryParse(kv.Key, System.Globalization.NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var key))
                     entries.Add(new CachedEntry(key, kv.Value));
         }
 
@@ -210,7 +237,17 @@ public sealed class ProofCache
 
     private sealed class ModuleCacheFile
     {
+        private Dictionary<string, CachedClaim> _entries = new(StringComparer.Ordinal);
+
         public string Version { get; set; } = "";
-        public Dictionary<string, CachedClaim> Entries { get; set; } = new(StringComparer.Ordinal);
+
+        // Coalesce null on set so a hand-corrupted file with `"entries": null`
+        // deserializes to an empty map rather than a null that would later
+        // throw on iteration, indexing, or Clear().
+        public Dictionary<string, CachedClaim> Entries
+        {
+            get => _entries;
+            set => _entries = value ?? new(StringComparer.Ordinal);
+        }
     }
 }

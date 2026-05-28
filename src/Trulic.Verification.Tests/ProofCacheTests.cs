@@ -123,6 +123,57 @@ public sealed class ProofCacheTests : IDisposable
     }
 
     [Fact]
+    public void NullEntries_TreatedAsEmpty_NoThrow()
+    {
+        // A hand-edited / partially-written file with a null `entries` (or a
+        // null claim value) must be treated as an empty cache, never an NRE.
+        var dir = Path.Combine(_root, ".trulic", "proof-cache");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "M.json"), """{ "version": "1.0.0", "entries": null }""");
+        File.WriteAllText(Path.Combine(dir, "N.json"), """{ "version": "1.0.0", "entries": { "000000000000002a": null } }""");
+
+        var cache = ProofCache.ForRoot(_root, "1.0.0");
+        Assert.False(cache.TryGetClaim("M", 7UL, out _));
+        Assert.False(cache.TryGetClaim("N", 42UL, out _));
+        Assert.Empty(ProofCache.LoadAllEntries(_root, "1.0.0"));
+
+        // Writing into a file that deserialized with a null entries map still
+        // works (the map was coalesced to empty).
+        cache.PutClaim("M", 7UL, Claim("proof_M_p"));
+        Assert.True(cache.TryGetClaim("M", 7UL, out _));
+    }
+
+    [Fact]
+    public void PutClaim_PrunesPriorEntryForSameIdentity_OnLogicDrift()
+    {
+        var cache = ProofCache.ForRoot(_root, "1.0.0");
+        // Same identity (EntryName + TargetFunction), different logic hash.
+        cache.PutClaim("M", 10UL, Claim("proof_M_p"));
+        cache.PutClaim("M", 20UL, Claim("proof_M_p"));
+        cache.Flush();
+
+        // The drifted (old-hash) entry is gone; only the latest survives, so
+        // `compile proof status` won't report it as stale forever.
+        var all = ProofCache.LoadAllEntries(_root, "1.0.0");
+        var entry = Assert.Single(all);
+        Assert.Equal(20UL, entry.ClaimKey);
+        Assert.False(cache.TryGetClaim("M", 10UL, out _));
+        Assert.True(cache.TryGetClaim("M", 20UL, out _));
+    }
+
+    [Fact]
+    public void PutClaim_KeepsDistinctIdentities()
+    {
+        var cache = ProofCache.ForRoot(_root, "1.0.0");
+        // Different EntryName: not superseded, both retained.
+        cache.PutClaim("M", 10UL, Claim("proof_M_p"));
+        cache.PutClaim("M", 20UL, Claim("proof_M_q"));
+
+        Assert.True(cache.TryGetClaim("M", 10UL, out _));
+        Assert.True(cache.TryGetClaim("M", 20UL, out _));
+    }
+
+    [Fact]
     public void Flush_IsNoOp_WhenNothingDirty()
     {
         var cache = ProofCache.ForRoot(_root, "1.0.0");
