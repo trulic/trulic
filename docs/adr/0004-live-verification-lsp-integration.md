@@ -1,0 +1,324 @@
+---
+status: accepted
+date: 2026-05-28
+---
+
+# Live verification: LSP integration on top of the unified runtime
+
+ADR-0002 committed `Trulic.Verification` to a single in-process verification
+runtime. ADR-0003 locked the whole-module VC claim catalog and the per-VC
+`Tier` metadata channel. This ADR locks the LSP-facing surface (#276) that
+turns those substrates into edit-driven live feedback: a new
+`IncrementalDriver` session API in `Trulic.Verification`, an LSP-side
+`VerificationScheduler` that owns tier policy, a single custom
+`trulic/liveDecorations` notification for VSCode inline + gutter rendering,
+and a benchmark surface in `Trulic.Benchmarks` measuring the
+edit-to-decoration round trip against `examples/` + `stdlib/`.
+
+## Scope
+
+This ADR covers the LSP integration that consumes the runtime ADR-0002
+defined, on the substrate ADR-0003 widened to module-level claims:
+
+- The `IncrementalDriver` API contract — what it owns, what it doesn't.
+- The split between the driver (dumb) and the LSP scheduler (smart).
+- The cancellation policy on incoming edits.
+- The wire surface to VSCode: standard LSP primitives plus one custom
+  notification.
+- The failure-rendering bandwidth path (virtual document + native diff
+  editor + shared pretty-printer with #204).
+- The worker pool sizing for cold SMT during live editing.
+- The benchmark shape that enforces the latency SLO.
+
+It does **not** re-decide the runtime substrate (ADR-0002), the claim
+catalog or tier metadata source (ADR-0003), the proof cache key (#207's
+`{logicHash, trulicVersion}`), or the `verify` / `proof` / `conjecture`
+language surface (#200).
+
+## Decisions
+
+### IncrementalDriver — long-lived session, pre-parsed AST handoff
+
+A new public API in `Trulic.Verification` (`IncrementalDriver`) sits
+alongside the cold `VerifyRunner`. The driver owns a warm Roslyn
+`CSharpCompilation`, accepts `ApplyEdit(filePath, ModuleDecl)` calls from
+the LSP workspace, swaps the affected syntax tree into the compilation
+via `CSharpCompilation.ReplaceSyntaxTree`, re-emits, loads into a fresh
+collectible `AssemblyLoadContext`, and re-runs only the affected manifest
+entries. The driver consumes pre-parsed `ModuleDecl`s — it never re-reads
+files from disk and never re-parses text the LSP already parsed for its
+own surfaces.
+
+`VerifyRunner.RunFiles` stays as the cold one-shot CLI path
+(`compile verify`). The two paths share emission, manifest, and execution
+machinery; they diverge only on what's kept warm between calls.
+
+### Driver dumb, scheduler smart
+
+The driver does not act on `VcTier`. It exposes:
+
+- `ListEntries() → IReadOnlyList<EntryDescriptor>` — each descriptor
+  carries `Tier`, target FQN, and the entry's transitive Logic Hash.
+- `ExecuteEntries(IEnumerable<EntryDescriptor>, CT) → IAsyncEnumerable<VerificationResult>`
+  — short-circuits cache hits inline; otherwise discharges in the order
+  the scheduler asked for.
+
+`Trulic.Lsp.Verification.VerificationScheduler` is the only component that
+reads `Tier` as a scheduling concept. It batches `Instant` entries for
+synchronous execution, dispatches `Fast` and `Background` to a bounded
+worker pool, and owns the cancellation policy below. This preserves
+ADR-0003's "tier is metadata for downstream consumers, not a runtime mode
+switch" line — the driver remains tier-blind.
+
+### Affected-verify targeting via transitive Logic Hash diff
+
+The targeting key is `LogicHasher.ComputeTargetHashes` (`Trulic.Compiler`).
+On each `ApplyEdit`, the driver recomputes the target-hash map; for every
+FQN whose hash changed, every verify/proof/conjecture/module-VC whose
+`TargetFunction == FQN` is marked dirty and queued for the scheduler.
+Unaffected entries hit the `{logicHash, trulicVersion}` proof-discharge
+cache (#207) and skip execution.
+
+The #42 trace fingerprint serves a different question — distinct execution
+traces per verify (TRULIC3005) — and is not used for targeting. The issue
+body's framing of "#42 provides the verify → function map" is corrected
+here: #207's transitive Logic Hash is the targeting primitive.
+
+### Cancel-by-Logic-Hash-diff on new edits
+
+On `ApplyEdit`, the scheduler cancels only in-flight discharges whose
+target function's transitive Logic Hash changed in the edit. Discharges
+for unaffected functions continue to completion, populate the proof-cache,
+and the next round reads them as cache hits. This generalises the issue
+body's "cancel-and-restart" recommendation — it reduces to that on broad
+edits, and is strictly better when typing affects a narrow closure.
+
+Race semantics are safe by the cache contract: any in-flight that writes
+cache after its target's hash already drifted produces a cache entry for
+the *old* hash; the next round computes the new hash and misses, so the
+stale entry is harmless.
+
+### Standard LSP primitives plus one custom notification
+
+The issue's "no protocol extensions" stance is relaxed for a single
+purpose-specific notification. The standard LSP primitives carry the
+structured state:
+
+- **CodeLens above each function** — short state-word form: `verified`,
+  `1 failed`, `running…`, `verified · 1 proof refused`, etc. Clicking
+  drives `#204 trulic why`.
+- **Hover on function name / assertion** — full obligation table on the
+  function; per-assertion failure message inline on assertions.
+- **Diagnostics** — failures (`error`) and refusals (`warning`) only.
+  Verified rows do not pollute the Problems panel.
+
+The custom surface is the live decoration channel:
+
+- **`trulic/liveDecorations` notification** (server → client) — per-document
+  list of `(line, column, state)` tuples. The VSCode extension subscribes
+  and translates to `TextEditor.setDecorations` calls for inline coloured
+  dots beside each assertion line and a gutter-column summary beside each
+  verify/proof/conjecture block.
+
+Other LSP clients (vim, emacs, neovim) ignore the unknown notification and
+degrade gracefully to the standard-primitive surfaces. The custom channel
+is additive, not a replacement.
+
+### Failure rendering: virtual document + native diff editor
+
+A failed verify with a complex `Actual` / `Expected` payload exceeds the
+hover tooltip's ~500-char ceiling. The hover renders the values inline
+only when their combined length stays under that threshold; otherwise it
+shows a one-line summary plus a markdown command link that opens a
+virtual document URI (`trulic-verify://<module>/<function>/<block>/<assertion>`)
+as a read-only VSCode diff editor — `Expected` on the left pane, `Actual`
+on the right. Clicking the inline assertion dot has the same effect.
+
+A new `WitnessPrettyPrinter` in `Trulic.Verification` renders both the
+`Actual` / `Expected` strings on `VerificationResult` and the `Witness`
+tree from ADR-0003 into a stable line-based form. `#204 trulic why`
+reuses the same printer for terminal output with ANSI colouring, so the
+CLI's failure rendering and the IDE's diff editor agree byte-for-byte
+modulo colour codes. This resolves ADR-0003's deferred "WitnessModel
+rendering at the diagnostic surface" open question by giving it a
+concrete location and a second consumer.
+
+### Worker pool — `min(8, ProcessorCount - 1)`, configurable, single pool
+
+The scheduler owns one worker pool whose default size is
+`Math.Min(8, Math.Max(1, Environment.ProcessorCount - 1))`. The cap at 8
+is an isolation guarantee, not a performance limit: each Z3 context
+allocates 50–200 MB, and uncapped parallelism on high-core dev workstations
+causes the LSP process to thrash GC, biting the < 100 ms P50 budget on
+*unrelated* code paths. Steady-state typing rarely saturates the pool;
+the cap matters most at cold-cache moments where dozens of proofs queue
+at once.
+
+`trulic.json` exposes `"verify": { "maxParallelSmt": <int> }` for adopters
+who want different sizing. The single-pool decision (rather than a
+tier-split Fast/Background pool) is sized for v0.2; tier-split pools
+remain a follow-up if measurements show Fast-tier starvation behind
+Background induction.
+
+### Benchmark surface — `Trulic.Benchmarks/LspLiveVerificationBenchmarks.cs`
+
+The acceptance SLOs (P50 < 100 ms, P95 < 300 ms, P99 < 500 ms for the
+inline tier; sub-10 ms cache hits) are enforced by a BenchmarkDotNet
+benchmark that exercises the live path against `examples/` + `stdlib/`:
+
+- A library of canonical `[Benchmark]` edit shapes —
+  `EditFunctionBody_AffectsOneFunction`,
+  `EditFunctionBody_AffectsTransitiveClosure`,
+  `AddVerifyAssertion_NewLineInsideExistingBlock`,
+  `AddProofBlock_TriggersColdSmt`,
+  `EditUnrelatedComment_CacheHitOnly`. Each maps 1:1 to an acceptance bullet.
+- End-to-end primary metric: `await scheduler.ApplyEditAndWaitForPublish`.
+- Per-phase diagnostic `[Benchmark]` methods (`Phase_ParseOnly`,
+  `Phase_SemanticOnly`, `Phase_EmitCSharp`, `Phase_RoslynCompile`,
+  `Phase_ExecuteVerifies`) reported separately to triage SLO misses.
+- `[PercentileColumn(50, 95, 99)]` and `[MemoryDiagnoser]` produce the SLO
+  output format and GC-pressure record in `BenchmarkDotNet.Artifacts/`.
+
+`Trulic.Benchmarks` gains a project reference to `Trulic.Lsp` to spin up a
+real workspace + scheduler for the harness.
+
+## Considered options
+
+### Driver shape
+
+| Branch | Description | Why rejected / chosen |
+|---|---|---|
+| A | Call `VerifyRunner.RunFiles` on a debounce | Full Parse + Semantic + Roslyn + ALC + Execute on every edit. P50 < 100 ms unreachable on any non-trivial module. |
+| B | Cache loaded assembly; partial recompile only of edited module | Worst of both — machinery without the warm-`CSharpCompilation` win. |
+| C | Two-stage pipeline (fast `compile check` live, full runner debounced) | Honest about an SLO miss; ships verify-state as "stale" between edits. Misses the issue's spreadsheet-feedback claim. |
+| D ✓ | `IncrementalDriver` long-lived session API | Selected. Closest to the latency budget with a single warm `CSharpCompilation` swapped tree-by-tree. |
+
+### Workspace integration
+
+| Branch | Description | Why rejected / chosen |
+|---|---|---|
+| A | Driver pulls via text provider | Leaks filesystem concept into a driver that doesn't need it. |
+| B | Workspace pushes raw text deltas | Re-parses text the LSP already parsed for hover/symbols — wastes the 93% pipeline cost. |
+| C ✓ | Driver consumes pre-parsed `ModuleDecl`s from the workspace | Selected. Halves the per-edit parser cost; `TrulicWorkspace.GetDocumentModule(uri)` already exposes the AST. |
+| D | Shared VFS abstraction | Roslyn-Workspace-style VFS — speculative complexity. |
+
+### Targeting key
+
+| Branch | Description | Why rejected / chosen |
+|---|---|---|
+| A ✓ | Transitive Logic Hash diff (#207) | Selected. Already the proof-cache currency; over-approximates safely; cross-file edits handled. |
+| B | Per-file source-text mtime / hash | Misses cross-file dependencies. |
+| C | Symbol-table diff at workspace level | Overlaps with (A) without buying anything new. |
+| D | Runtime trace fingerprint (#42) | Wrong tool — #42 records intra-function branch traces post-execution, not cross-function dependencies pre-execution. |
+
+### Tier dispatch
+
+| Branch | Description | Why rejected / chosen |
+|---|---|---|
+| A | Driver internally dispatches by tier | Punctures ADR-0003's "tier is metadata, not a runtime mode switch". |
+| B ✓ | Driver publishes tier; LSP scheduler routes | Selected. Honors ADR-0003; scheduler evolves independently. |
+| C | Driver exposes separate `RunInstantTier` / `RunBackgroundTier` methods | Same ADR violation as A under a different shape. |
+
+### Cancellation policy
+
+| Branch | Description | Why rejected / chosen |
+|---|---|---|
+| A | Cancel everything in flight on every edit (issue rec) | Conservative. Throws away in-flight work whose result was still valid. |
+| B ✓ | Cancel only in-flight whose target Logic Hash changed | Selected. Reduces to A on broad edits; strictly better on narrow ones. |
+| C | Let everything complete; ignore stale results | Wastes CPU on entries we'll throw away. |
+| D | Tier-aware cancel (Background only) | Half-measure; doesn't match the actual correctness criterion. |
+
+### LSP wire surface
+
+| Branch | Description | Why rejected / chosen |
+|---|---|---|
+| A | Strict LSP-only (issue acceptance criteria) | Misses positive-feedback UX entirely — diagnostics have no "passing" concept. |
+| B | Inlay hints with unicode glyphs | Stays LSP-compliant; loses gutter affordance; text-not-icon. |
+| C ✓ | Standard primitives + one `trulic/liveDecorations` notification | Selected. Minimal extension; matches the issue's stated UX; other LSP clients degrade gracefully. |
+| D | `Information`-severity diagnostics for verified rows | Pollutes Problems panel. |
+
+### Failure-rendering bandwidth
+
+| Branch | Description | Why rejected / chosen |
+|---|---|---|
+| A | Hover only; truncate | Loses information on complex shapes. |
+| B | Custom webview panel | Reimplements affordances VSCode already has in diff editor. |
+| C ✓ | Virtual document + native VSCode diff editor + thresholded hover | Selected. Native primitives handle arbitrary size; shared `WitnessPrettyPrinter` with #204. |
+| D | Output channel | Useful as secondary surface; bad as primary. |
+
+### Worker pool sizing
+
+| Branch | Description | Why rejected / chosen |
+|---|---|---|
+| A | `Environment.ProcessorCount - 1` (issue rec) | Pathological on 32+ core dev workstations — GC thrash bites unrelated paths. |
+| B | `ProcessorCount / 2` | Approximates physical cores under hyperthreading; arbitrary. |
+| C ✓ | `min(8, ProcessorCount - 1)`, configurable, single pool | Selected. Cap is an isolation guarantee, not a perf limit. |
+| D | Adaptive pool sizing | Speculative complexity. |
+| E | Two pools split by tier | Principled but adds knobs and starvation-profile decisions before measurement. |
+
+## Consequences
+
+- `Trulic.Verification` gains a public `IncrementalDriver` API and an
+  `EntryDescriptor` record on the public surface. Both ship with their
+  own analyzer-guarded `PublicAPI.Shipped.txt` entries.
+- `Trulic.Lsp` gains a `Verification/` directory hosting
+  `VerificationScheduler`, the `trulic/liveDecorations` notification type,
+  and the per-document live-state cache.
+- `vscode-extension/src/extension.ts` grows a subscription to the
+  notification and a `TextEditor.setDecorations` translation layer. The
+  `package.json`'s `displayName` and `description` are updated to
+  advertise live verification.
+- `Trulic.Benchmarks` gains a project reference to `Trulic.Lsp` and a new
+  `LspLiveVerificationBenchmarks` class. CI runs the benchmark on a
+  representative configuration and asserts the SLO numbers.
+- `WitnessPrettyPrinter` lands in `Trulic.Verification` and becomes the
+  single rendering of `WitnessModel` + `Actual` / `Expected` payloads.
+  #204's CLI obligation report consumes it directly; the IDE diff editor
+  consumes it via the virtual-document path.
+- `trulic.json` gains the `"verify": { "maxParallelSmt": <int> }` knob,
+  flowing through ADR-0002's `#194` severity-override config mechanism.
+- The issue body's two wording errors (the #42-vs-#207 conflation on
+  targeting, and the "no protocol extensions" line) are corrected in a
+  resolution comment on issue #276; this ADR is the authoritative source.
+- ADR-0003's deferred "`WitnessModel` rendering" question is decided here
+  (one `WitnessPrettyPrinter`, two consumers).
+
+## Open questions deferred to implementation
+
+- **`LogicHasher.ComputeTargetHashes` hot-path cost.** Recompute over the
+  full workspace on every debounced edit. If benchmarks show it exceeds
+  ~30 ms on a representative corpus, add per-declaration AST-hash
+  memoization. Decided at implementation by measurement.
+- **Debounce window.** Issue suggests 50–150 ms; the specific value is
+  decided at implementation against the benchmark.
+- **Gutter glyph set.** The four `verified` / `failed` / `running` /
+  `refused` states need concrete glyphs and theme colours; UX call
+  decided alongside the VSCode extension implementation.
+- **Stale-state colour during cancel-and-restart.** When the scheduler
+  cancels an in-flight discharge, does its assertion's dot revert to its
+  prior state or transition to `running…`? Decided at implementation
+  based on what feels stable in practice.
+
+## Related
+
+- **#276** — primary issue this ADR resolves.
+- **ADR-0002** — unified verification runtime; this ADR's substrate.
+- **ADR-0003** — whole-module VCs and the `VcTier` metadata channel this
+  ADR's scheduler consumes.
+- **#207** — proof-discharge cache; the `{logicHash, trulicVersion}` key
+  is the cache-hit primitive the scheduler relies on for instant cache
+  short-circuit.
+- **#42** — trace fingerprinting; orthogonal to targeting (serves
+  TRULIC3005, not affected-verify selection).
+- **#204** — `trulic why`; shares `WitnessPrettyPrinter` with this ADR's
+  failure-rendering path.
+- **#200** — `proof` / `conjecture`; provides the tier latency table
+  the scheduler honours.
+- **#263** — diagnostic message quality; the hover and CodeLens text
+  follow the same discipline.
+- **#268** — Decimal SMT encoding; produces the `refused` state the live
+  decoration renders as yellow.
+- **#293** — pre-1.0 schema freeze of `VerificationResult`; consumes the
+  final shape after `WitnessPrettyPrinter` and the live channel have
+  shipped.
+- **#294** — MSBuild build-time gating; orthogonal v0.2 follow-up.
