@@ -9,6 +9,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Live verification: instant inner-loop feedback via in-process runner and LSP decorations** (#276).
+  - `Trulic.Verification.IncrementalDriver` — warm-state in-process session API
+    the LSP scheduler drives. Owns a Roslyn `CSharpCompilation` swapped tree-by-tree
+    on edits; consumes pre-parsed `ModuleDecl` deltas from the LSP workspace
+    (no double-parsing); publishes one `EntryDescriptor` per verify / proof /
+    conjecture carrying tier metadata and the entry's transitive Logic Hash.
+  - `Trulic.Lsp.Verification.VerificationScheduler` — tier-aware LSP policy
+    seat. Runs Instant-tier entries synchronously, dispatches Fast / Background
+    to a bounded worker pool (default `min(8, ProcessorCount - 1)`, configurable
+    via `trulic.json`'s `verify.maxParallelSmt`), and cancels in-flight
+    discharges whose target's transitive Logic Hash changed on the next edit
+    (cancel-by-Logic-Hash-diff). Affected-verify targeting is keyed on #207's
+    transitive Logic Hash — the issue body's #42 framing is corrected in the
+    resolution comment.
+  - `trulic/liveDecorations` custom LSP notification (the single protocol
+    extension ADR-0004 introduces) — per-document `(line, column, state)` rows
+    carrying the four-state model + Running / Unknown for the pre-result gap.
+  - VSCode extension surfaces: inline coloured dots per assertion line
+    (green / red / blue / amber by state), CodeLens above each function with
+    short state-word form (`verified`, `1 failed`, `running…`,
+    `verified · 1 refused`), failure-diagnostic squigglies, and a
+    `trulic-verify://` virtual-document side-by-side diff editor for
+    failed-assertion `actual` vs `expected` payloads of any size.
+  - `Trulic.Verification.WitnessPrettyPrinter` — single rendering of
+    `WitnessModel` + `Actual` / `Expected` payloads. Two consumers: the IDE
+    diff editor surface and #204 `trulic why`'s terminal output. Resolves
+    ADR-0003's deferred pretty-printer question.
+  - `trulic.json` gains a `verify.maxParallelSmt` knob; the JSON schema in
+    `vscode-extension/schemas/` is updated so editors validate the field
+    inline.
+  - `Trulic.Benchmarks/LspLiveVerificationBenchmarks` — edit-to-decoration
+    round-trip benchmarks against `examples/` + `stdlib/` with canonical edit
+    shapes mapping 1:1 to acceptance bullets (affected-targeting,
+    cache-hit-only, proof-triggered cold SMT) and per-phase diagnostic
+    methods. Reports P50 / P95 percentile columns.
+  - See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
 - **Proof runner: discharge caching, status & committable sidecar** (#207).
   `compile verify` now caches `proof` / `conjecture` discharge results under
   `.trulic/proof-cache/` (gitignored), keyed by `{logicHash, trulicVersion}`
