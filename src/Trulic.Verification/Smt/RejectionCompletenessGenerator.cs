@@ -70,10 +70,14 @@ internal static class RejectionCompletenessGenerator
         }
 
         var target = $"{module.Name}.{fn.Name}";
+        var rejectsName = fn.Rejects!.Name;
         foreach (var variant in variants)
         {
             var entryName = $"vc.reject.{fn.Name}.{variant.Name}";
-            var verified = constructed.Contains(variant.Name);
+            // Qualify the lookup so two unions sharing a variant name (e.g.
+            // `Foo.Active` and `Bar.Active`) don't cross-contaminate the
+            // reachability result.
+            var verified = constructed.Contains($"{rejectsName}.{variant.Name}");
 
             results.Add(new VerificationResult(
                 EntryName: entryName,
@@ -111,9 +115,10 @@ internal static class RejectionCompletenessGenerator
 
     /// <summary>
     /// Walks an AST collecting the names of every variant construction it
-    /// encounters. A variant is "constructed" when its name appears as the
-    /// last segment of a qualified identifier or as the called target — both
-    /// forms map to <c>UnionName.VariantName(args)</c> at the source level.
+    /// encounters as <c>UnionName.VariantName</c> keys — the last two
+    /// segments of the qualified identifier. Preserving the union prefix
+    /// keeps the reachability check unambiguous when two unions in the
+    /// same module share a variant name.
     /// </summary>
     private sealed class VariantConstructionCollector
     {
@@ -130,7 +135,10 @@ internal static class RejectionCompletenessGenerator
             switch (node)
             {
                 case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
-                    _constructed.Add(q.Parts[q.Parts.Count - 1]);
+                    // Last two segments collapse `pkg.Mod.Foo.Active` and
+                    // `Foo.Active` to the same `Foo.Active` key.
+                    var last = q.Parts.Count - 1;
+                    _constructed.Add($"{q.Parts[last - 1]}.{q.Parts[last]}");
                     break;
                 case CallExpr call:
                     Visit(call.Target);

@@ -278,6 +278,42 @@ pure SafeDiv(a: Integer, b: Integer): Integer
     }
 
     [Fact]
+    public void RejectionCompleteness_SharedVariantName_DoesNotCrossContaminate()
+    {
+        // Two errors in the same module share the variant name `Overflow`.
+        // SafeDiv rejects DivError; its body only constructs SizeError.Overflow.
+        // DivError.Overflow must NOT be falsely marked reachable just because
+        // another error of the same simple name was constructed elsewhere.
+        var output = Run(@"
+module Test.Rejection
+
+error DivError {
+  Overflow
+}
+
+error SizeError {
+  Overflow
+}
+
+pure DummySize(): SizeError {
+  return SizeError.Overflow;
+}
+
+pure SafeDiv(a: Integer, b: Integer): Integer
+  rejects DivError
+{
+  return a / b;
+}
+");
+        var deadVariantVcs = output.Results.Where(r =>
+            r.Claim == ModuleVcClaim.RejectionCompleteness
+            && r.Reason == VerificationFailureReason.RejectionVariantDead
+            && r.EntryName.Contains("SafeDiv")).ToList();
+        Assert.Single(deadVariantVcs);
+        Assert.Contains("Overflow", deadVariantVcs[0].Message);
+    }
+
+    [Fact]
     public void RejectionCompleteness_FunctionWithoutRejects_ProducesNoResult()
     {
         var output = Run(@"
