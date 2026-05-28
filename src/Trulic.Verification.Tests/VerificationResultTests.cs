@@ -168,4 +168,61 @@ public class VerificationResultTests
 
         Assert.NotEqual(a, b);
     }
+
+    [Fact]
+    public void Witness_Equality_HandlesElements()
+    {
+        var w1 = new WitnessModel(
+            WitnessKind.List,
+            Elements: new[]
+            {
+                new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "1"),
+                new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "2"),
+            });
+        var w2 = new WitnessModel(
+            WitnessKind.List,
+            Elements: new[]
+            {
+                new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "1"),
+                new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "2"),
+            });
+        Assert.Equal(w1, w2);
+        Assert.Equal(w1.GetHashCode(), w2.GetHashCode());
+
+        var different = new WitnessModel(
+            WitnessKind.List,
+            Elements: new[]
+            {
+                new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "1"),
+                new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "3"),
+            });
+        Assert.NotEqual(w1, different);
+    }
+
+    [Fact]
+    public void Witness_Equality_NullVsNonNull()
+    {
+        var w1 = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "x");
+        Assert.False(w1.Equals(null));
+        var w2 = new WitnessModel(
+            WitnessKind.Primitive,
+            PrimitiveValue: "x",
+            Elements: System.Array.Empty<WitnessModel>());
+        Assert.NotEqual(w1, w2);
+    }
+
+    [Fact]
+    public void Witness_Equality_VariantWithFieldsDiffers()
+    {
+        var w1 = new WitnessModel(WitnessKind.Variant, VariantName: "Ok",
+            Fields: new Dictionary<string, WitnessModel> { ["v"] = new(WitnessKind.Primitive, PrimitiveValue: "1") });
+        var w2 = new WitnessModel(WitnessKind.Variant, VariantName: "Ok",
+            Fields: new Dictionary<string, WitnessModel> { ["v"] = new(WitnessKind.Primitive, PrimitiveValue: "2") });
+        Assert.NotEqual(w1, w2);
+
+        // Different field keys (same count) — should not be equal.
+        var w3 = new WitnessModel(WitnessKind.Variant, VariantName: "Ok",
+            Fields: new Dictionary<string, WitnessModel> { ["w"] = new(WitnessKind.Primitive, PrimitiveValue: "1") });
+        Assert.NotEqual(w1, w3);
+    }
 }

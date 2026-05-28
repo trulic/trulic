@@ -94,6 +94,57 @@ type PlainInt: Integer
         Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.CheckSatisfiability);
     }
 
+    [Fact]
+    public void CheckSatisfiability_ShapeWithCheck_Verifies()
+    {
+        // Exercises the shape branch (vs the type-alias branch). The
+        // check references a field, and the shape is inhabited (any
+        // non-negative Quantity satisfies it).
+        var output = Run(@"
+module Test.CheckSat
+
+shape Bag {
+  Quantity: Integer
+
+  check Quantity >= 0 rejects InvalidBag(""quantity"")
+}
+");
+        var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
+        Assert.Equal(VerificationState.Verified, checkVc.State);
+    }
+
+    [Fact]
+    public void CheckSatisfiability_EntityWithCheck_Verifies()
+    {
+        // Exercises the entity branch.
+        var output = Run(@"
+module Test.CheckSat
+
+entity Account {
+  Balance: Integer
+
+  check Balance >= 0 rejects InvalidAccount(""negative"")
+}
+");
+        var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
+        Assert.Equal(VerificationState.Verified, checkVc.State);
+    }
+
+    [Fact]
+    public void CheckSatisfiability_RefusedExpression_RoutesToRefused()
+    {
+        // A check the SmtExprEncoder doesn't understand (here, indexing
+        // into a list) routes to Refused with reason RefusedOperator.
+        var output = Run(@"
+module Test.CheckSat
+
+type Constrained: Integer check value / 2 == 0 rejects Bad(""odd"")
+");
+        var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
+        Assert.Equal(VerificationState.Refused, checkVc.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, checkVc.Reason);
+    }
+
     // ------------------------------------------------------------------
     // Claim family: rejection completeness
     // ------------------------------------------------------------------
