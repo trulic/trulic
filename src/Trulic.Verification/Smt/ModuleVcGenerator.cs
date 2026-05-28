@@ -49,6 +49,11 @@ public static class ModuleVcGenerator
                 "modules and modulePaths must have identical length.", nameof(modulePaths));
         }
 
+        // Empty index keeps the per-claim Run signatures uniform — they
+        // each receive a real dictionary they can read from once their
+        // discharge path is wired (the proofs-as-axioms slice).
+        verifiedProofs ??= EmptyVerifiedProofs;
+
         var results = new List<VerificationResult>();
         var diagnostics = new List<Diagnostic>();
 
@@ -58,14 +63,17 @@ public static class ModuleVcGenerator
             var sourceFile = modulePaths[i];
             var analysis = ModuleAnalysis.Build(module);
 
-            CheckSatisfiabilityGenerator.Run(module, sourceFile, analysis, results, diagnostics);
-            RejectionCompletenessGenerator.Run(module, sourceFile, analysis, results, diagnostics);
-            MatchExhaustivenessGenerator.Run(module, sourceFile, analysis, results, diagnostics);
-            InvariantPreservationGenerator.Run(module, sourceFile, analysis, results, diagnostics);
+            CheckSatisfiabilityGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics);
+            RejectionCompletenessGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics);
+            MatchExhaustivenessGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics);
+            InvariantPreservationGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics);
         }
 
         return new Output(results, diagnostics);
     }
+
+    private static readonly IReadOnlyDictionary<string, VerificationResult> EmptyVerifiedProofs
+        = new Dictionary<string, VerificationResult>(0);
 
     /// <summary>
     /// Build the standard <c>TRULIC8001</c> diagnostic for an encoder

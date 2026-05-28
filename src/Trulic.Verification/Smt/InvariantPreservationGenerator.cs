@@ -36,6 +36,7 @@ internal static class InvariantPreservationGenerator
         ModuleDecl module,
         string sourceFile,
         ModuleAnalysis analysis,
+        IReadOnlyDictionary<string, VerificationResult> verifiedProofs,
         List<VerificationResult> results,
         List<Diagnostic> diagnostics)
     {
