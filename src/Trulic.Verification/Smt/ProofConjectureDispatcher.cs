@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Verification.Smt;
@@ -47,7 +48,15 @@ public static class ProofConjectureDispatcher
 
         for (int i = 0; i < modules.Count; i++)
         {
-            var module = modules[i];
+            // Lower UFCS calls before walking. The encoder / interpreter
+            // only handle direct call targets (`IdentifierExpr` /
+            // `QualifiedIdentifierExpr`); any `x.Foo(y)` form in a proof
+            // body, conjecture body, function body, or shape check would
+            // otherwise surface as Unverified even though codegen treats
+            // it as a plain call. Using the same `UfcsRewriter` the
+            // codegen path runs keeps property-tier semantics in lockstep
+            // with what the runtime executes.
+            var module = UfcsRewriter.RewriteModule(modules[i]);
             var sourceFile = modulePaths[i];
 
             // Build per-module lookups once; every proof and conjecture in

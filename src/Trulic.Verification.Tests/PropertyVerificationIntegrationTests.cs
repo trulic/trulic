@@ -295,6 +295,50 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void Proof_With_UFCS_Call_Lowers_And_Discharges()
+    {
+        // `n.Double()` is UFCS sugar for `Double(n)` and parses as
+        // `CallExpr` with a `MemberAccessExpr` target. The encoder only
+        // recognises `IdentifierExpr` / `QualifiedIdentifierExpr` call
+        // targets, so without the UFCS rewrite the proof's body would
+        // surface as Unverified even though the same call discharges
+        // fine when written in direct form.
+        WriteSource("test.trulic", """
+            module Test.Ufcs
+
+            pure Double(n: Integer): Integer
+              verify "double" {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+
+            pure Quad(n: Integer): Integer
+              verify "quad" {
+                (2) == 8
+              }
+              proof "quad is double-then-double" forall (n) {
+                (n) == n.Double().Double()
+              }
+            {
+              return n + n + n + n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures,
+            "Expected no failures. Diagnostics + results:\n" +
+            string.Join("\n",
+                run.Diagnostics.Select(d => $"  {d.Code}: {d.Message}")
+                    .Concat(run.Results.Select(r => $"  {r.EntryName} = {r.State} ({r.Message})"))));
+        var proofResult = run.Results.Single(r =>
+            r.EntryName.Contains("quad_is_double_then_double", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, proofResult.State);
+    }
+
+    [Fact]
     public void Proof_And_Conjecture_With_Same_Label_Get_Distinct_EntryNames()
     {
         // Same function carries a verify, a proof, and a conjecture all
