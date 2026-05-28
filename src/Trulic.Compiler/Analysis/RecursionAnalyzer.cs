@@ -39,7 +39,7 @@ public static class RecursionAnalyzer
     /// Build a directed graph keyed on fully-qualified function names
     /// (<c>"Module.Function"</c>). Edges point from caller to callee.
     /// </summary>
-    internal static (
+    private static (
         Dictionary<string, HashSet<string>> Graph,
         Dictionary<string, SourceLocation> Locations,
         Dictionary<string, string> DisplayNames)

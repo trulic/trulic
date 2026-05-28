@@ -282,18 +282,23 @@ public static class LogicHasher
     // ---------------------------------------------------------------------
 
     /// <summary>
-    /// Compute the Logic Hash of every verifiable target across
+    /// Compute the Logic Hash of every named declaration across
     /// <paramref name="modules"/>, keyed by module-qualified name
     /// (<c>"Module.Function"</c>, <c>"Module.Shape"</c>, …).
     /// <para>
-    /// For functions the hash is transitive: it folds the function's own
-    /// normalized logic with the normalized logic of every function it calls
-    /// (directly or transitively — recursion is banned, so the closure is a
-    /// finite DAG) plus the capability-defaults fingerprint when the function
-    /// is <c>contextual</c>. Shapes / entities / projections hash their own
-    /// normalized declaration; their manifest entries are informational
-    /// (example verifies re-run every build, ADR-0002), so they need no
-    /// call-closure fold.
+    /// Each hash is transitive over a <em>name-reference closure</em>: it
+    /// folds the declaration's own normalized logic with the own logic of
+    /// every other declaration — function <em>or type</em> — whose name
+    /// appears as a token anywhere in it, transitively. This captures both
+    /// call dependencies (a proof re-discharges when a callee changes) and
+    /// type dependencies (a proof over <c>Order</c> re-discharges when
+    /// <c>Order</c>'s checks change). The closure is over-approximated: a
+    /// coincidental name match folds an extra declaration, which only
+    /// over-invalidates — it never misses a real dependency, since Trulic
+    /// references everything by name. Recursion is banned, so the reference
+    /// graph is walked with a visited set and always terminates. The
+    /// capability-defaults fingerprint is folded into every <c>contextual</c>
+    /// function's own hash.
     /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, ulong> ComputeTargetHashes(
@@ -305,79 +310,122 @@ public static class LogicHasher
         // do before walking, so the hash matches what those paths normalize.
         var rewritten = modules.Select(m => UfcsRewriter.RewriteModule(m)).ToList();
 
-        // Own (non-transitive) logic hash per function, keyed by qualified name.
-        var ownHash = new Dictionary<string, ulong>(StringComparer.Ordinal);
         var capabilityFingerprint = CapabilityDefaultsFingerprint();
-        foreach (var module in rewritten)
-        {
-            foreach (var fn in module.Declarations.OfType<FunctionDecl>())
-            {
-                var qualified = module.Name + "." + fn.Name;
-                var h = NodeHash(fn);
-                if (fn.Capabilities.Count > 0)
-                    h = Combine(h, capabilityFingerprint);
-                ownHash[qualified] = h;
-            }
-        }
 
-        var (graph, _, _) = RecursionAnalyzer.BuildCallGraph(rewritten);
+        // Own (non-transitive) content hash per top-level declaration, plus an
+        // index from simple name to the qualified declarations that bear it.
+        var ownHash = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        var bySimpleName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var decls = new List<(string Qualified, AstNode Node)>();
 
-        var result = new Dictionary<string, ulong>(StringComparer.Ordinal);
         foreach (var module in rewritten)
         {
             foreach (var decl in module.Declarations)
             {
-                switch (decl)
+                var name = DeclName(decl);
+                if (name is null) continue;
+
+                var qualified = module.Name + "." + name;
+                var h = NodeHash(decl);
+                if (decl is FunctionDecl { Capabilities.Count: > 0 })
+                    h = Combine(h, capabilityFingerprint);
+
+                ownHash[qualified] = h;
+                if (!bySimpleName.TryGetValue(name, out var list))
                 {
-                    case FunctionDecl fn:
-                    {
-                        var qualified = module.Name + "." + fn.Name;
-                        result[qualified] = TransitiveHash(qualified, ownHash, graph);
-                        break;
-                    }
-                    case ShapeDecl shape:
-                        result[module.Name + "." + shape.Name] = NodeHash(shape);
-                        break;
-                    case EntityDecl entity:
-                        result[module.Name + "." + entity.Name] = NodeHash(entity);
-                        break;
-                    case ProjectionDecl projection:
-                        result[module.Name + "." + projection.Name] = NodeHash(projection);
-                        break;
+                    list = new List<string>();
+                    bySimpleName[name] = list;
                 }
+                list.Add(qualified);
+                decls.Add((qualified, decl));
             }
         }
 
+        // Reference edges: a declaration depends on every other declaration
+        // whose simple name appears as a token anywhere in its logic.
+        var refs = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var (qualified, node) in decls)
+        {
+            var edges = new HashSet<string>(StringComparer.Ordinal);
+            var tokens = new HashSet<string>(StringComparer.Ordinal);
+            CollectNameTokens(node, tokens);
+            foreach (var token in tokens)
+                if (bySimpleName.TryGetValue(token, out var targets))
+                    foreach (var t in targets)
+                        if (!string.Equals(t, qualified, StringComparison.Ordinal))
+                            edges.Add(t);
+            refs[qualified] = edges;
+        }
+
+        var result = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        foreach (var (qualified, _) in decls)
+            result[qualified] = TransitiveHash(qualified, ownHash, refs);
         return result;
     }
 
     private static ulong TransitiveHash(
-        string fn,
+        string start,
         Dictionary<string, ulong> ownHash,
-        Dictionary<string, HashSet<string>> graph)
+        Dictionary<string, HashSet<string>> refs)
     {
-        // Collect the reachable function closure (including fn itself). The
-        // call graph is acyclic (recursion is banned), so a plain DFS with a
-        // visited set terminates.
+        // Collect the reachable closure (including the start node). The
+        // reference graph may contain cycles between *types*, so a visited set
+        // is required for termination.
         var reachable = new HashSet<string>(StringComparer.Ordinal);
         var stack = new Stack<string>();
-        stack.Push(fn);
+        stack.Push(start);
         while (stack.Count > 0)
         {
             var node = stack.Pop();
             if (!reachable.Add(node)) continue;
-            if (graph.TryGetValue(node, out var callees))
-                foreach (var callee in callees)
-                    stack.Push(callee);
+            if (refs.TryGetValue(node, out var edges))
+                foreach (var edge in edges)
+                    stack.Push(edge);
         }
 
         // Fold the own-hashes in sorted order so the result is independent of
-        // graph-traversal order.
+        // traversal order.
         ulong acc = 0UL;
         foreach (var node in reachable.OrderBy(n => n, StringComparer.Ordinal))
             if (ownHash.TryGetValue(node, out var h))
                 acc = Combine(acc, h);
         return acc;
+    }
+
+    private static string? DeclName(AstNode decl) => decl switch
+    {
+        FunctionDecl f => f.Name,
+        ShapeDecl s => s.Name,
+        EntityDecl e => e.Name,
+        UnionDecl u => u.Name,
+        ErrorDecl er => er.Name,
+        TraitDecl t => t.Name,
+        TypeAliasDecl a => a.Name,
+        ProjectionDecl p => p.Name,
+        _ => null,
+    };
+
+    private static void CollectNameTokens(object? value, HashSet<string> tokens)
+    {
+        switch (value)
+        {
+            case null:
+                break;
+            case string s:
+                tokens.Add(s);
+                break;
+            case AstNode node:
+                foreach (var prop in PropertiesOf(node.GetType()))
+                    CollectNameTokens(prop.GetValue(node), tokens);
+                break;
+            case IEnumerable seq:
+                foreach (var item in seq)
+                    CollectNameTokens(item, tokens);
+                break;
+            default:
+                // Scalars (int / bool / enum) cannot name a declaration.
+                break;
+        }
     }
 
     /// <summary>

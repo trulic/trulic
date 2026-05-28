@@ -212,6 +212,38 @@ public class LogicHasherTests
     }
 
     [Fact]
+    public void ComputeTargetHashes_ChangingReferencedType_ChangesFunctionHash()
+    {
+        // A function whose parameter type is an entity must re-discharge when
+        // that entity's checks change — even though the function body is
+        // byte-identical. This is the type-dependency the name-reference
+        // closure exists to capture.
+        var before = LogicHasher.ComputeTargetHashes(Parse("""
+            module Test.H
+            entity Account {
+              Id: Uuid
+              Balance: Integer
+              check Balance >= 0 rejects AccountError
+            }
+            error AccountError { Negative }
+            pure ReadBalance(a: Account): Integer { return a.Balance; }
+            """));
+
+        var after = LogicHasher.ComputeTargetHashes(Parse("""
+            module Test.H
+            entity Account {
+              Id: Uuid
+              Balance: Integer
+              check Balance > 0 rejects AccountError
+            }
+            error AccountError { Negative }
+            pure ReadBalance(a: Account): Integer { return a.Balance; }
+            """));
+
+        Assert.NotEqual(before["Test.H.ReadBalance"], after["Test.H.ReadBalance"]);
+    }
+
+    [Fact]
     public void ComputeTargetHashes_ContextualFunction_FoldsCapabilityFingerprint()
     {
         // Two otherwise-identical signatures: one pure, one contextual. The
