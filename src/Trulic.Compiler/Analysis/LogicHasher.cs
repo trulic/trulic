@@ -262,7 +262,7 @@ public static class LogicHasher
     private static PropertyInfo[] PropertiesOf(Type type) =>
         PropertyCache.GetOrAdd(type, t =>
             t.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(p => p.GetIndexParameters().Length == 0)
+                .Where(p => p.CanRead && p.GetIndexParameters().Length == 0)
                 .Where(p => !SkippedPropertyNames.Contains(p.Name))
                 .Where(p => p.PropertyType != typeof(SourceLocation))
                 .Where(p => p.PropertyType != typeof(DocComment))
