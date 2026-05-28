@@ -275,7 +275,7 @@ public sealed class IncrementalDriver : IDisposable
                 foreach (var proof in fn.ProofBlocks)
                 {
                     entries.Add(new EntryDescriptor(
-                        Name: $"proof_{fn.Name}_{proof.Name}",
+                        Name: $"proof_{fn.Name}_{SanitiseBlockName(proof.Name)}",
                         SourceFile: snapshot.FilePath,
                         Line: proof.Location.Line,
                         Column: proof.Location.Column,
@@ -288,7 +288,7 @@ public sealed class IncrementalDriver : IDisposable
                 foreach (var conjecture in fn.ConjectureBlocks)
                 {
                     entries.Add(new EntryDescriptor(
-                        Name: $"conjecture_{fn.Name}_{conjecture.Name}",
+                        Name: $"conjecture_{fn.Name}_{SanitiseBlockName(conjecture.Name)}",
                         SourceFile: snapshot.FilePath,
                         Line: conjecture.Location.Line,
                         Column: conjecture.Location.Column,

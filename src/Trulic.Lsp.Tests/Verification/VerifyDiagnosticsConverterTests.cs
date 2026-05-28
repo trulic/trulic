@@ -1,0 +1,92 @@
+using Trulic.Compiler.Diagnostics;
+using Trulic.Lsp.Verification;
+using Trulic.Verification;
+using Xunit;
+
+namespace Trulic.Lsp.Tests.Verification;
+
+public class VerifyDiagnosticsConverterTests
+{
+    [Fact]
+    public void Convert_VerifiedRow_ReturnsNull()
+    {
+        var result = new VerificationResult(
+            "F_basic", "src.trulic", 5, 1, VerificationState.Verified);
+
+        Assert.Null(VerifyDiagnosticsConverter.Convert(result));
+    }
+
+    [Fact]
+    public void Convert_FailedVerify_ProducesTrulic3001Error()
+    {
+        var result = new VerificationResult(
+            "F_basic", "src.trulic", 5, 1, VerificationState.Failed,
+            Message: "expected 4 got 5", Actual: "5", Expected: "4");
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC3001", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("expected 4 got 5", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Convert_RefusedProof_ProducesTrulic3006Warning()
+    {
+        var result = new VerificationResult(
+            "proof_F_p", "src.trulic", 7, 1, VerificationState.Refused,
+            Message: "Decimal rounding refused");
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC3006", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+    }
+
+    [Fact]
+    public void Convert_UnverifiedConjecture_ProducesTrulic3007Error()
+    {
+        var result = new VerificationResult(
+            "conjecture_F_c", "src.trulic", 9, 1, VerificationState.Unverified,
+            Message: "no counter-example sampled");
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC3007", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    [Fact]
+    public void Convert_ModuleVcFailure_ProducesTrulic3008()
+    {
+        var result = new VerificationResult(
+            "F_RejCompleteness_FundsError",
+            "src.trulic", 12, 1,
+            VerificationState.Failed,
+            Claim: ModuleVcClaim.RejectionCompleteness,
+            Message: "variant unreachable");
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC3008", diag.Code);
+    }
+
+    [Fact]
+    public void Convert_BatchFilters_VerifiedRowsOut()
+    {
+        var results = new[]
+        {
+            new VerificationResult("a", "f.trulic", 1, 1, VerificationState.Verified),
+            new VerificationResult("b", "f.trulic", 2, 1, VerificationState.Failed),
+            new VerificationResult("c", "f.trulic", 3, 1, VerificationState.Refused),
+        };
+
+        var diags = VerifyDiagnosticsConverter.Convert(results);
+
+        Assert.Equal(2, diags.Count);
+    }
+}
