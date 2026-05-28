@@ -165,6 +165,10 @@ public static class VerifyRunner
     /// Only Verified proof rows participate — Failed / Unverified / Refused
     /// proofs cannot be cited as axioms without poisoning the cluster
     /// (ADR-0003 §Proofs as axioms — verified only).
+    ///
+    /// <para>The key is qualified by <c>TargetFunction</c> (module-qualified
+    /// <c>Module.Function</c>) so multi-module runs with same-named proofs
+    /// in different modules don't collide and overwrite each other.</para>
     /// </summary>
     private static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
         IReadOnlyList<VerificationResult> propertyResults)
@@ -178,7 +182,11 @@ public static class VerifyRunner
             // promotes proofs to axioms — conjectures are intentionally
             // excluded (they are sampled, not proven).
             if (!r.EntryName.StartsWith("proof_", StringComparison.Ordinal)) continue;
-            map[r.EntryName] = r;
+            // Qualify with TargetFunction (Module.Function) so two modules
+            // can each host a `proof_MyFn_MyProof` without one overwriting
+            // the other.
+            var key = $"{r.TargetFunction}::{r.EntryName}";
+            map[key] = r;
         }
         return map;
     }
