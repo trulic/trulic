@@ -30,6 +30,21 @@ app.Configure(config =>
         // unknown-command error.
         compile.AddCommand<CompileRunCommand>("run")
             .WithDescription("[deprecated] Use 'compile verify' instead");
+
+        // `compile proof *` (#207): proof-cache inspection and the committable
+        // verification-claim sidecar. Discharge itself folds into `verify`.
+        compile.AddBranch("proof", proof =>
+        {
+            proof.SetDescription("Inspect and export the proof/conjecture discharge cache (#207)");
+
+            proof.AddCommand<CompileProofStatusCommand>("status")
+                .WithDescription("Show cached proof/conjecture state per claim (--stale for drifted entries)")
+                .WithExample("compile", "proof", "status", "--input", "./domain");
+
+            proof.AddCommand<CompileProofExportCacheCommand>("export-cache")
+                .WithDescription("Write the committable proof-status.json sidecar for CI gating")
+                .WithExample("compile", "proof", "export-cache", "--input", "./domain");
+        });
     });
 
     config.AddCommand<InitCommand>("init")

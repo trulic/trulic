@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Proof runner: discharge caching, status & committable sidecar** (#207).
+  `compile verify` now caches `proof` / `conjecture` discharge results under
+  `.trulic/proof-cache/` (gitignored), keyed by `{logicHash, trulicVersion}`
+  (ADR-0002): a cache hit skips re-discharge, so editing one function does not
+  re-verify the others. `--no-cache` forces a fresh discharge.
+  - **Logic Hash** is now populated on every `VerifyEntry` (was `0UL`): a
+    transitive xxHash64 over the normalized AST (locations / comments / spec
+    blocks stripped), folded across the name-reference closure and the
+    capability-defaults fingerprint, via the new `LogicHasher`.
+  - **`compile proof status`** lists cached verification state per claim;
+    `--stale` shows entries whose logic has drifted from the cache.
+  - **`compile proof export-cache`** writes the committable
+    `verify/proof-status.json` sidecar (claim → `{target, claimHash, status}`)
+    so the verification claim is diff-reviewable; gate CI with
+    `git diff --exit-code`.
+  - **`compile verify --fail-on failed,unverified,refused`** chooses which
+    states fail the build (default `failed,unverified`).
+  - Module-VC caching is deferred until the encoder publishes
+    `ConsumedSymbols` for safe per-VC keying (ADR-0003); module VCs
+    re-discharge each run. The interactive `proof apply` / `@from-proof`
+    counter-example workflow is also deferred to a follow-up.
 - **Unified verification runtime** (`Trulic.Verification`, net10.0) — in-process
   executor for verify blocks. Parses, semantic-analyzes, emits C#, compiles
   with Roslyn, loads the resulting assembly, walks each module's

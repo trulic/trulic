@@ -105,6 +105,14 @@ A verification claim checked by sampled/randomized inputs rather than proven. Re
 **Refused** vs **unverified**:
 Distinct states. **Refused** means the toolchain reached a documented boundary and explicitly declined to discharge the claim (yellow signal in LSP). **Unverified** means the claim has not yet been attempted. Silent fallback between them is not allowed — see the "Refuse Rather Than Pretend" principle.
 
+**Logic Hash**:
+The semantic identity of a function — a content hash over its normalized AST (locations, comments, and doc-comments stripped), folded across its transitive call-closure and the active capability defaults. Two functions with the same Logic Hash have identical executable logic. Reused for Replay Tokens (language-reference §6.7) and as the proof-cache currency key.
+_Avoid_: checksum, fingerprint (reserve "trace fingerprint" for the distinct runtime-execution hash).
+
+**Consumed-symbol set** (also **consumed-proof set**):
+The precise set of symbols (and verified proofs) a single discharged verification condition actually depended on, each paired with its content hash — discovered by the encoder *during* discharge. Where a Logic Hash is one static over-approximation stamped at codegen, a consumed-symbol set is the exact, discharge-time dependency record used to invalidate a module VC's cached result.
+_Avoid_: dependency list, import set.
+
 **`fulfills`**:
 A clause linking a `verify`, `pure` function, or `transitions` declaration to one or more external specification references (issue IDs, URLs). Creates a traceable chain from requirement to verified behavior.
 _Avoid_: traces, references, satisfies.

@@ -145,9 +145,9 @@ public class ManifestEmitterTests
     }
 
     [Fact]
-    public void LogicHash_Is_Placeholder_Zero_In_V02()
+    public void LogicHash_IsPopulated_WhenModuleContextProvided()
     {
-        var code = EmitManifest("""
+        var module = TrulicParser.Parse("""
             module Test.V
 
             pure Double(n: Integer): Integer
@@ -159,10 +159,17 @@ public class ManifestEmitterTests
             }
             """);
 
-        // Per ADR-0002 and #207, LogicHash population is deferred to
-        // #207's cache work. Until then the field is shipped at 0 so the
-        // manifest contract is locked.
-        Assert.Contains("LogicHash: 0UL", code);
+        var withContext = string.Join("\n",
+            ManifestEmitter.Emit(module, new[] { module }).Select(o => o.SourceText));
+        var withoutContext = string.Join("\n",
+            ManifestEmitter.Emit(module).Select(o => o.SourceText));
+
+        // With the full module set the Logic Hash (#207) is the function's
+        // transitive content hash — non-zero. The no-context convenience
+        // overload (snapshot tests, benchmarks) has no call-closure to fold
+        // and falls back to 0UL.
+        Assert.DoesNotContain("LogicHash: 0UL", withContext);
+        Assert.Contains("LogicHash: 0UL", withoutContext);
     }
 
     [Fact]

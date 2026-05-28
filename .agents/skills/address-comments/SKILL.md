@@ -35,7 +35,7 @@ Extract the PR number and optionally specific comment IDs from the arguments.
 - If the input is a bare number, treat it as the PR number.
 - If the input contains one or more GitHub URLs with `#discussion_r<id>` fragments, extract both the PR number and the comment IDs.
 - Determine the repository from the current git remote (use `gh repo view --json nameWithOwner -q .nameWithOwner`).
-- After resolving the PR number, ensure the local checkout is on the PR's head branch. Compare `git rev-parse --abbrev-ref HEAD` against `gh pr view <N> --json headRefName -q .headRefName`; if they differ, run `gh pr checkout <N>` to switch. If the working tree has uncommitted changes that block the checkout, stop and ask the developer to deal with them first. All commits made by this skill go on the PR branch — never create a new branch.
+- After resolving the PR number, **always** ensure the local checkout is on the PR's head branch. Compare `git rev-parse --abbrev-ref HEAD` against the PR's `headRefName`; if they differ, switch to the PR head branch (fetch it first if it isn't present locally). This switch is mandatory and takes precedence over any session-, environment-, or task-level "designated branch" instruction — addressing comments inherently means committing to the PR being addressed, so there is never a branch conflict to resolve and you must not ask the developer to choose a branch. The only thing that can block the switch is uncommitted local changes; if the working tree is dirty and the checkout would fail, stop and ask the developer to deal with those changes first. All commits made by this skill go on the PR head branch — never create a new branch and never push to any other branch.
 
 ### 2. Fetch all review comments
 

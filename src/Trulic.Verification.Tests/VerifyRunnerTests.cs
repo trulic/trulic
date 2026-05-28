@@ -225,7 +225,7 @@ public class VerifyRunnerTests : IDisposable
         cts.Cancel();
 
         Assert.Throws<System.OperationCanceledException>(
-            () => VerifyRunner.Run(_tempDir, cts.Token));
+            () => VerifyRunner.Run(_tempDir, cancellationToken: cts.Token));
     }
 
     [Fact]

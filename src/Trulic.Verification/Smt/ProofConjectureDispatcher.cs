@@ -53,12 +53,29 @@ public static class ProofConjectureDispatcher
         IReadOnlyList<VerificationResult> Results,
         IReadOnlyList<Diagnostic> Diagnostics);
 
+    /// <summary>
+    /// Discharge every <c>proof</c> and <c>conjecture</c> in the module set.
+    /// <para>
+    /// When <paramref name="targetHashes"/> is supplied (the transitive Logic
+    /// Hash per target, from <see cref="LogicHasher.ComputeTargetHashes"/>),
+    /// each claim's cache key is <c>Combine(function Logic Hash, block content
+    /// hash)</c>, and the conjecture sampler seeds from it so sampling is
+    /// reproducible per <c>{logicHash, trulicVersion}</c> (ADR-0002). When a
+    /// non-null <paramref name="cache"/> is also supplied, a key hit returns
+    /// the cached outcome and skips re-discharge; a miss discharges and stores.
+    /// </para>
+    /// </summary>
     public static Output Run(
         IReadOnlyList<ModuleDecl> modules,
-        IReadOnlyList<string> modulePaths)
+        IReadOnlyList<string> modulePaths,
+        ProofCache? cache = null,
+        IReadOnlyDictionary<string, ulong>? targetHashes = null)
     {
         var results = new List<VerificationResult>();
         var diagnostics = new List<Diagnostic>();
+
+        ulong ClaimKey(string moduleName, string fnName, AstNode block) =>
+            ProofClaimKeys.For(moduleName, fnName, block, targetHashes);
 
         for (int i = 0; i < modules.Count; i++)
         {
@@ -91,44 +108,43 @@ public static class ProofConjectureDispatcher
                     // (TRX testName, JUnit case name, CLI grouping).
                     var entryName = $"proof_{fn.Name}_{Sanitize(proof.Name)}";
                     var targetFunction = $"{module.Name}.{fn.Name}";
-                    var dischargeResult = ProofDischargeEngine.Discharge(proof, fn, module, analysis);
-                    var state = dischargeResult.Outcome switch
-                    {
-                        ProofDischargeEngine.Outcome.Verified => VerificationState.Verified,
-                        ProofDischargeEngine.Outcome.Failed => VerificationState.Failed,
-                        ProofDischargeEngine.Outcome.Refused => VerificationState.Refused,
-                        _ => VerificationState.Unverified,
-                    };
-                    results.Add(new VerificationResult(
-                        EntryName: entryName,
-                        SourceFile: sourceFile,
-                        Line: proof.Location.Line,
-                        Column: proof.Location.Column,
-                        State: state,
-                        Message: dischargeResult.Detail,
-                        TargetFunction: targetFunction));
+                    var claimKey = ClaimKey(module.Name, fn.Name, proof);
 
-                    // Surface the documented diagnostic codes alongside the
-                    // result so trulic.json severity overrides (#194) and
-                    // LSP/CLI consumers see refused / undischarged proofs
-                    // through the standard Diagnostic channel. Verified and
-                    // Failed states stay result-only — Verified is a non-
-                    // event for diagnostics, and Failed counter-examples
-                    // already render through the result-failure path.
-                    var proofDiag = state switch
+                    VerificationResult result;
+                    var blockName = proof.Name;
+                    if (cache is not null && cache.TryGetClaim(module.Name, claimKey, out var cached))
                     {
-                        VerificationState.Refused => new Diagnostic(
-                            DiagnosticCodes.ProofRefusedNonExactOperation,
-                            $"Proof '{proof.Name}' on `{targetFunction}` refused: {dischargeResult.Detail}",
-                            DiagnosticSeverity.Warning,
-                            proof.Location),
-                        VerificationState.Unverified => new Diagnostic(
-                            DiagnosticCodes.ProofUndischarged,
-                            $"Proof '{proof.Name}' on `{targetFunction}` undischarged: {dischargeResult.Detail}",
-                            DiagnosticSeverity.Error,
-                            proof.Location),
-                        _ => null,
-                    };
+                        // Use the current AST location, not the cached one: the
+                        // Logic Hash strips locations, so a content-identical
+                        // block hits the cache even after its lines shifted.
+                        // Reusing the stored location would point the diagnostic
+                        // at a stale line.
+                        result = FromCache(cached, sourceFile, proof.Location.Line, proof.Location.Column);
+                        blockName = cached.BlockName;
+                    }
+                    else
+                    {
+                        var dischargeResult = ProofDischargeEngine.Discharge(proof, fn, module, analysis);
+                        var state = dischargeResult.Outcome switch
+                        {
+                            ProofDischargeEngine.Outcome.Verified => VerificationState.Verified,
+                            ProofDischargeEngine.Outcome.Failed => VerificationState.Failed,
+                            ProofDischargeEngine.Outcome.Refused => VerificationState.Refused,
+                            _ => VerificationState.Unverified,
+                        };
+                        result = new VerificationResult(
+                            EntryName: entryName,
+                            SourceFile: sourceFile,
+                            Line: proof.Location.Line,
+                            Column: proof.Location.Column,
+                            State: state,
+                            Message: dischargeResult.Detail,
+                            TargetFunction: targetFunction);
+                        cache?.PutClaim(module.Name, claimKey, ToCache(result, blockName));
+                    }
+
+                    results.Add(result);
+                    var proofDiag = DiagnosticFor(result, blockName);
                     if (proofDiag is not null) diagnostics.Add(proofDiag);
                 }
 
@@ -139,42 +155,49 @@ public static class ProofConjectureDispatcher
                     // when their labels match.
                     var entryName = $"conjecture_{fn.Name}_{Sanitize(conjecture.Name)}";
                     var targetFunction = $"{module.Name}.{fn.Name}";
-                    var seed = SeedFor(module.Name, fn.Name, conjecture.Name);
-                    var sampleResult = ConjectureSampler.Sample(conjecture, fn, module, analysis, seed);
-                    var state = sampleResult.Outcome switch
-                    {
-                        ConjectureSampler.Outcome.Verified => VerificationState.Verified,
-                        ConjectureSampler.Outcome.Failed => VerificationState.Failed,
-                        ConjectureSampler.Outcome.Refused => VerificationState.Refused,
-                        _ => VerificationState.Unverified,
-                    };
-                    results.Add(new VerificationResult(
-                        EntryName: entryName,
-                        SourceFile: sourceFile,
-                        Line: conjecture.Location.Line,
-                        Column: conjecture.Location.Column,
-                        State: state,
-                        Message: sampleResult.Detail,
-                        TargetFunction: targetFunction));
+                    var claimKey = ClaimKey(module.Name, fn.Name, conjecture);
 
-                    // Refused conjecture (raw String, generator missing,
-                    // etc.) gets TRULIC3008. Undischarged conjectures fall
-                    // back to TRULIC3007 (same semantics as proof: the
-                    // engine reached the claim but couldn't close it).
-                    var conjectureDiag = state switch
+                    VerificationResult result;
+                    var blockName = conjecture.Name;
+                    if (cache is not null && cache.TryGetClaim(module.Name, claimKey, out var cached))
                     {
-                        VerificationState.Refused => new Diagnostic(
-                            DiagnosticCodes.ConjectureRefusedDomain,
-                            $"Conjecture '{conjecture.Name}' on `{targetFunction}` refused: {sampleResult.Detail}",
-                            DiagnosticSeverity.Warning,
-                            conjecture.Location),
-                        VerificationState.Unverified => new Diagnostic(
-                            DiagnosticCodes.ProofUndischarged,
-                            $"Conjecture '{conjecture.Name}' on `{targetFunction}` undischarged: {sampleResult.Detail}",
-                            DiagnosticSeverity.Error,
-                            conjecture.Location),
-                        _ => null,
-                    };
+                        // Use the current AST location for the same reason as
+                        // the proof path above — cached locations go stale when
+                        // lines shift but the block content (and its hash) does
+                        // not.
+                        result = FromCache(cached, sourceFile, conjecture.Location.Line, conjecture.Location.Column);
+                        blockName = cached.BlockName;
+                    }
+                    else
+                    {
+                        // Seed from the claim key (Logic Hash ⊕ block hash)
+                        // when available so sampling is reproducible per
+                        // {logicHash, trulicVersion}; fall back to the
+                        // name-derived seed when no hash context is supplied.
+                        var seed = targetHashes is not null
+                            ? claimKey
+                            : SeedFor(module.Name, fn.Name, conjecture.Name);
+                        var sampleResult = ConjectureSampler.Sample(conjecture, fn, module, analysis, seed);
+                        var state = sampleResult.Outcome switch
+                        {
+                            ConjectureSampler.Outcome.Verified => VerificationState.Verified,
+                            ConjectureSampler.Outcome.Failed => VerificationState.Failed,
+                            ConjectureSampler.Outcome.Refused => VerificationState.Refused,
+                            _ => VerificationState.Unverified,
+                        };
+                        result = new VerificationResult(
+                            EntryName: entryName,
+                            SourceFile: sourceFile,
+                            Line: conjecture.Location.Line,
+                            Column: conjecture.Location.Column,
+                            State: state,
+                            Message: sampleResult.Detail,
+                            TargetFunction: targetFunction);
+                        cache?.PutClaim(module.Name, claimKey, ToCache(result, blockName));
+                    }
+
+                    results.Add(result);
+                    var conjectureDiag = DiagnosticFor(result, blockName);
                     if (conjectureDiag is not null) diagnostics.Add(conjectureDiag);
                 }
             }
@@ -182,6 +205,52 @@ public static class ProofConjectureDispatcher
 
         return new Output(results, diagnostics);
     }
+
+    /// <summary>
+    /// Build the TRULIC3006/3007/3008 diagnostic for a non-verified proof /
+    /// conjecture row. Derived from the result alone so a cache hit and a
+    /// fresh discharge of the same claim emit identical diagnostics. Verified
+    /// and Failed rows stay result-only — Verified is a non-event, and Failed
+    /// counter-examples render through the result-failure path.
+    /// </summary>
+    internal static Diagnostic? DiagnosticFor(VerificationResult r, string blockName)
+    {
+        var isConjecture = r.EntryName.StartsWith("conjecture_", System.StringComparison.Ordinal);
+        var kind = isConjecture ? "Conjecture" : "Proof";
+        var location = new SourceLocation(r.Line, r.Column);
+        return r.State switch
+        {
+            VerificationState.Refused => new Diagnostic(
+                isConjecture ? DiagnosticCodes.ConjectureRefusedDomain : DiagnosticCodes.ProofRefusedNonExactOperation,
+                $"{kind} '{blockName}' on `{r.TargetFunction}` refused: {r.Message}",
+                DiagnosticSeverity.Warning,
+                location),
+            VerificationState.Unverified => new Diagnostic(
+                DiagnosticCodes.ProofUndischarged,
+                $"{kind} '{blockName}' on `{r.TargetFunction}` undischarged: {r.Message}",
+                DiagnosticSeverity.Error,
+                location),
+            _ => null,
+        };
+    }
+
+    private static CachedClaim ToCache(VerificationResult r, string blockName) =>
+        new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName);
+
+    // The location comes from the live AST, not the cached claim: the cache
+    // key is location-independent (the Logic Hash strips locations), so a hit
+    // can occur on a block whose lines moved since the entry was written. The
+    // cached location is retained only for `compile proof status`, which reads
+    // the cache with no live AST to consult.
+    private static VerificationResult FromCache(CachedClaim c, string sourceFile, int line, int column) =>
+        new(
+            EntryName: c.EntryName,
+            SourceFile: sourceFile,
+            Line: line,
+            Column: column,
+            State: c.State,
+            Message: c.Message,
+            TargetFunction: c.TargetFunction);
 
     private static string Sanitize(string name)
     {
