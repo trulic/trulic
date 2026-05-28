@@ -773,10 +773,18 @@ public static class DeclarationParsers
          from condition in ExpressionParser.Expr
          select condition).Optional().Select(o => o.HasValue ? (AstNode?)o.Value : null));
 
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<string>> OptionalFulfillsList = Parse.Ref(() =>
+        (from _kw in Tok(TokenKind.Fulfills)
+         from _lp in Tok(TokenKind.LParen)
+         from refs in FulfillsArgList
+         from _rp in Tok(TokenKind.RParen)
+         select refs).Optional().Select(o => o.HasValue ? o.Value : (IReadOnlyList<string>)Array.Empty<string>()));
+
     public static readonly TokenListParser<TokenKind, ProofBlock> ProofBlock = Parse.Ref(() =>
         from loc in CurrentPos
         from _proof in Tok(TokenKind.Proof)
         from name in TokValue(TokenKind.StringLiteral)
+        from fulfills in OptionalFulfillsList
         from bindings in ForallBindings
         from _nl in SkipNewlines
         from whereClause in OptionalWhere
@@ -786,12 +794,13 @@ public static class DeclarationParsers
         from assertions in VerifyAssertion.SeparatedAndOptionallyTerminated(Newline)
         from _nl4 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
-        select new ProofBlock(name, bindings, whereClause, assertions.ToList(), Array.Empty<string>(), loc));
+        select new ProofBlock(name, bindings, whereClause, assertions.ToList(), fulfills, loc));
 
     public static readonly TokenListParser<TokenKind, ConjectureBlock> ConjectureBlock = Parse.Ref(() =>
         from loc in CurrentPos
         from _conj in Tok(TokenKind.Conjecture)
         from name in TokValue(TokenKind.StringLiteral)
+        from fulfills in OptionalFulfillsList
         from bindings in ForallBindings
         from _nl in SkipNewlines
         from whereClause in OptionalWhere
@@ -801,7 +810,7 @@ public static class DeclarationParsers
         from assertions in VerifyAssertion.SeparatedAndOptionallyTerminated(Newline)
         from _nl4 in SkipNewlines
         from _rb in Tok(TokenKind.RBrace)
-        select new ConjectureBlock(name, bindings, whereClause, assertions.ToList(), Array.Empty<string>(), loc));
+        select new ConjectureBlock(name, bindings, whereClause, assertions.ToList(), fulfills, loc));
 
     // -------------------------------------------------------------------------
     // Function declaration

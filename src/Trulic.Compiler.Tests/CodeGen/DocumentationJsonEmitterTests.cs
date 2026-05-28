@@ -1688,6 +1688,58 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
+    public void Requirements_AggregatesFulfilsFromProofAndConjecture()
+    {
+        // REQ-501 is fulfilled by a proof on a function in module A and
+        // by a conjecture on a function in module B. Both should surface
+        // in requirements[] with the matching kind ("proof" /
+        // "conjecture") and the per-block name on the corresponding
+        // anchor field.
+        var json = EmitJson(
+            """
+            module Demo.A
+
+            pure Encode(data: Integer): Integer
+              proof "roundtrip" fulfills("REQ-501") forall (raw: Integer) {
+                (raw) == raw
+              }
+            {
+              return data;
+            }
+            """,
+            """
+            module Demo.B
+
+            pure Decode(data: Integer): Integer
+              conjecture "inverse" fulfills("REQ-501") forall (raw: Integer) {
+                (raw) == raw
+              }
+            {
+              return data;
+            }
+            """);
+        var doc = ParseJson(json);
+        var reqs = doc.RootElement.GetProperty("requirements");
+        Assert.Equal(1, reqs.GetArrayLength());
+
+        var req = reqs[0];
+        Assert.Equal("REQ-501", req.GetProperty("id").GetString());
+        var sites = req.GetProperty("fulfilledBy");
+        Assert.Equal(2, sites.GetArrayLength());
+
+        Assert.Equal("Demo.A", sites[0].GetProperty("module").GetString());
+        Assert.Equal("conjecture", sites[1].GetProperty("kind").GetString());
+
+        Assert.Equal("proof", sites[0].GetProperty("kind").GetString());
+        Assert.Equal("Encode", sites[0].GetProperty("function").GetString());
+        Assert.Equal("roundtrip", sites[0].GetProperty("proof").GetString());
+
+        Assert.Equal("Demo.B", sites[1].GetProperty("module").GetString());
+        Assert.Equal("Decode", sites[1].GetProperty("function").GetString());
+        Assert.Equal("inverse", sites[1].GetProperty("conjecture").GetString());
+    }
+
+    [Fact]
     public void Requirements_AggregatesFulfilsAcrossModulesAndKinds()
     {
         // REQ-7 is fulfilled by a function in module A and by a

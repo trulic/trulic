@@ -113,6 +113,10 @@ public static class DocumentationJsonEmitter
                     w.WriteString("function", anchor.Function);
                 if (anchor.Verification is not null)
                     w.WriteString("verification", anchor.Verification);
+                if (anchor.Proof is not null)
+                    w.WriteString("proof", anchor.Proof);
+                if (anchor.Conjecture is not null)
+                    w.WriteString("conjecture", anchor.Conjecture);
                 if (anchor.Shape is not null)
                     w.WriteString("shape", anchor.Shape);
                 if (anchor.Transition is not null)

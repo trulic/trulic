@@ -93,6 +93,45 @@ pure Decode(data: Integer): Integer
     }
 
     [Fact]
+    public void Proof_WithFulfills_Parses()
+    {
+        var fn = ParseFunction(@"
+module Test.Proof
+
+pure Encode(data: Integer): Integer
+  proof ""roundtrip"" fulfills(""REQ-501"", ""SPEC-7"") forall (raw: Integer) {
+    (raw) == raw
+  }
+{
+  return data;
+}
+");
+        var p = Assert.Single(fn.ProofBlocks);
+        Assert.Equal(2, p.Fulfills.Count);
+        Assert.Equal("REQ-501", p.Fulfills[0]);
+        Assert.Equal("SPEC-7", p.Fulfills[1]);
+    }
+
+    [Fact]
+    public void Conjecture_WithFulfills_Parses()
+    {
+        var fn = ParseFunction(@"
+module Test.Conj
+
+pure Decode(data: Integer): Integer
+  conjecture ""inverse"" fulfills(""REQ-602"") forall (raw: Integer) {
+    (raw) == raw
+  }
+{
+  return data;
+}
+");
+        var c = Assert.Single(fn.ConjectureBlocks);
+        Assert.Single(c.Fulfills);
+        Assert.Equal("REQ-602", c.Fulfills[0]);
+    }
+
+    [Fact]
     public void Function_CanHaveVerifyProofConjecture_Mixed()
     {
         var fn = ParseFunction(@"

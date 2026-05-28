@@ -30,8 +30,8 @@ public static class DocumentationMarkdownEmitter
         sb.Append("# Requirements Coverage\n\n");
         sb.Append("Every `fulfills(\"<id>\")` annotation in the repo, grouped by ");
         sb.Append("reference id (e.g. `REQ-*`, `SPEC-*`, `GH-*`, `JIRA-*`). ");
-        sb.Append("Anchors point at the fulfilling function, verification, or ");
-        sb.Append("transition arrow.\n\n");
+        sb.Append("Anchors point at the fulfilling function, verification, ");
+        sb.Append("proof, conjecture, or transition arrow.\n\n");
 
         foreach (var req in requirements)
         {
@@ -48,6 +48,16 @@ public static class DocumentationMarkdownEmitter
                         sb.Append(" `").Append(anchor.Function).Append('`');
                         if (anchor.Verification is not null)
                             sb.Append(" / verify `").Append(anchor.Verification).Append('`');
+                        break;
+                    case "proof":
+                        sb.Append(" `").Append(anchor.Function).Append('`');
+                        if (anchor.Proof is not null)
+                            sb.Append(" / proof `").Append(anchor.Proof).Append('`');
+                        break;
+                    case "conjecture":
+                        sb.Append(" `").Append(anchor.Function).Append('`');
+                        if (anchor.Conjecture is not null)
+                            sb.Append(" / conjecture `").Append(anchor.Conjecture).Append('`');
                         break;
                     case "transition":
                         if (anchor.Shape is not null)

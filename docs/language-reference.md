@@ -2668,7 +2668,7 @@ pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
 ### 6.9.1 Syntax
 
 ```
-proof "<label>" forall (<binding>, ...) [ where <condition> ] {
+proof "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <condition> ] {
   ( <args> ) <op> <expr>
   ...
 }
@@ -2677,6 +2677,7 @@ proof "<label>" forall (<binding>, ...) [ where <condition> ] {
 - The enclosing function is implicit; each row's `(args)` tuple is the call site, exactly as in `verify`.
 - A binding by name (`item`) inherits the type of the matching parameter of the enclosing function. A fresh binding (`x: Bytes`) is annotated explicitly.
 - The optional `where` clause restricts the domain to inputs satisfying the predicate.
+- The optional `fulfills(...)` clause links the proof to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "proof"`. The same syntax is available on `conjecture` (kind `"conjecture"`).
 - `<op>` is one of `==`, `!=`, `<`, `<=`, `>`, `>=`. The ordering forms are also accepted in `verify` rows (§6.1.1); `proof` additionally accepts `forall`-bound calls in `<args>` so the same row can be discharged over a domain rather than a single tuple.
 
 ### 6.9.2 Discharge

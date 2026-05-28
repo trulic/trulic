@@ -465,9 +465,11 @@
       "additionalProperties": false,
       "properties": {
         "module": { "type": "string", "description": "Module containing the fulfilling site." },
-        "kind": { "type": "string", "enum": ["function", "verification", "transition"], "description": "Which annotation-bearing AST node surfaced this requirement." },
-        "function": { "type": "string", "description": "Function name. Present for `function` and `verification` kinds; absent for `transition` (which lives on a shape/entity instead)." },
+        "kind": { "type": "string", "enum": ["function", "verification", "proof", "conjecture", "transition"], "description": "Which annotation-bearing AST node surfaced this requirement." },
+        "function": { "type": "string", "description": "Function name. Present for `function`, `verification`, `proof`, and `conjecture` kinds; absent for `transition` (which lives on a shape/entity instead)." },
         "verification": { "type": "string", "description": "Verify-block name. Present only when `kind` is `verification`." },
+        "proof": { "type": "string", "description": "Proof-block name. Present only when `kind` is `proof`." },
+        "conjecture": { "type": "string", "description": "Conjecture-block name. Present only when `kind` is `conjecture`." },
         "shape": { "type": "string", "description": "Shape or entity name. Present only when `kind` is `transition`." },
         "transition": { "type": "string", "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`." }
       }
