@@ -1,0 +1,347 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Threading;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Runtime.Verification;
+using Trulic.Verification.Internal;
+using Trulic.Verification.Smt;
+using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
+
+namespace Trulic.Verification;
+
+/// <summary>
+/// Long-lived in-process verification session that powers the LSP live
+/// feedback path (ADR-0004). Owns a warm-state mirror of the workspace's
+/// parsed modules, the transitive Logic-Hash map, and the most recently
+/// loaded assembly + collectible <see cref="AssemblyLoadContext"/>.
+/// Accepts pre-parsed <see cref="ModuleDecl"/> edit deltas from the LSP
+/// workspace (no double-parsing), recomputes target hashes on every edit,
+/// publishes per-entry <see cref="EntryDescriptor"/> metadata for the
+/// scheduler, and executes filtered batches of entries without re-running
+/// the full <see cref="VerifyRunner"/> pipeline.
+///
+/// <para>The driver is tier-blind by design (ADR-0003): it publishes
+/// <see cref="EntryDescriptor.Tier"/> as metadata, never branches on it
+/// internally. Tier-based scheduling lives in the LSP-side
+/// <c>VerificationScheduler</c>.</para>
+///
+/// <para>Threading: instances are NOT thread-safe. Calls to
+/// <see cref="ApplyEdit"/>, <see cref="ListEntries"/>, and
+/// <see cref="ExecuteEntries"/> must be serialised by the caller. The
+/// LSP scheduler owns serialisation via its debounce + dispatch loop.</para>
+/// </summary>
+public sealed class IncrementalDriver : IDisposable
+{
+    private readonly List<ModuleSnapshot> _modules;
+    private IReadOnlyDictionary<string, ulong> _targetHashes;
+    private IReadOnlyList<EntryDescriptor> _entries;
+    private readonly Microsoft.CodeAnalysis.MetadataReference[] _references;
+    private readonly string? _cacheRoot;
+
+    private Assembly? _assembly;
+    private AssemblyLoadContext? _loadContext;
+    private bool _stale = true;
+
+    private IncrementalDriver(
+        List<ModuleSnapshot> modules,
+        string? cacheRoot)
+    {
+        _modules = modules;
+        _cacheRoot = cacheRoot;
+        _references = VerificationPipeline.BuildReferences();
+        _targetHashes = LogicHasher.ComputeTargetHashes(_modules.Select(m => m.Module).ToList());
+        _entries = BuildEntries(_modules, _targetHashes);
+    }
+
+    /// <summary>
+    /// Construct a driver from the initial workspace AST set. The driver
+    /// does not parse — every <see cref="ModuleDecl"/> must come from the
+    /// caller (the LSP workspace) already.
+    /// </summary>
+    /// <param name="modules">
+    /// (filePath, parsed module) pairs. The file path is stamped onto every
+    /// emitted <see cref="VerifyEntry"/> so failure renderers, hover, and
+    /// diff-editor virtual documents resolve back to the right source.
+    /// </param>
+    /// <param name="cacheRoot">
+    /// Optional proof-cache directory (#207). When non-null,
+    /// proof/conjecture discharge hits the cache identified by
+    /// <c>{transitive Logic Hash, trulicVersion}</c>; when null, every
+    /// discharge runs fresh and nothing is written to disk.
+    /// </param>
+    public static IncrementalDriver Create(
+        IReadOnlyList<(string FilePath, ModuleDecl Module)> modules,
+        string? cacheRoot = null)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        var snapshots = modules
+            .Select(p => new ModuleSnapshot(p.FilePath, p.Module))
+            .ToList();
+        return new IncrementalDriver(snapshots, cacheRoot);
+    }
+
+    /// <summary>
+    /// Replace the parsed module at <paramref name="filePath"/> with
+    /// <paramref name="newModule"/>. Recomputes the transitive Logic-Hash
+    /// map and the entry descriptor list. The previous compilation +
+    /// assembly stay loaded until the next <see cref="ExecuteEntries"/>
+    /// call decides whether they're still good.
+    ///
+    /// <para>Adding a new module is supported by calling <see cref="ApplyEdit"/>
+    /// with a previously-unknown <paramref name="filePath"/>; removing a
+    /// module is <see cref="RemoveModule"/>.</para>
+    /// </summary>
+    public void ApplyEdit(string filePath, ModuleDecl newModule)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        ArgumentNullException.ThrowIfNull(newModule);
+
+        var existing = _modules.FindIndex(m =>
+            string.Equals(m.FilePath, filePath, StringComparison.Ordinal));
+        if (existing >= 0)
+            _modules[existing] = new ModuleSnapshot(filePath, newModule);
+        else
+            _modules.Add(new ModuleSnapshot(filePath, newModule));
+
+        Reindex();
+    }
+
+    /// <summary>
+    /// Drop the parsed module at <paramref name="filePath"/> from the
+    /// driver's workspace mirror. No-op if the path is unknown.
+    /// </summary>
+    public void RemoveModule(string filePath)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        var idx = _modules.FindIndex(m =>
+            string.Equals(m.FilePath, filePath, StringComparison.Ordinal));
+        if (idx < 0) return;
+        _modules.RemoveAt(idx);
+        Reindex();
+    }
+
+    private void Reindex()
+    {
+        _targetHashes = LogicHasher.ComputeTargetHashes(_modules.Select(m => m.Module).ToList());
+        _entries = BuildEntries(_modules, _targetHashes);
+        _stale = true;
+    }
+
+    /// <summary>
+    /// Current per-entry metadata, one row per verify / proof / conjecture
+    /// across every module the driver holds. Module-VC rows are not
+    /// enumerated here for v0.2 — they execute as a batch under
+    /// <see cref="ExecuteEntries"/> when any descriptor is requested
+    /// (a follow-up slice exposes them individually).
+    /// </summary>
+    public IReadOnlyList<EntryDescriptor> ListEntries() => _entries;
+
+    /// <summary>
+    /// Read-only view of the current transitive Logic Hash per fully-qualified
+    /// target name (<c>Module.Function</c>). The scheduler diffs this against
+    /// its prior snapshot to drive cancel-by-Logic-Hash-diff: any FQN whose
+    /// hash changed is the set of in-flight discharges to cancel and the set
+    /// of cache hits to invalidate (ADR-0004).
+    /// </summary>
+    public IReadOnlyDictionary<string, ulong> CurrentTargetHashes() => _targetHashes;
+
+    /// <summary>
+    /// Execute the descriptors in <paramref name="requested"/>. Verify rows
+    /// flow through <see cref="VerificationExecutor"/>; proof / conjecture
+    /// rows through <see cref="ProofConjectureDispatcher"/> (which itself
+    /// short-circuits cache hits via <paramref name="requested"/>'s
+    /// implicit <see cref="EntryDescriptor.LogicHash"/>); module-VC rows
+    /// through <see cref="ModuleVcGenerator"/>. Returns one
+    /// <see cref="VerificationResult"/> per requested descriptor plus any
+    /// module-VC rows the generator synthesised.
+    /// </summary>
+    public DriverRun ExecuteEntries(
+        IEnumerable<EntryDescriptor> requested,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(requested);
+        var requestedNames = new HashSet<string>(
+            requested.Select(d => d.Name), StringComparer.Ordinal);
+
+        var diagnostics = new List<CompilerDiagnostic>();
+        var results = new List<VerificationResult>();
+
+        var moduleList = _modules.Select(m => m.Module).ToList();
+        var pathList = _modules.Select(m => m.FilePath).ToList();
+
+        // Phase A: Semantic analysis. The cold runner short-circuits on
+        // semantic errors; the LSP driver collects them as diagnostics
+        // (the scheduler renders them) but still proceeds with whatever
+        // entries the well-formed subset produces.
+        var analysis = SemanticAnalyzer.Analyze(moduleList);
+        diagnostics.AddRange(analysis.Diagnostics);
+        if (VerificationPipeline.HasErrors(diagnostics))
+            return new DriverRun(diagnostics, results);
+
+        // Phase B: Emit + Roslyn compile + ALC load when the warm state is
+        // stale. Re-using the assembly across calls is what makes the
+        // steady-state typing case cheap.
+        if (_stale)
+        {
+            DisposeLoadContext();
+            var sources = VerificationPipeline.EmitAll(moduleList, pathList);
+            var (asm, alc, compileDiagnostics) = VerificationPipeline.CompileInMemory(
+                sources, _references, cancellationToken);
+            diagnostics.AddRange(compileDiagnostics);
+            if (asm is null || alc is null || VerificationPipeline.HasErrors(diagnostics))
+                return new DriverRun(diagnostics, results);
+            _assembly = asm;
+            _loadContext = alc;
+            _stale = false;
+        }
+
+        // Phase C: Filter verify entries and execute. Cache short-circuit
+        // for verify rows is "the assembly hasn't changed since the last
+        // successful run" — covered by the stale flag above.
+        var manifestEntries = ManifestLoader.DiscoverEntries(_assembly!);
+        var filteredVerify = manifestEntries
+            .Where(e => requestedNames.Contains(e.Name))
+            .ToList();
+        if (filteredVerify.Count > 0)
+            results.AddRange(VerificationExecutor.Run(filteredVerify, cancellationToken));
+
+        // Phase D: Proof + conjecture dispatch. The dispatcher reads the
+        // AST directly so it does not depend on the loaded assembly; its
+        // own cache hits (ProofCache) short-circuit re-discharge when the
+        // entry's transitive Logic Hash is unchanged.
+        var cache = _cacheRoot is not null ? ProofCache.ForRoot(_cacheRoot) : null;
+        var propOutput = ProofConjectureDispatcher.Run(moduleList, pathList, cache, _targetHashes);
+        cache?.Flush();
+        diagnostics.AddRange(propOutput.Diagnostics);
+        results.AddRange(propOutput.Results.Where(r => requestedNames.Contains(r.EntryName)));
+
+        // Phase E: Module-VC synthesis + dispatch. Always runs in full for
+        // v0.2 (subset filtering is a follow-up). The verified-proof index
+        // is built from this run's proof results so axioms admit only
+        // currently-Verified proofs (ADR-0003 §Proofs as axioms).
+        var verifiedProofs = BuildVerifiedProofIndex(propOutput.Results);
+        var moduleOutput = ModuleVcGenerator.Run(moduleList, pathList, verifiedProofs);
+        diagnostics.AddRange(moduleOutput.Diagnostics);
+        results.AddRange(moduleOutput.Results);
+
+        return new DriverRun(diagnostics, results);
+    }
+
+    private static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
+        IReadOnlyList<VerificationResult> propertyResults)
+    {
+        var map = new Dictionary<string, VerificationResult>(StringComparer.Ordinal);
+        foreach (var r in propertyResults)
+        {
+            if (r.State != VerificationState.Verified) continue;
+            if (!r.EntryName.StartsWith("proof_", StringComparison.Ordinal)) continue;
+            map[$"{r.TargetFunction}::{r.EntryName}"] = r;
+        }
+        return map;
+    }
+
+    private static List<EntryDescriptor> BuildEntries(
+        IReadOnlyList<ModuleSnapshot> modules,
+        IReadOnlyDictionary<string, ulong> targetHashes)
+    {
+        var entries = new List<EntryDescriptor>();
+        foreach (var snapshot in modules)
+        {
+            var module = snapshot.Module;
+            foreach (var decl in module.Declarations)
+            {
+                if (decl is not FunctionDecl fn) continue;
+                var fqn = $"{module.Name}.{fn.Name}";
+                targetHashes.TryGetValue(fqn, out var hash);
+
+                foreach (var verify in fn.VerifyBlocks)
+                {
+                    entries.Add(new EntryDescriptor(
+                        Name: VerifyEntryName(fn.Name, verify.Name),
+                        SourceFile: snapshot.FilePath,
+                        Line: verify.Location.Line,
+                        Column: verify.Location.Column,
+                        TargetFunction: fqn,
+                        Kind: EntryKind.Verify,
+                        Tier: VcTier.Instant,
+                        LogicHash: hash));
+                }
+
+                foreach (var proof in fn.ProofBlocks)
+                {
+                    entries.Add(new EntryDescriptor(
+                        Name: $"proof_{fn.Name}_{proof.Name}",
+                        SourceFile: snapshot.FilePath,
+                        Line: proof.Location.Line,
+                        Column: proof.Location.Column,
+                        TargetFunction: fqn,
+                        Kind: EntryKind.Proof,
+                        Tier: VcTier.Fast,
+                        LogicHash: hash));
+                }
+
+                foreach (var conjecture in fn.ConjectureBlocks)
+                {
+                    entries.Add(new EntryDescriptor(
+                        Name: $"conjecture_{fn.Name}_{conjecture.Name}",
+                        SourceFile: snapshot.FilePath,
+                        Line: conjecture.Location.Line,
+                        Column: conjecture.Location.Column,
+                        TargetFunction: fqn,
+                        Kind: EntryKind.Conjecture,
+                        Tier: VcTier.Fast,
+                        LogicHash: hash));
+                }
+            }
+        }
+        return entries;
+    }
+
+    private static string VerifyEntryName(string functionName, string blockName) =>
+        $"{functionName}_{SanitiseBlockName(blockName)}";
+
+    private static string SanitiseBlockName(string raw)
+    {
+        // Mirror ManifestEmitter's identifier sanitisation: collapse
+        // non-identifier characters into underscores so the entry name
+        // matches what the source generator emitted for VerifyEntry.Name.
+        var sb = new System.Text.StringBuilder(raw.Length);
+        foreach (var ch in raw)
+        {
+            if (char.IsLetterOrDigit(ch) || ch == '_') sb.Append(ch);
+            else sb.Append('_');
+        }
+        return sb.ToString();
+    }
+
+    private void DisposeLoadContext()
+    {
+        if (_loadContext is not null)
+        {
+            _loadContext.Unload();
+            _loadContext = null;
+            _assembly = null;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => DisposeLoadContext();
+
+    private sealed record ModuleSnapshot(string FilePath, ModuleDecl Module);
+}
+
+/// <summary>
+/// Aggregate result of one <see cref="IncrementalDriver.ExecuteEntries"/>
+/// call: the compiler diagnostics from semantic analysis + emission, plus
+/// the per-entry results produced by the dispatched executions. Mirrors
+/// <see cref="VerifyRun"/> from the cold-runner path so consumers don't
+/// branch on which driver produced the row.
+/// </summary>
+public sealed record DriverRun(
+    IReadOnlyList<CompilerDiagnostic> Diagnostics,
+    IReadOnlyList<VerificationResult> Results);
