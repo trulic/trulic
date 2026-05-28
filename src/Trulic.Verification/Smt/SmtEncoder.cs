@@ -363,6 +363,21 @@ internal sealed class SmtEncoder : IDisposable
 
     private Expr EncodeBinary(BinaryExpr b, Environment env)
     {
+        // `/` short-circuit must happen BEFORE we encode the right operand
+        // — the right operand is the literal `1` whose identity we use to
+        // pass the encoder. Encoding it eagerly would just discard the
+        // value below; left here for clarity that this is intentional.
+        if (b.Operator == "/" && IsLiteralOne(b.Right))
+        {
+            // `x / 1 == x` exactly under Z3 Int and Real semantics. This
+            // mirrors the only `/` case the refusal predicate currently
+            // accepts (ProofRefusalPredicate.IsTriviallyExactDivision);
+            // without this short-circuit, a proof body containing `x / 1`
+            // would pass the gate but surface as Unverified, contradicting
+            // the gate's contract.
+            return Encode(b.Left, env);
+        }
+
         var left = Encode(b.Left, env);
         var right = Encode(b.Right, env);
 
@@ -476,6 +491,24 @@ internal sealed class SmtEncoder : IDisposable
     {
         if (e is BoolExpr b) return b;
         throw new EncoderUnknownException($"expected boolean operand, got {e.Sort}");
+    }
+
+    private static bool IsLiteralOne(AstNode node)
+    {
+        if (node is not LiteralExpr lit) return false;
+        if (lit.Kind is not (LiteralKind.Integer or LiteralKind.Decimal)) return false;
+        var raw = lit.RawValue;
+        if (raw is "1" or "1.0") return true;
+        // Allow `1.00`, `1.000`, ... mirroring ProofRefusalPredicate.IsLiteralOne.
+        if (raw.Length >= 2 && raw[0] == '1' && raw[1] == '.')
+        {
+            for (int i = 2; i < raw.Length; i++)
+            {
+                if (raw[i] != '0') return false;
+            }
+            return true;
+        }
+        return false;
     }
 
     private TypeRef? ResolveBindingType(ForallBinding binding)

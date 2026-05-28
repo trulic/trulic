@@ -47,6 +47,26 @@ pure Zero(n: Integer): Integer
     }
 
     [Fact]
+    public void Verifies_DivideByOne_PassesThroughEncoder()
+    {
+        // The refusal predicate accepts `/ 1` (its only allowed `/` case);
+        // the encoder must agree, or proofs of identities like
+        // `x / 1 == x` slip past the gate and surface as Unverified.
+        var r = Discharge(@"
+module T
+
+pure Id(x: Decimal): Decimal
+  proof ""divide by one is identity"" forall (x) {
+    (x) == x / 1.0
+  }
+{
+  return x;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
     public void Callee_Does_Not_See_Caller_Forall_Bindings()
     {
         // Before lexical scoping was tightened, `EncodeCall` seeded the
