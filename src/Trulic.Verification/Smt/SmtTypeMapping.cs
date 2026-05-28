@@ -47,9 +47,13 @@ internal static class SmtTypeMapping
 
     public static Expr Zero(Context ctx, Sort sort)
     {
-        if (sort.Equals(ctx.IntSort)) return ctx.MkInt(0);
-        if (sort.Equals(ctx.RealSort)) return ctx.MkReal(0);
-        if (sort.Equals(ctx.BoolSort)) return ctx.MkFalse();
+        // Z3's Sort overloads `==` to compare by Z3 ast-id and is
+        // null-safe; prefer it over `Equals` so an unexpected null
+        // sort produces the InvalidOperationException below instead of
+        // an NRE inside Z3's interop.
+        if (sort == ctx.IntSort) return ctx.MkInt(0);
+        if (sort == ctx.RealSort) return ctx.MkReal(0);
+        if (sort == ctx.BoolSort) return ctx.MkFalse();
         throw new InvalidOperationException($"no canonical zero for sort {sort}");
     }
 }
