@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Microsoft.Z3;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -21,9 +22,202 @@ internal static class CheckSatisfiabilityGenerator
         List<VerificationResult> results,
         List<Diagnostic> diagnostics)
     {
-        // Implementation lands in the check-satisfiability slice.
-        // The generator presence here lets ModuleVcGenerator wire all four
-        // families uniformly from day one; family-specific encoding logic
-        // arrives behind this entry point.
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case TypeAliasDecl alias when alias.Checks.Count > 0:
+                    EncodeTypeAlias(module, sourceFile, alias, results, diagnostics);
+                    break;
+                case ShapeDecl shape when shape.Checks.Count > 0:
+                    EncodeShape(module, sourceFile, shape.Name, shape.Fields, shape.Checks, shape.Location, results, diagnostics);
+                    break;
+                case EntityDecl entity when entity.Checks.Count > 0:
+                    EncodeShape(module, sourceFile, entity.Name, entity.Fields, entity.Checks, entity.Location, results, diagnostics);
+                    break;
+            }
+        }
     }
+
+    private static void EncodeTypeAlias(
+        ModuleDecl module,
+        string sourceFile,
+        TypeAliasDecl alias,
+        List<VerificationResult> results,
+        List<Diagnostic> diagnostics)
+    {
+        var entryName = $"vc.check.{alias.Name}";
+        var target = $"{module.Name}.{alias.Name}";
+
+        try
+        {
+            using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+            var encoder = new SmtExprEncoder(ctx);
+            var sort = SmtTypeMapping.SortFor(ctx, alias.BaseType.Name);
+            var valueConst = ctx.MkConst("value", sort);
+            var env = new Dictionary<string, Expr> { ["value"] = valueConst };
+
+            results.Add(DischargeExistential(
+                ctx, encoder, alias.Checks, env, alias.Location,
+                entryName, sourceFile, target, sortIsUninterpreted: IsUninterpreted(ctx, sort)));
+        }
+        catch (EncoderUnknownException ex)
+        {
+            results.Add(RefusedResult(entryName, sourceFile, target, alias.Location, ex.Message));
+        }
+        catch (System.Exception ex)
+        {
+            results.Add(EncoderErrorResult(entryName, sourceFile, target, alias.Location, ex.Message));
+            diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
+                "check satisfiability", target, ex.Message, alias.Location));
+        }
+    }
+
+    private static void EncodeShape(
+        ModuleDecl module,
+        string sourceFile,
+        string typeName,
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<CheckClause> checks,
+        SourceLocation location,
+        List<VerificationResult> results,
+        List<Diagnostic> diagnostics)
+    {
+        var entryName = $"vc.check.{typeName}";
+        var target = $"{module.Name}.{typeName}";
+
+        try
+        {
+            using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+            var encoder = new SmtExprEncoder(ctx);
+            var env = new Dictionary<string, Expr>();
+            var anyUninterpreted = false;
+            foreach (var field in fields)
+            {
+                var sort = SmtTypeMapping.SortFor(ctx, field.Type.Name);
+                env[field.Name] = ctx.MkConst(field.Name, sort);
+                if (IsUninterpreted(ctx, sort)) anyUninterpreted = true;
+            }
+
+            results.Add(DischargeExistential(
+                ctx, encoder, checks, env, location,
+                entryName, sourceFile, target, sortIsUninterpreted: anyUninterpreted));
+        }
+        catch (EncoderUnknownException ex)
+        {
+            results.Add(RefusedResult(entryName, sourceFile, target, location, ex.Message));
+        }
+        catch (System.Exception ex)
+        {
+            results.Add(EncoderErrorResult(entryName, sourceFile, target, location, ex.Message));
+            diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
+                "check satisfiability", target, ex.Message, location));
+        }
+    }
+
+    private static VerificationResult DischargeExistential(
+        Context ctx,
+        SmtExprEncoder encoder,
+        IReadOnlyList<CheckClause> checks,
+        IReadOnlyDictionary<string, Expr> env,
+        SourceLocation location,
+        string entryName,
+        string sourceFile,
+        string target,
+        bool sortIsUninterpreted)
+    {
+        var conditions = new List<BoolExpr>();
+        foreach (var clause in checks)
+        {
+            conditions.Add(encoder.EncodeBool(clause.Condition, env));
+        }
+
+        BoolExpr conjunction = conditions.Count switch
+        {
+            0 => ctx.MkTrue(),
+            1 => conditions[0],
+            _ => ctx.MkAnd(conditions.ToArray()),
+        };
+
+        using var solver = ctx.MkSolver();
+        using (var p = ctx.MkParams())
+        {
+            // 5s timeout mirrors SmtEncoder's discharge cap; long-running
+            // solver calls flip to Unverified instead of hanging the runtime.
+            p.Add("timeout", 5000U);
+            solver.Parameters = p;
+        }
+        solver.Assert(conjunction);
+        var status = solver.Check();
+
+        var tier = sortIsUninterpreted ? VcTier.Background : VcTier.Fast;
+        return status switch
+        {
+            // ∃ value satisfies the conjunction → inhabited type.
+            Status.SATISFIABLE => new VerificationResult(
+                EntryName: entryName,
+                SourceFile: sourceFile,
+                Line: location.Line,
+                Column: location.Column,
+                State: VerificationState.Verified,
+                Message: null,
+                TargetFunction: target,
+                Claim: ModuleVcClaim.CheckSatisfiability,
+                Tier: tier),
+            // UNSAT → uninhabited type. No witness (there is no value).
+            Status.UNSATISFIABLE => new VerificationResult(
+                EntryName: entryName,
+                SourceFile: sourceFile,
+                Line: location.Line,
+                Column: location.Column,
+                State: VerificationState.Failed,
+                Message: "type is uninhabited: no value satisfies the check conjunction",
+                TargetFunction: target,
+                Claim: ModuleVcClaim.CheckSatisfiability,
+                Reason: VerificationFailureReason.TypeUninhabited,
+                Tier: tier),
+            _ => new VerificationResult(
+                EntryName: entryName,
+                SourceFile: sourceFile,
+                Line: location.Line,
+                Column: location.Column,
+                State: VerificationState.Unverified,
+                Message: "solver returned unknown for check satisfiability",
+                TargetFunction: target,
+                Claim: ModuleVcClaim.CheckSatisfiability,
+                Reason: VerificationFailureReason.TimeoutInDischarge,
+                Tier: tier),
+        };
+    }
+
+    private static VerificationResult RefusedResult(
+        string entryName, string sourceFile, string target, SourceLocation location, string detail)
+        => new(
+            EntryName: entryName,
+            SourceFile: sourceFile,
+            Line: location.Line,
+            Column: location.Column,
+            State: VerificationState.Refused,
+            Message: $"refused by check-satisfiability encoder: {detail}",
+            TargetFunction: target,
+            Claim: ModuleVcClaim.CheckSatisfiability,
+            Reason: VerificationFailureReason.RefusedOperator,
+            Tier: VcTier.Fast);
+
+    private static VerificationResult EncoderErrorResult(
+        string entryName, string sourceFile, string target, SourceLocation location, string detail)
+        => new(
+            EntryName: entryName,
+            SourceFile: sourceFile,
+            Line: location.Line,
+            Column: location.Column,
+            State: VerificationState.Unverified,
+            Message: $"encoder failure: {detail}",
+            TargetFunction: target,
+            Claim: ModuleVcClaim.CheckSatisfiability,
+            Reason: VerificationFailureReason.EncoderError,
+            Tier: VcTier.Fast);
+
+    private static bool IsUninterpreted(Context ctx, Sort sort)
+        => sort != ctx.IntSort && sort != ctx.RealSort && sort != ctx.BoolSort;
 }

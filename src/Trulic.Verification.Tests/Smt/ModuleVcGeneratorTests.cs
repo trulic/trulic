@@ -56,7 +56,7 @@ pure Identity(n: Integer): Integer { return n; }
     // Claim family: check satisfiability
     // ------------------------------------------------------------------
 
-    [Fact(Skip = "Requires #201 check-satisfiability slice: encoder VC synthesis for refined-type aliases / shapes / entities.")]
+    [Fact]
     public void CheckSatisfiability_InhabitedTypeAlias_Verifies()
     {
         var output = Run(@"
@@ -66,20 +66,32 @@ type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
 ");
         var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
         Assert.Equal(VerificationState.Verified, checkVc.State);
+        Assert.Equal(VcTier.Fast, checkVc.Tier);
     }
 
-    [Fact(Skip = "Requires #201 check-satisfiability slice.")]
+    [Fact]
     public void CheckSatisfiability_UninhabitedTypeAlias_Fails()
     {
         var output = Run(@"
 module Test.CheckSat
 
-type Impossible: Integer check value > 0 and value < 0 rejects InvalidValue(Integer)
+type Impossible: Integer check value > 0 && value < 0 rejects InvalidValue(Integer)
 ");
         var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
         Assert.Equal(VerificationState.Failed, checkVc.State);
         Assert.Equal(VerificationFailureReason.TypeUninhabited, checkVc.Reason);
         Assert.Null(checkVc.Witness); // UNSAT-failure renders no witness.
+    }
+
+    [Fact]
+    public void CheckSatisfiability_AliasWithoutChecks_ProducesNoResult()
+    {
+        var output = Run(@"
+module Test.CheckSat
+
+type PlainInt: Integer
+");
+        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.CheckSatisfiability);
     }
 
     // ------------------------------------------------------------------
