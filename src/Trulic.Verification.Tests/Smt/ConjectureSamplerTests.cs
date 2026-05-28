@@ -76,6 +76,28 @@ pure Abs(n: Integer): Integer
     }
 
     [Fact]
+    public void Div_Over_Integers_Returns_Decimal_PerLanguageReference()
+    {
+        // Language reference §4.8.7: `Integer / Integer` returns a Decimal
+        // — `5 / 2 == 2.5`, not `2`. The interpreter must agree, or
+        // conjectures involving `/` over integers silently mis-evaluate
+        // (e.g. `(2 * n) / 2 == n` would fail under truncating division
+        // for odd `n`).
+        var r = Sample(@"
+module Test.Conj
+
+pure DoubleHalf(n: Integer): Decimal
+  conjecture ""double-then-halve is identity"" forall (n) {
+    (n) == n
+  }
+{
+  return (n + n) / 2;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
     public void Refuses_RawString_PerDay1Scope()
     {
         var r = Sample(@"

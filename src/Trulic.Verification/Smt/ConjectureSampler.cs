@@ -438,11 +438,11 @@ public sealed class ConjectureSampler
         }
         private static object Div(object a, object b)
         {
-            if (a is long la && b is long lb)
-            {
-                if (lb == 0) throw new InterpreterUnknownException("integer division by zero");
-                return la / lb;
-            }
+            // Exact division in Trulic always yields a Decimal regardless of
+            // operand kinds (language reference §4.8.7: `5 / 2 == 2.5`,
+            // not `2`). A previous version short-circuited `long / long` to
+            // C# integer division, which silently truncated and produced
+            // wrong conjecture outcomes for any property involving `/`.
             var db = ToDecimal(b);
             if (db == 0) throw new InterpreterUnknownException("division by zero");
             return ToDecimal(a) / db;
