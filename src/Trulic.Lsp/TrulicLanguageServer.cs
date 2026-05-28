@@ -11,6 +11,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Server.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Window;
 using OmniSharp.Extensions.LanguageServer.Server;
 using Trulic.Lsp.Handlers;
+using Trulic.Lsp.Verification;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 
 namespace Trulic.Lsp;
@@ -24,6 +25,7 @@ public static class TrulicLanguageServer
     public static async Task StartAsync(Stream input, Stream output)
     {
         var workspace = new TrulicWorkspace();
+        LiveVerificationCoordinator? coordinator = null;
 
         var server = await LanguageServer.From(options =>
         {
@@ -33,9 +35,12 @@ public static class TrulicLanguageServer
                 .WithServices(services =>
                 {
                     services.AddSingleton(workspace);
+                    services.AddSingleton<Func<LiveVerificationCoordinator?>>(_ => () => coordinator);
                 })
                 .OnInitialize((server, request, token) =>
                 {
+                    coordinator = new LiveVerificationCoordinator(
+                        new LanguageServerLiveDecorationPublisher(server));
                     server.Window.LogInfo("Trulic Language Server initialized");
                     return Task.CompletedTask;
                 })
@@ -44,11 +49,28 @@ public static class TrulicLanguageServer
                 .WithHandler<TrulicHoverHandler>()
                 .WithHandler<TrulicDocumentSymbolHandler>()
                 .WithHandler<TrulicCompletionHandler>()
-                .WithHandler<TrulicSemanticTokensHandler>();
+                .WithHandler<TrulicSemanticTokensHandler>()
+                .WithHandler<TrulicCodeLensHandler>();
         }).ConfigureAwait(false);
 
         await server.WaitForExit.ConfigureAwait(false);
     }
+}
+
+/// <summary>
+/// Adapter that turns <see cref="ILiveDecorationPublisher.Publish"/>
+/// into an OmniSharp <c>SendNotification</c> for the
+/// <c>trulic/liveDecorations</c> method.
+/// </summary>
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue exercised via the VS Code extension smoke test.")]
+internal sealed class LanguageServerLiveDecorationPublisher : ILiveDecorationPublisher
+{
+    private readonly ILanguageServerFacade _server;
+
+    public LanguageServerLiveDecorationPublisher(ILanguageServerFacade server) => _server = server;
+
+    public void Publish(LiveDecorationsParams payload) =>
+        _server.SendNotification(LiveDecorationsMethod.Name, payload);
 }
 
 // -----------------------------------------------------------------------
@@ -63,11 +85,16 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
     private readonly TrulicWorkspace _workspace;
     private readonly ILanguageServerFacade _server;
     private readonly DebouncedPerKeyScheduler _scheduler;
+    private readonly Func<LiveVerificationCoordinator?> _coordinator;
 
-    public TextDocumentSyncHandler(TrulicWorkspace workspace, ILanguageServerFacade server)
+    public TextDocumentSyncHandler(
+        TrulicWorkspace workspace,
+        ILanguageServerFacade server,
+        Func<LiveVerificationCoordinator?> coordinator)
     {
         _workspace = workspace;
         _server = server;
+        _coordinator = coordinator;
         _scheduler = new DebouncedPerKeyScheduler(
             DebounceDelayMs,
             ex => _server.Window.LogError($"Trulic LSP debounced update failed: {ex}"));
@@ -93,6 +120,10 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
         var uri = request.TextDocument.Uri.ToString();
         _workspace.OpenDocument(uri, request.TextDocument.Text);
         PublishDiagnostics(uri);
+        var module = _workspace.GetDocumentModule(uri);
+        var coordinator = _coordinator();
+        if (module is not null && coordinator is not null)
+            _ = coordinator.OnDocumentChangedAsync(uri, module, token);
         return Unit.Task;
     }
 
@@ -104,16 +135,19 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
             return Unit.Task;
         var text = changes[^1].Text;
 
-        _scheduler.Schedule(uri, token =>
+        _scheduler.Schedule(uri, async scheduledToken =>
         {
             // Defend against a Schedule→Cancel→fire race where the callback
             // enters after the CTS was cancelled but before the dictionary
             // swap observed it.
-            if (token.IsCancellationRequested)
-                return Task.CompletedTask;
+            if (scheduledToken.IsCancellationRequested)
+                return;
             _workspace.UpdateDocument(uri, text);
             PublishDiagnostics(uri);
-            return Task.CompletedTask;
+            var module = _workspace.GetDocumentModule(uri);
+            var coordinator = _coordinator();
+            if (module is not null && coordinator is not null)
+                await coordinator.OnDocumentChangedAsync(uri, module, scheduledToken).ConfigureAwait(false);
         });
 
         return Unit.Task;
@@ -124,6 +158,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
         var uri = request.TextDocument.Uri.ToString();
         _scheduler.Cancel(uri);
         _workspace.CloseDocument(uri);
+        _coordinator()?.OnDocumentClosed(uri);
         _server.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
         {
             Uri = request.TextDocument.Uri,
@@ -342,4 +377,62 @@ internal sealed class TrulicSemanticTokensHandler : SemanticTokensHandlerBase
                     TrulicSemanticTokenTypes.Legend.Select(t => new SemanticTokenType(t))),
                 TokenModifiers = new Container<SemanticTokenModifier>(),
             }));
+}
+
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; VerifyCodeLensProvider is tested directly.")]
+internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
+{
+    private readonly TrulicWorkspace _workspace;
+    private readonly Func<LiveVerificationCoordinator?> _coordinator;
+
+    public TrulicCodeLensHandler(
+        TrulicWorkspace workspace,
+        Func<LiveVerificationCoordinator?> coordinator)
+    {
+        _workspace = workspace;
+        _coordinator = coordinator;
+    }
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override CodeLensRegistrationOptions CreateRegistrationOptions(
+        CodeLensCapability capability,
+        ClientCapabilities clientCapabilities) =>
+        new()
+        {
+            DocumentSelector = TextDocumentSelector.ForLanguage("trulic"),
+            ResolveProvider = false,
+        };
+
+    public override Task<CodeLensContainer?> Handle(
+        CodeLensParams request, CancellationToken cancellationToken)
+    {
+        var uri = request.TextDocument.Uri.ToString();
+        var module = _workspace.GetDocumentModule(uri);
+        var coordinator = _coordinator();
+        if (module is null || coordinator is null)
+            return Task.FromResult<CodeLensContainer?>(new CodeLensContainer());
+
+        var lenses = VerifyCodeLensProvider.GetCodeLenses(module, coordinator.States);
+        var lspLenses = lenses.Select(l =>
+        {
+            var (lspLine, lspChar) = LspPositionConverter.ToLsp(l.Line, l.Column);
+            return new CodeLens
+            {
+                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                    new Position(lspLine, lspChar),
+                    new Position(lspLine, lspChar)),
+                Command = new Command
+                {
+                    Title = l.Title,
+                    Name = "trulic.showObligationDetails",
+                    Arguments = new Newtonsoft.Json.Linq.JArray { l.FunctionName },
+                },
+            };
+        }).ToList();
+
+        return Task.FromResult<CodeLensContainer?>(new CodeLensContainer(lspLenses));
+    }
+
+    public override Task<CodeLens> Handle(CodeLens request, CancellationToken cancellationToken) =>
+        Task.FromResult(request);
 }

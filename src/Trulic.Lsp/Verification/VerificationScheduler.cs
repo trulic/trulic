@@ -56,7 +56,11 @@ public sealed class VerificationScheduler : IDisposable
         _workerPool = new SemaphoreSlim(maxParallelSmt, maxParallelSmt);
         _publishDecoration = publishDecoration;
         _publishResult = publishResult;
-        _lastTargetHashes = new Dictionary<string, ulong>(driver.CurrentTargetHashes());
+        // Start the prior-hash map empty so the first ApplyEditAsync call
+        // observes every target as "new vs nothing-seen-yet" and dispatches
+        // all entries. After the first cycle, subsequent edits diff against
+        // the actual workspace state and only re-run what changed.
+        _lastTargetHashes = new Dictionary<string, ulong>(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -142,6 +146,11 @@ public sealed class VerificationScheduler : IDisposable
         {
             ReplaceCycleCts(out cycleToken);
             entries = _driver.ListEntries();
+            // Adopt the current target-hash snapshot as the baseline so
+            // a follow-up no-op ApplyEditAsync diffs as "nothing changed"
+            // rather than "everything is new". Without this, every edit
+            // after a full execute would re-dispatch the entire workspace.
+            _lastTargetHashes = new Dictionary<string, ulong>(_driver.CurrentTargetHashes());
         }
         return DispatchDirtyEntriesAsync(entries, cycleToken, cancellationToken);
     }
