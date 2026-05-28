@@ -76,7 +76,7 @@ internal sealed class SmtExprEncoder
                     return _fallback(node, env);
                 }
                 throw new EncoderUnknownException(
-                    $"expression form `{node.GetType().Name}` is not encoded by the module-VC tier");
+                    $"expression form `{node.GetType().Name}` is not encoded by the SMT expression encoder");
         }
     }
 
@@ -119,7 +119,7 @@ internal sealed class SmtExprEncoder
             "+" => _ctx.MkAdd(ToArith(left), ToArith(right)),
             "-" => _ctx.MkSub(ToArith(left), ToArith(right)),
             "*" => _ctx.MkMul(ToArith(left), ToArith(right)),
-            "/" => throw new EncoderUnknownException("`/` is not encoded by the module-VC tier"),
+            "/" => throw new EncoderUnknownException("`/` is not encoded by the SMT expression encoder"),
             "==" => _ctx.MkEq(left, right),
             "!=" => _ctx.MkNot(_ctx.MkEq(left, right)),
             "<" => _ctx.MkLt(ToArith(left), ToArith(right)),
