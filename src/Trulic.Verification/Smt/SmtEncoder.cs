@@ -343,7 +343,11 @@ internal sealed class SmtEncoder : IDisposable
         switch (lit.Kind)
         {
             case LiteralKind.Integer:
-                return _ctx.MkInt(int.Parse(lit.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture));
+                // Trulic integers are 64-bit, and Z3 `Int` is arbitrary-precision —
+                // routing the raw text through `MkNumeral` keeps both surfaces
+                // aligned and avoids the int.Parse overflow that crashed
+                // discharge on any literal above `int.MaxValue`.
+                return _ctx.MkNumeral(lit.RawValue, _ctx.IntSort);
             case LiteralKind.Decimal:
                 // Z3 MkReal(string) accepts decimal text; route through there
                 // so e.g. `1.5` becomes the real 3/2 exactly, not via double.

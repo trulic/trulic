@@ -47,6 +47,26 @@ pure Zero(n: Integer): Integer
     }
 
     [Fact]
+    public void Verifies_IntegerLiteral_LargerThanInt32_DoesNotOverflow()
+    {
+        // 3_000_000_000 exceeds int.MaxValue; an `int.Parse`-based encoder
+        // would crash here. The encoder must route the raw text through
+        // Z3's arbitrary-precision `Int` numeral instead.
+        var r = Discharge(@"
+module T
+
+pure BigConst(n: Integer): Integer
+  proof ""big literal"" forall (n) where n == 3000000000 {
+    (n) == 3000000000
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
     public void Verifies_DecimalLiteral_InWhereClause()
     {
         var r = Discharge(@"
