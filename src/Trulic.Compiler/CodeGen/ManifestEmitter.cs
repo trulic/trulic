@@ -63,19 +63,26 @@ public static class ManifestEmitter
 
         var functionsClass = module.Name.Split('.').Last() + "Functions";
 
+        // The Logic Hash (#207) stamped on each entry: the transitive content
+        // hash of the verified target, keyed module-qualified. Computed across
+        // the full module set so cross-module callees fold in. When no module
+        // context is supplied (snapshot/benchmark overload) the map is empty
+        // and entries fall back to 0UL.
+        var targetHashes = LogicHasher.ComputeTargetHashes(importedModules);
+
         foreach (var func in functions)
         {
-            EmitFunctionEntries(sb, func, module, functionsClass, sourceFile);
+            EmitFunctionEntries(sb, func, module, functionsClass, sourceFile, targetHashes);
         }
 
         foreach (var (declName, transitions) in transitionsWithVerify)
         {
-            EmitTransitionEntries(sb, declName, transitions, module, sourceFile);
+            EmitTransitionEntries(sb, declName, transitions, module, sourceFile, targetHashes);
         }
 
         foreach (var projection in projectionsWithVerify)
         {
-            EmitProjectionEntries(sb, projection, module, importedModules, sourceFile);
+            EmitProjectionEntries(sb, projection, module, importedModules, sourceFile, targetHashes);
         }
 
         sb.AppendLine("    };");
@@ -116,10 +123,15 @@ public static class ManifestEmitter
         sb.AppendLine();
     }
 
+    private static ulong HashFor(IReadOnlyDictionary<string, ulong> targetHashes, string targetFunction) =>
+        targetHashes.TryGetValue(targetFunction, out var h) ? h : 0UL;
+
     private static void EmitFunctionEntries(
         StringBuilder sb, FunctionDecl func, ModuleDecl module, string functionsClass,
-        string sourceFile)
+        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
     {
+        var targetFunction = $"{module.Name}.{func.Name}";
+        var logicHash = HashFor(targetHashes, targetFunction);
         foreach (var block in func.VerifyBlocks)
         {
             for (int i = 0; i < block.Assertions.Count; i++)
@@ -141,7 +153,8 @@ public static class ManifestEmitter
                     // distinct-trace aggregator. Use the fully-qualified
                     // name (module.Function) so two functions named the
                     // same in different modules don't collide.
-                    $"{module.Name}.{func.Name}",
+                    targetFunction,
+                    logicHash,
                     () => EmitFunctionRunBody(sb, func, assertion, module, functionsClass));
             }
         }
@@ -149,8 +162,10 @@ public static class ManifestEmitter
 
     private static void EmitTransitionEntries(
         StringBuilder sb, string declName, TransitionsBlock transitions, ModuleDecl module,
-        string sourceFile)
+        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
     {
+        var targetFunction = $"{module.Name}.{declName}";
+        var logicHash = HashFor(targetHashes, targetFunction);
         foreach (var block in transitions.VerifyBlocks)
         {
             for (int i = 0; i < block.Assertions.Count; i++)
@@ -167,7 +182,8 @@ public static class ManifestEmitter
                     assertion.Location.Line,
                     assertion.Location.Column,
                     // Transition verifies group under the declaring shape/entity.
-                    $"{module.Name}.{declName}",
+                    targetFunction,
+                    logicHash,
                     () => EmitTransitionRunBody(sb, declName, transitions, assertion, module));
             }
         }
@@ -181,6 +197,7 @@ public static class ManifestEmitter
         int line,
         int column,
         string targetFunction,
+        ulong logicHash,
         Action emitRunBody)
     {
         sb.AppendLine("        new VerifyEntry(");
@@ -189,7 +206,7 @@ public static class ManifestEmitter
         sb.AppendLine($"            Line: {line},");
         sb.AppendLine($"            Column: {column},");
         sb.AppendLine($"            Block: \"{Escape(blockTitle)}\",");
-        sb.AppendLine("            LogicHash: 0UL,");
+        sb.AppendLine($"            LogicHash: {logicHash}UL,");
         sb.AppendLine("            Run: ctx =>");
         sb.AppendLine("            {");
         sb.AppendLine("                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);");
@@ -857,8 +874,11 @@ public static class ManifestEmitter
     /// </summary>
     private static void EmitProjectionEntries(
         StringBuilder sb, ProjectionDecl projection, ModuleDecl module,
-        IReadOnlyList<ModuleDecl> importedModules, string sourceFile)
+        IReadOnlyList<ModuleDecl> importedModules, string sourceFile,
+        IReadOnlyDictionary<string, ulong> targetHashes)
     {
+        var targetFunction = $"{module.Name}.{projection.Name}";
+        var logicHash = HashFor(targetHashes, targetFunction);
         foreach (var block in projection.VerifyBlocks)
         {
             for (int i = 0; i < block.Assertions.Count; i++)
@@ -875,7 +895,8 @@ public static class ManifestEmitter
                     assertion.Location.Line,
                     assertion.Location.Column,
                     // Projections aggregate per-projection.
-                    $"{module.Name}.{projection.Name}",
+                    targetFunction,
+                    logicHash,
                     () => EmitProjectionRunBody(sb, projection, assertion, module, importedModules));
             }
         }
