@@ -156,7 +156,11 @@ public record FunctionDecl(
     DocComment? Doc,
     IReadOnlyList<string> Fulfills,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    public IReadOnlyList<ProofBlock> ProofBlocks { get; init; } = Array.Empty<ProofBlock>();
+    public IReadOnlyList<ConjectureBlock> ConjectureBlocks { get; init; } = Array.Empty<ConjectureBlock>();
+}
 
 // ---------------------------------------------------------------------------
 // Tags
@@ -244,8 +248,12 @@ public record VerifyAssertion(
 ) : AstNode(Location);
 
 /// <summary>
-/// The expected outcome of a verify assertion.
+/// The expected outcome of a verify / proof / conjecture assertion.
 /// Exactly one of the optional properties is set depending on the assertion form.
+/// <see cref="ComparisonOp"/> defaults to <c>"=="</c> for verify; proof and
+/// conjecture assertions may set it to <c>"!="</c>, <c>"&lt;"</c>, <c>"&lt;="</c>,
+/// <c>"&gt;"</c>, or <c>"&gt;="</c> and store the right-hand side in
+/// <see cref="EqualityValue"/>.
 /// </summary>
 public record VerifyExpectation(
     AstNode? EqualityValue,
@@ -253,6 +261,51 @@ public record VerifyExpectation(
     AstNode? RejectsValue,
     IReadOnlyList<AstNode>? EmitsValues,
     IReadOnlyList<TagApplication>? TaggedWith,
+    SourceLocation Location
+) : AstNode(Location)
+{
+    public string ComparisonOp { get; init; } = "==";
+}
+
+// ---------------------------------------------------------------------------
+// Proof / Conjecture (property-based verification, #200)
+// ---------------------------------------------------------------------------
+
+/// <summary>
+/// A universally-quantified assertion the compiler must discharge by exhaustion,
+/// rewriting, interval analysis, or SMT. An undischarged proof is a compile error.
+/// </summary>
+public record ProofBlock(
+    string Name,
+    IReadOnlyList<ForallBinding> Bindings,
+    AstNode? Where,
+    IReadOnlyList<VerifyAssertion> Assertions,
+    IReadOnlyList<string> Fulfills,
+    SourceLocation Location
+) : AstNode(Location);
+
+/// <summary>
+/// A universally-quantified claim discharged by randomized sampling within the
+/// bindings' domains. Never labelled "proven"; reports case count, seed, and
+/// any minimal counter-example.
+/// </summary>
+public record ConjectureBlock(
+    string Name,
+    IReadOnlyList<ForallBinding> Bindings,
+    AstNode? Where,
+    IReadOnlyList<VerifyAssertion> Assertions,
+    IReadOnlyList<string> Fulfills,
+    SourceLocation Location
+) : AstNode(Location);
+
+/// <summary>
+/// A name bound by a <c>forall (...)</c> quantifier. A null <see cref="Type"/>
+/// means the binding inherits the type of the enclosing function's parameter
+/// with the same name.
+/// </summary>
+public record ForallBinding(
+    string Name,
+    TypeRef? Type,
     SourceLocation Location
 ) : AstNode(Location);
 

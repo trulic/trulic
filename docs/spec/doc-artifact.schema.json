@@ -283,7 +283,50 @@
               "fulfills": { "type": "array", "items": { "type": "string" } }
             }
           }
+        },
+        "proofs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/propertyBlock" },
+          "description": "`proof` blocks (§6.9). Universal claims the SMT discharge engine must verify. Omitted when the function declares no proofs."
+        },
+        "conjectures": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/propertyBlock" },
+          "description": "`conjecture` blocks (§6.10). Universal claims discharged by randomized sampling within the bindings' domains; reported with case count and seed but never labelled 'proven'. Omitted when the function declares no conjectures."
         }
+      }
+    },
+    "propertyBlock": {
+      "type": "object",
+      "required": ["name", "bindings", "assertions"],
+      "additionalProperties": false,
+      "description": "Shared shape for `proof` and `conjecture` blocks. Both bind a list of `forall` quantifiers, optionally restrict the domain via `where`, and carry one or more assertions whose `expected.comparisonOp` may be `==`, `!=`, `<`, `<=`, `>`, or `>=`.",
+      "properties": {
+        "name": { "type": "string", "description": "Label string written after the `proof` / `conjecture` keyword." },
+        "bindings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/forallBinding" },
+          "description": "Quantified bindings declared in the `forall (...)` list. A binding that matches an enclosing parameter name inherits that parameter's type and omits the `type` field; a fresh binding carries an explicit `type`."
+        },
+        "where": {
+          "type": "string",
+          "description": "Optional domain-restriction predicate. Source-like expression text rendered via the shared expression formatter."
+        },
+        "assertions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/verifyAssertion" },
+          "description": "Assertions discharged for every input in the bindings' domain (proof) or for randomized samples within it (conjecture). Reuses the verify-assertion shape; ordering operators are surfaced via `expected.comparisonOp`."
+        },
+        "fulfills": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "forallBinding": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "Binding name introduced by `forall (...)`." },
+        "type": { "type": "string", "description": "Rendered type annotation when the binding declared one explicitly (e.g. `x: Bytes`). Omitted when the binding inherits the type of an enclosing parameter with the same name." }
       }
     },
     "verifyAssertion": {
@@ -300,9 +343,14 @@
             "kind": {
               "type": "string",
               "enum": ["equality", "pattern", "rejects", "unknown"],
-              "description": "Primary expectation form. Compound forms like `== value emits [...]` carry `emits`/`taggedWith` sidecars alongside the primary kind."
+              "description": "Primary expectation form. Compound forms like `== value emits [...]` carry `emits`/`taggedWith` sidecars alongside the primary kind. Proof / conjecture rows with an ordering operator still set `kind: \"equality\"` and surface the operator via `comparisonOp`."
             },
             "value": { "type": "string", "description": "Rendered expression for `equality` and `rejects` kinds." },
+            "comparisonOp": {
+              "type": "string",
+              "enum": ["!=", "<", "<=", ">", ">="],
+              "description": "Comparison operator for `equality`-kind assertions in `proof` and `conjecture` blocks. Omitted when the assertion uses the verify-row default `==`."
+            },
             "fields": {
               "type": "array",
               "items": { "$ref": "#/$defs/pathValue" },
@@ -417,9 +465,11 @@
       "additionalProperties": false,
       "properties": {
         "module": { "type": "string", "description": "Module containing the fulfilling site." },
-        "kind": { "type": "string", "enum": ["function", "verification", "transition"], "description": "Which annotation-bearing AST node surfaced this requirement." },
-        "function": { "type": "string", "description": "Function name. Present for `function` and `verification` kinds; absent for `transition` (which lives on a shape/entity instead)." },
+        "kind": { "type": "string", "enum": ["function", "verification", "proof", "conjecture", "transition"], "description": "Which annotation-bearing AST node surfaced this requirement." },
+        "function": { "type": "string", "description": "Function name. Present for `function`, `verification`, `proof`, and `conjecture` kinds; absent for `transition` (which lives on a shape/entity instead)." },
         "verification": { "type": "string", "description": "Verify-block name. Present only when `kind` is `verification`." },
+        "proof": { "type": "string", "description": "Proof-block name. Present only when `kind` is `proof`." },
+        "conjecture": { "type": "string", "description": "Conjecture-block name. Present only when `kind` is `conjecture`." },
         "shape": { "type": "string", "description": "Shape or entity name. Present only when `kind` is `transition`." },
         "transition": { "type": "string", "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`." }
       }

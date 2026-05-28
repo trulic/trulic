@@ -15,7 +15,7 @@ Codes are grouped by category into numeric ranges:
 |---------------|----------------|--------|
 | `1xxx`        | Syntax         | Lexer, parser, structural token-stream errors |
 | `2xxx`        | Semantic       | Name resolution, type checking, analysis (incl. transitions, decision tables, units, entity identity) |
-| `3xxx`        | Contract       | Verification obligations — missing or incomplete `verify` blocks |
+| `3xxx`        | Contract       | Verification obligations — `verify` coverage, `proof` discharge outcomes, `conjecture` domain refusals |
 | `4xxx`        | Config         | `trulic.json` parse and validation errors |
 | `5xxx`-`8xxx` | *(reserved)*   | Unallocated. Held for future categories. |
 | `9xxx`        | *(reserved)*   | Held for formatter / lint-style suggestions (see #220). |

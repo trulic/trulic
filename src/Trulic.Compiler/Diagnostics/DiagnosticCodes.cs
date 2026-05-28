@@ -36,6 +36,52 @@ public static class DiagnosticCodes
     /// </summary>
     public const string InsufficientHappyPathDistinctTraces = "TRULIC3005";
 
+    // v0.2 — Property-based verification: proof / conjecture (#200, #268)
+    /// <summary>
+    /// A <c>proof</c> body traverses an operation the SMT encoder cannot
+    /// soundly discharge under its current encoding — non-exact Decimal
+    /// division, any <c>rounded</c> operator, or a transitive call into a
+    /// function that does. Per #268, refusal is a deliberate soundness gate,
+    /// not a timeout or a missing tier. Emitted by
+    /// <see cref="P:Trulic.Verification.Smt.ProofConjectureDispatcher.Output.Diagnostics"/>
+    /// alongside the result row. Default severity is <c>warning</c> across
+    /// verify / author-proof / module-VC contexts per ADR-0002 §Severity;
+    /// overridable per #194 via <c>trulic.json</c>.
+    /// </summary>
+    public const string ProofRefusedNonExactOperation = "TRULIC3006";
+
+    /// <summary>
+    /// A <c>proof</c> the discharge engine reached but could not close — the
+    /// SMT solver returned <c>unknown</c> or timed out. Distinct from
+    /// <c>refused</c> (deliberate decline) and <c>failed</c> (counter-example
+    /// produced). Emitted by
+    /// <see cref="P:Trulic.Verification.Smt.ProofConjectureDispatcher.Output.Diagnostics"/>
+    /// alongside the result row. Default severity per ADR-0002 §Severity:
+    /// <c>error</c> for verify and author <c>proof</c>, <c>warning</c> at
+    /// module-VC scope; reused for unverified conjectures because the
+    /// outcome is contractually identical.
+    /// </summary>
+    public const string ProofUndischarged = "TRULIC3007";
+
+    /// <summary>
+    /// A <c>conjecture</c> binding targets a domain the day-1 generator set
+    /// cannot sample from soundly — chiefly raw <c>String</c> without a
+    /// recognized constraint (<c>in</c>, <c>matches</c>, <c>length in</c>);
+    /// see #279 for the day-1 generator scope. Refusal is by design, not a
+    /// missing feature. Emitted by
+    /// <see cref="P:Trulic.Verification.Smt.ProofConjectureDispatcher.Output.Diagnostics"/>
+    /// alongside the result row. Default severity is <c>warning</c>;
+    /// overridable per #194.
+    /// </summary>
+    public const string ConjectureRefusedDomain = "TRULIC3008";
+
+    /// <summary>
+    /// A <c>proof</c> or <c>conjecture</c> binding refers to a name that is
+    /// not a parameter of the enclosing function and is missing the
+    /// <c>:&lt;Type&gt;</c> annotation needed to infer its domain.
+    /// </summary>
+    public const string ForallBindingUnresolved = "TRULIC3009";
+
     // Transition warnings (TRULIC2xxx)
     public const string TransitionNotExhaustive = "TRULIC2011";
 

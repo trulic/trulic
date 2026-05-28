@@ -252,12 +252,74 @@ internal static class UfcsRewriter
             .Select(vb => RewriteVerifyBlock(vb, functionsByName, typeFieldsByName))
             .ToList();
 
+        var proofBlocks = func.ProofBlocks
+            .Select(pb => RewriteProofBlock(pb, func, functionsByName, typeFieldsByName))
+            .ToList();
+
+        var conjectureBlocks = func.ConjectureBlocks
+            .Select(cb => RewriteConjectureBlock(cb, func, functionsByName, typeFieldsByName))
+            .ToList();
+
         return func with
         {
             Body = body,
             Checks = checks,
             VerifyBlocks = verifyBlocks,
+            ProofBlocks = proofBlocks,
+            ConjectureBlocks = conjectureBlocks,
         };
+    }
+
+    private static ProofBlock RewriteProofBlock(
+        ProofBlock proof,
+        FunctionDecl enclosingFunction,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        var scope = BuildBindingScope(proof.Bindings, enclosingFunction);
+        var where = proof.Where is null
+            ? null
+            : RewriteExpr(proof.Where, scope, functionsByName, typeFieldsByName);
+        var assertions = proof.Assertions
+            .Select(a => RewriteVerifyAssertion(a, scope, functionsByName, typeFieldsByName))
+            .ToList();
+        return proof with { Where = where, Assertions = assertions };
+    }
+
+    private static ConjectureBlock RewriteConjectureBlock(
+        ConjectureBlock conjecture,
+        FunctionDecl enclosingFunction,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        var scope = BuildBindingScope(conjecture.Bindings, enclosingFunction);
+        var where = conjecture.Where is null
+            ? null
+            : RewriteExpr(conjecture.Where, scope, functionsByName, typeFieldsByName);
+        var assertions = conjecture.Assertions
+            .Select(a => RewriteVerifyAssertion(a, scope, functionsByName, typeFieldsByName))
+            .ToList();
+        return conjecture with { Where = where, Assertions = assertions };
+    }
+
+    /// <summary>
+    /// Forall bindings carry an optional <c>: Type</c>; when absent the
+    /// binding inherits the enclosing function parameter that shares its
+    /// name (per <c>ForallBinding</c> docs). The resolved scope is what
+    /// UFCS lowering needs to pick a receiver type for a chained call like
+    /// <c>n.Double()</c> in a proof body.
+    /// </summary>
+    private static Dictionary<string, TypeRef> BuildBindingScope(
+        IReadOnlyList<ForallBinding> bindings, FunctionDecl enclosingFunction)
+    {
+        var scope = NewScope();
+        foreach (var binding in bindings)
+        {
+            var type = binding.Type ?? enclosingFunction.Params
+                .FirstOrDefault(p => p.Name == binding.Name)?.Type;
+            if (type is not null) scope[binding.Name] = type;
+        }
+        return scope;
     }
 
     private static VerifyBlock RewriteVerifyBlock(
@@ -275,38 +337,46 @@ internal static class UfcsRewriter
         VerifyAssertion assertion,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+        => RewriteVerifyAssertion(assertion, NewScope(), functionsByName, typeFieldsByName);
+
+    private static VerifyAssertion RewriteVerifyAssertion(
+        VerifyAssertion assertion,
+        Dictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
         // Verify assertion inputs and expectations have no named scope —
         // they're standalone expressions. UFCS lowering still applies when
         // the receiver type is statically resolvable (e.g. nested CallExpr,
-        // ConstructExpr, qualified example reference).
-        var emptyScope = NewScope();
+        // ConstructExpr, qualified example reference). Proof / conjecture
+        // bodies pass a populated `scope` so UFCS calls receiving a forall
+        // binding (e.g. `n.Double()`) can lower too.
         var inputs = assertion.Inputs
-            .Select(i => RewriteExpr(i, emptyScope, functionsByName, typeFieldsByName))
+            .Select(i => RewriteExpr(i, scope, functionsByName, typeFieldsByName))
             .ToList();
-        var expected = RewriteVerifyExpectation(assertion.Expected, functionsByName, typeFieldsByName);
+        var expected = RewriteVerifyExpectation(assertion.Expected, scope, functionsByName, typeFieldsByName);
         return assertion with { Inputs = inputs, Expected = expected };
     }
 
     private static VerifyExpectation RewriteVerifyExpectation(
         VerifyExpectation expected,
+        Dictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
-        var emptyScope = NewScope();
         return expected with
         {
             EqualityValue = expected.EqualityValue is null
                 ? null
-                : RewriteExpr(expected.EqualityValue, emptyScope, functionsByName, typeFieldsByName),
+                : RewriteExpr(expected.EqualityValue, scope, functionsByName, typeFieldsByName),
             PatternFields = expected.PatternFields?
-                .Select(f => (FieldAssignment)RewriteExpr(f, emptyScope, functionsByName, typeFieldsByName))
+                .Select(f => (FieldAssignment)RewriteExpr(f, scope, functionsByName, typeFieldsByName))
                 .ToList(),
             RejectsValue = expected.RejectsValue is null
                 ? null
-                : RewriteExpr(expected.RejectsValue, emptyScope, functionsByName, typeFieldsByName),
+                : RewriteExpr(expected.RejectsValue, scope, functionsByName, typeFieldsByName),
             EmitsValues = expected.EmitsValues?
-                .Select(e => RewriteExpr(e, emptyScope, functionsByName, typeFieldsByName))
+                .Select(e => RewriteExpr(e, scope, functionsByName, typeFieldsByName))
                 .ToList(),
         };
     }

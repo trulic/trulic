@@ -61,7 +61,7 @@ public static class TokenParser
     /// <summary>
     /// Runs a Superpower parser over a token list, returning the parsed result or throwing on failure.
     /// </summary>
-    public static T Parse<T>(TokenListParser<TokenKind, T> parser, IReadOnlyList<Token> tokens, string source = "")
+    public static T Parse<T>(TokenListParser<TokenKind, T> parser, IReadOnlyList<Token> tokens)
     {
         try
         {
@@ -73,30 +73,6 @@ public static class TokenParser
 
             var message = FormatError(result, tokens);
             throw new ParseException(message.message, message.line, message.column);
-        }
-        finally
-        {
-            ParseContext.Clear();
-        }
-    }
-
-    /// <summary>
-    /// Tries to run a parser over a token list.
-    /// Returns success/failure without throwing.
-    /// </summary>
-    public static (bool Success, T? Value, string? Error) TryParse<T>(
-        TokenListParser<TokenKind, T> parser, IReadOnlyList<Token> tokens, string source = "")
-    {
-        try
-        {
-            ParseContext.Set(tokens);
-            var tokenList = BuildTokenList(tokens);
-            var result = parser(tokenList);
-            if (result.HasValue)
-                return (true, result.Value, null);
-
-            var (message, _, _) = FormatError(result, tokens);
-            return (false, default, message);
         }
         finally
         {

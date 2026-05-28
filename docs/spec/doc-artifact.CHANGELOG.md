@@ -16,6 +16,31 @@ When the shape changes:
 
 ## 0.6 — 2026-04 (current)
 
+### 2026-05 — `function.proofs` / `function.conjectures` arrays (backwards-compatible addition)
+
+- Each `functions[]` entry can now carry `proofs[]` and `conjectures[]`
+  arrays describing the `proof` and `conjecture` blocks introduced for
+  property-based verification (#200, §6.9 / §6.10 of the language
+  reference). Both arrays share the `propertyBlock` shape: a `name`,
+  a `bindings[]` list of `forallBinding` entries (each carrying `name`
+  and optional `type` — omitted when the binding inherits the
+  enclosing parameter's type), an optional `where` predicate, an
+  `assertions[]` list reusing the existing `verifyAssertion` shape,
+  and an optional `fulfills[]`. Per-block `fulfills` entries also fold
+  into the function-level `fulfills` so a single sweep surfaces every
+  claim the function owns.
+- Verify-row `expected` objects gain an optional `comparisonOp` field
+  taking one of `!=`, `<`, `<=`, `>`, `>=`. Proof and conjecture rows
+  use it to surface ordering operators (`(item, rate) <= item`)
+  without changing the primary `kind: "equality"`. Verify rows always
+  use the default `==` and omit the field, so existing artifacts stay
+  byte-identical.
+- Both arrays are emitted only when the function declares them. The
+  fields are declared optional in the schema for backwards
+  compatibility with artifacts produced by compilers predating them;
+  the current compiler emits them whenever the source uses `proof` or
+  `conjecture` blocks. No version bump.
+
 ### 2026-05 — `module.isExtern` field (backwards-compatible addition)
 
 - Each `modules[]` entry now carries an `isExtern` boolean reflecting

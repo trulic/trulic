@@ -30,8 +30,8 @@ public static class DocumentationMarkdownEmitter
         sb.Append("# Requirements Coverage\n\n");
         sb.Append("Every `fulfills(\"<id>\")` annotation in the repo, grouped by ");
         sb.Append("reference id (e.g. `REQ-*`, `SPEC-*`, `GH-*`, `JIRA-*`). ");
-        sb.Append("Anchors point at the fulfilling function, verification, or ");
-        sb.Append("transition arrow.\n\n");
+        sb.Append("Anchors point at the fulfilling function, verification, ");
+        sb.Append("proof, conjecture, or transition arrow.\n\n");
 
         foreach (var req in requirements)
         {
@@ -48,6 +48,16 @@ public static class DocumentationMarkdownEmitter
                         sb.Append(" `").Append(anchor.Function).Append('`');
                         if (anchor.Verification is not null)
                             sb.Append(" / verify `").Append(anchor.Verification).Append('`');
+                        break;
+                    case "proof":
+                        sb.Append(" `").Append(anchor.Function).Append('`');
+                        if (anchor.Proof is not null)
+                            sb.Append(" / proof `").Append(anchor.Proof).Append('`');
+                        break;
+                    case "conjecture":
+                        sb.Append(" `").Append(anchor.Function).Append('`');
+                        if (anchor.Conjecture is not null)
+                            sb.Append(" / conjecture `").Append(anchor.Conjecture).Append('`');
                         break;
                     case "transition":
                         if (anchor.Shape is not null)
@@ -410,7 +420,12 @@ public static class DocumentationMarkdownEmitter
                 sb.Append('\n');
             }
 
-            var allFulfills = f.Fulfills.Concat(f.VerifyBlocks.SelectMany(v => v.Fulfills)).Distinct().ToList();
+            var allFulfills = f.Fulfills
+                .Concat(f.VerifyBlocks.SelectMany(v => v.Fulfills))
+                .Concat(f.ProofBlocks.SelectMany(p => p.Fulfills))
+                .Concat(f.ConjectureBlocks.SelectMany(c => c.Fulfills))
+                .Distinct()
+                .ToList();
             if (allFulfills.Count > 0)
             {
                 var rendered = allFulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, f.Location));
@@ -437,7 +452,68 @@ public static class DocumentationMarkdownEmitter
                 }
                 sb.Append('\n');
             }
+
+            if (f.ProofBlocks.Count > 0)
+                WritePropertyBlockSection(sb, "Proofs", f.ProofBlocks
+                    .Select(p => new PropertyBlockView(p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills, p.Location)),
+                    config, diagnostics);
+
+            if (f.ConjectureBlocks.Count > 0)
+                WritePropertyBlockSection(sb, "Conjectures", f.ConjectureBlocks
+                    .Select(c => new PropertyBlockView(c.Name, c.Bindings, c.Where, c.Assertions, c.Fulfills, c.Location)),
+                    config, diagnostics);
         }
+    }
+
+    /// <summary>
+    /// Lightweight, format-agnostic view that lets the markdown emitter
+    /// render `proof` and `conjecture` blocks through one method. The two
+    /// AST records carry identical fields but are distinct types, so a
+    /// shared view keeps the rendering logic in a single place.
+    /// </summary>
+    private readonly record struct PropertyBlockView(
+        string Name,
+        IReadOnlyList<ForallBinding> Bindings,
+        AstNode? Where,
+        IReadOnlyList<VerifyAssertion> Assertions,
+        IReadOnlyList<string> Fulfills,
+        SourceLocation Location);
+
+    /// <summary>
+    /// Renders a "Proofs:" / "Conjectures:" section. Each block lists its
+    /// name, forall-binding list (with explicit type annotation when the
+    /// source supplied one), optional `where` clause, optional `fulfills`,
+    /// and each assertion through the shared verify formatter — the
+    /// expectation formatter honours the assertion's comparison operator,
+    /// so `<= item` / `>= 0` round-trip faithfully.
+    /// </summary>
+    private static void WritePropertyBlockSection(
+        StringBuilder sb,
+        string heading,
+        IEnumerable<PropertyBlockView> blocks,
+        TrulicProjectConfig config,
+        List<Diagnostic> diagnostics)
+    {
+        sb.Append("**").Append(heading).Append(":**\n\n");
+        foreach (var block in blocks)
+        {
+            var bindingList = string.Join(", ", block.Bindings.Select(b =>
+                b.Type is null ? b.Name : $"{b.Name}: {b.Type.Format()}"));
+            sb.Append("- **").Append(block.Name).Append("** — `forall (")
+              .Append(bindingList).Append(')');
+            if (block.Where is not null)
+                sb.Append(" where ").Append(TrulicExpressionFormatter.Format(block.Where));
+            sb.Append('`');
+            if (block.Fulfills.Count > 0)
+            {
+                var rendered = block.Fulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, block.Location));
+                sb.Append(" — fulfills ").Append(string.Join(", ", rendered));
+            }
+            sb.Append('\n');
+            foreach (var assertion in block.Assertions)
+                sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
+        }
+        sb.Append('\n');
     }
 
     /// <summary>
@@ -452,9 +528,13 @@ public static class DocumentationMarkdownEmitter
         List<Diagnostic> diagnostics,
         SourceLocation location)
     {
-        // Try to apply configured tracker link substitution.
+        // Try to apply configured tracker link substitution. Compare by
+        // content, not reference: Regex.Replace always returns a fresh
+        // string instance when it invokes the evaluator, so a reference
+        // check would treat "matched but no template configured" as
+        // "substituted" and skip the missing-tracker diagnostic below.
         var substituted = TrackerLinkSubstitution.Apply(id, config.Trackers);
-        if (!ReferenceEquals(substituted, id))
+        if (!string.Equals(substituted, id, StringComparison.Ordinal))
             return substituted;
 
         // The string was not substituted. Check if it looks like a tracker

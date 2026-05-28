@@ -14,6 +14,7 @@ using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime.Verification;
+using Trulic.Verification.Smt;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification;
@@ -119,6 +120,23 @@ public static class VerifyRunner
         // execution traces (#42, ADR-0002). Without this step a function
         // satisfies the static check with N identical rows.
         diagnostics.AddRange(CheckDistinctTraceCoverage(parsedModules, results));
+
+        // Phase 8: Property-based verification (#200, #268). Walk every
+        // `proof` and `conjecture` attached to a function and discharge it
+        // through the SMT engine (proof) or the randomised sampler
+        // (conjecture). Results join the manifest-derived list so every
+        // outcome flows through the same four-state pipeline downstream;
+        // the parallel diagnostic stream carries the TRULIC3006/7/8 codes
+        // so trulic.json severity overrides and LSP consumers see them.
+        var propertyOutput = ProofConjectureDispatcher.Run(parsedModules, modulePaths);
+        diagnostics.AddRange(propertyOutput.Diagnostics);
+        if (propertyOutput.Results.Count > 0)
+        {
+            var merged = new List<VerificationResult>(results.Count + propertyOutput.Results.Count);
+            merged.AddRange(results);
+            merged.AddRange(propertyOutput.Results);
+            results = merged;
+        }
 
         return new VerifyRun(diagnostics, results);
     }

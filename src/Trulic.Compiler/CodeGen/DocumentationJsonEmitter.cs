@@ -113,6 +113,10 @@ public static class DocumentationJsonEmitter
                     w.WriteString("function", anchor.Function);
                 if (anchor.Verification is not null)
                     w.WriteString("verification", anchor.Verification);
+                if (anchor.Proof is not null)
+                    w.WriteString("proof", anchor.Proof);
+                if (anchor.Conjecture is not null)
+                    w.WriteString("conjecture", anchor.Conjecture);
                 if (anchor.Shape is not null)
                     w.WriteString("shape", anchor.Shape);
                 if (anchor.Transition is not null)
@@ -721,8 +725,16 @@ public static class DocumentationJsonEmitter
         if (func.Checks.Count > 0)
             WriteChecksArray(w, func.Checks);
 
-        // Fulfills from function and verify blocks
-        var allFulfills = func.Fulfills.Concat(func.VerifyBlocks.SelectMany(v => v.Fulfills)).Distinct().ToList();
+        // Fulfills from function, verify, proof, and conjecture blocks. All
+        // four sites round-trip into the function-level `fulfills` so a
+        // single sweep over the artifact surfaces every claim the function
+        // owns; the per-block arrays below still carry the original site.
+        var allFulfills = func.Fulfills
+            .Concat(func.VerifyBlocks.SelectMany(v => v.Fulfills))
+            .Concat(func.ProofBlocks.SelectMany(p => p.Fulfills))
+            .Concat(func.ConjectureBlocks.SelectMany(c => c.Fulfills))
+            .Distinct()
+            .ToList();
         if (allFulfills.Count > 0)
         {
             w.WriteStartArray("fulfills");
@@ -755,6 +767,73 @@ public static class DocumentationJsonEmitter
         }
         w.WriteEndArray();
 
+        // Universal claims (§6.9) and sampled claims (§6.10). Omitted when
+        // absent so existing artifacts stay byte-identical — these slots
+        // only materialize on functions that actually declare them.
+        if (func.ProofBlocks.Count > 0)
+        {
+            w.WriteStartArray("proofs");
+            foreach (var p in func.ProofBlocks)
+                WritePropertyBlock(w, p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills);
+            w.WriteEndArray();
+        }
+        if (func.ConjectureBlocks.Count > 0)
+        {
+            w.WriteStartArray("conjectures");
+            foreach (var c in func.ConjectureBlocks)
+                WritePropertyBlock(w, c.Name, c.Bindings, c.Where, c.Assertions, c.Fulfills);
+            w.WriteEndArray();
+        }
+
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Writes a <c>proof</c> or <c>conjecture</c> block — both share the
+    /// same forall-bindings + optional where-clause + assertions + fulfills
+    /// shape, so the JSON shape is shared too. Assertions reuse the
+    /// existing <c>verifyAssertion</c> shape, with the comparison operator
+    /// surfaced via the optional <c>comparisonOp</c> field on
+    /// <c>expected</c> (omitted when <c>==</c> for compactness).
+    /// </summary>
+    private static void WritePropertyBlock(
+        Utf8JsonWriter w,
+        string name,
+        IReadOnlyList<ForallBinding> bindings,
+        AstNode? whereClause,
+        IReadOnlyList<VerifyAssertion> assertions,
+        IReadOnlyList<string> fulfills)
+    {
+        w.WriteStartObject();
+        w.WriteString("name", name);
+
+        w.WriteStartArray("bindings");
+        foreach (var binding in bindings)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", binding.Name);
+            if (binding.Type is not null)
+                w.WriteString("type", binding.Type.Format());
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+
+        if (whereClause is not null)
+            w.WriteString("where", TrulicExpressionFormatter.Format(whereClause));
+
+        w.WriteStartArray("assertions");
+        foreach (var a in assertions)
+            WriteVerifyAssertion(w, a);
+        w.WriteEndArray();
+
+        if (fulfills.Count > 0)
+        {
+            w.WriteStartArray("fulfills");
+            foreach (var f in fulfills)
+                w.WriteStringValue(f);
+            w.WriteEndArray();
+        }
+
         w.WriteEndObject();
     }
 
@@ -785,6 +864,12 @@ public static class DocumentationJsonEmitter
         {
             w.WriteString("kind", "equality");
             w.WriteString("value", TrulicExpressionFormatter.Format(expected.EqualityValue));
+            // Proof / conjecture rows carry ordering operators here; emit
+            // the operator only when it differs from the verify-row default
+            // so existing artifacts stay byte-identical for verify-only
+            // functions.
+            if (!string.Equals(expected.ComparisonOp, "==", StringComparison.Ordinal))
+                w.WriteString("comparisonOp", expected.ComparisonOp);
         }
         else if (expected.PatternFields is not null)
         {

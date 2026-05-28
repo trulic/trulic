@@ -1,4 +1,7 @@
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.CodeGen;
@@ -10,6 +13,9 @@ public class DocumentationMarkdownEmitterTests
         var module = TrulicParser.Parse(source);
         return DocumentationMarkdownEmitter.Emit(module);
     }
+
+    private static List<ModuleDecl> ParseModules(params string[] sources) =>
+        sources.Select(TrulicParser.Parse).ToList();
 
     [Fact]
     public void EmptyModule_ProducesHeader()
@@ -327,5 +333,261 @@ public class DocumentationMarkdownEmitterTests
             }
             """);
         Assert.DoesNotContain("**Preconditions:**", md);
+    }
+
+    [Fact]
+    public void Function_WithProofAndConjecture_RendersBothSections()
+    {
+        // Both kinds of property block render under distinct headings,
+        // with the forall-binding list, optional `where`, and the
+        // comparison operator surfacing in each assertion bullet.
+        var md = EmitMarkdown("""
+            module Test.PropertyBlocks
+
+            pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
+              proof "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
+                (item, rate) <= item
+              }
+              conjecture "non-negative when bounded" forall (item, rate) where rate >= 0.0 {
+                (item, rate) >= 0.0
+              }
+            {
+              return item * (1.0 - rate);
+            }
+            """);
+
+        Assert.Contains("**Proofs:**", md);
+        Assert.Contains("**discount never exceeds the input**", md);
+        Assert.Contains("forall (item, rate) where rate >= 0.0", md);
+        Assert.Contains("<= item", md);
+
+        Assert.Contains("**Conjectures:**", md);
+        Assert.Contains("**non-negative when bounded**", md);
+        Assert.Contains(">= 0.0", md);
+    }
+
+    [Fact]
+    public void Function_TypedForallBinding_RendersTypeAnnotation()
+    {
+        // A fresh `forall (x: T)` binding that does not match an
+        // enclosing parameter must show its explicit type annotation in
+        // the rendered binding list.
+        var md = EmitMarkdown("""
+            module Test.TypedBinding
+
+            pure Identity(): Integer
+              conjecture "round-trip" forall (x: Integer) {
+                () == 0
+              }
+            {
+              return 0;
+            }
+            """);
+        Assert.Contains("forall (x: Integer)", md);
+    }
+
+    // =========================================================================
+    // EmitRequirements — repo-wide Requirements Coverage page
+    // =========================================================================
+
+    [Fact]
+    public void EmitRequirements_ReturnsNull_WhenNoFulfillsAnywhere()
+    {
+        var modules = ParseModules(
+            "module Demo.Empty",
+            """
+            module Demo.HasFn
+
+            pure Add(a: Integer, b: Integer): Integer { return a + b; }
+            """);
+        Assert.Null(DocumentationMarkdownEmitter.EmitRequirements(modules));
+    }
+
+    [Fact]
+    public void EmitRequirements_GroupsFunctionAndTransitionAnchorsUnderOneId()
+    {
+        // A function-level fulfills and a transition-arrow fulfills on
+        // the same REQ-id must surface as one section listing both
+        // anchors with their kind-specific suffix rendered.
+        var modules = ParseModules(
+            """
+            module Demo.Fn
+
+            pure Double(n: Integer): Integer
+              fulfills("REQ-7")
+            {
+              return n + n;
+            }
+            """,
+            """
+            module Demo.Tr
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active fulfills("REQ-7")
+                }
+              }
+            }
+            """);
+
+        var md = DocumentationMarkdownEmitter.EmitRequirements(modules);
+        Assert.NotNull(md);
+        Assert.Contains("# Requirements Coverage", md);
+        Assert.Contains("## REQ-7", md);
+        Assert.Contains("**Demo.Fn** — function `Double`", md);
+        Assert.Contains("**Demo.Tr** — transition on `Order` — `Activate: Draft -> Active`", md);
+    }
+
+    // =========================================================================
+    // EmitTagGovernance — repo-wide Tag Governance page
+    // =========================================================================
+
+    [Fact]
+    public void EmitTagGovernance_ReturnsNull_WhenNoTags()
+    {
+        var modules = ParseModules("module Demo.Empty");
+        Assert.Null(DocumentationMarkdownEmitter.EmitTagGovernance(modules));
+    }
+
+    [Fact]
+    public void EmitTagGovernance_RendersDeclarationApplicationAndPropagation()
+    {
+        var modules = ParseModules(
+            "module Demo.Decl\ntag PII propagates",
+            """
+            module Demo.App
+
+            shape Customer {
+              @PII
+              Name: String
+            }
+            """,
+            """
+            module Demo.Fns
+
+            pure Scrub(x: @PII String): String { return x; }
+            """);
+
+        var md = DocumentationMarkdownEmitter.EmitTagGovernance(modules);
+        Assert.NotNull(md);
+        Assert.Contains("# Tag Governance", md);
+        Assert.Contains("## @PII", md);
+        Assert.Contains("**Declared in:**", md);
+        Assert.Contains("- `Demo.Decl` — propagates", md);
+        Assert.Contains("**Applied to:**", md);
+        Assert.Contains("`Demo.App` — field `Customer` (`Name`)", md);
+        Assert.Contains("`Demo.Fns` — param `Scrub` (`x`)", md);
+        Assert.Contains("**Propagates through:**", md);
+        Assert.Contains("- `Demo.Fns.Scrub`", md);
+    }
+
+    [Fact]
+    public void EmitTagGovernance_RendersBlocksClauseAndOrphanedTag()
+    {
+        // A tag declared with `blocks` plus an orphaned application
+        // (tag applied but never declared anywhere) exercises both the
+        // blocks-suffix branch and the "Declared in: _none_" branch.
+        var modules = ParseModules(
+            "module Demo.Decl\ntag Secret propagates blocks [Sink, Log]",
+            """
+            module Demo.App
+
+            shape Customer {
+              @Secret
+              @Undeclared
+              Name: String
+            }
+            """);
+
+        var md = DocumentationMarkdownEmitter.EmitTagGovernance(modules);
+        Assert.NotNull(md);
+        // Blocks list is sorted ordinally by the governance view, so
+        // `[Sink, Log]` becomes `[Log, Sink]` in the rendered output.
+        Assert.Contains("`Demo.Decl` — propagates — blocks [Log, Sink]", md);
+        Assert.Contains("## @Undeclared", md);
+        Assert.Contains("_none_ — this tag is applied but not declared", md);
+        Assert.Contains("**Propagates through:** _none_", md);
+    }
+
+    // =========================================================================
+    // Fulfills tracker link substitution + unknown-tracker diagnostic
+    // =========================================================================
+
+    [Fact]
+    public void Fulfills_WithConfiguredTracker_SubstitutesAsMarkdownLink()
+    {
+        var module = TrulicParser.Parse("""
+            module Demo.Linked
+
+            pure Work(): Integer
+              fulfills("REQ-42")
+            {
+              return 0;
+            }
+            """);
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string> { ["REQ"] = "https://example.com/req/{id}" },
+            new Dictionary<string, ConfigSeverityOverride>());
+
+        var md = DocumentationMarkdownEmitter.Emit(module, config, out var diagnostics);
+
+        Assert.Contains("[REQ-42](https://example.com/req/42)", md);
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void Fulfills_WithUnknownTrackerPrefix_EmitsFulfillsUnknownTrackerDiagnostic()
+    {
+        // `REQ-42` looks like a tracker ref (PREFIX-digits) but no
+        // `REQ` entry exists in the configured trackers map; the
+        // emitter must surface a warning so users discover the drift,
+        // and still render the bare identifier in backticks.
+        var module = TrulicParser.Parse("""
+            module Demo.Missing
+
+            pure Work(): Integer
+              fulfills("REQ-42")
+            {
+              return 0;
+            }
+            """);
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string> { ["JIRA"] = "https://example.com/jira/{id}" },
+            new Dictionary<string, ConfigSeverityOverride>());
+
+        var md = DocumentationMarkdownEmitter.Emit(module, config, out var diagnostics);
+
+        Assert.Contains("`REQ-42`", md);
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.FulfillsUnknownTracker, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Contains("'REQ-42'", diag.Message);
+        Assert.Contains("'REQ'", diag.Message);
+    }
+
+    [Fact]
+    public void Fulfills_WithFreeFormReference_DoesNotEmitDiagnostic()
+    {
+        // A non-tracker-shaped reference (no PREFIX-digits pattern) must
+        // not trigger the unknown-tracker warning.
+        var module = TrulicParser.Parse("""
+            module Demo.FreeForm
+
+            pure Work(): Integer
+              fulfills("ad-hoc reason")
+            {
+              return 0;
+            }
+            """);
+
+        DocumentationMarkdownEmitter.Emit(module, config: null, out var diagnostics);
+        Assert.Empty(diagnostics);
     }
 }

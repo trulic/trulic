@@ -301,4 +301,69 @@ public class EntityEmitterTests
         Assert.Contains("<c>Pay(amount: decimal)</c> — Confirmed → Paid", code);
         Assert.Contains("forbidden: Paid → Draft — Payment cannot be undone", code);
     }
+
+    [Fact]
+    public void Entity_WithCheckClauses_EmitsValidateMethod()
+    {
+        // An entity carrying invariants must emit a Validate() method
+        // returning the list of failing because-messages so callers can
+        // surface them without re-running semantic analysis.
+        var code = EmitEntity("""
+            module Test.E
+            error OrderError {
+              EmptyName(Provided: String)
+            }
+
+            entity Order {
+              Id: Uuid
+              Name: String
+
+              check Name != ""
+                rejects OrderError.EmptyName(Name)
+                because "Order name must not be empty"
+              check Id != ""
+                rejects OrderError.EmptyName(Name)
+                because "Order Id must be set"
+            }
+            """);
+
+        Assert.Contains("public IReadOnlyList<string> Validate()", code);
+        Assert.Contains("var errors = new List<string>();", code);
+        Assert.Contains("Order name must not be empty", code);
+        Assert.Contains("Order Id must be set", code);
+        Assert.Contains("return errors;", code);
+    }
+
+    [Fact]
+    public void Entity_WithImplementBlock_EmitsAliasedTraitFieldForwarders()
+    {
+        // The `implement Trait { TraitField = SourceField }` form lets
+        // an entity satisfy a trait whose fields are named differently
+        // from the entity's own — codegen must emit an explicit
+        // interface-member alias for each mapping so the trait
+        // interface resolves to the entity's actual field.
+        var code = EmitEntity("""
+            module Test.E
+
+            trait Billable {
+              Total: Decimal
+              Country: String
+            }
+
+            entity Order : Billable {
+              Id: Uuid
+              OrderTotal: Decimal
+              ShipCountry: String
+
+              implement Billable {
+                Total = OrderTotal
+                Country = ShipCountry
+              }
+            }
+            """);
+
+        Assert.Contains("IBillable", code);
+        Assert.Contains("decimal IBillable.Total => OrderTotal;", code);
+        Assert.Contains("string IBillable.Country => ShipCountry;", code);
+    }
 }

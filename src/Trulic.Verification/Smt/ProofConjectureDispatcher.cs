@@ -1,0 +1,195 @@
+using System.Collections.Generic;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Verification.Smt;
+
+/// <summary>
+/// Walks a set of parsed modules, dispatches every <c>proof</c> through the
+/// SMT discharge engine and every <c>conjecture</c> through the randomised
+/// sampler, and returns one <see cref="VerificationResult"/> per attached
+/// claim. The output set is appended to the manifest-derived results in
+/// <see cref="VerifyRunner"/>, so every kind of verification flows through
+/// the same four-state pipeline downstream.
+///
+/// <para>The dispatcher does not parse, compile, or emit C# — those phases
+/// already ran. It reads the AST in-memory and uses the same logic the
+/// stand-alone unit tests exercise, so behaviour parity between in-process
+/// runs and CI is contractual.</para>
+/// </summary>
+public static class ProofConjectureDispatcher
+{
+    /// <summary>
+    /// Derive a seed for the conjecture sampler that is stable across runs
+    /// of the same source. ADR-0002 calls for <c>{logicHash, trulicVersion}</c>;
+    /// until <c>logicHash</c> ships (a follow-up tracked alongside #207),
+    /// we hash the module + function + block name with FNV-1a, which gives
+    /// us reproducibility per source location.
+    /// </summary>
+    internal static ulong SeedFor(string moduleName, string functionName, string blockName)
+    {
+        unchecked
+        {
+            ulong h = 0xcbf29ce484222325UL;
+            foreach (var c in moduleName) { h ^= c; h *= 0x100000001b3UL; }
+            h ^= 0x2eUL; h *= 0x100000001b3UL; // '.'
+            foreach (var c in functionName) { h ^= c; h *= 0x100000001b3UL; }
+            h ^= 0x2fUL; h *= 0x100000001b3UL; // '/'
+            foreach (var c in blockName) { h ^= c; h *= 0x100000001b3UL; }
+            return h;
+        }
+    }
+
+    /// <summary>
+    /// Bundles the per-claim <see cref="VerificationResult"/>s with the
+    /// <see cref="Diagnostic"/>s emitted for non-verified outcomes. The
+    /// dispatcher emits the documented TRULIC3006 / TRULIC3007 / TRULIC3008
+    /// codes alongside the result rows so trulic.json severity overrides
+    /// (#194) and LSP/diagnostic consumers see the four-state outcomes
+    /// through the same channel the rest of the compiler uses.
+    /// </summary>
+    public readonly record struct Output(
+        IReadOnlyList<VerificationResult> Results,
+        IReadOnlyList<Diagnostic> Diagnostics);
+
+    public static Output Run(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths)
+    {
+        var results = new List<VerificationResult>();
+        var diagnostics = new List<Diagnostic>();
+
+        for (int i = 0; i < modules.Count; i++)
+        {
+            // Lower UFCS calls before walking. The encoder / interpreter
+            // only handle direct call targets (`IdentifierExpr` /
+            // `QualifiedIdentifierExpr`); any `x.Foo(y)` form in a proof
+            // body, conjecture body, function body, or shape check would
+            // otherwise surface as Unverified even though codegen treats
+            // it as a plain call. Using the same `UfcsRewriter` the
+            // codegen path runs keeps property-tier semantics in lockstep
+            // with what the runtime executes.
+            var module = UfcsRewriter.RewriteModule(modules[i]);
+            var sourceFile = modulePaths[i];
+
+            // Build per-module lookups once; every proof and conjecture in
+            // this module reuses them. Without this hoist the dispatcher
+            // rebuilt the same dictionaries inside each `Discharge` /
+            // `Sample` call — O(N·K) for N declarations and K blocks.
+            var analysis = ModuleAnalysis.Build(module);
+
+            foreach (var decl in module.Declarations)
+            {
+                if (decl is not FunctionDecl fn) continue;
+
+                foreach (var proof in fn.ProofBlocks)
+                {
+                    // Prefix with the claim kind so a proof, a conjecture,
+                    // and a manifest-derived verify entry that all share a
+                    // label can never collide in EntryName-keyed output
+                    // (TRX testName, JUnit case name, CLI grouping).
+                    var entryName = $"proof_{fn.Name}_{Sanitize(proof.Name)}";
+                    var targetFunction = $"{module.Name}.{fn.Name}";
+                    var dischargeResult = ProofDischargeEngine.Discharge(proof, fn, module, analysis);
+                    var state = dischargeResult.Outcome switch
+                    {
+                        ProofDischargeEngine.Outcome.Verified => VerificationState.Verified,
+                        ProofDischargeEngine.Outcome.Failed => VerificationState.Failed,
+                        ProofDischargeEngine.Outcome.Refused => VerificationState.Refused,
+                        _ => VerificationState.Unverified,
+                    };
+                    results.Add(new VerificationResult(
+                        EntryName: entryName,
+                        SourceFile: sourceFile,
+                        Line: proof.Location.Line,
+                        Column: proof.Location.Column,
+                        State: state,
+                        Message: dischargeResult.Detail,
+                        TargetFunction: targetFunction));
+
+                    // Surface the documented diagnostic codes alongside the
+                    // result so trulic.json severity overrides (#194) and
+                    // LSP/CLI consumers see refused / undischarged proofs
+                    // through the standard Diagnostic channel. Verified and
+                    // Failed states stay result-only — Verified is a non-
+                    // event for diagnostics, and Failed counter-examples
+                    // already render through the result-failure path.
+                    var proofDiag = state switch
+                    {
+                        VerificationState.Refused => new Diagnostic(
+                            DiagnosticCodes.ProofRefusedNonExactOperation,
+                            $"Proof '{proof.Name}' on `{targetFunction}` refused: {dischargeResult.Detail}",
+                            DiagnosticSeverity.Warning,
+                            proof.Location),
+                        VerificationState.Unverified => new Diagnostic(
+                            DiagnosticCodes.ProofUndischarged,
+                            $"Proof '{proof.Name}' on `{targetFunction}` undischarged: {dischargeResult.Detail}",
+                            DiagnosticSeverity.Error,
+                            proof.Location),
+                        _ => null,
+                    };
+                    if (proofDiag is not null) diagnostics.Add(proofDiag);
+                }
+
+                foreach (var conjecture in fn.ConjectureBlocks)
+                {
+                    // Mirror the proof-block prefix so the two claim kinds
+                    // stay distinguishable in TRX / JUnit / CLI output even
+                    // when their labels match.
+                    var entryName = $"conjecture_{fn.Name}_{Sanitize(conjecture.Name)}";
+                    var targetFunction = $"{module.Name}.{fn.Name}";
+                    var seed = SeedFor(module.Name, fn.Name, conjecture.Name);
+                    var sampleResult = ConjectureSampler.Sample(conjecture, fn, module, analysis, seed);
+                    var state = sampleResult.Outcome switch
+                    {
+                        ConjectureSampler.Outcome.Verified => VerificationState.Verified,
+                        ConjectureSampler.Outcome.Failed => VerificationState.Failed,
+                        ConjectureSampler.Outcome.Refused => VerificationState.Refused,
+                        _ => VerificationState.Unverified,
+                    };
+                    results.Add(new VerificationResult(
+                        EntryName: entryName,
+                        SourceFile: sourceFile,
+                        Line: conjecture.Location.Line,
+                        Column: conjecture.Location.Column,
+                        State: state,
+                        Message: sampleResult.Detail,
+                        TargetFunction: targetFunction));
+
+                    // Refused conjecture (raw String, generator missing,
+                    // etc.) gets TRULIC3008. Undischarged conjectures fall
+                    // back to TRULIC3007 (same semantics as proof: the
+                    // engine reached the claim but couldn't close it).
+                    var conjectureDiag = state switch
+                    {
+                        VerificationState.Refused => new Diagnostic(
+                            DiagnosticCodes.ConjectureRefusedDomain,
+                            $"Conjecture '{conjecture.Name}' on `{targetFunction}` refused: {sampleResult.Detail}",
+                            DiagnosticSeverity.Warning,
+                            conjecture.Location),
+                        VerificationState.Unverified => new Diagnostic(
+                            DiagnosticCodes.ProofUndischarged,
+                            $"Conjecture '{conjecture.Name}' on `{targetFunction}` undischarged: {sampleResult.Detail}",
+                            DiagnosticSeverity.Error,
+                            conjecture.Location),
+                        _ => null,
+                    };
+                    if (conjectureDiag is not null) diagnostics.Add(conjectureDiag);
+                }
+            }
+        }
+
+        return new Output(results, diagnostics);
+    }
+
+    private static string Sanitize(string name)
+    {
+        var sb = new System.Text.StringBuilder(name.Length);
+        foreach (var c in name)
+        {
+            sb.Append(char.IsLetterOrDigit(c) ? c : '_');
+        }
+        return sb.ToString();
+    }
+}

@@ -655,7 +655,41 @@ public static class DeclarationParsers
             .Or(IsPatternExpectation.Try())
             .Or(EqualityWithEmitsExpectation.Try())
             .Or(EqualityExpectation.Try())
+            .Or(ComparisonExpectation.Try())
             .Or(RejectsExpectation.Try()));
+
+    /// <summary>
+    /// Comparison expectations for proof / conjecture rows: <c>&lt;= expr</c>,
+    /// <c>&gt;= expr</c>, <c>&lt; expr</c>, <c>&gt; expr</c>, <c>!= expr</c>.
+    /// Parser accepts them anywhere an expectation is expected; semantic
+    /// analysis is responsible for refusing them inside <c>verify</c> bodies
+    /// (verify rows must be exact equality / pattern / rejects / emits).
+    /// </summary>
+    private static readonly TokenListParser<TokenKind, VerifyExpectation> ComparisonExpectation = Parse.Ref(() => ComparisonExpectationImpl);
+    private static TokenListParser<TokenKind, VerifyExpectation> ComparisonExpectationImpl =>
+        from loc in CurrentPos
+        from opTok in TokOneOf(TokenKind.LessEqual, TokenKind.GreaterEqual, TokenKind.LessThan, TokenKind.GreaterThan, TokenKind.NotEqual)
+        from value in ExpressionParser.Expr
+        select new VerifyExpectation(value, null, null, null, null, loc)
+        {
+            ComparisonOp = TokenOpToString(opTok),
+        };
+
+    private static string TokenOpToString(TokenKind k) => k switch
+    {
+        TokenKind.LessEqual => "<=",
+        TokenKind.GreaterEqual => ">=",
+        TokenKind.LessThan => "<",
+        TokenKind.GreaterThan => ">",
+        TokenKind.NotEqual => "!=",
+        _ => "==",
+    };
+
+    private static TokenListParser<TokenKind, TokenKind> TokOneOf(params TokenKind[] kinds) =>
+        kinds.Aggregate((TokenListParser<TokenKind, TokenKind>?)null, (acc, k) =>
+            acc is null
+                ? Tok(k).Value(k)
+                : acc.Or(Tok(k).Value(k))) ?? throw new InvalidOperationException("no kinds");
 
     /// <summary>is value tagged [@Tag1, @Tag2]</summary>
     private static readonly TokenListParser<TokenKind, VerifyExpectation> IsValueTaggedExpectation = Parse.Ref(() => IsValueTaggedExpectationImpl);
@@ -715,6 +749,70 @@ public static class DeclarationParsers
         select new VerifyExpectation(null, null, error, null, null, loc);
 
     // -------------------------------------------------------------------------
+    // Proof / Conjecture blocks (#200)
+    // -------------------------------------------------------------------------
+
+    private static readonly TokenListParser<TokenKind, ForallBinding> ForallBinding = Parse.Ref(() =>
+        from loc in CurrentPos
+        from name in CommonParsers.AnyName
+        from typeMaybe in (
+            from _colon in Tok(TokenKind.Colon)
+            from t in CommonParsers.TypeRef
+            select t).Optional()
+        select new ForallBinding(name, typeMaybe.HasValue ? typeMaybe.Value : null, loc));
+
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<ForallBinding>> ForallBindings = Parse.Ref(() =>
+        from _forall in Tok(TokenKind.Forall)
+        from _lp in Tok(TokenKind.LParen)
+        from bindings in CommaSep(ForallBinding)
+        from _rp in Tok(TokenKind.RParen)
+        select (IReadOnlyList<ForallBinding>)bindings.ToList());
+
+    private static readonly TokenListParser<TokenKind, AstNode?> OptionalWhere = Parse.Ref(() =>
+        (from _where in Tok(TokenKind.Where)
+         from condition in ExpressionParser.Expr
+         select condition).Optional().Select(o => o.HasValue ? (AstNode?)o.Value : null));
+
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<string>> OptionalFulfillsList = Parse.Ref(() =>
+        (from _kw in Tok(TokenKind.Fulfills)
+         from _lp in Tok(TokenKind.LParen)
+         from refs in FulfillsArgList
+         from _rp in Tok(TokenKind.RParen)
+         select refs).Optional().Select(o => o.HasValue ? o.Value : (IReadOnlyList<string>)Array.Empty<string>()));
+
+    public static readonly TokenListParser<TokenKind, ProofBlock> ProofBlock = Parse.Ref(() =>
+        from loc in CurrentPos
+        from _proof in Tok(TokenKind.Proof)
+        from name in TokValue(TokenKind.StringLiteral)
+        from fulfills in OptionalFulfillsList
+        from bindings in ForallBindings
+        from _nl in SkipNewlines
+        from whereClause in OptionalWhere
+        from _nl2 in SkipNewlines
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl3 in SkipNewlines
+        from assertions in VerifyAssertion.SeparatedAndOptionallyTerminated(Newline)
+        from _nl4 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select new ProofBlock(name, bindings, whereClause, assertions.ToList(), fulfills, loc));
+
+    public static readonly TokenListParser<TokenKind, ConjectureBlock> ConjectureBlock = Parse.Ref(() =>
+        from loc in CurrentPos
+        from _conj in Tok(TokenKind.Conjecture)
+        from name in TokValue(TokenKind.StringLiteral)
+        from fulfills in OptionalFulfillsList
+        from bindings in ForallBindings
+        from _nl in SkipNewlines
+        from whereClause in OptionalWhere
+        from _nl2 in SkipNewlines
+        from _lb in Tok(TokenKind.LBrace)
+        from _nl3 in SkipNewlines
+        from assertions in VerifyAssertion.SeparatedAndOptionallyTerminated(Newline)
+        from _nl4 in SkipNewlines
+        from _rb in Tok(TokenKind.RBrace)
+        select new ConjectureBlock(name, bindings, whereClause, assertions.ToList(), fulfills, loc));
+
+    // -------------------------------------------------------------------------
     // Function declaration
     // -------------------------------------------------------------------------
 
@@ -772,7 +870,11 @@ public static class DeclarationParsers
             body,
             doc,
             fulfillsRefs,
-            loc);
+            loc)
+        {
+            ProofBlocks = clauseList.OfType<ProofBlock>().ToList(),
+            ConjectureBlocks = clauseList.OfType<ConjectureBlock>().ToList(),
+        };
 
     private static readonly TokenListParser<TokenKind, string> PureOrContextualKind = Parse.Ref(() =>
         TokValue(TokenKind.Pure).Or(TokValue(TokenKind.Contextual)));
@@ -787,7 +889,9 @@ public static class DeclarationParsers
             .Or(UsingClause.Try())
             .Or(FulfillsClause.Try())
             .Or(CheckClause.Select(c => (object)c).Try())
-            .Or(VerifyBlock.Select(v => (object)v).Try()));
+            .Or(VerifyBlock.Select(v => (object)v).Try())
+            .Or(ProofBlock.Select(p => (object)p).Try())
+            .Or(ConjectureBlock.Select(c => (object)c).Try()));
 
     private static readonly TokenListParser<TokenKind, object> RejectsClause = Parse.Ref(() => RejectsClauseImpl);
     private static TokenListParser<TokenKind, object> RejectsClauseImpl =>

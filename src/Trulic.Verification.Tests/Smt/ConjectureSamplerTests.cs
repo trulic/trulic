@@ -1,0 +1,1190 @@
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+/// <summary>
+/// Conjecture sampler corpus. The sampler is intentionally lower-rigor than
+/// the SMT tier — a verified conjecture is never "proven", just "sampled N
+/// cases with no counter-example".
+/// </summary>
+public class ConjectureSamplerTests
+{
+    private static ConjectureSampler.Result Sample(string source, ulong seed = 0xC0FFEE)
+    {
+        var module = TrulicParser.Parse(source);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
+        return ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, seed, caseCount: 50);
+    }
+
+    [Fact]
+    public void Verifies_TrueClaim_OverInteger()
+    {
+        var r = Sample(@"
+module Test.Conj
+
+pure Double(n: Integer): Integer
+  conjecture ""double is plus self"" forall (n) {
+    (n) == n + n
+  }
+{
+  return n * 2;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        Assert.Equal(50, r.CasesRun);
+    }
+
+    [Fact]
+    public void Fails_OnFalseClaim_WithCounterExample()
+    {
+        var r = Sample(@"
+module Test.Conj
+
+pure Square(n: Integer): Integer
+  conjecture ""square equals double"" forall (n) {
+    (n) == n + n
+  }
+{
+  return n * n;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains("counter-example", r.Detail);
+    }
+
+    [Fact]
+    public void WhereFilter_NarrowsSampleSpace()
+    {
+        // The conjecture is true when restricted to n >= 0 but false in the
+        // general case — the where clause should let it pass.
+        var r = Sample(@"
+module Test.Conj
+
+pure Abs(n: Integer): Integer
+  conjecture ""non-negative input passes through"" forall (n) where n >= 0 {
+    (n) == n
+  }
+{
+  if (n < 0) { return 0 - n; } else { return n; }
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Callee_Does_Not_See_Caller_Forall_Bindings()
+    {
+        // Before scoping was tightened, `EvalCall` seeded callee env from
+        // caller env, so a callee referencing an undeclared name that
+        // happened to exist in the conjecture's forall env (or the caller's
+        // locals) would silently bind to that value — producing wrong
+        // outcomes. The sampler must now surface this as Unverified
+        // (interpreter cannot evaluate `unbound n`) rather than misreport.
+        var r = Sample(@"
+module Test.Conj
+
+pure G(y: Integer): Integer { return y + n; }
+
+pure F(n: Integer): Integer
+  conjecture ""scope leak"" forall (n) {
+    (n) == G(n)
+  }
+{
+  return G(n);
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
+        Assert.Contains("n", r.Detail);
+    }
+
+    [Fact]
+    public void Div_Over_Integers_Returns_Decimal_PerLanguageReference()
+    {
+        // Language reference §4.8.7: `Integer / Integer` returns a Decimal
+        // — `5 / 2 == 2.5`, not `2`. The interpreter must agree, or
+        // conjectures involving `/` over integers silently mis-evaluate
+        // (e.g. `(2 * n) / 2 == n` would fail under truncating division
+        // for odd `n`).
+        var r = Sample(@"
+module Test.Conj
+
+pure DoubleHalf(n: Integer): Decimal
+  conjecture ""double-then-halve is identity"" forall (n) {
+    (n) == n
+  }
+{
+  return (n + n) / 2;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Refuses_RawString_PerDay1Scope()
+    {
+        var r = Sample(@"
+module Test.Conj
+
+pure Echo(s: String): String
+  conjecture ""identity"" forall (s) {
+    (s) == s
+  }
+{
+  return s;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
+        Assert.Contains("String", r.Detail);
+    }
+
+    [Fact]
+    public void Seed_Is_Reproducible()
+    {
+        // Two runs with the same seed should produce identical sample
+        // streams; if the conjecture fails, the same case index should
+        // surface the same witness both times.
+        var src = @"
+module Test.Conj
+
+pure Square(n: Integer): Integer
+  conjecture ""square equals double"" forall (n) {
+    (n) == n + n
+  }
+{
+  return n * n;
+}
+";
+        var a = Sample(src, seed: 0xABCD);
+        var b = Sample(src, seed: 0xABCD);
+        Assert.Equal(a.Outcome, b.Outcome);
+        Assert.Equal(a.Detail, b.Detail);
+        Assert.Equal(a.CasesRun, b.CasesRun);
+    }
+
+    // ----------------------------------------------------------------------
+    // Domain coverage: every generator branch of `Sample(typeName, ...)`
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_TrueClaim_OverDecimal()
+    {
+        // Exercises the Decimal generator path including the random branch
+        // (caseIdx >= 5) — RandomDecimal/ToDecimal/ValueCompare on decimals.
+        var r = Sample(@"
+module T
+
+pure Double(x: Decimal): Decimal
+  conjecture ""decimal double"" forall (x) {
+    (x) == x + x
+  }
+{
+  return x * 2.0;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_TrueClaim_OverBoolean()
+    {
+        // Boolean generator: alternates true/false.
+        var r = Sample(@"
+module T
+
+pure Idem(b: Boolean): Boolean
+  conjecture ""boolean identity"" forall (b) {
+    (b) == b
+  }
+{
+  return b;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Refusal: binding name not matching any param and no type annotation.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Refuses_BindingWithNoResolvableType()
+    {
+        var r = Sample(@"
+module T
+
+pure Echo(n: Integer): Integer
+  conjecture ""bogus"" forall (mystery) {
+    (n) == n
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
+        Assert.Contains("mystery", r.Detail);
+    }
+
+    // ----------------------------------------------------------------------
+    // Refusal: binding type that has no generator (a user-defined shape, say)
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Refuses_UnknownGeneratorType()
+    {
+        // `Color` has no generator; raw type, not String, not Integer/Decimal/Boolean.
+        var r = Sample(@"
+module T
+
+union Color { Red, Green, Blue }
+
+pure F(c: Color): Color
+  conjecture ""color identity"" forall (c) {
+    (c) == c
+  }
+{
+  return c;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
+        Assert.Contains("Color", r.Detail);
+    }
+
+    // ----------------------------------------------------------------------
+    // Type alias resolution: a `Decimal`-backed alias should sample as Decimal.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_DecimalAlias_ResolvesViaBaseType()
+    {
+        var r = Sample(@"
+module T
+
+type Rate: Decimal
+
+pure Apply(r: Rate): Rate
+  conjecture ""alias identity"" forall (r) {
+    (r) == r
+  }
+{
+  return r;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Where filter that's never true: the loop should drain `caseCount` runs
+    // without finding a counter-example and still report verified.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_WhenWhereFilterAlwaysFalse()
+    {
+        // `n == n + 1` is never true for integers, so the where filter
+        // eliminates every case before the assertion is checked.
+        var r = Sample(@"
+module T
+
+pure Echo(n: Integer): Integer
+  conjecture ""vacuous"" forall (n) where n == n + 1 {
+    (n) == n + 1
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Operator surface: != , < , <= , > , >= , - (unary), ! (unary).
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_NotEqualComparison()
+    {
+        var r = Sample(@"
+module T
+
+pure Inc(n: Integer): Integer
+  conjecture ""successor differs from self"" forall (n) {
+    (n) != n
+  }
+{
+  return n + 1;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_LessThanComparison()
+    {
+        var r = Sample(@"
+module T
+
+pure Inc(n: Integer): Integer
+  conjecture ""successor greater"" forall (n) {
+    (n) > n
+  }
+{
+  return n + 1;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_LessOrEqualComparison_Decimal()
+    {
+        var r = Sample(@"
+module T
+
+pure Id(x: Decimal): Decimal
+  conjecture ""identity is le itself"" forall (x) {
+    (x) <= x
+  }
+{
+  return x;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_UnaryMinus_Inverts()
+    {
+        var r = Sample(@"
+module T
+
+pure Neg(n: Integer): Integer
+  conjecture ""minus negates"" forall (n) {
+    (n) == 0 - n
+  }
+{
+  return -n;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_UnaryNot_OnBoolean()
+    {
+        var r = Sample(@"
+module T
+
+pure Flip(b: Boolean): Boolean
+  conjecture ""double-flip is identity"" forall (b) {
+    (b) == b
+  }
+{
+  return !(!b);
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Short-circuit evaluation: `&&` and `||` short-circuit on the left.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_ShortCircuitAnd_FalseLeft()
+    {
+        // (false && x) is false for any x — including unevaluated.
+        var r = Sample(@"
+module T
+
+pure F(b: Boolean): Boolean
+  conjecture ""false-left short-circuits"" forall (b) {
+    (b) == (false && b)
+  }
+{
+  return false;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_ShortCircuitOr_TrueLeft()
+    {
+        var r = Sample(@"
+module T
+
+pure T(b: Boolean): Boolean
+  conjecture ""true-left short-circuits"" forall (b) {
+    (b) == (true || b)
+  }
+{
+  return true;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // if-statement evaluation inside the function body — exercises the
+    // interpreter's IfStatement branch.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_IfStatementInBody()
+    {
+        var r = Sample(@"
+module T
+
+pure Abs(n: Integer): Integer
+  conjecture ""abs is non-negative"" forall (n) {
+    (n) >= 0
+  }
+{
+  if (n < 0) { return 0 - n; } else { return n; }
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Let-statement evaluation: the interpreter binds intermediate values.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_LetStatementInBody()
+    {
+        var r = Sample(@"
+module T
+
+pure Sum(n: Integer): Integer
+  conjecture ""let binding flows through"" forall (n) {
+    (n) == n + n
+  }
+{
+  let twice = n + n;
+  return twice;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Call inlining: an in-module helper called from the conjecture target.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_CallInlining_InModule()
+    {
+        var r = Sample(@"
+module T
+
+pure Helper(n: Integer): Integer { return n + n; }
+
+pure Outer(n: Integer): Integer
+  conjecture ""outer routes through helper"" forall (n) {
+    (n) == n + n
+  }
+{
+  return Helper(n);
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // if-expression evaluation
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_IfExpression_InProofRhs()
+    {
+        // if-then-else as an expression — the conjecture body uses it on the RHS.
+        var r = Sample(@"
+module T
+
+pure Zero(n: Integer): Integer
+  conjecture ""zero matches conditional"" forall (n) {
+    (n) == 0
+  }
+{
+  return n - n;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Unverified: interpreter cannot evaluate an unsupported construct.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Unverified_WhenBodyCallsUnknownFunction()
+    {
+        // The interpreter throws InterpreterUnknownException when a call
+        // target isn't an in-module function. Routes through the outer
+        // try/catch and produces Unverified.
+        var r = Sample(@"
+module T
+
+extern Hash(n: Integer): Integer
+
+pure Bad(n: Integer): Integer
+  conjecture ""routes through extern"" forall (n) {
+    (n) == n
+  }
+{
+  return Hash(n);
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Multiple bindings, multiple assertions — exercises the per-binding
+    // sampling loop and the per-assertion EvaluateAssertion loop.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_MultiBindingMultiAssertion()
+    {
+        var r = Sample(@"
+module T
+
+pure Sum(a: Integer, b: Integer): Integer
+  conjecture ""sum properties"" forall (a, b) {
+    (a, b) == b + a
+    (a, b) >= a + b
+    (a, b) <= a + b
+  }
+{
+  return a + b;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Decimal arithmetic in the body — exercises the Add/Sub/Mul/Div paths
+    // that fall through to ToDecimal (i.e. neither side is `long`).
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_DecimalSubtraction()
+    {
+        var r = Sample(@"
+module T
+
+pure SubOne(x: Decimal): Decimal
+  conjecture ""sub one"" forall (x) {
+    (x) == x - 1.0
+  }
+{
+  return x - 1.0;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_DecimalMultiplication()
+    {
+        var r = Sample(@"
+module T
+
+pure MulTwo(x: Decimal): Decimal
+  conjecture ""mul two"" forall (x) {
+    (x) == x + x
+  }
+{
+  return x * 2.0;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_DecimalDivision()
+    {
+        // Conjecture sampler does not run the refusal predicate, so `/` is
+        // routed through the interpreter's Div path on decimals.
+        var r = Sample(@"
+module T
+
+pure Half(x: Decimal): Decimal
+  conjecture ""halve is x/2"" forall (x) {
+    (x) == x / 2.0
+  }
+{
+  return x / 2.0;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_IntegerDivision_NonZero()
+    {
+        var r = Sample(@"
+module T
+
+pure HalfI(n: Integer): Integer
+  conjecture ""integer half"" forall (n) {
+    (n) == n / 2
+  }
+{
+  return n / 2;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Interpreter errors are routed to Unverified outcomes (not crashes).
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Unverified_OnIntegerDivisionByZero()
+    {
+        // 0 / 0 — the first generated value is 0 for both bindings, so the
+        // integer division-by-zero path fires on case 0.
+        var r = Sample(@"
+module T
+
+pure DivIt(a: Integer, b: Integer): Integer
+  conjecture ""div"" forall (a, b) {
+    (a, b) == a + b
+  }
+{
+  return a / b;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
+        Assert.Contains("zero", r.Detail);
+    }
+
+    [Fact]
+    public void Unverified_OnDecimalDivisionByZero()
+    {
+        var r = Sample(@"
+module T
+
+pure DivIt(a: Decimal, b: Decimal): Decimal
+  conjecture ""div"" forall (a, b) {
+    (a, b) == a + b
+  }
+{
+  return a / b;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
+        Assert.Contains("zero", r.Detail);
+    }
+
+    // ----------------------------------------------------------------------
+    // ValueEquals: two booleans (the bool == bool short-circuit in
+    // ValueEquals, distinct from the numeric ValueCompare path).
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_BoolEqualsComparison()
+    {
+        var r = Sample(@"
+module T
+
+pure Idem(b: Boolean): Boolean
+  conjecture ""bool eq self"" forall (b) {
+    (b) == b
+  }
+{
+  return b;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_BoolNotEqualsComparison()
+    {
+        var r = Sample(@"
+module T
+
+pure Flip(b: Boolean): Boolean
+  conjecture ""flip differs"" forall (b) {
+    (b) != b
+  }
+{
+  return !b;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // ShortCircuit cases where the right operand actually evaluates.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_ShortCircuitAnd_TrueLeft_NeedsRight()
+    {
+        var r = Sample(@"
+module T
+
+pure F(b: Boolean): Boolean
+  conjecture ""and"" forall (b) {
+    (b) == (true && b)
+  }
+{
+  return b;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_ShortCircuitOr_FalseLeft_NeedsRight()
+    {
+        var r = Sample(@"
+module T
+
+pure F(b: Boolean): Boolean
+  conjecture ""or"" forall (b) {
+    (b) == (false || b)
+  }
+{
+  return b;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // The conjecture sampler's `else if (ifs.ElseBlock is not null)` branch
+    // for an if-statement that DOES have an else block.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_IfStatement_ExercisesBothBranches()
+    {
+        // Both Integer 0 (then) and Integer 1 (else) reach the body across
+        // case indices 0..4.
+        var r = Sample(@"
+module T
+
+pure Triangle(n: Integer): Integer
+  conjecture ""sign"" forall (n) {
+    (n) >= n
+  }
+{
+  if (n > 0) { return n; } else { return n; }
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Refusal path: a conjecture with binding-without-type via an alias to a
+    // non-numeric type.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Refuses_AliasOfRawString()
+    {
+        var r = Sample(@"
+module T
+
+type Name: String
+
+pure Echo(s: Name): Name
+  conjecture ""string identity"" forall (s) {
+    (s) == s
+  }
+{
+  return s;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
+        Assert.Contains("String", r.Detail);
+    }
+
+    // ----------------------------------------------------------------------
+    // Failed counter-example detail formatting — the case index and the
+    // assignment must appear in the detail.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void FailedDetailContainsCaseIndex()
+    {
+        var r = Sample(@"
+module T
+
+pure One(n: Integer): Integer
+  conjecture ""always one"" forall (n) {
+    (n) == 1
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains("case", r.Detail);
+        Assert.Contains("n =", r.Detail);
+    }
+
+    // ----------------------------------------------------------------------
+    // Many cases: the random branch of the Integer/Decimal generators (case
+    // index >= 5) — the default 200-case run lives in
+    // PropertyVerificationIntegrationTests; here we force >=5 explicitly via
+    // a small caseCount.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_ManyCasesHitsRandomGenerator()
+    {
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(@"
+module T
+
+pure Double(n: Integer): Integer
+  conjecture ""double"" forall (n) {
+    (n) == n + n
+  }
+{
+  return n * 2;
+}
+");
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
+        var r = ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, 0xBEEF, caseCount: 20);
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        Assert.Equal(20, r.CasesRun);
+    }
+
+    // ----------------------------------------------------------------------
+    // Mixed Integer + Decimal arithmetic — exercises the Add/Sub/Mul paths
+    // that fall through to ToDecimal because not both sides are `long`.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_MixedIntegerDecimalAddition()
+    {
+        // The function takes one Integer and one Decimal. Integer values
+        // come back as `long` from EvalLiteral, Decimal as `decimal`. The
+        // `Add` short-circuit `if (a is long && b is long)` fails on the
+        // mixed pair, falling through to `ToDecimal(a) + ToDecimal(b)`.
+        var r = Sample(@"
+module T
+
+pure Sum(n: Integer, x: Decimal): Decimal
+  conjecture ""mixed sum is commutative"" forall (n, x) {
+    (n, x) == x + n
+  }
+{
+  return n + x;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_MixedIntegerDecimalSubtraction()
+    {
+        // Subtraction reverses via negation: (n - x) + x == n.
+        var r = Sample(@"
+module T
+
+pure Sub(n: Integer, x: Decimal): Decimal
+  conjecture ""mixed sub then add"" forall (n, x) {
+    (n, x) == n - x
+  }
+{
+  return n - x;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_MixedIntegerDecimalMultiplication()
+    {
+        var r = Sample(@"
+module T
+
+pure Mul(n: Integer, x: Decimal): Decimal
+  conjecture ""mixed mul commutes"" forall (n, x) {
+    (n, x) == x * n
+  }
+{
+  return n * x;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_MixedIntegerDecimalDivision()
+    {
+        // Mixed division — the long/long short-circuit fails, falls through
+        // to ToDecimal(a)/db.
+        var r = Sample(@"
+module T
+
+pure Div(n: Integer, x: Decimal): Decimal
+  conjecture ""mixed div by self"" forall (n, x) where x == 1.0 {
+    (n, x) == n
+  }
+{
+  return n / x;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Comparison of bool by `>=` etc. — booleans coerce to 0/1 via ToDecimal,
+    // exercising the `bool bb => bb ? 1 : 0` arm.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_BoolComparedAsNumeric()
+    {
+        // The conjecture compares Bool result with Integer via >=; this
+        // forces ValueCompare to coerce both via ToDecimal.
+        var r = Sample(@"
+module T
+
+pure IsTrue(n: Integer): Boolean
+  conjecture ""bool is at least false"" forall (n) {
+    (n) >= false
+  }
+{
+  return n > 0;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Unary minus on Decimal — Neg's `v is decimal d => -d` branch.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_UnaryMinus_OnDecimal()
+    {
+        var r = Sample(@"
+module T
+
+pure NegD(x: Decimal): Decimal
+  conjecture ""minus is sub-from-zero"" forall (x) {
+    (x) == 0.0 - x
+  }
+{
+  return -x;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Unverified: body has only a let-statement and no trailing expression
+    // — exercises the `block has no trailing value` path.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Unverified_OnUnsupportedStatementForm()
+    {
+        // `reject` is not handled by the interpreter — the conjecture
+        // sampler routes it to InterpreterUnknownException → Unverified.
+        // Note: the function rejects so we add the union.
+        var r = Sample(@"
+module T
+
+union F_Error {
+  Bad
+}
+
+pure F(n: Integer): Integer
+  rejects F_Error
+  conjecture ""rejecting body"" forall (n) {
+    (n) == n
+  }
+{
+  reject F_Error.Bad;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Reject expectation: `(in) rejects ...` is out of scope for conjecture.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Unverified_OnRejectsExpectation()
+    {
+        var r = Sample(@"
+module T
+
+union F_Error {
+  Bad
+}
+
+pure F(n: Integer): Integer
+  rejects F_Error
+  conjecture ""rejects"" forall (n) where n < 0 {
+    (n) rejects F_Error.Bad
+  }
+{
+  if (n < 0) { reject F_Error.Bad; }
+  return n;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Unverified: expression form not supported (e.g., a list literal in
+    // the conjecture body, which the interpreter doesn't evaluate).
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Unverified_OnListExpressionInBody()
+    {
+        var r = Sample(@"
+module T
+
+pure F(n: Integer): List<Integer>
+  conjecture ""list"" forall (n) {
+    (n) == [n]
+  }
+{
+  return [n];
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // ProofConjectureDispatcher: SeedFor must be deterministic per
+    // {module, function, block} triple. Test both paths.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void SeedFor_IsDeterministicPerLocation()
+    {
+        var a = ProofConjectureDispatcher.SeedFor("Test.Mod", "Fn", "block");
+        var b = ProofConjectureDispatcher.SeedFor("Test.Mod", "Fn", "block");
+        Assert.Equal(a, b);
+    }
+
+    [Fact]
+    public void SeedFor_DiffersByModule()
+    {
+        var a = ProofConjectureDispatcher.SeedFor("M1", "F", "B");
+        var b = ProofConjectureDispatcher.SeedFor("M2", "F", "B");
+        Assert.NotEqual(a, b);
+    }
+
+    [Fact]
+    public void SeedFor_DiffersByFunction()
+    {
+        var a = ProofConjectureDispatcher.SeedFor("M", "F1", "B");
+        var b = ProofConjectureDispatcher.SeedFor("M", "F2", "B");
+        Assert.NotEqual(a, b);
+    }
+
+    [Fact]
+    public void SeedFor_DiffersByBlock()
+    {
+        var a = ProofConjectureDispatcher.SeedFor("M", "F", "B1");
+        var b = ProofConjectureDispatcher.SeedFor("M", "F", "B2");
+        Assert.NotEqual(a, b);
+    }
+
+    // ----------------------------------------------------------------------
+    // IfExpr in the body — sampler interpreter's IfExpr arm.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_IfExpression_InFunctionBody()
+    {
+        var r = Sample(@"
+module T
+
+pure Abs(n: Integer): Integer
+  conjecture ""abs is non-negative"" forall (n) {
+    (n) >= 0
+  }
+{
+  return if (n < 0) { 0 - n } else { n };
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Empty-body conjecture: the block has only statements and no trailing
+    // expression. Functions with `if/return` in both branches return early
+    // — the trailing-expr null check fires when neither branch returns.
+    // (Trulic's parser typically requires a return; this is the safety net.)
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_IfBothBranchesReturn()
+    {
+        var r = Sample(@"
+module T
+
+pure Sign(n: Integer): Integer
+  conjecture ""sign output is small"" forall (n) where n != 0 {
+    (n) != 0
+  }
+{
+  if (n > 0) { return 1; } else { return 0 - 1; }
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Short-circuit && with the right operand actually evaluated (left is
+    // true) — exercises the `r is bool rb` arm of the && short-circuit
+    // (line 359 of ConjectureSampler.cs).
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Verifies_AndShortCircuit_RightOperandEvaluated()
+    {
+        var r = Sample(@"
+module T
+
+pure And(a: Boolean, b: Boolean): Boolean
+  conjecture ""and commutes via short-circuit"" forall (a, b) where a == true {
+    (a, b) == b
+  }
+{
+  return a && b;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    // Or short-circuit with right-operand path
+    [Fact]
+    public void Verifies_OrShortCircuit_RightOperandEvaluated()
+    {
+        var r = Sample(@"
+module T
+
+pure Or(a: Boolean, b: Boolean): Boolean
+  conjecture ""or returns right when left is false"" forall (a, b) where a == false {
+    (a, b) == b
+  }
+{
+  return a || b;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+}

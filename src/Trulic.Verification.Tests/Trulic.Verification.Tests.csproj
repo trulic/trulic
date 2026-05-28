@@ -12,10 +12,14 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <PackageReference Include="Microsoft.Z3" Version="4.11.2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Verification\Trulic.Verification.csproj" />
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\examples\PropertyVerification.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

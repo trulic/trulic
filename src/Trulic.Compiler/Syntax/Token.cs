@@ -64,6 +64,9 @@ public enum TokenKind
     Exists,
     Implement,
     Forbidden,
+    Proof,
+    Conjecture,
+    Where,
 
     // Rounding modes
     Ceiling,
@@ -195,6 +198,9 @@ public sealed record Token(TokenKind Kind, string Value, int Line, int Column)
         ["exists"] = TokenKind.Exists,
         ["implement"] = TokenKind.Implement,
         ["forbidden"] = TokenKind.Forbidden,
+        ["proof"] = TokenKind.Proof,
+        ["conjecture"] = TokenKind.Conjecture,
+        ["where"] = TokenKind.Where,
 
         // Uppercase keywords
         ["Some"] = TokenKind.Some,

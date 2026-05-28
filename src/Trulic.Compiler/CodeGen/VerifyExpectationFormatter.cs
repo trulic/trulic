@@ -25,7 +25,11 @@ internal static class VerifyExpectationFormatter
     /// both populate <see cref="VerifyExpectation.EqualityValue"/>. We
     /// reconstruct the keyword from the sidecars: when
     /// <see cref="VerifyExpectation.TaggedWith"/> is non-null the source
-    /// form was `is value tagged [...]`, otherwise it was `== value`.
+    /// form was `is value tagged [...]`, otherwise the keyword falls back
+    /// to <see cref="VerifyExpectation.ComparisonOp"/> — <c>"=="</c> for
+    /// verify rows, or the ordering operator a proof / conjecture row
+    /// supplied (<c>"!="</c>, <c>"&lt;"</c>, <c>"&lt;="</c>, <c>"&gt;"</c>,
+    /// <c>"&gt;="</c>).
     /// </para>
     /// </summary>
     public static string Format(VerifyExpectation expected)
@@ -34,8 +38,9 @@ internal static class VerifyExpectationFormatter
         if (expected.EqualityValue is not null)
         {
             // `is value tagged [...]` leaves both EqualityValue and
-            // TaggedWith set. The `==` form never sets TaggedWith.
-            var keyword = expected.TaggedWith is not null ? "is" : "==";
+            // TaggedWith set. Otherwise honour ComparisonOp so proof /
+            // conjecture rows with `<=` / `>=` / `!=` round-trip faithfully.
+            var keyword = expected.TaggedWith is not null ? "is" : expected.ComparisonOp;
             primary = $"{keyword} {TrulicExpressionFormatter.Format(expected.EqualityValue)}";
         }
         else if (expected.PatternFields is not null)

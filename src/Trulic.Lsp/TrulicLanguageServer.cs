@@ -55,6 +55,7 @@ public static class TrulicLanguageServer
 // LSP handler wrappers that delegate to the pure logic classes
 // -----------------------------------------------------------------------
 
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; pure logic in DefinitionResolver / HoverProvider / etc. is tested directly, the wrappers are exercised by the VS Code extension smoke test.")]
 internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDisposable
 {
     private const int DebounceDelayMs = 150;
@@ -147,6 +148,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
     }
 }
 
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; DefinitionResolver is tested directly.")]
 internal sealed class TrulicDefinitionHandler : DefinitionHandlerBase
 {
     private readonly TrulicWorkspace _workspace;
@@ -182,6 +184,7 @@ internal sealed class TrulicDefinitionHandler : DefinitionHandlerBase
     }
 }
 
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; HoverProvider is tested directly.")]
 internal sealed class TrulicHoverHandler : HoverHandlerBase
 {
     private readonly TrulicWorkspace _workspace;
@@ -211,6 +214,7 @@ internal sealed class TrulicHoverHandler : HoverHandlerBase
     }
 }
 
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; DocumentSymbolExtractor is tested directly.")]
 internal sealed class TrulicDocumentSymbolHandler : DocumentSymbolHandlerBase
 {
     private readonly TrulicWorkspace _workspace;
@@ -239,6 +243,7 @@ internal sealed class TrulicDocumentSymbolHandler : DocumentSymbolHandlerBase
     }
 }
 
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; CompletionProvider is tested directly.")]
 internal sealed class TrulicCompletionHandler : CompletionHandlerBase
 {
     private readonly TrulicWorkspace _workspace;
@@ -278,6 +283,7 @@ internal sealed class TrulicCompletionHandler : CompletionHandlerBase
         Task.FromResult(request);
 }
 
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; SemanticTokensEncoder is tested directly.")]
 internal sealed class TrulicSemanticTokensHandler : SemanticTokensHandlerBase
 {
     private readonly TrulicWorkspace _workspace;

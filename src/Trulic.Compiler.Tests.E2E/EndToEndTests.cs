@@ -509,4 +509,106 @@ public class EndToEndTests
         Assert.Equal("Id", identityFields[0].GetString());
     }
 
+    // =========================================================================
+    // PropertyVerification.trulic --- proof and conjecture blocks (#200, #268).
+    // The example exercises every property surface a Trulic source can carry
+    // today, so the parser, semantic analyzer, and emitters all see real
+    // proof / conjecture / forall / where / typed-binding shapes from disk.
+    // =========================================================================
+
+    [Fact]
+    public void PropertyVerification_ParsesAndAnalyzesWithoutErrors()
+    {
+        var module = TrulicParser.Parse(LoadExample("PropertyVerification.trulic"));
+        Assert.Equal("Examples.PropertyVerification", module.Name);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void PropertyVerification_FunctionsCarryProofAndConjectureBlocks()
+    {
+        var module = TrulicParser.Parse(LoadExample("PropertyVerification.trulic"));
+        var functions = module.Declarations.OfType<FunctionDecl>().ToDictionary(f => f.Name);
+
+        // Every function still carries at least one verify block --- proof
+        // and conjecture do not displace verify, they augment it.
+        Assert.All(functions.Values, f => Assert.NotEmpty(f.VerifyBlocks));
+
+        // Double / Sum / Abs use proof; ApplyDiscount mixes proof + conjecture.
+        Assert.Single(functions["Double"].ProofBlocks);
+        Assert.Equal(2, functions["Sum"].ProofBlocks.Count);
+        Assert.Single(functions["Abs"].ProofBlocks);
+        Assert.Single(functions["ApplyDiscount"].ProofBlocks);
+        Assert.Single(functions["ApplyDiscount"].ConjectureBlocks);
+
+        // Spot-check the binding shapes that exercise the parser's three
+        // surfaces: implicit single binding, two bindings, and an explicitly
+        // typed binding (`n: Integer`).
+        Assert.Single(functions["Double"].ProofBlocks[0].Bindings);
+        Assert.Equal(2, functions["Sum"].ProofBlocks[0].Bindings.Count);
+        var typed = functions["Abs"].ProofBlocks[0].Bindings.Single();
+        Assert.Equal("n", typed.Name);
+        Assert.NotNull(typed.Type);
+        Assert.Equal("Integer", typed.Type!.Name);
+
+        // The where-clause should reach the AST for both the proof on
+        // Abs and the conjecture on ApplyDiscount.
+        Assert.NotNull(functions["Abs"].ProofBlocks[0].Where);
+        Assert.NotNull(functions["ApplyDiscount"].ConjectureBlocks[0].Where);
+    }
+
+    [Fact]
+    public void PropertyVerification_ManifestEmitter_IncludesEveryFunction()
+    {
+        // The manifest is the verification runtime's entry table: every
+        // function with a verify block must appear so the runner can
+        // dispatch it. ApplyDiscount, the function that carries proof and
+        // conjecture, must be present too --- the manifest path is the
+        // same for verify and proof / conjecture dispatch.
+        var module = TrulicParser.Parse(LoadExample("PropertyVerification.trulic"));
+        var manifest = string.Join("\n", CodeGen.ManifestEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("__TrulicVerificationManifest", manifest);
+        Assert.Contains("Double", manifest);
+        Assert.Contains("Sum", manifest);
+        Assert.Contains("Abs", manifest);
+        Assert.Contains("ApplyDiscount", manifest);
+    }
+
+    [Fact]
+    public void PropertyVerification_CodeGen_EmitsCompilableFunctionShells()
+    {
+        // Proof / conjecture are not currently surfaced in C# codegen
+        // (they are discharged at verify-time, not at runtime), so the
+        // emitted code should still contain the four underlying function
+        // bodies and nothing about the proof blocks themselves.
+        var module = TrulicParser.Parse(LoadExample("PropertyVerification.trulic"));
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("Double", code);
+        Assert.Contains("Sum", code);
+        Assert.Contains("Abs", code);
+        Assert.Contains("ApplyDiscount", code);
+    }
+
+    [Fact]
+    public void CrossModule_AllExampleFilesIncludingPropertyVerification_NoErrors()
+    {
+        // Extends the existing all-files cross-module test with the new
+        // example. PropertyVerification.trulic is self-contained (no
+        // imports), but it must still analyse cleanly alongside the rest
+        // of the corpus the documentation pipeline loads from disk.
+        var modules = new[]
+            {
+                "Shared", "Core", "EventsAndProjections", "AdvancedPatterns",
+                "Governance", "PropertyVerification",
+            }
+            .Select(n => TrulicParser.Parse(LoadExample($"{n}.trulic")))
+            .ToArray();
+        var result = SemanticAnalyzer.Analyze(modules);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+    }
+
 }

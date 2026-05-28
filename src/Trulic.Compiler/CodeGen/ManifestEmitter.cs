@@ -232,7 +232,7 @@ public static class ManifestEmitter
         }
         else if (expected.EqualityValue is not null)
         {
-            EmitEqualityCheck(sb, call, expected.EqualityValue, returnsResult, func);
+            EmitEqualityCheck(sb, call, expected.EqualityValue, returnsResult, func, expected.ComparisonOp);
         }
         else if (expected.PatternFields is not null)
         {
@@ -461,10 +461,7 @@ public static class ManifestEmitter
             sb.AppendLine("                    var __actual = __result.Value;");
             var expectedCode = EmitValue(expected.EqualityValue);
             sb.AppendLine($"                    var __expected = {expectedCode};");
-            sb.AppendLine("                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))");
-            sb.AppendLine("                        ctx.Pass();");
-            sb.AppendLine("                    else");
-            sb.AppendLine("                        ctx.Fail(((object?)__actual)?.ToString() ?? \"null\", ((object?)__expected)?.ToString() ?? \"null\");");
+            EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__actual", "__expected");
         }
         else
         {
@@ -585,7 +582,8 @@ public static class ManifestEmitter
     }
 
     private static void EmitEqualityCheck(
-        StringBuilder sb, string callExpr, AstNode expectedValue, bool returnsResult, FunctionDecl func)
+        StringBuilder sb, string callExpr, AstNode expectedValue, bool returnsResult, FunctionDecl func,
+        string comparisonOp = "==")
     {
         sb.AppendLine($"                    var __result = {callExpr};");
         if (returnsResult)
@@ -607,14 +605,46 @@ public static class ManifestEmitter
         // constrained-alias equality (e.g. Money over Decimal) where boxed
         // equality on object fails even when underlying values match.
         var castType = LiteralCastType(expectedValue, func.ReturnType);
-        var actualCast = castType is not null ? $"({castType})(__actual)" : "(object?)__actual";
-        var expectedCast = castType is not null ? $"({castType})(__expected)" : "(object?)__expected";
 
         sb.AppendLine($"                    var __expected = {expectedCode};");
-        sb.AppendLine($"                    if (System.Collections.Generic.EqualityComparer<{castType ?? "object?"}>.Default.Equals({actualCast}, {expectedCast}))");
+        EmitComparisonOrEqualityCheck(sb, comparisonOp, castType, "__actual", "__expected");
+    }
+
+    /// <summary>
+    /// Emits the conditional + pass/fail dispatch for a verify expectation.
+    /// <paramref name="comparisonOp"/> selects the comparator:
+    /// <c>==</c>/<c>!=</c> go through <see cref="System.Collections.Generic.EqualityComparer{T}"/>,
+    /// the four ordering operators go through <see cref="System.Collections.Generic.Comparer{T}"/>.
+    /// <paramref name="castType"/> is the primitive both sides cast to, or
+    /// <c>null</c> when only boxed equality is sound; ordering operators
+    /// require a cast type (the verify-row's literal will always supply one
+    /// for the numeric / temporal types Trulic exposes today).
+    /// </summary>
+    private static void EmitComparisonOrEqualityCheck(
+        StringBuilder sb, string comparisonOp, string? castType, string actualVar, string expectedVar)
+    {
+        var actualCast = castType is not null ? $"({castType})({actualVar})" : $"(object?){actualVar}";
+        var expectedCast = castType is not null ? $"({castType})({expectedVar})" : $"(object?){expectedVar}";
+        var cmpType = castType ?? "object?";
+
+        string condition = comparisonOp switch
+        {
+            "==" => $"System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast})",
+            "!=" => $"!System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast})",
+            "<"  => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) < 0",
+            "<=" => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) <= 0",
+            ">"  => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) > 0",
+            ">=" => $"System.Collections.Generic.Comparer<{cmpType}>.Default.Compare({actualCast}, {expectedCast}) >= 0",
+            _    => throw new InvalidOperationException($"unsupported comparison operator `{comparisonOp}`"),
+        };
+        var failExpected = comparisonOp == "=="
+            ? $"((object?){expectedVar})?.ToString() ?? \"null\""
+            : $"$\"{{\"{comparisonOp}\"}} {{((object?){expectedVar})?.ToString() ?? \"null\"}}\"";
+
+        sb.AppendLine($"                    if ({condition})");
         sb.AppendLine("                        ctx.Pass();");
         sb.AppendLine("                    else");
-        sb.AppendLine("                        ctx.Fail(((object?)__actual)?.ToString() ?? \"null\", ((object?)__expected)?.ToString() ?? \"null\");");
+        sb.AppendLine($"                        ctx.Fail(((object?){actualVar})?.ToString() ?? \"null\", {failExpected});");
     }
 
     /// <summary>
@@ -896,10 +926,7 @@ public static class ManifestEmitter
         {
             var expectedCode = EmitValue(expected.EqualityValue);
             sb.AppendLine($"                    var __expected = {expectedCode};");
-            sb.AppendLine("                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__state, (object?)__expected))");
-            sb.AppendLine("                        ctx.Pass();");
-            sb.AppendLine("                    else");
-            sb.AppendLine("                        ctx.Fail(((object?)__state)?.ToString() ?? \"null\", ((object?)__expected)?.ToString() ?? \"null\");");
+            EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__state", "__expected");
         }
         else
         {
