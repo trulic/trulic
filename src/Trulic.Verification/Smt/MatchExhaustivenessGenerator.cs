@@ -87,11 +87,23 @@ internal static class MatchExhaustivenessGenerator
             var disjuncts = new List<BoolExpr>();
             foreach (var arm in match.Arms)
             {
+                // Day-1 restriction: every arm pattern must be a bare
+                // identifier (the subject-binding name). Concrete patterns
+                // — literals, qualified variants, constructor patterns —
+                // need their pattern-match predicate encoded into coverage
+                // before the disjunction is sound; refusing keeps the
+                // four-state contract honest until that lands.
+                if (arm.Pattern is not IdentifierExpr)
+                {
+                    throw new EncoderUnknownException(
+                        $"match arm pattern `{arm.Pattern.GetType().Name}` is not encoded by the module-VC tier");
+                }
                 var armEnv = new Dictionary<string, Expr>();
                 BindPattern(arm.Pattern, subjectConst, armEnv);
-                // No guard means the arm fires unconditionally for whatever
-                // its pattern matches — for an identifier pattern that's the
-                // entire domain.
+                // No guard on an identifier pattern means the arm fires
+                // unconditionally over the subject's full domain — the
+                // remaining arms are unreachable, so coverage is trivially
+                // satisfied.
                 if (arm.Guard is null)
                 {
                     disjuncts.Add(ctx.MkTrue());

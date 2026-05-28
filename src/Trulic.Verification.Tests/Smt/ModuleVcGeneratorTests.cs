@@ -410,6 +410,28 @@ pure Q(n: Integer): Integer {
     }
 
     [Fact]
+    public void MatchExhaustiveness_NonIdentifierPattern_RoutesToRefused()
+    {
+        // A literal-pattern arm (`0 => 0`) does not cover the full domain
+        // of the subject. Until the pattern-match predicate is encoded
+        // alongside the guard, this VC must refuse rather than silently
+        // treat the unguarded literal as full coverage.
+        var output = Run(@"
+module Test.Match
+
+pure Q(n: Integer): Integer {
+  return match n {
+    0 => 0,
+    x when x > 0 => 1,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Refused, matchVc.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, matchVc.Reason);
+    }
+
+    [Fact]
     public void MatchExhaustiveness_SingleGuardedArm_HandlesOneDisjunct()
     {
         // Coverage path: the `disjuncts.Count switch { 1 => ... }`
