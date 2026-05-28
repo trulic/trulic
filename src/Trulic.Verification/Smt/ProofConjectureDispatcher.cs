@@ -50,6 +50,12 @@ public static class ProofConjectureDispatcher
             var module = modules[i];
             var sourceFile = modulePaths[i];
 
+            // Build per-module lookups once; every proof and conjecture in
+            // this module reuses them. Without this hoist the dispatcher
+            // rebuilt the same dictionaries inside each `Discharge` /
+            // `Sample` call — O(N·K) for N declarations and K blocks.
+            var analysis = ModuleAnalysis.Build(module);
+
             foreach (var decl in module.Declarations)
             {
                 if (decl is not FunctionDecl fn) continue;
@@ -58,7 +64,7 @@ public static class ProofConjectureDispatcher
                 {
                     var entryName = $"{fn.Name}_{Sanitize(proof.Name)}";
                     var targetFunction = $"{module.Name}.{fn.Name}";
-                    var dischargeResult = ProofDischargeEngine.Discharge(proof, fn, module);
+                    var dischargeResult = ProofDischargeEngine.Discharge(proof, fn, module, analysis);
                     var state = dischargeResult.Outcome switch
                     {
                         ProofDischargeEngine.Outcome.Verified => VerificationState.Verified,
@@ -81,7 +87,7 @@ public static class ProofConjectureDispatcher
                     var entryName = $"{fn.Name}_{Sanitize(conjecture.Name)}";
                     var targetFunction = $"{module.Name}.{fn.Name}";
                     var seed = SeedFor(module.Name, fn.Name, conjecture.Name);
-                    var sampleResult = ConjectureSampler.Sample(conjecture, fn, module, seed);
+                    var sampleResult = ConjectureSampler.Sample(conjecture, fn, module, analysis, seed);
                     var state = sampleResult.Outcome switch
                     {
                         ConjectureSampler.Outcome.Verified => VerificationState.Verified,

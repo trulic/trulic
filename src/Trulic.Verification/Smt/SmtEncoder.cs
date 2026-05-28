@@ -34,28 +34,33 @@ internal sealed class SmtEncoder : IDisposable
     private readonly Dictionary<string, FuncDecl> _projections = new(StringComparer.Ordinal);
 
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
+        : this(function, module, ModuleAnalysis.Build(module)) { }
+
+    /// <summary>
+    /// Internal overload that reuses pre-built per-module lookups. Called
+    /// from <see cref="ProofConjectureDispatcher.Run"/>, which constructs
+    /// the analysis once per module so the encoder doesn't rebuild it for
+    /// every proof block.
+    /// </summary>
+    internal SmtEncoder(FunctionDecl function, ModuleDecl module, ModuleAnalysis analysis)
     {
         ArgumentNullException.ThrowIfNull(function);
         ArgumentNullException.ThrowIfNull(module);
+        ArgumentNullException.ThrowIfNull(analysis);
 
         _function = function;
         _module = module;
         _ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
-        _functionsByName = module.Declarations
-            .OfType<FunctionDecl>()
-            .GroupBy(f => f.Name)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        _functionsByName = new Dictionary<string, FunctionDecl>(analysis.FunctionsByName, StringComparer.Ordinal);
 
         // Each constrained alias `type Foo: Decimal check ...` is encoded as
-        // its base sort. The check predicate is not yet assumed as a
-        // precondition — that is a deliberate day-one narrowing; widening it
-        // is a follow-up that does not change this contract.
-        _aliasBaseSort = module.Declarations
-            .OfType<TypeAliasDecl>()
-            .ToDictionary(
-                a => a.Name,
-                a => SmtTypeMapping.SortFor(_ctx, a.BaseType.Name),
-                StringComparer.Ordinal);
+        // its base sort. The Z3 sort depends on the per-encoder Context, so
+        // it can't be cached cross-encoder, but we can amortise the alias
+        // *lookup* by walking the pre-built name → alias map.
+        _aliasBaseSort = analysis.AliasesByName.ToDictionary(
+            kv => kv.Key,
+            kv => SmtTypeMapping.SortFor(_ctx, kv.Value.BaseType.Name),
+            StringComparer.Ordinal);
     }
 
     public Context Context => _ctx;

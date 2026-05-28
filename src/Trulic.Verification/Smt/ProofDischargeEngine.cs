@@ -27,19 +27,29 @@ public static class ProofDischargeEngine
     public readonly record struct Result(Outcome Outcome, string? Detail, SourceLocation? RefusedAt);
 
     public static Result Discharge(ProofBlock proof, FunctionDecl enclosingFunction, ModuleDecl module)
+        => Discharge(proof, enclosingFunction, module, ModuleAnalysis.Build(module));
+
+    /// <summary>
+    /// Internal overload that reuses pre-built per-module lookups. Called
+    /// from <see cref="ProofConjectureDispatcher"/> so the lookups are built
+    /// once per module rather than once per proof.
+    /// </summary>
+    internal static Result Discharge(
+        ProofBlock proof, FunctionDecl enclosingFunction, ModuleDecl module, ModuleAnalysis analysis)
     {
         ArgumentNullException.ThrowIfNull(proof);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
         ArgumentNullException.ThrowIfNull(module);
+        ArgumentNullException.ThrowIfNull(analysis);
 
         var refusal = ProofRefusalPredicate.Check(
-            proof.Where, proof.Assertions, enclosingFunction, module);
+            proof.Where, proof.Assertions, enclosingFunction, module, analysis);
         if (refusal is not null)
         {
             return new Result(Outcome.Refused, refusal.Reason, refusal.Location);
         }
 
-        using var encoder = new SmtEncoder(enclosingFunction, module);
+        using var encoder = new SmtEncoder(enclosingFunction, module, analysis);
         var discharge = encoder.Discharge(proof);
 
         return discharge.Status switch

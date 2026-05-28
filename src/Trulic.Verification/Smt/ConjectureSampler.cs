@@ -55,19 +55,28 @@ public sealed class ConjectureSampler
         ModuleDecl module,
         ulong seed,
         int caseCount = DefaultCaseCount)
+        => Sample(conjecture, enclosingFunction, module, ModuleAnalysis.Build(module), seed, caseCount);
+
+    /// <summary>
+    /// Internal overload that reuses pre-built per-module lookups so the
+    /// dispatcher amortises dictionary construction across every conjecture
+    /// in the same module.
+    /// </summary>
+    internal static Result Sample(
+        ConjectureBlock conjecture,
+        FunctionDecl enclosingFunction,
+        ModuleDecl module,
+        ModuleAnalysis analysis,
+        ulong seed,
+        int caseCount = DefaultCaseCount)
     {
         ArgumentNullException.ThrowIfNull(conjecture);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
         ArgumentNullException.ThrowIfNull(module);
+        ArgumentNullException.ThrowIfNull(analysis);
 
-        var functionsByName = module.Declarations
-            .OfType<FunctionDecl>()
-            .GroupBy(f => f.Name)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-
-        var aliasByName = module.Declarations
-            .OfType<TypeAliasDecl>()
-            .ToDictionary(a => a.Name, a => a, StringComparer.Ordinal);
+        var functionsByName = analysis.FunctionsByName;
+        var aliasByName = analysis.AliasesByName;
 
         // Resolve each binding's effective type. Raw String is refused
         // per the day-one generator scope.
@@ -270,9 +279,9 @@ public sealed class ConjectureSampler
     private sealed class Interpreter
     {
         private readonly FunctionDecl _enclosing;
-        private readonly Dictionary<string, FunctionDecl> _functionsByName;
+        private readonly IReadOnlyDictionary<string, FunctionDecl> _functionsByName;
 
-        public Interpreter(FunctionDecl enclosing, Dictionary<string, FunctionDecl> functionsByName)
+        public Interpreter(FunctionDecl enclosing, IReadOnlyDictionary<string, FunctionDecl> functionsByName)
         {
             _enclosing = enclosing;
             _functionsByName = functionsByName;

@@ -57,17 +57,26 @@ public static class ProofRefusalPredicate
         IReadOnlyList<VerifyAssertion> proofAssertions,
         FunctionDecl enclosingFunction,
         ModuleDecl module)
+        => Check(proofWhere, proofAssertions, enclosingFunction, module, ModuleAnalysis.Build(module));
+
+    /// <summary>
+    /// Internal overload accepting a pre-built <see cref="ModuleAnalysis"/>
+    /// so the dispatcher can amortise dictionary construction across every
+    /// proof in the same module.
+    /// </summary>
+    internal static Refusal? Check(
+        AstNode? proofWhere,
+        IReadOnlyList<VerifyAssertion> proofAssertions,
+        FunctionDecl enclosingFunction,
+        ModuleDecl module,
+        ModuleAnalysis analysis)
     {
         ArgumentNullException.ThrowIfNull(proofAssertions);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
         ArgumentNullException.ThrowIfNull(module);
+        ArgumentNullException.ThrowIfNull(analysis);
 
-        var byName = module.Declarations
-            .OfType<FunctionDecl>()
-            .GroupBy(f => f.Name)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-
-        var walker = new Walker(byName);
+        var walker = new Walker(analysis.FunctionsByName);
 
         if (proofWhere is not null)
         {
@@ -108,10 +117,10 @@ public static class ProofRefusalPredicate
 
     private sealed class Walker
     {
-        private readonly Dictionary<string, FunctionDecl> _byName;
+        private readonly IReadOnlyDictionary<string, FunctionDecl> _byName;
         private readonly HashSet<string> _visiting = new(StringComparer.Ordinal);
 
-        public Walker(Dictionary<string, FunctionDecl> byName) => _byName = byName;
+        public Walker(IReadOnlyDictionary<string, FunctionDecl> byName) => _byName = byName;
 
         public Refusal? WalkExpression(AstNode? node)
         {
