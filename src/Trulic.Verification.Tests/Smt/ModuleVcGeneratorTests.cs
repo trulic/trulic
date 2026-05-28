@@ -362,6 +362,35 @@ pure SafeDiv(a: Integer, b: Integer): Integer
     }
 
     [Fact]
+    public void RejectionCompleteness_DeadIfBranch_DoesNotMarkReachable()
+    {
+        // The only syntactic construction of DivError.ZeroDivisor sits
+        // behind `if false`. The collector must drop that branch and
+        // report the variant as dead.
+        var output = Run(@"
+module Test.Rejection
+
+error DivError {
+  ZeroDivisor
+}
+
+pure SafeDiv(a: Integer, b: Integer): Integer
+  rejects DivError
+{
+  if (false) {
+    return DivError.ZeroDivisor;
+  }
+  return a;
+}
+");
+        var deadVariantVcs = output.Results.Where(r =>
+            r.Claim == ModuleVcClaim.RejectionCompleteness
+            && r.Reason == VerificationFailureReason.RejectionVariantDead).ToList();
+        Assert.Single(deadVariantVcs);
+        Assert.Contains("ZeroDivisor", deadVariantVcs[0].Message);
+    }
+
+    [Fact]
     public void RejectionCompleteness_QualifiedCallToNonVariant_DoesNotMarkReachable()
     {
         // The body calls a hypothetically-imported `Math.Abs(...)`. Even if

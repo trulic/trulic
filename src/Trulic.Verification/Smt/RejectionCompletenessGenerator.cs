@@ -182,8 +182,15 @@ internal static class RejectionCompletenessGenerator
                     break;
                 case IfStatement ifs:
                     Visit(ifs.Condition);
-                    Visit(ifs.ThenBlock);
-                    if (ifs.ElseBlock is not null) Visit(ifs.ElseBlock);
+                    // Skip the branch a constant-Boolean guard makes
+                    // statically unreachable. The full SMT-based
+                    // reachability upgrade (ADR-0003 §Rejection
+                    // completeness — natural follow-up) handles arbitrary
+                    // conditions; this narrow pre-pass closes the most
+                    // common false-positive without it.
+                    var ifsConstant = TryAsBooleanLiteral(ifs.Condition);
+                    if (ifsConstant != false) Visit(ifs.ThenBlock);
+                    if (ifs.ElseBlock is not null && ifsConstant != true) Visit(ifs.ElseBlock);
                     break;
                 case ReturnStatement ret:
                     Visit(ret.Value);
@@ -199,7 +206,11 @@ internal static class RejectionCompletenessGenerator
                 case UnaryExpr u:
                     Visit(u.Operand); break;
                 case IfExpr ife:
-                    Visit(ife.Condition); Visit(ife.ThenBranch); Visit(ife.ElseBranch); break;
+                    Visit(ife.Condition);
+                    var ifeConstant = TryAsBooleanLiteral(ife.Condition);
+                    if (ifeConstant != false) Visit(ife.ThenBranch);
+                    if (ifeConstant != true) Visit(ife.ElseBranch);
+                    break;
                 case MemberAccessExpr m:
                     Visit(m.Object); break;
                 case MatchExpr me:
@@ -217,6 +228,19 @@ internal static class RejectionCompletenessGenerator
                 // Other node forms (identifier, literal, etc.) cannot contribute
                 // a variant construction; falling through is intentional.
             }
+        }
+
+        /// <summary>
+        /// Returns the Boolean value if <paramref name="node"/> is a
+        /// Boolean literal; null otherwise. Lets the if-arm walker drop
+        /// statically-dead branches without invoking the SMT engine, which
+        /// would be the full ADR-0003 reachability upgrade.
+        /// </summary>
+        private static bool? TryAsBooleanLiteral(AstNode? node)
+        {
+            if (node is not LiteralExpr lit) return null;
+            if (lit.Kind != LiteralKind.Boolean) return null;
+            return lit.RawValue is "true" or "True";
         }
     }
 }
