@@ -10,8 +10,15 @@ namespace Trulic.Verification.Smt;
 /// For each shape / entity / refined-type alias with one or more
 /// <c>check</c> clauses, emits an existential VC asserting that some
 /// value of the type satisfies the conjunction of all clauses.
-/// UNSAT means the type is uninhabited (a failure); SAT renders the
-/// witness as a documentation example.
+/// UNSAT means the type is uninhabited (<c>Failed</c>); SAT means it is
+/// inhabited (<c>Verified</c>).
+///
+/// <para>The ADR specifies that SAT outcomes carry a <c>WitnessModel</c>
+/// documenting an example value, but populating the witness from the
+/// Z3 model is implementation-deferred and applies uniformly across all
+/// four claim families — until that slice lands, the <c>Verified</c>
+/// row's <see cref="VerificationResult.Witness"/> is left <c>null</c>.
+/// The four-state outcome contract is unchanged.</para>
 /// </summary>
 internal static class CheckSatisfiabilityGenerator
 {
