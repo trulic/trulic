@@ -92,6 +92,36 @@ public class ManifestEmitterTests
     }
 
     [Fact]
+    public void Comparison_Verify_Emits_Ordering_Check_Not_Equality()
+    {
+        // A verify row that uses `<=` (or any non-`==` comparison) must
+        // emit a real ordering check — not silently degenerate to
+        // equality. Before comparisons were wired through ManifestEmitter,
+        // `(2) <= 4` produced the same `EqualityComparer.Equals` call as
+        // `(2) == 4`, so a verify of `(2) <= 4` would compare 4 with 4
+        // and pass for the wrong reason; bumping the RHS to `(2) <= 3`
+        // would still pass.
+        var code = EmitManifest("""
+            module Test.V
+
+            pure Double(n: Integer): Integer
+              verify "less or equal" {
+                (2) <= 5
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        Assert.Contains("Comparer<decimal>.Default.Compare", code);
+        Assert.Contains("<= 0", code);
+        // The ordering operator must not fall back to the equality path.
+        Assert.DoesNotContain(
+            "EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected))",
+            code);
+    }
+
+    [Fact]
     public void Manifest_Entry_Carries_Source_Span()
     {
         var code = EmitManifest("""

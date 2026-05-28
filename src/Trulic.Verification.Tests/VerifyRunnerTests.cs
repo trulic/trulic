@@ -65,6 +65,60 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Comparison_Verify_Yields_Verified_When_Ordering_Holds()
+    {
+        // A verify row with `<=` must dispatch through Comparer<T>, not
+        // EqualityComparer<T> — otherwise `(2) <= 5` would compare 4
+        // (the actual) with 5 by equality and fail, even though 4 <= 5.
+        WriteSource("test.trulic", """
+            module Test.Cmp
+
+            pure Double(n: Integer): Integer
+              verify "less or equal" {
+                (2) <= 5
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures);
+        Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Verified, run.Results[0].State);
+    }
+
+    [Fact]
+    public void Comparison_Verify_Yields_Failed_When_Ordering_Breaks()
+    {
+        // `Double(2)` yields 4 which is *not* `< 4`. The ordering check
+        // must surface as a real Failed outcome; the failure message
+        // includes the operator so the diagnostic is unambiguous about
+        // why a non-equal value tripped the check.
+        WriteSource("test.trulic", """
+            module Test.CmpFail
+
+            pure Double(n: Integer): Integer
+              verify "strictly less" {
+                (2) < 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.True(run.HasFailures);
+        Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Failed, run.Results[0].State);
+        Assert.Equal("4", run.Results[0].Actual);
+        Assert.Contains("4", run.Results[0].Expected);
+        Assert.Contains("<", run.Results[0].Expected);
+    }
+
+    [Fact]
     public void Failing_Verify_Yields_Failed_Result_With_Actual_And_Expected()
     {
         WriteSource("test.trulic", """

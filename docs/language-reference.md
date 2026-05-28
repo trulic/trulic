@@ -2284,6 +2284,21 @@ pure Transfer(
 }
 ```
 
+### 6.1.1 Comparison Expectations
+
+Verify rows accept the ordering operators `!=`, `<`, `<=`, `>`, `>=` in addition to `==`. The runtime dispatches through `Comparer<T>` (numeric, temporal, string-comparable types) so a row like `(2) <= 5` passes when the actual value is `≤ 5`, and the failure message includes the operator so a mismatch is unambiguous.
+
+```trulic
+pure Double(n: Integer): Integer
+  verify "bounded result" {
+    (2) <= 5     // passes: Double(2) = 4 ≤ 5
+    (10) > 0     // passes: Double(10) = 20 > 0
+  }
+{
+  return n * 2;
+}
+```
+
 ## 6.2 Implicit Unwrapping
 
 Success cases implicitly unwrap `Ok(Value)`, eliminating strict `Result` handling in tests:
