@@ -226,8 +226,42 @@ internal static class RejectionCompletenessGenerator
                     Visit(es.Expression); break;
                 case EmitStatement em:
                     Visit(em.Event); break;
-                // Other node forms (identifier, literal, etc.) cannot contribute
-                // a variant construction; falling through is intentional.
+                // Compound expression containers — a variant construction
+                // nested inside any of these would otherwise be invisible
+                // to the reachability set and the variant falsely reported
+                // dead.
+                case ListExpr le:
+                    foreach (var e in le.Elements) Visit(e);
+                    break;
+                case IndexExpr ix:
+                    Visit(ix.Collection); Visit(ix.Index); break;
+                case WithExpr we:
+                    Visit(we.Base);
+                    foreach (var asn in we.Assignments) Visit(asn);
+                    break;
+                case FieldAssignment fa:
+                    Visit(fa.Value);
+                    break;
+                case ConstructExpr ce:
+                    foreach (var asn in ce.Assignments) Visit(asn);
+                    break;
+                case SomeExpr se:
+                    Visit(se.Value); break;
+                case LambdaExpr la:
+                    Visit(la.Body); break;
+                case RoundedDivisionExpr rde:
+                    Visit(rde.Left); Visit(rde.Right); break;
+                case TableExpr te:
+                    foreach (var iv in te.InputVars) Visit(iv);
+                    foreach (var row in te.Rows)
+                    {
+                        foreach (var p in row.Patterns) Visit(p);
+                        Visit(row.Result);
+                    }
+                    break;
+                // Other node forms (identifier, literal, NoneExpr) cannot
+                // contribute a variant construction; falling through is
+                // intentional.
             }
         }
 

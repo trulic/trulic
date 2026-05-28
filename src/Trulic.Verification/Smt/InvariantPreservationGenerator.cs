@@ -197,9 +197,50 @@ internal static class InvariantPreservationGenerator
                         Walk(arm.Body, sink, ref hasCall);
                     }
                     break;
+                // Compound expression containers must recurse into their
+                // children — a check expression that wraps a field reference
+                // inside a list literal, an index, or a shape construction
+                // still references that field, and missing it would let the
+                // structural short-circuit falsely fire.
+                case ListExpr le:
+                    foreach (var e in le.Elements) Walk(e, sink, ref hasCall);
+                    break;
+                case IndexExpr ix:
+                    Walk(ix.Collection, sink, ref hasCall);
+                    Walk(ix.Index, sink, ref hasCall);
+                    break;
+                case WithExpr we:
+                    Walk(we.Base, sink, ref hasCall);
+                    foreach (var asn in we.Assignments) Walk(asn, sink, ref hasCall);
+                    break;
+                case FieldAssignment fa:
+                    Walk(fa.Value, sink, ref hasCall);
+                    break;
+                case ConstructExpr ce:
+                    foreach (var asn in ce.Assignments) Walk(asn, sink, ref hasCall);
+                    break;
+                case SomeExpr se:
+                    Walk(se.Value, sink, ref hasCall);
+                    break;
+                case LambdaExpr la:
+                    Walk(la.Body, sink, ref hasCall);
+                    break;
+                case RoundedDivisionExpr rde:
+                    Walk(rde.Left, sink, ref hasCall);
+                    Walk(rde.Right, sink, ref hasCall);
+                    break;
+                case TableExpr te:
+                    foreach (var iv in te.InputVars) Walk(iv, sink, ref hasCall);
+                    foreach (var row in te.Rows)
+                    {
+                        foreach (var p in row.Patterns) Walk(p, sink, ref hasCall);
+                        Walk(row.Result, sink, ref hasCall);
+                    }
+                    break;
                 case QualifiedIdentifierExpr q when q.Parts.Count > 0:
                     sink.Add(q.Parts[0]); break;
-                // Literals contribute nothing; falling through is intentional.
+                // Literals and NoneExpr contribute nothing; falling through is
+                // intentional.
             }
         }
     }

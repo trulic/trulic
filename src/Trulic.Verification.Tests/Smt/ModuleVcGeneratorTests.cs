@@ -982,4 +982,37 @@ shape Account {
         Assert.Equal(VerificationState.Unverified, vc.State);
         Assert.Equal(VcTier.Background, vc.Tier);
     }
+
+    [Fact]
+    public void InvariantPreservation_CheckWithListLiteral_TracksReferencedFields()
+    {
+        // The check wraps the field reference inside a list literal. Without
+        // the ListExpr arm in the walker, Balance would be invisible and
+        // the short-circuit would falsely fire.
+        var output = Run(@"
+module Test.Invariant
+
+union AccountStatus {
+  Pending
+  Active
+}
+
+shape Account {
+  Balance: Integer
+  Status: AccountStatus
+
+  transitions on Status {
+    Activate() {
+      Pending => Active
+        with { Balance: 0 }
+    }
+  }
+
+  check [Balance, 0][0] >= 0 rejects InvalidBalance(""negative"")
+}
+");
+        var vc = output.Results.Single(r => r.Claim == ModuleVcClaim.InvariantPreservation);
+        Assert.Equal(VerificationState.Unverified, vc.State);
+        Assert.Equal(VcTier.Background, vc.Tier);
+    }
 }
