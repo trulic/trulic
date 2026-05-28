@@ -332,6 +332,32 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void Match_AllVariantsGuarded_DoesNotSuppressWarning()
+    {
+        // Every variant is syntactically present but each arm is guarded.
+        // The structural pass previously counted all of them as covered
+        // and emitted no TRULIC2030, leaving the under-guards VC blind for
+        // union subjects (it only fires on Integer / Decimal). Now a
+        // guarded arm doesn't satisfy the cover, so the diagnostic
+        // surfaces the inputs that may fall through when every guard is
+        // false.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active }
+            pure Describe(s: Status, flag: Boolean): String {
+              return match s {
+                Draft  when flag => "draft"
+                Active when flag => "active"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var warnings = diags.Where(d => d.Code == DiagnosticCodes.NonExhaustiveMatch).ToList();
+        Assert.Contains(warnings, w => w.Message.Contains("Draft"));
+        Assert.Contains(warnings, w => w.Message.Contains("Active"));
+    }
+
+    [Fact]
     public void Match_GuardedWildcardArm_DoesNotSuppressWarning()
     {
         // A guarded `_` can fail to fire when the guard is false, so it

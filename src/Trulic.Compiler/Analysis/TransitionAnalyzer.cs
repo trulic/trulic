@@ -300,9 +300,19 @@ public static class TransitionAnalyzer
         var unionDecl = ResolveMatchSubjectUnion(match, paramTypes, symbols);
         if (unionDecl is null) return;
 
+        // A variant is structurally covered only when at least one arm
+        // names it AND that arm is unguarded. A guarded arm `Active when c`
+        // may fail to fire whenever `c` is false, so it cannot stand in for
+        // an exhaustive cover of `Active`. Two guarded arms for the same
+        // variant whose guards are jointly total still trip TRULIC2030 —
+        // the user adds an unguarded fallback or rewrites the guards into
+        // an `if`/match shape that exposes the full domain. This is the
+        // same trade-off the module-VC under-guards claim makes for
+        // primitive subjects (integer / decimal).
         var coveredVariants = new HashSet<string>(StringComparer.Ordinal);
         foreach (var arm in match.Arms)
         {
+            if (arm.Guard is not null) continue;
             var name = ExtractPatternVariantName(arm.Pattern);
             if (name is not null)
                 coveredVariants.Add(name);
