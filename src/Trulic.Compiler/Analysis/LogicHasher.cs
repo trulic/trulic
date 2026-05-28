@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -256,26 +257,17 @@ public static class LogicHasher
     // Reflection metadata is stable per type; cache the filtered, ordered
     // property set so repeated normalization across a large module set does
     // not re-reflect and re-sort on every node.
-    private static readonly Dictionary<Type, PropertyInfo[]> PropertyCache = new();
+    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> PropertyCache = new();
 
-    private static PropertyInfo[] PropertiesOf(Type type)
-    {
-        lock (PropertyCache)
-        {
-            if (PropertyCache.TryGetValue(type, out var cached))
-                return cached;
-
-            var props = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+    private static PropertyInfo[] PropertiesOf(Type type) =>
+        PropertyCache.GetOrAdd(type, t =>
+            t.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Where(p => p.GetIndexParameters().Length == 0)
                 .Where(p => !SkippedPropertyNames.Contains(p.Name))
                 .Where(p => p.PropertyType != typeof(SourceLocation))
                 .Where(p => p.PropertyType != typeof(DocComment))
                 .OrderBy(p => p.Name, StringComparer.Ordinal)
-                .ToArray();
-            PropertyCache[type] = props;
-            return props;
-        }
-    }
+                .ToArray());
 
     // ---------------------------------------------------------------------
     // Transitive per-target hashing.
