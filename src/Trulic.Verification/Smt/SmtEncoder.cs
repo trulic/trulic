@@ -158,6 +158,16 @@ internal sealed class SmtEncoder : IDisposable
             : _ctx.MkImplies(whereAssumption, conjunction);
 
         using var solver = _ctx.MkSolver();
+        // Bound solver work: even after the refusal predicate prunes
+        // non-linear / rounded constructs, pathological formulas can drive
+        // Z3 into a long search. A 5s cap converts that case into the
+        // UNKNOWN status the switch below maps to Unverified, instead of
+        // hanging compilation / CI.
+        using (var solverParams = _ctx.MkParams())
+        {
+            solverParams.Add("timeout", 5000U);
+            solver.Parameters = solverParams;
+        }
         solver.Assert(_ctx.MkNot(fullGoal));
         var status = solver.Check();
 
