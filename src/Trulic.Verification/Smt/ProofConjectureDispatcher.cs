@@ -62,7 +62,11 @@ public static class ProofConjectureDispatcher
 
                 foreach (var proof in fn.ProofBlocks)
                 {
-                    var entryName = $"{fn.Name}_{Sanitize(proof.Name)}";
+                    // Prefix with the claim kind so a proof, a conjecture,
+                    // and a manifest-derived verify entry that all share a
+                    // label can never collide in EntryName-keyed output
+                    // (TRX testName, JUnit case name, CLI grouping).
+                    var entryName = $"proof_{fn.Name}_{Sanitize(proof.Name)}";
                     var targetFunction = $"{module.Name}.{fn.Name}";
                     var dischargeResult = ProofDischargeEngine.Discharge(proof, fn, module, analysis);
                     var state = dischargeResult.Outcome switch
@@ -84,7 +88,10 @@ public static class ProofConjectureDispatcher
 
                 foreach (var conjecture in fn.ConjectureBlocks)
                 {
-                    var entryName = $"{fn.Name}_{Sanitize(conjecture.Name)}";
+                    // Mirror the proof-block prefix so the two claim kinds
+                    // stay distinguishable in TRX / JUnit / CLI output even
+                    // when their labels match.
+                    var entryName = $"conjecture_{fn.Name}_{Sanitize(conjecture.Name)}";
                     var targetFunction = $"{module.Name}.{fn.Name}";
                     var seed = SeedFor(module.Name, fn.Name, conjecture.Name);
                     var sampleResult = ConjectureSampler.Sample(conjecture, fn, module, analysis, seed);

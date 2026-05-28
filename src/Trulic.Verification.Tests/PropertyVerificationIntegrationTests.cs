@@ -293,4 +293,46 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Contains(run.Results,
             r => r.EntryName.Contains("non_negative_rate_never_inflates_a_non_negative_amount", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Proof_And_Conjecture_With_Same_Label_Get_Distinct_EntryNames()
+    {
+        // Same function carries a verify, a proof, and a conjecture all
+        // labelled `"shared"`. Without the claim-kind prefix on the
+        // dispatcher's EntryName, all three would slot to the same key
+        // and TRX/JUnit/CLI consumers would collapse them or report
+        // ambiguous outcomes. The prefix discriminates them upstream.
+        WriteSource("test.trulic", """
+            module Test.NameCollision
+
+            pure Double(n: Integer): Integer
+              verify "shared" {
+                (3) == 6
+              }
+              proof "shared" forall (n) {
+                (n) == n + n
+              }
+              conjecture "shared" forall (n) {
+                (n) == n + n
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures);
+        var entryNames = run.Results.Select(r => r.EntryName).ToList();
+        Assert.Equal(3, entryNames.Count);
+        Assert.Equal(3, entryNames.Distinct(StringComparer.Ordinal).Count());
+        Assert.Contains(entryNames, n => n.StartsWith("proof_", StringComparison.Ordinal));
+        Assert.Contains(entryNames, n => n.StartsWith("conjecture_", StringComparison.Ordinal));
+        // The verify entry retains the unprefixed naming so existing
+        // consumers (and the regenerated docs / snapshots) continue to
+        // see the same identifier for verify rows.
+        Assert.Contains(entryNames,
+            n => !n.StartsWith("proof_", StringComparison.Ordinal)
+              && !n.StartsWith("conjecture_", StringComparison.Ordinal));
+    }
 }
