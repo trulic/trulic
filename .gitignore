@@ -69,5 +69,8 @@ BenchmarkDotNet.Artifacts/
 *.snupkg
 artifacts/
 
-# Trulic proof-cache (#207) — discharge cache, never committed
-.trulic/proof-cache/
+# Trulic proof-cache (#207) — discharge cache, never committed.
+# Recursive so caches under a subproject input dir (compile verify --input
+# ./domain writes domain/.trulic/proof-cache/) are ignored too, not just the
+# repository-root cache.
+**/.trulic/proof-cache/
