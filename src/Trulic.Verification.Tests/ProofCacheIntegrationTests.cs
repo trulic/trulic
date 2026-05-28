@@ -99,4 +99,33 @@ public sealed class ProofCacheIntegrationTests : IDisposable
         _ = VerifyRunner.RunFiles(files);
         Assert.False(Directory.Exists(CacheDir));
     }
+
+    [Fact]
+    public void CacheHit_AfterLineShift_ReportsCurrentLocation_NotCachedOne()
+    {
+        // The Logic Hash strips source locations, so prepending blank lines
+        // leaves the cache key unchanged: the second run is a genuine cache
+        // hit. The reported row must carry the *current* (shifted) line, not
+        // the one stored when the entry was written — otherwise diagnostics
+        // would point at a stale location after an unrelated edit above.
+        var files = WriteSource(ProofSource);
+
+        var first = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
+        var firstProof = Assert.Single(first.Results, r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        var firstConjecture = Assert.Single(first.Results, r => r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal));
+
+        const int shift = 5;
+        File.WriteAllText(files[0], new string('\n', shift) + ProofSource);
+
+        var second = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
+        var secondProof = Assert.Single(second.Results, r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        var secondConjecture = Assert.Single(second.Results, r => r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal));
+
+        // Same cached outcome, but the location tracks the live AST.
+        Assert.Equal(firstProof.State, secondProof.State);
+        Assert.Equal(firstConjecture.State, secondConjecture.State);
+        Assert.Equal(firstProof.Line + shift, secondProof.Line);
+        Assert.Equal(firstConjecture.Line + shift, secondConjecture.Line);
+        Assert.Equal(files[0], secondProof.SourceFile);
+    }
 }

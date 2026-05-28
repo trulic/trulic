@@ -114,7 +114,12 @@ public static class ProofConjectureDispatcher
                     var blockName = proof.Name;
                     if (cache is not null && cache.TryGetClaim(module.Name, claimKey, out var cached))
                     {
-                        result = FromCache(cached);
+                        // Use the current AST location, not the cached one: the
+                        // Logic Hash strips locations, so a content-identical
+                        // block hits the cache even after its lines shifted.
+                        // Reusing the stored location would point the diagnostic
+                        // at a stale line.
+                        result = FromCache(cached, sourceFile, proof.Location.Line, proof.Location.Column);
                         blockName = cached.BlockName;
                     }
                     else
@@ -156,7 +161,11 @@ public static class ProofConjectureDispatcher
                     var blockName = conjecture.Name;
                     if (cache is not null && cache.TryGetClaim(module.Name, claimKey, out var cached))
                     {
-                        result = FromCache(cached);
+                        // Use the current AST location for the same reason as
+                        // the proof path above — cached locations go stale when
+                        // lines shift but the block content (and its hash) does
+                        // not.
+                        result = FromCache(cached, sourceFile, conjecture.Location.Line, conjecture.Location.Column);
                         blockName = cached.BlockName;
                     }
                     else
@@ -228,12 +237,17 @@ public static class ProofConjectureDispatcher
     private static CachedClaim ToCache(VerificationResult r, string blockName) =>
         new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName);
 
-    private static VerificationResult FromCache(CachedClaim c) =>
+    // The location comes from the live AST, not the cached claim: the cache
+    // key is location-independent (the Logic Hash strips locations), so a hit
+    // can occur on a block whose lines moved since the entry was written. The
+    // cached location is retained only for `compile proof status`, which reads
+    // the cache with no live AST to consult.
+    private static VerificationResult FromCache(CachedClaim c, string sourceFile, int line, int column) =>
         new(
             EntryName: c.EntryName,
-            SourceFile: c.SourceFile,
-            Line: c.Line,
-            Column: c.Column,
+            SourceFile: sourceFile,
+            Line: line,
+            Column: column,
             State: c.State,
             Message: c.Message,
             TargetFunction: c.TargetFunction);
