@@ -6,26 +6,45 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Verification.Smt;
 
 /// <summary>
-/// Stand-alone expression → Z3 encoder used by the module-VC claim
-/// families (ADR-0003). Mirrors the small expression-form subset
-/// <see cref="SmtEncoder"/> handles inside proof bodies, but without the
-/// function-body / proof-tuple machinery — the module-VC generators feed
-/// it raw AST nodes (a check clause condition, a guard expression) and a
-/// pre-built environment binding the free names that VC owns.
+/// Shared Trulic-AST → Z3 expression encoder (ADR-0003 §Encoder
+/// substrate). Owns the operator / projection / `/ 1` short-circuit
+/// logic that every Z3-discharging caller in the verification cluster
+/// needs.
 ///
-/// <para>Failure modes match <see cref="SmtEncoder"/>'s contract:
-/// <see cref="EncoderUnknownException"/> is thrown for unsupported
-/// constructs; the caller maps it to the four-state outcome.</para>
+/// <para>Used directly by the module-VC claim-family generators (which
+/// feed raw expressions and a pre-built environment), and via
+/// composition by <see cref="SmtEncoder"/> for proof discharge — the
+/// proof encoder supplies the small extra surface (call inlining,
+/// <c>ReturnStatement</c> unwrapping) through the
+/// <see cref="_fallback"/> hook so the operator and projection
+/// encoding stays in one place. Failure mode is uniform: any
+/// unsupported node form raises <see cref="EncoderUnknownException"/>,
+/// which the caller maps to the four-state outcome.</para>
 /// </summary>
 internal sealed class SmtExprEncoder
 {
     private readonly Context _ctx;
     private readonly Dictionary<(Sort Sort, string Member), FuncDecl> _projections = new();
+    private readonly Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? _fallback;
 
     public SmtExprEncoder(Context ctx)
+        : this(ctx, fallback: null) { }
+
+    /// <summary>
+    /// Construct with a fallback handler invoked for node forms this
+    /// encoder doesn't natively recognise. The fallback is responsible
+    /// for either returning an encoded <see cref="Expr"/> or throwing an
+    /// <see cref="EncoderUnknownException"/>; it lets <see cref="SmtEncoder"/>
+    /// add proof-only constructs (call inlining, return unwrapping) on
+    /// top of the shared substrate without forking the operator layer.
+    /// </summary>
+    public SmtExprEncoder(
+        Context ctx,
+        Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         _ctx = ctx;
+        _fallback = fallback;
     }
 
     public Expr Encode(AstNode node, IReadOnlyDictionary<string, Expr> env)
@@ -52,6 +71,10 @@ internal sealed class SmtExprEncoder
             case MemberAccessExpr m:
                 return EncodeProjection(Encode(m.Object, env), m.MemberName);
             default:
+                if (_fallback is not null)
+                {
+                    return _fallback(node, env);
+                }
                 throw new EncoderUnknownException(
                     $"expression form `{node.GetType().Name}` is not encoded by the module-VC tier");
         }
@@ -134,14 +157,16 @@ internal sealed class SmtExprEncoder
 
     private Expr EncodeProjection(Expr obj, string memberName)
     {
-        // Day-one heuristic mirrors SmtEncoder.EncodeProjection: members
-        // named like value-typed projections (Total, Amount, Value, length)
-        // are Real / Int, others land on per-name uninterpreted projections.
-        // The narrow corpus we discharge does not hinge on this distinction.
+        // Member access on uninterpreted-sort values is encoded as an
+        // uninterpreted function `Field_<Member>(obj)` with a per-name range
+        // sort. Day-one heuristic: assume the projection's range is Real for
+        // members named like value-typed projections (Total, Amount, Value),
+        // Integer otherwise. The narrow corpus we discharge today does not
+        // hinge on this distinction; widening to a type-driven mapping is
+        // straightforward when the encoder consults the symbol table.
         Sort rangeSort = memberName switch
         {
             "Total" or "Amount" or "Value" => _ctx.RealSort,
-            "length" or "count" or "size" => _ctx.IntSort,
             _ => _ctx.IntSort,
         };
 
