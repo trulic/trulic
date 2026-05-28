@@ -191,12 +191,14 @@ internal sealed class SmtEncoder : IDisposable
                 $"assertion tuple has {assertion.Inputs.Count} input(s) but function expects {paramCount}");
         }
 
-        // Bind each parameter name to the tuple expression at the same index.
-        // The encoded expression of the tuple slot uses the SAME environment
-        // (so a bare binding name like `n` resolves to its forall Z3 const).
+        // Tuple inputs are encoded in the proof's `env` (so bare names like
+        // `n` resolve to their forall Z3 const). The enclosing function's
+        // body is then inlined in a FRESH environment that contains only
+        // its own parameters — lexical scoping forbids the function body
+        // from seeing the proof's forall bindings or any other proof-level
+        // names, which would let an unrelated identifier silently bind to
+        // a caller value.
         var callEnv = new Environment();
-        foreach (var (key, value) in env.Snapshot()) callEnv.Bind(key, value);
-
         for (int i = 0; i < paramCount; i++)
         {
             var inputExpr = Encode(assertion.Inputs[i], env);
@@ -428,7 +430,11 @@ internal sealed class SmtEncoder : IDisposable
                 $"call to `{name}` has {call.Arguments.Count} arg(s); expected {callee.Params.Count}");
         }
 
-        var callEnv = env.Fork();
+        // Lexical scoping: the callee body sees ONLY its own parameters,
+        // not the caller's locals or proof-level forall bindings. Arguments
+        // are still encoded in the caller's `env` (that's where they're
+        // bound), but the callee frame starts fresh.
+        var callEnv = new Environment();
         for (int i = 0; i < callee.Params.Count; i++)
         {
             callEnv.Bind(callee.Params[i].Name, Encode(call.Arguments[i], env));
@@ -518,8 +524,6 @@ internal sealed class SmtEncoder : IDisposable
         public bool Has(string name) => _table.ContainsKey(name);
 
         public Environment Fork() => new(new Dictionary<string, Expr>(_table, StringComparer.Ordinal));
-
-        public List<KeyValuePair<string, Expr>> Snapshot() => _table.ToList();
     }
 }
 

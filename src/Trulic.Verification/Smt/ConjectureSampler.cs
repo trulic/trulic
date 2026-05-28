@@ -159,7 +159,12 @@ public sealed class ConjectureSampler
                 $"assertion tuple has {assertion.Inputs.Count} input(s) but function expects {fn.Params.Count}");
         }
 
-        var callEnv = new Dictionary<string, object>(binding, StringComparer.Ordinal);
+        // Tuple inputs evaluate in the conjecture's `binding` env (so a
+        // bare name like `n` resolves to its sampled value), but the
+        // enclosing function's body is inlined in a FRESH env containing
+        // only its own parameters — the function body must not see the
+        // conjecture's forall bindings or unrelated names from the caller.
+        var callEnv = new Dictionary<string, object>(StringComparer.Ordinal);
         for (int i = 0; i < fn.Params.Count; i++)
         {
             callEnv[fn.Params[i].Name] = interp.Eval(assertion.Inputs[i], binding);
@@ -413,7 +418,10 @@ public sealed class ConjectureSampler
             {
                 throw new InterpreterUnknownException($"`{name}` has no body");
             }
-            var callEnv = new Dictionary<string, object>(env, StringComparer.Ordinal);
+            // Lexical scoping: the callee sees only its own parameters,
+            // not the caller's locals or any conjecture-level bindings.
+            // Arguments are still evaluated in the caller's `env`.
+            var callEnv = new Dictionary<string, object>(StringComparer.Ordinal);
             for (int i = 0; i < callee.Params.Count; i++)
             {
                 callEnv[callee.Params[i].Name] = Eval(call.Arguments[i], env);

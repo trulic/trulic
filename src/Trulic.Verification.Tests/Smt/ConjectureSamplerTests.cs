@@ -76,6 +76,32 @@ pure Abs(n: Integer): Integer
     }
 
     [Fact]
+    public void Callee_Does_Not_See_Caller_Forall_Bindings()
+    {
+        // Before scoping was tightened, `EvalCall` seeded callee env from
+        // caller env, so a callee referencing an undeclared name that
+        // happened to exist in the conjecture's forall env (or the caller's
+        // locals) would silently bind to that value — producing wrong
+        // outcomes. The sampler must now surface this as Unverified
+        // (interpreter cannot evaluate `unbound n`) rather than misreport.
+        var r = Sample(@"
+module Test.Conj
+
+pure G(y: Integer): Integer { return y + n; }
+
+pure F(n: Integer): Integer
+  conjecture ""scope leak"" forall (n) {
+    (n) == G(n)
+  }
+{
+  return G(n);
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
+        Assert.Contains("n", r.Detail);
+    }
+
+    [Fact]
     public void Div_Over_Integers_Returns_Decimal_PerLanguageReference()
     {
         // Language reference §4.8.7: `Integer / Integer` returns a Decimal

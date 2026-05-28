@@ -47,6 +47,34 @@ pure Zero(n: Integer): Integer
     }
 
     [Fact]
+    public void Callee_Does_Not_See_Caller_Forall_Bindings()
+    {
+        // Before lexical scoping was tightened, `EncodeCall` seeded the
+        // callee's env from the caller's, so a callee referencing a name
+        // that didn't exist in its own scope but did exist in the proof's
+        // forall env would silently bind to that. Here `G`'s body
+        // references `n`, which is *not* a parameter of `G` but *is* the
+        // forall binding of the enclosing proof — the encoder must now
+        // refuse this as `identifier n is not bound`, surfacing as
+        // Unverified rather than a misleading Verified.
+        var r = Discharge(@"
+module T
+
+pure G(y: Integer): Integer { return y + n; }
+
+pure F(n: Integer): Integer
+  proof ""leak"" forall (n) {
+    (n) == G(n)
+  }
+{
+  return G(n);
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, r.Outcome);
+        Assert.Contains("n", r.Detail);
+    }
+
+    [Fact]
     public void Verifies_IntegerLiteral_LargerThanInt32_DoesNotOverflow()
     {
         // 3_000_000_000 exceeds int.MaxValue; an `int.Parse`-based encoder
