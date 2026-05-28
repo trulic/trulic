@@ -6,10 +6,186 @@ import {
   ServerOptions,
 } from "vscode-languageclient/node";
 
+// -------------------------------------------------------------------------
+// Live verification — trulic/liveDecorations notification handling
+// (ADR-0004).
+//
+// The server sends one notification per source file per discharge cycle
+// with the latest per-assertion state. We translate each row into a
+// TextEditor.setDecorations call, picking the icon + colour by state.
+// -------------------------------------------------------------------------
+
+type LiveDecorationState =
+  | "Unknown"
+  | "Running"
+  | "Verified"
+  | "Failed"
+  | "Unverified"
+  | "Refused";
+
+interface LiveDecoration {
+  EntryName: string;
+  Line: number;
+  Column: number;
+  State: LiveDecorationState;
+  ShortMessage?: string;
+}
+
+interface LiveDecorationsParams {
+  Uri: string;
+  Decorations: LiveDecoration[];
+}
+
+const LIVE_DECORATIONS_METHOD = "trulic/liveDecorations";
+
 let client: LanguageClient | undefined;
 let outputChannel: vscode.OutputChannel;
 let dllWatcher: vscode.FileSystemWatcher | undefined;
 let restartDebounce: ReturnType<typeof setTimeout> | undefined;
+
+const liveDecorationsByUri = new Map<string, LiveDecoration[]>();
+let decorationTypes: Record<LiveDecorationState, vscode.TextEditorDecorationType>;
+
+function createDecorationTypes(): Record<
+  LiveDecorationState,
+  vscode.TextEditorDecorationType
+> {
+  const ctorDot = (color: string) =>
+    vscode.window.createTextEditorDecorationType({
+      before: {
+        contentText: "● ",
+        color,
+        margin: "0 0.4em 0 0",
+      },
+    });
+  return {
+    Unknown: ctorDot("rgba(180,180,180,0.6)"),
+    Running: ctorDot("rgba(120,180,255,0.85)"),
+    Verified: ctorDot("rgb(76,175,80)"),
+    Failed: ctorDot("rgb(244,67,54)"),
+    Unverified: ctorDot("rgb(255,193,7)"),
+    Refused: ctorDot("rgb(255,193,7)"),
+  };
+}
+
+function applyDecorationsToVisibleEditors(): void {
+  for (const editor of vscode.window.visibleTextEditors) {
+    if (editor.document.languageId !== "trulic") continue;
+    applyDecorationsToEditor(editor);
+  }
+}
+
+function applyDecorationsToEditor(editor: vscode.TextEditor): void {
+  const uri = editor.document.uri.toString();
+  const fileUri = editor.document.uri.fsPath;
+  const rows =
+    liveDecorationsByUri.get(uri) ?? liveDecorationsByUri.get(fileUri) ?? [];
+  const groups: Record<LiveDecorationState, vscode.DecorationOptions[]> = {
+    Unknown: [],
+    Running: [],
+    Verified: [],
+    Failed: [],
+    Unverified: [],
+    Refused: [],
+  };
+  for (const row of rows) {
+    const line = Math.max(0, row.Line - 1);
+    const column = Math.max(0, row.Column - 1);
+    const range = new vscode.Range(line, column, line, column);
+    const hover = row.ShortMessage
+      ? new vscode.MarkdownString(
+          `**${row.State}** — ${row.ShortMessage}`,
+        )
+      : new vscode.MarkdownString(`**${row.State}**`);
+    groups[row.State].push({ range, hoverMessage: hover });
+  }
+  for (const [state, decos] of Object.entries(groups) as [
+    LiveDecorationState,
+    vscode.DecorationOptions[],
+  ][]) {
+    editor.setDecorations(decorationTypes[state], decos);
+  }
+}
+
+function handleLiveDecorations(params: LiveDecorationsParams): void {
+  liveDecorationsByUri.set(params.Uri, params.Decorations);
+  applyDecorationsToVisibleEditors();
+}
+
+// -------------------------------------------------------------------------
+// Virtual document provider for the side-by-side failure diff editor.
+// URI scheme: trulic-verify://<encoded entry name>?expected=...&actual=...
+// -------------------------------------------------------------------------
+
+class VerifyDiffContentProvider
+  implements vscode.TextDocumentContentProvider
+{
+  private readonly _onDidChange = new vscode.EventEmitter<vscode.Uri>();
+  readonly onDidChange = this._onDidChange.event;
+
+  provideTextDocumentContent(uri: vscode.Uri): string {
+    const params = new URLSearchParams(uri.query);
+    if (uri.path.endsWith("/expected")) {
+      return params.get("expected") ?? "";
+    }
+    if (uri.path.endsWith("/actual")) {
+      return params.get("actual") ?? "";
+    }
+    return "";
+  }
+}
+
+async function openVerifyDiff(
+  entryName: string,
+  expected: string,
+  actual: string,
+): Promise<void> {
+  const query = new URLSearchParams({ expected, actual }).toString();
+  const expectedUri = vscode.Uri.parse(
+    `trulic-verify:/${encodeURIComponent(entryName)}/expected?${query}`,
+  );
+  const actualUri = vscode.Uri.parse(
+    `trulic-verify:/${encodeURIComponent(entryName)}/actual?${query}`,
+  );
+  await vscode.commands.executeCommand(
+    "vscode.diff",
+    expectedUri,
+    actualUri,
+    `Verify failure: ${entryName}`,
+  );
+}
+
+function showObligationDetails(functionName: string): void {
+  const rows: LiveDecoration[] = [];
+  for (const list of liveDecorationsByUri.values()) {
+    for (const row of list) {
+      if (row.EntryName.startsWith(`${functionName}_`)) rows.push(row);
+      if (
+        row.EntryName.startsWith(`proof_${functionName}_`) ||
+        row.EntryName.startsWith(`conjecture_${functionName}_`)
+      ) {
+        rows.push(row);
+      }
+    }
+  }
+  if (rows.length === 0) {
+    vscode.window.showInformationMessage(
+      `No verification results yet for ${functionName}.`,
+    );
+    return;
+  }
+  const summary = rows
+    .map((r) => `${r.State.padEnd(11)} ${r.EntryName}${r.ShortMessage ? ` — ${r.ShortMessage}` : ""}`)
+    .join("\n");
+  outputChannel.show(true);
+  outputChannel.appendLine(`Verification obligations — ${functionName}:`);
+  outputChannel.appendLine(summary);
+}
+
+// -------------------------------------------------------------------------
+// Language client lifecycle (unchanged from the pre-#276 extension, plus
+// the live-decoration wiring on start).
+// -------------------------------------------------------------------------
 
 function createClient(
   fileWatcher: vscode.FileSystemWatcher,
@@ -36,6 +212,11 @@ function createClient(
   );
 }
 
+async function startClient(c: LanguageClient): Promise<void> {
+  await c.start();
+  c.onNotification(LIVE_DECORATIONS_METHOD, handleLiveDecorations);
+}
+
 async function restartClient(
   fileWatcher: vscode.FileSystemWatcher,
 ): Promise<void> {
@@ -45,7 +226,7 @@ async function restartClient(
     client.dispose();
   }
   client = createClient(fileWatcher);
-  await client.start();
+  await startClient(client);
   outputChannel.appendLine("Trulic Language Server restarted.");
 }
 
@@ -71,7 +252,6 @@ function setupDllWatcher(
   dllWatcher = vscode.workspace.createFileSystemWatcher(pattern);
 
   dllWatcher.onDidChange(() => {
-    // Debounce: dotnet watch may trigger multiple file events during a rebuild
     if (restartDebounce) {
       clearTimeout(restartDebounce);
     }
@@ -96,6 +276,36 @@ export async function activate(
   outputChannel = vscode.window.createOutputChannel("Trulic");
   context.subscriptions.push(outputChannel);
 
+  decorationTypes = createDecorationTypes();
+  for (const type of Object.values(decorationTypes))
+    context.subscriptions.push(type);
+
+  const diffProvider = new VerifyDiffContentProvider();
+  context.subscriptions.push(
+    vscode.workspace.registerTextDocumentContentProvider(
+      "trulic-verify",
+      diffProvider,
+    ),
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand(
+      "trulic.openVerifyDiff",
+      (entryName: string, expected: string, actual: string) =>
+        openVerifyDiff(entryName, expected, actual),
+    ),
+    vscode.commands.registerCommand(
+      "trulic.showObligationDetails",
+      (functionName: string) => showObligationDetails(functionName),
+    ),
+  );
+
+  context.subscriptions.push(
+    vscode.window.onDidChangeVisibleTextEditors(() =>
+      applyDecorationsToVisibleEditors(),
+    ),
+  );
+
   const fileWatcher = vscode.workspace.createFileSystemWatcher("**/*.trulic");
   context.subscriptions.push(fileWatcher);
 
@@ -108,7 +318,6 @@ export async function activate(
   );
   context.subscriptions.push(restartCommand);
 
-  // Auto-restart when settings change
   const configWatcher = vscode.workspace.onDidChangeConfiguration((e) => {
     if (e.affectsConfiguration("trulic.lspPath")) {
       restartClient(fileWatcher).catch((err) =>
@@ -124,7 +333,7 @@ export async function activate(
   setupDllWatcher(fileWatcher);
 
   client = createClient(fileWatcher);
-  await client.start();
+  await startClient(client);
   outputChannel.appendLine("Trulic Language Server started.");
 }
 

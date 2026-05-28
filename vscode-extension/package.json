@@ -1,7 +1,7 @@
 {
   "name": "trulic",
   "displayName": "Trulic",
-  "description": "Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, and document symbols.",
+  "description": "Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, document symbols, and live verification with inline / gutter decorations + side-by-side diff for failed assertions.",
   "version": "0.1.0",
   "publisher": "trulic",
   "license": "MIT",
@@ -36,6 +36,7 @@
     "vscode-languageclient": "^9.0.1"
   },
   "devDependencies": {
+    "@types/node": "^20.12.0",
     "@types/vscode": "^1.90.0",
     "esbuild": "^0.24.0",
     "typescript": "^5.5.0"
@@ -71,6 +72,14 @@
       {
         "command": "trulic.restartLsp",
         "title": "Trulic: Restart Language Server"
+      },
+      {
+        "command": "trulic.showObligationDetails",
+        "title": "Trulic: Show Verification Obligation Details"
+      },
+      {
+        "command": "trulic.openVerifyDiff",
+        "title": "Trulic: Open Verify Failure Diff"
       }
     ],
     "configuration": {
