@@ -10,6 +10,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Window;
 using OmniSharp.Extensions.LanguageServer.Server;
+using Trulic.Compiler.Config;
 using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Verification;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
@@ -39,8 +40,10 @@ public static class TrulicLanguageServer
                 })
                 .OnInitialize((server, request, token) =>
                 {
+                    var maxParallelSmt = TryLoadMaxParallelSmt(request.RootPath);
                     coordinator = new LiveVerificationCoordinator(
-                        new LanguageServerLiveDecorationPublisher(server));
+                        new LanguageServerLiveDecorationPublisher(server),
+                        maxParallelSmt);
                     server.Window.LogInfo("Trulic Language Server initialized");
                     return Task.CompletedTask;
                 })
@@ -54,6 +57,26 @@ public static class TrulicLanguageServer
         }).ConfigureAwait(false);
 
         await server.WaitForExit.ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Best-effort discovery of <c>trulic.json</c>'s
+    /// <c>verify.maxParallelSmt</c> from the LSP root. Failures are
+    /// swallowed — the coordinator falls back to the scheduler's default
+    /// pool size when the file is missing or malformed.
+    /// </summary>
+    private static int? TryLoadMaxParallelSmt(string? rootPath)
+    {
+        if (string.IsNullOrEmpty(rootPath)) return null;
+        try
+        {
+            var (config, _) = TrulicProjectConfigLoader.Discover(rootPath);
+            return config.Verify?.MaxParallelSmt;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 }
 

@@ -18,6 +18,7 @@ namespace Trulic.Lsp.Verification;
 public sealed class LiveVerificationCoordinator : IDisposable
 {
     private readonly ILiveDecorationPublisher _publisher;
+    private readonly int? _maxParallelSmt;
     private readonly VerificationStateStore _store = new();
     private readonly object _gate = new();
     private VerificationScheduler? _scheduler;
@@ -25,9 +26,17 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private readonly Dictionary<string, ModuleDecl> _modules = new(StringComparer.Ordinal);
     private int _disposed;
 
-    public LiveVerificationCoordinator(ILiveDecorationPublisher publisher)
+    /// <summary>
+    /// Construct a coordinator. <paramref name="maxParallelSmt"/> is the
+    /// scheduler's worker-pool ceiling; when null the scheduler picks
+    /// <see cref="VerificationScheduler.DefaultWorkerCount"/>.
+    /// </summary>
+    public LiveVerificationCoordinator(
+        ILiveDecorationPublisher publisher,
+        int? maxParallelSmt = null)
     {
         _publisher = publisher ?? throw new ArgumentNullException(nameof(publisher));
+        _maxParallelSmt = maxParallelSmt;
     }
 
     /// <summary>
@@ -120,6 +129,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             _modules.Select(kv => (kv.Key, kv.Value)).ToList());
         _scheduler = VerificationScheduler.Create(
             _driver,
+            maxParallelSmt: _maxParallelSmt,
             publishDecoration: _ => { /* per-decoration churn folded into the per-file flush */ },
             publishResult: r => _store.Update(r));
     }
