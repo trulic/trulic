@@ -223,27 +223,72 @@ pure Always(n: Integer): Integer {
     // Claim family: invariant preservation
     // ------------------------------------------------------------------
 
-    [Fact(Skip = "Requires #201 invariant-preservation slice: ∀ VC per (transformer × check) + structural short-circuit pre-pass.")]
-    public void InvariantPreservation_PreservedByAllTransformers_Verifies()
-    {
-        // The body uses transitions / projections — placeholder source for
-        // the contract test; the slice will lock the actual fixture.
-        var output = Run(@"module Test.Invariant");
-        Assert.All(
-            output.Results.Where(r => r.Claim == ModuleVcClaim.InvariantPreservation),
-            vc => Assert.Equal(VerificationState.Verified, vc.State));
-    }
-
-    [Fact(Skip = "Requires #201 invariant-preservation slice — structural short-circuit must close at tier Instant.")]
+    [Fact]
     public void InvariantPreservation_StructuralShortCircuit_ProducesInstantTier()
     {
-        // When the post-state's assigned fields are disjoint from a check's
-        // referenced fields, the VC closes at tier 1 (guard matching) without
-        // invoking Z3 — and the published tier is Instant.
-        var output = Run(@"module Test.Invariant");
+        // The shape's check references `Balance`. The Activate transformer
+        // assigns `Status` only — disjoint from `Balance`, so the
+        // structural short-circuit fires: Verified at tier Instant.
+        var output = Run(@"
+module Test.Invariant
+
+union AccountStatus {
+  Pending
+  Active
+}
+
+shape Account {
+  Balance: Integer
+  Status: AccountStatus
+
+  transitions on Status {
+    Activate() {
+      Pending => Active
+    }
+  }
+
+  check Balance >= 0 rejects InvalidBalance(""negative"")
+}
+");
         var instant = output.Results.Where(r =>
             r.Claim == ModuleVcClaim.InvariantPreservation
-            && r.Tier == VcTier.Instant).ToList();
+            && r.Tier == VcTier.Instant
+            && r.State == VerificationState.Verified).ToList();
         Assert.NotEmpty(instant);
+    }
+
+    [Fact]
+    public void InvariantPreservation_FieldOverlap_StaysUnverified()
+    {
+        // The Deposit transformer assigns Balance; the shape's check
+        // references Balance. Non-disjoint → SMT-discharge path; day-1
+        // emits Unverified honestly rather than silently Verified.
+        var output = Run(@"
+module Test.Invariant
+
+union AccountStatus {
+  Pending
+  Active
+}
+
+shape Account {
+  Balance: Integer
+  Status: AccountStatus
+
+  transitions on Status {
+    Deposit(amount: Integer) {
+      Active => Active
+        with { Balance: Balance + amount }
+    }
+  }
+
+  check Balance >= 0 rejects InvalidBalance(""negative"")
+}
+");
+        var overlap = output.Results.Where(r =>
+            r.Claim == ModuleVcClaim.InvariantPreservation
+            && r.State == VerificationState.Unverified).ToList();
+        Assert.NotEmpty(overlap);
+        Assert.All(overlap, vc => Assert.Equal(VcTier.Background, vc.Tier));
     }
 }

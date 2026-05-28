@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -6,12 +7,28 @@ namespace Trulic.Verification.Smt;
 
 /// <summary>
 /// Module-VC claim family: invariant preservation (ADR-0003).
-/// For each transition arrow / projection step / projection init, emits
-/// one universal VC per individual check clause on the shape: for every
-/// pre-state satisfying the shape's <c>check</c> conjunction and the
-/// transformer's guard, the post-state satisfies the same check.
-/// Includes the structural short-circuit pre-pass (load-bearing for
-/// #276's P50 latency target).
+/// For each transition arrow on a shape / entity with one or more
+/// shape-level <c>check</c> clauses, emits one VC per
+/// (transformer × individual check): for every pre-state satisfying the
+/// check, the post-state (after the transformer applies its
+/// <c>with</c> updates) satisfies the same check.
+///
+/// <para>This slice ships the <strong>structural short-circuit pre-pass</strong>
+/// (ADR-0003 §Structural short-circuit on invariant preservation). When
+/// the post-state's assigned-field set is disjoint from a check's
+/// referenced-field set, the VC closes at tier <see cref="VcTier.Instant"/>
+/// without invoking Z3 — a check on a field the transformer does not
+/// touch is trivially preserved. The pre-pass is load-bearing for
+/// #276's P50 latency target.</para>
+///
+/// <para>For non-disjoint (transformer, check) pairs the day-1
+/// generator emits an honest <see cref="VerificationState.Unverified"/>
+/// row with reason <see cref="VerificationFailureReason.CallDepthExceeded"/>
+/// — the SMT discharge path that closes those VCs is implementation-
+/// deferred (the encoder substrate is already there; wiring it in
+/// requires a precise field-substitution model that warrants its own
+/// slice). The four-state contract stays honest: nothing is silently
+/// reported as <see cref="VerificationState.Verified"/>.</para>
 /// </summary>
 internal static class InvariantPreservationGenerator
 {
@@ -22,6 +39,148 @@ internal static class InvariantPreservationGenerator
         List<VerificationResult> results,
         List<Diagnostic> diagnostics)
     {
-        // Implementation lands in the invariant-preservation slice.
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case ShapeDecl shape when shape.Checks.Count > 0 && shape.Transitions is not null:
+                    EncodeShape(module, sourceFile, shape.Name, shape.Checks, shape.Transitions, results);
+                    break;
+                case EntityDecl entity when entity.Checks.Count > 0 && entity.Transitions is not null:
+                    EncodeShape(module, sourceFile, entity.Name, entity.Checks, entity.Transitions, results);
+                    break;
+            }
+        }
+    }
+
+    private static void EncodeShape(
+        ModuleDecl module,
+        string sourceFile,
+        string shapeName,
+        IReadOnlyList<CheckClause> checks,
+        TransitionsBlock transitions,
+        List<VerificationResult> results)
+    {
+        var targetField = transitions.TargetField;
+
+        foreach (var entry in transitions.Entries)
+        {
+            foreach (var arrow in entry.Arrows)
+            {
+                // Every arrow assigns the target-field (the field the
+                // transitions block is keyed on). Anything else the arrow
+                // touches is in WithUpdates.
+                var assigned = CollectAssignedFields(targetField, arrow.WithUpdates);
+
+                for (int i = 0; i < checks.Count; i++)
+                {
+                    var check = checks[i];
+                    var referenced = CollectReferencedFields(check.Condition);
+                    var disjoint = !assigned.Overlaps(referenced);
+
+                    results.Add(BuildResult(
+                        module, sourceFile, shapeName, entry.Name, i, check, arrow, disjoint));
+                }
+            }
+        }
+    }
+
+    private static VerificationResult BuildResult(
+        ModuleDecl module,
+        string sourceFile,
+        string shapeName,
+        string transformerName,
+        int checkIndex,
+        CheckClause check,
+        TransitionArrow arrow,
+        bool disjoint)
+    {
+        var entryName = $"vc.invariant.{shapeName}.{transformerName}.{checkIndex}";
+        var target = $"{module.Name}.{shapeName}.{transformerName}";
+
+        if (disjoint)
+        {
+            return new VerificationResult(
+                EntryName: entryName,
+                SourceFile: sourceFile,
+                Line: arrow.Location.Line,
+                Column: arrow.Location.Column,
+                State: VerificationState.Verified,
+                Message: $"transformer assigns no field referenced by check #{checkIndex}",
+                TargetFunction: target,
+                Claim: ModuleVcClaim.InvariantPreservation,
+                Tier: VcTier.Instant);
+        }
+
+        return new VerificationResult(
+            EntryName: entryName,
+            SourceFile: sourceFile,
+            Line: arrow.Location.Line,
+            Column: arrow.Location.Column,
+            State: VerificationState.Unverified,
+            Message: "SMT discharge of invariant preservation under field-overlapping updates is pending implementation",
+            TargetFunction: target,
+            Claim: ModuleVcClaim.InvariantPreservation,
+            Reason: VerificationFailureReason.CallDepthExceeded,
+            Tier: VcTier.Background);
+    }
+
+    private static HashSet<string> CollectAssignedFields(
+        string targetField, IReadOnlyList<FieldAssignment> withUpdates)
+    {
+        var set = new HashSet<string>(System.StringComparer.Ordinal) { targetField };
+        foreach (var assign in withUpdates)
+        {
+            if (assign.Path.Count > 0)
+            {
+                // Dotted paths like `Audit.UpdatedAt` only "own" their root
+                // field for the purposes of the short-circuit — a check
+                // that references a different root is unaffected.
+                set.Add(assign.Path[0]);
+            }
+        }
+        return set;
+    }
+
+    private static HashSet<string> CollectReferencedFields(AstNode condition)
+    {
+        var set = new HashSet<string>(System.StringComparer.Ordinal);
+        Walk(condition, set);
+        return set;
+
+        static void Walk(AstNode? node, HashSet<string> sink)
+        {
+            if (node is null) return;
+            switch (node)
+            {
+                case IdentifierExpr id:
+                    // Bare identifiers inside a shape's check are the shape's
+                    // own fields (when not `value`, which is the alias-target
+                    // convention). The "value" pseudonym is the alias-target
+                    // value of a refined-type alias; on shape-level checks it
+                    // shouldn't appear. Conservatively treat both as field
+                    // references — the structural short-circuit is intentionally
+                    // conservative (false negatives are OK; false positives
+                    // would be unsound).
+                    sink.Add(id.Name);
+                    break;
+                case MemberAccessExpr m:
+                    Walk(m.Object, sink);
+                    break;
+                case BinaryExpr b:
+                    Walk(b.Left, sink); Walk(b.Right, sink); break;
+                case UnaryExpr u:
+                    Walk(u.Operand, sink); break;
+                case IfExpr ie:
+                    Walk(ie.Condition, sink); Walk(ie.ThenBranch, sink); Walk(ie.ElseBranch, sink); break;
+                case CallExpr c:
+                    Walk(c.Target, sink);
+                    foreach (var a in c.Arguments) Walk(a, sink);
+                    break;
+                case QualifiedIdentifierExpr q when q.Parts.Count > 0:
+                    sink.Add(q.Parts[0]); break;
+                // Literals contribute nothing; falling through is intentional.
+            }
+        }
     }
 }
