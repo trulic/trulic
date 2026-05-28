@@ -198,13 +198,15 @@ public sealed record VerificationResult(
         if (refs is null) return 0;
         // Per-entry hashes XOR-folded into one value so the result is
         // invariant under enumeration order while still distinguishing
-        // distinct multi-sets (an entry that appears twice contributes
-        // hash ^ hash = 0, but its absence/presence still flips the fold
-        // when paired with the other surviving entries).
-        int acc = refs.Count; // include cardinality so {x} and {x, x} differ.
+        // distinct multi-sets. Cardinality is seeded into the accumulator
+        // so {x} and {x, x} differ (an entry that appears twice XORs to
+        // zero on its own). The producers (ProofConjectureDispatcher,
+        // ModuleVcGenerator) never emit null entries, so this and
+        // ConsumedRefsBagEqual symmetrically trust the contract.
+        int acc = refs.Count;
         foreach (var r in refs)
         {
-            acc ^= r is null ? 0 : r.GetHashCode();
+            acc ^= r.GetHashCode();
         }
         return acc;
     }
