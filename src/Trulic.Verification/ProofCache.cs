@@ -189,9 +189,12 @@ public sealed class ProofCache
         {
             return JsonSerializer.Deserialize<T>(File.ReadAllText(path), JsonOptions);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            // A corrupt cache file must never break a build — treat as empty.
+            // A corrupt, locked, or unreadable cache file must never break a
+            // build — treat any read failure (malformed JSON, a sharing
+            // violation from a concurrent process/LSP, a permission error) as
+            // an empty cache.
             return null;
         }
     }
