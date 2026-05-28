@@ -231,7 +231,11 @@ public sealed class ConjectureSampler
         decimal d => d,
         int i => i,
         bool bb => bb ? 1 : 0,
-        _ => throw new InterpreterUnknownException($"cannot compare value of type {v.GetType().Name}"),
+        // Defensive `?.` so the diagnostic survives an unexpected null
+        // rather than masking the real defect behind an NRE — Trulic
+        // proof bodies don't produce `null`, but the interpreter's
+        // error path should still describe what it actually got.
+        _ => throw new InterpreterUnknownException($"cannot compare value of type {v?.GetType().Name ?? "null"}"),
     };
 
     private static object Sample(string typeName, Random rng, int caseIdx)
