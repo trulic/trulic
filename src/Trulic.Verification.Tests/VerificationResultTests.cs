@@ -200,6 +200,31 @@ public class VerificationResultTests
     }
 
     [Fact]
+    public void Witness_GetHashCode_IsIndependentOfFieldInsertionOrder()
+    {
+        // FieldsEqual compares dictionaries by key lookup, so two witnesses
+        // with the same key/value pairs inserted in different orders must
+        // hash equal. Without an order-independent fold, the equality/hash
+        // contract breaks and #207's cache deduplication of identical
+        // witnesses degrades to collision-rate dedup.
+        var fields1 = new Dictionary<string, WitnessModel>
+        {
+            ["balance"] = new(WitnessKind.Primitive, PrimitiveValue: "-1"),
+            ["status"] = new(WitnessKind.Primitive, PrimitiveValue: "active"),
+        };
+        var fields2 = new Dictionary<string, WitnessModel>
+        {
+            ["status"] = new(WitnessKind.Primitive, PrimitiveValue: "active"),
+            ["balance"] = new(WitnessKind.Primitive, PrimitiveValue: "-1"),
+        };
+        var w1 = new WitnessModel(WitnessKind.Shape, Fields: fields1);
+        var w2 = new WitnessModel(WitnessKind.Shape, Fields: fields2);
+
+        Assert.Equal(w1, w2);
+        Assert.Equal(w1.GetHashCode(), w2.GetHashCode());
+    }
+
+    [Fact]
     public void Witness_Equality_NullVsNonNull()
     {
         var w1 = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "x");

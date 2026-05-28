@@ -102,11 +102,15 @@ public sealed record WitnessModel(
         hash.Add(VariantName);
         if (Fields is not null)
         {
+            // FieldsEqual is order-independent (dictionary lookup by key), so
+            // the hash must be too. XOR is commutative + associative, so the
+            // accumulated combiner is invariant under insertion order.
+            int fieldsHash = 0;
             foreach (var kv in Fields)
             {
-                hash.Add(kv.Key);
-                hash.Add(kv.Value);
+                fieldsHash ^= System.HashCode.Combine(kv.Key, kv.Value);
             }
+            hash.Add(fieldsHash);
         }
         if (Elements is not null)
         {
