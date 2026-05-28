@@ -139,7 +139,7 @@ public sealed record WitnessModel(
         foreach (var kv in a)
         {
             if (!b.TryGetValue(kv.Key, out var bv)) return false;
-            if (!Equals(kv.Value, bv)) return false;
+            if (kv.Value != bv) return false;
         }
         return true;
     }
@@ -153,7 +153,7 @@ public sealed record WitnessModel(
         if (a.Count != b.Count) return false;
         for (int i = 0; i < a.Count; i++)
         {
-            if (!Equals(a[i], b[i])) return false;
+            if (a[i] != b[i]) return false;
         }
         return true;
     }
