@@ -67,6 +67,33 @@ pure Id(x: Decimal): Decimal
     }
 
     [Fact]
+    public void DivideByOne_OverInteger_ProducesDecimal_ResultSort()
+    {
+        // Trulic `/` always produces Decimal (§4.8.7), so `n / 1` where
+        // `n: Integer` must encode as Real, not Int. Z3's arithmetic
+        // operators auto-coerce Int → Real for `==` and `>=`, so the
+        // bug the lift guards against doesn't currently surface as
+        // Unverified for these comparison shapes — but the encoder
+        // should still produce a Real-sorted result, since future
+        // encoder paths (e.g. equality with an uninterpreted projection
+        // of a Decimal-shaped member, where MkEq IS strict) will
+        // depend on it. Pin the discharge with a Real-side comparison
+        // so a future regression that drops the lift is caught here.
+        var r = Discharge(@"
+module T
+
+pure Ratio(n: Integer): Decimal
+  proof ""at least a half"" forall (n) where n >= 1 {
+    (n) >= 0.5
+  }
+{
+  return n / 1;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
     public void Callee_Does_Not_See_Caller_Forall_Bindings()
     {
         // Before lexical scoping was tightened, `EncodeCall` seeded the

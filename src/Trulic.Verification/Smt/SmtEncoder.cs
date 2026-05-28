@@ -378,13 +378,24 @@ internal sealed class SmtEncoder : IDisposable
         // value below; left here for clarity that this is intentional.
         if (b.Operator == "/" && IsLiteralOne(b.Right))
         {
-            // `x / 1 == x` exactly under Z3 Int and Real semantics. This
-            // mirrors the only `/` case the refusal predicate currently
-            // accepts (ProofRefusalPredicate.IsTriviallyExactDivision);
+            // `x / 1` mirrors the only `/` case the refusal predicate
+            // currently accepts (ProofRefusalPredicate.IsTriviallyExactDivision);
             // without this short-circuit, a proof body containing `x / 1`
             // would pass the gate but surface as Unverified, contradicting
             // the gate's contract.
-            return Encode(b.Left, env);
+            //
+            // Trulic `/` over numerics always returns Decimal (§4.8.7), so
+            // the result sort must be Real — including `Integer / 1`. Z3's
+            // arithmetic operators auto-coerce Int → Real for `==` / `>=`,
+            // so an unliftedInt expression often still discharges through
+            // arithmetic comparisons; but downstream `MkEq` paths against
+            // a Real-typed uninterpreted projection (e.g. a Decimal-shaped
+            // member access) are strict and would surface Unverified. Lift
+            // an Int operand to Real so the encoder's output sort matches
+            // the language's `/` result type unconditionally.
+            var encoded = Encode(b.Left, env);
+            if (encoded is IntExpr intLeft) return _ctx.MkInt2Real(intLeft);
+            return encoded;
         }
 
         var left = Encode(b.Left, env);
