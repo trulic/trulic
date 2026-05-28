@@ -176,6 +176,54 @@ entity Account {
     }
 
     [Fact]
+    public void CheckSatisfiability_ShapeFieldOfAlias_ResolvesToBaseSort()
+    {
+        // Quantity is `PositiveInt`, which is an alias for Integer. The
+        // shape's check `Quantity > 0` must encode against an Int sort, not
+        // an uninterpreted sort named PositiveInt; otherwise Z3 cannot
+        // discharge the arithmetic check and the row stays Unverified.
+        var output = Run(@"
+module Test.CheckSat
+
+type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+
+shape Bag {
+  Quantity: PositiveInt
+
+  check Quantity > 0 rejects InvalidBag(""zero"")
+}
+");
+        var checkVc = output.Results.Single(r =>
+            r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction.EndsWith("Bag"));
+        Assert.Equal(VerificationState.Verified, checkVc.State);
+        Assert.Equal(VcTier.Fast, checkVc.Tier); // Int sort is interpreted, so not Background.
+    }
+
+    [Fact]
+    public void CheckSatisfiability_NestedAlias_ResolvesThroughChain()
+    {
+        // Walk a two-step alias chain (PositiveInt -> Integer is one hop;
+        // here we add another level on top). Without recursive resolution,
+        // the encoder would see `Quantity` as an uninterpreted sort.
+        var output = Run(@"
+module Test.CheckSat
+
+type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+type Quantity: PositiveInt check value > 0 rejects InvalidQty(Integer)
+
+shape Bag {
+  Q: Quantity
+
+  check Q > 0 rejects InvalidBag(""zero"")
+}
+");
+        var checkVc = output.Results.Single(r =>
+            r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction.EndsWith("Bag"));
+        Assert.Equal(VerificationState.Verified, checkVc.State);
+        Assert.Equal(VcTier.Fast, checkVc.Tier);
+    }
+
+    [Fact]
     public void CheckSatisfiability_RefusedExpression_RoutesToRefused()
     {
         // A check the SmtExprEncoder doesn't understand (here, indexing
@@ -443,6 +491,32 @@ pure Q(n: Integer): Integer {
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
         Assert.Equal(VerificationState.Refused, matchVc.State);
         Assert.Equal(VerificationFailureReason.RefusedOperator, matchVc.Reason);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_AliasParameter_ResolvesToBaseSort()
+    {
+        // The parameter is typed `PositiveInt`, an alias for Integer. The
+        // under-guards VC must accept it under the Int sort gate; the prior
+        // code compared the literal alias name and silently skipped.
+        var output = Run(@"
+module Test.Match
+
+type PositiveInt: Integer check value > 0 rejects Inv(Integer)
+
+pure Sgn(n: PositiveInt): Integer {
+  return match n {
+    n when n > 0 => 1,
+    n when n < 0 => -1,
+  };
+}
+");
+        var matchVc = output.Results.SingleOrDefault(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.NotNull(matchVc);
+        // The match has uncovered input n == 0 under those guards; Failed
+        // is the SAT outcome the VC reports honestly.
+        Assert.Equal(VerificationState.Failed, matchVc!.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
     }
 
     [Fact]

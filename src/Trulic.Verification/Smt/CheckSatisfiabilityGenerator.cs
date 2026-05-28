@@ -34,13 +34,13 @@ internal static class CheckSatisfiabilityGenerator
             switch (decl)
             {
                 case TypeAliasDecl alias when alias.Checks.Count > 0:
-                    EncodeTypeAlias(module, sourceFile, alias, results, diagnostics);
+                    EncodeTypeAlias(module, sourceFile, analysis, alias, results, diagnostics);
                     break;
                 case ShapeDecl shape when shape.Checks.Count > 0:
-                    EncodeShape(module, sourceFile, shape.Name, shape.Fields, shape.Checks, shape.Location, results, diagnostics);
+                    EncodeShape(module, sourceFile, analysis, shape.Name, shape.Fields, shape.Checks, shape.Location, results, diagnostics);
                     break;
                 case EntityDecl entity when entity.Checks.Count > 0:
-                    EncodeShape(module, sourceFile, entity.Name, entity.Fields, entity.Checks, entity.Location, results, diagnostics);
+                    EncodeShape(module, sourceFile, analysis, entity.Name, entity.Fields, entity.Checks, entity.Location, results, diagnostics);
                     break;
             }
         }
@@ -49,6 +49,7 @@ internal static class CheckSatisfiabilityGenerator
     private static void EncodeTypeAlias(
         ModuleDecl module,
         string sourceFile,
+        ModuleAnalysis analysis,
         TypeAliasDecl alias,
         List<VerificationResult> results,
         List<Diagnostic> diagnostics)
@@ -60,7 +61,10 @@ internal static class CheckSatisfiabilityGenerator
         {
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             var encoder = new SmtExprEncoder(ctx);
-            var sort = SmtTypeMapping.SortFor(ctx, alias.BaseType.Name);
+            // Walk the alias chain — `type Foo: Bar; type Bar: Integer` must
+            // resolve to Int, not to an uninterpreted sort named `Bar`.
+            var baseTypeName = analysis.ResolveBaseTypeName(alias.BaseType.Name);
+            var sort = SmtTypeMapping.SortFor(ctx, baseTypeName);
             var valueConst = ctx.MkConst("value", sort);
             var env = new Dictionary<string, Expr> { ["value"] = valueConst };
 
@@ -83,6 +87,7 @@ internal static class CheckSatisfiabilityGenerator
     private static void EncodeShape(
         ModuleDecl module,
         string sourceFile,
+        ModuleAnalysis analysis,
         string typeName,
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<CheckClause> checks,
@@ -101,7 +106,12 @@ internal static class CheckSatisfiabilityGenerator
             var anyUninterpreted = false;
             foreach (var field in fields)
             {
-                var sort = SmtTypeMapping.SortFor(ctx, field.Type.Name);
+                // Refined-type aliases must collapse to their primitive sort
+                // here too; otherwise `Quantity: PositiveInt` would feed an
+                // uninterpreted sort into the encoder and arithmetic checks
+                // against the field would refuse.
+                var baseTypeName = analysis.ResolveBaseTypeName(field.Type.Name);
+                var sort = SmtTypeMapping.SortFor(ctx, baseTypeName);
                 env[field.Name] = ctx.MkConst(field.Name, sort);
                 if (IsUninterpreted(ctx, sort)) anyUninterpreted = true;
             }

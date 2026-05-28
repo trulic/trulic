@@ -38,7 +38,7 @@ internal static class MatchExhaustivenessGenerator
 
             foreach (var site in collector.Sites)
             {
-                TryEncodeMatch(module, sourceFile, fn, site, results, diagnostics);
+                TryEncodeMatch(module, sourceFile, analysis, fn, site, results, diagnostics);
             }
         }
     }
@@ -46,6 +46,7 @@ internal static class MatchExhaustivenessGenerator
     private static void TryEncodeMatch(
         ModuleDecl module,
         string sourceFile,
+        ModuleAnalysis analysis,
         FunctionDecl fn,
         MatchSiteCollector.Site site,
         List<VerificationResult> results,
@@ -59,10 +60,11 @@ internal static class MatchExhaustivenessGenerator
         // pass already cleared the match.
         if (HasUnconditionalArm(match)) return;
 
-        // Day-1 sort gating: only Integer / Decimal subjects. Unions go
-        // through the structural pass; widening to encoded unions is a
-        // follow-up.
-        var subjectType = ResolveSubjectType(match, fn);
+        // Day-1 sort gating: only Integer / Decimal subjects (resolved
+        // through the alias chain so refined types like `PositiveInt`
+        // count). Unions go through the structural pass; widening to
+        // encoded unions is a follow-up.
+        var subjectType = ResolveSubjectType(match, fn, analysis);
         if (subjectType is null) return;
         if (subjectType != "Integer" && subjectType != "Decimal") return;
 
@@ -214,15 +216,17 @@ internal static class MatchExhaustivenessGenerator
         return false;
     }
 
-    private static string? ResolveSubjectType(MatchExpr match, FunctionDecl fn)
+    private static string? ResolveSubjectType(MatchExpr match, FunctionDecl fn, ModuleAnalysis analysis)
     {
         // Day-1 resolution: the subject is a bare identifier referencing a
         // function parameter. Anything more sophisticated (member access,
-        // local let, expression result) skips silently.
+        // local let, expression result) skips silently. Refined-type
+        // aliases collapse to their primitive base so the sort gate above
+        // doesn't reject e.g. `PositiveInt` (alias for Integer).
         if (match.Subject is not IdentifierExpr id) return null;
         foreach (var param in fn.Params)
         {
-            if (param.Name == id.Name) return param.Type.Name;
+            if (param.Name == id.Name) return analysis.ResolveBaseTypeName(param.Type.Name);
         }
         return null;
     }
