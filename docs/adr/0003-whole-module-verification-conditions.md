@@ -24,7 +24,7 @@ opposed to a single function or shape an author annotated with `proof` /
   #200 (`src/Trulic.Verification/Smt/SmtEncoder.cs`).
 - The structured counter-example payload that extends `VerificationResult`,
   and the mirrored shape in `docs/spec/doc-artifact.schema.json`.
-- The encoder-failure escape hatch (`TRULIC9xxx`).
+- The encoder-failure escape hatch (`TRULIC8xxx`).
 - The boundary against structural analyzers and against #207's caching /
   CLI surface.
 
@@ -157,18 +157,25 @@ ADR-0002 committed to no formal JSON schema for `VerificationResult` in
 v0.2. This ADR holds that line — the C# record record is the source of
 truth; the `doc-artifact` schema covers only the docs-emitter projection.
 
-### Encoder failure mode — `TRULIC9xxx` namespace
+### Encoder failure mode — `TRULIC8xxx` namespace
 
 Every VC discharge is wrapped at the top level. A caught exception maps
-to `Unverified(EncoderError)` for the VC and emits a separate `TRULIC9001`
-diagnostic. `TRULIC9xxx` is a new diagnostic namespace for
+to `Unverified(EncoderError)` for the VC and emits a separate `TRULIC8001`
+diagnostic. `TRULIC8xxx` is a new diagnostic namespace for
 **tool-internal errors**: bugs in the encoder, the runner, the host. It
 is disjoint from `TRULIC1xxx` (lexing), `TRULIC2xxx` (semantic),
 `TRULIC3xxx` (verification outcomes). Build keeps working; the
 diagnostic gives the user (and the team) visibility into the tool bug
 without taking the user's module down.
 
-Adding further codes under `TRULIC9xxx` does not require a new ADR; the
+`docs/diagnostics.md` is updated alongside this ADR to allocate the
+`8xxx` row. The test-enforced `AllocatedRanges` registry in
+`DiagnosticCodeContractTests` adds `8` in the implementation slice that
+introduces the first `TRULIC8001` code, not here — adding `8` to the
+test list with no code in `DiagnosticCodes.cs` would fail the snapshot
+test.
+
+Adding further codes under `TRULIC8xxx` does not require a new ADR; the
 namespace is reserved by this one.
 
 ### Diagnostic attribution — most-specific AST node
@@ -183,7 +190,7 @@ not the module header. Specifically:
 - Match exhaustiveness → the match expression.
 
 A diagnostic that points at "the module" because the AST node was lost is
-a `TRULIC9001` bug, not an acceptable fallback.
+a `TRULIC8001` bug, not an acceptable fallback.
 
 ### Tier classification — feeds #276 scheduling
 
@@ -276,9 +283,8 @@ admission rule that preserves the four-state model's honesty.
 - `docs/spec/doc-artifact.schema.json` versions move in lockstep with
   the witness shape; its own changelog is the source of truth for the
   doc-artifact projection.
-- `TRULIC9xxx` is reserved as a diagnostic namespace. The diagnostic
-  range registry (`docs/diagnostic-codes.md` or equivalent if it exists,
-  to be added otherwise) gains the entry.
+- `TRULIC8xxx` is reserved as a diagnostic namespace. The diagnostic
+  range registry (`docs/diagnostics.md`) is updated in the same PR.
 - `#207` (proof runner / cache / CLI) and `#276` (live LSP verification)
   unblock as soon as the first claim family ships through the unified
   runtime — they consume the published outcomes, not the specific
