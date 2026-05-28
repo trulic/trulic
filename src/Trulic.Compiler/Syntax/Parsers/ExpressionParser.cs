@@ -211,11 +211,12 @@ public static class ExpressionParser
         from loc in CurrentPos
         from _nl in SkipNewlines
         from pattern in Expr
+        from guard in Tok(TokenKind.When).IgnoreThen(Expr).Try().Optional()
         from _arrow in Tok(TokenKind.Arrow)
         from body in StatementParser.Block.Select(b => (AstNode)b).Try()
                         .Or(StatementParser.Statement.Try())
                         .Or(Expr)
-        select new MatchArm(pattern, null, body, loc);
+        select new MatchArm(pattern, guard.HasValue ? guard.Value : null, body, loc);
 
     private static readonly TokenListParser<TokenKind, AstNode> MatchExpr = Parse.Ref(() => MatchExprImpl);
     private static TokenListParser<TokenKind, AstNode> MatchExprImpl =>

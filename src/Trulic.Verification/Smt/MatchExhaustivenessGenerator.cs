@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Microsoft.Z3;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -9,7 +10,14 @@ namespace Trulic.Verification.Smt;
 /// Fires only when the structural <c>TRULIC2030</c> check on a match
 /// expression already passes — this generator covers the remaining gap
 /// where every variant is named but guards leave some input uncovered.
-/// One universal VC per guarded match with no wildcard.
+/// One universal VC per guarded match with no wildcard arm.
+///
+/// <para>Day-1 scope: integer / decimal subjects where each arm binds the
+/// subject to a local name and provides an optional guard. The
+/// disjunction of the per-arm guards is SAT-checked under negation; SAT
+/// means an uncovered input exists. Subjects of other sorts (unions,
+/// shapes, strings) are skipped — adding them is a straightforward
+/// follow-up that does not change the outcome contract.</para>
 /// </summary>
 internal static class MatchExhaustivenessGenerator
 {
@@ -20,6 +28,259 @@ internal static class MatchExhaustivenessGenerator
         List<VerificationResult> results,
         List<Diagnostic> diagnostics)
     {
-        // Implementation lands in the match-exhaustiveness slice.
+        foreach (var decl in module.Declarations)
+        {
+            if (decl is not FunctionDecl fn) continue;
+            if (fn.Body is null) continue;
+
+            var collector = new MatchSiteCollector(fn);
+            collector.Visit(fn.Body);
+
+            foreach (var site in collector.Sites)
+            {
+                TryEncodeMatch(module, sourceFile, fn, site, results, diagnostics);
+            }
+        }
+    }
+
+    private static void TryEncodeMatch(
+        ModuleDecl module,
+        string sourceFile,
+        FunctionDecl fn,
+        MatchSiteCollector.Site site,
+        List<VerificationResult> results,
+        List<Diagnostic> diagnostics)
+    {
+        var match = site.Match;
+
+        // Skip matches that already have a wildcard or an unconditional
+        // identifier-pattern arm — they are trivially exhaustive and the
+        // module-VC claim's contract is to fire only when the structural
+        // pass already cleared the match.
+        if (HasUnconditionalArm(match)) return;
+
+        // Day-1 sort gating: only Integer / Decimal subjects. Unions go
+        // through the structural pass; widening to encoded unions is a
+        // follow-up.
+        var subjectType = ResolveSubjectType(match, fn);
+        if (subjectType is null) return;
+        if (subjectType != "Integer" && subjectType != "Decimal") return;
+
+        // Skip matches with no guards — they cannot be the under-guards case.
+        var anyGuard = false;
+        foreach (var arm in match.Arms)
+        {
+            if (arm.Guard is not null) { anyGuard = true; break; }
+        }
+        if (!anyGuard) return;
+
+        var entryName = $"vc.match.{fn.Name}.{match.Location.Line}_{match.Location.Column}";
+        var target = $"{module.Name}.{fn.Name}";
+
+        try
+        {
+            using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+            var sort = SmtTypeMapping.SortFor(ctx, subjectType);
+            var subjectConst = ctx.MkConst("__match_subject", sort);
+            var encoder = new SmtExprEncoder(ctx);
+
+            var disjuncts = new List<BoolExpr>();
+            foreach (var arm in match.Arms)
+            {
+                var armEnv = new Dictionary<string, Expr>();
+                BindPattern(arm.Pattern, subjectConst, armEnv);
+                // No guard means the arm fires unconditionally for whatever
+                // its pattern matches — for an identifier pattern that's the
+                // entire domain.
+                if (arm.Guard is null)
+                {
+                    disjuncts.Add(ctx.MkTrue());
+                    break;
+                }
+                disjuncts.Add(encoder.EncodeBool(arm.Guard, armEnv));
+            }
+
+            BoolExpr coverage = disjuncts.Count switch
+            {
+                1 => disjuncts[0],
+                _ => ctx.MkOr(disjuncts.ToArray()),
+            };
+
+            using var solver = ctx.MkSolver();
+            using (var p = ctx.MkParams())
+            {
+                p.Add("timeout", 5000U);
+                solver.Parameters = p;
+            }
+            solver.Assert(ctx.MkNot(coverage));
+            var status = solver.Check();
+
+            switch (status)
+            {
+                case Status.UNSATISFIABLE:
+                    results.Add(new VerificationResult(
+                        EntryName: entryName,
+                        SourceFile: sourceFile,
+                        Line: match.Location.Line,
+                        Column: match.Location.Column,
+                        State: VerificationState.Verified,
+                        TargetFunction: target,
+                        Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
+                        Tier: VcTier.Fast));
+                    break;
+                case Status.SATISFIABLE:
+                    results.Add(new VerificationResult(
+                        EntryName: entryName,
+                        SourceFile: sourceFile,
+                        Line: match.Location.Line,
+                        Column: match.Location.Column,
+                        State: VerificationState.Failed,
+                        Message: $"match in `{fn.Name}` has uncovered input under guards (subject: {subjectType})",
+                        TargetFunction: target,
+                        Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
+                        Reason: VerificationFailureReason.MatchInputUncovered,
+                        Tier: VcTier.Fast));
+                    break;
+                default:
+                    results.Add(new VerificationResult(
+                        EntryName: entryName,
+                        SourceFile: sourceFile,
+                        Line: match.Location.Line,
+                        Column: match.Location.Column,
+                        State: VerificationState.Unverified,
+                        Message: "solver returned unknown for match exhaustiveness",
+                        TargetFunction: target,
+                        Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
+                        Reason: VerificationFailureReason.TimeoutInDischarge,
+                        Tier: VcTier.Fast));
+                    break;
+            }
+        }
+        catch (EncoderUnknownException ex)
+        {
+            results.Add(new VerificationResult(
+                EntryName: entryName,
+                SourceFile: sourceFile,
+                Line: match.Location.Line,
+                Column: match.Location.Column,
+                State: VerificationState.Refused,
+                Message: $"refused by match-exhaustiveness encoder: {ex.Message}",
+                TargetFunction: target,
+                Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
+                Reason: VerificationFailureReason.RefusedOperator,
+                Tier: VcTier.Fast));
+        }
+        catch (System.Exception ex)
+        {
+            results.Add(new VerificationResult(
+                EntryName: entryName,
+                SourceFile: sourceFile,
+                Line: match.Location.Line,
+                Column: match.Location.Column,
+                State: VerificationState.Unverified,
+                Message: $"encoder failure: {ex.Message}",
+                TargetFunction: target,
+                Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
+                Reason: VerificationFailureReason.EncoderError,
+                Tier: VcTier.Fast));
+            diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
+                "match exhaustiveness", target, ex.Message, match.Location));
+        }
+    }
+
+    private static bool HasUnconditionalArm(MatchExpr match)
+    {
+        foreach (var arm in match.Arms)
+        {
+            if (arm.Guard is null && arm.Pattern is IdentifierExpr)
+            {
+                // A no-guard identifier pattern (including `_`) catches all
+                // inputs whatever the subject's sort.
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static string? ResolveSubjectType(MatchExpr match, FunctionDecl fn)
+    {
+        // Day-1 resolution: the subject is a bare identifier referencing a
+        // function parameter. Anything more sophisticated (member access,
+        // local let, expression result) skips silently.
+        if (match.Subject is not IdentifierExpr id) return null;
+        foreach (var param in fn.Params)
+        {
+            if (param.Name == id.Name) return param.Type.Name;
+        }
+        return null;
+    }
+
+    private static void BindPattern(
+        AstNode pattern, Expr subject, Dictionary<string, Expr> env)
+    {
+        // The only pattern form day-1 binds is a plain identifier, where the
+        // identifier name becomes a local alias for the subject value. Other
+        // pattern forms cause an EncoderUnknownException downstream when the
+        // guard references a name we never bound.
+        if (pattern is IdentifierExpr id)
+        {
+            env[id.Name] = subject;
+        }
+    }
+
+    /// <summary>
+    /// Walks a function body collecting every match expression we encounter.
+    /// </summary>
+    private sealed class MatchSiteCollector
+    {
+        public readonly struct Site
+        {
+            public Site(MatchExpr match) => Match = match;
+            public MatchExpr Match { get; }
+        }
+
+        private readonly List<Site> _sites = new();
+        public IReadOnlyList<Site> Sites => _sites;
+
+        public MatchSiteCollector(FunctionDecl _) { }
+
+        public void Visit(AstNode? node)
+        {
+            if (node is null) return;
+            switch (node)
+            {
+                case MatchExpr m:
+                    _sites.Add(new Site(m));
+                    Visit(m.Subject);
+                    foreach (var arm in m.Arms)
+                    {
+                        if (arm.Guard is not null) Visit(arm.Guard);
+                        Visit(arm.Body);
+                    }
+                    break;
+                case Block b:
+                    foreach (var s in b.Statements) Visit(s);
+                    if (b.TrailingExpr is not null) Visit(b.TrailingExpr);
+                    break;
+                case IfStatement ifs:
+                    Visit(ifs.Condition); Visit(ifs.ThenBlock);
+                    if (ifs.ElseBlock is not null) Visit(ifs.ElseBlock);
+                    break;
+                case ReturnStatement r: Visit(r.Value); break;
+                case LetStatement let: Visit(let.Value); break;
+                case BinaryExpr be: Visit(be.Left); Visit(be.Right); break;
+                case UnaryExpr u: Visit(u.Operand); break;
+                case IfExpr ie:
+                    Visit(ie.Condition); Visit(ie.ThenBranch); Visit(ie.ElseBranch); break;
+                case MemberAccessExpr ma: Visit(ma.Object); break;
+                case CallExpr c:
+                    Visit(c.Target);
+                    foreach (var a in c.Arguments) Visit(a);
+                    break;
+                case ExprStatement es: Visit(es.Expression); break;
+                case EmitStatement em: Visit(em.Event); break;
+                case RejectStatement rej: Visit(rej.Error); break;
+            }
+        }
     }
 }

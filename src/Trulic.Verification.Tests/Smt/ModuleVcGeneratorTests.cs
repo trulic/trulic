@@ -161,24 +161,62 @@ pure Identity(n: Integer): Integer { return n; }
     // Claim family: match exhaustiveness under guards
     // ------------------------------------------------------------------
 
-    [Fact(Skip = "Requires #201 match-exhaustiveness slice: ∀ VC over uncovered guarded patterns; fires only when TRULIC2030 already passes.")]
+    [Fact]
     public void MatchExhaustiveness_FullyCoveredGuards_Verifies()
     {
+        // Every arm has a guard; the disjunction `> 0 || < 0 || == 0`
+        // covers every integer, so the VC closes Verified.
         var output = Run(@"
 module Test.Match
 
-union Sign { Pos, Neg, Zero }
-
-pure Classify(n: Integer): Sign {
+pure Sign(n: Integer): Integer {
   return match n {
-    n when n > 0 => Pos,
-    n when n < 0 => Neg,
-    n => Zero,
+    n when n > 0 => 1,
+    n when n < 0 => -1,
+    n when n == 0 => 0,
   };
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
         Assert.Equal(VerificationState.Verified, matchVc.State);
+        Assert.Equal(VcTier.Fast, matchVc.Tier);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_UncoveredGuards_Fails()
+    {
+        // `> 0 || < 0` leaves n == 0 uncovered.
+        var output = Run(@"
+module Test.Match
+
+pure NonZeroSign(n: Integer): Integer {
+  return match n {
+    n when n > 0 => 1,
+    n when n < 0 => -1,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_WildcardArm_SkipsClaim()
+    {
+        // An unguarded identifier arm trivially covers everything;
+        // the structural pass owns this and no module VC fires.
+        var output = Run(@"
+module Test.Match
+
+pure Always(n: Integer): Integer {
+  return match n {
+    n when n > 0 => 1,
+    n => 0,
+  };
+}
+");
+        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
     }
 
     // ------------------------------------------------------------------
