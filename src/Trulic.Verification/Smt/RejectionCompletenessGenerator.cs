@@ -70,6 +70,14 @@ internal static class RejectionCompletenessGenerator
 
         foreach (var clause in fn.Checks)
         {
+            // `check cond rejects Variant` produces Variant only when
+            // `cond` is false at runtime. When the condition is the literal
+            // `true`, the rejection is statically unreachable and must not
+            // contribute to the constructed set — otherwise a clause like
+            // `check true rejects DivError.ZeroDivisor` would mask a
+            // genuinely dead variant. Conservative pre-pass; SMT
+            // satisfiability over the condition is the natural follow-up.
+            if (IsLiteralTrue(clause.Condition)) continue;
             collector.Visit(clause.RejectsExpr);
         }
         if (fn.Body is not null)
@@ -120,6 +128,10 @@ internal static class RejectionCompletenessGenerator
         }
         return map;
     }
+
+    private static bool IsLiteralTrue(AstNode node)
+        => node is LiteralExpr { Kind: LiteralKind.Boolean } lit
+            && lit.RawValue is "true" or "True";
 
     /// <summary>
     /// Walks an AST collecting the names of every variant construction it

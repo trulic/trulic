@@ -403,6 +403,34 @@ pure SafeDiv(a: Integer, b: Integer): Integer
     }
 
     [Fact]
+    public void RejectionCompleteness_CheckTrueRejectsVariant_DoesNotMarkReachable()
+    {
+        // `check true rejects DivError.ZeroDivisor` — the condition holds
+        // unconditionally so the rejection never fires. The collector must
+        // skip the RejectsExpr, leaving ZeroDivisor genuinely dead and
+        // visible in the diagnostic.
+        var output = Run(@"
+module Test.Rejection
+
+error DivError {
+  ZeroDivisor
+}
+
+pure SafeDiv(a: Integer, b: Integer): Integer
+  rejects DivError
+  check true rejects DivError.ZeroDivisor
+{
+  return a;
+}
+");
+        var deadVariantVcs = output.Results.Where(r =>
+            r.Claim == ModuleVcClaim.RejectionCompleteness
+            && r.Reason == VerificationFailureReason.RejectionVariantDead).ToList();
+        Assert.Single(deadVariantVcs);
+        Assert.Contains("ZeroDivisor", deadVariantVcs[0].Message);
+    }
+
+    [Fact]
     public void RejectionCompleteness_DeadIfBranch_DoesNotMarkReachable()
     {
         // The only syntactic construction of DivError.ZeroDivisor sits
