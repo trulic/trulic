@@ -30,8 +30,8 @@ public enum VerificationState
 
 /// <summary>
 /// The runtime's result record per executed verification entry. One
-/// record per <c>verify</c> assertion (and, when #200 lands, per
-/// <c>proof</c> / <c>conjecture</c> claim). Severity rendering happens
+/// record per <c>verify</c> assertion, per <c>proof</c> / <c>conjecture</c>
+/// claim, and per whole-module VC (ADR-0003). Severity rendering happens
 /// at diagnostic emission, not here.
 /// </summary>
 /// <param name="EntryName">Manifest entry name (function or transition + block label).</param>
@@ -50,6 +50,30 @@ public enum VerificationState
 /// aggregating across the verify-block siblings sharing the same target
 /// function.
 /// </param>
+/// <param name="TargetFunction">Module-qualified name of the function under verification.</param>
+/// <param name="Claim">
+/// Module-VC claim family this row belongs to (ADR-0003). <see cref="ModuleVcClaim.None"/>
+/// for verify / proof / conjecture rows.
+/// </param>
+/// <param name="Reason">
+/// Why a non-<c>Verified</c> outcome occurred. Null on <c>Verified</c>.
+/// Populated by both the unified runtime (refused / unverified paths)
+/// and the module-VC generator (every failure / refusal / encoder error).
+/// </param>
+/// <param name="Witness">
+/// Counter-example value on SAT-failure (invariant violated, match input
+/// uncovered). Null on UNSAT-failures and on verified / refused rows.
+/// </param>
+/// <param name="ConsumedSymbols">
+/// Symbols whose definition the discharge consumed; null on rows that
+/// did not enter the Z3 path (verify-block rows). Populated on every
+/// discharged module VC regardless of outcome (input to #207's cache key).
+/// </param>
+/// <param name="ConsumedProofs">
+/// Verified proofs whose conclusions were asserted as axioms during this
+/// discharge (ADR-0003 §Proofs as axioms — verified only).
+/// </param>
+/// <param name="Tier">Tier classification metadata for #276's scheduler.</param>
 public sealed record VerificationResult(
     string EntryName,
     string SourceFile,
@@ -60,15 +84,30 @@ public sealed record VerificationResult(
     string? Actual = null,
     string? Expected = null,
     IReadOnlyList<ulong>? TraceHashes = null,
-    string TargetFunction = "")
+    string TargetFunction = "",
+    ModuleVcClaim Claim = ModuleVcClaim.None,
+    VerificationFailureReason? Reason = null,
+    WitnessModel? Witness = null,
+    IReadOnlyList<ConsumedRef>? ConsumedSymbols = null,
+    IReadOnlyList<ConsumedRef>? ConsumedProofs = null,
+    VcTier? Tier = null)
 {
     /// <summary>
     /// Value equality on every property, with element-wise comparison of
-    /// <see cref="TraceHashes"/>. The compiler-generated record equality
+    /// the collection-typed fields. The compiler-generated record equality
     /// falls back to reference equality on <c>IReadOnlyList&lt;T&gt;</c>,
     /// which would defeat the <c>InsufficientHappyPathDistinctTraces</c>
     /// analyzer (#42) when it aggregates results across verify-block
-    /// siblings that produce identical trace sequences in fresh lists.
+    /// siblings that produce identical trace sequences in fresh lists, and
+    /// would break #207's cache deduplication of identical
+    /// <see cref="ConsumedSymbols"/> / <see cref="ConsumedProofs"/> sets.
+    ///
+    /// <para><see cref="TraceHashes"/> is compared as an ordered sequence
+    /// (execution order is part of the trace's identity for #42), while
+    /// <see cref="ConsumedSymbols"/> and <see cref="ConsumedProofs"/> are
+    /// compared as multi-sets — the documented set semantics, so two
+    /// discharges that consumed the same dependencies in different
+    /// encoder-internal orders hash and compare equal for #207's cache.</para>
     /// </summary>
     public bool Equals(VerificationResult? other)
     {
@@ -83,7 +122,13 @@ public sealed record VerificationResult(
             && Actual == other.Actual
             && Expected == other.Expected
             && TargetFunction == other.TargetFunction
-            && TraceHashesEqual(TraceHashes, other.TraceHashes);
+            && Claim == other.Claim
+            && Reason == other.Reason
+            && Equals(Witness, other.Witness)
+            && Tier == other.Tier
+            && TraceHashesEqual(TraceHashes, other.TraceHashes)
+            && ConsumedRefsBagEqual(ConsumedSymbols, other.ConsumedSymbols)
+            && ConsumedRefsBagEqual(ConsumedProofs, other.ConsumedProofs);
     }
 
     public override int GetHashCode()
@@ -98,11 +143,19 @@ public sealed record VerificationResult(
         hash.Add(Actual);
         hash.Add(Expected);
         hash.Add(TargetFunction);
+        hash.Add(Claim);
+        hash.Add(Reason);
+        hash.Add(Witness);
+        hash.Add(Tier);
         if (TraceHashes is not null)
         {
             foreach (var h in TraceHashes)
                 hash.Add(h);
         }
+        // ConsumedSymbols / ConsumedProofs are multi-sets; XOR is
+        // commutative + associative so the fold is invariant under order.
+        hash.Add(ConsumedRefsBagHash(ConsumedSymbols));
+        hash.Add(ConsumedRefsBagHash(ConsumedProofs));
         return hash.ToHashCode();
     }
 
@@ -116,5 +169,45 @@ public sealed record VerificationResult(
             if (a[i] != b[i]) return false;
         }
         return true;
+    }
+
+    private static bool ConsumedRefsBagEqual(IReadOnlyList<ConsumedRef>? a, IReadOnlyList<ConsumedRef>? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null) return false;
+        if (a.Count != b.Count) return false;
+        // Multi-set comparison: group both sides by ConsumedRef value and
+        // require identical counts. ConsumedRef is a record so Equals /
+        // GetHashCode already give value semantics for the grouping key.
+        var counts = new Dictionary<ConsumedRef, int>(a.Count);
+        foreach (var r in a)
+        {
+            counts.TryGetValue(r, out var n);
+            counts[r] = n + 1;
+        }
+        foreach (var r in b)
+        {
+            if (!counts.TryGetValue(r, out var n) || n == 0) return false;
+            counts[r] = n - 1;
+        }
+        return true;
+    }
+
+    private static int ConsumedRefsBagHash(IReadOnlyList<ConsumedRef>? refs)
+    {
+        if (refs is null) return 0;
+        // Per-entry hashes XOR-folded into one value so the result is
+        // invariant under enumeration order while still distinguishing
+        // distinct multi-sets. Cardinality is seeded into the accumulator
+        // so {x} and {x, x} differ (an entry that appears twice XORs to
+        // zero on its own). The producers (ProofConjectureDispatcher,
+        // ModuleVcGenerator) never emit null entries, so this and
+        // ConsumedRefsBagEqual symmetrically trust the contract.
+        int acc = refs.Count;
+        foreach (var r in refs)
+        {
+            acc ^= r.GetHashCode();
+        }
+        return acc;
     }
 }

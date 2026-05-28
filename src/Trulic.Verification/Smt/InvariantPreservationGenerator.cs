@@ -1,0 +1,247 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Verification.Smt;
+
+/// <summary>
+/// Module-VC claim family: invariant preservation (ADR-0003).
+/// For each transition arrow on a shape / entity with one or more
+/// shape-level <c>check</c> clauses, emits one VC per
+/// (transformer × individual check): for every pre-state satisfying the
+/// check, the post-state (after the transformer applies its
+/// <c>with</c> updates) satisfies the same check.
+///
+/// <para>This slice ships the <strong>structural short-circuit pre-pass</strong>
+/// (ADR-0003 §Structural short-circuit on invariant preservation). When
+/// the post-state's assigned-field set is disjoint from a check's
+/// referenced-field set, the VC closes at tier <see cref="VcTier.Instant"/>
+/// without invoking Z3 — a check on a field the transformer does not
+/// touch is trivially preserved. The pre-pass is load-bearing for
+/// #276's P50 latency target.</para>
+///
+/// <para>For non-disjoint (transformer, check) pairs the day-1
+/// generator emits an honest <see cref="VerificationState.Unverified"/>
+/// row with reason <see cref="VerificationFailureReason.DischargeDeferred"/>
+/// — the SMT discharge path that closes those VCs is implementation-
+/// deferred (the encoder substrate is already there; wiring it in
+/// requires a precise field-substitution model that warrants its own
+/// slice). The four-state contract stays honest: nothing is silently
+/// reported as <see cref="VerificationState.Verified"/>.</para>
+/// </summary>
+internal static class InvariantPreservationGenerator
+{
+    public static void Run(
+        ModuleDecl module,
+        string sourceFile,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<string, VerificationResult> verifiedProofs,
+        List<VerificationResult> results,
+        List<Diagnostic> diagnostics)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case ShapeDecl shape when shape.Checks.Count > 0 && shape.Transitions is not null:
+                    EncodeShape(module, sourceFile, shape.Name, shape.Checks, shape.Transitions, results);
+                    break;
+                case EntityDecl entity when entity.Checks.Count > 0 && entity.Transitions is not null:
+                    EncodeShape(module, sourceFile, entity.Name, entity.Checks, entity.Transitions, results);
+                    break;
+            }
+        }
+    }
+
+    private static void EncodeShape(
+        ModuleDecl module,
+        string sourceFile,
+        string shapeName,
+        IReadOnlyList<CheckClause> checks,
+        TransitionsBlock transitions,
+        List<VerificationResult> results)
+    {
+        var targetField = transitions.TargetField;
+
+        foreach (var entry in transitions.Entries)
+        {
+            foreach (var arrow in entry.Arrows)
+            {
+                // Every arrow assigns the target-field (the field the
+                // transitions block is keyed on). Anything else the arrow
+                // touches is in WithUpdates.
+                var assigned = CollectAssignedFields(targetField, arrow.WithUpdates);
+
+                for (int i = 0; i < checks.Count; i++)
+                {
+                    var check = checks[i];
+                    var (referenced, hasCall) = CollectReferencedFields(check.Condition);
+                    // A function call inside a check can transitively read any
+                    // field of `Self`, so the assigned/referenced disjointness
+                    // test no longer bounds what the post-state actually
+                    // observes. Refuse the short-circuit conservatively
+                    // (ADR-0003 §Structural short-circuit on invariant preservation).
+                    var disjoint = !hasCall && !assigned.Overlaps(referenced);
+
+                    results.Add(BuildResult(
+                        module, sourceFile, shapeName, entry.Name, i, check, arrow, disjoint));
+                }
+            }
+        }
+    }
+
+    private static VerificationResult BuildResult(
+        ModuleDecl module,
+        string sourceFile,
+        string shapeName,
+        string transformerName,
+        int checkIndex,
+        CheckClause check,
+        TransitionArrow arrow,
+        bool disjoint)
+    {
+        var entryName = $"vc.invariant.{shapeName}.{transformerName}.{checkIndex}";
+        var target = $"{module.Name}.{shapeName}.{transformerName}";
+
+        if (disjoint)
+        {
+            return new VerificationResult(
+                EntryName: entryName,
+                SourceFile: sourceFile,
+                Line: arrow.Location.Line,
+                Column: arrow.Location.Column,
+                State: VerificationState.Verified,
+                Message: $"transformer assigns no field referenced by check #{checkIndex}",
+                TargetFunction: target,
+                Claim: ModuleVcClaim.InvariantPreservation,
+                Tier: VcTier.Instant);
+        }
+
+        return new VerificationResult(
+            EntryName: entryName,
+            SourceFile: sourceFile,
+            Line: arrow.Location.Line,
+            Column: arrow.Location.Column,
+            State: VerificationState.Unverified,
+            Message: "SMT discharge of invariant preservation under field-overlapping updates is pending implementation",
+            TargetFunction: target,
+            Claim: ModuleVcClaim.InvariantPreservation,
+            Reason: VerificationFailureReason.DischargeDeferred,
+            Tier: VcTier.Background);
+    }
+
+    private static HashSet<string> CollectAssignedFields(
+        string targetField, IReadOnlyList<FieldAssignment> withUpdates)
+    {
+        var set = new HashSet<string>(System.StringComparer.Ordinal) { targetField };
+        foreach (var assign in withUpdates)
+        {
+            if (assign.Path.Count > 0)
+            {
+                // Dotted paths like `Audit.UpdatedAt` only "own" their root
+                // field for the purposes of the short-circuit — a check
+                // that references a different root is unaffected.
+                set.Add(assign.Path[0]);
+            }
+        }
+        return set;
+    }
+
+    private static (HashSet<string> Fields, bool HasCall) CollectReferencedFields(AstNode condition)
+    {
+        var set = new HashSet<string>(System.StringComparer.Ordinal);
+        var hasCall = false;
+        Walk(condition, set, ref hasCall);
+        return (set, hasCall);
+
+        static void Walk(AstNode? node, HashSet<string> sink, ref bool hasCall)
+        {
+            if (node is null) return;
+            switch (node)
+            {
+                case IdentifierExpr id:
+                    // Bare identifiers inside a shape's check are the shape's
+                    // own fields (when not `value`, which is the alias-target
+                    // convention). The "value" pseudonym is the alias-target
+                    // value of a refined-type alias; on shape-level checks it
+                    // shouldn't appear. Conservatively treat both as field
+                    // references — the structural short-circuit is intentionally
+                    // conservative (false negatives are OK; false positives
+                    // would be unsound).
+                    sink.Add(id.Name);
+                    break;
+                case MemberAccessExpr m:
+                    Walk(m.Object, sink, ref hasCall);
+                    break;
+                case BinaryExpr b:
+                    Walk(b.Left, sink, ref hasCall); Walk(b.Right, sink, ref hasCall); break;
+                case UnaryExpr u:
+                    Walk(u.Operand, sink, ref hasCall); break;
+                case IfExpr ie:
+                    Walk(ie.Condition, sink, ref hasCall); Walk(ie.ThenBranch, sink, ref hasCall); Walk(ie.ElseBranch, sink, ref hasCall); break;
+                case CallExpr c:
+                    hasCall = true;
+                    Walk(c.Target, sink, ref hasCall);
+                    foreach (var a in c.Arguments) Walk(a, sink, ref hasCall);
+                    break;
+                case MatchExpr me:
+                    // Subject, every guard, and every arm body can reference
+                    // fields. Missing any of them would let a check whose
+                    // match secretly reads `Balance` short-circuit when the
+                    // transformer writes `Balance`.
+                    Walk(me.Subject, sink, ref hasCall);
+                    foreach (var arm in me.Arms)
+                    {
+                        Walk(arm.Guard, sink, ref hasCall);
+                        Walk(arm.Body, sink, ref hasCall);
+                    }
+                    break;
+                // Compound expression containers must recurse into their
+                // children — a check expression that wraps a field reference
+                // inside a list literal, an index, or a shape construction
+                // still references that field, and missing it would let the
+                // structural short-circuit falsely fire.
+                case ListExpr le:
+                    foreach (var e in le.Elements) Walk(e, sink, ref hasCall);
+                    break;
+                case IndexExpr ix:
+                    Walk(ix.Collection, sink, ref hasCall);
+                    Walk(ix.Index, sink, ref hasCall);
+                    break;
+                case WithExpr we:
+                    Walk(we.Base, sink, ref hasCall);
+                    foreach (var asn in we.Assignments) Walk(asn, sink, ref hasCall);
+                    break;
+                case FieldAssignment fa:
+                    Walk(fa.Value, sink, ref hasCall);
+                    break;
+                case ConstructExpr ce:
+                    foreach (var asn in ce.Assignments) Walk(asn, sink, ref hasCall);
+                    break;
+                case SomeExpr se:
+                    Walk(se.Value, sink, ref hasCall);
+                    break;
+                case LambdaExpr la:
+                    Walk(la.Body, sink, ref hasCall);
+                    break;
+                case RoundedDivisionExpr rde:
+                    Walk(rde.Left, sink, ref hasCall);
+                    Walk(rde.Right, sink, ref hasCall);
+                    break;
+                case TableExpr te:
+                    foreach (var iv in te.InputVars) Walk(iv, sink, ref hasCall);
+                    foreach (var row in te.Rows)
+                    {
+                        foreach (var p in row.Patterns) Walk(p, sink, ref hasCall);
+                        Walk(row.Result, sink, ref hasCall);
+                    }
+                    break;
+                case QualifiedIdentifierExpr q when q.Parts.Count > 0:
+                    sink.Add(q.Parts[0]); break;
+                // Literals and NoneExpr contribute nothing; falling through is
+                // intentional.
+            }
+        }
+    }
+}

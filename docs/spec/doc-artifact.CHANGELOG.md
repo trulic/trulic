@@ -16,6 +16,25 @@ When the shape changes:
 
 ## 0.6 — 2026-04 (current)
 
+### 2026-05 — `requirementAnchor.kind` gains `"moduleVc"` (backwards-compatible addition)
+
+- `requirementAnchor.kind` accepts `"moduleVc"` so requirements coverage
+  rendering can reflect `fulfills` claims on whole-module verification
+  conditions (ADR-0003, #201). Module VCs are synthesized by the
+  compiler — not authored — but they can still satisfy a `fulfills`
+  edge through the proofs-as-axioms link (a `Verified` `proof` whose
+  module-VC consumers cite it transitively fulfil any requirement the
+  proof claims).
+- The companion `moduleVcClaim` field on `requirementAnchor` carries
+  one of `rejectionCompleteness`, `invariantPreservation`,
+  `checkSatisfiability`, `matchExhaustivenessUnderGuards`. It is
+  emitted only when `kind == "moduleVc"`.
+- The runtime `VerificationResult` schema extensions for the witness
+  shape (`Witness`, `Reason`, `ConsumedSymbols`, `ConsumedProofs`)
+  remain runtime-only per ADR-0002 §Result format and ADR-0003
+  §Counter-example payload. They are not part of the doc artifact until
+  #293 freezes the result schema.
+
 ### 2026-05 — `function.proofs` / `function.conjectures` arrays (backwards-compatible addition)
 
 - Each `functions[]` entry can now carry `proofs[]` and `conjectures[]`

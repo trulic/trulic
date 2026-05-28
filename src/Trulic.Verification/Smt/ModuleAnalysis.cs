@@ -38,4 +38,49 @@ internal sealed class ModuleAnalysis
             .ToDictionary(a => a.Name, a => a, StringComparer.Ordinal);
         return new ModuleAnalysis(functions, aliases);
     }
+
+    /// <summary>
+    /// Walk the alias chain to the underlying primitive (Integer, Decimal,
+    /// Boolean, String, …) so type-mapping and sort-gate decisions don't
+    /// silently degrade refined-type aliases to uninterpreted sorts.
+    /// Cycles are not possible by construction (the semantic analyzer
+    /// rejects them), but the loop bounds at <paramref name="maxDepth"/>
+    /// as a defensive limit.
+    /// </summary>
+    public string ResolveBaseTypeName(string typeName, int maxDepth = 32)
+    {
+        var current = typeName;
+        for (int i = 0; i < maxDepth; i++)
+        {
+            if (!AliasesByName.TryGetValue(current, out var alias)) return current;
+            current = alias.BaseType.Name;
+        }
+        return current;
+    }
+
+    /// <summary>
+    /// Collect every <c>check</c> clause inherited along the alias chain
+    /// starting at <paramref name="typeName"/>. Each clause is expressed
+    /// against the same <c>value</c> binding, so the caller can feed them
+    /// all into one Z3 conjunction. A refined alias
+    /// (<c>type Quantity: PositiveInt check value > 0</c>) inherits the
+    /// base alias's check, so any satisfiability discharge against
+    /// <c>Quantity</c> must assert <c>value &gt; 0</c> on the base
+    /// <strong>and</strong> any check on <c>Quantity</c> itself.
+    /// </summary>
+    public IReadOnlyList<CheckClause> CollectInheritedChecks(string typeName, int maxDepth = 32)
+    {
+        var current = typeName;
+        var result = new List<CheckClause>();
+        for (int i = 0; i < maxDepth; i++)
+        {
+            if (!AliasesByName.TryGetValue(current, out var alias)) break;
+            // Order doesn't matter for the conjunction, but walking
+            // base-first preserves the source ordering when a debugger
+            // inspects the list.
+            result.AddRange(alias.Checks);
+            current = alias.BaseType.Name;
+        }
+        return result;
+    }
 }

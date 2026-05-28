@@ -138,7 +138,57 @@ public static class VerifyRunner
             results = merged;
         }
 
+        // Phase 9: Whole-module verification conditions (#201, ADR-0003).
+        // Walk every module and synthesize VCs across the four claim families
+        // (rejection completeness, invariant preservation, check
+        // satisfiability, match exhaustiveness under guards). Results join
+        // the existing pipeline; TRULIC8xxx tool-internal-error diagnostics
+        // ride the same channel as TRULIC3xxx outcomes. The verified-proof
+        // index lets each claim family cite proof conclusions as axioms
+        // (ADR-0003 §Proofs as axioms — verified only).
+        var verifiedProofs = BuildVerifiedProofIndex(propertyOutput.Results);
+        var moduleVcOutput = ModuleVcGenerator.Run(parsedModules, modulePaths, verifiedProofs);
+        diagnostics.AddRange(moduleVcOutput.Diagnostics);
+        if (moduleVcOutput.Results.Count > 0)
+        {
+            var merged = new List<VerificationResult>(results.Count + moduleVcOutput.Results.Count);
+            merged.AddRange(results);
+            merged.AddRange(moduleVcOutput.Results);
+            results = merged;
+        }
+
         return new VerifyRun(diagnostics, results);
+    }
+
+    /// <summary>
+    /// Build the index that ModuleVcGenerator consumes for proofs-as-axioms.
+    /// Only Verified proof rows participate — Failed / Unverified / Refused
+    /// proofs cannot be cited as axioms without poisoning the cluster
+    /// (ADR-0003 §Proofs as axioms — verified only).
+    ///
+    /// <para>The key is qualified by <c>TargetFunction</c> (module-qualified
+    /// <c>Module.Function</c>) so multi-module runs with same-named proofs
+    /// in different modules don't collide and overwrite each other.</para>
+    /// </summary>
+    private static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
+        IReadOnlyList<VerificationResult> propertyResults)
+    {
+        var map = new Dictionary<string, VerificationResult>(StringComparer.Ordinal);
+        foreach (var r in propertyResults)
+        {
+            if (r.State != VerificationState.Verified) continue;
+            // ProofConjectureDispatcher prefixes every proof row's EntryName
+            // with `proof_`; conjectures get `conjecture_`. The cluster only
+            // promotes proofs to axioms — conjectures are intentionally
+            // excluded (they are sampled, not proven).
+            if (!r.EntryName.StartsWith("proof_", StringComparison.Ordinal)) continue;
+            // Qualify with TargetFunction (Module.Function) so two modules
+            // can each host a `proof_MyFn_MyProof` without one overwriting
+            // the other.
+            var key = $"{r.TargetFunction}::{r.EntryName}";
+            map[key] = r;
+        }
+        return map;
     }
 
     /// <summary>

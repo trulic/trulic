@@ -1,0 +1,347 @@
+---
+status: accepted
+date: 2026-05-28
+---
+
+# Whole-module verification conditions
+
+ADR-0002 committed `Trulic.Verification` to discharging four verification kinds
+through one runtime under one four-state model — `verify`, `proof`,
+`conjecture`, and **whole-module VCs**. This ADR locks the claim catalog,
+encoder reuse contract, schema deltas, and diagnostic discipline for the
+whole-module track (issue #201). It does not redecide the substrate already
+fixed by ADR-0002 (the Roslyn host, the cache key, the recursion ban, Z3
+packaging, the four-state model, severity defaults).
+
+## Scope
+
+This ADR covers what `Trulic.Verification` synthesizes about a *module* (as
+opposed to a single function or shape an author annotated with `proof` /
+`conjecture` / `verify`):
+
+- The four claim families derived from the module's semantic model.
+- The reuse contract with the `Trulic.AST → Z3` encoder substrate built for
+  #200 (`src/Trulic.Verification/Smt/SmtEncoder.cs`).
+- The structured counter-example payload that extends `VerificationResult`
+  (runtime-only for v0.2 — the `doc-artifact.schema.json` mirror is
+  deferred to #293's pre-1.0 schema freeze).
+- The encoder-failure escape hatch (`TRULIC8xxx`).
+- The boundary against structural analyzers and against #207's caching /
+  CLI surface.
+
+Implementation lives behind these claim-family boundaries; each family is a
+separate tracer slice. The ADR does *not* prescribe internal encoder
+factoring beyond the reuse contract.
+
+## Decisions
+
+### Claim catalog — four families, no fifth
+
+`Trulic.Verification` synthesizes exactly these four module-level claim
+families. Adding a fifth requires its own ADR.
+
+| Family | Applies to | Quantifier | Granularity | UNSAT means | SAT means |
+|---|---|---|---|---|---|
+| Rejection completeness | `pure` / `contextual` fn with `rejects T` union | ∃ input | one VC per declared variant | dead variant (`failed`) | variant reachable (`verified`) |
+| Invariant preservation | transition arrows, projection step/init | ∀ pre-state | one VC per (transformer × individual check) | invariant holds (`verified`) | violation witness (`failed`) |
+| Check satisfiability | shapes / entities / refined types with `check` | ∃ value | one VC per type | uninhabited (`failed`) | inhabited witness (`verified`) |
+| Match exhaustiveness (under guards) | `match` with guarded arms, no wildcard, structural TRULIC2030 already passing | ∀ input | one VC per match expression | covered (`verified`) | uncovered input witness (`failed`) |
+
+The four families are wired through the unified runtime under the same
+four-state outcomes (`Verified` / `Failed` / `Unverified` / `Refused`) as
+`verify` / `proof` / `conjecture`. Severity defaults follow ADR-0002's
+*module-VC* column (error / error / warning / warning). All four are
+overridable per #194.
+
+### Encoder substrate — reuse, do not fork
+
+The encoder built for #200 (`SmtEncoder`, `SmtTypeMapping`,
+`ProofRefusalPredicate`, the Decimal-as-Real encoding from #268) is reused
+unchanged. Whole-module VCs are an additional *caller* of the encoder, not
+a parallel encoder. The reuse contract:
+
+- The encoder's surface is widened only when a claim family proves it
+  needs a hook structural analyzers cannot serve (e.g. emitting a
+  consumed-symbol set per VC for #207's cache). Family-private helpers
+  live alongside the family, not inside `Smt/`.
+- The refusal predicate is authoritative: any expression the encoder
+  refuses for `proof` refuses identically for a module VC. There is no
+  "module-VCs accept more" mode.
+- The four-state outcome channel is the encoder's only output path.
+  Module VCs do not introduce a fifth state, a numeric confidence score,
+  or a "soft pass".
+
+### Symbolic inlining with a depth budget
+
+`pure` / `contextual` callees are symbolically inlined. The depth budget
+is configurable in `trulic.json` (#194); exceeding it converts the
+still-unexpanded calls to uninterpreted Z3 functions and marks the VC
+`Unverified` with reason `CallDepthExceeded`. Refusal is scoped to the
+enclosing VC, never to the whole family — one deep call does not silence
+its siblings.
+
+`extern` functions are uninterpreted Z3 functions with no hand-written
+axioms. Z3's automatic functional consistency (same arguments → same
+result) models the `extern`-as-pure contract; ADR-0001's discipline
+guarantees the contract holds.
+
+### Collection operations — tiered, with explicit refusal
+
+Structural list / map operations are encoded: `length`, `isEmpty`,
+`contains`, `first`, `last`, `append`, `prepend`, and the `TrulicMap`
+analogues. Semantic operations whose body is a user-supplied lambda over a
+sequence of unknown length (`fold`, `reduce`, `map`, `filter`) are
+**refused**, not silently dropped. The refusal flows through the same
+predicate as Decimal rounding (#268). Inline literal collections (a
+sequence whose length is statically known at the call site) may still
+discharge through structural unrolling; the bounded-unrolling path itself
+is out of scope here and deferred.
+
+### Module boundary — per-module verdict, transitive AST
+
+A module is the unit at which results are *rendered*. The AST substrate
+the encoder walks spans the import graph: cross-module `pure` /
+`contextual` calls inline as if local, subject to the same depth budget.
+Each VC publishes a **consumed-symbol set** (symbol reference + content
+hash) and a **consumed-proof set** alongside its outcome; #207 uses these
+as inputs to the cache key. These sets are populated on *every* discharged
+VC regardless of outcome.
+
+### Proofs as axioms — verified only
+
+Only `Verified` `proof` blocks (from #200) are asserted as Z3 axioms in
+module-VC solver contexts. `Unverified`, `Refused`, and `Failed` proofs
+are ignored entirely — they contribute nothing to the assumption set.
+This is what makes cascade invalidation correct: if a proof flips from
+`Verified` to anything else, every module VC that listed it in
+`ConsumedProofs` is re-discharged. The reverse — a `Failed` proof poisoning
+its consumers — is structurally prevented by the "verified only" rule.
+
+### Capabilities — fresh Z3 constants, no axioms
+
+`Moment`, `Seed`, `CauseId` arguments on `contextual` functions are bound
+as fresh Z3 constants of the appropriate sort per VC. No monotonicity
+axioms on `Moment.Now()`, no determinism axioms on `Seed.Next()`. Adopters
+who need such axioms write them as `proof` blocks (#200) and they enter
+module-VC contexts through the proofs-as-axioms channel above.
+
+### Structural short-circuit on invariant preservation
+
+A `Trulic.Compiler.Analysis` pre-pass classifies (transformer × check)
+pairs. When the post-state's assigned fields are disjoint from the
+check's referenced fields, the VC closes at tier 1 (guard matching)
+without invoking Z3. The short-circuit is conservative: any function call
+inside a check disables the short-circuit for that check. This is
+load-bearing for #276's P50 latency target; it must ship in the first
+implementation slice for invariant preservation, not as a follow-up
+optimization.
+
+### Counter-example payload — schema extensions
+
+`VerificationResult` gains three structured fields. They are populated
+identically by every claim family (and by `verify` / `proof` /
+`conjecture` where applicable), so consumers — CLI, LSP, exporters,
+`docs/spec/doc-artifact.schema.json` — read one shape, not four.
+
+| Field | Type | Population rule |
+|---|---|---|
+| `Witness` | `WitnessModel?` (discriminated-union value tree over primitives, shapes, variants, bounded lists) | Set on SAT-failure (invariant violated, match input uncovered). Null on UNSAT-failure (dead variant, uninhabited type). |
+| `Reason` | `VerificationFailureReason?` enum | Set on every non-`Verified` outcome. Values: `RejectionVariantDead`, `InvariantViolated`, `TypeUninhabited`, `MatchInputUncovered`, `ProofDisproven`, `TimeoutInDischarge`, `RefusedOperator`, `CallDepthExceeded`, `EncoderError`, `DischargeDeferred`. |
+| `ConsumedSymbols`, `ConsumedProofs` | `IReadOnlyList<ConsumedRef>` | Populated on every discharged VC, regardless of outcome. Inputs to #207's cache key. |
+
+For v0.2, these fields stay runtime-only. The
+`doc-artifact.schema.json` mirror is deferred to #293's pre-1.0 schema
+freeze, which consumes the final shape after all four claim families
+have stabilised. The schema changelog (`docs/spec/doc-artifact.CHANGELOG.md`)
+records the deferral explicitly so consumers know not to expect a
+`Witness` field on the doc artifact before #293 lands.
+
+ADR-0002 committed to no formal JSON schema for `VerificationResult` in
+v0.2. This ADR holds that line — the C# record is the source of truth;
+the `doc-artifact` schema covers only the docs-emitter projection.
+
+### Encoder failure mode — `TRULIC8xxx` namespace
+
+Every VC discharge is wrapped at the top level. A caught exception maps
+to `Unverified(EncoderError)` for the VC and emits a separate `TRULIC8001`
+diagnostic. `TRULIC8xxx` is a new diagnostic namespace for
+**tool-internal errors**: bugs in the encoder, the runner, the host. It
+is disjoint from `TRULIC1xxx` (lexing), `TRULIC2xxx` (semantic),
+`TRULIC3xxx` (verification outcomes). Build keeps working; the
+diagnostic gives the user (and the team) visibility into the tool bug
+without taking the user's module down.
+
+`docs/diagnostics.md` is updated alongside this ADR to allocate the
+`8xxx` row. The test-enforced `AllocatedRanges` registry in
+`DiagnosticCodeContractTests` adds `8` in the implementation slice that
+introduces the first `TRULIC8001` code, not here — adding `8` to the
+test list with no code in `DiagnosticCodes.cs` would fail the snapshot
+test.
+
+Adding further codes under `TRULIC8xxx` does not require a new ADR; the
+namespace is reserved by this one.
+
+### Diagnostic attribution — most-specific AST node
+
+Each VC's source location is the most-specific AST node it claims about,
+not the module header. Specifically:
+
+- Rejection completeness → the rejection variant declaration site.
+- Invariant preservation → the transition arrow + the specific check
+  clause (both spans on the diagnostic).
+- Check satisfiability → the shape / entity / refined-type header.
+- Match exhaustiveness → the match expression.
+
+A diagnostic that points at "the module" because the AST node was lost is
+a `TRULIC8001` bug, not an acceptable fallback.
+
+### Tier classification — feeds #276 scheduling
+
+Each VC carries a tier (`Instant` / `Fast` / `Background`) attached at
+synthesis time:
+
+| Family | Default tier | Promoted to `Background` when |
+|---|---|---|
+| Rejection completeness | Fast | guards use nonlinear arithmetic or sequence theory |
+| Invariant preservation | Fast (structural short-circuit: Instant) | transformer or check uses nonlinear arithmetic or sequence theory |
+| Check satisfiability | Instant (linear) / Fast (otherwise) | — |
+| Match exhaustiveness | Instant (linear guards) / Fast (otherwise) | — |
+
+The tier is part of the VC's published metadata. #276's scheduler reads
+it; the runtime itself does not change behavior based on tier — this is
+metadata for downstream consumers, not a runtime mode switch.
+
+## Out of scope — already handled structurally
+
+These claims are *not* synthesized here. Adding them would duplicate
+structural analyzers that ship today:
+
+- Variant-graph reachability of `forbidden` transitions —
+  `TransitionGraphAnalyzer` (TRULIC2020 / TRULIC2021).
+- Closed-rejection-set enforcement and syntactic dead variants —
+  `ContractValidator`.
+- Variant-coverage match exhaustiveness — `TransitionAnalyzer.CheckMatch`
+  (TRULIC2030). Match exhaustiveness *under guards* fires only when this
+  structural check already passes; it covers the remaining gap.
+- `Fulfills` strings — documentation / traceability, no logical claim.
+
+## Out of scope — deferred to dedicated work
+
+- Axiomatic algebra for `.fold` / `.map` and similar semantic collection
+  operations.
+- Bounded unrolling for inline literal collections.
+- Custom axioms per stdlib extern (`Moment.Now()` monotonicity, etc.).
+- Host-code verification.
+- Proof-carrying code / runtime proof checks.
+
+CLI surface, cache backing store, counter-example *apply* flow, and CI
+gating live in **#207**. LSP CodeLens / inline-decoration / gutter / hover
+rendering live in **#276**. Both consume this ADR's published results
+through the unified runtime channel; this ADR does not edit them.
+
+## Considered options
+
+### Catalog-size branches
+
+| Branch | Description | Why rejected / chosen |
+|---|---|---|
+| A | Two families (rejection completeness + invariant preservation) only; defer check satisfiability and match-under-guards | Match-under-guards is the natural complement to TRULIC2030 — punting it leaves an asymmetric story. Check satisfiability is the cheapest claim family (one VC per type) and the most user-visible (uninhabited types are quietly fatal). |
+| B ✓ | Four families: rejection completeness, invariant preservation, check satisfiability, match-under-guards | Selected. Each family corresponds to a distinct way under-specification leaks past structural analyzers. |
+| C | Five+ families: add forbidden-state unreachability under guards, generic-instantiation soundness, etc. | Rejected for this ADR — each candidate is a separate ADR-sized scope. The four-family commitment is the *floor* not the ceiling, and the ADR explicitly opens the door (with the "fifth requires its own ADR" rule). |
+
+### Encoder factoring
+
+Forking the encoder substrate for whole-module VCs (Branch A) was
+rejected for guaranteeing drift between `proof` semantics and module-VC
+semantics — the refusal predicate is the most expensive piece to keep
+honest, and it must be identical across callers. Folding all VC
+synthesis into `Smt/` (Branch C) was rejected for tying the encoder to
+the module model in a way that #200's per-function callers do not need.
+Branch B (encoder unchanged, family-private synthesis layers above it)
+is the selected reuse contract.
+
+### Counter-example payload location
+
+A separate `WitnessLog` collection outside `VerificationResult` was
+rejected because every consumer that reads a result needs to read its
+witness — splitting them costs a join at every render site for no
+benefit. A free-form `IDictionary<string, object?> Extras` was rejected
+for foreclosing the #293 schema-pin without buying any expressive power
+the structured `WitnessModel` doesn't already provide.
+
+### Proofs-as-axioms admission rule
+
+Admitting `Unverified` proofs as conditional axioms ("if this discharges,
+your module VC holds") was rejected for compounding two unverifieds into
+a falsely-`Verified` module verdict. Admitting `Refused` proofs was
+rejected for the same reason. The "verified only" rule is the simplest
+admission rule that preserves the four-state model's honesty.
+
+## Consequences
+
+- `VerificationResult` gains three nullable fields. ADR-0002's
+  no-schema-for-v0.2 stance holds; #293 picks the pin after all four
+  families have shipped at least one slice and the witness shape has
+  settled.
+- `docs/spec/doc-artifact.schema.json` versions move in lockstep with
+  the witness shape; its own changelog is the source of truth for the
+  doc-artifact projection.
+- `TRULIC8xxx` is reserved as a diagnostic namespace. The diagnostic
+  range registry (`docs/diagnostics.md`) is updated in the same PR.
+- `#207` (proof runner / cache / CLI) and `#276` (live LSP verification)
+  unblock as soon as the first claim family ships through the unified
+  runtime — they consume the published outcomes, not the specific
+  family. Wiring through one family is the gating slice; subsequent
+  families add VCs to the same channel.
+- Structural short-circuit on invariant preservation is load-bearing for
+  #276's P50. Skipping it in the first slice would invalidate the
+  latency budget before #276 lands.
+- The `proof` → module-VC dependency edge (consumed-proof set) ties
+  `#200` and `#201` into a cache-invalidation graph that #207 walks. The
+  graph is acyclic by construction (proofs cannot consume module VCs).
+
+## Open questions deferred to implementation
+
+- **Implementation slicing order.** Recommended: check satisfiability →
+  match-under-guards → invariant preservation (with structural
+  short-circuit) → rejection completeness. Each lands as a separate PR
+  closing a sub-issue of #201. Decided at implementation; the dependency
+  shape (each family is independent at the encoder level) makes the
+  order a sequencing question, not a correctness one.
+- **`WitnessModel` rendering at the diagnostic surface.** A
+  human-readable rendering of the witness tree (for CLI diagnostics,
+  hover tooltips). The structural shape is fixed here; the
+  pretty-printer is decided in implementation.
+- **Per-VC discharge timeout default.** Inherits ADR-0002's
+  per-`proof` timeout; whether module VCs default to a different value
+  is decided at implementation, based on benchmark data.
+- **Consumed-symbol hashing algorithm.** xxHash64 (already used for
+  trace fingerprinting) is the strong default. Decided at
+  implementation; the field shape is what's locked here.
+- **Structural short-circuit field-disjointness analyzer location.**
+  Whether it lives in `Trulic.Compiler.Analysis` (reused by editor
+  feedback) or `Trulic.Verification` (kept local to the VC synthesizer).
+  Decided at implementation.
+
+## Related
+
+- **#200** — `proof` / `conjecture`; originates the encoder substrate and
+  the four-state model. This ADR reuses both without modification.
+- **#207** — proof runner; consumes this ADR's `ConsumedSymbols` /
+  `ConsumedProofs` for cache-key invalidation.
+- **#264** — unified verification runtime (ADR-0002); the execution
+  substrate for every family in this catalog.
+- **#268** — Decimal SMT encoding with refusal predicate; reused
+  unchanged.
+- **#276** — live LSP verification; consumes per-VC tier metadata.
+- **#293** — pre-1.0 freeze of `VerificationResult`; consumes the final
+  witness shape after the four families have shipped.
+- **#42** — execution-trace fingerprinting; affected-VC targeting
+  consumes the same trace map.
+- **#82** — native mutation testing; empirical complement to this ADR's
+  deductive claims.
+- **ADR-0001** — `extern module` discipline; underwrites the
+  "uninterpreted Z3 functions, no hand-written axioms" treatment of
+  extern in this ADR.
+- **ADR-0002** — unified verification runtime; this ADR refines its
+  "claim catalog decided on #201" deferred decision.
