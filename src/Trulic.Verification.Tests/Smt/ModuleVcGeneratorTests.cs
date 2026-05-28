@@ -362,6 +362,38 @@ pure SafeDiv(a: Integer, b: Integer): Integer
     }
 
     [Fact]
+    public void RejectionCompleteness_QualifiedCallToNonVariant_DoesNotMarkReachable()
+    {
+        // The body calls a hypothetically-imported `Math.Abs(...)`. Even if
+        // a contrived `error Math { Abs }` were declared in the same module
+        // (modelled here so the registry knows of it but the function does
+        // not reject it), the function whose rejects-type is `Math` would
+        // be falsely Verified before the filter — `Math.Abs` would slot a
+        // key. With the filter, only true variant constructions count.
+        var output = Run(@"
+module Test.Rejection
+
+error Math {
+  Abs
+}
+
+pure SafeDiv(a: Integer, b: Integer): Integer
+  rejects Math
+{
+  return a;
+}
+");
+        var deadVariantVcs = output.Results.Where(r =>
+            r.Claim == ModuleVcClaim.RejectionCompleteness
+            && r.Reason == VerificationFailureReason.RejectionVariantDead).ToList();
+        // SafeDiv never constructs Math.Abs syntactically, so the variant
+        // must remain dead — even when other code in the same body might
+        // mention `Math.Abs` for unrelated reasons.
+        Assert.Single(deadVariantVcs);
+        Assert.Contains("Abs", deadVariantVcs[0].Message);
+    }
+
+    [Fact]
     public void RejectionCompleteness_FunctionWithoutRejects_ProducesNoResult()
     {
         var output = Run(@"

@@ -46,7 +46,7 @@ internal static class RejectionCompletenessGenerator
                 continue;
             }
 
-            EncodeFunction(module, sourceFile, fn, variants, results);
+            EncodeFunction(module, sourceFile, fn, variants, variantsByErrorOrUnion, results);
         }
     }
 
@@ -55,10 +55,17 @@ internal static class RejectionCompletenessGenerator
         string sourceFile,
         FunctionDecl fn,
         IReadOnlyList<UnionVariant> variants,
+        IReadOnlyDictionary<string, IReadOnlyList<UnionVariant>> variantsByErrorOrUnion,
         List<VerificationResult> results)
     {
         var constructed = new HashSet<string>(System.StringComparer.Ordinal);
-        var collector = new VariantConstructionCollector(constructed);
+        // The collector now consults the per-module union/error registry so
+        // qualified names that don't address a real variant (e.g. a stdlib
+        // call like `Math.Abs(x)`) never enter `constructed`. Without this
+        // filter a function whose body called `Math.Abs` while declaring
+        // `rejects Math` (contrived but possible) would falsely Verify the
+        // `Math.Abs` variant.
+        var collector = new VariantConstructionCollector(constructed, variantsByErrorOrUnion);
 
         foreach (var clause in fn.Checks)
         {
@@ -116,17 +123,24 @@ internal static class RejectionCompletenessGenerator
     /// <summary>
     /// Walks an AST collecting the names of every variant construction it
     /// encounters as <c>UnionName.VariantName</c> keys — the last two
-    /// segments of the qualified identifier. Preserving the union prefix
-    /// keeps the reachability check unambiguous when two unions in the
-    /// same module share a variant name.
+    /// segments of the qualified identifier — but only when both segments
+    /// address a real union/error+variant pair in the module. Qualified
+    /// identifiers that don't (e.g. <c>Math.Abs(x)</c>, module-qualified
+    /// imports, calls to in-module types that aren't unions) never enter
+    /// the set, so they cannot collide with a function's declared rejects
+    /// type by accident.
     /// </summary>
     private sealed class VariantConstructionCollector
     {
         private readonly HashSet<string> _constructed;
+        private readonly IReadOnlyDictionary<string, IReadOnlyList<UnionVariant>> _variantsByErrorOrUnion;
 
-        public VariantConstructionCollector(HashSet<string> constructed)
+        public VariantConstructionCollector(
+            HashSet<string> constructed,
+            IReadOnlyDictionary<string, IReadOnlyList<UnionVariant>> variantsByErrorOrUnion)
         {
             _constructed = constructed;
+            _variantsByErrorOrUnion = variantsByErrorOrUnion;
         }
 
         public void Visit(AstNode? node)
@@ -136,9 +150,27 @@ internal static class RejectionCompletenessGenerator
             {
                 case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
                     // Last two segments collapse `pkg.Mod.Foo.Active` and
-                    // `Foo.Active` to the same `Foo.Active` key.
+                    // `Foo.Active` to the same `Foo.Active` key. Filter to
+                    // pairs where `Foo` is a real union/error in the module
+                    // AND `Active` is one of its variants — otherwise
+                    // unrelated calls (e.g. `Math.Abs(...)`) would seed the
+                    // set and could accidentally satisfy a reachability
+                    // check whose rejects-type prefix collided with the
+                    // call's qualifier.
                     var last = q.Parts.Count - 1;
-                    _constructed.Add($"{q.Parts[last - 1]}.{q.Parts[last]}");
+                    var unionName = q.Parts[last - 1];
+                    var variantName = q.Parts[last];
+                    if (_variantsByErrorOrUnion.TryGetValue(unionName, out var siblings))
+                    {
+                        foreach (var v in siblings)
+                        {
+                            if (v.Name == variantName)
+                            {
+                                _constructed.Add($"{unionName}.{variantName}");
+                                break;
+                            }
+                        }
+                    }
                     break;
                 case CallExpr call:
                     Visit(call.Target);
