@@ -224,6 +224,47 @@ shape Bag {
     }
 
     [Fact]
+    public void CheckSatisfiability_AliasInheritsBaseAliasChecks()
+    {
+        // NegativePositive demands value < 0 directly AND inherits Positive's
+        // value > 0. The intersection is uninhabited; without the inheritance
+        // the VC would falsely Verify by picking any negative integer.
+        var output = Run(@"
+module Test.CheckSat
+
+type Positive: Integer check value > 0 rejects InvalidPos(Integer)
+type NegativePositive: Positive check value < 0 rejects InvalidNegPos(Integer)
+");
+        var checkVc = output.Results.Single(r =>
+            r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction.EndsWith("NegativePositive"));
+        Assert.Equal(VerificationState.Failed, checkVc.State);
+        Assert.Equal(VerificationFailureReason.TypeUninhabited, checkVc.Reason);
+    }
+
+    [Fact]
+    public void CheckSatisfiability_ShapeInheritsFieldAliasChecks()
+    {
+        // The shape's own check `Amount < 0` is satisfiable in isolation,
+        // but Amount is typed as PositiveInt which carries `value > 0`. The
+        // intersection makes the shape uninhabited — the VC must Fail.
+        var output = Run(@"
+module Test.CheckSat
+
+type PositiveInt: Integer check value > 0 rejects InvalidPos(Integer)
+
+shape ImpossibleAmount {
+  Amount: PositiveInt
+
+  check Amount < 0 rejects InvalidShape(""contradiction"")
+}
+");
+        var checkVc = output.Results.Single(r =>
+            r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction.EndsWith("ImpossibleAmount"));
+        Assert.Equal(VerificationState.Failed, checkVc.State);
+        Assert.Equal(VerificationFailureReason.TypeUninhabited, checkVc.Reason);
+    }
+
+    [Fact]
     public void CheckSatisfiability_RefusedExpression_RoutesToRefused()
     {
         // A check the SmtExprEncoder doesn't understand (here, indexing

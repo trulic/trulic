@@ -69,8 +69,15 @@ internal static class CheckSatisfiabilityGenerator
             var valueConst = ctx.MkConst("value", sort);
             var env = new Dictionary<string, Expr> { ["value"] = valueConst };
 
+            // Conjoin the alias's own checks with everything inherited from
+            // the base alias chain — `type NegativePositive: Positive check value < 0`
+            // is uninhabited because the base alias `Positive` requires
+            // `value > 0`, even though `value < 0` is satisfiable in isolation.
+            var allChecks = new List<CheckClause>(alias.Checks);
+            allChecks.AddRange(analysis.CollectInheritedChecks(alias.BaseType.Name));
+
             results.Add(DischargeExistential(
-                ctx, encoder, alias.Checks, env, alias.Location,
+                ctx, encoder, allChecks, System.Array.Empty<BoolExpr>(), env, alias.Location,
                 entryName, sourceFile, target, sortIsUninterpreted: IsUninterpreted(ctx, sort)));
         }
         catch (EncoderUnknownException ex)
@@ -105,6 +112,12 @@ internal static class CheckSatisfiabilityGenerator
             var encoder = new SmtExprEncoder(ctx);
             var env = new Dictionary<string, Expr>();
             var anyUninterpreted = false;
+            // Pre-encode the alias-chain checks on each refined-type field
+            // bound to that field's Z3 const. Without these, a field
+            // `Amount: PositiveInt` paired with a shape check `Amount < 0`
+            // would be falsely Verified by choosing a negative integer, even
+            // though no valid PositiveInt witness exists.
+            var fieldAliasChecks = new List<BoolExpr>();
             foreach (var field in fields)
             {
                 // Refined-type aliases must collapse to their primitive sort
@@ -113,12 +126,19 @@ internal static class CheckSatisfiabilityGenerator
                 // against the field would refuse.
                 var baseTypeName = analysis.ResolveBaseTypeName(field.Type.Name);
                 var sort = SmtTypeMapping.SortFor(ctx, baseTypeName);
-                env[field.Name] = ctx.MkConst(field.Name, sort);
+                var fieldConst = ctx.MkConst(field.Name, sort);
+                env[field.Name] = fieldConst;
                 if (IsUninterpreted(ctx, sort)) anyUninterpreted = true;
+
+                foreach (var clause in analysis.CollectInheritedChecks(field.Type.Name))
+                {
+                    var aliasEnv = new Dictionary<string, Expr> { ["value"] = fieldConst };
+                    fieldAliasChecks.Add(encoder.EncodeBool(clause.Condition, aliasEnv));
+                }
             }
 
             results.Add(DischargeExistential(
-                ctx, encoder, checks, env, location,
+                ctx, encoder, checks, fieldAliasChecks, env, location,
                 entryName, sourceFile, target, sortIsUninterpreted: anyUninterpreted));
         }
         catch (EncoderUnknownException ex)
@@ -137,6 +157,7 @@ internal static class CheckSatisfiabilityGenerator
         Context ctx,
         SmtExprEncoder encoder,
         IReadOnlyList<CheckClause> checks,
+        IReadOnlyList<BoolExpr> preEncodedConditions,
         IReadOnlyDictionary<string, Expr> env,
         SourceLocation location,
         string entryName,
@@ -144,7 +165,7 @@ internal static class CheckSatisfiabilityGenerator
         string target,
         bool sortIsUninterpreted)
     {
-        var conditions = new List<BoolExpr>();
+        var conditions = new List<BoolExpr>(preEncodedConditions);
         foreach (var clause in checks)
         {
             conditions.Add(encoder.EncodeBool(clause.Condition, env));
