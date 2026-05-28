@@ -75,8 +75,13 @@ internal static class InvariantPreservationGenerator
                 for (int i = 0; i < checks.Count; i++)
                 {
                     var check = checks[i];
-                    var referenced = CollectReferencedFields(check.Condition);
-                    var disjoint = !assigned.Overlaps(referenced);
+                    var (referenced, hasCall) = CollectReferencedFields(check.Condition);
+                    // A function call inside a check can transitively read any
+                    // field of `Self`, so the assigned/referenced disjointness
+                    // test no longer bounds what the post-state actually
+                    // observes. Refuse the short-circuit conservatively
+                    // (ADR-0003 §Structural short-circuit on invariant preservation).
+                    var disjoint = !hasCall && !assigned.Overlaps(referenced);
 
                     results.Add(BuildResult(
                         module, sourceFile, shapeName, entry.Name, i, check, arrow, disjoint));
@@ -142,13 +147,14 @@ internal static class InvariantPreservationGenerator
         return set;
     }
 
-    private static HashSet<string> CollectReferencedFields(AstNode condition)
+    private static (HashSet<string> Fields, bool HasCall) CollectReferencedFields(AstNode condition)
     {
         var set = new HashSet<string>(System.StringComparer.Ordinal);
-        Walk(condition, set);
-        return set;
+        var hasCall = false;
+        Walk(condition, set, ref hasCall);
+        return (set, hasCall);
 
-        static void Walk(AstNode? node, HashSet<string> sink)
+        static void Walk(AstNode? node, HashSet<string> sink, ref bool hasCall)
         {
             if (node is null) return;
             switch (node)
@@ -165,17 +171,18 @@ internal static class InvariantPreservationGenerator
                     sink.Add(id.Name);
                     break;
                 case MemberAccessExpr m:
-                    Walk(m.Object, sink);
+                    Walk(m.Object, sink, ref hasCall);
                     break;
                 case BinaryExpr b:
-                    Walk(b.Left, sink); Walk(b.Right, sink); break;
+                    Walk(b.Left, sink, ref hasCall); Walk(b.Right, sink, ref hasCall); break;
                 case UnaryExpr u:
-                    Walk(u.Operand, sink); break;
+                    Walk(u.Operand, sink, ref hasCall); break;
                 case IfExpr ie:
-                    Walk(ie.Condition, sink); Walk(ie.ThenBranch, sink); Walk(ie.ElseBranch, sink); break;
+                    Walk(ie.Condition, sink, ref hasCall); Walk(ie.ThenBranch, sink, ref hasCall); Walk(ie.ElseBranch, sink, ref hasCall); break;
                 case CallExpr c:
-                    Walk(c.Target, sink);
-                    foreach (var a in c.Arguments) Walk(a, sink);
+                    hasCall = true;
+                    Walk(c.Target, sink, ref hasCall);
+                    foreach (var a in c.Arguments) Walk(a, sink, ref hasCall);
                     break;
                 case QualifiedIdentifierExpr q when q.Parts.Count > 0:
                     sink.Add(q.Parts[0]); break;

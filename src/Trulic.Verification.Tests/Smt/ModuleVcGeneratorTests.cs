@@ -709,4 +709,41 @@ shape Account {
         Assert.NotEmpty(overlap);
         Assert.All(overlap, vc => Assert.Equal(VcTier.Background, vc.Tier));
     }
+
+    [Fact]
+    public void InvariantPreservation_CheckWithFunctionCall_DisablesShortCircuit()
+    {
+        // The check contains a function call. Even though the call's named
+        // argument (`Status`) and the transformer's assigned field (`Status`)
+        // overlap incidentally, what matters is that *any* call inside a
+        // check can transitively read fields the transformer also touches,
+        // so the structural short-circuit must not fire. ADR-0003 §Structural
+        // short-circuit on invariant preservation requires this.
+        var output = Run(@"
+module Test.Invariant
+
+union AccountStatus {
+  Pending
+  Active
+}
+
+pure IsValidStatus(s: AccountStatus): Boolean { return true; }
+
+shape Account {
+  Balance: Integer
+  Status: AccountStatus
+
+  transitions on Status {
+    Activate() {
+      Pending => Active
+    }
+  }
+
+  check IsValidStatus(Status) rejects InvalidStatus(""bad"")
+}
+");
+        var vc = output.Results.Single(r => r.Claim == ModuleVcClaim.InvariantPreservation);
+        Assert.Equal(VerificationState.Unverified, vc.State);
+        Assert.Equal(VcTier.Background, vc.Tier);
+    }
 }
