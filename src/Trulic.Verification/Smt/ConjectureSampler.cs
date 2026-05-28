@@ -427,6 +427,16 @@ public sealed class ConjectureSampler
             {
                 throw new InterpreterUnknownException($"`{name}` has no body");
             }
+            if (callee.Params.Count != call.Arguments.Count)
+            {
+                // Defence against malformed AST or future syntax that lets a
+                // call escape arity checking — throw a typed exception the
+                // outer loop catches and surfaces as Unverified with a clear
+                // detail, rather than letting the indexer below raise
+                // IndexOutOfRangeException.
+                throw new InterpreterUnknownException(
+                    $"call to `{name}` has {call.Arguments.Count} arg(s); expected {callee.Params.Count}");
+            }
             // Lexical scoping: the callee sees only its own parameters,
             // not the caller's locals or any conjecture-level bindings.
             // Arguments are still evaluated in the caller's `env`.
