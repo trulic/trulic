@@ -108,7 +108,13 @@ public sealed class ConjectureSampler
             bindings.Add((b.Name, baseName));
         }
 
-        var rng = new Random(unchecked((int)seed));
+        // XOR-fold the 64-bit seed before casting to int so the upper
+        // 32 bits aren't silently dropped. Two seeds that share the
+        // lower 32 bits (e.g. derived from "X" / "Y" hashing to similar
+        // truncations) would otherwise produce identical sample streams
+        // and the seed-reproducibility contract would be observable
+        // only up to half its bits.
+        var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
         var interpreter = new Interpreter(enclosingFunction, functionsByName);
 
         for (int caseIdx = 0; caseIdx < caseCount; caseIdx++)
