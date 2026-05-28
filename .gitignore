@@ -68,3 +68,6 @@ BenchmarkDotNet.Artifacts/
 *.nupkg
 *.snupkg
 artifacts/
+
+# Trulic proof-cache (#207) — discharge cache, never committed
+.trulic/proof-cache/

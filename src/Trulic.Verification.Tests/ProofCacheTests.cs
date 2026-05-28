@@ -8,9 +8,8 @@ namespace Trulic.Verification.Tests;
 
 /// <summary>
 /// Tests for <see cref="ProofCache"/> (#207): per-module function-attached
-/// entries keyed by claim hash, the whole-tree-keyed module-VC store,
-/// version-axis invalidation, persistence round-trips, and corruption
-/// resilience.
+/// entries keyed by claim hash, version-axis invalidation, persistence
+/// round-trips, and corruption resilience.
 /// </summary>
 public sealed class ProofCacheTests : IDisposable
 {
@@ -95,20 +94,20 @@ public sealed class ProofCacheTests : IDisposable
         cache.PutClaim("M", 2UL, new CachedClaim("proof_a", "a.trulic", 1, 1, VerificationState.Failed, "bad", "M.A"));
         cache.Flush();
 
-        var all = ProofCache.LoadAllClaims(_root, "1.0.0");
+        var all = ProofCache.LoadAllEntries(_root, "1.0.0");
         Assert.Equal(2, all.Count);
         // Sorted by source file then line: a.trulic before b.trulic.
-        Assert.Equal("proof_a", all[0].EntryName);
+        Assert.Equal("proof_a", all[0].Claim.EntryName);
 
         // A different version sees nothing.
-        Assert.Empty(ProofCache.LoadAllClaims(_root, "9.9.9"));
+        Assert.Empty(ProofCache.LoadAllEntries(_root, "9.9.9"));
     }
 
     [Fact]
     public void LoadAllClaims_EmptyWhenNoCacheDir()
     {
         var fresh = Path.Combine(_root, "nope");
-        Assert.Empty(ProofCache.LoadAllClaims(fresh, "1.0.0"));
+        Assert.Empty(ProofCache.LoadAllEntries(fresh, "1.0.0"));
     }
 
     [Fact]
@@ -120,7 +119,7 @@ public sealed class ProofCacheTests : IDisposable
 
         var cache = ProofCache.ForRoot(_root, "1.0.0");
         Assert.False(cache.TryGetClaim("M", 7UL, out _));
-        Assert.Empty(ProofCache.LoadAllClaims(_root, "1.0.0"));
+        Assert.Empty(ProofCache.LoadAllEntries(_root, "1.0.0"));
     }
 
     [Fact]
@@ -147,7 +146,7 @@ public sealed class ProofCacheTests : IDisposable
     {
         Assert.Throws<ArgumentNullException>(() => ProofCache.ForRoot(null!, "1.0.0"));
         Assert.Throws<ArgumentNullException>(() => ProofCache.ForRoot(_root, null!));
-        Assert.Throws<ArgumentNullException>(() => ProofCache.LoadAllClaims(null!, "1.0.0"));
+        Assert.Throws<ArgumentNullException>(() => ProofCache.LoadAllEntries(null!, "1.0.0"));
 
         var cache = ProofCache.ForRoot(_root, "1.0.0");
         Assert.Throws<ArgumentNullException>(() => cache.PutClaim("M", 1UL, null!));

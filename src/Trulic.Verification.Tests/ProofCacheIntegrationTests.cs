@@ -46,6 +46,9 @@ public sealed class ProofCacheIntegrationTests : IDisposable
           proof "double is plus self" forall (n) {
             (n) == n + n
           }
+          conjecture "double sampled" forall (n) {
+            (n) == n + n
+          }
         {
           return n * 2;
         }

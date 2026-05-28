@@ -140,20 +140,10 @@ public sealed class ProofCache
 
     /// <summary>
     /// Read every cached function-attached claim under <paramref name="rootDir"/>
-    /// for the current version, without discharging anything. Backs
-    /// <c>compile proof status</c> and the committable sidecar.
-    /// </summary>
-    public static IReadOnlyList<CachedClaim> LoadAllClaims(string rootDir) =>
-        LoadAllClaims(rootDir, TrulicVersion.Current);
-
-    /// <summary>Overload with an explicit version, for tests.</summary>
-    public static IReadOnlyList<CachedClaim> LoadAllClaims(string rootDir, string version) =>
-        LoadAllEntries(rootDir, version).Select(e => e.Claim).ToList();
-
-    /// <summary>
-    /// Like <see cref="LoadAllClaims(string, string)"/> but pairs each claim
-    /// with its cache key, so <c>compile proof status</c> can detect drift by
-    /// comparing keys against the current source.
+    /// for the current version, pairing each with its cache key, without
+    /// discharging anything. Backs <c>compile proof status</c> (which compares
+    /// keys against the current source to detect drift) and the committable
+    /// sidecar.
     /// </summary>
     public static IReadOnlyList<CachedEntry> LoadAllEntries(string rootDir) =>
         LoadAllEntries(rootDir, TrulicVersion.Current);

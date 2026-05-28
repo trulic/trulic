@@ -300,6 +300,26 @@ public class LogicHasherTests
     }
 
     [Fact]
+    public void ComputeTargetHashes_CoversTraitsAliasesAndUnnamedDecls()
+    {
+        // Exercises DeclName for traits / type aliases, and the unnamed-decl
+        // fall-through for a top-level tag declaration.
+        var hashes = LogicHasher.ComputeTargetHashes(Parse("""
+            module Test.H
+            tag PII propagates
+            type Money: Decimal
+            trait Billable {
+              Total: Money
+            }
+            """));
+
+        Assert.True(hashes.ContainsKey("Test.H.Money"));
+        Assert.True(hashes.ContainsKey("Test.H.Billable"));
+        // The tag declaration has no DeclName entry (returns null).
+        Assert.False(hashes.ContainsKey("Test.H.PII"));
+    }
+
+    [Fact]
     public void CapabilityDefaultsFingerprint_IsStableAndNonZero()
     {
         Assert.NotEqual(0UL, LogicHasher.CapabilityDefaultsFingerprint());

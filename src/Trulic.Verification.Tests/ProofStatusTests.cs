@@ -38,6 +38,9 @@ public sealed class ProofStatusTests : IDisposable
           proof "double is plus self" forall (n) {
             (n) == n + n
           }
+          conjecture "double sampled" forall (n) {
+            (n) == n + n
+          }
         {
           return n * 2;
         }
