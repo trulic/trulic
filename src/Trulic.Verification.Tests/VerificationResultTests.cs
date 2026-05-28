@@ -200,6 +200,51 @@ public class VerificationResultTests
     }
 
     [Fact]
+    public void Equals_IsTrue_WhenConsumedSymbolsAreInDifferentOrder()
+    {
+        // Multi-set semantics per ADR-0003 §Counter-example payload:
+        // ConsumedSymbols is the cache-key contribution from discharge
+        // dependencies. The order the encoder happened to assert symbols
+        // in must not affect cache equality.
+        var a = new VerificationResult(
+            "vc.invariant.Account", "Account.trulic", 10, 1,
+            VerificationState.Verified,
+            ConsumedSymbols: new[]
+            {
+                new ConsumedRef("Account.Balance", 1UL),
+                new ConsumedRef("Account.Status", 2UL),
+            });
+        var b = new VerificationResult(
+            "vc.invariant.Account", "Account.trulic", 10, 1,
+            VerificationState.Verified,
+            ConsumedSymbols: new[]
+            {
+                new ConsumedRef("Account.Status", 2UL),
+                new ConsumedRef("Account.Balance", 1UL),
+            });
+
+        Assert.Equal(a, b);
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+    }
+
+    [Fact]
+    public void Equals_IsFalse_WhenConsumedSymbolsBagDiffers()
+    {
+        // Multi-set equality still distinguishes {x} from {x, x}.
+        var a = new VerificationResult(
+            "vc", "f.trulic", 1, 1, VerificationState.Verified,
+            ConsumedSymbols: new[] { new ConsumedRef("X", 1UL) });
+        var b = new VerificationResult(
+            "vc", "f.trulic", 1, 1, VerificationState.Verified,
+            ConsumedSymbols: new[]
+            {
+                new ConsumedRef("X", 1UL),
+                new ConsumedRef("X", 1UL),
+            });
+        Assert.NotEqual(a, b);
+    }
+
+    [Fact]
     public void Witness_GetHashCode_IsIndependentOfFieldInsertionOrder()
     {
         // FieldsEqual compares dictionaries by key lookup, so two witnesses

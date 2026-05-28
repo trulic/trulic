@@ -101,6 +101,13 @@ public sealed record VerificationResult(
     /// siblings that produce identical trace sequences in fresh lists, and
     /// would break #207's cache deduplication of identical
     /// <see cref="ConsumedSymbols"/> / <see cref="ConsumedProofs"/> sets.
+    ///
+    /// <para><see cref="TraceHashes"/> is compared as an ordered sequence
+    /// (execution order is part of the trace's identity for #42), while
+    /// <see cref="ConsumedSymbols"/> and <see cref="ConsumedProofs"/> are
+    /// compared as multi-sets — the documented set semantics, so two
+    /// discharges that consumed the same dependencies in different
+    /// encoder-internal orders hash and compare equal for #207's cache.</para>
     /// </summary>
     public bool Equals(VerificationResult? other)
     {
@@ -120,8 +127,8 @@ public sealed record VerificationResult(
             && Equals(Witness, other.Witness)
             && Tier == other.Tier
             && TraceHashesEqual(TraceHashes, other.TraceHashes)
-            && ConsumedRefsEqual(ConsumedSymbols, other.ConsumedSymbols)
-            && ConsumedRefsEqual(ConsumedProofs, other.ConsumedProofs);
+            && ConsumedRefsBagEqual(ConsumedSymbols, other.ConsumedSymbols)
+            && ConsumedRefsBagEqual(ConsumedProofs, other.ConsumedProofs);
     }
 
     public override int GetHashCode()
@@ -145,14 +152,10 @@ public sealed record VerificationResult(
             foreach (var h in TraceHashes)
                 hash.Add(h);
         }
-        if (ConsumedSymbols is not null)
-        {
-            foreach (var c in ConsumedSymbols) hash.Add(c);
-        }
-        if (ConsumedProofs is not null)
-        {
-            foreach (var c in ConsumedProofs) hash.Add(c);
-        }
+        // ConsumedSymbols / ConsumedProofs are multi-sets; XOR is
+        // commutative + associative so the fold is invariant under order.
+        hash.Add(ConsumedRefsBagHash(ConsumedSymbols));
+        hash.Add(ConsumedRefsBagHash(ConsumedProofs));
         return hash.ToHashCode();
     }
 
@@ -168,15 +171,41 @@ public sealed record VerificationResult(
         return true;
     }
 
-    private static bool ConsumedRefsEqual(IReadOnlyList<ConsumedRef>? a, IReadOnlyList<ConsumedRef>? b)
+    private static bool ConsumedRefsBagEqual(IReadOnlyList<ConsumedRef>? a, IReadOnlyList<ConsumedRef>? b)
     {
         if (ReferenceEquals(a, b)) return true;
         if (a is null || b is null) return false;
         if (a.Count != b.Count) return false;
-        for (int i = 0; i < a.Count; i++)
+        // Multi-set comparison: group both sides by ConsumedRef value and
+        // require identical counts. ConsumedRef is a record so Equals /
+        // GetHashCode already give value semantics for the grouping key.
+        var counts = new Dictionary<ConsumedRef, int>(a.Count);
+        foreach (var r in a)
         {
-            if (!Equals(a[i], b[i])) return false;
+            counts.TryGetValue(r, out var n);
+            counts[r] = n + 1;
+        }
+        foreach (var r in b)
+        {
+            if (!counts.TryGetValue(r, out var n) || n == 0) return false;
+            counts[r] = n - 1;
         }
         return true;
+    }
+
+    private static int ConsumedRefsBagHash(IReadOnlyList<ConsumedRef>? refs)
+    {
+        if (refs is null) return 0;
+        // Per-entry hashes XOR-folded into one value so the result is
+        // invariant under enumeration order while still distinguishing
+        // distinct multi-sets (an entry that appears twice contributes
+        // hash ^ hash = 0, but its absence/presence still flips the fold
+        // when paired with the other surviving entries).
+        int acc = refs.Count; // include cardinality so {x} and {x, x} differ.
+        foreach (var r in refs)
+        {
+            acc ^= r is null ? 0 : r.GetHashCode();
+        }
+        return acc;
     }
 }
