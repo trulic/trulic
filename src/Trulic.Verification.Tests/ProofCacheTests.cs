@@ -88,30 +88,15 @@ public sealed class ProofCacheTests : IDisposable
     }
 
     [Fact]
-    public void ModuleVcs_HitOnMatchingTreeHash_MissOnChange()
-    {
-        var cache = ProofCache.ForRoot(_root, "1.0.0");
-        cache.PutModuleVcs(0xABCUL, new[] { Claim("vc_M_Check") });
-        cache.Flush();
-
-        var reopen = ProofCache.ForRoot(_root, "1.0.0");
-        Assert.True(reopen.TryGetModuleVcs(0xABCUL, out var hits));
-        Assert.Single(hits);
-        Assert.False(reopen.TryGetModuleVcs(0xDEFUL, out var misses));
-        Assert.Empty(misses);
-    }
-
-    [Fact]
     public void LoadAllClaims_ReturnsSortedEntries_RespectingVersion()
     {
         var cache = ProofCache.ForRoot(_root, "1.0.0");
         cache.PutClaim("M", 1UL, new CachedClaim("proof_b", "b.trulic", 2, 1, VerificationState.Verified, null, "M.B"));
         cache.PutClaim("M", 2UL, new CachedClaim("proof_a", "a.trulic", 1, 1, VerificationState.Failed, "bad", "M.A"));
-        cache.PutModuleVcs(0x1UL, new[] { new CachedClaim("vc_M_Check", "z.trulic", 9, 1, VerificationState.Verified, null, "M.C") });
         cache.Flush();
 
         var all = ProofCache.LoadAllClaims(_root, "1.0.0");
-        Assert.Equal(3, all.Count);
+        Assert.Equal(2, all.Count);
         // Sorted by source file then line: a.trulic before b.trulic.
         Assert.Equal("proof_a", all[0].EntryName);
 
@@ -166,6 +151,5 @@ public sealed class ProofCacheTests : IDisposable
 
         var cache = ProofCache.ForRoot(_root, "1.0.0");
         Assert.Throws<ArgumentNullException>(() => cache.PutClaim("M", 1UL, null!));
-        Assert.Throws<ArgumentNullException>(() => cache.PutModuleVcs(1UL, null!));
     }
 }

@@ -20,7 +20,8 @@ public sealed record CachedClaim(
     int Column,
     VerificationState State,
     string? Message,
-    string TargetFunction);
+    string TargetFunction,
+    string BlockName = "");
 
 /// <summary>
 /// The proof / conjecture / module-VC discharge cache (#207). Verification is
@@ -28,27 +29,24 @@ public sealed record CachedClaim(
 /// cache lives under <c>&lt;root&gt;/.trulic/proof-cache/</c> (gitignored) and
 /// is keyed by <c>{logicHash, trulicVersion}</c> (ADR-0002).
 /// <para>
-/// Two on-disk shapes, per the #207 grilling:
-/// <list type="bullet">
-///   <item><b>Function-attached</b> (<c>proof</c> / <c>conjecture</c>): one
-///   file per module, <c>&lt;Module&gt;.json</c>, keyed by the claim's
-///   <c>Combine(transitive LogicHash, block content hash)</c>. Upserted across
-///   runs so editing one function never invalidates another's cached
-///   proofs — the precise, incremental path.</item>
-///   <item><b>Module VCs</b>: a single <c>module-vcs.json</c> headed by the
-///   whole source-tree hash. Reused only when the entire tree (for this
-///   version) is unchanged, then replaced wholesale. Per-VC consumed-symbol
-///   keying (ADR-0003) — which would make this incremental — awaits the
-///   encoder populating <c>ConsumedSymbols</c>; until then a tree-wide key is
-///   the only key that never serves a stale "verified".</item>
-/// </list>
+/// Function-attached claims (<c>proof</c> / <c>conjecture</c>) are stored one
+/// file per module, <c>&lt;Module&gt;.json</c>, keyed by the claim's
+/// <c>Combine(transitive LogicHash, block content hash)</c> and upserted
+/// across runs — so editing one function never invalidates another's cached
+/// proofs (the precise, incremental path the #207 grilling specified).
 /// </para>
-/// <para>Not thread-safe; the discharge dispatchers call it sequentially.</para>
+/// <para>
+/// Module VCs are intentionally <em>not</em> cached here: precise per-VC
+/// invalidation needs the encoder to publish <c>ConsumedSymbols</c>
+/// (ADR-0003), which is not yet implemented, and the only safe alternative —
+/// a whole-source-tree key — reuses results only on a wholly-unchanged tree
+/// while dropping the VCs' diagnostics on a hit. Module VCs therefore
+/// re-discharge every run until the consumed-symbol mechanism lands.
+/// </para>
+/// <para>Not thread-safe; the discharge dispatcher calls it sequentially.</para>
 /// </summary>
 public sealed class ProofCache
 {
-    private const string ModuleVcFileName = "module-vcs.json";
-
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -59,9 +57,6 @@ public sealed class ProofCache
     private readonly string _version;
     private readonly Dictionary<string, ModuleCacheFile> _modules = new(StringComparer.Ordinal);
     private readonly HashSet<string> _dirtyModules = new(StringComparer.Ordinal);
-
-    private ModuleVcCacheFile? _moduleVcs;
-    private bool _moduleVcsDirty;
 
     /// <summary>The directory cache files live in.</summary>
     public string CacheDirectory => _cacheDir;
@@ -123,43 +118,12 @@ public sealed class ProofCache
         _dirtyModules.Add(moduleName);
     }
 
-    // ----- Module VCs (whole-tree keyed) -----
-
-    /// <summary>
-    /// Return all cached module-VC results when the stored tree hash and
-    /// version both match the current run; otherwise false.
-    /// </summary>
-    public bool TryGetModuleVcs(ulong treeHash, out IReadOnlyList<CachedClaim> claims)
-    {
-        var file = LoadModuleVcs();
-        if (file.Version == _version && file.TreeHash == Key(treeHash))
-        {
-            claims = file.Entries;
-            return true;
-        }
-        claims = Array.Empty<CachedClaim>();
-        return false;
-    }
-
-    /// <summary>Replace the module-VC cache wholesale for the given tree hash.</summary>
-    public void PutModuleVcs(ulong treeHash, IReadOnlyList<CachedClaim> claims)
-    {
-        ArgumentNullException.ThrowIfNull(claims);
-        _moduleVcs = new ModuleVcCacheFile
-        {
-            Version = _version,
-            TreeHash = Key(treeHash),
-            Entries = claims.ToList(),
-        };
-        _moduleVcsDirty = true;
-    }
-
     // ----- Persistence -----
 
     /// <summary>Write every dirty cache file to disk, creating the directory.</summary>
     public void Flush()
     {
-        if (_dirtyModules.Count == 0 && !_moduleVcsDirty) return;
+        if (_dirtyModules.Count == 0) return;
 
         Directory.CreateDirectory(_cacheDir);
 
@@ -169,20 +133,12 @@ public sealed class ProofCache
             File.WriteAllText(path, JsonSerializer.Serialize(_modules[moduleName], JsonOptions));
         }
         _dirtyModules.Clear();
-
-        if (_moduleVcsDirty && _moduleVcs is not null)
-        {
-            var path = Path.Combine(_cacheDir, ModuleVcFileName);
-            File.WriteAllText(path, JsonSerializer.Serialize(_moduleVcs, JsonOptions));
-            _moduleVcsDirty = false;
-        }
     }
 
     /// <summary>
     /// Read every cached function-attached claim under <paramref name="rootDir"/>
     /// for the current version, without discharging anything. Backs
-    /// <c>compile proof status</c> and the committable sidecar. Module-VC
-    /// entries are included so status reflects the whole cache.
+    /// <c>compile proof status</c> and the committable sidecar.
     /// </summary>
     public static IReadOnlyList<CachedClaim> LoadAllClaims(string rootDir) =>
         LoadAllClaims(rootDir, TrulicVersion.Current);
@@ -197,15 +153,6 @@ public sealed class ProofCache
         var claims = new List<CachedClaim>();
         foreach (var path in Directory.GetFiles(dir, "*.json").OrderBy(p => p, StringComparer.Ordinal))
         {
-            var name = Path.GetFileName(path);
-            if (string.Equals(name, ModuleVcFileName, StringComparison.Ordinal))
-            {
-                var vc = ReadJson<ModuleVcCacheFile>(path);
-                if (vc is not null && vc.Version == version)
-                    claims.AddRange(vc.Entries);
-                continue;
-            }
-
             var file = ReadJson<ModuleCacheFile>(path);
             if (file is not null && file.Version == version)
                 claims.AddRange(file.Entries.Values);
@@ -226,14 +173,6 @@ public sealed class ProofCache
         var file = ReadJson<ModuleCacheFile>(path) ?? new ModuleCacheFile { Version = _version };
         _modules[moduleName] = file;
         return file;
-    }
-
-    private ModuleVcCacheFile LoadModuleVcs()
-    {
-        if (_moduleVcs is not null) return _moduleVcs;
-        var path = Path.Combine(_cacheDir, ModuleVcFileName);
-        _moduleVcs = ReadJson<ModuleVcCacheFile>(path) ?? new ModuleVcCacheFile { Version = _version };
-        return _moduleVcs;
     }
 
     private static T? ReadJson<T>(string path) where T : class
@@ -263,12 +202,5 @@ public sealed class ProofCache
     {
         public string Version { get; set; } = "";
         public Dictionary<string, CachedClaim> Entries { get; set; } = new(StringComparer.Ordinal);
-    }
-
-    private sealed class ModuleVcCacheFile
-    {
-        public string Version { get; set; } = "";
-        public string TreeHash { get; set; } = "";
-        public List<CachedClaim> Entries { get; set; } = new();
     }
 }

@@ -41,20 +41,32 @@ public static class VerifyRunner
     /// Runs the full verification pipeline over every <c>.trulic</c>
     /// file recursively found under <paramref name="inputDir"/>.
     /// </summary>
-    public static VerifyRun Run(string inputDir, CancellationToken cancellationToken = default)
+    public static VerifyRun Run(
+        string inputDir,
+        string? cacheRoot = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(inputDir);
 
         var files = Directory.GetFiles(inputDir, "*.trulic", SearchOption.AllDirectories);
-        return RunFiles(files, cancellationToken);
+        return RunFiles(files, cacheRoot, cancellationToken);
     }
 
     /// <summary>
     /// Runs the pipeline on an explicit set of source file paths.
     /// Exposed primarily for tests.
+    /// <para>
+    /// When <paramref name="cacheRoot"/> is supplied, the proof / conjecture
+    /// discharge cache (#207) is read and written under
+    /// <c>&lt;cacheRoot&gt;/.trulic/proof-cache/</c>; a cache hit skips
+    /// re-discharge. When null (the default, and what direct callers / tests
+    /// use), discharge always runs and nothing is written to disk.
+    /// </para>
     /// </summary>
     public static VerifyRun RunFiles(
-        IReadOnlyList<string> filePaths, CancellationToken cancellationToken = default)
+        IReadOnlyList<string> filePaths,
+        string? cacheRoot = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filePaths);
 
@@ -128,7 +140,13 @@ public static class VerifyRunner
         // outcome flows through the same four-state pipeline downstream;
         // the parallel diagnostic stream carries the TRULIC3006/7/8 codes
         // so trulic.json severity overrides and LSP consumers see them.
-        var propertyOutput = ProofConjectureDispatcher.Run(parsedModules, modulePaths);
+        // The transitive Logic Hash per target keys the discharge cache and
+        // seeds the conjecture sampler reproducibly; it is computed even when
+        // caching is off so sampling outcomes don't depend on the cache flag.
+        var targetHashes = LogicHasher.ComputeTargetHashes(parsedModules);
+        var cache = cacheRoot is not null ? ProofCache.ForRoot(cacheRoot) : null;
+        var propertyOutput = ProofConjectureDispatcher.Run(parsedModules, modulePaths, cache, targetHashes);
+        cache?.Flush();
         diagnostics.AddRange(propertyOutput.Diagnostics);
         if (propertyOutput.Results.Count > 0)
         {
