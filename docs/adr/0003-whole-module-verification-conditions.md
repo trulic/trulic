@@ -22,8 +22,9 @@ opposed to a single function or shape an author annotated with `proof` /
 - The four claim families derived from the module's semantic model.
 - The reuse contract with the `Trulic.AST → Z3` encoder substrate built for
   #200 (`src/Trulic.Verification/Smt/SmtEncoder.cs`).
-- The structured counter-example payload that extends `VerificationResult`,
-  and the mirrored shape in `docs/spec/doc-artifact.schema.json`.
+- The structured counter-example payload that extends `VerificationResult`
+  (runtime-only for v0.2 — the `doc-artifact.schema.json` mirror is
+  deferred to #293's pre-1.0 schema freeze).
 - The encoder-failure escape hatch (`TRULIC8xxx`).
 - The boundary against structural analyzers and against #207's caching /
   CLI surface.
@@ -148,10 +149,12 @@ identically by every claim family (and by `verify` / `proof` /
 | `Reason` | `VerificationFailureReason?` enum | Set on every non-`Verified` outcome. Values: `RejectionVariantDead`, `InvariantViolated`, `TypeUninhabited`, `MatchInputUncovered`, `ProofDisproven`, `TimeoutInDischarge`, `RefusedOperator`, `CallDepthExceeded`, `EncoderError`, `DischargeDeferred`. |
 | `ConsumedSymbols`, `ConsumedProofs` | `IReadOnlyList<ConsumedRef>` | Populated on every discharged VC, regardless of outcome. Inputs to #207's cache key. |
 
-`doc-artifact.schema.json` gains the mirrored field shapes in the same PR
-slice that introduces them. The schema is bumped per its own changelog
-(`docs/spec/doc-artifact.CHANGELOG.md`). The pre-1.0 freeze (#293)
-consumes the final shape.
+For v0.2, these fields stay runtime-only. The
+`doc-artifact.schema.json` mirror is deferred to #293's pre-1.0 schema
+freeze, which consumes the final shape after all four claim families
+have stabilised. The schema changelog (`docs/spec/doc-artifact.CHANGELOG.md`)
+records the deferral explicitly so consumers know not to expect a
+`Witness` field on the doc artifact before #293 lands.
 
 ADR-0002 committed to no formal JSON schema for `VerificationResult` in
 v0.2. This ADR holds that line — the C# record is the source of truth;
