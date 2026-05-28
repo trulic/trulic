@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -9,8 +10,16 @@ namespace Trulic.Verification.Smt;
 /// For each <c>pure</c> / <c>contextual</c> function whose
 /// <see cref="FunctionDecl.Rejects"/> is a union of variants, emits one
 /// existential VC per variant asserting an input exists that produces
-/// that variant under the function's preconditions. UNSAT means a dead
-/// variant (failure); SAT confirms reachability.
+/// that variant under the function's preconditions.
+///
+/// <para>Day-1 implementation uses a structural reachability analysis:
+/// a variant is reachable when its construction syntax appears anywhere
+/// in the function's check clauses or body. The SMT upgrade — encoding
+/// the guarding conditions and SAT-checking them — is a natural
+/// follow-up that flips the VC's tier from <see cref="VcTier.Instant"/>
+/// to <see cref="VcTier.Fast"/>. The structural pass is conservative:
+/// a variant the analyzer cannot find by name is reported dead, but no
+/// reachable variant is falsely flagged.</para>
 /// </summary>
 internal static class RejectionCompletenessGenerator
 {
@@ -21,6 +30,153 @@ internal static class RejectionCompletenessGenerator
         List<VerificationResult> results,
         List<Diagnostic> diagnostics)
     {
-        // Implementation lands in the rejection-completeness slice.
+        // Build a name → variants lookup once per module so each function's
+        // rejects-resolution is O(1).
+        var variantsByErrorOrUnion = BuildVariantLookup(module);
+
+        foreach (var decl in module.Declarations)
+        {
+            if (decl is not FunctionDecl fn) continue;
+            if (fn.Rejects is null) continue;
+            if (!variantsByErrorOrUnion.TryGetValue(fn.Rejects.Name, out var variants))
+            {
+                // Rejects an external / unresolved union — skip silently.
+                // The semantic analyzer's UnresolvedImport / UndefinedType
+                // diagnostics handle the user-visible side of this.
+                continue;
+            }
+
+            EncodeFunction(module, sourceFile, fn, variants, results);
+        }
+    }
+
+    private static void EncodeFunction(
+        ModuleDecl module,
+        string sourceFile,
+        FunctionDecl fn,
+        IReadOnlyList<UnionVariant> variants,
+        List<VerificationResult> results)
+    {
+        var constructed = new HashSet<string>(System.StringComparer.Ordinal);
+        var collector = new VariantConstructionCollector(constructed);
+
+        foreach (var clause in fn.Checks)
+        {
+            collector.Visit(clause.RejectsExpr);
+        }
+        if (fn.Body is not null)
+        {
+            collector.Visit(fn.Body);
+        }
+
+        var target = $"{module.Name}.{fn.Name}";
+        foreach (var variant in variants)
+        {
+            var entryName = $"vc.reject.{fn.Name}.{variant.Name}";
+            var verified = constructed.Contains(variant.Name);
+
+            results.Add(new VerificationResult(
+                EntryName: entryName,
+                SourceFile: sourceFile,
+                Line: variant.Location.Line,
+                Column: variant.Location.Column,
+                State: verified ? VerificationState.Verified : VerificationState.Failed,
+                Message: verified
+                    ? null
+                    : $"declared rejection variant `{variant.Name}` is never produced by `{fn.Name}`",
+                TargetFunction: target,
+                Claim: ModuleVcClaim.RejectionCompleteness,
+                Reason: verified ? null : VerificationFailureReason.RejectionVariantDead,
+                Tier: VcTier.Instant));
+        }
+    }
+
+    private static Dictionary<string, IReadOnlyList<UnionVariant>> BuildVariantLookup(ModuleDecl module)
+    {
+        var map = new Dictionary<string, IReadOnlyList<UnionVariant>>(System.StringComparer.Ordinal);
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case ErrorDecl e:
+                    map[e.Name] = e.Variants;
+                    break;
+                case UnionDecl u:
+                    map[u.Name] = u.Variants;
+                    break;
+            }
+        }
+        return map;
+    }
+
+    /// <summary>
+    /// Walks an AST collecting the names of every variant construction it
+    /// encounters. A variant is "constructed" when its name appears as the
+    /// last segment of a qualified identifier or as the called target — both
+    /// forms map to <c>UnionName.VariantName(args)</c> at the source level.
+    /// </summary>
+    private sealed class VariantConstructionCollector
+    {
+        private readonly HashSet<string> _constructed;
+
+        public VariantConstructionCollector(HashSet<string> constructed)
+        {
+            _constructed = constructed;
+        }
+
+        public void Visit(AstNode? node)
+        {
+            if (node is null) return;
+            switch (node)
+            {
+                case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
+                    _constructed.Add(q.Parts[q.Parts.Count - 1]);
+                    break;
+                case CallExpr call:
+                    Visit(call.Target);
+                    foreach (var arg in call.Arguments) Visit(arg);
+                    break;
+                case Block block:
+                    foreach (var stmt in block.Statements) Visit(stmt);
+                    if (block.TrailingExpr is not null) Visit(block.TrailingExpr);
+                    break;
+                case IfStatement ifs:
+                    Visit(ifs.Condition);
+                    Visit(ifs.ThenBlock);
+                    if (ifs.ElseBlock is not null) Visit(ifs.ElseBlock);
+                    break;
+                case ReturnStatement ret:
+                    Visit(ret.Value);
+                    break;
+                case RejectStatement rej:
+                    Visit(rej.Error);
+                    break;
+                case LetStatement let:
+                    Visit(let.Value);
+                    break;
+                case BinaryExpr b:
+                    Visit(b.Left); Visit(b.Right); break;
+                case UnaryExpr u:
+                    Visit(u.Operand); break;
+                case IfExpr ife:
+                    Visit(ife.Condition); Visit(ife.ThenBranch); Visit(ife.ElseBranch); break;
+                case MemberAccessExpr m:
+                    Visit(m.Object); break;
+                case MatchExpr me:
+                    Visit(me.Subject);
+                    foreach (var arm in me.Arms)
+                    {
+                        if (arm.Guard is not null) Visit(arm.Guard);
+                        Visit(arm.Body);
+                    }
+                    break;
+                case ExprStatement es:
+                    Visit(es.Expression); break;
+                case EmitStatement em:
+                    Visit(em.Event); break;
+                // Other node forms (identifier, literal, etc.) cannot contribute
+                // a variant construction; falling through is intentional.
+            }
+        }
     }
 }

@@ -98,44 +98,63 @@ type PlainInt: Integer
     // Claim family: rejection completeness
     // ------------------------------------------------------------------
 
-    [Fact(Skip = "Requires #201 rejection-completeness slice: per-variant ∃ encoding of `rejects T` unions.")]
+    [Fact]
     public void RejectionCompleteness_ReachableVariant_Verifies()
     {
         var output = Run(@"
 module Test.Rejection
 
-union DivError { ZeroDivisor }
+error DivError {
+  ZeroDivisor
+}
 
-pure SafeDiv(a: Integer, b: Integer): Integer rejects DivError
+pure SafeDiv(a: Integer, b: Integer): Integer
+  rejects DivError
+  check b != 0 rejects DivError.ZeroDivisor
 {
-  if b == 0 { return Err(ZeroDivisor); }
   return a / b;
 }
 ");
-        var rcVc = output.Results.Single(r => r.Claim == ModuleVcClaim.RejectionCompleteness);
-        Assert.Equal(VerificationState.Verified, rcVc.State);
+        var rcVcs = output.Results.Where(r => r.Claim == ModuleVcClaim.RejectionCompleteness).ToList();
+        Assert.Single(rcVcs);
+        Assert.Equal(VerificationState.Verified, rcVcs[0].State);
+        Assert.Equal(VcTier.Instant, rcVcs[0].Tier);
     }
 
-    [Fact(Skip = "Requires #201 rejection-completeness slice.")]
+    [Fact]
     public void RejectionCompleteness_DeadVariant_Fails()
     {
-        // A function that never produces one of its declared rejection
-        // variants should produce a Failed VC with Reason=RejectionVariantDead.
         var output = Run(@"
 module Test.Rejection
 
-union DivError { ZeroDivisor, Overflow }
+error DivError {
+  ZeroDivisor
+  Overflow
+}
 
-pure SafeDiv(a: Integer, b: Integer): Integer rejects DivError
+pure SafeDiv(a: Integer, b: Integer): Integer
+  rejects DivError
+  check b != 0 rejects DivError.ZeroDivisor
 {
-  if b == 0 { return Err(ZeroDivisor); }
   return a / b;
 }
 ");
         var deadVariantVcs = output.Results.Where(r =>
             r.Claim == ModuleVcClaim.RejectionCompleteness
             && r.Reason == VerificationFailureReason.RejectionVariantDead).ToList();
-        Assert.NotEmpty(deadVariantVcs);
+        Assert.Single(deadVariantVcs);
+        Assert.Contains("Overflow", deadVariantVcs[0].Message);
+    }
+
+    [Fact]
+    public void RejectionCompleteness_FunctionWithoutRejects_ProducesNoResult()
+    {
+        var output = Run(@"
+module Test.Rejection
+
+pure Identity(n: Integer): Integer { return n; }
+");
+        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.RejectionCompleteness);
     }
 
     // ------------------------------------------------------------------
