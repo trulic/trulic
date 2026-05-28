@@ -465,13 +465,14 @@
       "additionalProperties": false,
       "properties": {
         "module": { "type": "string", "description": "Module containing the fulfilling site." },
-        "kind": { "type": "string", "enum": ["function", "verification", "proof", "conjecture", "transition"], "description": "Which annotation-bearing AST node surfaced this requirement." },
+        "kind": { "type": "string", "enum": ["function", "verification", "proof", "conjecture", "transition", "moduleVc"], "description": "Which annotation-bearing AST node surfaced this requirement. `moduleVc` covers whole-module verification conditions synthesized per ADR-0003 / #201." },
         "function": { "type": "string", "description": "Function name. Present for `function`, `verification`, `proof`, and `conjecture` kinds; absent for `transition` (which lives on a shape/entity instead)." },
         "verification": { "type": "string", "description": "Verify-block name. Present only when `kind` is `verification`." },
         "proof": { "type": "string", "description": "Proof-block name. Present only when `kind` is `proof`." },
         "conjecture": { "type": "string", "description": "Conjecture-block name. Present only when `kind` is `conjecture`." },
         "shape": { "type": "string", "description": "Shape or entity name. Present only when `kind` is `transition`." },
-        "transition": { "type": "string", "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`." }
+        "transition": { "type": "string", "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`." },
+        "moduleVcClaim": { "type": "string", "enum": ["rejectionCompleteness", "invariantPreservation", "checkSatisfiability", "matchExhaustivenessUnderGuards"], "description": "Module-VC claim family. Present only when `kind` is `moduleVc`. Mirrors the `Claim` field on the runtime `VerificationResult` record (ADR-0003)." }
       }
     },
     "tagGovernanceEntry": {

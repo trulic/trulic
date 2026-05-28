@@ -138,6 +138,22 @@ public static class VerifyRunner
             results = merged;
         }
 
+        // Phase 9: Whole-module verification conditions (#201, ADR-0003).
+        // Walk every module and synthesize VCs across the four claim families
+        // (rejection completeness, invariant preservation, check
+        // satisfiability, match exhaustiveness under guards). Results join
+        // the existing pipeline; TRULIC8xxx tool-internal-error diagnostics
+        // ride the same channel as TRULIC3xxx outcomes.
+        var moduleVcOutput = ModuleVcGenerator.Run(parsedModules, modulePaths);
+        diagnostics.AddRange(moduleVcOutput.Diagnostics);
+        if (moduleVcOutput.Results.Count > 0)
+        {
+            var merged = new List<VerificationResult>(results.Count + moduleVcOutput.Results.Count);
+            merged.AddRange(results);
+            merged.AddRange(moduleVcOutput.Results);
+            results = merged;
+        }
+
         return new VerifyRun(diagnostics, results);
     }
 

@@ -473,7 +473,10 @@ public class VerifyRunnerTests : IDisposable
             run.Diagnostics.Select(d => $"{d.Code}:{d.Message}")
                 .Concat(run.Results.Where(r => r.State != VerificationState.Verified)
                     .Select(r => $"{r.EntryName}={r.State}"))));
-        Assert.Single(run.Results);
+        // Filter out module-VC rows (#201). This test was written for the
+        // verify-row pipeline only; module VCs flow through the same
+        // channel now, so the verify-row count is what we assert on.
+        Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.None);
     }
 
     [Fact]
