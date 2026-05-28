@@ -408,14 +408,13 @@ internal sealed class SmtEncoder : IDisposable
         /// <summary>
         /// Wrap an existing table back into an Environment. Used by the
         /// fallback hook to recover the typed env when control flows back
-        /// from <see cref="SmtExprEncoder"/>.
+        /// from <see cref="SmtExprEncoder"/>. Always copies — the new
+        /// environment is mutable (callees Bind into it for their
+        /// parameters), so sharing the caller's dictionary directly would
+        /// leak callee bindings back into the caller frame.
         /// </summary>
         public static Environment Wrap(IReadOnlyDictionary<string, Expr> table)
         {
-            if (table is Dictionary<string, Expr> dict)
-            {
-                return new Environment(dict);
-            }
             var copy = new Dictionary<string, Expr>(StringComparer.Ordinal);
             foreach (var kv in table) copy[kv.Key] = kv.Value;
             return new Environment(copy);
