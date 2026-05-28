@@ -52,6 +52,51 @@ pure Identity(n: Integer): Integer { return n; }
         Assert.Empty(output.Diagnostics);
     }
 
+    [Fact]
+    public void Run_LengthMismatch_Throws()
+    {
+        // The argument contract requires modules.Count == modulePaths.Count.
+        var moduleAst = TrulicParser.Parse("module Test.X");
+        Assert.Throws<System.ArgumentException>(
+            () => ModuleVcGenerator.Run(new[] { moduleAst }, System.Array.Empty<string>()));
+    }
+
+    [Fact]
+    public void Run_NullModules_Throws()
+    {
+        Assert.Throws<System.ArgumentNullException>(
+            () => ModuleVcGenerator.Run(null!, System.Array.Empty<string>()));
+    }
+
+    [Fact]
+    public void Run_NullPaths_Throws()
+    {
+        Assert.Throws<System.ArgumentNullException>(
+            () => ModuleVcGenerator.Run(System.Array.Empty<ModuleDecl>(), null!));
+    }
+
+    [Fact]
+    public void EncoderInternalDiagnostic_Format_IsStable()
+    {
+        // Direct coverage for the TRULIC8001 helper. The catch
+        // (System.Exception) paths inside each generator route to this
+        // helper; the format must stay diff-friendly for #194 / LSP
+        // consumers.
+        var diag = Trulic.Verification.Smt.ModuleVcGenerator.EncoderInternalDiagnostic(
+            claim: "check satisfiability",
+            subject: "Test.Foo.Bar",
+            detail: "z3 segfaulted",
+            location: new SourceLocation(7, 2));
+        Assert.Equal("TRULIC8001", diag.Code);
+        Assert.Contains("Encoder failure", diag.Message);
+        Assert.Contains("check satisfiability", diag.Message);
+        Assert.Contains("Test.Foo.Bar", diag.Message);
+        Assert.Contains("z3 segfaulted", diag.Message);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Equal(7, diag.Location.Line);
+        Assert.Equal(2, diag.Location.Column);
+    }
+
     // ------------------------------------------------------------------
     // Claim family: check satisfiability
     // ------------------------------------------------------------------
@@ -143,6 +188,41 @@ type Constrained: Integer check value / 2 == 0 rejects Bad(""odd"")
         var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
         Assert.Equal(VerificationState.Refused, checkVc.State);
         Assert.Equal(VerificationFailureReason.RefusedOperator, checkVc.Reason);
+    }
+
+    [Fact]
+    public void CheckSatisfiability_ShapeRefused_RoutesToRefused()
+    {
+        // Mirror the type-alias Refused test for the shape branch
+        // (separate catch block in CheckSatisfiabilityGenerator).
+        var output = Run(@"
+module Test.CheckSat
+
+shape Bad {
+  V: Integer
+
+  check V / 2 == 0 rejects InvalidShape(""odd"")
+}
+");
+        var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
+        Assert.Equal(VerificationState.Refused, checkVc.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, checkVc.Reason);
+    }
+
+    [Fact]
+    public void CheckSatisfiability_MultipleChecks_ConjunctionEncoded()
+    {
+        // Hit the multi-clause branch in DischargeExistential where
+        // `conditions.Count > 1` triggers MkAnd.
+        var output = Run(@"
+module Test.CheckSat
+
+type DoubleBounded: Integer
+  check value > 0 rejects Bad(""nonPos"")
+  check value < 100 rejects Bad(""tooBig"")
+");
+        var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
+        Assert.Equal(VerificationState.Verified, checkVc.State);
     }
 
     // ------------------------------------------------------------------
@@ -270,6 +350,229 @@ pure Always(n: Integer): Integer {
         Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
     }
 
+    [Fact]
+    public void MatchExhaustiveness_AllGuardless_SkipsClaim()
+    {
+        // No arm has a guard — not the under-guards case.
+        var output = Run(@"
+module Test.Match
+
+union Tri { A, B, C }
+
+pure Pick(x: Tri): Integer {
+  return match x {
+    A => 1,
+    B => 2,
+    C => 3,
+  };
+}
+");
+        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_DecimalSubject_Verifies()
+    {
+        // Subject typed as Decimal — exercises the second supported sort.
+        var output = Run(@"
+module Test.Match
+
+pure SignD(x: Decimal): Integer {
+  return match x {
+    x when x > 0.0 => 1,
+    x when x < 0.0 => -1,
+    x when x == 0.0 => 0,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Verified, matchVc.State);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_GuardRefusedByEncoder_RoutesToRefused()
+    {
+        // A guard the encoder can't translate (here, `n / 2`) routes
+        // to Refused via the EncoderUnknownException catch path.
+        var output = Run(@"
+module Test.Match
+
+pure Q(n: Integer): Integer {
+  return match n {
+    n when n / 2 > 0 => 1,
+    n when n < 0 => -1,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Refused, matchVc.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, matchVc.Reason);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_SingleGuardedArm_HandlesOneDisjunct()
+    {
+        // Coverage path: the `disjuncts.Count switch { 1 => ... }`
+        // branch fires only when there's exactly one guarded arm.
+        var output = Run(@"
+module Test.Match
+
+pure One(n: Integer): Integer {
+  return match n {
+    n when n >= 0 => 1,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_NonIdentifierSubject_SkipsClaim()
+    {
+        // Subject is `n + 1` (BinaryExpr), not a bare identifier —
+        // day-1 skips silently. (Coverage path: ResolveSubjectType
+        // returns null on non-IdentifierExpr.)
+        var output = Run(@"
+module Test.Match
+
+pure Compound(n: Integer): Integer {
+  return match n + 1 {
+    x when x > 0 => 1,
+    x when x < 0 => -1,
+  };
+}
+");
+        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_NonParameterSubject_SkipsClaim()
+    {
+        // Subject is a local let, not a parameter — day-1 skips.
+        var output = Run(@"
+module Test.Match
+
+pure Local(): Integer {
+  let m = 5;
+  return match m {
+    x when x > 0 => 1,
+    x when x < 0 => -1,
+  };
+}
+");
+        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_UnionSubject_SkipsClaim()
+    {
+        // Subject type is a union — day-1 skips union subjects (the
+        // structural TRULIC2030 path owns those).
+        var output = Run(@"
+module Test.Match
+
+union Side { Left, Right }
+
+pure Which(s: Side): Integer {
+  return match s {
+    Left when true => 0,
+    Right when true => 1,
+  };
+}
+");
+        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+    }
+
+    [Fact]
+    public void RejectionCompleteness_UnionRejects_Resolved()
+    {
+        // Exercises the UnionDecl branch of BuildVariantLookup (the
+        // existing tests all use ErrorDecl-typed rejects unions).
+        var output = Run(@"
+module Test.Rejection
+
+union DivError {
+  ZeroDivisor
+}
+
+pure SafeDiv(a: Integer, b: Integer): Integer
+  rejects DivError
+  check b != 0 rejects DivError.ZeroDivisor
+{
+  return a / b;
+}
+");
+        var rcVcs = output.Results.Where(r => r.Claim == ModuleVcClaim.RejectionCompleteness).ToList();
+        Assert.Single(rcVcs);
+        Assert.Equal(VerificationState.Verified, rcVcs[0].State);
+    }
+
+    [Fact]
+    public void RejectionCompleteness_RichBody_CollectorWalksAllStatementForms()
+    {
+        // Drives the VariantConstructionCollector's let / if / unary /
+        // member-access arms via a richer body. The check clause's
+        // `value > 0` covers BinaryExpr; the body's `let x = ...` and
+        // `if ...` cover LetStatement / IfStatement; the conditional
+        // expression covers IfExpr; `-amount` covers UnaryExpr.
+        var output = Run(@"
+module Test.Rejection
+
+error E {
+  Bad
+}
+
+pure F(amount: Integer): Integer
+  rejects E
+  check amount > 0 rejects E.Bad
+{
+  let x = -amount;
+  return x;
+}
+");
+        var rcVcs = output.Results.Where(r => r.Claim == ModuleVcClaim.RejectionCompleteness).ToList();
+        Assert.Single(rcVcs);
+    }
+
+    [Fact]
+    public void RejectionCompleteness_CollectorWalker_IfExprBranch()
+    {
+        // Exercises the IfExpr arm of the walker via a let-bound
+        // conditional expression.
+        var output = Run(@"
+module Test.Rejection
+
+error E {
+  Bad
+}
+
+pure F(amount: Integer): Integer
+  rejects E
+  check amount > 0 rejects E.Bad
+{
+  let v = if (amount > 100) { 100 } else { amount };
+  return v;
+}
+");
+        var rcVcs = output.Results.Where(r => r.Claim == ModuleVcClaim.RejectionCompleteness).ToList();
+        Assert.Single(rcVcs);
+    }
+
+    [Fact]
+    public void RejectionCompleteness_RejectsUnresolvedType_NoVc()
+    {
+        // The Rejects type is not declared in this module — silently skip.
+        // (Semantic analysis emits its own diagnostic for the unresolved
+        // type elsewhere.)
+        var output = Run(@"
+module Test.Rejection
+
+pure Foo(a: Integer): Integer rejects UnknownType { return a; }
+");
+        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.RejectionCompleteness);
+    }
+
     // ------------------------------------------------------------------
     // Claim family: invariant preservation
     // ------------------------------------------------------------------
@@ -305,6 +608,70 @@ shape Account {
             r.Claim == ModuleVcClaim.InvariantPreservation
             && r.Tier == VcTier.Instant
             && r.State == VerificationState.Verified).ToList();
+        Assert.NotEmpty(instant);
+    }
+
+    [Fact]
+    public void InvariantPreservation_ChecksWithMemberAccess_Walks()
+    {
+        // Drives the MemberAccessExpr / BinaryExpr arms of the
+        // CollectReferencedFields walker. The check references
+        // `Audit.UpdatedAt` — disjoint from Balance, so the structural
+        // short-circuit closes Verified at Instant.
+        var output = Run(@"
+module Test.Invariant
+
+union AccountStatus {
+  Pending
+  Active
+}
+
+shape Account {
+  Balance: Integer
+  Status: AccountStatus
+  Updated: Integer
+
+  transitions on Status {
+    Activate() {
+      Pending => Active
+        with { Updated: 1 }
+    }
+  }
+
+  check Balance >= 0 rejects InvalidBalance(""negative"")
+}
+");
+        var vc = output.Results.Single(r => r.Claim == ModuleVcClaim.InvariantPreservation);
+        Assert.Equal(VerificationState.Verified, vc.State);
+        Assert.Equal(VcTier.Instant, vc.Tier);
+    }
+
+    [Fact]
+    public void InvariantPreservation_EntityWithTransitions_Walks()
+    {
+        // Exercises the EntityDecl arm of InvariantPreservationGenerator.Run
+        // (the shape branch was already covered) plus the UnaryExpr arm of
+        // CollectReferencedFields through the `-Balance` operand.
+        var output = Run(@"
+module Test.Invariant
+
+entity Account {
+  Id: Integer
+  Balance: Integer
+  Status: Integer
+
+  transitions on Status {
+    Activate() {
+      Pending => Active
+    }
+  }
+
+  check -Balance <= 0 rejects InvalidBalance(""neg"")
+}
+");
+        var instant = output.Results.Where(r =>
+            r.Claim == ModuleVcClaim.InvariantPreservation
+            && r.Tier == VcTier.Instant).ToList();
         Assert.NotEmpty(instant);
     }
 

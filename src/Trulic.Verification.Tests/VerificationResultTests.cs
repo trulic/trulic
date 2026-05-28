@@ -212,6 +212,25 @@ public class VerificationResultTests
     }
 
     [Fact]
+    public void GetHashCode_FoldsConsumedProofs()
+    {
+        // Exercises the GetHashCode loop over ConsumedProofs (separate
+        // branch from the ConsumedSymbols loop above it). Without this
+        // test the loop body is reached only on inequality, which short-
+        // circuits before GetHashCode is touched.
+        var a = new VerificationResult(
+            "vc", "f.trulic", 1, 1, VerificationState.Verified,
+            ConsumedProofs: new[]
+            {
+                new ConsumedRef("Account.NonNeg", 1UL),
+                new ConsumedRef("Account.Closed", 2UL),
+            });
+        var b = a with { };
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        Assert.Equal(a, b);
+    }
+
+    [Fact]
     public void Witness_Equality_VariantWithFieldsDiffers()
     {
         var w1 = new WitnessModel(WitnessKind.Variant, VariantName: "Ok",
