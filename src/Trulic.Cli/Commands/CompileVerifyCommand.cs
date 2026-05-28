@@ -38,6 +38,14 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         [CommandOption("--logger-file <PATH>")]
         [Description("Output file for --logger (defaults to trulic-results.trx / trulic-results.xml)")]
         public string? LoggerFile { get; init; }
+
+        [CommandOption("--no-cache")]
+        [Description("Discharge every proof/conjecture fresh, ignoring the .trulic/proof-cache")]
+        public bool NoCache { get; init; }
+
+        [CommandOption("--fail-on <STATES>")]
+        [Description("Comma-separated states that fail the build: failed,unverified,refused (default: failed,unverified)")]
+        public string? FailOn { get; init; }
     }
 
     public override int Execute(CommandContext context, Settings settings)
@@ -60,8 +68,17 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         foreach (var diag in configDiagnostics)
             RenderDiagnostic(diag);
 
+        var failOn = ParseFailOn(settings.FailOn, out var failOnError);
+        if (failOnError is not null)
+        {
+            AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(failOnError)}");
+            return 1;
+        }
+
         var sw = Stopwatch.StartNew();
-        var run = VerifyRunner.Run(settings.InputDir);
+        // Caching folds transparently into compile verify (#207): the cache
+        // root is the input tree unless --no-cache is set.
+        var run = VerifyRunner.Run(settings.InputDir, cacheRoot: settings.NoCache ? null : settings.InputDir);
         sw.Stop();
 
         var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config);
@@ -105,24 +122,48 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         summary.AddRow("Time", $"{sw.ElapsedMilliseconds}ms");
         AnsiConsole.Write(summary);
 
-        if (run.HasFailures)
+        var failing =
+            (failOn.Contains(VerificationState.Failed) ? failed : 0)
+            + (failOn.Contains(VerificationState.Unverified) ? unverified : 0)
+            + (failOn.Contains(VerificationState.Refused) ? refused : 0);
+
+        if (failing > 0)
         {
             AnsiConsole.MarkupLine("[red]Verification failed.[/]");
             return 1;
         }
 
-        // Refused outcomes are warning-level by default per ADR-0002 and do
-        // not flip HasFailures. The summary message must still flag them so
-        // an "all passed" line isn't misleading.
-        if (refused > 0)
-        {
-            AnsiConsole.MarkupLine($"[green]All verifications passed[/] [yellow]({refused} refused — see warnings above)[/].");
-        }
+        // States present but excluded from --fail-on don't flip the exit code;
+        // the summary still flags them so an "all passed" line isn't misleading.
+        var notes = new List<string>();
+        if (refused > 0 && !failOn.Contains(VerificationState.Refused)) notes.Add($"{refused} refused");
+        if (notes.Count > 0)
+            AnsiConsole.MarkupLine($"[green]All verifications passed[/] [yellow]({string.Join(", ", notes)} — see warnings above)[/].");
         else
-        {
             AnsiConsole.MarkupLine("[green]All verifications passed.[/]");
-        }
         return 0;
+    }
+
+    private static HashSet<VerificationState> ParseFailOn(string? spec, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(spec))
+            return new HashSet<VerificationState> { VerificationState.Failed, VerificationState.Unverified };
+
+        var set = new HashSet<VerificationState>();
+        foreach (var token in spec.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            switch (token.ToLowerInvariant())
+            {
+                case "failed": set.Add(VerificationState.Failed); break;
+                case "unverified": set.Add(VerificationState.Unverified); break;
+                case "refused": set.Add(VerificationState.Refused); break;
+                default:
+                    error = $"Unknown --fail-on state '{token}'. Valid: failed, unverified, refused.";
+                    return set;
+            }
+        }
+        return set;
     }
 
     private static void WriteLoggerOutput(Settings settings, VerifyRun run)

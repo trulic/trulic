@@ -23,6 +23,9 @@ public sealed record CachedClaim(
     string TargetFunction,
     string BlockName = "");
 
+/// <summary>A cached claim paired with its cache key (the claim hash).</summary>
+public sealed record CachedEntry(ulong ClaimKey, CachedClaim Claim);
+
 /// <summary>
 /// The proof / conjecture / module-VC discharge cache (#207). Verification is
 /// slow; re-discharging a claim whose logic has not changed is waste. The
@@ -144,24 +147,38 @@ public sealed class ProofCache
         LoadAllClaims(rootDir, TrulicVersion.Current);
 
     /// <summary>Overload with an explicit version, for tests.</summary>
-    public static IReadOnlyList<CachedClaim> LoadAllClaims(string rootDir, string version)
+    public static IReadOnlyList<CachedClaim> LoadAllClaims(string rootDir, string version) =>
+        LoadAllEntries(rootDir, version).Select(e => e.Claim).ToList();
+
+    /// <summary>
+    /// Like <see cref="LoadAllClaims(string, string)"/> but pairs each claim
+    /// with its cache key, so <c>compile proof status</c> can detect drift by
+    /// comparing keys against the current source.
+    /// </summary>
+    public static IReadOnlyList<CachedEntry> LoadAllEntries(string rootDir) =>
+        LoadAllEntries(rootDir, TrulicVersion.Current);
+
+    /// <summary>Overload with an explicit version, for tests.</summary>
+    public static IReadOnlyList<CachedEntry> LoadAllEntries(string rootDir, string version)
     {
         ArgumentNullException.ThrowIfNull(rootDir);
         var dir = Path.Combine(rootDir, ".trulic", "proof-cache");
-        if (!Directory.Exists(dir)) return Array.Empty<CachedClaim>();
+        if (!Directory.Exists(dir)) return Array.Empty<CachedEntry>();
 
-        var claims = new List<CachedClaim>();
+        var entries = new List<CachedEntry>();
         foreach (var path in Directory.GetFiles(dir, "*.json").OrderBy(p => p, StringComparer.Ordinal))
         {
             var file = ReadJson<ModuleCacheFile>(path);
-            if (file is not null && file.Version == version)
-                claims.AddRange(file.Entries.Values);
+            if (file is null || file.Version != version) continue;
+            foreach (var kv in file.Entries)
+                if (ulong.TryParse(kv.Key, System.Globalization.NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var key))
+                    entries.Add(new CachedEntry(key, kv.Value));
         }
 
-        return claims
-            .OrderBy(c => c.SourceFile, StringComparer.Ordinal)
-            .ThenBy(c => c.Line)
-            .ThenBy(c => c.EntryName, StringComparer.Ordinal)
+        return entries
+            .OrderBy(e => e.Claim.SourceFile, StringComparer.Ordinal)
+            .ThenBy(e => e.Claim.Line)
+            .ThenBy(e => e.Claim.EntryName, StringComparer.Ordinal)
             .ToList();
     }
 

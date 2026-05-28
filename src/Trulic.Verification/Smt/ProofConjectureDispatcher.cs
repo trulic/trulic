@@ -74,12 +74,8 @@ public static class ProofConjectureDispatcher
         var results = new List<VerificationResult>();
         var diagnostics = new List<Diagnostic>();
 
-        ulong ClaimKey(string moduleName, string fnName, AstNode block)
-        {
-            var fnHash = targetHashes is not null && targetHashes.TryGetValue($"{moduleName}.{fnName}", out var h)
-                ? h : 0UL;
-            return LogicHasher.Combine(fnHash, LogicHasher.NodeHash(block));
-        }
+        ulong ClaimKey(string moduleName, string fnName, AstNode block) =>
+            ProofClaimKeys.For(moduleName, fnName, block, targetHashes);
 
         for (int i = 0; i < modules.Count; i++)
         {
