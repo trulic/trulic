@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Verification.Smt;
 
@@ -40,11 +41,24 @@ public static class ProofConjectureDispatcher
         }
     }
 
-    public static IReadOnlyList<VerificationResult> Run(
+    /// <summary>
+    /// Bundles the per-claim <see cref="VerificationResult"/>s with the
+    /// <see cref="Diagnostic"/>s emitted for non-verified outcomes. The
+    /// dispatcher emits the documented TRULIC3006 / TRULIC3007 / TRULIC3008
+    /// codes alongside the result rows so trulic.json severity overrides
+    /// (#194) and LSP/diagnostic consumers see the four-state outcomes
+    /// through the same channel the rest of the compiler uses.
+    /// </summary>
+    public readonly record struct Output(
+        IReadOnlyList<VerificationResult> Results,
+        IReadOnlyList<Diagnostic> Diagnostics);
+
+    public static Output Run(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths)
     {
         var results = new List<VerificationResult>();
+        var diagnostics = new List<Diagnostic>();
 
         for (int i = 0; i < modules.Count; i++)
         {
@@ -93,6 +107,29 @@ public static class ProofConjectureDispatcher
                         State: state,
                         Message: dischargeResult.Detail,
                         TargetFunction: targetFunction));
+
+                    // Surface the documented diagnostic codes alongside the
+                    // result so trulic.json severity overrides (#194) and
+                    // LSP/CLI consumers see refused / undischarged proofs
+                    // through the standard Diagnostic channel. Verified and
+                    // Failed states stay result-only — Verified is a non-
+                    // event for diagnostics, and Failed counter-examples
+                    // already render through the result-failure path.
+                    var proofDiag = state switch
+                    {
+                        VerificationState.Refused => new Diagnostic(
+                            DiagnosticCodes.ProofRefusedNonExactOperation,
+                            $"Proof '{proof.Name}' on `{targetFunction}` refused: {dischargeResult.Detail}",
+                            DiagnosticSeverity.Warning,
+                            proof.Location),
+                        VerificationState.Unverified => new Diagnostic(
+                            DiagnosticCodes.ProofUndischarged,
+                            $"Proof '{proof.Name}' on `{targetFunction}` undischarged: {dischargeResult.Detail}",
+                            DiagnosticSeverity.Error,
+                            proof.Location),
+                        _ => null,
+                    };
+                    if (proofDiag is not null) diagnostics.Add(proofDiag);
                 }
 
                 foreach (var conjecture in fn.ConjectureBlocks)
@@ -119,11 +156,31 @@ public static class ProofConjectureDispatcher
                         State: state,
                         Message: sampleResult.Detail,
                         TargetFunction: targetFunction));
+
+                    // Refused conjecture (raw String, generator missing,
+                    // etc.) gets TRULIC3008. Undischarged conjectures fall
+                    // back to TRULIC3007 (same semantics as proof: the
+                    // engine reached the claim but couldn't close it).
+                    var conjectureDiag = state switch
+                    {
+                        VerificationState.Refused => new Diagnostic(
+                            DiagnosticCodes.ConjectureRefusedDomain,
+                            $"Conjecture '{conjecture.Name}' on `{targetFunction}` refused: {sampleResult.Detail}",
+                            DiagnosticSeverity.Warning,
+                            conjecture.Location),
+                        VerificationState.Unverified => new Diagnostic(
+                            DiagnosticCodes.ProofUndischarged,
+                            $"Conjecture '{conjecture.Name}' on `{targetFunction}` undischarged: {sampleResult.Detail}",
+                            DiagnosticSeverity.Error,
+                            conjecture.Location),
+                        _ => null,
+                    };
+                    if (conjectureDiag is not null) diagnostics.Add(conjectureDiag);
                 }
             }
         }
 
-        return results;
+        return new Output(results, diagnostics);
     }
 
     private static string Sanitize(string name)

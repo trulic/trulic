@@ -125,13 +125,16 @@ public static class VerifyRunner
         // `proof` and `conjecture` attached to a function and discharge it
         // through the SMT engine (proof) or the randomised sampler
         // (conjecture). Results join the manifest-derived list so every
-        // outcome flows through the same four-state pipeline downstream.
-        var propertyResults = ProofConjectureDispatcher.Run(parsedModules, modulePaths);
-        if (propertyResults.Count > 0)
+        // outcome flows through the same four-state pipeline downstream;
+        // the parallel diagnostic stream carries the TRULIC3006/7/8 codes
+        // so trulic.json severity overrides and LSP consumers see them.
+        var propertyOutput = ProofConjectureDispatcher.Run(parsedModules, modulePaths);
+        diagnostics.AddRange(propertyOutput.Diagnostics);
+        if (propertyOutput.Results.Count > 0)
         {
-            var merged = new List<VerificationResult>(results.Count + propertyResults.Count);
+            var merged = new List<VerificationResult>(results.Count + propertyOutput.Results.Count);
             merged.AddRange(results);
-            merged.AddRange(propertyResults);
+            merged.AddRange(propertyOutput.Results);
             results = merged;
         }
 

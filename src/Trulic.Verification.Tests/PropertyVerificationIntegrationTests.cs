@@ -180,6 +180,80 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void Refused_Proof_Emits_TRULIC3006_Diagnostic_Alongside_Result()
+    {
+        // A `proof` whose body contains a refused operation (non-exact
+        // Decimal division) must surface as both a Refused result row AND
+        // a TRULIC3006 diagnostic — the latter is what trulic.json
+        // severity overrides (#194) and LSP consumers key off.
+        WriteSource("test.trulic", """
+            module Test.PR
+
+            pure Halve(n: Decimal): Decimal
+              verify "concrete" { (4.0) == 2.0 }
+              proof "halve identity" forall (n) {
+                (n) == n / 2.0
+              }
+            { return n / 2.0; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var refused = run.Results.Single(r =>
+            r.EntryName.Contains("halve_identity", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Refused, refused.State);
+
+        var diag = Assert.Single(run.Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ProofRefusedNonExactOperation);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Contains("halve identity", diag.Message);
+    }
+
+    [Fact]
+    public void Refused_Conjecture_Emits_TRULIC3008_Diagnostic_Alongside_Result()
+    {
+        WriteSource("test.trulic", """
+            module Test.CD
+
+            pure Echo(s: String): String
+              verify "concrete" { ("hi") == "hi" }
+              conjecture "string identity" forall (s) {
+                (s) == s
+              }
+            { return s; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var diag = Assert.Single(run.Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ConjectureRefusedDomain);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Contains("string identity", diag.Message);
+    }
+
+    [Fact]
+    public void Unverified_Proof_Emits_TRULIC3007_Diagnostic_Alongside_Result()
+    {
+        WriteSource("test.trulic", """
+            module Test.PU2
+
+            pure Wrap(n: Integer): List<Integer>
+              verify "concrete" { (1) == [1] }
+              proof "list identity" forall (n) {
+                (n) == [n]
+              }
+            { return [n]; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var diag = Assert.Single(run.Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ProofUndischarged);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("list identity", diag.Message);
+    }
+
+    [Fact]
     public void Conjecture_Over_RawString_Surfaces_As_Refused()
     {
         WriteSource("test.trulic", """
