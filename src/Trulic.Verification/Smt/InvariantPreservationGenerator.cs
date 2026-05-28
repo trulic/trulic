@@ -184,6 +184,18 @@ internal static class InvariantPreservationGenerator
                     Walk(c.Target, sink, ref hasCall);
                     foreach (var a in c.Arguments) Walk(a, sink, ref hasCall);
                     break;
+                case MatchExpr me:
+                    // Subject, every guard, and every arm body can reference
+                    // fields. Missing any of them would let a check whose
+                    // match secretly reads `Balance` short-circuit when the
+                    // transformer writes `Balance`.
+                    Walk(me.Subject, sink, ref hasCall);
+                    foreach (var arm in me.Arms)
+                    {
+                        Walk(arm.Guard, sink, ref hasCall);
+                        Walk(arm.Body, sink, ref hasCall);
+                    }
+                    break;
                 case QualifiedIdentifierExpr q when q.Parts.Count > 0:
                     sink.Add(q.Parts[0]); break;
                 // Literals contribute nothing; falling through is intentional.

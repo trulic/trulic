@@ -808,4 +808,43 @@ shape Account {
         Assert.Equal(VerificationState.Unverified, vc.State);
         Assert.Equal(VcTier.Background, vc.Tier);
     }
+
+    [Fact]
+    public void InvariantPreservation_CheckWithMatchExpr_TracksReferencedFields()
+    {
+        // The check is a `match` whose body references `Balance`. The
+        // Activate transformer assigns `Balance` — so the structural
+        // short-circuit must NOT fire just because Balance never appears as
+        // a bare identifier outside the match. Without the MatchExpr arm in
+        // CollectReferencedFields, the walker would miss `Balance` and the
+        // VC would silently be marked Verified(Instant).
+        var output = Run(@"
+module Test.Invariant
+
+union AccountStatus {
+  Pending
+  Active
+}
+
+shape Account {
+  Balance: Integer
+  Status: AccountStatus
+
+  transitions on Status {
+    Activate() {
+      Pending => Active
+        with { Balance: 0 }
+    }
+  }
+
+  check (match Status {
+    Pending => Balance >= 0,
+    Active  => Balance >= 0,
+  }) rejects InvalidBalance(""negative"")
+}
+");
+        var vc = output.Results.Single(r => r.Claim == ModuleVcClaim.InvariantPreservation);
+        Assert.Equal(VerificationState.Unverified, vc.State);
+        Assert.Equal(VcTier.Background, vc.Tier);
+    }
 }
