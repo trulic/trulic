@@ -154,8 +154,8 @@ slice that introduces them. The schema is bumped per its own changelog
 consumes the final shape.
 
 ADR-0002 committed to no formal JSON schema for `VerificationResult` in
-v0.2. This ADR holds that line — the C# record record is the source of
-truth; the `doc-artifact` schema covers only the docs-emitter projection.
+v0.2. This ADR holds that line — the C# record is the source of truth;
+the `doc-artifact` schema covers only the docs-emitter projection.
 
 ### Encoder failure mode — `TRULIC8xxx` namespace
 
