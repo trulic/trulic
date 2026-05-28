@@ -332,6 +332,29 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void Match_GuardedWildcardArm_DoesNotSuppressWarning()
+    {
+        // A guarded `_` can fail to fire when the guard is false, so it
+        // does not cover the union's full domain. Missing variants must
+        // still surface as TRULIC2030.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active, Archived }
+            pure Describe(s: Status, flag: Boolean): String {
+              return match s {
+                Draft       => "draft"
+                _ when flag => "other"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.NotNull(warning);
+        Assert.Contains("Active", warning.Message);
+        Assert.Contains("Archived", diags.Where(d => d.Code == DiagnosticCodes.NonExhaustiveMatch).Select(d => d.Message).Aggregate("", (a, b) => a + b));
+    }
+
+    [Fact]
     public void Match_NonUnionSubject_NoWarning()
     {
         var (func, symbols) = ParseFunctionWithSymbols("""

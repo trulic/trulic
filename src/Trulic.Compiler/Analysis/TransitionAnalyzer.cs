@@ -291,8 +291,10 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
-        // A wildcard arm makes the match trivially exhaustive
-        if (match.Arms.Any(a => a.Pattern is IdentifierExpr { Name: "_" }))
+        // A wildcard arm makes the match trivially exhaustive only when it
+        // has no guard — a guarded `_` can fail to fire (the guard may be
+        // false for some inputs), so it does not cover the full domain.
+        if (match.Arms.Any(a => a.Pattern is IdentifierExpr { Name: "_" } && a.Guard is null))
             return;
 
         var unionDecl = ResolveMatchSubjectUnion(match, paramTypes, symbols);
