@@ -1092,4 +1092,123 @@ import Examples.Shared { }
             }
             """);
     }
+
+    // =========================================================================
+    // Proof / conjecture block errors (#200)
+    // =========================================================================
+
+    [Fact]
+    public void Proof_MissingForall_Fails()
+    {
+        AssertParseFailure("""
+            module Test.PBad
+
+            pure Identity(n: Integer): Integer
+              proof "missing-forall" {
+                (n) == n
+              }
+            { return n; }
+            """);
+    }
+
+    [Fact]
+    public void Proof_MissingLabel_Fails()
+    {
+        AssertParseFailure("""
+            module Test.PBad
+
+            pure Identity(n: Integer): Integer
+              proof forall (n) {
+                (n) == n
+              }
+            { return n; }
+            """);
+    }
+
+    [Fact]
+    public void Proof_MalformedBindingTypeAnnotation_Fails()
+    {
+        // `raw:` without a type after the colon must be rejected.
+        AssertParseFailure("""
+            module Test.PBad
+
+            pure Identity(n: Integer): Integer
+              proof "bad-type" forall (raw:) {
+                (raw) == raw
+              }
+            { return n; }
+            """);
+    }
+
+    [Fact]
+    public void Proof_MissingOpeningBrace_Fails()
+    {
+        AssertParseFailure("""
+            module Test.PBad
+
+            pure Identity(n: Integer): Integer
+              proof "no-open" forall (n)
+                (n) == n
+              }
+            { return n; }
+            """);
+    }
+
+    [Fact]
+    public void Proof_MissingClosingBrace_Fails()
+    {
+        AssertParseFailure("""
+            module Test.PBad
+
+            pure Identity(n: Integer): Integer
+              proof "no-close" forall (n) {
+                (n) == n
+            { return n; }
+            """);
+    }
+
+    [Fact]
+    public void Proof_WhereBeforeForall_Fails()
+    {
+        // `where` must follow the binding list — putting it before
+        // `forall` reorders the structural clauses and must be rejected.
+        AssertParseFailure("""
+            module Test.PBad
+
+            pure Identity(n: Integer): Integer
+              proof "misplaced-where" where n >= 0 forall (n) {
+                (n) == n
+              }
+            { return n; }
+            """);
+    }
+
+    [Fact]
+    public void Conjecture_MissingForall_Fails()
+    {
+        AssertParseFailure("""
+            module Test.CBad
+
+            pure Identity(n: Integer): Integer
+              conjecture "missing-forall" {
+                (n) == n
+              }
+            { return n; }
+            """);
+    }
+
+    [Fact]
+    public void Conjecture_MalformedFulfillsClause_Fails()
+    {
+        // `fulfills(` without a closing paren and a string is malformed.
+        AssertParseFailure("""
+            module Test.CBad
+
+            pure Identity(n: Integer): Integer
+              conjecture "bad-fulfills" fulfills( forall (n) {
+                (n) == n
+              }
+            { return n; }
+            """);
+    }
 }
