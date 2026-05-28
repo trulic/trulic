@@ -35,6 +35,7 @@ Extract the PR number and optionally specific comment IDs from the arguments.
 - If the input is a bare number, treat it as the PR number.
 - If the input contains one or more GitHub URLs with `#discussion_r<id>` fragments, extract both the PR number and the comment IDs.
 - Determine the repository from the current git remote (use `gh repo view --json nameWithOwner -q .nameWithOwner`).
+- After resolving the PR number, ensure the local checkout is on the PR's head branch. Compare `git rev-parse --abbrev-ref HEAD` against `gh pr view <N> --json headRefName -q .headRefName`; if they differ, run `gh pr checkout <N>` to switch. If the working tree has uncommitted changes that block the checkout, stop and ask the developer to deal with them first. All commits made by this skill go on the PR branch — never create a new branch.
 
 ### 2. Fetch all review comments
 
@@ -148,7 +149,22 @@ Before presenting to the developer, **investigate the comment yourself**:
 3. For complex or large comments, dig deeper: read related files, check how other suppliers or similar code handles the same pattern, understand the broader context.
 4. If the comment is from a **bot**, weigh it accordingly — automated reviewers can produce false positives, generic advice, or suggestions that conflict with project-specific patterns. Note this in your recommendation if relevant.
 
-#### 9c. Present with a recommendation
+#### 9c. Auto-accept check
+
+If, after investigation, **all** of the following hold, skip the prompt in 9d and run the accept path in 9e directly — but still execute every step of that path (build verification, commit on the PR branch, reply, push, confirm):
+
+- The recommendation is **Recommend fix** (not rejection or discussion).
+- The change is small: one to a few lines in a single file, no public API change, no behavior change beyond what the comment asks for.
+- The fix is undeniably correct: typo, doc/comment correction, obviously broken null/bounds check, dead-code removal, missing `using`/import, identifier renamed to match a documented convention, or similar.
+- There is no tradeoff to weigh — two reasonable engineers would not disagree about whether to make the change.
+
+When auto-accepting, after the commit and push, surface the result to the developer so they can review and reverse if needed:
+
+> Auto-accepted (criteria: <which ones>): [file:line] — <one-line description>. Committed <sha>, pushed, replied.
+
+If any criterion is borderline, do **not** auto-accept — fall through to 9d and let the developer decide.
+
+#### 9d. Present with a recommendation
 
 Show the developer:
 - The file path and line(s)
@@ -177,7 +193,7 @@ Then ask the developer how they want to handle the group.
 
 Wait for the developer's response.
 
-#### 9d. Handle the response
+#### 9e. Handle the response
 
 **If the developer accepts a fix (or provides direction for a different change):**
 
@@ -237,6 +253,7 @@ After all groups have been processed, show a final summary:
 
 ## Commit rules
 
+- Commits go on the PR's head branch — the one resolved in step 1. Never create a separate branch, never switch branches mid-session, and never push to a different branch.
 - Create one commit per group of comments addressed. Do not batch multiple unrelated groups into a single commit.
 - Stage only the files that were changed for that group. Do not use `git add -A` or `git add .`.
 - Push after each commit (not at the end).
