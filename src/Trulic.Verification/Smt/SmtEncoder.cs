@@ -31,7 +31,11 @@ internal sealed class SmtEncoder : IDisposable
     private readonly ModuleDecl _module;
     private readonly Dictionary<string, FunctionDecl> _functionsByName;
     private readonly Dictionary<string, Sort> _aliasBaseSort;
-    private readonly Dictionary<string, FuncDecl> _projections = new(StringComparer.Ordinal);
+    // Keyed by (domain sort, member name): the same member name accessed
+    // on values of different sorts must produce DIFFERENT uninterpreted
+    // projections, or `MkApp` will throw a sort-mismatch Z3Exception
+    // when the first-seen-sort doesn't match a later use.
+    private readonly Dictionary<(Sort Sort, string Member), FuncDecl> _projections = new();
 
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
         : this(function, module, ModuleAnalysis.Build(module)) { }
@@ -478,10 +482,11 @@ internal sealed class SmtEncoder : IDisposable
             _ => (Sort)_ctx.IntSort,
         };
 
-        if (!_projections.TryGetValue(memberName, out var func))
+        var key = (obj.Sort, memberName);
+        if (!_projections.TryGetValue(key, out var func))
         {
             func = _ctx.MkFuncDecl($"Field_{memberName}", obj.Sort, rangeSort);
-            _projections[memberName] = func;
+            _projections[key] = func;
         }
         return _ctx.MkApp(func, obj);
     }

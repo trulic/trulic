@@ -668,6 +668,37 @@ pure GetCount(c: Cart): Integer
     }
 
     [Fact]
+    public void MemberAccess_Same_Name_Distinct_Sorts_Encodes_Cleanly()
+    {
+        // `Cart.Total` and `Bundle.Total` both expose a member named
+        // `Total`, but on different uninterpreted sorts. Before the
+        // projection cache was keyed by `(sort, member)`, the encoder
+        // reused the first FuncDecl's domain sort and `MkApp` threw a
+        // Z3 sort-mismatch on the second access, surfacing as
+        // Unverified ("Z3 reported error: ...").
+        var r = Discharge(@"
+module T
+
+shape Cart {
+  Total: Decimal
+}
+
+shape Bundle {
+  Total: Decimal
+}
+
+pure SameTotal(c: Cart, b: Bundle): Boolean
+  proof ""identity under both projections"" forall (c, b) where c.Total == b.Total {
+    (c, b) == true
+  }
+{
+  return c.Total == b.Total;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
     public void Verifies_MemberAccess_Cached_OnSecondUse()
     {
         // Two accesses to the same member in the same proof must reuse the
