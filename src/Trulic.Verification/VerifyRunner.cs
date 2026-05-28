@@ -143,8 +143,11 @@ public static class VerifyRunner
         // (rejection completeness, invariant preservation, check
         // satisfiability, match exhaustiveness under guards). Results join
         // the existing pipeline; TRULIC8xxx tool-internal-error diagnostics
-        // ride the same channel as TRULIC3xxx outcomes.
-        var moduleVcOutput = ModuleVcGenerator.Run(parsedModules, modulePaths);
+        // ride the same channel as TRULIC3xxx outcomes. The verified-proof
+        // index lets each claim family cite proof conclusions as axioms
+        // (ADR-0003 §Proofs as axioms — verified only).
+        var verifiedProofs = BuildVerifiedProofIndex(propertyOutput.Results);
+        var moduleVcOutput = ModuleVcGenerator.Run(parsedModules, modulePaths, verifiedProofs);
         diagnostics.AddRange(moduleVcOutput.Diagnostics);
         if (moduleVcOutput.Results.Count > 0)
         {
@@ -155,6 +158,29 @@ public static class VerifyRunner
         }
 
         return new VerifyRun(diagnostics, results);
+    }
+
+    /// <summary>
+    /// Build the index that ModuleVcGenerator consumes for proofs-as-axioms.
+    /// Only Verified proof rows participate — Failed / Unverified / Refused
+    /// proofs cannot be cited as axioms without poisoning the cluster
+    /// (ADR-0003 §Proofs as axioms — verified only).
+    /// </summary>
+    private static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
+        IReadOnlyList<VerificationResult> propertyResults)
+    {
+        var map = new Dictionary<string, VerificationResult>(StringComparer.Ordinal);
+        foreach (var r in propertyResults)
+        {
+            if (r.State != VerificationState.Verified) continue;
+            // ProofConjectureDispatcher prefixes every proof row's EntryName
+            // with `proof_`; conjectures get `conjecture_`. The cluster only
+            // promotes proofs to axioms — conjectures are intentionally
+            // excluded (they are sampled, not proven).
+            if (!r.EntryName.StartsWith("proof_", StringComparison.Ordinal)) continue;
+            map[r.EntryName] = r;
+        }
+        return map;
     }
 
     /// <summary>
