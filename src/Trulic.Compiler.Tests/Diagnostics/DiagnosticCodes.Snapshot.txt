@@ -60,3 +60,4 @@ TRULIC4004	ConfigInvalidSeverityValue
 TRULIC4005	ConfigUnknownDiagnosticCode
 TRULIC4006	ConfigNonOverridableDiagnosticCode
 TRULIC4007	FulfillsUnknownTracker
+TRULIC8001	EncoderInternalFailure

@@ -30,8 +30,8 @@ public enum VerificationState
 
 /// <summary>
 /// The runtime's result record per executed verification entry. One
-/// record per <c>verify</c> assertion (and, when #200 lands, per
-/// <c>proof</c> / <c>conjecture</c> claim). Severity rendering happens
+/// record per <c>verify</c> assertion, per <c>proof</c> / <c>conjecture</c>
+/// claim, and per whole-module VC (ADR-0003). Severity rendering happens
 /// at diagnostic emission, not here.
 /// </summary>
 /// <param name="EntryName">Manifest entry name (function or transition + block label).</param>
@@ -50,6 +50,30 @@ public enum VerificationState
 /// aggregating across the verify-block siblings sharing the same target
 /// function.
 /// </param>
+/// <param name="TargetFunction">Module-qualified name of the function under verification.</param>
+/// <param name="Claim">
+/// Module-VC claim family this row belongs to (ADR-0003). <see cref="ModuleVcClaim.None"/>
+/// for verify / proof / conjecture rows.
+/// </param>
+/// <param name="Reason">
+/// Why a non-<c>Verified</c> outcome occurred. Null on <c>Verified</c>.
+/// Populated by both the unified runtime (refused / unverified paths)
+/// and the module-VC generator (every failure / refusal / encoder error).
+/// </param>
+/// <param name="Witness">
+/// Counter-example value on SAT-failure (invariant violated, match input
+/// uncovered). Null on UNSAT-failures and on verified / refused rows.
+/// </param>
+/// <param name="ConsumedSymbols">
+/// Symbols whose definition the discharge consumed; null on rows that
+/// did not enter the Z3 path (verify-block rows). Populated on every
+/// discharged module VC regardless of outcome (input to #207's cache key).
+/// </param>
+/// <param name="ConsumedProofs">
+/// Verified proofs whose conclusions were asserted as axioms during this
+/// discharge (ADR-0003 §Proofs as axioms — verified only).
+/// </param>
+/// <param name="Tier">Tier classification metadata for #276's scheduler.</param>
 public sealed record VerificationResult(
     string EntryName,
     string SourceFile,
@@ -60,15 +84,23 @@ public sealed record VerificationResult(
     string? Actual = null,
     string? Expected = null,
     IReadOnlyList<ulong>? TraceHashes = null,
-    string TargetFunction = "")
+    string TargetFunction = "",
+    ModuleVcClaim Claim = ModuleVcClaim.None,
+    VerificationFailureReason? Reason = null,
+    WitnessModel? Witness = null,
+    IReadOnlyList<ConsumedRef>? ConsumedSymbols = null,
+    IReadOnlyList<ConsumedRef>? ConsumedProofs = null,
+    VcTier? Tier = null)
 {
     /// <summary>
     /// Value equality on every property, with element-wise comparison of
-    /// <see cref="TraceHashes"/>. The compiler-generated record equality
+    /// the collection-typed fields. The compiler-generated record equality
     /// falls back to reference equality on <c>IReadOnlyList&lt;T&gt;</c>,
     /// which would defeat the <c>InsufficientHappyPathDistinctTraces</c>
     /// analyzer (#42) when it aggregates results across verify-block
-    /// siblings that produce identical trace sequences in fresh lists.
+    /// siblings that produce identical trace sequences in fresh lists, and
+    /// would break #207's cache deduplication of identical
+    /// <see cref="ConsumedSymbols"/> / <see cref="ConsumedProofs"/> sets.
     /// </summary>
     public bool Equals(VerificationResult? other)
     {
@@ -83,7 +115,13 @@ public sealed record VerificationResult(
             && Actual == other.Actual
             && Expected == other.Expected
             && TargetFunction == other.TargetFunction
-            && TraceHashesEqual(TraceHashes, other.TraceHashes);
+            && Claim == other.Claim
+            && Reason == other.Reason
+            && Equals(Witness, other.Witness)
+            && Tier == other.Tier
+            && TraceHashesEqual(TraceHashes, other.TraceHashes)
+            && ConsumedRefsEqual(ConsumedSymbols, other.ConsumedSymbols)
+            && ConsumedRefsEqual(ConsumedProofs, other.ConsumedProofs);
     }
 
     public override int GetHashCode()
@@ -98,10 +136,22 @@ public sealed record VerificationResult(
         hash.Add(Actual);
         hash.Add(Expected);
         hash.Add(TargetFunction);
+        hash.Add(Claim);
+        hash.Add(Reason);
+        hash.Add(Witness);
+        hash.Add(Tier);
         if (TraceHashes is not null)
         {
             foreach (var h in TraceHashes)
                 hash.Add(h);
+        }
+        if (ConsumedSymbols is not null)
+        {
+            foreach (var c in ConsumedSymbols) hash.Add(c);
+        }
+        if (ConsumedProofs is not null)
+        {
+            foreach (var c in ConsumedProofs) hash.Add(c);
         }
         return hash.ToHashCode();
     }
@@ -114,6 +164,18 @@ public sealed record VerificationResult(
         for (int i = 0; i < a.Count; i++)
         {
             if (a[i] != b[i]) return false;
+        }
+        return true;
+    }
+
+    private static bool ConsumedRefsEqual(IReadOnlyList<ConsumedRef>? a, IReadOnlyList<ConsumedRef>? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null) return false;
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (!Equals(a[i], b[i])) return false;
         }
         return true;
     }

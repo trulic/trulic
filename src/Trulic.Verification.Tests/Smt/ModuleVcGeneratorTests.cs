@@ -1,0 +1,180 @@
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+/// <summary>
+/// End-to-end corpus for the whole-module VC generator (ADR-0003).
+///
+/// <para>The skeleton generator is wired but each family's encoding logic
+/// lands in a follow-up slice; tests for unimplemented families are
+/// marked <c>[Fact(Skip = "Requires #201 slice: …")]</c> per the project
+/// convention in <c>.claude/CLAUDE.md</c> ("Tests blocked on an
+/// unimplemented feature are marked …").</para>
+///
+/// <para>The first group of tests exercises the dispatcher itself — every
+/// claim family flows through one entry point and produces zero results
+/// on an empty / unrelated module.</para>
+/// </summary>
+public class ModuleVcGeneratorTests
+{
+    private static ModuleVcGenerator.Output Run(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        return ModuleVcGenerator.Run(new[] { module }, new[] { "test.trulic" });
+    }
+
+    // ------------------------------------------------------------------
+    // Dispatcher contract — always available, regardless of family-slice
+    // implementation status.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void Empty_Module_ProducesNoResults_AndNoDiagnostics()
+    {
+        var output = Run(@"module Test.Empty");
+        Assert.Empty(output.Results);
+        Assert.Empty(output.Diagnostics);
+    }
+
+    [Fact]
+    public void Module_WithoutCheckableConstructs_ProducesNoResults()
+    {
+        var output = Run(@"
+module Test.NoChecks
+
+pure Identity(n: Integer): Integer { return n; }
+");
+        Assert.Empty(output.Results);
+        Assert.Empty(output.Diagnostics);
+    }
+
+    // ------------------------------------------------------------------
+    // Claim family: check satisfiability
+    // ------------------------------------------------------------------
+
+    [Fact(Skip = "Requires #201 check-satisfiability slice: encoder VC synthesis for refined-type aliases / shapes / entities.")]
+    public void CheckSatisfiability_InhabitedTypeAlias_Verifies()
+    {
+        var output = Run(@"
+module Test.CheckSat
+
+type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+");
+        var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
+        Assert.Equal(VerificationState.Verified, checkVc.State);
+    }
+
+    [Fact(Skip = "Requires #201 check-satisfiability slice.")]
+    public void CheckSatisfiability_UninhabitedTypeAlias_Fails()
+    {
+        var output = Run(@"
+module Test.CheckSat
+
+type Impossible: Integer check value > 0 and value < 0 rejects InvalidValue(Integer)
+");
+        var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
+        Assert.Equal(VerificationState.Failed, checkVc.State);
+        Assert.Equal(VerificationFailureReason.TypeUninhabited, checkVc.Reason);
+        Assert.Null(checkVc.Witness); // UNSAT-failure renders no witness.
+    }
+
+    // ------------------------------------------------------------------
+    // Claim family: rejection completeness
+    // ------------------------------------------------------------------
+
+    [Fact(Skip = "Requires #201 rejection-completeness slice: per-variant ∃ encoding of `rejects T` unions.")]
+    public void RejectionCompleteness_ReachableVariant_Verifies()
+    {
+        var output = Run(@"
+module Test.Rejection
+
+union DivError { ZeroDivisor }
+
+pure SafeDiv(a: Integer, b: Integer): Integer rejects DivError
+{
+  if b == 0 { return Err(ZeroDivisor); }
+  return a / b;
+}
+");
+        var rcVc = output.Results.Single(r => r.Claim == ModuleVcClaim.RejectionCompleteness);
+        Assert.Equal(VerificationState.Verified, rcVc.State);
+    }
+
+    [Fact(Skip = "Requires #201 rejection-completeness slice.")]
+    public void RejectionCompleteness_DeadVariant_Fails()
+    {
+        // A function that never produces one of its declared rejection
+        // variants should produce a Failed VC with Reason=RejectionVariantDead.
+        var output = Run(@"
+module Test.Rejection
+
+union DivError { ZeroDivisor, Overflow }
+
+pure SafeDiv(a: Integer, b: Integer): Integer rejects DivError
+{
+  if b == 0 { return Err(ZeroDivisor); }
+  return a / b;
+}
+");
+        var deadVariantVcs = output.Results.Where(r =>
+            r.Claim == ModuleVcClaim.RejectionCompleteness
+            && r.Reason == VerificationFailureReason.RejectionVariantDead).ToList();
+        Assert.NotEmpty(deadVariantVcs);
+    }
+
+    // ------------------------------------------------------------------
+    // Claim family: match exhaustiveness under guards
+    // ------------------------------------------------------------------
+
+    [Fact(Skip = "Requires #201 match-exhaustiveness slice: ∀ VC over uncovered guarded patterns; fires only when TRULIC2030 already passes.")]
+    public void MatchExhaustiveness_FullyCoveredGuards_Verifies()
+    {
+        var output = Run(@"
+module Test.Match
+
+union Sign { Pos, Neg, Zero }
+
+pure Classify(n: Integer): Sign {
+  return match n {
+    n when n > 0 => Pos,
+    n when n < 0 => Neg,
+    n => Zero,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Verified, matchVc.State);
+    }
+
+    // ------------------------------------------------------------------
+    // Claim family: invariant preservation
+    // ------------------------------------------------------------------
+
+    [Fact(Skip = "Requires #201 invariant-preservation slice: ∀ VC per (transformer × check) + structural short-circuit pre-pass.")]
+    public void InvariantPreservation_PreservedByAllTransformers_Verifies()
+    {
+        // The body uses transitions / projections — placeholder source for
+        // the contract test; the slice will lock the actual fixture.
+        var output = Run(@"module Test.Invariant");
+        Assert.All(
+            output.Results.Where(r => r.Claim == ModuleVcClaim.InvariantPreservation),
+            vc => Assert.Equal(VerificationState.Verified, vc.State));
+    }
+
+    [Fact(Skip = "Requires #201 invariant-preservation slice — structural short-circuit must close at tier Instant.")]
+    public void InvariantPreservation_StructuralShortCircuit_ProducesInstantTier()
+    {
+        // When the post-state's assigned fields are disjoint from a check's
+        // referenced fields, the VC closes at tier 1 (guard matching) without
+        // invoking Z3 — and the published tier is Instant.
+        var output = Run(@"module Test.Invariant");
+        var instant = output.Results.Where(r =>
+            r.Claim == ModuleVcClaim.InvariantPreservation
+            && r.Tier == VcTier.Instant).ToList();
+        Assert.NotEmpty(instant);
+    }
+}

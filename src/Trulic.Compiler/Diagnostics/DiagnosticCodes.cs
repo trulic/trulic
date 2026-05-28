@@ -153,4 +153,9 @@ public static class DiagnosticCodes
     public const string ConfigUnknownDiagnosticCode = "TRULIC4005";
     public const string ConfigNonOverridableDiagnosticCode = "TRULIC4006";
     public const string FulfillsUnknownTracker = "TRULIC4007";
+
+    // Tool-internal errors (TRULIC8xxx) — ADR-0003.
+    // Encoder failure escape hatch. Maps the offending VC to
+    // Unverified(EncoderError) without taking the build down.
+    public const string EncoderInternalFailure = "TRULIC8001";
 }

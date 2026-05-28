@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -72,5 +73,99 @@ public class VerificationResultTests
         var stateDiff = a with { State = VerificationState.Failed };
 
         Assert.NotEqual(a, stateDiff);
+    }
+
+    // ADR-0003 §Counter-example payload — module-VC schema extensions
+    // must follow the same element-wise-equality discipline TraceHashes
+    // established. If we miss the override, #207's cache deduplication
+    // breaks silently the first time two VCs produce identical
+    // ConsumedSymbols sets in different list instances.
+
+    [Fact]
+    public void Equals_IsTrue_WhenConsumedSymbolsAreSequenceEqual_InDifferentInstances()
+    {
+        var refsA = new[] { new ConsumedRef("Money.Add", 0xdeadbeefUL) };
+        var refsB = new[] { new ConsumedRef("Money.Add", 0xdeadbeefUL) };
+        var a = new VerificationResult(
+            "vc.check.Money", "Money.trulic", 5, 1,
+            VerificationState.Verified,
+            Claim: ModuleVcClaim.CheckSatisfiability,
+            ConsumedSymbols: refsA);
+        var b = new VerificationResult(
+            "vc.check.Money", "Money.trulic", 5, 1,
+            VerificationState.Verified,
+            Claim: ModuleVcClaim.CheckSatisfiability,
+            ConsumedSymbols: refsB);
+
+        Assert.Equal(a, b);
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+    }
+
+    [Fact]
+    public void Equals_IsFalse_WhenConsumedSymbolsDiffer()
+    {
+        var a = new VerificationResult(
+            "vc.check.Money", "Money.trulic", 5, 1,
+            VerificationState.Verified,
+            ConsumedSymbols: new[] { new ConsumedRef("Money.Add", 0xdeadbeefUL) });
+        var b = new VerificationResult(
+            "vc.check.Money", "Money.trulic", 5, 1,
+            VerificationState.Verified,
+            ConsumedSymbols: new[] { new ConsumedRef("Money.Add", 0xcafef00dUL) });
+
+        Assert.NotEqual(a, b);
+    }
+
+    [Fact]
+    public void Equals_IsFalse_WhenConsumedProofsDiffer()
+    {
+        var a = new VerificationResult(
+            "vc.invariant.Account", "Account.trulic", 10, 1,
+            VerificationState.Verified,
+            ConsumedProofs: new[] { new ConsumedRef("Account.NonNegative", 1UL) });
+        var b = new VerificationResult(
+            "vc.invariant.Account", "Account.trulic", 10, 1,
+            VerificationState.Verified,
+            ConsumedProofs: new[] { new ConsumedRef("Account.NonNegative", 2UL) });
+
+        Assert.NotEqual(a, b);
+    }
+
+    [Fact]
+    public void Equals_IsTrue_WhenWitnessesAreStructurallyEqual()
+    {
+        var w1 = new WitnessModel(
+            WitnessKind.Shape,
+            Fields: new Dictionary<string, WitnessModel>
+            {
+                ["amount"] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "-1"),
+            });
+        var w2 = new WitnessModel(
+            WitnessKind.Shape,
+            Fields: new Dictionary<string, WitnessModel>
+            {
+                ["amount"] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "-1"),
+            });
+        var a = new VerificationResult(
+            "vc.invariant.Account", "Account.trulic", 10, 1,
+            VerificationState.Failed,
+            Reason: VerificationFailureReason.InvariantViolated,
+            Witness: w1);
+        var b = a with { Witness = w2 };
+
+        Assert.Equal(a, b);
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+    }
+
+    [Fact]
+    public void Equals_IsFalse_WhenClaimFamilyDiffers()
+    {
+        var a = new VerificationResult(
+            "vc.check.Money", "Money.trulic", 5, 1,
+            VerificationState.Verified,
+            Claim: ModuleVcClaim.CheckSatisfiability);
+        var b = a with { Claim = ModuleVcClaim.RejectionCompleteness };
+
+        Assert.NotEqual(a, b);
     }
 }

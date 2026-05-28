@@ -17,12 +17,13 @@ namespace Trulic.Compiler.Tests.Diagnostics;
 public class DiagnosticCodeContractTests
 {
     /// <summary>
-    /// Thousands-digit ranges with codes assigned today. <c>5xxx</c>-<c>8xxx</c>
-    /// are reserved for future categories and <c>9xxx</c> for formatter/style;
-    /// a code may not land in a reserved range until that range is allocated
-    /// both here and in <c>docs/diagnostics.md</c>.
+    /// Thousands-digit ranges with codes assigned today. <c>5xxx</c>-<c>7xxx</c>
+    /// are reserved for future user-facing categories and <c>9xxx</c> for
+    /// formatter/style; <c>8xxx</c> is the tool-internal-error range allocated
+    /// by ADR-0003. A code may not land in a reserved range until that range
+    /// is allocated both here and in <c>docs/diagnostics.md</c>.
     /// </summary>
-    private static readonly int[] AllocatedRanges = [1, 2, 3, 4];
+    private static readonly int[] AllocatedRanges = [1, 2, 3, 4, 8];
 
     private static bool UpdateGoldens =>
         Environment.GetEnvironmentVariable("UPDATE_GOLDENS") is { } v

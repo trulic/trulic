@@ -1,0 +1,164 @@
+using System.Collections.Generic;
+
+namespace Trulic.Verification;
+
+/// <summary>
+/// Whole-module VC claim families (ADR-0003). Attached to every
+/// <see cref="VerificationResult"/> produced by the module-VC generator,
+/// and left <see cref="None"/> on verify / proof / conjecture rows.
+/// </summary>
+public enum ModuleVcClaim
+{
+    None,
+    RejectionCompleteness,
+    InvariantPreservation,
+    CheckSatisfiability,
+    MatchExhaustivenessUnderGuards,
+}
+
+/// <summary>
+/// Per-VC tier classification (ADR-0003). Metadata for #276's scheduler;
+/// the runtime does not change behavior based on tier.
+/// </summary>
+public enum VcTier
+{
+    /// <summary>Closes without invoking Z3 (e.g. structural short-circuit on invariant preservation).</summary>
+    Instant,
+
+    /// <summary>Linear arithmetic / booleans / datatypes; closes in solver time on the order of milliseconds.</summary>
+    Fast,
+
+    /// <summary>Nonlinear arithmetic, sequence theory, or anything Z3 may take seconds on.</summary>
+    Background,
+}
+
+/// <summary>
+/// Why a non-<c>Verified</c> outcome occurred. Set on every result whose
+/// state is not <see cref="VerificationState.Verified"/>; null otherwise.
+/// </summary>
+public enum VerificationFailureReason
+{
+    RejectionVariantDead,
+    InvariantViolated,
+    TypeUninhabited,
+    MatchInputUncovered,
+    ProofDisproven,
+    TimeoutInDischarge,
+    RefusedOperator,
+    CallDepthExceeded,
+    EncoderError,
+}
+
+/// <summary>
+/// A reference to a symbol or proof a VC's discharge depended on. Populated
+/// on every discharged module VC for #207's cache-key invalidation;
+/// <see cref="ContentHash"/> is the xxHash64 of the symbol's canonical
+/// source text (the exact algorithm is implementation-deferred per
+/// ADR-0003 §Open questions).
+/// </summary>
+public sealed record ConsumedRef(string Symbol, ulong ContentHash);
+
+/// <summary>
+/// A counter-example value the solver returned on SAT-failure. Populated
+/// on <see cref="VerificationFailureReason.InvariantViolated"/> and
+/// <see cref="VerificationFailureReason.MatchInputUncovered"/>; null on
+/// UNSAT-failures (dead variant, uninhabited type) where there is no
+/// witness to render.
+///
+/// <para>The discriminated union is encoded as a kind tag plus optional
+/// payload fields. <see cref="Kind"/> determines which payload field is
+/// meaningful; consumers pattern-match on it. The shape mirrors the
+/// `Witness` field allocated in <c>docs/spec/doc-artifact.schema.json</c>.</para>
+/// </summary>
+public sealed record WitnessModel(
+    WitnessKind Kind,
+    string? PrimitiveValue = null,
+    string? VariantName = null,
+    IReadOnlyDictionary<string, WitnessModel>? Fields = null,
+    IReadOnlyList<WitnessModel>? Elements = null)
+{
+    /// <summary>
+    /// Equality with deep comparison of <see cref="Fields"/> and
+    /// <see cref="Elements"/>. The compiler-generated record equality
+    /// falls back to reference equality on dictionaries and lists, which
+    /// would break consumer deduplication of identical witnesses.
+    /// </summary>
+    public bool Equals(WitnessModel? other)
+    {
+        if (other is null) return false;
+        if (ReferenceEquals(this, other)) return true;
+        return Kind == other.Kind
+            && PrimitiveValue == other.PrimitiveValue
+            && VariantName == other.VariantName
+            && FieldsEqual(Fields, other.Fields)
+            && ElementsEqual(Elements, other.Elements);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = new System.HashCode();
+        hash.Add(Kind);
+        hash.Add(PrimitiveValue);
+        hash.Add(VariantName);
+        if (Fields is not null)
+        {
+            foreach (var kv in Fields)
+            {
+                hash.Add(kv.Key);
+                hash.Add(kv.Value);
+            }
+        }
+        if (Elements is not null)
+        {
+            foreach (var e in Elements) hash.Add(e);
+        }
+        return hash.ToHashCode();
+    }
+
+    private static bool FieldsEqual(
+        IReadOnlyDictionary<string, WitnessModel>? a,
+        IReadOnlyDictionary<string, WitnessModel>? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null) return false;
+        if (a.Count != b.Count) return false;
+        foreach (var kv in a)
+        {
+            if (!b.TryGetValue(kv.Key, out var bv)) return false;
+            if (!Equals(kv.Value, bv)) return false;
+        }
+        return true;
+    }
+
+    private static bool ElementsEqual(
+        IReadOnlyList<WitnessModel>? a,
+        IReadOnlyList<WitnessModel>? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null) return false;
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (!Equals(a[i], b[i])) return false;
+        }
+        return true;
+    }
+}
+
+/// <summary>
+/// Discriminator for <see cref="WitnessModel"/>.
+/// </summary>
+public enum WitnessKind
+{
+    /// <summary>Integer / Decimal / Boolean / String literal rendered as text.</summary>
+    Primitive,
+
+    /// <summary>Shape or entity instance; field assignments live in <see cref="WitnessModel.Fields"/>.</summary>
+    Shape,
+
+    /// <summary>Union variant; tag in <see cref="WitnessModel.VariantName"/>, payload in <see cref="WitnessModel.Fields"/>.</summary>
+    Variant,
+
+    /// <summary>Bounded list; elements in <see cref="WitnessModel.Elements"/>.</summary>
+    List,
+}
