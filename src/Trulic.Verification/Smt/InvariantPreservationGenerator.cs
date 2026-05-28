@@ -23,7 +23,7 @@ namespace Trulic.Verification.Smt;
 ///
 /// <para>For non-disjoint (transformer, check) pairs the day-1
 /// generator emits an honest <see cref="VerificationState.Unverified"/>
-/// row with reason <see cref="VerificationFailureReason.CallDepthExceeded"/>
+/// row with reason <see cref="VerificationFailureReason.DischargeDeferred"/>
 /// — the SMT discharge path that closes those VCs is implementation-
 /// deferred (the encoder substrate is already there; wiring it in
 /// requires a precise field-substitution model that warrants its own
@@ -126,7 +126,7 @@ internal static class InvariantPreservationGenerator
             Message: "SMT discharge of invariant preservation under field-overlapping updates is pending implementation",
             TargetFunction: target,
             Claim: ModuleVcClaim.InvariantPreservation,
-            Reason: VerificationFailureReason.CallDepthExceeded,
+            Reason: VerificationFailureReason.DischargeDeferred,
             Tier: VcTier.Background);
     }
 

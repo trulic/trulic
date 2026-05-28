@@ -47,6 +47,16 @@ public enum VerificationFailureReason
     RefusedOperator,
     CallDepthExceeded,
     EncoderError,
+
+    /// <summary>
+    /// The VC is well-formed and within the encoder substrate's scope, but
+    /// the discharge path that would close it is implementation-deferred —
+    /// the result is honestly <c>Unverified</c> rather than silently
+    /// <c>Verified</c>. Used today by the invariant-preservation generator
+    /// when an arrow's field-assignment set overlaps the check's
+    /// referenced-field set; will retire as the SMT discharge path lands.
+    /// </summary>
+    DischargeDeferred,
 }
 
 /// <summary>

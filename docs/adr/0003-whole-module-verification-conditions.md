@@ -145,7 +145,7 @@ identically by every claim family (and by `verify` / `proof` /
 | Field | Type | Population rule |
 |---|---|---|
 | `Witness` | `WitnessModel?` (discriminated-union value tree over primitives, shapes, variants, bounded lists) | Set on SAT-failure (invariant violated, match input uncovered). Null on UNSAT-failure (dead variant, uninhabited type). |
-| `Reason` | `VerificationFailureReason?` enum | Set on every non-`Verified` outcome. Values: `RejectionVariantDead`, `InvariantViolated`, `TypeUninhabited`, `MatchInputUncovered`, `ProofDisproven`, `TimeoutInDischarge`, `RefusedOperator`, `CallDepthExceeded`, `EncoderError`. |
+| `Reason` | `VerificationFailureReason?` enum | Set on every non-`Verified` outcome. Values: `RejectionVariantDead`, `InvariantViolated`, `TypeUninhabited`, `MatchInputUncovered`, `ProofDisproven`, `TimeoutInDischarge`, `RefusedOperator`, `CallDepthExceeded`, `EncoderError`, `DischargeDeferred`. |
 | `ConsumedSymbols`, `ConsumedProofs` | `IReadOnlyList<ConsumedRef>` | Populated on every discharged VC, regardless of outcome. Inputs to #207's cache key. |
 
 `doc-artifact.schema.json` gains the mirrored field shapes in the same PR

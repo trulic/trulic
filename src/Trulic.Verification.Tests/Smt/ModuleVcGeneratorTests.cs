@@ -765,7 +765,11 @@ shape Account {
             r.Claim == ModuleVcClaim.InvariantPreservation
             && r.State == VerificationState.Unverified).ToList();
         Assert.NotEmpty(overlap);
-        Assert.All(overlap, vc => Assert.Equal(VcTier.Background, vc.Tier));
+        Assert.All(overlap, vc =>
+        {
+            Assert.Equal(VcTier.Background, vc.Tier);
+            Assert.Equal(VerificationFailureReason.DischargeDeferred, vc.Reason);
+        });
     }
 
     [Fact]
