@@ -1,12 +1,12 @@
 ---
 name: create-pr
-description: Create a pull request that closes one or more issues. Analyse the issue, resolve uncertainties, then drive a test-first multi-commit PR through to green CI.
+description: Create a pull request that closes one or more issues. Analyse the issue, resolve uncertainties, drive a test-first multi-commit PR through to green CI, then self-review it with inline comments.
 argument-hint: "issue number(s), e.g. 207 or 207,209"
 ---
 
 # Create PR
 
-End-to-end loop: issue → branch → failing tests → incremental commits → green CI → merged PR. The completion condition is set in step 2.
+End-to-end loop: issue → branch → failing tests → incremental commits → green CI → self-review. The completion condition is set in step 2. The skill is **not** done until the self-review in step 12 is posted, even after every check is green.
 
 ## 1. Identify the target issue(s)
 
@@ -134,3 +134,23 @@ Once CI is green and the PR is mergeable:
 
 - Post a short message linking the PR, listing the issues it closes, and noting anything the reviewer should pay extra attention to.
 - If the work uncovered follow-up issues that were genuinely out of scope, mention them — but per project convention, prefer finishing the job cleanly in this PR over leaving TODO stubs.
+
+## 12. Self-review with inline comments
+
+This is the **last** step, run only after the PR is otherwise done (CI green, mergeable, handoff posted). Review your own PR and leave the reasoning trail a human reviewer needs, anchored to the exact lines it concerns.
+
+Walk the final diff (`gh pr diff <N>`) and collect three kinds of note:
+
+- **Findings** — anything a reviewer should scrutinise: a risky change, a non-obvious edge case, a known-but-acceptable limitation, a spot you're unsure about, a place that needed a workaround.
+- **High-level decisions taken automatically** — every design choice you made on the user's behalf without explicit instruction: an architectural split, a chosen algorithm or data structure, a public API shape, a naming convention, a trade-off (perf vs. clarity, scope cut), an assumption about intended behaviour. If you decided it rather than the issue, it belongs here.
+- **Other findings during development** — discoveries that don't fit above: pre-existing bugs you noticed, dead code, surprising behaviour in adjacent modules, drift between the issue and the codebase.
+
+Post everything as **one review** — not a stream of separate reviews, and not a single summary blob. Build it as a pending review, attach every note as its own inline comment anchored to the file and line it refers to, then submit once. Each comment is then an individually resolvable thread, so the reviewer can tick them off one at a time:
+
+1. Create a pending review on the PR.
+2. For each note, add an inline comment on the relevant line(s) of the diff. Prefix it so the kind is scannable: `Decision:`, `Finding:`, or `Note:`. State the *why*, not just the *what*. One note per comment — don't bundle several into one.
+3. Submit the review as `COMMENT` (do not `APPROVE` your own PR).
+
+A note that genuinely spans the whole PR rather than any one line still gets its own resolvable comment — keep it out of the review summary body so it stays tickable; just don't force a file or line anchor onto it. Prefer a line anchor wherever a note does map to specific code.
+
+Every automatic decision and every finding must end up as a comment on the line that motivated it. A decision made silently and left unexplained is the failure mode this step exists to prevent. Once the review is submitted, the skill is done.
