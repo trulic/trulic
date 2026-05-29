@@ -40,14 +40,15 @@ language surface (#200).
 ### IncrementalDriver — long-lived session, pre-parsed AST handoff
 
 A new public API in `Trulic.Verification` (`IncrementalDriver`) sits
-alongside the cold `VerifyRunner`. The driver owns a warm Roslyn
-`CSharpCompilation`, accepts `ApplyEdit(filePath, ModuleDecl)` calls from
-the LSP workspace, swaps the affected syntax tree into the compilation
-via `CSharpCompilation.ReplaceSyntaxTree`, re-emits, loads into a fresh
-collectible `AssemblyLoadContext`, and re-runs only the affected manifest
-entries. The driver consumes pre-parsed `ModuleDecl`s — it never re-reads
-files from disk and never re-parses text the LSP already parsed for its
-own surfaces.
+alongside the cold `VerifyRunner`. The driver keeps a warm
+collectible `AssemblyLoadContext` and reuses the loaded assembly across
+edits that don't touch it. It accepts `ApplyEdit(filePath, ModuleDecl)`
+calls from the LSP workspace, which mark the warm state stale; the next
+`ExecuteEntries` re-emits the workspace and recompiles it in-memory
+(`CSharpCompilation.Create`), loads the result into a fresh ALC, and runs
+only the requested manifest entries. The driver consumes pre-parsed
+`ModuleDecl`s — it never re-reads files from disk and never re-parses text
+the LSP already parsed for its own surfaces.
 
 `VerifyRunner.RunFiles` stays as the cold one-shot CLI path
 (`compile verify`). The two paths share emission, manifest, and execution
@@ -59,9 +60,11 @@ The driver does not act on `VcTier`. It exposes:
 
 - `ListEntries() → IReadOnlyList<EntryDescriptor>` — each descriptor
   carries `Tier`, target FQN, and the entry's transitive Logic Hash.
-- `ExecuteEntries(IEnumerable<EntryDescriptor>, CT) → IAsyncEnumerable<VerificationResult>`
-  — short-circuits cache hits inline; otherwise discharges in the order
-  the scheduler asked for.
+- `ExecuteEntries(IEnumerable<EntryDescriptor>, CT) → DriverRun`
+  — runs the requested batch and returns a `DriverRun` carrying the
+  compiler diagnostics and the per-entry `VerificationResult`s. Cache hits
+  short-circuit inline; an Instant-only request skips the proof / conjecture
+  and module-VC phases so cold SMT never runs on the edit lane.
 
 `Trulic.Lsp.Verification.VerificationScheduler` is the only component that
 reads `Tier` as a scheduling concept. It batches `Instant` entries for
@@ -149,7 +152,7 @@ The scheduler owns one worker pool whose default size is
 `Math.Min(8, Math.Max(1, Environment.ProcessorCount - 1))`. The cap at 8
 is an isolation guarantee, not a performance limit: each Z3 context
 allocates 50–200 MB, and uncapped parallelism on high-core dev workstations
-causes the LSP process to thrash GC, biting the < 100 ms P50 budget on
+causes the LSP process to experience GC thrashing, eating into the < 100 ms P50 budget on
 *unrelated* code paths. Steady-state typing rarely saturates the pool;
 the cap matters most at cold-cache moments where dozens of proofs queue
 at once.
@@ -223,7 +226,7 @@ real workspace + scheduler for the harness.
 
 | Branch | Description | Why rejected / chosen |
 |---|---|---|
-| A | Cancel everything in flight on every edit (issue rec) | Conservative. Throws away in-flight work whose result was still valid. |
+| A | Cancel everything in flight on every edit (issue recommendation) | Conservative. Throws away in-flight work whose result was still valid. |
 | B ✓ | Cancel only in-flight whose target Logic Hash changed | Selected. Reduces to A on broad edits; strictly better on narrow ones. |
 | C | Let everything complete; ignore stale results | Wastes CPU on entries we'll throw away. |
 | D | Tier-aware cancel (Background only) | Half-measure; doesn't match the actual correctness criterion. |
@@ -250,7 +253,7 @@ real workspace + scheduler for the harness.
 
 | Branch | Description | Why rejected / chosen |
 |---|---|---|
-| A | `Environment.ProcessorCount - 1` (issue rec) | Pathological on 32+ core dev workstations — GC thrash bites unrelated paths. |
+| A | `Environment.ProcessorCount - 1` (issue recommendation) | Pathological on 32+ core dev workstations — GC thrashing eats into unrelated paths. |
 | B | `ProcessorCount / 2` | Approximates physical cores under hyperthreading; arbitrary. |
 | C ✓ | `min(8, ProcessorCount - 1)`, configurable, single pool | Selected. Cap is an isolation guarantee, not a perf limit. |
 | D | Adaptive pool sizing | Speculative complexity. |

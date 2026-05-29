@@ -52,7 +52,7 @@ public sealed class VerificationScheduler : IDisposable
     /// <summary>
     /// Default worker-pool ceiling per ADR-0004: cap at 8 to bound the
     /// Z3 context memory footprint (50-200 MB each) so a cold-load spike
-    /// doesn't thrash GC on high-core dev workstations. Configurable
+    /// doesn't cause GC thrashing on high-core dev workstations. Configurable
     /// through <see cref="Create"/>'s <c>maxParallelSmt</c> parameter,
     /// which flows from <c>trulic.json</c>'s
     /// <c>verify.maxParallelSmt</c> knob.
