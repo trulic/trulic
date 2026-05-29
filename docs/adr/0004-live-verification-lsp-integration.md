@@ -169,18 +169,21 @@ The acceptance SLOs (P50 < 100 ms, P95 < 300 ms, P99 < 500 ms for the
 inline tier; sub-10 ms cache hits) are enforced by a BenchmarkDotNet
 benchmark that exercises the live path against `examples/` + `stdlib/`:
 
-- A library of canonical `[Benchmark]` edit shapes —
-  `EditFunctionBody_AffectsOneFunction`,
-  `EditFunctionBody_AffectsTransitiveClosure`,
-  `AddVerifyAssertion_NewLineInsideExistingBlock`,
-  `AddProofBlock_TriggersColdSmt`,
-  `EditUnrelatedComment_CacheHitOnly`. Each maps 1:1 to an acceptance bullet.
-- End-to-end primary metric: `await scheduler.ApplyEditAndWaitForPublish`.
+- Canonical `[Benchmark]` edit shapes, each mapping to an acceptance bullet —
+  `EditFunctionBody_AffectsOneFunction` (affected-verify targeting, one edit
+  per measured op via an iteration-setup reset), `EditUnrelatedComment_CacheHitOnly`
+  (cache-hit / unchanged Logic Hash), and `AddProofBlock_TriggersColdSmt`
+  (Fast-tier cold discharge).
 - Per-phase diagnostic `[Benchmark]` methods (`Phase_ParseOnly`,
-  `Phase_SemanticOnly`, `Phase_EmitCSharp`, `Phase_RoslynCompile`,
-  `Phase_ExecuteVerifies`) reported separately to triage SLO misses.
-- `[PercentileColumn(50, 95, 99)]` and `[MemoryDiagnoser]` produce the SLO
-  output format and GC-pressure record in `BenchmarkDotNet.Artifacts/`.
+  `Phase_SemanticOnly`, `Phase_LogicHasher`) reported separately to triage
+  SLO misses.
+- The benchmarks run through `LiveVerificationCoordinator.OnDocumentChangedAsync`
+  (the real edit-to-decoration round trip), with a recording publisher capturing
+  the `trulic/liveDecorations` notifications.
+- A `[MemoryDiagnoser]` plus a `ManualConfig` adding the P50 / P95 / P99
+  percentile columns (P99 via a custom column, since BenchmarkDotNet ships no
+  built-in P99) produce the SLO output and GC-pressure record in
+  `BenchmarkDotNet.Artifacts/`.
 
 `Trulic.Benchmarks` gains a project reference to `Trulic.Lsp` to spin up a
 real workspace + scheduler for the harness.
