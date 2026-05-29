@@ -179,7 +179,7 @@ public class LiveVerificationCoordinatorTests
     }
 
     [Fact]
-    public void OnDocumentClosed_DropsModule_FromInternalMirror()
+    public async Task OnDocumentClosed_DropsModule_SoLaterEditsIgnoreIt()
     {
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(publisher);
@@ -199,10 +199,49 @@ public class LiveVerificationCoordinatorTests
         coordinator.Initialize(new[] { ("close.trulic", module) });
         coordinator.OnDocumentClosed("close.trulic");
 
-        // Re-initializing with empty should produce no notifications when
-        // we trigger a change on a different file — the coordinator should
-        // have forgotten the closed file.
-        Assert.Empty(publisher.Notifications);
+        var other = Parse("""
+            module Coord.Other
+
+            pure G(n: Integer): Integer
+              verify "G basic" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """);
+        // Editing a different file must publish only for that file; the
+        // closed module must be gone from the mirror, so nothing is published
+        // for it.
+        await coordinator.OnDocumentChangedAsync("other.trulic", other);
+
+        Assert.Contains(publisher.Notifications, n => n.Uri == "other.trulic");
+        Assert.DoesNotContain(publisher.Notifications, n => n.Uri == "close.trulic");
+    }
+
+    [Fact]
+    public async Task InvalidateFile_ClearsStaleResultsAndPublishesEmpty()
+    {
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+        var module = Parse("""
+            module Coord.Invalid
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (2) == 4
+              }
+            {
+              return n + 100;
+            }
+            """);
+        await coordinator.OnDocumentChangedAsync("inv.trulic", module);
+        Assert.NotEmpty(coordinator.States.SnapshotForFile("inv.trulic"));
+
+        coordinator.InvalidateFile("inv.trulic");
+
+        Assert.Empty(coordinator.States.SnapshotForFile("inv.trulic"));
+        Assert.Empty(publisher.Notifications.Last().Decorations);
     }
 
     [Fact]

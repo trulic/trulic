@@ -49,19 +49,43 @@ public sealed class VerificationStateStore
     /// each edit so a deleted or renamed verify / proof / conjecture block
     /// stops republishing its stale last result. Returns <c>true</c> if
     /// anything was removed.
+    ///
+    /// <para>Module-VC rows (<see cref="VerificationResult.Claim"/> ≠
+    /// <see cref="ModuleVcClaim.None"/>) are never pruned here: they are not
+    /// enumerated in the scheduler's descriptor list, so they would always
+    /// look "stale" and vanish on the next edit. They're reconciled by the
+    /// next whole-module discharge instead.</para>
     /// </summary>
     public bool RetainForFile(string sourceFile, ISet<string> liveEntryNames)
     {
         ArgumentNullException.ThrowIfNull(sourceFile);
         ArgumentNullException.ThrowIfNull(liveEntryNames);
         var removed = false;
+        foreach (var kv in _byEntry)
+        {
+            if (string.Equals(kv.Key.SourceFile, sourceFile, StringComparison.Ordinal) &&
+                kv.Value.Claim == ModuleVcClaim.None &&
+                !liveEntryNames.Contains(kv.Key.EntryName))
+            {
+                removed |= _byEntry.TryRemove(kv.Key, out _);
+            }
+        }
+        return removed;
+    }
+
+    /// <summary>
+    /// Drop every cached result for <paramref name="sourceFile"/>, including
+    /// module-VC rows. Used when a file no longer parses, so none of its
+    /// obligations are valid any more. Returns <c>true</c> if anything was removed.
+    /// </summary>
+    public bool RemoveFile(string sourceFile)
+    {
+        ArgumentNullException.ThrowIfNull(sourceFile);
+        var removed = false;
         foreach (var key in _byEntry.Keys)
         {
-            if (string.Equals(key.SourceFile, sourceFile, StringComparison.Ordinal) &&
-                !liveEntryNames.Contains(key.EntryName))
-            {
+            if (string.Equals(key.SourceFile, sourceFile, StringComparison.Ordinal))
                 removed |= _byEntry.TryRemove(key, out _);
-            }
         }
         return removed;
     }

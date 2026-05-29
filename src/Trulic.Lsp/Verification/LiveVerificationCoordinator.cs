@@ -29,6 +29,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private readonly ILiveDecorationPublisher _publisher;
     private readonly Action<string>? _onResultsChanged;
     private readonly int? _maxParallelSmt;
+    private readonly string? _cacheRoot;
     private readonly VerificationStateStore _store = new();
     private readonly object _gate = new();
     private VerificationScheduler? _scheduler;
@@ -53,14 +54,23 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// change, so the server can re-publish merged (parse + verify)
     /// diagnostics. Null in tests that only assert on the decoration channel.
     /// </param>
+    /// <param name="cacheRoot">
+    /// Workspace root for the <c>{logicHash, trulicVersion}</c> proof-discharge
+    /// cache (#207). Passed straight to the driver, which writes
+    /// <c>&lt;root&gt;/.trulic/proof-cache/</c> — the same location
+    /// <c>compile verify</c> uses, so live and CLI runs share cache hits.
+    /// Null disables the cache (every discharge runs fresh).
+    /// </param>
     public LiveVerificationCoordinator(
         ILiveDecorationPublisher publisher,
         int? maxParallelSmt = null,
-        Action<string>? onResultsChanged = null)
+        Action<string>? onResultsChanged = null,
+        string? cacheRoot = null)
     {
         _publisher = publisher ?? throw new ArgumentNullException(nameof(publisher));
         _maxParallelSmt = maxParallelSmt;
         _onResultsChanged = onResultsChanged;
+        _cacheRoot = cacheRoot;
     }
 
     /// <summary>
@@ -133,6 +143,24 @@ public sealed class LiveVerificationCoordinator : IDisposable
     }
 
     /// <summary>
+    /// Called when an edit leaves a document unparsable (no <see cref="ModuleDecl"/>).
+    /// Drops all live verification state for the file — stored results and
+    /// decorations — and publishes an empty decoration set plus a diagnostics
+    /// refresh, so stale Problems entries / gutter dots don't linger on a file
+    /// that no longer has those obligations until a valid parse returns.
+    /// </summary>
+    public void InvalidateFile(string filePath)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        _store.RemoveFile(filePath);
+        lock (_gate)
+        {
+            _decorationsByFile.Remove(filePath);
+        }
+        PublishFile(filePath);
+    }
+
+    /// <summary>
     /// Called on <c>didClose</c> when the user closes a file. The
     /// module is dropped from the workspace mirror so its entries no
     /// longer participate in subsequent discharges.
@@ -178,16 +206,45 @@ public sealed class LiveVerificationCoordinator : IDisposable
         var resultsPruned = _store.RetainForFile(filePath, liveNames);
 
         bool decorationsPruned;
+        bool repositioned;
         bool runningPending;
         lock (_gate)
         {
             decorationsPruned = PruneDecorationsLocked(filePath, liveNames);
+            // A location-only edit (e.g. a comment inserted above a verify)
+            // leaves the Logic Hash stable, so nothing re-dispatches — but the
+            // entries' lines shifted. Move the cached decorations to the new
+            // positions from the descriptor snapshot so they don't render at
+            // stale lines until the next semantic edit.
+            repositioned = RepositionDecorationsLocked(filePath, scheduler.CurrentEntries);
             runningPending = _decorationsByFile.TryGetValue(filePath, out var map)
                 && map.Values.Any(d => d.State == LiveDecorationState.Running);
         }
 
-        if (resultsPruned || decorationsPruned || runningPending)
+        if (resultsPruned || decorationsPruned || repositioned || runningPending)
             PublishFile(filePath);
+    }
+
+    private bool RepositionDecorationsLocked(
+        string filePath, IReadOnlyList<EntryDescriptor> currentEntries)
+    {
+        if (!_decorationsByFile.TryGetValue(filePath, out var map)) return false;
+        var positions = currentEntries
+            .Where(e => string.Equals(e.SourceFile, filePath, StringComparison.Ordinal))
+            .ToDictionary(e => e.Name, e => (e.Line, e.Column), StringComparer.Ordinal);
+
+        var changed = false;
+        foreach (var name in map.Keys.ToList())
+        {
+            if (!positions.TryGetValue(name, out var pos)) continue;
+            var deco = map[name];
+            if (deco.Line != pos.Line || deco.Column != pos.Column)
+            {
+                map[name] = deco with { Line = pos.Line, Column = pos.Column };
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     private void RecordDecoration(LiveDecoration decoration)
@@ -226,7 +283,13 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private bool PruneDecorationsLocked(string filePath, HashSet<string> liveNames)
     {
         if (!_decorationsByFile.TryGetValue(filePath, out var map)) return false;
-        var stale = map.Keys.Where(name => !liveNames.Contains(name)).ToList();
+        // Mirror VerificationStateStore.RetainForFile: don't prune module-VC
+        // decorations, which aren't enumerated in the scheduler's descriptor
+        // list and would otherwise vanish on every edit.
+        var stale = map.Keys
+            .Where(name => !liveNames.Contains(name))
+            .Where(name => _store.TryGet(filePath, name)?.Claim is null or ModuleVcClaim.None)
+            .ToList();
         foreach (var name in stale)
             map.Remove(name);
         return stale.Count > 0;
@@ -242,7 +305,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
     {
         _scheduler?.Dispose();
         _driver = IncrementalDriver.Create(
-            _modules.Select(kv => (kv.Key, kv.Value)).ToList());
+            _modules.Select(kv => (kv.Key, kv.Value)).ToList(),
+            cacheRoot: _cacheRoot);
         _scheduler = VerificationScheduler.Create(
             _driver,
             maxParallelSmt: _maxParallelSmt,

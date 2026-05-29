@@ -50,7 +50,10 @@ public static class TrulicLanguageServer
                         // the file's diagnostics merging the parse diagnostics with
                         // the verification failures so they reach the Problems panel.
                         onResultsChanged: uri =>
-                            PublishMergedDiagnostics(server, workspace, created, uri));
+                            PublishMergedDiagnostics(server, workspace, created, uri),
+                        // Share the CLI's {logicHash, trulicVersion} proof cache
+                        // under <root>/.trulic/proof-cache so live discharges hit it.
+                        cacheRoot: string.IsNullOrEmpty(request.RootPath) ? null : request.RootPath);
                     coordinator = created;
                     server.Window.LogInfo("Trulic Language Server initialized");
                     return Task.CompletedTask;
@@ -223,8 +226,14 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
             PublishDiagnostics(uri);
             var module = _workspace.GetDocumentModule(uri);
             var coordinator = _coordinator();
-            if (module is not null && coordinator is not null)
+            if (coordinator is null)
+                return;
+            if (module is not null)
                 await coordinator.OnDocumentChangedAsync(uri, module, scheduledToken).ConfigureAwait(false);
+            else
+                // Edit no longer parses: drop stale verify state/decorations so
+                // they don't linger on the now-invalid document.
+                coordinator.InvalidateFile(uri);
         });
 
         return Unit.Task;

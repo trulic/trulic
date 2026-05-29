@@ -1,4 +1,5 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
 
 namespace Trulic.Lsp.Verification;
@@ -223,6 +224,11 @@ public sealed class VerificationScheduler : IDisposable
         {
             _driver.RemoveModule(filePath);
             _lastEntries = _driver.ListEntries();
+            // Adopt the post-removal hash baseline so the dropped module's
+            // targets are gone from it. A later reopen then diffs them as
+            // "new" and re-dispatches, even if the reopened content hashes
+            // identically to the pre-close state.
+            _lastTargetHashes = new Dictionary<string, ulong>(_driver.CurrentTargetHashes());
         }
         finally
         {
@@ -252,7 +258,39 @@ public sealed class VerificationScheduler : IDisposable
             _publishResult(result);
             resolved.Add(result);
         }
+        ResolveStuckEntries(instant, run);
         return resolved;
+    }
+
+    /// <summary>
+    /// When a run aborts on semantic / generated-C# errors it returns
+    /// diagnostics but no results, leaving the dispatched entries painted as
+    /// <c>running…</c> forever. Resolve each unproduced entry to
+    /// <see cref="VerificationState.Unverified"/> (the run completed; it just
+    /// couldn't execute) so the spinner clears; the diagnostics explain why.
+    /// </summary>
+    private void ResolveStuckEntries(IReadOnlyList<EntryDescriptor> batch, DriverRun run)
+    {
+        if (!run.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)) return;
+
+        var produced = new HashSet<(string, string)>(
+            run.Results.Select(r => (r.EntryName, r.TargetFunction)));
+        var reason = run.Diagnostics.First(d => d.Severity == DiagnosticSeverity.Error).Message;
+
+        foreach (var entry in batch)
+        {
+            if (produced.Contains((entry.Name, entry.TargetFunction))) continue;
+            var stuck = new VerificationResult(
+                EntryName: entry.Name,
+                SourceFile: entry.SourceFile,
+                Line: entry.Line,
+                Column: entry.Column,
+                State: VerificationState.Unverified,
+                Message: $"verification could not run: {reason}",
+                TargetFunction: entry.TargetFunction);
+            _publishDecoration(LiveDecoration.FromResult(stuck));
+            _publishResult(stuck);
+        }
     }
 
     /// <summary>
@@ -314,6 +352,7 @@ public sealed class VerificationScheduler : IDisposable
                         _publishDecoration(LiveDecoration.FromResult(result));
                         _publishResult(result);
                     }
+                    ResolveStuckEntries(cycle.Descriptors, run);
                 }
             }
             finally
