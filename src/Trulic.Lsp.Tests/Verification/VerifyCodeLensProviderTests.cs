@@ -24,7 +24,7 @@ public class VerifyCodeLensProviderTests
             """);
         var store = new VerificationStateStore();
 
-        Assert.Empty(VerifyCodeLensProvider.GetCodeLenses(module, store));
+        Assert.Empty(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public class VerifyCodeLensProviderTests
             """);
         var store = new VerificationStateStore();
 
-        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, store));
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
         Assert.Equal("running…", lens.Title);
     }
 
@@ -65,7 +65,7 @@ public class VerifyCodeLensProviderTests
         store.Update(new VerificationResult(
             "F_F_basic", "src.trulic", 4, 3, VerificationState.Verified));
 
-        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, store));
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
         Assert.Equal("verified", lens.Title);
     }
 
@@ -87,7 +87,7 @@ public class VerifyCodeLensProviderTests
         store.Update(new VerificationResult(
             "F_F_basic", "src.trulic", 4, 3, VerificationState.Failed));
 
-        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, store));
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
         Assert.Equal("1 failed", lens.Title);
     }
 
@@ -114,7 +114,7 @@ public class VerifyCodeLensProviderTests
         store.Update(new VerificationResult(
             "proof_F_F_doubles", "src.trulic", 7, 3, VerificationState.Refused));
 
-        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, store));
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
         Assert.Equal("verified · 1 refused", lens.Title);
     }
 

@@ -8,30 +8,62 @@ namespace Trulic.Lsp.Verification;
 /// observed for each entry. The scheduler writes here as discharges
 /// land; the LSP CodeLens / hover / diagnostics handlers read on
 /// request. Thread-safe.
+///
+/// <para>Entries are keyed by <c>(SourceFile, EntryName)</c>, not by
+/// <c>EntryName</c> alone: entry names are not module-qualified (two
+/// modules can both contain a function <c>F</c> with a verify block of the
+/// same label), so a name-only key would let results from different files
+/// overwrite each other and corrupt multi-module workspaces.</para>
 /// </summary>
 public sealed class VerificationStateStore
 {
-    private readonly ConcurrentDictionary<string, VerificationResult> _byEntry = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string SourceFile, string EntryName), VerificationResult> _byEntry =
+        new(EntryKeyComparer.Instance);
 
     /// <summary>
     /// Store or replace the result for the given entry. Last-write-wins
-    /// per entry name; the scheduler serialises overlapping discharges
-    /// for the same entry so callers don't race themselves.
+    /// per <c>(SourceFile, EntryName)</c>; the scheduler serialises
+    /// overlapping discharges for the same entry so callers don't race
+    /// themselves.
     /// </summary>
     public void Update(VerificationResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        _byEntry[result.EntryName] = result;
+        _byEntry[(result.SourceFile, result.EntryName)] = result;
     }
 
     /// <summary>
     /// Drop the cached result for one entry. Used when an entry has been
     /// removed (e.g. the verify block was deleted in an edit).
     /// </summary>
-    public bool Remove(string entryName)
+    public bool Remove(string sourceFile, string entryName)
     {
+        ArgumentNullException.ThrowIfNull(sourceFile);
         ArgumentNullException.ThrowIfNull(entryName);
-        return _byEntry.TryRemove(entryName, out _);
+        return _byEntry.TryRemove((sourceFile, entryName), out _);
+    }
+
+    /// <summary>
+    /// Drop every cached result for <paramref name="sourceFile"/> whose
+    /// entry name is not in <paramref name="liveEntryNames"/>. Called on
+    /// each edit so a deleted or renamed verify / proof / conjecture block
+    /// stops republishing its stale last result. Returns <c>true</c> if
+    /// anything was removed.
+    /// </summary>
+    public bool RetainForFile(string sourceFile, ISet<string> liveEntryNames)
+    {
+        ArgumentNullException.ThrowIfNull(sourceFile);
+        ArgumentNullException.ThrowIfNull(liveEntryNames);
+        var removed = false;
+        foreach (var key in _byEntry.Keys)
+        {
+            if (string.Equals(key.SourceFile, sourceFile, StringComparison.Ordinal) &&
+                !liveEntryNames.Contains(key.EntryName))
+            {
+                removed |= _byEntry.TryRemove(key, out _);
+            }
+        }
+        return removed;
     }
 
     /// <summary>
@@ -49,23 +81,39 @@ public sealed class VerificationStateStore
     public IReadOnlyList<VerificationResult> SnapshotForFile(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
-        return _byEntry.Values
-            .Where(r => string.Equals(r.SourceFile, filePath, StringComparison.Ordinal))
+        return _byEntry
+            .Where(kv => string.Equals(kv.Key.SourceFile, filePath, StringComparison.Ordinal))
+            .Select(kv => kv.Value)
             .ToList();
     }
 
     /// <summary>
-    /// Result for a single entry, or null if no result has been observed
-    /// for it yet (the scheduler is still en route to producing one).
+    /// Result for a single entry in a file, or null if no result has been
+    /// observed for it yet (the scheduler is still en route to producing one).
     /// </summary>
-    public VerificationResult? TryGet(string entryName)
+    public VerificationResult? TryGet(string sourceFile, string entryName)
     {
+        ArgumentNullException.ThrowIfNull(sourceFile);
         ArgumentNullException.ThrowIfNull(entryName);
-        return _byEntry.TryGetValue(entryName, out var result) ? result : null;
+        return _byEntry.TryGetValue((sourceFile, entryName), out var result) ? result : null;
     }
 
     /// <summary>
     /// Total number of cached results. Useful in tests and telemetry.
     /// </summary>
     public int Count => _byEntry.Count;
+
+    private sealed class EntryKeyComparer : IEqualityComparer<(string SourceFile, string EntryName)>
+    {
+        public static readonly EntryKeyComparer Instance = new();
+
+        public bool Equals((string SourceFile, string EntryName) x, (string SourceFile, string EntryName) y) =>
+            string.Equals(x.SourceFile, y.SourceFile, StringComparison.Ordinal) &&
+            string.Equals(x.EntryName, y.EntryName, StringComparison.Ordinal);
+
+        public int GetHashCode((string SourceFile, string EntryName) obj) =>
+            HashCode.Combine(
+                StringComparer.Ordinal.GetHashCode(obj.SourceFile),
+                StringComparer.Ordinal.GetHashCode(obj.EntryName));
+    }
 }

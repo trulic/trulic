@@ -51,12 +51,12 @@ public class LiveVerificationEndToEndTests
         Assert.Contains("F_", failed.EntryName, StringComparison.Ordinal);
 
         // 4. The state store carries the same row.
-        var stored = coordinator.States.TryGet(failed.EntryName);
+        var stored = coordinator.States.TryGet("e2e.trulic", failed.EntryName);
         Assert.NotNull(stored);
         Assert.Equal(VerificationState.Failed, stored!.State);
 
         // 5. The CodeLens provider renders the short state-word form.
-        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, coordinator.States));
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "e2e.trulic", coordinator.States));
         Assert.Equal("F", lens.FunctionName);
         Assert.Equal("1 failed", lens.Title);
 
@@ -91,11 +91,11 @@ public class LiveVerificationEndToEndTests
         var verified = Assert.Single(notification.Decorations);
         Assert.Equal(LiveDecorationState.Verified, verified.State);
 
-        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, coordinator.States));
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "e2e-pass.trulic", coordinator.States));
         Assert.Equal("verified", lens.Title);
 
         var diag = VerifyDiagnosticsConverter.Convert(
-            coordinator.States.TryGet(verified.EntryName)!);
+            coordinator.States.TryGet("e2e-pass.trulic", verified.EntryName)!);
         Assert.Null(diag);
     }
 

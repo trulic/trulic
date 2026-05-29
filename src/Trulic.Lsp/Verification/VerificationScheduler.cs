@@ -42,6 +42,11 @@ public sealed class VerificationScheduler : IDisposable
     private readonly Action<LiveDecoration> _publishDecoration;
     private readonly Action<VerificationResult> _publishResult;
     private IReadOnlyDictionary<string, ulong> _lastTargetHashes;
+    // Snapshot of the driver's entries after the most recent edit, captured
+    // under _driverLock and exposed without re-locking so the coordinator can
+    // reconcile its per-file state (prune deleted obligations) without
+    // blocking on a running background discharge.
+    private volatile IReadOnlyList<EntryDescriptor> _lastEntries = Array.Empty<EntryDescriptor>();
     private int _disposed;
 
     /// <summary>
@@ -132,7 +137,9 @@ public sealed class VerificationScheduler : IDisposable
             var affected = DiffAffectedTargets(_lastTargetHashes, newHashes);
             _lastTargetHashes = new Dictionary<string, ulong>(newHashes);
 
-            var dirty = _driver.ListEntries()
+            var entries = _driver.ListEntries();
+            _lastEntries = entries;
+            var dirty = entries
                 .Where(e => affected.Contains(e.TargetFunction))
                 .ToList();
 
@@ -174,6 +181,7 @@ public sealed class VerificationScheduler : IDisposable
             // A full refresh supersedes everything currently in flight.
             CancelAllCycles();
             var entries = _driver.ListEntries();
+            _lastEntries = entries;
             // Adopt the current target-hash snapshot as the baseline so
             // a follow-up no-op ApplyEditAsync diffs as "nothing changed"
             // rather than "everything is new". Without this, every edit
@@ -186,6 +194,35 @@ public sealed class VerificationScheduler : IDisposable
             var instantResults = ExecuteInstantLocked(instant, cancellationToken);
             DispatchAsyncCycle(async);
             return instantResults;
+        }
+        finally
+        {
+            _driverLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// The driver's entry descriptors as of the most recent edit. Read by
+    /// the coordinator to reconcile per-file state against the obligations
+    /// that still exist (so a deleted verify / proof / conjecture block
+    /// stops republishing). Lock-free by design — never blocks on a running
+    /// background discharge.
+    /// </summary>
+    public IReadOnlyList<EntryDescriptor> CurrentEntries => _lastEntries;
+
+    /// <summary>
+    /// Drop a module from the underlying driver, serialised through the
+    /// same lock as every other driver access so a concurrent background
+    /// discharge can't race the removal.
+    /// </summary>
+    public void RemoveModule(string filePath)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        _driverLock.Wait();
+        try
+        {
+            _driver.RemoveModule(filePath);
+            _lastEntries = _driver.ListEntries();
         }
         finally
         {

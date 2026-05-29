@@ -8,22 +8,36 @@ namespace Trulic.Lsp.Verification;
 /// <see cref="IncrementalDriver"/> + <see cref="VerificationScheduler"/>
 /// + <see cref="VerificationStateStore"/> as a single unit, exposes a
 /// document-event surface the LSP's text-sync handler drives, and emits
-/// a batched <c>trulic/liveDecorations</c> notification per
-/// document-change cycle.
+/// batched <c>trulic/liveDecorations</c> notifications as results land.
 ///
-/// <para>One coordinator instance per workspace; the LSP server owns
-/// its lifecycle. Disposing the coordinator disposes the underlying
-/// scheduler and driver.</para>
+/// <para>Results land in two waves: the Instant tier resolves before
+/// <see cref="VerificationScheduler.ApplyEditAsync"/> returns, and the
+/// Fast / Background tiers resolve asynchronously afterwards. The
+/// coordinator publishes a fresh per-file decoration snapshot whenever a
+/// result lands (so async tiers reach the client) and once after the edit
+/// settles to surface the <c>Running</c> placeholders for work still in
+/// flight. It also pushes verification failures into the Problems panel by
+/// asking the server to re-publish merged diagnostics for the file.</para>
+///
+/// <para>One coordinator instance per workspace; the LSP server owns its
+/// lifecycle. Disposing the coordinator disposes the underlying scheduler
+/// and driver.</para>
 /// </summary>
 public sealed class LiveVerificationCoordinator : IDisposable
 {
     private readonly ILiveDecorationPublisher _publisher;
+    private readonly Action<string>? _onResultsChanged;
     private readonly int? _maxParallelSmt;
     private readonly VerificationStateStore _store = new();
     private readonly object _gate = new();
     private VerificationScheduler? _scheduler;
     private IncrementalDriver? _driver;
     private readonly Dictionary<string, ModuleDecl> _modules = new(StringComparer.Ordinal);
+    // Latest decoration per (file → entry name). The scheduler feeds Running
+    // placeholders and resolved rows here; PublishFile flushes the file's
+    // current set as one notification.
+    private readonly Dictionary<string, Dictionary<string, LiveDecoration>> _decorationsByFile =
+        new(StringComparer.Ordinal);
     private int _disposed;
 
     /// <summary>
@@ -31,12 +45,21 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// scheduler's worker-pool ceiling; when null the scheduler picks
     /// <see cref="VerificationScheduler.DefaultWorkerCount"/>.
     /// </summary>
+    /// <param name="publisher">Sink for <c>trulic/liveDecorations</c> notifications.</param>
+    /// <param name="maxParallelSmt">Worker-pool ceiling, or null for the default.</param>
+    /// <param name="onResultsChanged">
+    /// Invoked with a file URI whenever that file's verification results
+    /// change, so the server can re-publish merged (parse + verify)
+    /// diagnostics. Null in tests that only assert on the decoration channel.
+    /// </param>
     public LiveVerificationCoordinator(
         ILiveDecorationPublisher publisher,
-        int? maxParallelSmt = null)
+        int? maxParallelSmt = null,
+        Action<string>? onResultsChanged = null)
     {
         _publisher = publisher ?? throw new ArgumentNullException(nameof(publisher));
         _maxParallelSmt = maxParallelSmt;
+        _onResultsChanged = onResultsChanged;
     }
 
     /// <summary>
@@ -65,7 +88,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// Called on every <c>didChange</c> after the workspace's parser
     /// produced a new AST. The coordinator applies the edit through the
     /// scheduler (which handles cancel-by-Logic-Hash-diff and tier
-    /// dispatch), then publishes the resulting per-file decoration set.
+    /// dispatch), reconciles its per-file state against the obligations
+    /// that still exist, then publishes the resulting decoration set.
     /// </summary>
     public Task OnDocumentChangedAsync(
         string filePath, ModuleDecl module, CancellationToken cancellationToken = default)
@@ -91,14 +115,19 @@ public sealed class LiveVerificationCoordinator : IDisposable
     public void OnDocumentClosed(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
+        VerificationScheduler? scheduler;
         lock (_gate)
         {
             if (!_modules.Remove(filePath)) return;
-            _driver?.RemoveModule(filePath);
+            _decorationsByFile.Remove(filePath);
+            scheduler = _scheduler;
             // The store keeps prior results for the closed file so a
             // re-open within the session sees them; they'll be replaced
             // by a fresh discharge on the next edit.
         }
+        // Route removal through the scheduler so it serialises with any
+        // in-flight discharge rather than mutating the driver concurrently.
+        scheduler?.RemoveModule(filePath);
     }
 
     private async Task RunAndPublishAsync(
@@ -107,13 +136,75 @@ public sealed class LiveVerificationCoordinator : IDisposable
         ModuleDecl module,
         CancellationToken cancellationToken)
     {
+        // Instant-tier results publish synchronously via OnResult below;
+        // Fast/Background tiers publish later as they land.
         await scheduler.ApplyEditAsync(filePath, module, cancellationToken).ConfigureAwait(false);
 
-        var perFile = _store.SnapshotForFile(filePath);
-        var decorations = perFile
-            .Select(LiveDecoration.FromResult)
-            .ToList();
-        _publisher.Publish(new LiveDecorationsParams(filePath, decorations));
+        // Reconcile against the obligations that still exist after the edit
+        // (authoritative, lock-free snapshot from the scheduler). Drops the
+        // cached state of any deleted / renamed block so it stops
+        // republishing, and surfaces a final snapshot carrying the Running
+        // placeholders for work still in flight.
+        var liveNames = scheduler.CurrentEntries
+            .Where(e => string.Equals(e.SourceFile, filePath, StringComparison.Ordinal))
+            .Select(e => e.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var resultsPruned = _store.RetainForFile(filePath, liveNames);
+
+        bool decorationsPruned;
+        bool runningPending;
+        lock (_gate)
+        {
+            decorationsPruned = PruneDecorationsLocked(filePath, liveNames);
+            runningPending = _decorationsByFile.TryGetValue(filePath, out var map)
+                && map.Values.Any(d => d.State == LiveDecorationState.Running);
+        }
+
+        if (resultsPruned || decorationsPruned || runningPending)
+            PublishFile(filePath);
+    }
+
+    private void RecordDecoration(LiveDecoration decoration)
+    {
+        lock (_gate)
+        {
+            if (!_decorationsByFile.TryGetValue(decoration.SourceFile, out var map))
+                _decorationsByFile[decoration.SourceFile] = map = new(StringComparer.Ordinal);
+            map[decoration.EntryName] = decoration;
+        }
+    }
+
+    private void OnResult(VerificationResult result)
+    {
+        _store.Update(result);
+        // The matching FromResult decoration was already recorded by the
+        // scheduler's publishDecoration call immediately before this; flush
+        // the file so the resolved row (and any async tier's result) reaches
+        // the client, and refresh diagnostics.
+        PublishFile(result.SourceFile);
+    }
+
+    private void PublishFile(string filePath)
+    {
+        IReadOnlyList<LiveDecoration> rows;
+        lock (_gate)
+        {
+            rows = _decorationsByFile.TryGetValue(filePath, out var map)
+                ? map.Values.ToList()
+                : Array.Empty<LiveDecoration>();
+        }
+        _publisher.Publish(new LiveDecorationsParams(filePath, rows));
+        _onResultsChanged?.Invoke(filePath);
+    }
+
+    private bool PruneDecorationsLocked(string filePath, HashSet<string> liveNames)
+    {
+        if (!_decorationsByFile.TryGetValue(filePath, out var map)) return false;
+        var stale = map.Keys.Where(name => !liveNames.Contains(name)).ToList();
+        foreach (var name in stale)
+            map.Remove(name);
+        return stale.Count > 0;
     }
 
     private VerificationScheduler EnsureSchedulerLocked()
@@ -130,8 +221,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         _scheduler = VerificationScheduler.Create(
             _driver,
             maxParallelSmt: _maxParallelSmt,
-            publishDecoration: _ => { /* per-decoration churn folded into the per-file flush */ },
-            publishResult: r => _store.Update(r));
+            publishDecoration: RecordDecoration,
+            publishResult: OnResult);
     }
 
     /// <inheritdoc/>

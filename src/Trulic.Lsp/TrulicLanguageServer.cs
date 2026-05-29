@@ -41,9 +41,16 @@ public static class TrulicLanguageServer
                 .OnInitialize((server, request, token) =>
                 {
                     var maxParallelSmt = TryLoadMaxParallelSmt(request.RootPath);
-                    coordinator = new LiveVerificationCoordinator(
+                    LiveVerificationCoordinator created = null!;
+                    created = new LiveVerificationCoordinator(
                         new LanguageServerLiveDecorationPublisher(server),
-                        maxParallelSmt);
+                        maxParallelSmt,
+                        // When verification results for a file change, re-publish
+                        // the file's diagnostics merging the parse diagnostics with
+                        // the verification failures so they reach the Problems panel.
+                        onResultsChanged: uri =>
+                            PublishMergedDiagnostics(server, workspace, created, uri));
+                    coordinator = created;
                     server.Window.LogInfo("Trulic Language Server initialized");
                     return Task.CompletedTask;
                 })
@@ -77,6 +84,38 @@ public static class TrulicLanguageServer
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Publish the diagnostics for one document, merging the workspace's
+    /// parse / semantic diagnostics with the verification failures the
+    /// coordinator has resolved for that file (projected via
+    /// <see cref="VerifyDiagnosticsConverter"/>). This is the single path
+    /// that reaches <c>textDocument/publishDiagnostics</c>, so a failing
+    /// verify / proof / conjecture surfaces in the Problems panel with the
+    /// same TRULIC3xxx codes <c>compile verify</c> emits.
+    /// </summary>
+    internal static void PublishMergedDiagnostics(
+        ILanguageServerFacade server,
+        TrulicWorkspace workspace,
+        LiveVerificationCoordinator? coordinator,
+        string uri)
+    {
+        var parseDiags = workspace.GetDiagnostics(uri);
+        var lspDiags = DiagnosticsPublisher.ConvertDiagnostics(parseDiags).ToList();
+
+        if (coordinator is not null)
+        {
+            var verifyDiags = VerifyDiagnosticsConverter.Convert(
+                coordinator.States.SnapshotForFile(uri));
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(verifyDiags));
+        }
+
+        server.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
+        {
+            Uri = DocumentUri.From(uri),
+            Diagnostics = new Container<LspDiagnostic>(lspDiags),
+        });
     }
 }
 
@@ -193,17 +232,8 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
     public override Task<Unit> Handle(DidSaveTextDocumentParams request, CancellationToken token) =>
         Unit.Task;
 
-    private void PublishDiagnostics(string uri)
-    {
-        var trulicDiags = _workspace.GetDiagnostics(uri);
-        var lspDiags = DiagnosticsPublisher.ConvertDiagnostics(trulicDiags);
-
-        _server.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
-        {
-            Uri = DocumentUri.From(uri),
-            Diagnostics = new Container<LspDiagnostic>(lspDiags),
-        });
-    }
+    private void PublishDiagnostics(string uri) =>
+        TrulicLanguageServer.PublishMergedDiagnostics(_server, _workspace, _coordinator(), uri);
 }
 
 [ExcludeFromCodeCoverage(Justification = "LSP framework glue; DefinitionResolver is tested directly.")]
@@ -435,7 +465,7 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
         if (module is null || coordinator is null)
             return Task.FromResult<CodeLensContainer?>(new CodeLensContainer());
 
-        var lenses = VerifyCodeLensProvider.GetCodeLenses(module, coordinator.States);
+        var lenses = VerifyCodeLensProvider.GetCodeLenses(module, uri, coordinator.States);
         var lspLenses = lenses.Select(l =>
         {
             var (lspLine, lspChar) = LspPositionConverter.ToLsp(l.Line, l.Column);

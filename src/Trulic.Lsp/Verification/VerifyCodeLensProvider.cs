@@ -40,9 +40,11 @@ public static class VerifyCodeLensProvider
     /// </summary>
     public static IReadOnlyList<VerifyCodeLens> GetCodeLenses(
         ModuleDecl module,
+        string sourceFile,
         VerificationStateStore store)
     {
         ArgumentNullException.ThrowIfNull(module);
+        ArgumentNullException.ThrowIfNull(sourceFile);
         ArgumentNullException.ThrowIfNull(store);
 
         var lenses = new List<VerifyCodeLens>();
@@ -54,25 +56,26 @@ public static class VerifyCodeLensProvider
                 fn.ConjectureBlocks.Count == 0)
                 continue;
 
-            var title = BuildTitle(module, fn, store);
+            var title = BuildTitle(fn, sourceFile, store);
             lenses.Add(new VerifyCodeLens(fn.Name, fn.Location.Line, fn.Location.Column, title));
         }
         return lenses;
     }
 
     private static string BuildTitle(
-        ModuleDecl module, FunctionDecl fn, VerificationStateStore store)
+        FunctionDecl fn, string sourceFile, VerificationStateStore store)
     {
         // Match the entry-name conventions IncrementalDriver / ManifestEmitter
-        // use so the store lookup hits.
+        // use so the store lookup hits. The store is keyed by (file, name),
+        // so the lookup is scoped to this document.
         var verifyResults = fn.VerifyBlocks
-            .Select(v => store.TryGet(VerifyEntryName(fn.Name, v.Name)))
+            .Select(v => store.TryGet(sourceFile, VerifyEntryName(fn.Name, v.Name)))
             .ToList();
         var proofResults = fn.ProofBlocks
-            .Select(p => store.TryGet($"proof_{fn.Name}_{SanitiseBlockName(p.Name)}"))
+            .Select(p => store.TryGet(sourceFile, $"proof_{fn.Name}_{SanitiseBlockName(p.Name)}"))
             .ToList();
         var conjectureResults = fn.ConjectureBlocks
-            .Select(c => store.TryGet($"conjecture_{fn.Name}_{SanitiseBlockName(c.Name)}"))
+            .Select(c => store.TryGet(sourceFile, $"conjecture_{fn.Name}_{SanitiseBlockName(c.Name)}"))
             .ToList();
 
         var all = verifyResults.Concat(proofResults).Concat(conjectureResults).ToList();

@@ -113,6 +113,72 @@ public class LiveVerificationCoordinatorTests
     }
 
     [Fact]
+    public async Task OnDocumentChangedAsync_InvokesResultsChanged_SoDiagnosticsRefresh()
+    {
+        // The diagnostics refresh hook must fire for the edited file —
+        // this is the trigger that pushes verification failures into the
+        // Problems panel (it was missing, so failed verifies never reached
+        // textDocument/publishDiagnostics).
+        var publisher = new RecordingPublisher();
+        var changed = new ConcurrentQueue<string>();
+        using var coordinator = new LiveVerificationCoordinator(
+            publisher, onResultsChanged: changed.Enqueue);
+        var module = Parse("""
+            module Coord.Diag
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (2) == 4
+              }
+            {
+              return n + 100;
+            }
+            """);
+
+        await coordinator.OnDocumentChangedAsync("diag.trulic", module);
+
+        Assert.Contains("diag.trulic", changed);
+    }
+
+    [Fact]
+    public async Task OnDocumentChangedAsync_AfterObligationRemoved_DropsStaleResultAndDecoration()
+    {
+        // Deleting a verify block must stop its last result republishing —
+        // the coordinator reconciles per-file state against the obligations
+        // that still exist after the edit.
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        var withVerify = Parse("""
+            module Coord.Del
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (2) == 4
+              }
+            {
+              return n + 100;
+            }
+            """);
+        await coordinator.OnDocumentChangedAsync("del.trulic", withVerify);
+        Assert.NotEmpty(coordinator.States.SnapshotForFile("del.trulic"));
+
+        var withoutVerify = Parse("""
+            module Coord.Del
+
+            pure F(n: Integer): Integer
+            {
+              return n + 100;
+            }
+            """);
+        await coordinator.OnDocumentChangedAsync("del.trulic", withoutVerify);
+
+        Assert.Empty(coordinator.States.SnapshotForFile("del.trulic"));
+        var last = publisher.Notifications.Last();
+        Assert.Empty(last.Decorations);
+    }
+
+    [Fact]
     public void OnDocumentClosed_DropsModule_FromInternalMirror()
     {
         var publisher = new RecordingPublisher();
