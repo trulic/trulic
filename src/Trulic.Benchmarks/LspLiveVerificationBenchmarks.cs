@@ -87,12 +87,22 @@ public class LspLiveVerificationBenchmarks : IDisposable
     /// function's body re-runs only the verifies whose transitive closure
     /// includes the edited function. Inline tier; should clear P50 budget.
     /// </summary>
-    [Benchmark(Description = "EditFunctionBody (affected = 1 function)")]
-    public async Task EditFunctionBody_AffectsOneFunctionAsync()
+    // Unmeasured: restore ModuleA before each measured op so the benchmark
+    // below measures a single edit-to-decoration round trip (A→B), not the
+    // B→A pair the #276 SLOs are not stated against. BenchmarkDotNet iteration
+    // setup is synchronous, so this one call blocks; it is outside the
+    // measured region.
+    [IterationSetup(Target = nameof(EditFunctionBody_AffectsOneFunctionAsync))]
+    public void ResetEditBaseline()
     {
-        await _coordinator.OnDocumentChangedAsync(_editPair.Path, _editPair.ModuleB).ConfigureAwait(false);
-        await _coordinator.OnDocumentChangedAsync(_editPair.Path, _editPair.ModuleA).ConfigureAwait(false);
+#pragma warning disable VSTHRD002 // setup only, not the measured async path
+        _coordinator.OnDocumentChangedAsync(_editPair.Path, _editPair.ModuleA).GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
     }
+
+    [Benchmark(Description = "EditFunctionBody (affected = 1 function)")]
+    public async Task EditFunctionBody_AffectsOneFunctionAsync() =>
+        await _coordinator.OnDocumentChangedAsync(_editPair.Path, _editPair.ModuleB).ConfigureAwait(false);
 
     /// <summary>
     /// AC: cache hits sub-10ms. A comment-only edit leaves Logic Hash
