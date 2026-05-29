@@ -79,7 +79,7 @@ public static class VerifyDiagnosticsConverter
             (result.Actual is not null || result.Expected is not null))
         {
             var summary = WitnessPrettyPrinter.FormatActualExpected(result.Expected, result.Actual)
-                .Replace("\n", " — ", StringComparison.Ordinal);
+                .ReplaceLineEndings(" — ");
             return $"{message}: {summary}";
         }
         return message;

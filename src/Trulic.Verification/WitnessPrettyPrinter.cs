@@ -149,6 +149,9 @@ public static class WitnessPrettyPrinter
 
     private static void AppendIndented(StringBuilder sb, string text, int indent)
     {
+        // Normalise platform line endings first so a CRLF payload doesn't
+        // leave a stray '\r' at the end of each indented line.
+        text = text.ReplaceLineEndings("\n");
         // Split on '\n' and prefix each line with the indent. Final line
         // keeps no trailing newline so the caller controls block joining.
         int start = 0;

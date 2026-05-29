@@ -80,8 +80,11 @@ public static class TrulicLanguageServer
             var (config, _) = TrulicProjectConfigLoader.Discover(rootPath);
             return config.Verify?.MaxParallelSmt;
         }
-        catch (Exception)
+        catch (Exception ex) when (
+            ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
         {
+            // Missing or malformed trulic.json — fall back to the default
+            // pool size. Anything else is an unexpected defect and propagates.
             return null;
         }
     }
