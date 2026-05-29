@@ -151,6 +151,6 @@ Post everything as **one review** — not a stream of separate reviews, and not 
 2. For each note, add an inline comment on the relevant line(s) of the diff. Prefix it so the kind is scannable: `Decision:`, `Finding:`, or `Note:`. State the *why*, not just the *what*. One note per comment — don't bundle several into one.
 3. Submit the review as `COMMENT` (do not `APPROVE` your own PR).
 
-If a note genuinely spans the whole PR rather than any one line, put it in the review summary body, but prefer line anchors wherever possible.
+A note that genuinely spans the whole PR rather than any one line still gets its own resolvable comment — keep it out of the review summary body so it stays tickable; just don't force a file or line anchor onto it. Prefer a line anchor wherever a note does map to specific code.
 
 Every automatic decision and every finding must end up as a comment on the line that motivated it. A decision made silently and left unexplained is the failure mode this step exists to prevent. Once the review is submitted, the skill is done.
