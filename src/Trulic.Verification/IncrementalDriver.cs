@@ -6,6 +6,7 @@ using System.Runtime.Loader;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Runtime.Verification;
 using Trulic.Verification.Internal;
@@ -165,8 +166,14 @@ public sealed class IncrementalDriver : IDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(requested);
+        var requestedList = requested as IReadOnlyCollection<EntryDescriptor> ?? requested.ToList();
         var requestedNames = new HashSet<string>(
-            requested.Select(d => d.Name), StringComparer.Ordinal);
+            requestedList.Select(d => d.Name), StringComparer.Ordinal);
+        // The Instant lane requests verify rows only. Skip the cold
+        // proof/conjecture (phase D) and module-VC (phase E) work entirely
+        // for such a batch so a cold SMT/proof load never blocks the edit
+        // path — those phases run on the Fast/Background lane.
+        var wantsAsync = requestedList.Any(d => d.Tier != VcTier.Instant);
 
         var diagnostics = new List<CompilerDiagnostic>();
         var results = new List<VerificationResult>();
@@ -210,24 +217,36 @@ public sealed class IncrementalDriver : IDisposable
         if (filteredVerify.Count > 0)
             results.AddRange(VerificationExecutor.Run(filteredVerify, cancellationToken));
 
-        // Phase D: Proof + conjecture dispatch. The dispatcher reads the
-        // AST directly so it does not depend on the loaded assembly; its
-        // own cache hits (ProofCache) short-circuit re-discharge when the
-        // entry's transitive Logic Hash is unchanged.
-        var cache = _cacheRoot is not null ? ProofCache.ForRoot(_cacheRoot) : null;
-        var propOutput = ProofConjectureDispatcher.Run(moduleList, pathList, cache, _targetHashes);
-        cache?.Flush();
-        diagnostics.AddRange(propOutput.Diagnostics);
-        results.AddRange(propOutput.Results.Where(r => requestedNames.Contains(r.EntryName)));
+        // TRULIC3005: the cold VerifyRunner enforces distinct happy-path
+        // trace coverage after executing verifies; mirror it here so the
+        // incremental path doesn't report a function as passing when all
+        // its verify rows exercise the same trace. Only functions whose
+        // rows were actually executed are flagged (the check skips the rest),
+        // so it is sound on the affected-only incremental path.
+        diagnostics.AddRange(TraceCoverageChecker.Check(moduleList, results).Select(t => t.Diagnostic));
 
-        // Phase E: Module-VC synthesis + dispatch. Always runs in full for
-        // v0.2 (subset filtering is a follow-up). The verified-proof index
-        // is built from this run's proof results so axioms admit only
-        // currently-Verified proofs (ADR-0003 §Proofs as axioms).
-        var verifiedProofs = BuildVerifiedProofIndex(propOutput.Results);
-        var moduleOutput = ModuleVcGenerator.Run(moduleList, pathList, verifiedProofs);
-        diagnostics.AddRange(moduleOutput.Diagnostics);
-        results.AddRange(moduleOutput.Results);
+        if (wantsAsync)
+        {
+            // Phase D: Proof + conjecture dispatch. The dispatcher reads the
+            // AST directly so it does not depend on the loaded assembly; its
+            // own cache hits (ProofCache) short-circuit re-discharge when the
+            // entry's transitive Logic Hash is unchanged.
+            var cache = _cacheRoot is not null ? ProofCache.ForRoot(_cacheRoot) : null;
+            var propOutput = ProofConjectureDispatcher.Run(moduleList, pathList, cache, _targetHashes);
+            cache?.Flush();
+            diagnostics.AddRange(propOutput.Diagnostics);
+            results.AddRange(propOutput.Results.Where(r => requestedNames.Contains(r.EntryName)));
+
+            // Phase E: Module-VC synthesis + dispatch. Runs in full for v0.2
+            // (per-VC subset filtering and individual scheduling are a
+            // follow-up). The verified-proof index is built from this run's
+            // proof results so axioms admit only currently-Verified proofs
+            // (ADR-0003 §Proofs as axioms).
+            var verifiedProofs = BuildVerifiedProofIndex(propOutput.Results);
+            var moduleOutput = ModuleVcGenerator.Run(moduleList, pathList, verifiedProofs);
+            diagnostics.AddRange(moduleOutput.Diagnostics);
+            results.AddRange(moduleOutput.Results);
+        }
 
         return new DriverRun(diagnostics, results);
     }
@@ -255,56 +274,106 @@ public sealed class IncrementalDriver : IDisposable
             var module = snapshot.Module;
             foreach (var decl in module.Declarations)
             {
-                if (decl is not FunctionDecl fn) continue;
-                var fqn = $"{module.Name}.{fn.Name}";
-                targetHashes.TryGetValue(fqn, out var hash);
-
-                foreach (var verify in fn.VerifyBlocks)
+                switch (decl)
                 {
-                    entries.Add(new EntryDescriptor(
-                        Name: VerifyEntryName(fn.Name, verify.Name),
-                        SourceFile: snapshot.FilePath,
-                        Line: verify.Location.Line,
-                        Column: verify.Location.Column,
-                        TargetFunction: fqn,
-                        Kind: EntryKind.Verify,
-                        Tier: VcTier.Instant,
-                        LogicHash: hash));
-                }
+                    case FunctionDecl fn:
+                        // Verify rows: one descriptor per assertion (the
+                        // manifest splits multi-assertion blocks with a
+                        // _CaseN suffix), matching ManifestEmitter exactly.
+                        AddVerifyEntries(entries, snapshot.FilePath, module.Name, fn.Name, fn.VerifyBlocks, targetHashes);
+                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, fn, targetHashes);
+                        break;
 
-                foreach (var proof in fn.ProofBlocks)
-                {
-                    entries.Add(new EntryDescriptor(
-                        Name: $"proof_{fn.Name}_{SanitiseBlockName(proof.Name)}",
-                        SourceFile: snapshot.FilePath,
-                        Line: proof.Location.Line,
-                        Column: proof.Location.Column,
-                        TargetFunction: fqn,
-                        Kind: EntryKind.Proof,
-                        Tier: VcTier.Fast,
-                        LogicHash: hash));
-                }
-
-                foreach (var conjecture in fn.ConjectureBlocks)
-                {
-                    entries.Add(new EntryDescriptor(
-                        Name: $"conjecture_{fn.Name}_{SanitiseBlockName(conjecture.Name)}",
-                        SourceFile: snapshot.FilePath,
-                        Line: conjecture.Location.Line,
-                        Column: conjecture.Location.Column,
-                        TargetFunction: fqn,
-                        Kind: EntryKind.Conjecture,
-                        Tier: VcTier.Fast,
-                        LogicHash: hash));
+                    // Transition verifies group under the declaring shape /
+                    // entity (TargetFunction = Module.Decl), and projection
+                    // verifies under the projection — both emitted by
+                    // ManifestEmitter but previously invisible to the driver.
+                    case ShapeDecl s when s.Transitions is { VerifyBlocks.Count: > 0 } st:
+                        AddVerifyEntries(entries, snapshot.FilePath, module.Name, s.Name, st.VerifyBlocks, targetHashes);
+                        break;
+                    case EntityDecl e when e.Transitions is { VerifyBlocks.Count: > 0 } et:
+                        AddVerifyEntries(entries, snapshot.FilePath, module.Name, e.Name, et.VerifyBlocks, targetHashes);
+                        break;
+                    case ProjectionDecl p when p.VerifyBlocks.Count > 0:
+                        AddVerifyEntries(entries, snapshot.FilePath, module.Name, p.Name, p.VerifyBlocks, targetHashes);
+                        break;
                 }
             }
         }
         return entries;
     }
 
-    private static string VerifyEntryName(string functionName, string blockName) =>
-        $"{functionName}_{SanitiseBlockName(blockName)}";
+    private static void AddVerifyEntries(
+        List<EntryDescriptor> entries,
+        string file,
+        string moduleName,
+        string ownerName,
+        IReadOnlyList<VerifyBlock> blocks,
+        IReadOnlyDictionary<string, ulong> targetHashes)
+    {
+        var fqn = $"{moduleName}.{ownerName}";
+        targetHashes.TryGetValue(fqn, out var hash);
+        foreach (var block in blocks)
+        {
+            for (int i = 0; i < block.Assertions.Count; i++)
+            {
+                var assertion = block.Assertions[i];
+                entries.Add(new EntryDescriptor(
+                    Name: VerifyEntryNaming.EntryName(ownerName, block.Name, i, block.Assertions.Count),
+                    SourceFile: file,
+                    // The manifest stamps each row at its assertion's own
+                    // location so a failing row decorates the right line.
+                    Line: assertion.Location.Line,
+                    Column: assertion.Location.Column,
+                    TargetFunction: fqn,
+                    Kind: EntryKind.Verify,
+                    Tier: VcTier.Instant,
+                    LogicHash: hash));
+            }
+        }
+    }
 
+    private static void AddProofConjectureEntries(
+        List<EntryDescriptor> entries,
+        string file,
+        string moduleName,
+        FunctionDecl fn,
+        IReadOnlyDictionary<string, ulong> targetHashes)
+    {
+        var fqn = $"{moduleName}.{fn.Name}";
+        targetHashes.TryGetValue(fqn, out var hash);
+
+        foreach (var proof in fn.ProofBlocks)
+        {
+            entries.Add(new EntryDescriptor(
+                Name: $"proof_{fn.Name}_{SanitiseBlockName(proof.Name)}",
+                SourceFile: file,
+                Line: proof.Location.Line,
+                Column: proof.Location.Column,
+                TargetFunction: fqn,
+                Kind: EntryKind.Proof,
+                Tier: VcTier.Fast,
+                LogicHash: hash));
+        }
+
+        foreach (var conjecture in fn.ConjectureBlocks)
+        {
+            entries.Add(new EntryDescriptor(
+                Name: $"conjecture_{fn.Name}_{SanitiseBlockName(conjecture.Name)}",
+                SourceFile: file,
+                Line: conjecture.Location.Line,
+                Column: conjecture.Location.Column,
+                TargetFunction: fqn,
+                Kind: EntryKind.Conjecture,
+                Tier: VcTier.Fast,
+                LogicHash: hash));
+        }
+    }
+
+    // Proof / conjecture entry names mirror ProofConjectureDispatcher's
+    // sanitisation (every non-identifier char → '_'); verify entry names use
+    // VerifyEntryNaming to mirror ManifestEmitter (which collapses spaces and
+    // drops punctuation). The two conventions differ, so keep them distinct.
     private static string SanitiseBlockName(string raw)
     {
         // Mirror ManifestEmitter's identifier sanitisation: collapse

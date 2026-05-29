@@ -99,6 +99,101 @@ public class IncrementalDriverTests : IDisposable
     }
 
     [Fact]
+    public void ListEntries_SplitsMultiAssertionVerifyBlock_WithCaseSuffix()
+    {
+        // ManifestEmitter emits one entry per assertion with a _CaseN suffix
+        // when a block has >1 assertion; the driver must mirror that or the
+        // scheduler requests a name that matches no manifest entry and the
+        // extra assertions are silently skipped.
+        var module = Parse("""
+            module Test.Multi
+
+            pure Double(n: Integer): Integer
+              verify "two cases" {
+                (2) == 4
+                (3) == 6
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("multi.trulic", module) });
+        var verifyNames = driver.ListEntries()
+            .Where(e => e.Kind == EntryKind.Verify)
+            .Select(e => e.Name)
+            .ToList();
+
+        Assert.Equal(2, verifyNames.Count);
+        Assert.Contains("Double_two_cases_Case1", verifyNames);
+        Assert.Contains("Double_two_cases_Case2", verifyNames);
+    }
+
+    [Fact]
+    public void ExecuteEntries_InstantOnlyRequest_SkipsProofConjectureDispatch()
+    {
+        // The Instant lane requests verify rows only; the cold conjecture
+        // dispatcher must not run for it (tier split), so its result must
+        // not appear. Requesting the conjecture itself does run it.
+        var module = Parse("""
+            module Test.Gate
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (2) == 4
+              }
+              conjecture "F doubles" forall (n) where n >= 0 {
+                (n) == n * 2
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("gate.trulic", module) });
+        var verifyEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify);
+        var conjectureEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Conjecture);
+
+        var instantRun = driver.ExecuteEntries(new[] { verifyEntry });
+        Assert.Contains(instantRun.Results, r => r.EntryName == verifyEntry.Name);
+        Assert.DoesNotContain(instantRun.Results, r => r.EntryName == conjectureEntry.Name);
+
+        var asyncRun = driver.ExecuteEntries(new[] { conjectureEntry });
+        Assert.Contains(asyncRun.Results, r => r.EntryName == conjectureEntry.Name);
+    }
+
+    [Fact]
+    public void ExecuteEntries_FlagsTRULIC3005_WhenVerifyRowsShareTrace()
+    {
+        // Parity with the cold VerifyRunner: two verify rows that pass but
+        // exercise the same execution trace fall short of the function's
+        // TCC-scaled distinct-trace requirement.
+        var module = Parse("""
+            module Test.Trace
+
+            pure Classify(n: Integer): Integer
+              verify "row 1" {
+                (10) == 1
+              }
+              verify "row 2" {
+                (10) == 1
+              }
+            {
+              if (n > 100) { return 4; }
+              if (n > 50)  { return 3; }
+              if (n > 25)  { return 2; }
+              if (n > 0)   { return 1; }
+              return 0;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("trace.trulic", module) });
+        var run = driver.ExecuteEntries(driver.ListEntries());
+
+        Assert.Contains(run.Diagnostics, d => d.Code == "TRULIC3005");
+    }
+
+    [Fact]
     public void EntryDescriptor_CarriesTransitiveLogicHash_OfTargetFunction()
     {
         var module = Parse("""

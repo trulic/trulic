@@ -118,6 +118,34 @@ public class VerifyCodeLensProviderTests
         Assert.Equal("verified · 1 refused", lens.Title);
     }
 
+    [Fact]
+    public void GetCodeLenses_MultiAssertionBlock_LooksUpEachCase()
+    {
+        // A block with >1 assertion produces one entry per case (_CaseN);
+        // the summary must look each one up, not the block name alone.
+        var module = Parse("""
+            module CL.Multi
+
+            pure F(n: Integer): Integer
+              verify "two" {
+                (2) == 4
+                (3) == 6
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var store = new VerificationStateStore();
+        store.Update(new VerificationResult("F_two_Case1", "src.trulic", 4, 3, VerificationState.Verified));
+        // Case2 missing → at least one obligation has no result yet.
+        var runningLens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
+        Assert.Equal("running…", runningLens.Title);
+
+        store.Update(new VerificationResult("F_two_Case2", "src.trulic", 5, 3, VerificationState.Verified));
+        var verifiedLens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
+        Assert.Equal("verified", verifiedLens.Title);
+    }
+
     private static ModuleDecl Parse(string source)
     {
         var (module, _) = TrulicParser.TryParse(source);

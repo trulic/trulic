@@ -1,5 +1,6 @@
 using Trulic.Compiler.Ast;
 using Trulic.Verification;
+using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Lsp.Verification;
 
@@ -67,6 +68,30 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// diagnostics handlers query this on demand.
     /// </summary>
     public VerificationStateStore States => _store;
+
+    /// <summary>
+    /// Diagnostics the LSP must surface that aren't already produced by the
+    /// workspace's own semantic analysis — currently the post-execution
+    /// TRULIC3005 distinct-trace check, computed over the stored verify
+    /// results for <paramref name="filePath"/> and that file's module AST.
+    /// Recomputed on every diagnostics publish, so it clears automatically
+    /// once the user adds a distinguishing row.
+    /// </summary>
+    public IReadOnlyList<CompilerDiagnostic> ExtraDiagnosticsForFile(string filePath)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        ModuleDecl? module;
+        lock (_gate)
+        {
+            if (!_modules.TryGetValue(filePath, out module))
+                return Array.Empty<CompilerDiagnostic>();
+        }
+        var results = _store.SnapshotForFile(filePath);
+        if (results.Count == 0) return Array.Empty<CompilerDiagnostic>();
+        return TraceCoverageChecker.Check(new[] { module }, results)
+            .Select(t => t.Diagnostic)
+            .ToList();
+    }
 
     /// <summary>
     /// Initial workspace seed: every open document's parsed module gets

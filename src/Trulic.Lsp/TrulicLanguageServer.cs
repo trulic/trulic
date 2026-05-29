@@ -109,6 +109,10 @@ public static class TrulicLanguageServer
             var verifyDiags = VerifyDiagnosticsConverter.Convert(
                 coordinator.States.SnapshotForFile(uri));
             lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(verifyDiags));
+            // Post-execution diagnostics (TRULIC3005 distinct-trace coverage)
+            // that the workspace's static analysis doesn't produce.
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
+                coordinator.ExtraDiagnosticsForFile(uri)));
         }
 
         server.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams

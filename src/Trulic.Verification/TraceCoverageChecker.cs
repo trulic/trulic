@@ -1,0 +1,99 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
+
+namespace Trulic.Verification;
+
+/// <summary>
+/// Post-execution TRULIC3005 enforcement (distinct happy-path trace
+/// coverage). Shared by the cold <see cref="VerifyRunner"/> and the live
+/// <see cref="IncrementalDriver"/> so both paths report the same diagnostic:
+/// a function whose executed <c>verify</c> rows all exercise the same trace
+/// fails its TCC-scaled distinct-trace requirement.
+/// </summary>
+public static class TraceCoverageChecker
+{
+    /// <summary>
+    /// Group the <see cref="VerificationState.Verified"/> verify results by
+    /// target function, count distinct trace-hash sequences, and emit a
+    /// diagnostic for each function whose count falls short of
+    /// <see cref="ComplexityAnalyzer.RequiredDistinctTraces"/>. Each result
+    /// carries the source file of the offending function (taken from the
+    /// executed rows) so callers can attribute it to a document. Functions
+    /// with no executed rows are skipped, so the check is sound on the
+    /// incremental path where only affected functions run.
+    /// </summary>
+    public static IReadOnlyList<(string File, CompilerDiagnostic Diagnostic)> Check(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<VerificationResult> results)
+    {
+        var extra = new List<(string, CompilerDiagnostic)>();
+        if (results.Count == 0) return extra;
+
+        // Only Verified rows can claim to "exercise" a real trace; Failed /
+        // Unverified rows don't count toward coverage.
+        var byTarget = results
+            .Where(r => r.State == VerificationState.Verified)
+            .Where(r => !string.IsNullOrEmpty(r.TargetFunction))
+            .GroupBy(r => r.TargetFunction)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        foreach (var module in modules)
+        {
+            foreach (var decl in module.Declarations)
+            {
+                if (decl is not FunctionDecl func) continue;
+                if (func.VerifyBlocks.Count == 0) continue;
+                var required = ComplexityAnalyzer.RequiredDistinctTraces(func);
+                if (required <= 1) continue;
+
+                var fqn = $"{module.Name}.{func.Name}";
+                if (!byTarget.TryGetValue(fqn, out var resultsForFunc)) continue;
+
+                // A null trace list means the verify exercised no branches —
+                // coerce to the single "no-branches" trace so it hashes
+                // consistently.
+                var distinctTraces = resultsForFunc
+                    .Select(r => HashTraceSequence(r.TraceHashes))
+                    .Distinct()
+                    .Count();
+
+                if (distinctTraces < required)
+                {
+                    extra.Add((resultsForFunc[0].SourceFile, new CompilerDiagnostic(
+                        Code: DiagnosticCodes.InsufficientHappyPathDistinctTraces,
+                        Message: $"Function '{func.Name}' requires {required} distinct happy-path execution trace(s) (TCC-scaled) but the executed verify rows produced only {distinctTraces}; add row(s) that exercise different paths",
+                        Severity: DiagnosticSeverity.Error,
+                        Location: func.Location)));
+                }
+            }
+        }
+
+        return extra;
+    }
+
+    /// <summary>
+    /// Hash an ordered trace-hash sequence to a single value so distinct
+    /// sequences (even those of equal length) get grouped separately.
+    /// Two entries that recorded identical (branchId, outcomeId) sequences
+    /// produce equal hashes; reordering changes the result.
+    /// </summary>
+    private static ulong HashTraceSequence(IReadOnlyList<ulong>? hashes)
+    {
+        if (hashes is null || hashes.Count == 0) return 0UL;
+        // FNV-1a over the 64-bit segments — cheap and deterministic.
+        unchecked
+        {
+            ulong h = 0xcbf29ce484222325UL;
+            foreach (var v in hashes)
+            {
+                h ^= v;
+                h *= 0x100000001b3UL;
+            }
+            return h;
+        }
+    }
+}

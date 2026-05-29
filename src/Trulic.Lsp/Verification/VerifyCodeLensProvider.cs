@@ -1,4 +1,5 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Verification;
 
 namespace Trulic.Lsp.Verification;
@@ -69,7 +70,9 @@ public static class VerifyCodeLensProvider
         // use so the store lookup hits. The store is keyed by (file, name),
         // so the lookup is scoped to this document.
         var verifyResults = fn.VerifyBlocks
-            .Select(v => store.TryGet(sourceFile, VerifyEntryName(fn.Name, v.Name)))
+            .SelectMany(v => Enumerable.Range(0, v.Assertions.Count)
+                .Select(i => store.TryGet(
+                    sourceFile, VerifyEntryNaming.EntryName(fn.Name, v.Name, i, v.Assertions.Count))))
             .ToList();
         var proofResults = fn.ProofBlocks
             .Select(p => store.TryGet(sourceFile, $"proof_{fn.Name}_{SanitiseBlockName(p.Name)}"))
@@ -106,9 +109,6 @@ public static class VerifyCodeLensProvider
             return "verified";
         return "running…";
     }
-
-    private static string VerifyEntryName(string functionName, string blockName) =>
-        $"{functionName}_{SanitiseBlockName(blockName)}";
 
     private static string SanitiseBlockName(string raw)
     {

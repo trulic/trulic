@@ -130,7 +130,7 @@ public static class VerifyRunner
         // runtime verifies the rows actually exercised that many DISTINCT
         // execution traces (#42, ADR-0002). Without this step a function
         // satisfies the static check with N identical rows.
-        diagnostics.AddRange(CheckDistinctTraceCoverage(parsedModules, results));
+        diagnostics.AddRange(TraceCoverageChecker.Check(parsedModules, results).Select(x => x.Diagnostic));
 
         // Phase 8: Property-based verification (#200, #268). Walk every
         // `proof` and `conjecture` attached to a function and discharge it
@@ -208,85 +208,6 @@ public static class VerifyRunner
         return map;
     }
 
-    /// <summary>
-    /// Post-execution TRULIC3005 enforcement: group results by
-    /// <see cref="VerificationResult.EntryName"/>'s target function (via
-    /// the per-module function lookup), count distinct trace hashes for
-    /// each function's happy-path entries, and emit a diagnostic if the
-    /// count falls short of <see cref="ComplexityAnalyzer.RequiredDistinctTraces"/>.
-    /// </summary>
-    private static List<CompilerDiagnostic> CheckDistinctTraceCoverage(
-        IReadOnlyList<ModuleDecl> modules,
-        IReadOnlyList<VerificationResult> results)
-    {
-        var extra = new List<CompilerDiagnostic>();
-        if (results.Count == 0) return extra;
-
-        // Map TargetFunction → all the Verified-state results for it. We
-        // intentionally only count Verified entries because Failed /
-        // Unverified rows can't claim to "exercise" a real trace.
-        var byTarget = results
-            .Where(r => r.State == VerificationState.Verified)
-            .Where(r => !string.IsNullOrEmpty(r.TargetFunction))
-            .GroupBy(r => r.TargetFunction)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        foreach (var module in modules)
-        {
-            foreach (var decl in module.Declarations)
-            {
-                if (decl is not FunctionDecl func) continue;
-                if (func.VerifyBlocks.Count == 0) continue;
-                var required = ComplexityAnalyzer.RequiredDistinctTraces(func);
-                if (required <= 1) continue;
-
-                var fqn = $"{module.Name}.{func.Name}";
-                if (!byTarget.TryGetValue(fqn, out var resultsForFunc)) continue;
-
-                // A null trace list means the verify exercised no branches —
-                // typically a function with no branch sites (single trace).
-                // Coerce to an empty list so it hashes consistently and
-                // contributes as the single "no-branches" trace.
-                var distinctTraces = resultsForFunc
-                    .Select(r => HashTraceSequence(r.TraceHashes))
-                    .Distinct()
-                    .Count();
-
-                if (distinctTraces < required)
-                {
-                    extra.Add(new CompilerDiagnostic(
-                        Code: Trulic.Compiler.Diagnostics.DiagnosticCodes.InsufficientHappyPathDistinctTraces,
-                        Message: $"Function '{func.Name}' requires {required} distinct happy-path execution trace(s) (TCC-scaled) but the executed verify rows produced only {distinctTraces}; add row(s) that exercise different paths",
-                        Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                        Location: func.Location));
-                }
-            }
-        }
-
-        return extra;
-    }
-
-    /// <summary>
-    /// Hash an ordered trace-hash sequence to a single value so distinct
-    /// sequences (even those of equal length) get grouped separately.
-    /// Two entries that recorded identical (branchId, outcomeId) sequences
-    /// produce equal hashes; reordering changes the result.
-    /// </summary>
-    private static ulong HashTraceSequence(IReadOnlyList<ulong>? hashes)
-    {
-        if (hashes is null || hashes.Count == 0) return 0UL;
-        // FNV-1a over the 64-bit segments — cheap and deterministic.
-        unchecked
-        {
-            ulong h = 0xcbf29ce484222325UL;
-            foreach (var v in hashes)
-            {
-                h ^= v;
-                h *= 0x100000001b3UL;
-            }
-            return h;
-        }
-    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static IReadOnlyList<VerificationResult> DiscoverAndExecute(
