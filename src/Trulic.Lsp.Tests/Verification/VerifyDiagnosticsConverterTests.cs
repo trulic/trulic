@@ -60,8 +60,52 @@ public class VerifyDiagnosticsConverterTests
     }
 
     [Fact]
-    public void Convert_ModuleVcFailure_ProducesTrulic3008()
+    public void Convert_RefusedConjecture_ProducesTrulic3008Warning()
     {
+        var result = new VerificationResult(
+            "conjecture_F_c", "src.trulic", 9, 1, VerificationState.Refused,
+            Message: "raw String domain refused");
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC3008", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+    }
+
+    [Fact]
+    public void Convert_UnverifiedProof_ProducesTrulic3007Error()
+    {
+        var result = new VerificationResult(
+            "proof_F_p", "src.trulic", 7, 1, VerificationState.Unverified,
+            Message: "solver returned unknown");
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC3007", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    [Fact]
+    public void Convert_FailedProof_ReturnsNull_RenderedViaResult()
+    {
+        // Mirrors ProofConjectureDispatcher.DiagnosticFor: a failed proof's
+        // counter-example renders through the result/decoration, not a
+        // Problems-panel diagnostic.
+        var result = new VerificationResult(
+            "proof_F_p", "src.trulic", 7, 1, VerificationState.Failed,
+            Message: "counter-example: n = -1");
+
+        Assert.Null(VerifyDiagnosticsConverter.Convert(result));
+    }
+
+    [Fact]
+    public void Convert_ModuleVcRow_ReturnsNull_NotConjectureRefusedCode()
+    {
+        // Module-VC rows surface as decorations; their diagnostics (encoder
+        // failures → TRULIC8001) come from ModuleVcGenerator. The converter
+        // must not remap them onto TRULIC3008 (ConjectureRefusedDomain).
         var result = new VerificationResult(
             "F_RejCompleteness_FundsError",
             "src.trulic", 12, 1,
@@ -69,10 +113,7 @@ public class VerifyDiagnosticsConverterTests
             Claim: ModuleVcClaim.RejectionCompleteness,
             Message: "variant unreachable");
 
-        var diag = VerifyDiagnosticsConverter.Convert(result);
-
-        Assert.NotNull(diag);
-        Assert.Equal("TRULIC3008", diag.Code);
+        Assert.Null(VerifyDiagnosticsConverter.Convert(result));
     }
 
     [Fact]

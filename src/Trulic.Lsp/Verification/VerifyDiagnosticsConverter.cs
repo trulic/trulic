@@ -25,20 +25,12 @@ public static class VerifyDiagnosticsConverter
         if (result.State == VerificationState.Verified) return null;
         if (result.Line <= 0) return null;
 
-        var severity = result.State switch
-        {
-            VerificationState.Failed => DiagnosticSeverity.Error,
-            VerificationState.Unverified => DiagnosticSeverity.Error,
-            VerificationState.Refused => DiagnosticSeverity.Warning,
-            _ => DiagnosticSeverity.Error,
-        };
-
-        var code = CodeFor(result);
-        var message = MessageFor(result);
+        var (code, severity) = ClassifyOrNull(result);
+        if (code is null) return null;
 
         return new CompilerDiagnostic(
             Code: code,
-            Message: message,
+            Message: MessageFor(result),
             Severity: severity,
             Location: new SourceLocation(result.Line, result.Column));
     }
@@ -58,18 +50,42 @@ public static class VerifyDiagnosticsConverter
         return list;
     }
 
-    private static string CodeFor(VerificationResult result)
+    /// <summary>
+    /// Pick the diagnostic code + severity for a non-Verified result, or
+    /// <c>(null, _)</c> when the row should not surface a TRULIC30xx
+    /// diagnostic through this path. The proof / conjecture mapping mirrors
+    /// <c>ProofConjectureDispatcher.DiagnosticFor</c> exactly (refused →
+    /// proof <c>TRULIC3006</c> / conjecture <c>TRULIC3008</c> as a warning,
+    /// undischarged → <c>TRULIC3007</c> as an error, failed → no diagnostic,
+    /// rendered via the result/decoration). Module-VC rows surface as
+    /// decorations; their diagnostics (encoder failures → <c>TRULIC8001</c>)
+    /// are owned by <c>ModuleVcGenerator</c>, not this converter — so they
+    /// must not be remapped onto <c>TRULIC3008</c> (ConjectureRefusedDomain).
+    /// </summary>
+    private static (string? Code, DiagnosticSeverity Severity) ClassifyOrNull(VerificationResult result)
     {
-        // Verify-row failures use the existing TRULIC3001 code path
-        // VerifyRunner produces today; proof / conjecture / module-VC
-        // rows ride their dedicated codes from the runtime.
-        if (result.EntryName.StartsWith("proof_", StringComparison.Ordinal))
-            return "TRULIC3006";
-        if (result.EntryName.StartsWith("conjecture_", StringComparison.Ordinal))
-            return "TRULIC3007";
+        var isProof = result.EntryName.StartsWith("proof_", StringComparison.Ordinal);
+        var isConjecture = result.EntryName.StartsWith("conjecture_", StringComparison.Ordinal);
+
+        if (isProof || isConjecture)
+        {
+            return result.State switch
+            {
+                VerificationState.Refused => (
+                    isConjecture
+                        ? DiagnosticCodes.ConjectureRefusedDomain
+                        : DiagnosticCodes.ProofRefusedNonExactOperation,
+                    DiagnosticSeverity.Warning),
+                VerificationState.Unverified => (DiagnosticCodes.ProofUndischarged, DiagnosticSeverity.Error),
+                _ => (null, DiagnosticSeverity.Error),
+            };
+        }
+
         if (result.Claim != ModuleVcClaim.None)
-            return "TRULIC3008";
-        return "TRULIC3001";
+            return (null, DiagnosticSeverity.Error);
+
+        // Hand-written verify rows.
+        return (DiagnosticCodes.MissingHappyPathVerification, DiagnosticSeverity.Error);
     }
 
     private static string MessageFor(VerificationResult result)
