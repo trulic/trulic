@@ -29,6 +29,8 @@ interface LiveDecoration {
   Column: number;
   State: LiveDecorationState;
   ShortMessage?: string;
+  Expected?: string;
+  Actual?: string;
 }
 
 interface LiveDecorationsParams {
@@ -63,7 +65,10 @@ function createDecorationTypes(): Record<
     Running: ctorDot("rgba(120,180,255,0.85)"),
     Verified: ctorDot("rgb(76,175,80)"),
     Failed: ctorDot("rgb(244,67,54)"),
-    Unverified: ctorDot("rgb(255,193,7)"),
+    // Unverified (couldn't be discharged) and Refused (encoder declined)
+    // are distinct states in the four-state model and must read as distinct
+    // colours: deep orange vs. amber/yellow (ADR-0004 / #268).
+    Unverified: ctorDot("rgb(255,112,67)"),
     Refused: ctorDot("rgb(255,193,7)"),
   };
 }
@@ -92,11 +97,23 @@ function applyDecorationsToEditor(editor: vscode.TextEditor): void {
     const line = Math.max(0, row.Line - 1);
     const column = Math.max(0, row.Column - 1);
     const range = new vscode.Range(line, column, line, column);
-    const hover = row.ShortMessage
-      ? new vscode.MarkdownString(
-          `**${row.State}** — ${row.ShortMessage}`,
-        )
-      : new vscode.MarkdownString(`**${row.State}**`);
+    const hover = new vscode.MarkdownString(
+      row.ShortMessage ? `**${row.State}** — ${row.ShortMessage}` : `**${row.State}**`,
+    );
+    // A failed row with an actual/expected payload offers a command link
+    // into the side-by-side diff editor (the trulic.openVerifyDiff command).
+    if (
+      row.State === "Failed" &&
+      (row.Expected !== undefined || row.Actual !== undefined)
+    ) {
+      const args = encodeURIComponent(
+        JSON.stringify([row.EntryName, row.Expected ?? "", row.Actual ?? ""]),
+      );
+      hover.isTrusted = true;
+      hover.appendMarkdown(
+        `\n\n[Show expected/actual diff](command:trulic.openVerifyDiff?${args})`,
+      );
+    }
     groups[row.State].push({ range, hoverMessage: hover });
   }
   for (const [state, decos] of Object.entries(groups) as [

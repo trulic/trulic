@@ -40,13 +40,17 @@ public enum LiveDecorationState
 /// <param name="Column">1-based source column of the entry's anchor.</param>
 /// <param name="State">The four-state outcome + Running + Unknown.</param>
 /// <param name="ShortMessage">Optional one-line failure message for hover.</param>
+/// <param name="Expected">Expected value on a failed row; lets the client open the side-by-side diff editor.</param>
+/// <param name="Actual">Actual value on a failed row; the right pane of the diff editor.</param>
 public sealed record LiveDecoration(
     string EntryName,
     string SourceFile,
     int Line,
     int Column,
     LiveDecorationState State,
-    string? ShortMessage = null)
+    string? ShortMessage = null,
+    string? Expected = null,
+    string? Actual = null)
 {
     /// <summary>
     /// Project a <see cref="VerificationResult"/> into a live decoration
@@ -70,7 +74,9 @@ public sealed record LiveDecoration(
             Line: result.Line,
             Column: result.Column,
             State: state,
-            ShortMessage: result.Message);
+            ShortMessage: result.Message,
+            Expected: result.Expected,
+            Actual: result.Actual);
     }
 
     /// <summary>
