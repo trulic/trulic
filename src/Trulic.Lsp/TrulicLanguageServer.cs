@@ -9,6 +9,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Window;
+using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
 using OmniSharp.Extensions.LanguageServer.Server;
 using Trulic.Compiler.Config;
 using Trulic.Lsp.Handlers;
@@ -123,6 +124,13 @@ public static class TrulicLanguageServer
             Uri = DocumentUri.From(uri),
             Diagnostics = new Container<LspDiagnostic>(lspDiags),
         });
+
+        // CodeLens values are client-pulled, so a verify/proof transition from
+        // running… to verified/failed won't update the lens title on its own.
+        // Ask the client to re-request CodeLens (LSP 3.17 workspace/codeLens/refresh)
+        // whenever results land. Fire-and-forget — clients that don't advertise
+        // the capability ignore it.
+        server.Workspace.SendCodeLensRefresh(new CodeLensRefreshParams());
     }
 }
 
