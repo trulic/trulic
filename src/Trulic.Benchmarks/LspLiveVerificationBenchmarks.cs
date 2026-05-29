@@ -1,7 +1,10 @@
 using System.IO;
 using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Columns;
 using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Reports;
+using BenchmarkDotNet.Running;
+using Perfolizer.Horology;
 using Perfolizer.Mathematics.SignificanceTesting;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
@@ -235,7 +238,9 @@ public class LspLiveVerificationBenchmarks : IDisposable
 
     /// <summary>
     /// BenchmarkDotNet config that adds the P50 / P95 / P99 percentile
-    /// columns and a short-run job for fast feedback.
+    /// columns and a short-run job for fast feedback. P99 is a custom
+    /// column because BenchmarkDotNet ships no built-in P99 statistic, and
+    /// the acceptance SLO includes P99 &lt; 500 ms.
     /// </summary>
     private sealed class PercentileConfig : ManualConfig
     {
@@ -243,8 +248,41 @@ public class LspLiveVerificationBenchmarks : IDisposable
         {
             AddColumn(BenchmarkDotNet.Columns.StatisticColumn.P50);
             AddColumn(BenchmarkDotNet.Columns.StatisticColumn.P95);
+            AddColumn(new P99Column());
             AddJob(BenchmarkDotNet.Jobs.Job.ShortRun);
             SummaryStyle = SummaryStyle.Default;
+        }
+    }
+
+    /// <summary>
+    /// The 99th-percentile latency column. BenchmarkDotNet's
+    /// <see cref="BenchmarkDotNet.Columns.StatisticColumn"/> tops out at P95,
+    /// so the P99 acceptance SLO needs a custom column reading the result
+    /// statistics' 99th percentile.
+    /// </summary>
+    private sealed class P99Column : IColumn
+    {
+        public string Id => nameof(P99Column);
+        public string ColumnName => "P99";
+        public bool AlwaysShow => true;
+        public ColumnCategory Category => ColumnCategory.Statistics;
+        public int PriorityInCategory => 99;
+        public bool IsNumeric => true;
+        public UnitType UnitType => UnitType.Time;
+        public string Legend => "99th percentile of measurements";
+
+        public bool IsAvailable(Summary summary) => true;
+        public bool IsDefault(Summary summary, BenchmarkCase benchmarkCase) => false;
+
+        public string GetValue(Summary summary, BenchmarkCase benchmarkCase) =>
+            GetValue(summary, benchmarkCase, summary.Style);
+
+        public string GetValue(Summary summary, BenchmarkCase benchmarkCase, SummaryStyle style)
+        {
+            var statistics = summary[benchmarkCase]?.ResultStatistics;
+            if (statistics is null) return "NA";
+            var p99Ns = statistics.Percentiles.Percentile(99);
+            return TimeInterval.FromNanoseconds(p99Ns).ToString();
         }
     }
 }
