@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Columns;
@@ -43,22 +44,32 @@ public class LspLiveVerificationBenchmarks : IDisposable
     private string _proofEditPath = null!;
 
     [GlobalSetup]
-    public void Setup()
+    public async Task SetupAsync()
     {
         _corpus = LoadCorpus();
         _publisher = new RecordingPublisher();
         _coordinator = new LiveVerificationCoordinator(_publisher);
-        _coordinator.Initialize(_corpus.Select(c => (c.Path, c.Module)).ToList());
-
-        // Warm the proof-discharge cache by running each module once.
-        foreach (var (path, module) in _corpus)
-            WaitFor(_coordinator.OnDocumentChangedAsync(path, module));
-        _publisher.Notifications.Clear();
 
         // Pre-build the canonical edit modules.
         _editPair = BuildBodyEditPair();
         _commentPair = BuildCommentOnlyEdit();
         (_proofEditPath, _proofEditModule) = BuildProofEdit();
+
+        // Seed the corpus AND the canonical edit/comment/proof modules so
+        // every benchmark measures a steady-state edit against an already-warm
+        // workspace. Without seeding the canonical modules, the first
+        // invocation would add a brand-new module (new Logic Hash → full
+        // dispatch) instead of exercising the intended re-edit / cache-hit path.
+        var seed = _corpus.Select(c => (c.Path, c.Module)).ToList();
+        seed.Add((_editPair.Path, _editPair.ModuleA));
+        seed.Add((_commentPair.Path, _commentPair.Comment));
+        seed.Add((_proofEditPath, _proofEditModule));
+        _coordinator.Initialize(seed);
+
+        // Warm the proof-discharge cache by running each once.
+        foreach (var (path, module) in seed)
+            await _coordinator.OnDocumentChangedAsync(path, module).ConfigureAwait(false);
+        _publisher.Clear();
     }
 
     [GlobalCleanup]
@@ -77,10 +88,10 @@ public class LspLiveVerificationBenchmarks : IDisposable
     /// includes the edited function. Inline tier; should clear P50 budget.
     /// </summary>
     [Benchmark(Description = "EditFunctionBody (affected = 1 function)")]
-    public void EditFunctionBody_AffectsOneFunction()
+    public async Task EditFunctionBody_AffectsOneFunctionAsync()
     {
-        WaitFor(_coordinator.OnDocumentChangedAsync(_editPair.Path, _editPair.ModuleB));
-        WaitFor(_coordinator.OnDocumentChangedAsync(_editPair.Path, _editPair.ModuleA));
+        await _coordinator.OnDocumentChangedAsync(_editPair.Path, _editPair.ModuleB).ConfigureAwait(false);
+        await _coordinator.OnDocumentChangedAsync(_editPair.Path, _editPair.ModuleA).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -89,9 +100,9 @@ public class LspLiveVerificationBenchmarks : IDisposable
     /// an empty per-file decoration set immediately.
     /// </summary>
     [Benchmark(Description = "EditUnrelatedComment (cache hit only)")]
-    public void EditUnrelatedComment_CacheHitOnly()
+    public async Task EditUnrelatedComment_CacheHitOnlyAsync()
     {
-        WaitFor(_coordinator.OnDocumentChangedAsync(_commentPair.Path, _commentPair.Comment));
+        await _coordinator.OnDocumentChangedAsync(_commentPair.Path, _commentPair.Comment).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -100,9 +111,9 @@ public class LspLiveVerificationBenchmarks : IDisposable
     /// Fast-tier execution; should clear P95 budget.
     /// </summary>
     [Benchmark(Description = "AddProofBlock (triggers cold SMT)")]
-    public void AddProofBlock_TriggersColdSmt()
+    public async Task AddProofBlock_TriggersColdSmtAsync()
     {
-        WaitFor(_coordinator.OnDocumentChangedAsync(_proofEditPath, _proofEditModule));
+        await _coordinator.OnDocumentChangedAsync(_proofEditPath, _proofEditModule).ConfigureAwait(false);
     }
 
     // ----- Diagnostic per-phase benchmarks (not part of the SLO surface)
@@ -221,19 +232,16 @@ public class LspLiveVerificationBenchmarks : IDisposable
             TrulicParser.TryParse(source).Module!);
     }
 
-    /// <summary>
-    /// Centralised sync-over-async point. The VSTHRD002 analyzer flags
-    /// every direct <c>Task.Wait()</c>; routing through one helper keeps
-    /// the suppression localised.
-    /// </summary>
-#pragma warning disable VSTHRD002
-    private static void WaitFor(Task task) => task.GetAwaiter().GetResult();
-#pragma warning restore VSTHRD002
-
     private sealed class RecordingPublisher : ILiveDecorationPublisher
     {
-        public List<LiveDecorationsParams> Notifications { get; } = new();
-        public void Publish(LiveDecorationsParams payload) => Notifications.Add(payload);
+        // The coordinator publishes from Fast/Background worker threads as
+        // well as the calling thread, so the sink must be thread-safe — a
+        // plain List races during measurement.
+        private readonly ConcurrentQueue<LiveDecorationsParams> _notifications = new();
+
+        public void Publish(LiveDecorationsParams payload) => _notifications.Enqueue(payload);
+
+        public void Clear() => _notifications.Clear();
     }
 
     /// <summary>
