@@ -485,7 +485,9 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
                 {
                     Title = l.Title,
                     Name = "trulic.showObligationDetails",
-                    Arguments = new Newtonsoft.Json.Linq.JArray { l.FunctionName },
+                    // Pass the module-qualified FQN so the client matches
+                    // obligations to this exact target, not by bare-name prefix.
+                    Arguments = new Newtonsoft.Json.Linq.JArray { $"{module.Name}.{l.FunctionName}" },
                 },
             };
         }).ToList();

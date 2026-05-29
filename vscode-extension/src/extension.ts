@@ -25,6 +25,7 @@ type LiveDecorationState =
 
 interface LiveDecoration {
   EntryName: string;
+  TargetFunction: string;
   Line: number;
   Column: number;
   State: LiveDecorationState;
@@ -172,14 +173,19 @@ async function openVerifyDiff(
   );
 }
 
-function showObligationDetails(functionName: string): void {
+function showObligationDetails(targetFunction: string): void {
+  // targetFunction is the module-qualified FQN passed by the CodeLens.
+  // Match it exactly (or by its bare-name suffix for older payloads) so
+  // overlapping/short function names in other modules don't get pulled in.
+  const shortName = targetFunction.includes(".")
+    ? targetFunction.slice(targetFunction.lastIndexOf(".") + 1)
+    : targetFunction;
   const rows: LiveDecoration[] = [];
   for (const list of liveDecorationsByUri.values()) {
     for (const row of list) {
-      if (row.EntryName.startsWith(`${functionName}_`)) rows.push(row);
       if (
-        row.EntryName.startsWith(`proof_${functionName}_`) ||
-        row.EntryName.startsWith(`conjecture_${functionName}_`)
+        row.TargetFunction === targetFunction ||
+        row.TargetFunction.endsWith(`.${targetFunction}`)
       ) {
         rows.push(row);
       }
@@ -187,7 +193,7 @@ function showObligationDetails(functionName: string): void {
   }
   if (rows.length === 0) {
     vscode.window.showInformationMessage(
-      `No verification results yet for ${functionName}.`,
+      `No verification results yet for ${shortName}.`,
     );
     return;
   }
@@ -195,7 +201,7 @@ function showObligationDetails(functionName: string): void {
     .map((r) => `${r.State.padEnd(11)} ${r.EntryName}${r.ShortMessage ? ` — ${r.ShortMessage}` : ""}`)
     .join("\n");
   outputChannel.show(true);
-  outputChannel.appendLine(`Verification obligations — ${functionName}:`);
+  outputChannel.appendLine(`Verification obligations — ${shortName}:`);
   outputChannel.appendLine(summary);
 }
 

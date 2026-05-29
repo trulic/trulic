@@ -36,6 +36,7 @@ public enum LiveDecorationState
 /// </summary>
 /// <param name="EntryName">Stable identifier matching <see cref="VerificationResult.EntryName"/>.</param>
 /// <param name="SourceFile">Path to the originating <c>.trulic</c> file; lets the coordinator route a decoration to its document without a separate lookup.</param>
+/// <param name="TargetFunction">Module-qualified FQN of the owning function / transition / projection; lets the client match obligations to a target exactly instead of prefix-matching the entry name.</param>
 /// <param name="Line">1-based source line of the entry's anchor.</param>
 /// <param name="Column">1-based source column of the entry's anchor.</param>
 /// <param name="State">The four-state outcome + Running + Unknown.</param>
@@ -45,6 +46,7 @@ public enum LiveDecorationState
 public sealed record LiveDecoration(
     string EntryName,
     string SourceFile,
+    string TargetFunction,
     int Line,
     int Column,
     LiveDecorationState State,
@@ -71,6 +73,7 @@ public sealed record LiveDecoration(
         return new LiveDecoration(
             EntryName: result.EntryName,
             SourceFile: result.SourceFile,
+            TargetFunction: result.TargetFunction,
             Line: result.Line,
             Column: result.Column,
             State: state,
@@ -86,5 +89,6 @@ public sealed record LiveDecoration(
     /// "edit lands" and "result lands".
     /// </summary>
     public static LiveDecoration Running(EntryDescriptor descriptor) =>
-        new(descriptor.Name, descriptor.SourceFile, descriptor.Line, descriptor.Column, LiveDecorationState.Running);
+        new(descriptor.Name, descriptor.SourceFile, descriptor.TargetFunction,
+            descriptor.Line, descriptor.Column, LiveDecorationState.Running);
 }
