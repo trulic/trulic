@@ -167,8 +167,17 @@ public sealed class IncrementalDriver : IDisposable
     {
         ArgumentNullException.ThrowIfNull(requested);
         var requestedList = requested as IReadOnlyCollection<EntryDescriptor> ?? requested.ToList();
-        var requestedNames = new HashSet<string>(
-            requestedList.Select(d => d.Name), StringComparer.Ordinal);
+        // Identity is (EntryName, TargetFunction), not EntryName alone: row
+        // names aren't module-qualified, so two modules can emit the same
+        // name (e.g. F_Smoke). Keying on the target as well keeps execution
+        // scoped to the dirty target instead of running/publishing a
+        // same-named row from an unrelated module.
+        var requestedKeys = new HashSet<(string Name, string Target)>(
+            requestedList.Select(d => (d.Name, d.TargetFunction)));
+        // Module names whose VCs are in scope this cycle, derived from the
+        // requested targets' FQNs (Module.Member → Module).
+        var requestedModules = new HashSet<string>(
+            requestedList.Select(d => ModuleOf(d.TargetFunction)), StringComparer.Ordinal);
         // The Instant lane requests verify rows only. Skip the cold
         // proof/conjecture (phase D) and module-VC (phase E) work entirely
         // for such a batch so a cold SMT/proof load never blocks the edit
@@ -212,7 +221,7 @@ public sealed class IncrementalDriver : IDisposable
         // successful run" — covered by the stale flag above.
         var manifestEntries = ManifestLoader.DiscoverEntries(_assembly!);
         var filteredVerify = manifestEntries
-            .Where(e => requestedNames.Contains(e.Name))
+            .Where(e => requestedKeys.Contains((e.Name, e.TargetFunction)))
             .ToList();
         if (filteredVerify.Count > 0)
             results.AddRange(VerificationExecutor.Run(filteredVerify, cancellationToken));
@@ -235,20 +244,55 @@ public sealed class IncrementalDriver : IDisposable
             var propOutput = ProofConjectureDispatcher.Run(moduleList, pathList, cache, _targetHashes);
             cache?.Flush();
             diagnostics.AddRange(propOutput.Diagnostics);
-            results.AddRange(propOutput.Results.Where(r => requestedNames.Contains(r.EntryName)));
+            results.AddRange(propOutput.Results.Where(r => requestedKeys.Contains((r.EntryName, r.TargetFunction))));
 
-            // Phase E: Module-VC synthesis + dispatch. Runs in full for v0.2
-            // (per-VC subset filtering and individual scheduling are a
-            // follow-up). The verified-proof index is built from this run's
-            // proof results so axioms admit only currently-Verified proofs
-            // (ADR-0003 §Proofs as axioms).
+            // Phase E: Module-VC synthesis + dispatch, scoped to the modules
+            // whose targets were requested this cycle. The generators run
+            // per-module, so passing the affected subset avoids re-discharging
+            // every module's VCs on an edit that only touched one — unaffected
+            // modules keep their prior results in the LSP store. (Per-VC
+            // descriptor enumeration / individual scheduling remains a
+            // follow-up; this is the module-grained step toward it.) The
+            // verified-proof index is built from this run's proof results so
+            // axioms admit only currently-Verified proofs (ADR-0003 §Proofs as
+            // axioms).
             var verifiedProofs = BuildVerifiedProofIndex(propOutput.Results);
-            var moduleOutput = ModuleVcGenerator.Run(moduleList, pathList, verifiedProofs);
-            diagnostics.AddRange(moduleOutput.Diagnostics);
-            results.AddRange(moduleOutput.Results);
+            var (scopedModules, scopedPaths) = ScopeToModules(moduleList, pathList, requestedModules);
+            if (scopedModules.Count > 0)
+            {
+                var moduleOutput = ModuleVcGenerator.Run(scopedModules, scopedPaths, verifiedProofs);
+                diagnostics.AddRange(moduleOutput.Diagnostics);
+                results.AddRange(moduleOutput.Results);
+            }
         }
 
         return new DriverRun(diagnostics, results);
+    }
+
+    // Module name from a target FQN (Module.Member → Module). Module names
+    // may themselves contain dots, so strip only the final segment.
+    private static string ModuleOf(string targetFunction)
+    {
+        var lastDot = targetFunction.LastIndexOf('.');
+        return lastDot > 0 ? targetFunction.Substring(0, lastDot) : targetFunction;
+    }
+
+    private static (List<ModuleDecl> Modules, List<string> Paths) ScopeToModules(
+        List<ModuleDecl> modules,
+        List<string> paths,
+        HashSet<string> moduleNames)
+    {
+        var scopedModules = new List<ModuleDecl>();
+        var scopedPaths = new List<string>();
+        for (int i = 0; i < modules.Count; i++)
+        {
+            if (moduleNames.Contains(modules[i].Name))
+            {
+                scopedModules.Add(modules[i]);
+                scopedPaths.Add(paths[i]);
+            }
+        }
+        return (scopedModules, scopedPaths);
     }
 
     private static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
