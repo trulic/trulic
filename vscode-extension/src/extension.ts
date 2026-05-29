@@ -178,18 +178,15 @@ async function openVerifyDiff(
 
 function showObligationDetails(targetFunction: string): void {
   // targetFunction is the module-qualified FQN passed by the CodeLens.
-  // Match it exactly (or by its bare-name suffix for older payloads) so
-  // overlapping/short function names in other modules don't get pulled in.
+  // Match it exactly — a suffix/endsWith match would mix obligations from
+  // different modules whose FQNs share a tail (e.g. Other.M.F vs M.F).
   const shortName = targetFunction.includes(".")
     ? targetFunction.slice(targetFunction.lastIndexOf(".") + 1)
     : targetFunction;
   const rows: LiveDecoration[] = [];
   for (const list of liveDecorationsByUri.values()) {
     for (const row of list) {
-      if (
-        row.TargetFunction === targetFunction ||
-        row.TargetFunction.endsWith(`.${targetFunction}`)
-      ) {
+      if (row.TargetFunction === targetFunction) {
         rows.push(row);
       }
     }
