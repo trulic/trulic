@@ -49,28 +49,31 @@ let restartDebounce: ReturnType<typeof setTimeout> | undefined;
 const liveDecorationsByUri = new Map<string, LiveDecoration[]>();
 let decorationTypes: Record<LiveDecorationState, vscode.TextEditorDecorationType>;
 
-function createDecorationTypes(): Record<
-  LiveDecorationState,
-  vscode.TextEditorDecorationType
-> {
-  const ctorDot = (color: string) =>
+function createDecorationTypes(
+  extensionUri: vscode.Uri,
+): Record<LiveDecorationState, vscode.TextEditorDecorationType> {
+  // Each state renders both an inline coloured dot (before the assertion)
+  // and a matching gutter icon, per ADR-0004's "inline + gutter" surface.
+  const ctorDot = (color: string, icon: string) =>
     vscode.window.createTextEditorDecorationType({
       before: {
         contentText: "● ",
         color,
         margin: "0 0.4em 0 0",
       },
+      gutterIconPath: vscode.Uri.joinPath(extensionUri, "media", `dot-${icon}.svg`),
+      gutterIconSize: "contain",
     });
   return {
-    Unknown: ctorDot("rgba(180,180,180,0.6)"),
-    Running: ctorDot("rgba(120,180,255,0.85)"),
-    Verified: ctorDot("rgb(76,175,80)"),
-    Failed: ctorDot("rgb(244,67,54)"),
+    Unknown: ctorDot("rgba(180,180,180,0.6)", "unknown"),
+    Running: ctorDot("rgba(120,180,255,0.85)", "running"),
+    Verified: ctorDot("rgb(76,175,80)", "verified"),
+    Failed: ctorDot("rgb(244,67,54)", "failed"),
     // Unverified (couldn't be discharged) and Refused (encoder declined)
     // are distinct states in the four-state model and must read as distinct
     // colours: deep orange vs. amber/yellow (ADR-0004 / #268).
-    Unverified: ctorDot("rgb(255,112,67)"),
-    Refused: ctorDot("rgb(255,193,7)"),
+    Unverified: ctorDot("rgb(255,112,67)", "unverified"),
+    Refused: ctorDot("rgb(255,193,7)", "refused"),
   };
 }
 
@@ -299,7 +302,7 @@ export async function activate(
   outputChannel = vscode.window.createOutputChannel("Trulic");
   context.subscriptions.push(outputChannel);
 
-  decorationTypes = createDecorationTypes();
+  decorationTypes = createDecorationTypes(context.extensionUri);
   for (const type of Object.values(decorationTypes))
     context.subscriptions.push(type);
 
