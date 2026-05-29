@@ -167,7 +167,7 @@ The canonical CLI command that emits domain code (if stale) and executes every v
 The CLI command that emits the JSON + Markdown documentation artifacts. The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.
 
 **Incremental driver**:
-The long-lived in-process session API in `Trulic.Verification` (`IncrementalDriver`) that owns a warm Roslyn `CSharpCompilation`, accepts pre-parsed `ModuleDecl` edit deltas from the LSP workspace, swaps affected syntax trees into the compilation, reloads only the affected manifest entries into a fresh collectible `AssemblyLoadContext`, and publishes each entry's `Tier` as metadata for downstream scheduling. The substrate that makes the #276 P50 latency budget reachable without re-running the cold `VerifyRunner` pipeline on every keystroke. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
+The long-lived in-process session API in `Trulic.Verification` (`IncrementalDriver`) that keeps a warm collectible `AssemblyLoadContext` and reuses the loaded assembly across edits that don't touch it. It accepts pre-parsed `ModuleDecl` edit deltas from the LSP workspace (which mark the warm state stale), re-emits and recompiles the workspace in-memory (`CSharpCompilation.Create`) into a fresh ALC on the next execution, runs only the requested manifest entries, and publishes each entry's `Tier` as metadata for downstream scheduling. The substrate that makes the #276 P50 latency budget reachable without re-running the cold `VerifyRunner` pipeline on every keystroke. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
 _Avoid_: live verification engine, incremental compiler.
 
 **Verification scheduler**:
