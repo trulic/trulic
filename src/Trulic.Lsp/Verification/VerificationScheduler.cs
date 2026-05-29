@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Trulic.Compiler.Ast;
 using Trulic.Verification;
 
@@ -7,11 +6,11 @@ namespace Trulic.Lsp.Verification;
 /// <summary>
 /// LSP-side policy seat for live verification (ADR-0004). Owns one
 /// <see cref="IncrementalDriver"/> per workspace, batches descriptors by
-/// <see cref="VcTier"/>, runs Instant-tier entries synchronously on the
-/// calling thread, dispatches Fast / Background tiers to a bounded
-/// worker pool, and cancels in-flight discharges whose target function's
-/// transitive Logic Hash changed on the next edit (the cancel-by-Logic-
-/// Hash-diff policy).
+/// <see cref="VcTier"/>, runs Instant-tier entries synchronously before
+/// returning, dispatches Fast / Background tiers to a bounded worker pool,
+/// and cancels in-flight discharges whose target function's transitive
+/// Logic Hash changed on the next edit (the cancel-by-Logic-Hash-diff
+/// policy).
 ///
 /// <para>The driver is tier-blind by design (ADR-0003): the scheduler is
 /// the only component that reads <see cref="EntryDescriptor.Tier"/> as a
@@ -19,20 +18,30 @@ namespace Trulic.Lsp.Verification;
 /// <see cref="IncrementalDriver.ExecuteEntries"/>; the scheduler does not
 /// re-implement it.</para>
 ///
-/// <para>Threading: instances are safe to use from multiple threads.
-/// <see cref="ApplyEdit"/> serialises edits via an internal lock so the
-/// driver mirror stays consistent with the in-flight state map.</para>
+/// <para>Threading: instances are safe to use from multiple threads. The
+/// underlying driver is <em>not</em> thread-safe, so every call into it
+/// (<see cref="IncrementalDriver.ApplyEdit"/>,
+/// <see cref="IncrementalDriver.ListEntries"/>,
+/// <see cref="IncrementalDriver.ExecuteEntries"/>) is serialised through a
+/// single <see cref="SemaphoreSlim"/>. Background discharges re-acquire
+/// that lock per execution, so an edit that lands while a background batch
+/// is running cannot mutate the driver concurrently with it.</para>
 /// </summary>
 public sealed class VerificationScheduler : IDisposable
 {
     private readonly IncrementalDriver _driver;
     private readonly SemaphoreSlim _workerPool;
-    private readonly object _editLock = new();
-    private readonly ConcurrentDictionary<string, InFlightTask> _inFlight = new();
+    // Serialises every access to the non-thread-safe driver: ApplyEdit,
+    // ListEntries, CurrentTargetHashes, and ExecuteEntries (instant +
+    // background). Async-aware so background workers can await it without
+    // blocking a pool thread.
+    private readonly SemaphoreSlim _driverLock = new(1, 1);
+    private readonly object _cyclesLock = new();
+    private readonly List<InFlightCycle> _cycles = new();
+    private readonly CancellationTokenSource _disposeCts = new();
     private readonly Action<LiveDecoration> _publishDecoration;
     private readonly Action<VerificationResult> _publishResult;
     private IReadOnlyDictionary<string, ulong> _lastTargetHashes;
-    private CancellationTokenSource _currentCycleCts = new();
     private int _disposed;
 
     /// <summary>
@@ -104,144 +113,226 @@ public sealed class VerificationScheduler : IDisposable
     /// <summary>
     /// Apply an edit through the underlying driver, diff Logic Hashes,
     /// cancel in-flight discharges whose target hash changed, and
-    /// dispatch entries dirtied by the edit. Returns immediately once
-    /// the Instant-tier work has resolved; Fast/Background-tier discharges
-    /// continue on the worker pool and publish their results
-    /// asynchronously through the publishers passed to <see cref="Create"/>.
+    /// dispatch entries dirtied by the edit. Returns once the Instant-tier
+    /// work has resolved; Fast/Background-tier discharges continue on the
+    /// worker pool and publish their results asynchronously through the
+    /// publishers passed to <see cref="Create"/>.
     /// </summary>
-    public Task<IReadOnlyList<VerificationResult>> ApplyEditAsync(
+    public async Task<IReadOnlyList<VerificationResult>> ApplyEditAsync(
         string filePath, ModuleDecl module, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filePath);
         ArgumentNullException.ThrowIfNull(module);
 
-        IReadOnlyList<EntryDescriptor> dirtyEntries;
-        HashSet<string> affectedTargets;
-        CancellationToken cycleToken;
-        lock (_editLock)
+        await _driverLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
             _driver.ApplyEdit(filePath, module);
             var newHashes = _driver.CurrentTargetHashes();
-            affectedTargets = DiffAffectedTargets(_lastTargetHashes, newHashes);
+            var affected = DiffAffectedTargets(_lastTargetHashes, newHashes);
             _lastTargetHashes = new Dictionary<string, ulong>(newHashes);
-            CancelAffectedInFlight(affectedTargets);
-            ReplaceCycleCts(out cycleToken);
-            dirtyEntries = _driver.ListEntries()
-                .Where(e => affectedTargets.Contains(e.TargetFunction))
-                .ToList();
-        }
 
-        return DispatchDirtyEntriesAsync(dirtyEntries, cycleToken, cancellationToken);
+            var dirty = _driver.ListEntries()
+                .Where(e => affected.Contains(e.TargetFunction))
+                .ToList();
+
+            // Cancel-by-Logic-Hash-diff: cancel only the in-flight cycles
+            // whose target set intersects the affected set. A no-op /
+            // unaffected edit (empty affected set, or one that touches no
+            // running target) leaves every in-flight discharge alone so it
+            // can finish and populate the cache. When a cycle is cancelled
+            // for partial overlap, its descriptors whose target was NOT
+            // affected are salvaged and re-dispatched so a narrow edit
+            // never drops results for functions it didn't touch.
+            var salvaged = CancelIntersectingCycles(affected);
+
+            var instant = dirty.Where(e => e.Tier == VcTier.Instant).ToList();
+            var async = dirty.Where(e => e.Tier != VcTier.Instant)
+                .Concat(salvaged)
+                .ToList();
+
+            var instantResults = ExecuteInstantLocked(instant, cancellationToken);
+            DispatchAsyncCycle(async);
+            return instantResults;
+        }
+        finally
+        {
+            _driverLock.Release();
+        }
     }
 
     /// <summary>
     /// Force a re-execution of every known entry (cold-cache scenario).
     /// Used on workspace open and when consumers want a full refresh.
+    /// Returns once the Instant-tier work has resolved.
     /// </summary>
-    public Task<IReadOnlyList<VerificationResult>> ExecuteAllAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<VerificationResult>> ExecuteAllAsync(CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<EntryDescriptor> entries;
-        CancellationToken cycleToken;
-        lock (_editLock)
+        await _driverLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            ReplaceCycleCts(out cycleToken);
-            entries = _driver.ListEntries();
+            // A full refresh supersedes everything currently in flight.
+            CancelAllCycles();
+            var entries = _driver.ListEntries();
             // Adopt the current target-hash snapshot as the baseline so
             // a follow-up no-op ApplyEditAsync diffs as "nothing changed"
             // rather than "everything is new". Without this, every edit
             // after a full execute would re-dispatch the entire workspace.
             _lastTargetHashes = new Dictionary<string, ulong>(_driver.CurrentTargetHashes());
+
+            var instant = entries.Where(e => e.Tier == VcTier.Instant).ToList();
+            var async = entries.Where(e => e.Tier != VcTier.Instant).ToList();
+
+            var instantResults = ExecuteInstantLocked(instant, cancellationToken);
+            DispatchAsyncCycle(async);
+            return instantResults;
         }
-        return DispatchDirtyEntriesAsync(entries, cycleToken, cancellationToken);
+        finally
+        {
+            _driverLock.Release();
+        }
     }
 
-    private async Task<IReadOnlyList<VerificationResult>> DispatchDirtyEntriesAsync(
-        IReadOnlyList<EntryDescriptor> dirty,
-        CancellationToken cycleToken,
-        CancellationToken externalToken)
+    /// <summary>
+    /// Run the Instant tier synchronously. The caller must already hold
+    /// <see cref="_driverLock"/>; results are published and returned before
+    /// the edit cycle hands control back to the caller.
+    /// </summary>
+    private IReadOnlyList<VerificationResult> ExecuteInstantLocked(
+        List<EntryDescriptor> instant, CancellationToken token)
     {
-        // Mark every dirty entry as Running so the VSCode extension can
-        // paint the spinner glyph immediately.
-        foreach (var entry in dirty)
+        foreach (var entry in instant)
             _publishDecoration(LiveDecoration.Running(entry));
 
-        var instant = dirty.Where(e => e.Tier == VcTier.Instant).ToList();
-        var async = dirty.Where(e => e.Tier != VcTier.Instant).ToList();
+        if (instant.Count == 0)
+            return Array.Empty<VerificationResult>();
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cycleToken, externalToken);
-        var resolvedSoFar = new List<VerificationResult>();
-
-        if (instant.Count > 0)
+        var resolved = new List<VerificationResult>();
+        var run = _driver.ExecuteEntries(instant, token);
+        foreach (var result in run.Results)
         {
-            var run = _driver.ExecuteEntries(instant, linked.Token);
-            foreach (var result in run.Results)
-            {
-                _publishDecoration(LiveDecoration.FromResult(result));
-                _publishResult(result);
-                resolvedSoFar.Add(result);
-            }
+            _publishDecoration(LiveDecoration.FromResult(result));
+            _publishResult(result);
+            resolved.Add(result);
         }
-
-        if (async.Count > 0)
-            await RunAsyncBatchAsync(async, linked.Token).ConfigureAwait(false);
-
-        return resolvedSoFar;
+        return resolved;
     }
 
-    private async Task RunAsyncBatchAsync(IReadOnlyList<EntryDescriptor> batch, CancellationToken token)
+    /// <summary>
+    /// Queue the Fast/Background tier on the worker pool. Publishes the
+    /// Running placeholders immediately, then registers an in-flight cycle
+    /// whose execution re-acquires <see cref="_driverLock"/> so it can
+    /// never run concurrently with an edit.
+    /// </summary>
+    private void DispatchAsyncCycle(List<EntryDescriptor> async)
     {
-        await _workerPool.WaitAsync(token).ConfigureAwait(false);
+        if (async.Count == 0) return;
+
+        foreach (var entry in async)
+            _publishDecoration(LiveDecoration.Running(entry));
+
+        // Linked to the dispose token only — NOT to any per-edit token.
+        // Linking to the debounced edit token would let the next edit
+        // (even an unaffected one) cancel this cycle, defeating the
+        // cancel-by-Logic-Hash-diff policy.
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
+        var cycle = new InFlightCycle(
+            cts,
+            new HashSet<string>(async.Select(d => d.TargetFunction), StringComparer.Ordinal),
+            async);
+
+        lock (_cyclesLock)
+            _cycles.Add(cycle);
+
+        cycle.Task = Task.Run(() => RunAsyncCycleAsync(cycle), CancellationToken.None);
+    }
+
+    private async Task RunAsyncCycleAsync(InFlightCycle cycle)
+    {
+        var token = cycle.Cts.Token;
         try
         {
-            var task = Task.Run(() => _driver.ExecuteEntries(batch, token), token);
-            foreach (var descriptor in batch)
-                _inFlight[descriptor.Name] = new InFlightTask(descriptor.TargetFunction, task);
+            await _workerPool.WaitAsync(token).ConfigureAwait(false);
             try
             {
-                var run = await task.ConfigureAwait(false);
-                foreach (var result in run.Results)
+                await _driverLock.WaitAsync(token).ConfigureAwait(false);
+                DriverRun run;
+                try
                 {
-                    _publishDecoration(LiveDecoration.FromResult(result));
-                    _publishResult(result);
+                    token.ThrowIfCancellationRequested();
+                    run = _driver.ExecuteEntries(cycle.Descriptors, token);
+                }
+                finally
+                {
+                    _driverLock.Release();
+                }
+
+                // Skip publishing if a concurrent edit cancelled us between
+                // the execute returning and here — the affected entries are
+                // already being re-dispatched on the new cycle.
+                if (!token.IsCancellationRequested)
+                {
+                    foreach (var result in run.Results)
+                    {
+                        _publishDecoration(LiveDecoration.FromResult(result));
+                        _publishResult(result);
+                    }
                 }
             }
             finally
             {
-                foreach (var descriptor in batch)
-                    _inFlight.TryRemove(descriptor.Name, out _);
+                _workerPool.Release();
             }
         }
         catch (OperationCanceledException)
         {
-            // Cancellation is the policy, not a defect; in-flight entries
+            // Cancellation is the policy, not a defect; cancelled cycles
             // simply don't publish results.
         }
         finally
         {
-            _workerPool.Release();
+            lock (_cyclesLock)
+                _cycles.Remove(cycle);
+            cycle.Cts.Dispose();
         }
     }
 
-    private void CancelAffectedInFlight(HashSet<string> affectedTargets)
+    /// <summary>
+    /// Cancel every in-flight cycle whose target set overlaps
+    /// <paramref name="affected"/>, returning the descriptors from those
+    /// cycles whose target was <em>not</em> affected so the caller can
+    /// re-dispatch them (they were valid work cancelled only as collateral
+    /// of sharing a cycle with an affected target).
+    /// </summary>
+    private IReadOnlyList<EntryDescriptor> CancelIntersectingCycles(HashSet<string> affected)
     {
-        if (affectedTargets.Count == 0) return;
-        foreach (var (_, task) in _inFlight.ToArray())
+        if (affected.Count == 0)
+            return Array.Empty<EntryDescriptor>();
+
+        var salvaged = new List<EntryDescriptor>();
+        lock (_cyclesLock)
         {
-            if (affectedTargets.Contains(task.TargetFunction))
+            foreach (var cycle in _cycles.ToArray())
             {
-                // Cancellation propagates through the cycle CTS that
-                // wrapped the Task.Run; nothing to actively cancel per
-                // task here.
+                if (!cycle.Targets.Overlaps(affected)) continue;
+                salvaged.AddRange(cycle.Descriptors.Where(d => !affected.Contains(d.TargetFunction)));
+                try { cycle.Cts.Cancel(); } catch (ObjectDisposedException) { }
+                _cycles.Remove(cycle);
             }
         }
+        return salvaged;
     }
 
-    private void ReplaceCycleCts(out CancellationToken newToken)
+    private void CancelAllCycles()
     {
-        var old = Interlocked.Exchange(ref _currentCycleCts, new CancellationTokenSource());
-        try { old.Cancel(); } catch (ObjectDisposedException) { }
-        old.Dispose();
-        newToken = _currentCycleCts.Token;
+        lock (_cyclesLock)
+        {
+            foreach (var cycle in _cycles.ToArray())
+            {
+                try { cycle.Cts.Cancel(); } catch (ObjectDisposedException) { }
+            }
+            _cycles.Clear();
+        }
     }
 
     private static HashSet<string> DiffAffectedTargets(
@@ -266,11 +357,29 @@ public sealed class VerificationScheduler : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        try { _currentCycleCts.Cancel(); } catch (ObjectDisposedException) { }
-        _currentCycleCts.Dispose();
+        try { _disposeCts.Cancel(); } catch (ObjectDisposedException) { }
+        CancelAllCycles();
+        _disposeCts.Dispose();
+        _driverLock.Dispose();
         _workerPool.Dispose();
         _driver.Dispose();
     }
 
-    private readonly record struct InFlightTask(string TargetFunction, Task<DriverRun> Task);
+    private sealed class InFlightCycle
+    {
+        public InFlightCycle(
+            CancellationTokenSource cts,
+            HashSet<string> targets,
+            IReadOnlyList<EntryDescriptor> descriptors)
+        {
+            Cts = cts;
+            Targets = targets;
+            Descriptors = descriptors;
+        }
+
+        public CancellationTokenSource Cts { get; }
+        public HashSet<string> Targets { get; }
+        public IReadOnlyList<EntryDescriptor> Descriptors { get; }
+        public Task? Task { get; set; }
+    }
 }

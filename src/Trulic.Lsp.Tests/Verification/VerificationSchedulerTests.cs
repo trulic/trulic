@@ -149,6 +149,56 @@ public class VerificationSchedulerTests
     }
 
     [Fact]
+    public async Task ExecuteAllAsync_ReturnsInstantTierOnly_FastTierPublishesAsynchronously()
+    {
+        // The verify row is Instant-tier; the conjecture is Fast-tier. The
+        // synchronous return must carry the Instant result only — the
+        // Fast-tier discharge continues on the worker pool and surfaces
+        // through publishResult (ADR-0004 "returns after Instant tier").
+        var module = Parse("""
+            module Sched.Tiers
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (2) == 4
+              }
+              conjecture "F doubles" forall (n) where n >= 0 {
+                (n) == n * 2
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var results = new ConcurrentQueue<VerificationResult>();
+        var driver = IncrementalDriver.Create(new[] { ("tiers.trulic", module) });
+        using var scheduler = VerificationScheduler.Create(
+            driver,
+            publishResult: r => results.Enqueue(r));
+
+        var verifyName = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify).Name;
+        var conjectureName = driver.ListEntries().Single(e => e.Kind == EntryKind.Conjecture).Name;
+
+        var returned = await scheduler.ExecuteAllAsync();
+
+        // Instant verify resolved synchronously; Fast conjecture did not.
+        Assert.Contains(returned, r => r.EntryName == verifyName);
+        Assert.DoesNotContain(returned, r => r.EntryName == conjectureName);
+
+        // The conjecture still lands — asynchronously — through publishResult.
+        await WaitUntilAsync(() => results.Any(r => r.EntryName == conjectureName));
+        Assert.Contains(results, r => r.EntryName == conjectureName);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (!condition() && DateTime.UtcNow < deadline)
+            await Task.Delay(25);
+        Assert.True(condition(), "condition not met before timeout");
+    }
+
+    [Fact]
     public void Create_RejectsNonPositiveWorkerCount()
     {
         var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>());
