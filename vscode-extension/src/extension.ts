@@ -5,41 +5,30 @@ import {
   LanguageClientOptions,
   ServerOptions,
 } from "vscode-languageclient/node";
+import {
+  ALL_STATES,
+  buildDiffUris,
+  buildHoverModel,
+  diffPayloadId,
+  LIVE_DECORATIONS_METHOD,
+  LiveDecoration,
+  LiveDecorationsParams,
+  LiveDecorationState,
+  obligationSummary,
+  OPEN_VERIFY_DIFF_COMMAND,
+  resolveDiffContent,
+  rowsForTarget,
+  shortName,
+  STATE_STYLES,
+  VERIFY_DIFF_SCHEME,
+} from "./liveVerification";
 
 // -------------------------------------------------------------------------
 // Live verification — trulic/liveDecorations notification handling
-// (ADR-0004).
-//
-// The server sends one notification per source file per discharge cycle
-// with the latest per-assertion state. We translate each row into a
-// TextEditor.setDecorations call, picking the icon + colour by state.
+// (ADR-0004). The vscode-free logic lives in ./liveVerification (unit-tested);
+// this file is the thin vscode glue: it maps that logic onto setDecorations,
+// MarkdownString, virtual documents, and commands.
 // -------------------------------------------------------------------------
-
-type LiveDecorationState =
-  | "Unknown"
-  | "Running"
-  | "Verified"
-  | "Failed"
-  | "Unverified"
-  | "Refused";
-
-interface LiveDecoration {
-  EntryName: string;
-  TargetFunction: string;
-  Line: number;
-  Column: number;
-  State: LiveDecorationState;
-  ShortMessage?: string;
-  Expected?: string;
-  Actual?: string;
-}
-
-interface LiveDecorationsParams {
-  Uri: string;
-  Decorations: LiveDecoration[];
-}
-
-const LIVE_DECORATIONS_METHOD = "trulic/liveDecorations";
 
 let client: LanguageClient | undefined;
 let outputChannel: vscode.OutputChannel;
@@ -64,17 +53,12 @@ function createDecorationTypes(
       gutterIconPath: vscode.Uri.joinPath(extensionUri, "media", `dot-${icon}.svg`),
       gutterIconSize: "contain",
     });
-  return {
-    Unknown: ctorDot("rgba(180,180,180,0.6)", "unknown"),
-    Running: ctorDot("rgba(120,180,255,0.85)", "running"),
-    Verified: ctorDot("rgb(76,175,80)", "verified"),
-    Failed: ctorDot("rgb(244,67,54)", "failed"),
-    // Unverified (couldn't be discharged) and Refused (encoder declined)
-    // are distinct states in the four-state model and must read as distinct
-    // colours: deep orange vs. amber/yellow (ADR-0004 / #268).
-    Unverified: ctorDot("rgb(255,112,67)", "unverified"),
-    Refused: ctorDot("rgb(255,193,7)", "refused"),
-  };
+  const types = {} as Record<LiveDecorationState, vscode.TextEditorDecorationType>;
+  for (const state of ALL_STATES) {
+    const style = STATE_STYLES[state];
+    types[state] = ctorDot(style.color, style.icon);
+  }
+  return types;
 }
 
 function applyDecorationsToVisibleEditors(): void {
@@ -89,45 +73,24 @@ function applyDecorationsToEditor(editor: vscode.TextEditor): void {
   const fileUri = editor.document.uri.fsPath;
   const rows =
     liveDecorationsByUri.get(uri) ?? liveDecorationsByUri.get(fileUri) ?? [];
-  const groups: Record<LiveDecorationState, vscode.DecorationOptions[]> = {
-    Unknown: [],
-    Running: [],
-    Verified: [],
-    Failed: [],
-    Unverified: [],
-    Refused: [],
-  };
+  const groups = {} as Record<LiveDecorationState, vscode.DecorationOptions[]>;
+  for (const state of ALL_STATES) groups[state] = [];
   for (const row of rows) {
     const line = Math.max(0, row.Line - 1);
     const column = Math.max(0, row.Column - 1);
     const range = new vscode.Range(line, column, line, column);
-    const hover = new vscode.MarkdownString(
-      row.ShortMessage ? `**${row.State}** — ${row.ShortMessage}` : `**${row.State}**`,
-    );
-    // A failed row with an actual/expected payload offers a command link
-    // into the side-by-side diff editor (the trulic.openVerifyDiff command).
-    if (
-      row.State === "Failed" &&
-      (row.Expected !== undefined || row.Actual !== undefined)
-    ) {
-      // Store the payload in the extension-side map and pass only a small,
-      // stable id through the command URI. Embedding the full expected/actual
-      // text here would blow the command: URI length limit for exactly the
-      // large mismatches this diff editor is meant to handle. The id is keyed
-      // by (uri, entry) so a re-render overwrites rather than leaks.
-      const id = `${uri}::${row.EntryName}`;
-      verifyDiffPayloads.set(id, {
+
+    // All hover content + trust + diff-payload decisions are pure logic in
+    // ./liveVerification (unit-tested). Here we only build the MarkdownString
+    // and stash the payload for the diff command to resolve by id.
+    const model = buildHoverModel(row, uri);
+    const hover = new vscode.MarkdownString(model.markdown);
+    hover.isTrusted = model.isTrusted;
+    if (model.commandArgs !== undefined) {
+      verifyDiffPayloads.set(diffPayloadId(uri, row.EntryName), {
         expected: row.Expected ?? "",
         actual: row.Actual ?? "",
       });
-      const args = encodeURIComponent(JSON.stringify([row.EntryName, id]));
-      // Trust ONLY the diff command, not the whole markdown body. row.State /
-      // row.ShortMessage above are source-derived and could otherwise embed a
-      // malicious `command:` link that would execute from a fully-trusted hover.
-      hover.isTrusted = { enabledCommands: ["trulic.openVerifyDiff"] };
-      hover.appendMarkdown(
-        `\n\n[Show expected/actual diff](command:trulic.openVerifyDiff?${args})`,
-      );
     }
     groups[row.State].push({ range, hoverMessage: hover });
   }
@@ -162,66 +125,34 @@ class VerifyDiffContentProvider
   readonly onDidChange = this._onDidChange.event;
 
   provideTextDocumentContent(uri: vscode.Uri): string {
-    const id = new URLSearchParams(uri.query).get("id") ?? "";
-    const payload = verifyDiffPayloads.get(id);
-    if (payload === undefined) {
-      return "";
-    }
-    if (uri.path.endsWith("/expected")) {
-      return payload.expected;
-    }
-    if (uri.path.endsWith("/actual")) {
-      return payload.actual;
-    }
-    return "";
+    return resolveDiffContent(uri.path, uri.query, verifyDiffPayloads);
   }
 }
 
 async function openVerifyDiff(entryName: string, id: string): Promise<void> {
   // The payload was stored under `id` when the hover was rendered; the command
   // URI carries only the id, never the (possibly large) text.
-  const query = new URLSearchParams({ id }).toString();
-  const expectedUri = vscode.Uri.parse(
-    `trulic-verify:/${encodeURIComponent(entryName)}/expected?${query}`,
-  );
-  const actualUri = vscode.Uri.parse(
-    `trulic-verify:/${encodeURIComponent(entryName)}/actual?${query}`,
-  );
+  const uris = buildDiffUris(entryName, id);
   await vscode.commands.executeCommand(
     "vscode.diff",
-    expectedUri,
-    actualUri,
+    vscode.Uri.parse(uris.expected),
+    vscode.Uri.parse(uris.actual),
     `Verify failure: ${entryName}`,
   );
 }
 
 function showObligationDetails(targetFunction: string): void {
-  // targetFunction is the module-qualified FQN passed by the CodeLens.
-  // Match it exactly — a suffix/endsWith match would mix obligations from
-  // different modules whose FQNs share a tail (e.g. Other.M.F vs M.F).
-  const shortName = targetFunction.includes(".")
-    ? targetFunction.slice(targetFunction.lastIndexOf(".") + 1)
-    : targetFunction;
-  const rows: LiveDecoration[] = [];
-  for (const list of liveDecorationsByUri.values()) {
-    for (const row of list) {
-      if (row.TargetFunction === targetFunction) {
-        rows.push(row);
-      }
-    }
-  }
+  const name = shortName(targetFunction);
+  const rows = rowsForTarget(liveDecorationsByUri, targetFunction);
   if (rows.length === 0) {
     vscode.window.showInformationMessage(
-      `No verification results yet for ${shortName}.`,
+      `No verification results yet for ${name}.`,
     );
     return;
   }
-  const summary = rows
-    .map((r) => `${r.State.padEnd(11)} ${r.EntryName}${r.ShortMessage ? ` — ${r.ShortMessage}` : ""}`)
-    .join("\n");
   outputChannel.show(true);
-  outputChannel.appendLine(`Verification obligations — ${shortName}:`);
-  outputChannel.appendLine(summary);
+  outputChannel.appendLine(`Verification obligations — ${name}:`);
+  outputChannel.appendLine(obligationSummary(rows));
 }
 
 // -------------------------------------------------------------------------
@@ -325,14 +256,14 @@ export async function activate(
   const diffProvider = new VerifyDiffContentProvider();
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(
-      "trulic-verify",
+      VERIFY_DIFF_SCHEME,
       diffProvider,
     ),
   );
 
   context.subscriptions.push(
     vscode.commands.registerCommand(
-      "trulic.openVerifyDiff",
+      OPEN_VERIFY_DIFF_COMMAND,
       (entryName: string, id: string) => openVerifyDiff(entryName, id),
     ),
     vscode.commands.registerCommand(

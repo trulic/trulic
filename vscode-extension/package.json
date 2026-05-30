@@ -29,8 +29,8 @@
     "compile": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --sourcemap",
     "watch": "npm run compile -- --watch",
     "lint": "tsc --noEmit",
-    "package": "npm run compile -- --minify && vsce package",
-    "pretest": "npm run compile"
+    "test": "vitest run",
+    "package": "npm run compile -- --minify && vsce package"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
@@ -39,7 +39,8 @@
     "@types/node": "^20.12.0",
     "@types/vscode": "^1.90.0",
     "esbuild": "^0.24.0",
-    "typescript": "^5.5.0"
+    "typescript": "^5.5.0",
+    "vitest": "^2.1.0"
   },
   "contributes": {
     "languages": [
