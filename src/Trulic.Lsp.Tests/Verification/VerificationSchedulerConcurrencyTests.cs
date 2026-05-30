@@ -1,0 +1,185 @@
+using Trulic.Compiler.Ast;
+using Trulic.Lsp.Verification;
+using Trulic.Verification;
+using Xunit;
+
+namespace Trulic.Lsp.Tests.Verification;
+
+/// <summary>
+/// Deterministic tests for the <see cref="VerificationScheduler"/> concurrency
+/// contract (ADR-0004 §cancellation / latency), driven through a controllable
+/// <see cref="IIncrementalDriver"/> fake whose <c>ExecuteEntries</c> blocks on a
+/// gate until released or cancelled. The real driver runs SMT/Roslyn, so the
+/// original suite could only poll happy-path timing; these gate-based tests
+/// assert the actual contract — a superseding edit preempts the in-flight
+/// discharge without stalling, dispose drains, and remove cancels — with no
+/// flakiness and no real solver time.
+///
+/// <para>This is the seam the live-verification review round repeatedly needed:
+/// several concurrency / lifecycle bugs reached review because the scheduler
+/// took a sealed concrete driver and nothing could suspend a discharge
+/// mid-flight to exercise these paths.</para>
+/// </summary>
+public class VerificationSchedulerConcurrencyTests
+{
+    [Fact]
+    public async Task ReEditingSameTarget_PreemptsInFlightDischarge_WithoutStalling()
+    {
+        // A Fast-tier discharge for M.A is held open at the gate (it holds the
+        // driver lock). Re-editing the same file must cancel that cycle BEFORE
+        // awaiting the lock, so the gated discharge unwinds, releases the lock,
+        // and the second edit completes promptly — cancel-on-edit + no-stall.
+        var fake = new GatedFakeDriver();
+        fake.SetEntries(Entry("A_smoke", "a.trulic", "M.A", VcTier.Fast));
+        fake.SetAffected("M.A");
+
+        using var scheduler = VerificationScheduler.Create(fake);
+
+        var firstEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.A"));
+        await fake.WaitForExecuteEnteredAsync();
+
+        fake.SetAffected("M.A");
+        var secondEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.A"));
+        var completed = await Task.WhenAny(secondEdit, Task.Delay(TimeSpan.FromSeconds(5)));
+
+        Assert.True(completed == secondEdit,
+            "Re-edit stalled behind the in-flight discharge it was supposed to preempt.");
+        await secondEdit;
+        Assert.True(fake.LastExecuteWasCancelled,
+            "Superseding edit did not cancel the in-flight discharge's token.");
+
+        await firstEdit;
+    }
+
+    [Fact]
+    public async Task Dispose_DrainsInFlightDischarge_WithoutThrowing()
+    {
+        var fake = new GatedFakeDriver();
+        fake.SetEntries(Entry("A_smoke", "a.trulic", "M.A", VcTier.Fast));
+        fake.SetAffected("M.A");
+
+        var scheduler = VerificationScheduler.Create(fake);
+        var edit = scheduler.ApplyEditAsync("a.trulic", Module("M.A"));
+        await fake.WaitForExecuteEnteredAsync();
+
+        // Dispose cancels then drains; the gated discharge unwinds on
+        // cancellation. Must not throw and must not deadlock.
+        var dispose = Task.Run(scheduler.Dispose);
+        var completed = await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromSeconds(8)));
+        Assert.True(completed == dispose, "Dispose did not drain in bounded time.");
+        await dispose; // surfaces any exception thrown during drain
+
+        await edit;
+    }
+
+    [Fact]
+    public async Task RemoveModule_CancelsTheFilesInFlightDischarge_WithoutStalling()
+    {
+        var fake = new GatedFakeDriver();
+        fake.SetEntries(Entry("A_smoke", "a.trulic", "M.A", VcTier.Fast));
+        fake.SetAffected("M.A");
+
+        using var scheduler = VerificationScheduler.Create(fake);
+        var edit = scheduler.ApplyEditAsync("a.trulic", Module("M.A"));
+        await fake.WaitForExecuteEnteredAsync();
+
+        // Removing the file must cancel its in-flight cycle before awaiting the
+        // lock, so the discharge can't republish for the removed file and the
+        // close path doesn't stall.
+        var remove = scheduler.RemoveModuleAsync("a.trulic");
+        var completed = await Task.WhenAny(remove, Task.Delay(TimeSpan.FromSeconds(5)));
+        Assert.True(completed == remove, "RemoveModuleAsync stalled behind the in-flight discharge.");
+        await remove;
+
+        Assert.True(fake.LastExecuteWasCancelled,
+            "RemoveModuleAsync did not cancel the file's in-flight discharge.");
+        await edit;
+    }
+
+    // ----- helpers --------------------------------------------------------
+
+    private static EntryDescriptor Entry(string name, string file, string target, VcTier tier) =>
+        new(name, file, Line: 1, Column: 1, TargetFunction: target,
+            Kind: EntryKind.Verify, Tier: tier, LogicHash: 0);
+
+    private static ModuleDecl Module(string name) =>
+        new(name, Array.Empty<ImportDecl>(), Array.Empty<AstNode>(), null,
+            new SourceLocation(1, 1));
+
+    /// <summary>
+    /// An <see cref="IIncrementalDriver"/> whose Fast/Background
+    /// <see cref="ExecuteEntries"/> blocks until either the test releases the
+    /// gate or the cancellation token fires, letting a test hold a discharge
+    /// "in flight" and assert scheduler behaviour around it. Instant requests
+    /// return immediately. The scheduler serialises driver access, so a single
+    /// latch is sufficient.
+    /// </summary>
+    private sealed class GatedFakeDriver : IIncrementalDriver
+    {
+        private readonly SemaphoreSlim _executeEntered = new(0);
+        private readonly SemaphoreSlim _gate = new(0);
+        private List<EntryDescriptor> _entries = new();
+        private HashSet<string> _affected = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, ulong> _hashes = new(StringComparer.Ordinal);
+        private ulong _bump;
+
+        public volatile bool LastExecuteWasCancelled;
+
+        public void SetEntries(params EntryDescriptor[] entries) => _entries = entries.ToList();
+        public void SetAffected(params string[] targets) =>
+            _affected = new HashSet<string>(targets, StringComparer.Ordinal);
+
+        public Task<bool> WaitForExecuteEnteredAsync() => _executeEntered.WaitAsync(TimeSpan.FromSeconds(5));
+        public void ReleaseGate() => _gate.Release();
+
+        public void ApplyEdit(string filePath, ModuleDecl newModule)
+        {
+            // Bump the hash of every currently-affected target so the
+            // scheduler's DiffAffectedTargets marks them dirty this cycle.
+            _bump++;
+            foreach (var t in _affected)
+                _hashes[t] = _bump;
+        }
+
+        public void RemoveModule(string filePath)
+        {
+            foreach (var e in _entries.Where(e =>
+                         string.Equals(e.SourceFile, filePath, StringComparison.Ordinal)).ToList())
+                _hashes.Remove(e.TargetFunction);
+            _entries = _entries.Where(e =>
+                !string.Equals(e.SourceFile, filePath, StringComparison.Ordinal)).ToList();
+        }
+
+        public IReadOnlyList<EntryDescriptor> ListEntries() => _entries;
+
+        public IReadOnlyDictionary<string, ulong> CurrentTargetHashes() =>
+            new Dictionary<string, ulong>(_hashes, StringComparer.Ordinal);
+
+        public DriverRun ExecuteEntries(
+            IEnumerable<EntryDescriptor> requested, CancellationToken cancellationToken = default)
+        {
+            var list = requested.ToList();
+            if (list.All(d => d.Tier == VcTier.Instant))
+                return new DriverRun(System.Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>(), Results(list));
+
+            _executeEntered.Release();
+            // Wait for the test to release the gate OR for cancellation.
+            var index = WaitHandle.WaitAny(
+                new[] { _gate.AvailableWaitHandle, cancellationToken.WaitHandle },
+                TimeSpan.FromSeconds(8));
+            if (index == 1 || cancellationToken.IsCancellationRequested)
+            {
+                LastExecuteWasCancelled = true;
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            return new DriverRun(System.Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>(), Results(list));
+        }
+
+        private static List<VerificationResult> Results(IReadOnlyList<EntryDescriptor> batch) =>
+            batch.Select(e => new VerificationResult(
+                e.Name, e.SourceFile, e.Line, e.Column,
+                VerificationState.Verified, TargetFunction: e.TargetFunction)).ToList();
+
+        public void Dispose() { }
+    }
+}

@@ -30,7 +30,7 @@ namespace Trulic.Lsp.Verification;
 /// </summary>
 public sealed class VerificationScheduler : IDisposable
 {
-    private readonly IncrementalDriver _driver;
+    private readonly IIncrementalDriver _driver;
     private readonly SemaphoreSlim _workerPool;
     // Serialises every access to the non-thread-safe driver: ApplyEdit,
     // ListEntries, CurrentTargetHashes, and ExecuteEntries (instant +
@@ -68,7 +68,7 @@ public sealed class VerificationScheduler : IDisposable
         Math.Min(8, Math.Max(1, Environment.ProcessorCount - 1));
 
     private VerificationScheduler(
-        IncrementalDriver driver,
+        IIncrementalDriver driver,
         int maxParallelSmt,
         Action<LiveDecoration> publishDecoration,
         Action<VerificationResult> publishResult,
@@ -113,7 +113,7 @@ public sealed class VerificationScheduler : IDisposable
     /// so the coordinator can surface them in the Problems panel.
     /// </param>
     public static VerificationScheduler Create(
-        IncrementalDriver driver,
+        IIncrementalDriver driver,
         int? maxParallelSmt = null,
         Action<LiveDecoration>? publishDecoration = null,
         Action<VerificationResult>? publishResult = null,

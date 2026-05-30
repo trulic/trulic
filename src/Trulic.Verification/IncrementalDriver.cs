@@ -36,7 +36,7 @@ namespace Trulic.Verification;
 /// <see cref="ExecuteEntries"/> must be serialised by the caller. The
 /// LSP scheduler owns serialisation via its debounce + dispatch loop.</para>
 /// </summary>
-public sealed class IncrementalDriver : IDisposable
+public sealed class IncrementalDriver : IIncrementalDriver
 {
     private readonly List<ModuleSnapshot> _modules;
     private IReadOnlyDictionary<string, ulong> _targetHashes;
