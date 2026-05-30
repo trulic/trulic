@@ -133,4 +133,39 @@ public class VerifyDiagnosticsConverterTests
 
         Assert.Equal(2, diags.Count);
     }
+
+    // Invariant guard (not example-based): an *executed* verification outcome
+    // must never be reported with a STATIC-ANALYSIS contract code. TRULIC3001–
+    // 3005 are findings the analyzer raises before execution (missing happy-path
+    // verify, missing rejection verify, dead member, closed-set violation,
+    // insufficient distinct traces); reusing one for a runtime Failed/Unverified
+    // /Refused row makes the two indistinguishable in the Problems panel and in
+    // trulic.json severity overrides. This is the assertion that would have
+    // caught failed-verify → TRULIC3001 regardless of any one example's baked-in
+    // expected value.
+    [Theory]
+    [InlineData("F_basic", VerificationState.Failed)]      // hand-written verify
+    [InlineData("F_basic", VerificationState.Unverified)]
+    [InlineData("proof_F_p", VerificationState.Unverified)]
+    [InlineData("proof_F_p", VerificationState.Refused)]
+    [InlineData("conjecture_F_c", VerificationState.Refused)]
+    public void Convert_ExecutedOutcome_NeverUsesAStaticAnalysisCode(
+        string entryName, VerificationState state)
+    {
+        var result = new VerificationResult(
+            entryName, "src.trulic", 5, 1, state, Message: "x", TargetFunction: "M.F");
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+        if (diag is null) return; // rendered via decoration only — also fine
+
+        string[] staticAnalysisCodes =
+        {
+            DiagnosticCodes.MissingHappyPathVerification,        // TRULIC3001
+            DiagnosticCodes.MissingRejectionVerification,        // TRULIC3002
+            DiagnosticCodes.DeadContractMember,                  // TRULIC3003
+            DiagnosticCodes.ClosedRejectionSetViolation,         // TRULIC3004
+            DiagnosticCodes.InsufficientHappyPathDistinctTraces, // TRULIC3005
+        };
+        Assert.DoesNotContain(diag.Code, staticAnalysisCodes);
+    }
 }
