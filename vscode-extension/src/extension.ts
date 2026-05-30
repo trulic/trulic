@@ -113,7 +113,10 @@ function applyDecorationsToEditor(editor: vscode.TextEditor): void {
       const args = encodeURIComponent(
         JSON.stringify([row.EntryName, row.Expected ?? "", row.Actual ?? ""]),
       );
-      hover.isTrusted = true;
+      // Trust ONLY the diff command, not the whole markdown body. row.State /
+      // row.ShortMessage above are source-derived and could otherwise embed a
+      // malicious `command:` link that would execute from a fully-trusted hover.
+      hover.isTrusted = { enabledCommands: ["trulic.openVerifyDiff"] };
       hover.appendMarkdown(
         `\n\n[Show expected/actual diff](command:trulic.openVerifyDiff?${args})`,
       );
@@ -135,8 +138,15 @@ function handleLiveDecorations(params: LiveDecorationsParams): void {
 
 // -------------------------------------------------------------------------
 // Virtual document provider for the side-by-side failure diff editor.
-// URI scheme: trulic-verify://<encoded entry name>?expected=...&actual=...
+// URI scheme: trulic-verify:/<encoded entry name>/<side>?id=<n>
+// The expected/actual payloads are held in an extension-side map keyed by id,
+// not embedded in the URI — large actual/expected text would otherwise exceed
+// URI length limits and fail to open, which is exactly the complex-mismatch
+// case the diff is meant for.
 // -------------------------------------------------------------------------
+
+const verifyDiffPayloads = new Map<string, { expected: string; actual: string }>();
+let verifyDiffSeq = 0;
 
 class VerifyDiffContentProvider
   implements vscode.TextDocumentContentProvider
@@ -145,12 +155,16 @@ class VerifyDiffContentProvider
   readonly onDidChange = this._onDidChange.event;
 
   provideTextDocumentContent(uri: vscode.Uri): string {
-    const params = new URLSearchParams(uri.query);
+    const id = new URLSearchParams(uri.query).get("id") ?? "";
+    const payload = verifyDiffPayloads.get(id);
+    if (payload === undefined) {
+      return "";
+    }
     if (uri.path.endsWith("/expected")) {
-      return params.get("expected") ?? "";
+      return payload.expected;
     }
     if (uri.path.endsWith("/actual")) {
-      return params.get("actual") ?? "";
+      return payload.actual;
     }
     return "";
   }
@@ -161,7 +175,9 @@ async function openVerifyDiff(
   expected: string,
   actual: string,
 ): Promise<void> {
-  const query = new URLSearchParams({ expected, actual }).toString();
+  const id = String(++verifyDiffSeq);
+  verifyDiffPayloads.set(id, { expected, actual });
+  const query = new URLSearchParams({ id }).toString();
   const expectedUri = vscode.Uri.parse(
     `trulic-verify:/${encodeURIComponent(entryName)}/expected?${query}`,
   );
