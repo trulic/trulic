@@ -256,6 +256,14 @@ public sealed class VerificationScheduler : IDisposable
     public async Task RemoveModuleAsync(string filePath, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filePath);
+        // Cancel the file's in-flight cycles before awaiting the lock, for the
+        // same reason as the edit path: a Fast/Background discharge for this
+        // file holds _driverLock, so awaiting first would block the close and —
+        // worse — let that cycle finish and republish results/decorations for
+        // the file *after* it was removed, so OnDocumentClosedAsync's empty-set
+        // publish would race against re-added stale rows. Signalling first makes
+        // the discharge unwind without publishing.
+        CancelCyclesTouchingFile(filePath);
         await _driverLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {

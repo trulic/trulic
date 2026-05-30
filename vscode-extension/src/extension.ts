@@ -110,9 +110,17 @@ function applyDecorationsToEditor(editor: vscode.TextEditor): void {
       row.State === "Failed" &&
       (row.Expected !== undefined || row.Actual !== undefined)
     ) {
-      const args = encodeURIComponent(
-        JSON.stringify([row.EntryName, row.Expected ?? "", row.Actual ?? ""]),
-      );
+      // Store the payload in the extension-side map and pass only a small,
+      // stable id through the command URI. Embedding the full expected/actual
+      // text here would blow the command: URI length limit for exactly the
+      // large mismatches this diff editor is meant to handle. The id is keyed
+      // by (uri, entry) so a re-render overwrites rather than leaks.
+      const id = `${uri}::${row.EntryName}`;
+      verifyDiffPayloads.set(id, {
+        expected: row.Expected ?? "",
+        actual: row.Actual ?? "",
+      });
+      const args = encodeURIComponent(JSON.stringify([row.EntryName, id]));
       // Trust ONLY the diff command, not the whole markdown body. row.State /
       // row.ShortMessage above are source-derived and could otherwise embed a
       // malicious `command:` link that would execute from a fully-trusted hover.
@@ -146,7 +154,6 @@ function handleLiveDecorations(params: LiveDecorationsParams): void {
 // -------------------------------------------------------------------------
 
 const verifyDiffPayloads = new Map<string, { expected: string; actual: string }>();
-let verifyDiffSeq = 0;
 
 class VerifyDiffContentProvider
   implements vscode.TextDocumentContentProvider
@@ -170,13 +177,9 @@ class VerifyDiffContentProvider
   }
 }
 
-async function openVerifyDiff(
-  entryName: string,
-  expected: string,
-  actual: string,
-): Promise<void> {
-  const id = String(++verifyDiffSeq);
-  verifyDiffPayloads.set(id, { expected, actual });
+async function openVerifyDiff(entryName: string, id: string): Promise<void> {
+  // The payload was stored under `id` when the hover was rendered; the command
+  // URI carries only the id, never the (possibly large) text.
   const query = new URLSearchParams({ id }).toString();
   const expectedUri = vscode.Uri.parse(
     `trulic-verify:/${encodeURIComponent(entryName)}/expected?${query}`,
@@ -330,8 +333,7 @@ export async function activate(
   context.subscriptions.push(
     vscode.commands.registerCommand(
       "trulic.openVerifyDiff",
-      (entryName: string, expected: string, actual: string) =>
-        openVerifyDiff(entryName, expected, actual),
+      (entryName: string, id: string) => openVerifyDiff(entryName, id),
     ),
     vscode.commands.registerCommand(
       "trulic.showObligationDetails",

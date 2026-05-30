@@ -286,6 +286,34 @@ public class VerificationSchedulerTests
         scheduler.Dispose();
     }
 
+    [Fact]
+    public async Task RemoveModuleAsync_WithBackgroundCycleInFlight_DropsTheFilesEntries()
+    {
+        // A conjecture is Fast-tier, so ExecuteAllAsync leaves a background
+        // cycle in flight. RemoveModuleAsync must cancel that cycle before
+        // awaiting the driver lock (so it can't republish for the removed file)
+        // and the file's entries must be gone afterwards.
+        var module = Parse("""
+            module Sched.Remove
+
+            pure F(n: Integer): Integer
+              conjecture "F id" forall (n) where n >= 0 {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
+        var driver = IncrementalDriver.Create(new[] { ("rem.trulic", module) });
+        using var scheduler = VerificationScheduler.Create(driver);
+
+        await scheduler.ExecuteAllAsync();
+        await scheduler.RemoveModuleAsync("rem.trulic");
+
+        Assert.Empty(driver.ListEntries());
+        Assert.Empty(scheduler.CurrentEntries);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(15);
