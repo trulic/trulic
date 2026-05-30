@@ -84,8 +84,12 @@ public static class VerifyDiagnosticsConverter
         if (result.Claim != ModuleVcClaim.None)
             return (null, DiagnosticSeverity.Error);
 
-        // Hand-written verify rows.
-        return (DiagnosticCodes.MissingHappyPathVerification, DiagnosticSeverity.Error);
+        // Hand-written verify rows that didn't pass. TRULIC3010 (VerifyFailed)
+        // reports the executed outcome — not TRULIC3001 (MissingHappyPath),
+        // which is the static-analysis "this function has no happy-path verify"
+        // finding and would make the two indistinguishable in the Problems
+        // panel and in trulic.json severity overrides.
+        return (DiagnosticCodes.VerifyFailed, DiagnosticSeverity.Error);
     }
 
     private static string MessageFor(VerificationResult result)

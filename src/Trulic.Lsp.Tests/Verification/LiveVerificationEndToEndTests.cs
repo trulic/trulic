@@ -60,10 +60,12 @@ public class LiveVerificationEndToEndTests
         Assert.Equal("F", lens.FunctionName);
         Assert.Equal("1 failed", lens.Title);
 
-        // 6. The diagnostics converter projects it to TRULIC3001 / Error.
+        // 6. The diagnostics converter projects it to TRULIC3010 (VerifyFailed,
+        // the executed-failure code) / Error — not TRULIC3001, which is the
+        // static "missing happy-path verify" finding.
         var diag = VerifyDiagnosticsConverter.Convert(stored);
         Assert.NotNull(diag);
-        Assert.Equal("TRULIC3001", diag!.Code);
+        Assert.Equal("TRULIC3010", diag!.Code);
         Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error, diag.Severity);
     }
 

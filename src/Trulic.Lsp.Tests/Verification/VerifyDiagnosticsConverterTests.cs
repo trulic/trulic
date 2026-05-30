@@ -17,7 +17,7 @@ public class VerifyDiagnosticsConverterTests
     }
 
     [Fact]
-    public void Convert_FailedVerify_ProducesTrulic3001Error()
+    public void Convert_FailedVerify_ProducesTrulic3010Error()
     {
         var result = new VerificationResult(
             "F_basic", "src.trulic", 5, 1, VerificationState.Failed,
@@ -26,7 +26,10 @@ public class VerifyDiagnosticsConverterTests
         var diag = VerifyDiagnosticsConverter.Convert(result);
 
         Assert.NotNull(diag);
-        Assert.Equal("TRULIC3001", diag.Code);
+        // TRULIC3010 (VerifyFailed = executed assertion failed), NOT TRULIC3001
+        // (MissingHappyPathVerification = a static-coverage finding).
+        Assert.Equal("TRULIC3010", diag.Code);
+        Assert.NotEqual("TRULIC3001", diag.Code);
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
         Assert.Contains("expected 4 got 5", diag.Message, StringComparison.Ordinal);
     }
