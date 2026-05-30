@@ -236,31 +236,39 @@ public sealed class IncrementalDriver : IDisposable
 
         if (wantsAsync)
         {
+            // Phases D and E are both scoped to the modules whose targets were
+            // requested this cycle. The dispatchers run per-module in isolation
+            // (each builds its own ModuleAnalysis and never cross-references a
+            // sibling module), so restricting the list to the affected subset
+            // discharges strictly less work with no change to how any single
+            // module is discharged: an edit to one module no longer pays the
+            // proof/conjecture + module-VC cost of every other module, and
+            // unaffected modules keep their prior results in the LSP store.
+            // (Per-VC descriptor enumeration / individual scheduling remains the
+            // #201 follow-up; this is the module-grained step toward it.)
+            var (scopedModules, scopedPaths) = ScopeToModules(moduleList, pathList, requestedModules);
+
             // Phase D: Proof + conjecture dispatch. The dispatcher reads the
             // AST directly so it does not depend on the loaded assembly; its
             // own cache hits (ProofCache) short-circuit re-discharge when the
-            // entry's transitive Logic Hash is unchanged.
+            // entry's transitive Logic Hash is unchanged. The token is observed
+            // between claims so a superseded background cycle stops promptly.
             var cache = _cacheRoot is not null ? ProofCache.ForRoot(_cacheRoot) : null;
-            var propOutput = ProofConjectureDispatcher.Run(moduleList, pathList, cache, _targetHashes);
+            var propOutput = ProofConjectureDispatcher.Run(
+                scopedModules, scopedPaths, cache, _targetHashes, cancellationToken);
             cache?.Flush();
             diagnostics.AddRange(propOutput.Diagnostics);
             results.AddRange(propOutput.Results.Where(r => requestedKeys.Contains((r.EntryName, r.TargetFunction))));
 
-            // Phase E: Module-VC synthesis + dispatch, scoped to the modules
-            // whose targets were requested this cycle. The generators run
-            // per-module, so passing the affected subset avoids re-discharging
-            // every module's VCs on an edit that only touched one — unaffected
-            // modules keep their prior results in the LSP store. (Per-VC
-            // descriptor enumeration / individual scheduling remains a
-            // follow-up; this is the module-grained step toward it.) The
-            // verified-proof index is built from this run's proof results so
+            // Phase E: Module-VC synthesis + dispatch over the same scoped set.
+            // The verified-proof index is built from this run's proof results so
             // axioms admit only currently-Verified proofs (ADR-0003 §Proofs as
             // axioms).
             var verifiedProofs = BuildVerifiedProofIndex(propOutput.Results);
-            var (scopedModules, scopedPaths) = ScopeToModules(moduleList, pathList, requestedModules);
             if (scopedModules.Count > 0)
             {
-                var moduleOutput = ModuleVcGenerator.Run(scopedModules, scopedPaths, verifiedProofs);
+                var moduleOutput = ModuleVcGenerator.Run(
+                    scopedModules, scopedPaths, verifiedProofs, cancellationToken);
                 diagnostics.AddRange(moduleOutput.Diagnostics);
                 results.AddRange(moduleOutput.Results);
             }

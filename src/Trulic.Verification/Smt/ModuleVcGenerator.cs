@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
@@ -39,7 +40,8 @@ public static class ModuleVcGenerator
     public static Output Run(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
-        IReadOnlyDictionary<string, VerificationResult>? verifiedProofs = null)
+        IReadOnlyDictionary<string, VerificationResult>? verifiedProofs = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(modulePaths);
@@ -59,6 +61,10 @@ public static class ModuleVcGenerator
 
         for (int i = 0; i < modules.Count; i++)
         {
+            // Observe cancellation between modules so a superseded background
+            // cycle stops synthesising/discharging VCs and releases the driver
+            // lock instead of blocking the next edit for the whole batch.
+            cancellationToken.ThrowIfCancellationRequested();
             var module = UfcsRewriter.RewriteModule(modules[i]);
             var sourceFile = modulePaths[i];
             var analysis = ModuleAnalysis.Build(module);
