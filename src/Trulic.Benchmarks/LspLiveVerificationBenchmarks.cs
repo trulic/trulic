@@ -42,6 +42,10 @@ public class LspLiveVerificationBenchmarks : IDisposable
     private (string Path, ModuleDecl Comment) _commentPair;
     private ModuleDecl _proofEditModule = null!;
     private string _proofEditPath = null!;
+    // The edited document's source text, kept in memory so the parse-phase
+    // benchmark measures parse cost without touching disk (the canonical edit
+    // modules are never written to a file).
+    private string _editSource = null!;
 
     [GlobalSetup]
     public async Task SetupAsync()
@@ -132,8 +136,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
     [Benchmark(Description = "Phase: Parse only")]
     public void Phase_ParseOnly()
     {
-        var source = File.ReadAllText(_editPair.Path);
-        _ = TrulicParser.TryParse(source);
+        _ = TrulicParser.TryParse(_editSource);
     }
 
     /// <summary>Phase isolation: semantic analysis on the warm corpus.</summary>
@@ -196,6 +199,9 @@ public class LspLiveVerificationBenchmarks : IDisposable
               return n * 2 + 0;
             }
             """;
+        // Keep the source in memory for the parse-phase benchmark (the module
+        // is never written to disk, so it can't be re-read from _editPair.Path).
+        _editSource = moduleASource;
         return (
             Path.Combine(AppContext.BaseDirectory, "bench-edit.trulic"),
             TrulicParser.TryParse(moduleASource).Module!,
@@ -300,7 +306,10 @@ public class LspLiveVerificationBenchmarks : IDisposable
             var statistics = summary[benchmarkCase]?.ResultStatistics;
             if (statistics is null) return "NA";
             var p99Ns = statistics.Percentiles.Percentile(99);
-            return TimeInterval.FromNanoseconds(p99Ns).ToString();
+            // Honour the summary's configured time unit + culture so the P99
+            // column formats identically to the built-in Mean / P95 columns.
+            return TimeInterval.FromNanoseconds(p99Ns)
+                .ToString(style.TimeUnit, formatProvider: style.CultureInfo);
         }
     }
 }
