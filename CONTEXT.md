@@ -174,6 +174,10 @@ _Avoid_: live verification engine, incremental compiler.
 The LSP-side policy seat in `Trulic.Lsp` that batches `EntryDescriptor` lists by `Tier`, runs instant-tier work synchronously, dispatches fast/background-tier work to a bounded worker pool, and cancels in-flight discharges whose target function's transitive Logic Hash changed on the next edit. The driver publishes tier as metadata; the scheduler is the only component that acts on it (per ADR-0003 §Tier classification).
 _Avoid_: dispatcher, runner pool, verification orchestrator.
 
+**Driver pool** (and **import closure**):
+The LSP-side owner (`DriverPool` in `Trulic.Lsp`) of one incremental driver + verification scheduler per **import closure** — a connected component of the workspace's undirected import graph, keyed by module name. Because the driver compiles a module set together to satisfy cross-module imports, only mutually import-unreachable modules can be split; each component's driver still compiles a self-contained set and produces identical results. Each component has its own driver lock, so an edit in one closure never stalls behind a discharge running in a disjoint one. Components whose membership is unchanged keep their warm driver across edits; only those whose closure merged or split (an `import` added/removed) are rebuilt. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
+_Avoid_: driver fleet, shard manager, partition (for the closure itself).
+
 **Live decoration**:
 The per-assertion UI state (`verified` / `failed` / `running` / `refused`) published by the LSP to the VSCode extension via the `trulic/liveDecorations` custom notification and rendered as an inline coloured dot plus a gutter column. Distinct from LSP diagnostics, which carry only failure squigglies and the Problems-panel rows. The two channels coexist by design; other LSP clients gracefully degrade to the standard primitives. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
 _Avoid_: live indicator, inline marker, verify status icon.

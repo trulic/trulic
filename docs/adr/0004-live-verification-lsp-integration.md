@@ -163,6 +163,29 @@ tier-split Fast/Background pool) is sized for v0.2; tier-split pools
 remain a follow-up if measurements show Fast-tier starvation behind
 Background induction.
 
+### Driver pool — one driver per import closure
+
+The driver is single-threaded: every access serialises through one lock, so a
+long SMT/proof discharge holds it for its full duration. With a single
+workspace-wide driver an edit in one file would wait behind a discharge running
+for an unrelated file. `DriverPool` (`Trulic.Lsp.Verification`) removes that
+cross-file stall by partitioning the workspace into the connected components of
+its import graph and giving each component its own driver, scheduler, and lock.
+An edit in one import closure never contends with a discharge in a disjoint one.
+
+The split is sound because the driver compiles a module set together precisely
+to satisfy cross-module imports: a `pure` in module A that calls into B must be
+compiled and hashed with B present. `ImportGraphPartitioner` (graph keyed by
+module `Name`, the key the compiler resolves `import` against) only separates
+modules that are mutually unreachable through imports, so each per-component
+driver still compiles a self-contained set and produces identical results.
+
+Warm state survives edits that don't change topology: a component whose
+member-file set is unchanged keeps its driver (loaded assembly + proof cache).
+Only components whose closure merged or split — because an edit added or removed
+an `import` — are rebuilt, and rebuilt schedulers are disposed (cancel + bounded
+drain) so a superseded discharge can't publish stale rows.
+
 ### Benchmark surface — `Trulic.Benchmarks/LspLiveVerificationBenchmarks.cs`
 
 The acceptance SLOs (P50 < 100 ms, P95 < 300 ms, P99 < 500 ms for the
