@@ -197,7 +197,7 @@ public class LiveVerificationCoordinatorTests
             """);
 
         coordinator.Initialize(new[] { ("close.trulic", module) });
-        coordinator.OnDocumentClosed("close.trulic");
+        await coordinator.OnDocumentClosedAsync("close.trulic");
 
         var other = Parse("""
             module Coord.Other
@@ -238,10 +238,85 @@ public class LiveVerificationCoordinatorTests
         await coordinator.OnDocumentChangedAsync("inv.trulic", module);
         Assert.NotEmpty(coordinator.States.SnapshotForFile("inv.trulic"));
 
-        coordinator.InvalidateFile("inv.trulic");
+        await coordinator.InvalidateFileAsync("inv.trulic");
 
         Assert.Empty(coordinator.States.SnapshotForFile("inv.trulic"));
         Assert.Empty(publisher.Notifications.Last().Decorations);
+    }
+
+    [Fact]
+    public async Task InvalidateFile_DropsModuleFromMirror_SoLaterEditsIgnoreIt()
+    {
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+        var module = Parse("""
+            module Coord.Invalidated
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """);
+        await coordinator.OnDocumentChangedAsync("inv.trulic", module);
+
+        // The file no longer parses: the last-valid module must leave the
+        // workspace mirror, not just the result/decoration cache.
+        await coordinator.InvalidateFileAsync("inv.trulic");
+        publisher.Notifications.Clear();
+
+        // Editing a different file must publish only for that file; the
+        // invalidated module must be gone from the mirror, so nothing is
+        // published or discharged for it.
+        var other = Parse("""
+            module Coord.Other
+
+            pure G(n: Integer): Integer
+              verify "G basic" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """);
+        await coordinator.OnDocumentChangedAsync("other.trulic", other);
+
+        Assert.Contains(publisher.Notifications, n => n.Uri == "other.trulic");
+        Assert.DoesNotContain(publisher.Notifications, n => n.Uri == "inv.trulic");
+        Assert.Empty(coordinator.States.SnapshotForFile("inv.trulic"));
+    }
+
+    [Fact]
+    public async Task OnDocumentChanged_LocationOnlyEdit_RepositionsStoredResult()
+    {
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        const string body = """
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """;
+        var v1 = Parse("module Coord.Reposition\n\n" + body);
+        await coordinator.OnDocumentChangedAsync("repo.trulic", v1);
+
+        var before = Assert.Single(coordinator.States.SnapshotForFile("repo.trulic"));
+
+        // Prepend a comment line: identical Logic Hash (no re-dispatch), but the
+        // verify shifts down one line. The stored result — which diagnostics are
+        // projected from — must move with the decoration, not stay at the old line.
+        var v2 = Parse("// a leading comment\nmodule Coord.Reposition\n\n" + body);
+        await coordinator.OnDocumentChangedAsync("repo.trulic", v2);
+
+        var after = Assert.Single(coordinator.States.SnapshotForFile("repo.trulic"));
+        Assert.Equal(before.EntryName, after.EntryName);
+        Assert.Equal(before.Line + 1, after.Line);
     }
 
     [Fact]

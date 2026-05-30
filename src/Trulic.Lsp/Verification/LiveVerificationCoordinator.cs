@@ -148,15 +148,29 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// decorations — and publishes an empty decoration set plus a diagnostics
     /// refresh, so stale Problems entries / gutter dots don't linger on a file
     /// that no longer has those obligations until a valid parse returns.
+    ///
+    /// <para>The file's last-valid module is also removed from the workspace
+    /// mirror and the driver: while the document doesn't parse its obligations
+    /// don't exist, and leaving the stale AST in the driver would let an edit
+    /// in another file (or an already-running discharge) keep compiling and
+    /// publishing against a version the user has already edited away. A later
+    /// valid parse re-adds it through <see cref="OnDocumentChangedAsync"/>.</para>
     /// </summary>
-    public void InvalidateFile(string filePath)
+    public async Task InvalidateFileAsync(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
         _store.RemoveFile(filePath);
+        VerificationScheduler? scheduler;
         lock (_gate)
         {
             _decorationsByFile.Remove(filePath);
+            _modules.Remove(filePath);
+            scheduler = _scheduler;
         }
+        // Serialised through the scheduler so it can't race an in-flight
+        // discharge; awaited so the didChange path stays responsive.
+        if (scheduler is not null)
+            await scheduler.RemoveModuleAsync(filePath).ConfigureAwait(false);
         PublishFile(filePath);
     }
 
@@ -165,7 +179,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// module is dropped from the workspace mirror so its entries no
     /// longer participate in subsequent discharges.
     /// </summary>
-    public void OnDocumentClosed(string filePath)
+    public async Task OnDocumentClosedAsync(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
         VerificationScheduler? scheduler;
@@ -180,7 +194,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
         // Route removal through the scheduler so it serialises with any
         // in-flight discharge rather than mutating the driver concurrently.
-        scheduler?.RemoveModule(filePath);
+        // Awaited (not blocking) so the LSP didClose thread stays responsive.
+        if (scheduler is not null)
+            await scheduler.RemoveModuleAsync(filePath).ConfigureAwait(false);
     }
 
     private async Task RunAndPublishAsync(
@@ -242,6 +258,16 @@ public sealed class LiveVerificationCoordinator : IDisposable
             {
                 map[name] = deco with { Line = pos.Line, Column = pos.Column };
                 changed = true;
+
+                // Keep the cached result's location in lockstep with the
+                // decoration. Diagnostics are projected from the store
+                // (VerifyDiagnosticsConverter), so a location-only edit that
+                // shifts a verify must move its stored result too — otherwise
+                // the Problems-panel entry / squiggle points at the pre-edit
+                // line even though the decoration moved.
+                var result = _store.TryGet(filePath, name);
+                if (result is not null && (result.Line != pos.Line || result.Column != pos.Column))
+                    _store.Update(result with { Line = pos.Line, Column = pos.Column });
             }
         }
         return changed;

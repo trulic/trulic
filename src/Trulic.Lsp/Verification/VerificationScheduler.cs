@@ -214,12 +214,16 @@ public sealed class VerificationScheduler : IDisposable
     /// <summary>
     /// Drop a module from the underlying driver, serialised through the
     /// same lock as every other driver access so a concurrent background
-    /// discharge can't race the removal.
+    /// discharge can't race the removal. Awaits the lock rather than
+    /// blocking: the lock can be held for several seconds by a background
+    /// discharge, and this runs on the LSP <c>didClose</c> path, so a
+    /// synchronous wait would freeze message handling (completions, hover)
+    /// until the batch finished.
     /// </summary>
-    public void RemoveModule(string filePath)
+    public async Task RemoveModuleAsync(string filePath, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filePath);
-        _driverLock.Wait();
+        await _driverLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             _driver.RemoveModule(filePath);
@@ -434,7 +438,36 @@ public sealed class VerificationScheduler : IDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         try { _disposeCts.Cancel(); } catch (ObjectDisposedException) { }
-        CancelAllCycles();
+
+        // Cancel every in-flight cycle and drain (bounded) before disposing the
+        // lock / pool / driver they touch. Cancelling only *signals* the worker
+        // tasks; one may still be inside _driver.ExecuteEntries or about to
+        // release _driverLock / _workerPool. Disposing those underneath it
+        // throws ObjectDisposedException (or worse, tears down the ALC mid
+        // discharge), so wait for the tasks to unwind first.
+        List<Task> tasks;
+        lock (_cyclesLock)
+        {
+            tasks = _cycles.Where(c => c.Task is not null).Select(c => c.Task!).ToList();
+            foreach (var cycle in _cycles)
+            {
+                try { cycle.Cts.Cancel(); } catch (ObjectDisposedException) { }
+            }
+            _cycles.Clear();
+        }
+
+        if (tasks.Count > 0)
+        {
+            // Bounded wait: cancelled discharges should unwind promptly, but a
+            // cold SMT call already in flight may run to its own timeout. Cap
+            // the shutdown stall rather than block indefinitely. Synchronous by
+            // necessity — Dispose can't be async.
+#pragma warning disable VSTHRD002 // synchronous drain in Dispose; no async Dispose available
+            try { Task.WaitAll(tasks.ToArray(), TimeSpan.FromSeconds(5)); }
+            catch (AggregateException) { /* cancellation/faults during shutdown are expected */ }
+#pragma warning restore VSTHRD002
+        }
+
         _disposeCts.Dispose();
         _driverLock.Dispose();
         _workerPool.Dispose();
