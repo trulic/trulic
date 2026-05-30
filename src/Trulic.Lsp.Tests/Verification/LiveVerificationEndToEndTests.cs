@@ -101,6 +101,76 @@ public class LiveVerificationEndToEndTests
         Assert.Null(diag);
     }
 
+    [Fact]
+    public async Task FailingVerify_ReachesTheMergedPublishWire_NotJustTheConverter()
+    {
+        // The "converter exists but isn't wired" bug class: a failing verify was
+        // projected correctly by VerifyDiagnosticsConverter yet never reached
+        // textDocument/publishDiagnostics. Drive a real edit through BOTH the
+        // workspace and the coordinator, then assert the actual merged publish
+        // payload (TrulicLanguageServer.BuildMergedDiagnostics — the single path
+        // to publishDiagnostics) carries the failed-verify diagnostic.
+        const string uri = "wire.trulic";
+        const string source = """
+            module E2E.Wire
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (2) == 4
+              }
+            {
+              return n + 100;
+            }
+            """;
+
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+        var module = workspace.GetDocumentModule(uri);
+        Assert.NotNull(module);
+        await coordinator.OnDocumentChangedAsync(uri, module!);
+
+        var merged = TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri);
+
+        // The failed verify must be present as TRULIC3010 (VerifyFailed) — the
+        // executed-failure code — proving the projection is wired into publish.
+        Assert.Contains(merged, d => d.Code == "TRULIC3010");
+        // And the parse path stays clean (no spurious parse diagnostics here).
+        Assert.DoesNotContain(merged, d => d.Code == "TRULIC3001");
+    }
+
+    [Fact]
+    public async Task PassingVerify_PublishesNoVerificationDiagnostic_OnTheWire()
+    {
+        const string uri = "wire-pass.trulic";
+        const string source = """
+            module E2E.WirePass
+
+            pure G(n: Integer): Integer
+              verify "G basic" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """;
+
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+
+        var merged = TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri);
+
+        // A passing verify contributes no TRULIC3xxx verification diagnostic to
+        // the wire (it's communicated via the decoration channel only).
+        Assert.DoesNotContain(merged, d => d.Code?.ToString()?.StartsWith("TRULIC3", StringComparison.Ordinal) == true);
+    }
+
     private static ModuleDecl Parse(string source)
     {
         var (module, _) = TrulicParser.TryParse(source);

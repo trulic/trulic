@@ -120,6 +120,39 @@ public static class TrulicLanguageServer
         string uri,
         bool codeLensRefreshSupported)
     {
+        var merged = BuildMergedDiagnostics(workspace, coordinator, uri);
+
+        server.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
+        {
+            Uri = DocumentUri.From(uri),
+            Diagnostics = new Container<LspDiagnostic>(merged),
+        });
+
+        // CodeLens values are client-pulled, so a verify/proof transition from
+        // running… to verified/failed won't update the lens title on its own.
+        // Ask the client to re-request CodeLens (LSP 3.17 workspace/codeLens/refresh)
+        // whenever results land — but only when the client advertised
+        // codeLens.refreshSupport, since the spec gates this server-initiated
+        // request on that capability (clients without it may answer MethodNotFound).
+        if (codeLensRefreshSupported)
+            server.Workspace.SendCodeLensRefresh(new CodeLensRefreshParams());
+    }
+
+    /// <summary>
+    /// Build the merged, de-duped diagnostic set for one document: the
+    /// workspace's parse / semantic diagnostics plus everything the live
+    /// verification coordinator owns — verify-result projections
+    /// (<see cref="VerifyDiagnosticsConverter"/>), the post-execution
+    /// TRULIC3005 distinct-trace check, and tool-internal discharge failures
+    /// (TRULIC0001 / TRULIC8xxx). Pure (no LSP facade) so the edit→publish wire
+    /// can be asserted directly in a test rather than only the converter in
+    /// isolation.
+    /// </summary>
+    internal static List<LspDiagnostic> BuildMergedDiagnostics(
+        TrulicWorkspace workspace,
+        LiveVerificationCoordinator? coordinator,
+        string uri)
+    {
         var parseDiags = workspace.GetDiagnostics(uri);
         var lspDiags = DiagnosticsPublisher.ConvertDiagnostics(parseDiags).ToList();
 
@@ -139,22 +172,9 @@ public static class TrulicLanguageServer
                 coordinator.RunDiagnosticsForFile(uri)));
         }
 
-        server.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
-        {
-            Uri = DocumentUri.From(uri),
-            // De-dupe: the same code/range/message can arrive from more than one
-            // channel (e.g. a parse error the workspace and a driver run both saw).
-            Diagnostics = new Container<LspDiagnostic>(DedupeDiagnostics(lspDiags)),
-        });
-
-        // CodeLens values are client-pulled, so a verify/proof transition from
-        // running… to verified/failed won't update the lens title on its own.
-        // Ask the client to re-request CodeLens (LSP 3.17 workspace/codeLens/refresh)
-        // whenever results land — but only when the client advertised
-        // codeLens.refreshSupport, since the spec gates this server-initiated
-        // request on that capability (clients without it may answer MethodNotFound).
-        if (codeLensRefreshSupported)
-            server.Workspace.SendCodeLensRefresh(new CodeLensRefreshParams());
+        // De-dupe: the same code/range/message can arrive from more than one
+        // channel (e.g. a parse error the workspace and a driver run both saw).
+        return DedupeDiagnostics(lspDiags);
     }
 
     private static List<LspDiagnostic> DedupeDiagnostics(List<LspDiagnostic> diagnostics)
