@@ -106,7 +106,7 @@ A verification claim checked by sampled/randomized inputs rather than proven. Re
 Distinct states. **Refused** means the toolchain reached a documented boundary and explicitly declined to discharge the claim (yellow signal in LSP). **Unverified** means the claim has not yet been attempted. Silent fallback between them is not allowed — see the "Refuse Rather Than Pretend" principle.
 
 **Logic Hash**:
-The semantic identity of a function — a content hash over its normalized AST (locations, comments, and doc-comments stripped), folded across its transitive call-closure and the active capability defaults. Two functions with the same Logic Hash have identical executable logic. Reused for Replay Tokens (language-reference §6.7), as the proof-cache currency key, and as the LSP affected-verify targeting key (#276) — a verify re-runs iff its target function's transitive Logic Hash changed.
+The semantic identity of a named top-level declaration (function, shape, entity, projection, union, …) — a content hash over its normalized AST (locations, comments, and doc-comments stripped), folded across its transitive call-closure and the active capability defaults. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition and projection verifies — which group under their owning shape / entity / projection — not just function verifies. Reused for Replay Tokens (language-reference §6.7), as the proof-cache currency key, and as the LSP affected-verify targeting key (#276) — a verify re-runs iff its target declaration's transitive Logic Hash changed.
 _Avoid_: checksum, fingerprint (reserve "trace fingerprint" for the distinct runtime-execution hash).
 
 **Consumed-symbol set** (also **consumed-proof set**):
@@ -118,7 +118,7 @@ A clause linking a `verify`, `pure` function, or `transitions` declaration to on
 _Avoid_: traces, references, satisfies.
 
 **Affected-verify targeting**:
-The discipline of re-running only those verifies whose target function's transitive Logic Hash changed in the current edit (#276). Underpins the LSP live-feedback latency budget — most edits leave most of the workspace's Logic Hashes untouched, so unaffected entries hit the proof-discharge cache. Distinct from the trace fingerprint (#42), which serves the coverage-distinctness analyzer (TRULIC3005), not the targeting decision. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
+The discipline of re-running only those verifies whose target declaration's transitive Logic Hash changed in the current edit (#276) — the target being the function, shape, entity, or projection the verify groups under. Underpins the LSP live-feedback latency budget — most edits leave most of the workspace's Logic Hashes untouched, so unaffected entries hit the proof-discharge cache. Distinct from the trace fingerprint (#42), which serves the coverage-distinctness analyzer (TRULIC3005), not the targeting decision. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
 _Avoid_: incremental verification, dirty-set tracking.
 
 ### Events, projections, and governance
