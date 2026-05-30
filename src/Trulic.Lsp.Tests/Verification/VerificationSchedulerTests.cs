@@ -190,6 +190,102 @@ public class VerificationSchedulerTests
         Assert.Contains(results, r => r.EntryName == conjectureName);
     }
 
+    [Fact]
+    public async Task ApplyEditAsync_EditingOneFunction_SalvagesInFlightWorkForAnother()
+    {
+        // Two functions, each with a Fast-tier conjecture, in one file. A full
+        // run dispatches both as background cycles. Editing only F's body must
+        // cancel the file's in-flight work (to free the lock for the edit) yet
+        // salvage and still resolve G's conjecture — it wasn't affected.
+        var v1 = Parse("""
+            module Sched.Salvage
+
+            pure F(n: Integer): Integer
+              conjecture "F id" forall (n) where n >= 0 {
+                (n) == n
+              }
+            {
+              return n;
+            }
+
+            pure G(n: Integer): Integer
+              conjecture "G id" forall (n) where n >= 0 {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
+
+        var driver = IncrementalDriver.Create(new[] { ("salv.trulic", v1) });
+        var results = new ConcurrentQueue<VerificationResult>();
+        using var scheduler = VerificationScheduler.Create(
+            driver,
+            publishResult: r => results.Enqueue(r));
+
+        await scheduler.ExecuteAllAsync();
+        var gConjecture = driver.ListEntries().Single(e => e.TargetFunction.EndsWith(".G", StringComparison.Ordinal)).Name;
+        // Do NOT wait for the background cycle to finish: editing while it is
+        // still registered is what exercises the pre-lock cancel + salvage. The
+        // cycle is registered synchronously by ExecuteAllAsync, so the edit
+        // deterministically finds and preempts it.
+
+        // Edit only F's body — G is unaffected, so it must be salvaged from the
+        // preempted cycle and re-dispatched rather than dropped.
+        var v2 = Parse("""
+            module Sched.Salvage
+
+            pure F(n: Integer): Integer
+              conjecture "F id" forall (n) where n >= 0 {
+                (n) == n
+              }
+            {
+              return n + 0;
+            }
+
+            pure G(n: Integer): Integer
+              conjecture "G id" forall (n) where n >= 0 {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
+        await scheduler.ApplyEditAsync("salv.trulic", v2);
+
+        // G's conjecture is re-dispatched (salvaged) and resolves again even
+        // though only F changed.
+        await WaitUntilAsync(() => results.Any(r => r.EntryName == gConjecture));
+        Assert.Contains(results, r => r.EntryName == gConjecture);
+    }
+
+    [Fact]
+    public async Task Dispose_WithBackgroundCycleInFlight_DrainsWithoutThrowing()
+    {
+        // A conjecture is Fast-tier, so ExecuteAllAsync registers a background
+        // cycle (synchronously) and returns. Disposing while it is in flight
+        // must cancel and drain the worker task before tearing down the lock /
+        // pool / driver — not throw ObjectDisposedException from a racing task.
+        var module = Parse("""
+            module Sched.Dispose
+
+            pure F(n: Integer): Integer
+              conjecture "F id" forall (n) where n >= 0 {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
+        var driver = IncrementalDriver.Create(new[] { ("disp.trulic", module) });
+        var scheduler = VerificationScheduler.Create(driver);
+
+        await scheduler.ExecuteAllAsync();
+
+        // Should complete (bounded drain) without throwing.
+        scheduler.Dispose();
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(15);

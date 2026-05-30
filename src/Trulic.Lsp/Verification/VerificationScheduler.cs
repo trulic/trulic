@@ -42,6 +42,12 @@ public sealed class VerificationScheduler : IDisposable
     private readonly CancellationTokenSource _disposeCts = new();
     private readonly Action<LiveDecoration> _publishDecoration;
     private readonly Action<VerificationResult> _publishResult;
+    // Fired after each ExecuteEntries with that run's pipeline diagnostics
+    // (semantic / generated-C# compile errors, ModuleVcGenerator encoder
+    // failures → TRULIC8001) keyed by the file that triggered the run, so the
+    // coordinator can surface them in the Problems panel instead of dropping
+    // them once stuck-entry resolution has read them.
+    private readonly Action<string, IReadOnlyList<Diagnostic>> _publishRunDiagnostics;
     private IReadOnlyDictionary<string, ulong> _lastTargetHashes;
     // Snapshot of the driver's entries after the most recent edit, captured
     // under _driverLock and exposed without re-locking so the coordinator can
@@ -65,12 +71,14 @@ public sealed class VerificationScheduler : IDisposable
         IncrementalDriver driver,
         int maxParallelSmt,
         Action<LiveDecoration> publishDecoration,
-        Action<VerificationResult> publishResult)
+        Action<VerificationResult> publishResult,
+        Action<string, IReadOnlyList<Diagnostic>> publishRunDiagnostics)
     {
         _driver = driver;
         _workerPool = new SemaphoreSlim(maxParallelSmt, maxParallelSmt);
         _publishDecoration = publishDecoration;
         _publishResult = publishResult;
+        _publishRunDiagnostics = publishRunDiagnostics;
         // Start the prior-hash map empty so the first ApplyEditAsync call
         // observes every target as "new vs nothing-seen-yet" and dispatches
         // all entries. After the first cycle, subsequent edits diff against
@@ -99,11 +107,17 @@ public sealed class VerificationScheduler : IDisposable
     /// publisher converts it into the appropriate LSP diagnostic /
     /// CodeLens / hover refresh.
     /// </param>
+    /// <param name="publishRunDiagnostics">
+    /// Called after each discharge with that run's pipeline diagnostics
+    /// (compile / encoder failures) keyed by the file that triggered the run,
+    /// so the coordinator can surface them in the Problems panel.
+    /// </param>
     public static VerificationScheduler Create(
         IncrementalDriver driver,
         int? maxParallelSmt = null,
         Action<LiveDecoration>? publishDecoration = null,
-        Action<VerificationResult>? publishResult = null)
+        Action<VerificationResult>? publishResult = null,
+        Action<string, IReadOnlyList<Diagnostic>>? publishRunDiagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(driver);
         var count = maxParallelSmt ?? DefaultWorkerCount;
@@ -113,7 +127,8 @@ public sealed class VerificationScheduler : IDisposable
             driver,
             count,
             publishDecoration ?? (static _ => { }),
-            publishResult ?? (static _ => { }));
+            publishResult ?? (static _ => { }),
+            publishRunDiagnostics ?? (static (_, _) => { }));
     }
 
     /// <summary>
@@ -130,6 +145,16 @@ public sealed class VerificationScheduler : IDisposable
         ArgumentNullException.ThrowIfNull(filePath);
         ArgumentNullException.ThrowIfNull(module);
 
+        // Cancel in-flight cycles touching this file BEFORE awaiting the driver
+        // lock. A background discharge holds _driverLock for the whole duration
+        // of its SMT/proof work, so if we awaited the lock first we'd block the
+        // edit lane behind it and couldn't signal cancellation until it had
+        // already finished — defeating cancel-on-edit (ADR-0004 §latency).
+        // Signalling first lets the discharge observe the token between claims,
+        // unwind, and release the lock promptly. Their descriptors are salvaged
+        // below once we know which targets the edit actually changed.
+        var preempted = CancelCyclesTouchingFile(filePath);
+
         await _driverLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -144,23 +169,27 @@ public sealed class VerificationScheduler : IDisposable
                 .Where(e => affected.Contains(e.TargetFunction))
                 .ToList();
 
-            // Cancel-by-Logic-Hash-diff: cancel only the in-flight cycles
-            // whose target set intersects the affected set. A no-op /
-            // unaffected edit (empty affected set, or one that touches no
-            // running target) leaves every in-flight discharge alone so it
-            // can finish and populate the cache. When a cycle is cancelled
-            // for partial overlap, its descriptors whose target was NOT
-            // affected are salvaged and re-dispatched so a narrow edit
-            // never drops results for functions it didn't touch.
+            // Cancel-by-Logic-Hash-diff: cancel the remaining in-flight cycles
+            // (those in other files, untouched by the pre-lock pass) whose
+            // target set intersects the affected set, salvaging their
+            // unaffected descriptors. A no-op / unaffected edit leaves them
+            // alone so they finish and populate the cache.
             var salvaged = CancelIntersectingCycles(affected);
+
+            // Re-dispatch the pre-lock-cancelled descriptors whose target the
+            // edit did NOT change — they were valid in-flight work cancelled
+            // only to free the lock. Affected ones are already covered by
+            // `dirty` from the freshly recomputed entry list.
+            var preemptedSalvage = preempted.Where(d => !affected.Contains(d.TargetFunction));
 
             var instant = dirty.Where(e => e.Tier == VcTier.Instant).ToList();
             var async = dirty.Where(e => e.Tier != VcTier.Instant)
                 .Concat(salvaged)
+                .Concat(preemptedSalvage)
                 .ToList();
 
-            var instantResults = ExecuteInstantLocked(instant, cancellationToken);
-            DispatchAsyncCycle(async);
+            var instantResults = ExecuteInstantLocked(instant, filePath, cancellationToken);
+            DispatchAsyncCycle(async, filePath);
             return instantResults;
         }
         finally
@@ -176,11 +205,13 @@ public sealed class VerificationScheduler : IDisposable
     /// </summary>
     public async Task<IReadOnlyList<VerificationResult>> ExecuteAllAsync(CancellationToken cancellationToken = default)
     {
+        // A full refresh supersedes everything currently in flight. Cancel
+        // before awaiting the lock so a background discharge holding it
+        // unwinds and releases it promptly instead of blocking the refresh.
+        CancelAllCycles();
         await _driverLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            // A full refresh supersedes everything currently in flight.
-            CancelAllCycles();
             var entries = _driver.ListEntries();
             _lastEntries = entries;
             // Adopt the current target-hash snapshot as the baseline so
@@ -192,8 +223,10 @@ public sealed class VerificationScheduler : IDisposable
             var instant = entries.Where(e => e.Tier == VcTier.Instant).ToList();
             var async = entries.Where(e => e.Tier != VcTier.Instant).ToList();
 
-            var instantResults = ExecuteInstantLocked(instant, cancellationToken);
-            DispatchAsyncCycle(async);
+            // No single originating file for a full refresh; run diagnostics
+            // are surfaced through the per-file edit path instead.
+            var instantResults = ExecuteInstantLocked(instant, originatingFile: null, cancellationToken);
+            DispatchAsyncCycle(async, originatingFile: null);
             return instantResults;
         }
         finally
@@ -246,7 +279,7 @@ public sealed class VerificationScheduler : IDisposable
     /// the edit cycle hands control back to the caller.
     /// </summary>
     private IReadOnlyList<VerificationResult> ExecuteInstantLocked(
-        List<EntryDescriptor> instant, CancellationToken token)
+        List<EntryDescriptor> instant, string? originatingFile, CancellationToken token)
     {
         foreach (var entry in instant)
             _publishDecoration(LiveDecoration.Running(entry));
@@ -263,6 +296,8 @@ public sealed class VerificationScheduler : IDisposable
             resolved.Add(result);
         }
         ResolveStuckEntries(instant, run);
+        if (originatingFile is not null)
+            _publishRunDiagnostics(originatingFile, run.Diagnostics);
         return resolved;
     }
 
@@ -303,7 +338,7 @@ public sealed class VerificationScheduler : IDisposable
     /// whose execution re-acquires <see cref="_driverLock"/> so it can
     /// never run concurrently with an edit.
     /// </summary>
-    private void DispatchAsyncCycle(List<EntryDescriptor> async)
+    private void DispatchAsyncCycle(List<EntryDescriptor> async, string? originatingFile)
     {
         if (async.Count == 0) return;
 
@@ -318,7 +353,8 @@ public sealed class VerificationScheduler : IDisposable
         var cycle = new InFlightCycle(
             cts,
             new HashSet<string>(async.Select(d => d.TargetFunction), StringComparer.Ordinal),
-            async);
+            async,
+            originatingFile);
 
         lock (_cyclesLock)
             _cycles.Add(cycle);
@@ -357,6 +393,8 @@ public sealed class VerificationScheduler : IDisposable
                         _publishResult(result);
                     }
                     ResolveStuckEntries(cycle.Descriptors, run);
+                    if (cycle.OriginatingFile is not null)
+                        _publishRunDiagnostics(cycle.OriginatingFile, run.Diagnostics);
                 }
             }
             finally
@@ -401,6 +439,32 @@ public sealed class VerificationScheduler : IDisposable
             }
         }
         return salvaged;
+    }
+
+    /// <summary>
+    /// Cancel every in-flight cycle that includes a descriptor for
+    /// <paramref name="filePath"/>, remove them, and return their descriptors
+    /// so the caller can re-dispatch the ones the impending edit doesn't
+    /// affect. Used pre-lock by <see cref="ApplyEditAsync"/> to break the
+    /// lock-ordering catch-22 where the edit would otherwise wait behind the
+    /// very discharge it needs to cancel.
+    /// </summary>
+    private List<EntryDescriptor> CancelCyclesTouchingFile(string filePath)
+    {
+        var preempted = new List<EntryDescriptor>();
+        lock (_cyclesLock)
+        {
+            foreach (var cycle in _cycles.ToArray())
+            {
+                if (!cycle.Descriptors.Any(d =>
+                        string.Equals(d.SourceFile, filePath, StringComparison.Ordinal)))
+                    continue;
+                preempted.AddRange(cycle.Descriptors);
+                try { cycle.Cts.Cancel(); } catch (ObjectDisposedException) { }
+                _cycles.Remove(cycle);
+            }
+        }
+        return preempted;
     }
 
     private void CancelAllCycles()
@@ -479,16 +543,19 @@ public sealed class VerificationScheduler : IDisposable
         public InFlightCycle(
             CancellationTokenSource cts,
             HashSet<string> targets,
-            IReadOnlyList<EntryDescriptor> descriptors)
+            IReadOnlyList<EntryDescriptor> descriptors,
+            string? originatingFile)
         {
             Cts = cts;
             Targets = targets;
             Descriptors = descriptors;
+            OriginatingFile = originatingFile;
         }
 
         public CancellationTokenSource Cts { get; }
         public HashSet<string> Targets { get; }
         public IReadOnlyList<EntryDescriptor> Descriptors { get; }
+        public string? OriginatingFile { get; }
         public Task? Task { get; set; }
     }
 }

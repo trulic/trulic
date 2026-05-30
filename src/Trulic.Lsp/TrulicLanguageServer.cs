@@ -132,12 +132,19 @@ public static class TrulicLanguageServer
             // that the workspace's static analysis doesn't produce.
             lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
                 coordinator.ExtraDiagnosticsForFile(uri)));
+            // Tool-internal diagnostics from the discharge (generated-C#
+            // compile failures TRULIC0001, encoder failures TRULIC8xxx) that
+            // no other channel publishes.
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
+                coordinator.RunDiagnosticsForFile(uri)));
         }
 
         server.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
         {
             Uri = DocumentUri.From(uri),
-            Diagnostics = new Container<LspDiagnostic>(lspDiags),
+            // De-dupe: the same code/range/message can arrive from more than one
+            // channel (e.g. a parse error the workspace and a driver run both saw).
+            Diagnostics = new Container<LspDiagnostic>(DedupeDiagnostics(lspDiags)),
         });
 
         // CodeLens values are client-pulled, so a verify/proof transition from
@@ -148,6 +155,23 @@ public static class TrulicLanguageServer
         // request on that capability (clients without it may answer MethodNotFound).
         if (codeLensRefreshSupported)
             server.Workspace.SendCodeLensRefresh(new CodeLensRefreshParams());
+    }
+
+    private static List<LspDiagnostic> DedupeDiagnostics(List<LspDiagnostic> diagnostics)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<LspDiagnostic>(diagnostics.Count);
+        foreach (var d in diagnostics)
+        {
+            var key = string.Join(
+                "",
+                d.Code?.ToString() ?? string.Empty,
+                d.Range.Start.Line, d.Range.Start.Character,
+                d.Range.End.Line, d.Range.End.Character,
+                d.Message ?? string.Empty);
+            if (seen.Add(key)) result.Add(d);
+        }
+        return result;
     }
 }
 

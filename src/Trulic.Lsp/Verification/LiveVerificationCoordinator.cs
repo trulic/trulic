@@ -40,6 +40,13 @@ public sealed class LiveVerificationCoordinator : IDisposable
     // current set as one notification.
     private readonly Dictionary<string, Dictionary<string, LiveDecoration>> _decorationsByFile =
         new(StringComparer.Ordinal);
+    // Tool-internal diagnostics from the last discharge that triggered for a
+    // file — generated-C# compile failures (TRULIC0001) and encoder failures
+    // (TRULIC8xxx). These aren't produced by the workspace's per-file semantic
+    // analysis or projected from verify results, so without surfacing them
+    // here they'd never reach the Problems panel.
+    private readonly Dictionary<string, IReadOnlyList<CompilerDiagnostic>> _runDiagnosticsByFile =
+        new(StringComparer.Ordinal);
     private int _disposed;
 
     /// <summary>
@@ -164,6 +171,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         lock (_gate)
         {
             _decorationsByFile.Remove(filePath);
+            _runDiagnosticsByFile.Remove(filePath);
             _modules.Remove(filePath);
             scheduler = _scheduler;
         }
@@ -177,16 +185,19 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// <summary>
     /// Called on <c>didClose</c> when the user closes a file. The
     /// module is dropped from the workspace mirror so its entries no
-    /// longer participate in subsequent discharges.
+    /// longer participate in subsequent discharges, and an empty
+    /// decoration set is published so the client clears the file's dots.
     /// </summary>
     public async Task OnDocumentClosedAsync(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
         VerificationScheduler? scheduler;
+        bool hadDecorations;
         lock (_gate)
         {
             if (!_modules.Remove(filePath)) return;
-            _decorationsByFile.Remove(filePath);
+            hadDecorations = _decorationsByFile.Remove(filePath);
+            _runDiagnosticsByFile.Remove(filePath);
             scheduler = _scheduler;
             // The store keeps prior results for the closed file so a
             // re-open within the session sees them; they'll be replaced
@@ -197,6 +208,13 @@ public sealed class LiveVerificationCoordinator : IDisposable
         // Awaited (not blocking) so the LSP didClose thread stays responsive.
         if (scheduler is not null)
             await scheduler.RemoveModuleAsync(filePath).ConfigureAwait(false);
+        // Publish the now-empty decoration set so the client drops the file's
+        // gutter/inline dots. Without this the VS Code extension keeps the
+        // prior session's rows in liveDecorationsByUri and can reapply them on
+        // reopen (especially if the reopened content doesn't parse, where
+        // didOpen never invalidates).
+        if (hadDecorations)
+            PublishFile(filePath);
     }
 
     private async Task RunAndPublishAsync(
@@ -337,7 +355,52 @@ public sealed class LiveVerificationCoordinator : IDisposable
             _driver,
             maxParallelSmt: _maxParallelSmt,
             publishDecoration: RecordDecoration,
-            publishResult: OnResult);
+            publishResult: OnResult,
+            publishRunDiagnostics: OnRunDiagnostics);
+    }
+
+    /// <summary>
+    /// Record the tool-internal diagnostics from a discharge (generated-C#
+    /// compile failures, encoder failures) for the file that triggered it,
+    /// then re-publish that file's merged diagnostics so they reach the
+    /// Problems panel. Semantic / contract diagnostics in the run are dropped
+    /// here — they're already owned by the workspace's per-file analysis and
+    /// the verify-result projection, so re-surfacing them would duplicate (and,
+    /// since driver diagnostics carry no file, could mis-attribute) them.
+    /// </summary>
+    private void OnRunDiagnostics(string filePath, IReadOnlyList<CompilerDiagnostic> diagnostics)
+    {
+        var toolInternal = diagnostics.Where(d => IsToolInternal(d.Code)).ToList();
+        lock (_gate)
+        {
+            if (toolInternal.Count == 0)
+                _runDiagnosticsByFile.Remove(filePath);
+            else
+                _runDiagnosticsByFile[filePath] = toolInternal;
+        }
+        _onResultsChanged?.Invoke(filePath);
+    }
+
+    // Generated-code compile failures (TRULIC0001) and tool-internal encoder
+    // failures (TRULIC8xxx) — the categories no per-file channel publishes.
+    private static bool IsToolInternal(string code) =>
+        code.StartsWith("TRULIC0", StringComparison.Ordinal) ||
+        code.StartsWith("TRULIC8", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Tool-internal diagnostics (generated-C# compile / encoder failures)
+    /// recorded for <paramref name="filePath"/> by the most recent discharge,
+    /// for the server to merge into <c>textDocument/publishDiagnostics</c>.
+    /// </summary>
+    public IReadOnlyList<CompilerDiagnostic> RunDiagnosticsForFile(string filePath)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        lock (_gate)
+        {
+            return _runDiagnosticsByFile.TryGetValue(filePath, out var diags)
+                ? diags
+                : Array.Empty<CompilerDiagnostic>();
+        }
     }
 
     /// <inheritdoc/>

@@ -320,6 +320,91 @@ public class LiveVerificationCoordinatorTests
     }
 
     [Fact]
+    public async Task OnDocumentClosed_AfterDecorationsPublished_PublishesEmptySet()
+    {
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+        var module = Parse("""
+            module Coord.CloseEmpty
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """);
+        await coordinator.OnDocumentChangedAsync("ce.trulic", module);
+        Assert.NotEmpty(publisher.Notifications.Last().Decorations);
+
+        await coordinator.OnDocumentClosedAsync("ce.trulic");
+
+        // The last notification for the file must be an empty set, so the
+        // client drops the gutter/inline dots instead of keeping the prior
+        // session's rows and reapplying them on reopen.
+        var last = publisher.Notifications.Last(n => n.Uri == "ce.trulic");
+        Assert.Empty(last.Decorations);
+    }
+
+    [Fact]
+    public async Task RunDiagnosticsForFile_AfterCleanRun_IsEmpty()
+    {
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+        var module = Parse("""
+            module Coord.RunDiag
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """);
+        await coordinator.OnDocumentChangedAsync("rd.trulic", module);
+
+        // A clean discharge produces no tool-internal (TRULIC0001/8xxx)
+        // diagnostics, so nothing is retained for the Problems-panel merge.
+        Assert.Empty(coordinator.RunDiagnosticsForFile("rd.trulic"));
+    }
+
+    [Fact]
+    public async Task ExtraDiagnosticsForFile_WhenVerifyRowsShareTrace_ReturnsTrulic3005()
+    {
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+        // Two passing verify rows that exercise the same execution trace fall
+        // short of the function's distinct-trace requirement (TRULIC3005). The
+        // coordinator recomputes this from stored results + the module AST.
+        var module = Parse("""
+            module Coord.Trace
+
+            pure Classify(n: Integer): Integer
+              verify "row 1" {
+                (10) == 1
+              }
+              verify "row 2" {
+                (10) == 1
+              }
+            {
+              if (n > 100) { return 4; }
+              if (n > 50)  { return 3; }
+              if (n > 25)  { return 2; }
+              if (n > 0)   { return 1; }
+              return 0;
+            }
+            """);
+        await coordinator.OnDocumentChangedAsync("trace.trulic", module);
+
+        var extra = coordinator.ExtraDiagnosticsForFile("trace.trulic");
+        Assert.Contains(extra, d => d.Code == "TRULIC3005");
+        // A file with no module mirrored returns nothing.
+        Assert.Empty(coordinator.ExtraDiagnosticsForFile("unknown.trulic"));
+    }
+
+    [Fact]
     public void LiveDecorationsMethod_NameMatchesProtocolContract()
     {
         Assert.Equal("trulic/liveDecorations", LiveDecorationsMethod.Name);
