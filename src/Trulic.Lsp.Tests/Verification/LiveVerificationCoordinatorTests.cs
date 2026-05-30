@@ -405,6 +405,172 @@ public class LiveVerificationCoordinatorTests
     }
 
     [Fact]
+    public async Task DisjointModules_AreBothVerified_ThroughSeparateShards()
+    {
+        // Two modules with no import relationship land in separate driver-pool
+        // shards. Both must still verify and publish — proving the multi-driver
+        // split is behaviour-preserving across components.
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        var a = Parse("""
+            module Multi.A
+
+            pure F(n: Integer): Integer
+              verify "F basic" { (1) == 1 }
+            {
+              return n;
+            }
+            """);
+        var b = Parse("""
+            module Multi.B
+
+            pure G(n: Integer): Integer
+              verify "G basic" { (1) == 1 }
+            {
+              return n;
+            }
+            """);
+
+        coordinator.Initialize(new[] { ("a.trulic", a), ("b.trulic", b) });
+        await coordinator.OnDocumentChangedAsync("a.trulic", a);
+        await coordinator.OnDocumentChangedAsync("b.trulic", b);
+
+        Assert.Contains(coordinator.States.SnapshotForFile("a.trulic"),
+            r => r.State == VerificationState.Verified);
+        Assert.Contains(coordinator.States.SnapshotForFile("b.trulic"),
+            r => r.State == VerificationState.Verified);
+    }
+
+    [Fact]
+    public async Task ImportedModulePair_VerifiesTogether_InOneShard()
+    {
+        // App imports Lib; they share a shard (one driver compiles both, as
+        // required for cross-module import soundness). Both verify.
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        var lib = Parse("""
+            module Lib
+
+            pure Helper(n: Integer): Integer
+              verify "helper" { (2) == 2 }
+            {
+              return n;
+            }
+            """);
+        var app = Parse("""
+            module App
+
+            import Lib
+
+            pure F(n: Integer): Integer
+              verify "f" { (3) == 3 }
+            {
+              return n;
+            }
+            """);
+
+        coordinator.Initialize(new[] { ("lib.trulic", lib), ("app.trulic", app) });
+        await coordinator.OnDocumentChangedAsync("app.trulic", app);
+
+        Assert.Contains(coordinator.States.SnapshotForFile("app.trulic"),
+            r => r.State == VerificationState.Verified);
+        Assert.Contains(coordinator.States.SnapshotForFile("lib.trulic"),
+            r => r.State == VerificationState.Verified);
+    }
+
+    [Fact]
+    public async Task AddingAnImport_MergesShards_AndStillVerifies()
+    {
+        // App and Lib start disjoint (two shards). An edit adds `import Lib` to
+        // App, merging their import closures into one component — the pool must
+        // rebuild the merged shard and App must still verify against Lib.
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        var lib = Parse("""
+            module Lib
+
+            pure Helper(n: Integer): Integer
+              verify "helper" { (2) == 2 }
+            {
+              return n;
+            }
+            """);
+        var appV1 = Parse("""
+            module App
+
+            pure F(n: Integer): Integer
+              verify "f" { (3) == 3 }
+            {
+              return n;
+            }
+            """);
+        coordinator.Initialize(new[] { ("lib.trulic", lib), ("app.trulic", appV1) });
+        await coordinator.OnDocumentChangedAsync("app.trulic", appV1);
+
+        // Edit App to import Lib — topology change that merges the two shards.
+        var appV2 = Parse("""
+            module App
+
+            import Lib
+
+            pure F(n: Integer): Integer
+              verify "f" { (3) == 3 }
+            {
+              return n;
+            }
+            """);
+        await coordinator.OnDocumentChangedAsync("app.trulic", appV2);
+
+        Assert.Contains(coordinator.States.SnapshotForFile("app.trulic"),
+            r => r.State == VerificationState.Verified);
+
+        // And editing Lib now re-verifies through the merged shard.
+        await coordinator.OnDocumentChangedAsync("lib.trulic", lib);
+        Assert.Contains(coordinator.States.SnapshotForFile("lib.trulic"),
+            r => r.State == VerificationState.Verified);
+    }
+
+    [Fact]
+    public async Task ClosingOneOfTwoModules_LeavesTheOtherVerifiable()
+    {
+        // Two disjoint shards; closing one must not disturb the other.
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        var a = Parse("""
+            module Close.A
+
+            pure F(n: Integer): Integer
+              verify "f" { (1) == 1 }
+            {
+              return n;
+            }
+            """);
+        var b = Parse("""
+            module Close.B
+
+            pure G(n: Integer): Integer
+              verify "g" { (1) == 1 }
+            {
+              return n;
+            }
+            """);
+        coordinator.Initialize(new[] { ("a.trulic", a), ("b.trulic", b) });
+        await coordinator.OnDocumentChangedAsync("a.trulic", a);
+        await coordinator.OnDocumentChangedAsync("b.trulic", b);
+
+        await coordinator.OnDocumentClosedAsync("a.trulic");
+
+        // B's shard survives and re-verifies after A is gone.
+        await coordinator.OnDocumentChangedAsync("b.trulic", b);
+        Assert.Contains(coordinator.States.SnapshotForFile("b.trulic"),
+            r => r.State == VerificationState.Verified);
+    }
+
+    [Fact]
     public void LiveDecorationsMethod_NameMatchesProtocolContract()
     {
         Assert.Equal("trulic/liveDecorations", LiveDecorationsMethod.Name);

@@ -32,8 +32,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private readonly string? _cacheRoot;
     private readonly VerificationStateStore _store = new();
     private readonly object _gate = new();
-    private VerificationScheduler? _scheduler;
-    private IncrementalDriver? _driver;
+    private DriverPool? _pool;
     private readonly Dictionary<string, ModuleDecl> _modules = new(StringComparer.Ordinal);
     // Latest decoration per (file → entry name). The scheduler feeds Running
     // placeholders and resolved rows here; PublishFile flushes the file's
@@ -122,7 +121,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         {
             foreach (var (filePath, module) in modules)
                 _modules[filePath] = module;
-            RebuildSchedulerLocked();
+            EnsurePoolLocked();
         }
     }
 
@@ -139,14 +138,16 @@ public sealed class LiveVerificationCoordinator : IDisposable
         ArgumentNullException.ThrowIfNull(filePath);
         ArgumentNullException.ThrowIfNull(module);
 
-        VerificationScheduler scheduler;
+        DriverPool pool;
+        IReadOnlyList<(string, ModuleDecl)> snapshot;
         lock (_gate)
         {
             _modules[filePath] = module;
-            scheduler = EnsureSchedulerLocked();
+            pool = EnsurePoolLocked();
+            snapshot = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
         }
 
-        return RunAndPublishAsync(scheduler, filePath, module, cancellationToken);
+        return RunAndPublishAsync(pool, snapshot, filePath, module, cancellationToken);
     }
 
     /// <summary>
@@ -167,18 +168,20 @@ public sealed class LiveVerificationCoordinator : IDisposable
     {
         ArgumentNullException.ThrowIfNull(filePath);
         _store.RemoveFile(filePath);
-        VerificationScheduler? scheduler;
+        DriverPool? pool;
+        IReadOnlyList<(string, ModuleDecl)> remaining;
         lock (_gate)
         {
             _decorationsByFile.Remove(filePath);
             _runDiagnosticsByFile.Remove(filePath);
             _modules.Remove(filePath);
-            scheduler = _scheduler;
+            pool = _pool;
+            remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
         }
-        // Serialised through the scheduler so it can't race an in-flight
-        // discharge; awaited so the didChange path stays responsive.
-        if (scheduler is not null)
-            await scheduler.RemoveModuleAsync(filePath).ConfigureAwait(false);
+        // Serialised through the pool so it can't race an in-flight discharge;
+        // awaited so the didChange path stays responsive.
+        if (pool is not null)
+            await pool.RemoveModuleAsync(remaining, filePath).ConfigureAwait(false);
         PublishFile(filePath);
     }
 
@@ -191,23 +194,25 @@ public sealed class LiveVerificationCoordinator : IDisposable
     public async Task OnDocumentClosedAsync(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
-        VerificationScheduler? scheduler;
+        DriverPool? pool;
+        IReadOnlyList<(string, ModuleDecl)> remaining;
         bool hadDecorations;
         lock (_gate)
         {
             if (!_modules.Remove(filePath)) return;
             hadDecorations = _decorationsByFile.Remove(filePath);
             _runDiagnosticsByFile.Remove(filePath);
-            scheduler = _scheduler;
+            pool = _pool;
+            remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
             // The store keeps prior results for the closed file so a
             // re-open within the session sees them; they'll be replaced
             // by a fresh discharge on the next edit.
         }
-        // Route removal through the scheduler so it serialises with any
-        // in-flight discharge rather than mutating the driver concurrently.
-        // Awaited (not blocking) so the LSP didClose thread stays responsive.
-        if (scheduler is not null)
-            await scheduler.RemoveModuleAsync(filePath).ConfigureAwait(false);
+        // Route removal through the pool so it serialises with any in-flight
+        // discharge rather than mutating the driver concurrently. Awaited (not
+        // blocking) so the LSP didClose thread stays responsive.
+        if (pool is not null)
+            await pool.RemoveModuleAsync(remaining, filePath).ConfigureAwait(false);
         // Publish the now-empty decoration set so the client drops the file's
         // gutter/inline dots. Without this the VS Code extension keeps the
         // prior session's rows in liveDecorationsByUri and can reapply them on
@@ -218,21 +223,24 @@ public sealed class LiveVerificationCoordinator : IDisposable
     }
 
     private async Task RunAndPublishAsync(
-        VerificationScheduler scheduler,
+        DriverPool pool,
+        IReadOnlyList<(string, ModuleDecl)> snapshot,
         string filePath,
         ModuleDecl module,
         CancellationToken cancellationToken)
     {
         // Instant-tier results publish synchronously via OnResult below;
-        // Fast/Background tiers publish later as they land.
-        await scheduler.ApplyEditAsync(filePath, module, cancellationToken).ConfigureAwait(false);
+        // Fast/Background tiers publish later as they land. The pool routes the
+        // edit to the file's import-closure shard.
+        await pool.ApplyEditAsync(snapshot, filePath, module, cancellationToken).ConfigureAwait(false);
 
         // Reconcile against the obligations that still exist after the edit
-        // (authoritative, lock-free snapshot from the scheduler). Drops the
-        // cached state of any deleted / renamed block so it stops
-        // republishing, and surfaces a final snapshot carrying the Running
-        // placeholders for work still in flight.
-        var liveNames = scheduler.CurrentEntries
+        // (authoritative, lock-free snapshot from the pool). Drops the cached
+        // state of any deleted / renamed block so it stops republishing, and
+        // surfaces a final snapshot carrying the Running placeholders for work
+        // still in flight.
+        var currentEntries = pool.CurrentEntries;
+        var liveNames = currentEntries
             .Where(e => string.Equals(e.SourceFile, filePath, StringComparison.Ordinal))
             .Select(e => e.Name)
             .ToHashSet(StringComparer.Ordinal);
@@ -250,7 +258,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             // entries' lines shifted. Move the cached decorations to the new
             // positions from the descriptor snapshot so they don't render at
             // stale lines until the next semantic edit.
-            repositioned = RepositionDecorationsLocked(filePath, scheduler.CurrentEntries);
+            repositioned = RepositionDecorationsLocked(filePath, currentEntries);
             runningPending = _decorationsByFile.TryGetValue(filePath, out var map)
                 && map.Values.Any(d => d.State == LiveDecorationState.Running);
         }
@@ -339,24 +347,15 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return stale.Count > 0;
     }
 
-    private VerificationScheduler EnsureSchedulerLocked()
+    private DriverPool EnsurePoolLocked()
     {
-        if (_scheduler is null) RebuildSchedulerLocked();
-        return _scheduler!;
-    }
-
-    private void RebuildSchedulerLocked()
-    {
-        _scheduler?.Dispose();
-        _driver = IncrementalDriver.Create(
-            _modules.Select(kv => (kv.Key, kv.Value)).ToList(),
-            cacheRoot: _cacheRoot);
-        _scheduler = VerificationScheduler.Create(
-            _driver,
-            maxParallelSmt: _maxParallelSmt,
+        _pool ??= new DriverPool(
+            _maxParallelSmt,
+            _cacheRoot,
             publishDecoration: RecordDecoration,
             publishResult: OnResult,
             publishRunDiagnostics: OnRunDiagnostics);
+        return _pool;
     }
 
     /// <summary>
@@ -409,10 +408,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         lock (_gate)
         {
-            _scheduler?.Dispose();
-            _driver?.Dispose();
-            _scheduler = null;
-            _driver = null;
+            _pool?.Dispose();
+            _pool = null;
         }
     }
 }
