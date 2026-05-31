@@ -300,6 +300,11 @@ public static class ExpressionEmitter
     {
         if (qid.Parts.Count == 0)
             return "";
+        // `Bytes.Empty` is a total compile-time constructor (mirrors
+        // `Uuid.Empty`); `Bytes` maps to `byte[]`, so the bare member access
+        // would otherwise emit the invalid `byte[].Empty`.
+        if (qid.Parts.Count == 2 && qid.Parts[0] == "Bytes" && qid.Parts[1] == "Empty")
+            return "System.Array.Empty<byte>()";
         var head = CommonEmitter.MapType(qid.Parts[0]);
         return string.Join(".", qid.Parts.Skip(1).Prepend(head));
     }
@@ -378,6 +383,18 @@ public static class ExpressionEmitter
 
     private static string EmitCall(CallExpr call)
     {
+        // `Bytes` compile-time constructors: total, literal-argument-only
+        // (runtime/partial decoding stays Standard.Encoding.FromHex → Result).
+        if (call.Target is QualifiedIdentifierExpr { Parts: { Count: 2 } bp } && bp[0] == "Bytes")
+        {
+            var arg = call.Arguments.Count == 1 ? Emit(call.Arguments[0]) : "";
+            switch (bp[1])
+            {
+                case "FromHex": return $"System.Convert.FromHexString({arg})";
+                case "FromString": return $"System.Text.Encoding.UTF8.GetBytes({arg})";
+            }
+        }
+
         var target = Emit(call.Target);
         var args = string.Join(", ", call.Arguments.Select(Emit));
 

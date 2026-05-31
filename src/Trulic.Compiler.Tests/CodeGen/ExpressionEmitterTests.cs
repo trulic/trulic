@@ -19,6 +19,37 @@ public class ExpressionEmitterTests
         return string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
     }
 
+    private static string EmitBytesBody(string body)
+    {
+        var source = $$"""
+            module Test.Expr
+            pure Fn(): Bytes
+            {
+              {{body}}
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        return string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+    }
+
+    [Fact]
+    public void BytesEmpty_EmitsArrayEmptyByte()
+    {
+        Assert.Contains("System.Array.Empty<byte>()", EmitBytesBody("return Bytes.Empty;"));
+    }
+
+    [Fact]
+    public void BytesFromHex_EmitsConvertFromHexString()
+    {
+        Assert.Contains("System.Convert.FromHexString(\"abcd\")", EmitBytesBody("return Bytes.FromHex(\"abcd\");"));
+    }
+
+    [Fact]
+    public void BytesFromString_EmitsUtf8GetBytes()
+    {
+        Assert.Contains("System.Text.Encoding.UTF8.GetBytes(\"abc\")", EmitBytesBody("return Bytes.FromString(\"abc\");"));
+    }
+
     [Fact]
     public void StringLiteral_EmitsQuotedString()
     {
