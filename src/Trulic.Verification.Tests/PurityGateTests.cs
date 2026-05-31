@@ -118,6 +118,8 @@ public class PurityGateTests : IDisposable
         var diag = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.ImpureExternImplementation);
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
         Assert.Contains(expectedSymbolFragment, diag.Message);
+        // The message names the impl file so a multi-impl library can locate it.
+        Assert.Contains("[M.impl.cs]", diag.Message);
         Assert.True(diag.Location.Line > 0);
         Assert.True(run.HasFailures || run.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error));
     }

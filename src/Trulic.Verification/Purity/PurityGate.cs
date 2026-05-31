@@ -60,9 +60,14 @@ internal static class PurityGate
             var line = span.StartLinePosition.Line + 1;
             var col = span.StartLinePosition.Character + 1;
             if (!seen.Add((span.Path, line, key))) return;
+            // Prefix the file name so a developer can locate the violation when
+            // a library binds multiple impl files (the SourceLocation type
+            // carries only line/column, not the path).
+            var fileName = Path.GetFileName(span.Path);
+            var prefixed = string.IsNullOrEmpty(fileName) ? message : $"[{fileName}] {message}";
             diagnostics.Add(new CompilerDiagnostic(
                 DiagnosticCodes.ImpureExternImplementation,
-                message,
+                prefixed,
                 DiagnosticSeverity.Error,
                 new SourceLocation(line, col)));
         }
