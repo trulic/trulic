@@ -84,7 +84,13 @@ internal static class PurityGate
             foreach (var name in root.DescendantNodes().OfType<SimpleNameSyntax>())
             {
                 if (name.FirstAncestorOrSelf<UsingDirectiveSyntax>() is not null) continue;
-                var symbol = model.GetSymbolInfo(name, cancellationToken).Symbol;
+                // Resolve the symbol the name binds to. A using-alias
+                // (`using F = System.IO.File;`) binds `F` to an alias symbol whose
+                // target is the banned type; resolving the alias makes the ban
+                // explicit rather than relying on the member access (`F.X`)
+                // resolving to the underlying type on its own.
+                var symbol = model.GetSymbolInfo(name, cancellationToken).Symbol
+                    ?? (model.GetAliasInfo(name, cancellationToken) is { } alias ? alias.Target : null);
                 if (symbol is null) continue;
                 if (TryMatchBanned(symbol, banned, out var matched))
                     Report(name, matched, $"extern implementation uses impure API '{matched}'. " +
