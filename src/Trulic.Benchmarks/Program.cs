@@ -1,4 +1,18 @@
 using BenchmarkDotNet.Running;
 using Trulic.Benchmarks;
 
+// `--smoke` runs the live-verification benchmark's setup + each [Benchmark]
+// method once, in-process, and exits non-zero if anything throws. BenchmarkDotNet
+// itself swallows benchmark exceptions and still exits 0, so a Dry job can't be
+// used as a smoke gate; this mode can. CI runs it so a broken benchmark (e.g.
+// setup reading a path that was never written) fails the build instead of being
+// invisible until someone runs the suite by hand. It is fast (seconds — no BDN
+// process spawning) and the test projects don't reference this assembly, so it
+// doesn't affect the coverage gate.
+if (args.Length > 0 && args[0] == "--smoke")
+{
+    return await BenchmarkSmoke.RunAsync().ConfigureAwait(false);
+}
+
 BenchmarkSwitcher.FromAssembly(typeof(LexerBenchmarks).Assembly).Run(args);
+return 0;

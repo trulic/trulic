@@ -9,8 +9,11 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Window;
+using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
 using OmniSharp.Extensions.LanguageServer.Server;
+using Trulic.Compiler.Config;
 using Trulic.Lsp.Handlers;
+using Trulic.Lsp.Verification;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 
 namespace Trulic.Lsp;
@@ -24,6 +27,8 @@ public static class TrulicLanguageServer
     public static async Task StartAsync(Stream input, Stream output)
     {
         var workspace = new TrulicWorkspace();
+        LiveVerificationCoordinator? coordinator = null;
+        var capabilities = new LspCapabilityState();
 
         var server = await LanguageServer.From(options =>
         {
@@ -33,9 +38,39 @@ public static class TrulicLanguageServer
                 .WithServices(services =>
                 {
                     services.AddSingleton(workspace);
+                    services.AddSingleton(capabilities);
+                    services.AddSingleton<Func<LiveVerificationCoordinator?>>(_ => () => coordinator);
                 })
                 .OnInitialize((server, request, token) =>
                 {
+                    // workspace/codeLens/refresh is a server-initiated request the
+                    // LSP spec gates on the optional client capability. Sending it
+                    // to a client that didn't advertise refreshSupport can surface
+                    // as a MethodNotFound error rather than being ignored, so record
+                    // support here and only send when present.
+                    var codeLens = request.Capabilities?.Workspace?.CodeLens;
+                    capabilities.CodeLensRefreshSupported =
+                        codeLens is { IsSupported: true } cl && cl.Value?.RefreshSupport == true;
+
+                    // Modern clients may send only rootUri / workspaceFolders and
+                    // leave the deprecated rootPath unset; resolve from all three
+                    // so VS Code still picks up verify.maxParallelSmt and shares
+                    // the proof cache under <root>/.trulic/proof-cache.
+                    var rootPath = ResolveWorkspaceRoot(request);
+                    var maxParallelSmt = TryLoadMaxParallelSmt(rootPath);
+                    LiveVerificationCoordinator created = null!;
+                    created = new LiveVerificationCoordinator(
+                        new LanguageServerLiveDecorationPublisher(server),
+                        maxParallelSmt,
+                        // When verification results for a file change, re-publish
+                        // the file's diagnostics merging the parse diagnostics with
+                        // the verification failures so they reach the Problems panel.
+                        onResultsChanged: uri =>
+                            PublishMergedDiagnostics(server, workspace, created, uri, capabilities.CodeLensRefreshSupported),
+                        // Share the CLI's {logicHash, trulicVersion} proof cache
+                        // under <root>/.trulic/proof-cache so live discharges hit it.
+                        cacheRoot: string.IsNullOrEmpty(rootPath) ? null : rootPath);
+                    coordinator = created;
                     server.Window.LogInfo("Trulic Language Server initialized");
                     return Task.CompletedTask;
                 })
@@ -44,11 +79,186 @@ public static class TrulicLanguageServer
                 .WithHandler<TrulicHoverHandler>()
                 .WithHandler<TrulicDocumentSymbolHandler>()
                 .WithHandler<TrulicCompletionHandler>()
-                .WithHandler<TrulicSemanticTokensHandler>();
+                .WithHandler<TrulicSemanticTokensHandler>()
+                .WithHandler<TrulicCodeLensHandler>();
         }).ConfigureAwait(false);
 
         await server.WaitForExit.ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Best-effort discovery of <c>trulic.json</c>'s
+    /// <c>verify.maxParallelSmt</c> from the LSP root. Failures are
+    /// swallowed — the coordinator falls back to the scheduler's default
+    /// pool size when the file is missing or malformed.
+    /// </summary>
+    private static int? TryLoadMaxParallelSmt(string? rootPath)
+    {
+        if (string.IsNullOrEmpty(rootPath)) return null;
+        try
+        {
+            var (config, _) = TrulicProjectConfigLoader.Discover(rootPath);
+            return config.Verify?.MaxParallelSmt;
+        }
+        catch (Exception ex) when (
+            ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
+        {
+            // Missing or malformed trulic.json — fall back to the default
+            // pool size. Anything else is an unexpected defect and propagates.
+            return null;
+        }
+    }
+
+    private static string? ResolveWorkspaceRoot(InitializeParams request) =>
+        ResolveWorkspaceRoot(
+            request.RootPath, request.RootUri, request.WorkspaceFolders?.Select(f => f.Uri));
+
+    /// <summary>
+    /// Resolve the workspace root, preferring the deprecated <c>rootPath</c>
+    /// when present, then <c>rootUri</c>, then the first file-scheme workspace
+    /// folder. rootUri-only clients (e.g. VS Code) would otherwise lose
+    /// <c>verify.maxParallelSmt</c> and proof-cache sharing. Returns null only
+    /// when none resolves to a local filesystem path.
+    /// </summary>
+    internal static string? ResolveWorkspaceRoot(
+        string? rootPath, DocumentUri? rootUri, IEnumerable<DocumentUri>? workspaceFolderUris)
+    {
+        if (!string.IsNullOrEmpty(rootPath)) return rootPath;
+
+        var fromUri = rootUri?.GetFileSystemPath();
+        if (!string.IsNullOrEmpty(fromUri)) return fromUri;
+
+        if (workspaceFolderUris is not null)
+        {
+            foreach (var uri in workspaceFolderUris)
+            {
+                var path = uri?.GetFileSystemPath();
+                if (!string.IsNullOrEmpty(path)) return path;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Publish the diagnostics for one document, merging the workspace's
+    /// parse / semantic diagnostics with the verification failures the
+    /// coordinator has resolved for that file (projected via
+    /// <see cref="VerifyDiagnosticsConverter"/>). This is the single path
+    /// that reaches <c>textDocument/publishDiagnostics</c>, so a failing
+    /// verify / proof / conjecture surfaces in the Problems panel with the
+    /// same TRULIC3xxx codes <c>compile verify</c> emits.
+    /// </summary>
+    internal static void PublishMergedDiagnostics(
+        ILanguageServerFacade server,
+        TrulicWorkspace workspace,
+        LiveVerificationCoordinator? coordinator,
+        string uri,
+        bool codeLensRefreshSupported)
+    {
+        var merged = BuildMergedDiagnostics(workspace, coordinator, uri);
+
+        server.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
+        {
+            Uri = DocumentUri.From(uri),
+            Diagnostics = new Container<LspDiagnostic>(merged),
+        });
+
+        // CodeLens values are client-pulled, so a verify/proof transition from
+        // running… to verified/failed won't update the lens title on its own.
+        // Ask the client to re-request CodeLens (LSP 3.17 workspace/codeLens/refresh)
+        // whenever results land — but only when the client advertised
+        // codeLens.refreshSupport, since the spec gates this server-initiated
+        // request on that capability (clients without it may answer MethodNotFound).
+        if (codeLensRefreshSupported)
+            server.Workspace.SendCodeLensRefresh(new CodeLensRefreshParams());
+    }
+
+    /// <summary>
+    /// Build the merged, de-duped diagnostic set for one document: the
+    /// workspace's parse / semantic diagnostics plus everything the live
+    /// verification coordinator owns — verify-result projections
+    /// (<see cref="VerifyDiagnosticsConverter"/>), the post-execution
+    /// TRULIC3005 distinct-trace check, and tool-internal discharge failures
+    /// (TRULIC0001 / TRULIC8xxx). Pure (no LSP facade) so the edit→publish wire
+    /// can be asserted directly in a test rather than only the converter in
+    /// isolation.
+    /// </summary>
+    internal static List<LspDiagnostic> BuildMergedDiagnostics(
+        TrulicWorkspace workspace,
+        LiveVerificationCoordinator? coordinator,
+        string uri)
+    {
+        var parseDiags = workspace.GetDiagnostics(uri);
+        var lspDiags = DiagnosticsPublisher.ConvertDiagnostics(parseDiags).ToList();
+
+        if (coordinator is not null)
+        {
+            var verifyDiags = VerifyDiagnosticsConverter.Convert(
+                coordinator.States.SnapshotForFile(uri));
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(verifyDiags));
+            // Post-execution diagnostics (TRULIC3005 distinct-trace coverage)
+            // that the workspace's static analysis doesn't produce.
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
+                coordinator.ExtraDiagnosticsForFile(uri)));
+            // Tool-internal diagnostics from the discharge (generated-C#
+            // compile failures TRULIC0001, encoder failures TRULIC8xxx) that
+            // no other channel publishes.
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
+                coordinator.RunDiagnosticsForFile(uri)));
+        }
+
+        // De-dupe: the same code/range/message can arrive from more than one
+        // channel (e.g. a parse error the workspace and a driver run both saw).
+        return DedupeDiagnostics(lspDiags);
+    }
+
+    private static List<LspDiagnostic> DedupeDiagnostics(List<LspDiagnostic> diagnostics)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<LspDiagnostic>(diagnostics.Count);
+        foreach (var d in diagnostics)
+        {
+            var key = string.Join(
+                "",
+                d.Code?.ToString() ?? string.Empty,
+                d.Range.Start.Line, d.Range.Start.Character,
+                d.Range.End.Line, d.Range.End.Character,
+                d.Message ?? string.Empty);
+            if (seen.Add(key)) result.Add(d);
+        }
+        return result;
+    }
+}
+
+/// <summary>
+/// Mutable holder for client capabilities the server needs after the
+/// initialize handshake. Populated once in <c>OnInitialize</c> and read by
+/// the diagnostics-publish path; registered as a DI singleton so handlers
+/// share the same instance.
+/// </summary>
+internal sealed class LspCapabilityState
+{
+    /// <summary>
+    /// Whether the client advertised <c>workspace.codeLens.refreshSupport</c>,
+    /// gating server-initiated <c>workspace/codeLens/refresh</c> requests.
+    /// </summary>
+    public bool CodeLensRefreshSupported { get; set; }
+}
+
+/// <summary>
+/// Adapter that turns <see cref="ILiveDecorationPublisher.Publish"/>
+/// into an OmniSharp <c>SendNotification</c> for the
+/// <c>trulic/liveDecorations</c> method.
+/// </summary>
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue exercised via the VS Code extension smoke test.")]
+internal sealed class LanguageServerLiveDecorationPublisher : ILiveDecorationPublisher
+{
+    private readonly ILanguageServerFacade _server;
+
+    public LanguageServerLiveDecorationPublisher(ILanguageServerFacade server) => _server = server;
+
+    public void Publish(LiveDecorationsParams payload) =>
+        _server.SendNotification(LiveDecorationsMethod.Name, payload);
 }
 
 // -----------------------------------------------------------------------
@@ -63,11 +273,19 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
     private readonly TrulicWorkspace _workspace;
     private readonly ILanguageServerFacade _server;
     private readonly DebouncedPerKeyScheduler _scheduler;
+    private readonly Func<LiveVerificationCoordinator?> _coordinator;
+    private readonly LspCapabilityState _capabilities;
 
-    public TextDocumentSyncHandler(TrulicWorkspace workspace, ILanguageServerFacade server)
+    public TextDocumentSyncHandler(
+        TrulicWorkspace workspace,
+        ILanguageServerFacade server,
+        Func<LiveVerificationCoordinator?> coordinator,
+        LspCapabilityState capabilities)
     {
         _workspace = workspace;
         _server = server;
+        _coordinator = coordinator;
+        _capabilities = capabilities;
         _scheduler = new DebouncedPerKeyScheduler(
             DebounceDelayMs,
             ex => _server.Window.LogError($"Trulic LSP debounced update failed: {ex}"));
@@ -93,8 +311,33 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
         var uri = request.TextDocument.Uri.ToString();
         _workspace.OpenDocument(uri, request.TextDocument.Text);
         PublishDiagnostics(uri);
+        var module = _workspace.GetDocumentModule(uri);
+        var coordinator = _coordinator();
+        if (coordinator is not null)
+        {
+            if (module is not null)
+                // Initial verification runs fire-and-forget; log faults instead
+                // of discarding the task so an unexpected failure is traceable.
+                LogFaults(coordinator.OnDocumentChangedAsync(uri, module, token), "initial verification");
+            else
+                // Opened text that doesn't parse: invalidate any stale results
+                // kept from a prior session/close so they don't linger in the
+                // Problems panel for obligations that no longer exist. Mirrors
+                // the didChange invalid-parse path.
+                LogFaults(coordinator.InvalidateFileAsync(uri), "invalidate-on-open");
+        }
         return Unit.Task;
     }
+
+    // Observe a fire-and-forget coordinator task: a faulted initial verification
+    // would otherwise be swallowed by the discard, leaving no trace to debug.
+    private void LogFaults(Task task, string what) =>
+        _ = task.ContinueWith(
+            t => _server.Window.LogError(
+                $"Trulic LSP {what} failed: {t.Exception!.InnerException ?? t.Exception}"),
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
 
     public override Task<Unit> Handle(DidChangeTextDocumentParams request, CancellationToken token)
     {
@@ -104,48 +347,53 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
             return Unit.Task;
         var text = changes[^1].Text;
 
-        _scheduler.Schedule(uri, token =>
+        _scheduler.Schedule(uri, async scheduledToken =>
         {
             // Defend against a Schedule→Cancel→fire race where the callback
             // enters after the CTS was cancelled but before the dictionary
             // swap observed it.
-            if (token.IsCancellationRequested)
-                return Task.CompletedTask;
+            if (scheduledToken.IsCancellationRequested)
+                return;
             _workspace.UpdateDocument(uri, text);
             PublishDiagnostics(uri);
-            return Task.CompletedTask;
+            var module = _workspace.GetDocumentModule(uri);
+            var coordinator = _coordinator();
+            if (coordinator is null)
+                return;
+            if (module is not null)
+                await coordinator.OnDocumentChangedAsync(uri, module, scheduledToken).ConfigureAwait(false);
+            else
+                // Edit no longer parses: drop stale verify state/decorations and
+                // the last-valid module so they don't linger on (or keep
+                // influencing live results from) the now-invalid document.
+                await coordinator.InvalidateFileAsync(uri).ConfigureAwait(false);
         });
 
         return Unit.Task;
     }
 
-    public override Task<Unit> Handle(DidCloseTextDocumentParams request, CancellationToken token)
+    public override async Task<Unit> Handle(DidCloseTextDocumentParams request, CancellationToken token)
     {
         var uri = request.TextDocument.Uri.ToString();
         _scheduler.Cancel(uri);
         _workspace.CloseDocument(uri);
+        var coordinator = _coordinator();
+        if (coordinator is not null)
+            await coordinator.OnDocumentClosedAsync(uri).ConfigureAwait(false);
         _server.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
         {
             Uri = request.TextDocument.Uri,
             Diagnostics = new Container<LspDiagnostic>(),
         });
-        return Unit.Task;
+        return Unit.Value;
     }
 
     public override Task<Unit> Handle(DidSaveTextDocumentParams request, CancellationToken token) =>
         Unit.Task;
 
-    private void PublishDiagnostics(string uri)
-    {
-        var trulicDiags = _workspace.GetDiagnostics(uri);
-        var lspDiags = DiagnosticsPublisher.ConvertDiagnostics(trulicDiags);
-
-        _server.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
-        {
-            Uri = DocumentUri.From(uri),
-            Diagnostics = new Container<LspDiagnostic>(lspDiags),
-        });
-    }
+    private void PublishDiagnostics(string uri) =>
+        TrulicLanguageServer.PublishMergedDiagnostics(
+            _server, _workspace, _coordinator(), uri, _capabilities.CodeLensRefreshSupported);
 }
 
 [ExcludeFromCodeCoverage(Justification = "LSP framework glue; DefinitionResolver is tested directly.")]
@@ -342,4 +590,64 @@ internal sealed class TrulicSemanticTokensHandler : SemanticTokensHandlerBase
                     TrulicSemanticTokenTypes.Legend.Select(t => new SemanticTokenType(t))),
                 TokenModifiers = new Container<SemanticTokenModifier>(),
             }));
+}
+
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; VerifyCodeLensProvider is tested directly.")]
+internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
+{
+    private readonly TrulicWorkspace _workspace;
+    private readonly Func<LiveVerificationCoordinator?> _coordinator;
+
+    public TrulicCodeLensHandler(
+        TrulicWorkspace workspace,
+        Func<LiveVerificationCoordinator?> coordinator)
+    {
+        _workspace = workspace;
+        _coordinator = coordinator;
+    }
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override CodeLensRegistrationOptions CreateRegistrationOptions(
+        CodeLensCapability capability,
+        ClientCapabilities clientCapabilities) =>
+        new()
+        {
+            DocumentSelector = TextDocumentSelector.ForLanguage("trulic"),
+            ResolveProvider = false,
+        };
+
+    public override Task<CodeLensContainer?> Handle(
+        CodeLensParams request, CancellationToken cancellationToken)
+    {
+        var uri = request.TextDocument.Uri.ToString();
+        var module = _workspace.GetDocumentModule(uri);
+        var coordinator = _coordinator();
+        if (module is null || coordinator is null)
+            return Task.FromResult<CodeLensContainer?>(new CodeLensContainer());
+
+        var lenses = VerifyCodeLensProvider.GetCodeLenses(module, uri, coordinator.States);
+        var lspLenses = lenses.Select(l =>
+        {
+            var (lspLine, lspChar) = LspPositionConverter.ToLsp(l.Line, l.Column);
+            return new CodeLens
+            {
+                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                    new Position(lspLine, lspChar),
+                    new Position(lspLine, lspChar)),
+                Command = new Command
+                {
+                    Title = l.Title,
+                    Name = "trulic.showObligationDetails",
+                    // Pass the module-qualified FQN so the client matches
+                    // obligations to this exact target, not by bare-name prefix.
+                    Arguments = new Newtonsoft.Json.Linq.JArray { $"{module.Name}.{l.FunctionName}" },
+                },
+            };
+        }).ToList();
+
+        return Task.FromResult<CodeLensContainer?>(new CodeLensContainer(lspLenses));
+    }
+
+    public override Task<CodeLens> Handle(CodeLens request, CancellationToken cancellationToken) =>
+        Task.FromResult(request);
 }

@@ -6,14 +6,11 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Threading;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
-using Trulic.Runtime.Verification;
+using Trulic.Verification.Internal;
 using Trulic.Verification.Smt;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
@@ -100,12 +97,14 @@ public static class VerifyRunner
 
         // Phase 3: Emit C# (domain + manifests). Materialise into syntax
         // trees so Phase 4 can hand them to Roslyn.
-        var sources = EmitAll(parsedModules, modulePaths);
+        var sources = VerificationPipeline.EmitAll(parsedModules, modulePaths);
 
         // Phase 4: Compile in-memory and load the resulting assembly into a
         // collectible AssemblyLoadContext so repeated runs (LSP, watch mode,
         // long-lived hosts) don't accumulate in the default ALC.
-        var (assembly, loadContext, compileDiagnostics) = CompileInMemory(sources, cancellationToken);
+        var references = VerificationPipeline.BuildReferences();
+        var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.CompileInMemory(
+            sources, references, cancellationToken);
         diagnostics.AddRange(compileDiagnostics);
         if (assembly is null || loadContext is null || HasErrors(diagnostics))
             return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());
@@ -131,7 +130,7 @@ public static class VerifyRunner
         // runtime verifies the rows actually exercised that many DISTINCT
         // execution traces (#42, ADR-0002). Without this step a function
         // satisfies the static check with N identical rows.
-        diagnostics.AddRange(CheckDistinctTraceCoverage(parsedModules, results));
+        diagnostics.AddRange(TraceCoverageChecker.Check(parsedModules, results).Select(x => x.Diagnostic));
 
         // Phase 8: Property-based verification (#200, #268). Walk every
         // `proof` and `conjecture` attached to a function and discharge it
@@ -145,7 +144,8 @@ public static class VerifyRunner
         // caching is off so sampling outcomes don't depend on the cache flag.
         var targetHashes = LogicHasher.ComputeTargetHashes(parsedModules);
         var cache = cacheRoot is not null ? ProofCache.ForRoot(cacheRoot) : null;
-        var propertyOutput = ProofConjectureDispatcher.Run(parsedModules, modulePaths, cache, targetHashes);
+        var propertyOutput = ProofConjectureDispatcher.Run(
+            parsedModules, modulePaths, cache, targetHashes, cancellationToken);
         cache?.Flush();
         diagnostics.AddRange(propertyOutput.Diagnostics);
         if (propertyOutput.Results.Count > 0)
@@ -165,7 +165,8 @@ public static class VerifyRunner
         // index lets each claim family cite proof conclusions as axioms
         // (ADR-0003 §Proofs as axioms — verified only).
         var verifiedProofs = BuildVerifiedProofIndex(propertyOutput.Results);
-        var moduleVcOutput = ModuleVcGenerator.Run(parsedModules, modulePaths, verifiedProofs);
+        var moduleVcOutput = ModuleVcGenerator.Run(
+            parsedModules, modulePaths, verifiedProofs, cancellationToken);
         diagnostics.AddRange(moduleVcOutput.Diagnostics);
         if (moduleVcOutput.Results.Count > 0)
         {
@@ -209,85 +210,6 @@ public static class VerifyRunner
         return map;
     }
 
-    /// <summary>
-    /// Post-execution TRULIC3005 enforcement: group results by
-    /// <see cref="VerificationResult.EntryName"/>'s target function (via
-    /// the per-module function lookup), count distinct trace hashes for
-    /// each function's happy-path entries, and emit a diagnostic if the
-    /// count falls short of <see cref="ComplexityAnalyzer.RequiredDistinctTraces"/>.
-    /// </summary>
-    private static List<CompilerDiagnostic> CheckDistinctTraceCoverage(
-        IReadOnlyList<ModuleDecl> modules,
-        IReadOnlyList<VerificationResult> results)
-    {
-        var extra = new List<CompilerDiagnostic>();
-        if (results.Count == 0) return extra;
-
-        // Map TargetFunction → all the Verified-state results for it. We
-        // intentionally only count Verified entries because Failed /
-        // Unverified rows can't claim to "exercise" a real trace.
-        var byTarget = results
-            .Where(r => r.State == VerificationState.Verified)
-            .Where(r => !string.IsNullOrEmpty(r.TargetFunction))
-            .GroupBy(r => r.TargetFunction)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        foreach (var module in modules)
-        {
-            foreach (var decl in module.Declarations)
-            {
-                if (decl is not FunctionDecl func) continue;
-                if (func.VerifyBlocks.Count == 0) continue;
-                var required = ComplexityAnalyzer.RequiredDistinctTraces(func);
-                if (required <= 1) continue;
-
-                var fqn = $"{module.Name}.{func.Name}";
-                if (!byTarget.TryGetValue(fqn, out var resultsForFunc)) continue;
-
-                // A null trace list means the verify exercised no branches —
-                // typically a function with no branch sites (single trace).
-                // Coerce to an empty list so it hashes consistently and
-                // contributes as the single "no-branches" trace.
-                var distinctTraces = resultsForFunc
-                    .Select(r => HashTraceSequence(r.TraceHashes))
-                    .Distinct()
-                    .Count();
-
-                if (distinctTraces < required)
-                {
-                    extra.Add(new CompilerDiagnostic(
-                        Code: Trulic.Compiler.Diagnostics.DiagnosticCodes.InsufficientHappyPathDistinctTraces,
-                        Message: $"Function '{func.Name}' requires {required} distinct happy-path execution trace(s) (TCC-scaled) but the executed verify rows produced only {distinctTraces}; add row(s) that exercise different paths",
-                        Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                        Location: func.Location));
-                }
-            }
-        }
-
-        return extra;
-    }
-
-    /// <summary>
-    /// Hash an ordered trace-hash sequence to a single value so distinct
-    /// sequences (even those of equal length) get grouped separately.
-    /// Two entries that recorded identical (branchId, outcomeId) sequences
-    /// produce equal hashes; reordering changes the result.
-    /// </summary>
-    private static ulong HashTraceSequence(IReadOnlyList<ulong>? hashes)
-    {
-        if (hashes is null || hashes.Count == 0) return 0UL;
-        // FNV-1a over the 64-bit segments — cheap and deterministic.
-        unchecked
-        {
-            ulong h = 0xcbf29ce484222325UL;
-            foreach (var v in hashes)
-            {
-                h ^= v;
-                h *= 0x100000001b3UL;
-            }
-            return h;
-        }
-    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static IReadOnlyList<VerificationResult> DiscoverAndExecute(
@@ -298,133 +220,5 @@ public static class VerifyRunner
     }
 
     private static bool HasErrors(IEnumerable<CompilerDiagnostic> diagnostics) =>
-        diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-
-    private static List<(string HintName, string SourceText)> EmitAll(
-        List<ModuleDecl> modules, List<string> modulePaths)
-    {
-        var sources = new List<(string, string)>();
-        var moduleLookup = CSharpEmitter.BuildModuleLookup(modules);
-        var eventUnionNames = CSharpEmitter.BuildEventUnionNames(modules);
-
-        for (int i = 0; i < modules.Count; i++)
-        {
-            var module = modules[i];
-            var sourceFile = modulePaths[i];
-            foreach (var emit in CSharpEmitter.Emit(module, modules, moduleLookup, eventUnionNames))
-                sources.Add(emit);
-            // Pass the full module set so projection verifies can resolve
-            // variants in cross-module event unions (e.g. a projection in
-            // module Foo that handles Bar.OrderEvent). The source-file path
-            // is stamped onto every VerifyEntry for diagnostic navigation.
-            foreach (var emit in ManifestEmitter.Emit(module, modules, sourceFile))
-                sources.Add(emit);
-        }
-        return sources;
-    }
-
-    private static (Assembly? Assembly, AssemblyLoadContext? LoadContext, IReadOnlyList<CompilerDiagnostic> Diagnostics) CompileInMemory(
-        List<(string HintName, string SourceText)> sources,
-        CancellationToken cancellationToken)
-    {
-        if (sources.Count == 0)
-            return (null, null, Array.Empty<CompilerDiagnostic>());
-
-        var syntaxTrees = sources
-            .Select(s => CSharpSyntaxTree.ParseText(
-                s.SourceText, path: s.HintName, cancellationToken: cancellationToken))
-            .ToArray();
-
-        var references = BuildReferences();
-
-        var compilation = CSharpCompilation.Create(
-            assemblyName: "Trulic.Verification.InProcess_" + Guid.NewGuid().ToString("N"),
-            syntaxTrees: syntaxTrees,
-            references: references,
-            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-
-        using var ms = new MemoryStream();
-        var emitResult = compilation.Emit(ms, cancellationToken: cancellationToken);
-        if (!emitResult.Success)
-        {
-            // Preserve the generated source's file (hint name) + line/column
-            // so users debugging a generator regression can locate the
-            // offending emitted file. The Trulic SourceLocation type only
-            // carries line+column, so the hint name is folded into the
-            // message text.
-            var compileDiagnostics = emitResult.Diagnostics
-                .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
-                .Select(d =>
-                {
-                    var span = d.Location.GetLineSpan();
-                    var path = string.IsNullOrEmpty(span.Path) ? "<unknown>" : span.Path;
-                    var line = span.StartLinePosition.Line + 1;
-                    var col = span.StartLinePosition.Character + 1;
-                    return new CompilerDiagnostic(
-                        Code: "TRULIC0001",
-                        Message: $"Generated C# compilation failed in {path}({line},{col}): {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}",
-                        Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
-                        Location: new SourceLocation(line, col));
-                })
-                .ToList();
-            return (null, null, compileDiagnostics);
-        }
-
-        ms.Seek(0, SeekOrigin.Begin);
-        // Collectible so repeated runs don't leak into the default ALC.
-        // Caller is responsible for calling Unload() once execution finishes.
-        var alc = new AssemblyLoadContext(
-            name: "Trulic.Verification.InProcess_" + Guid.NewGuid().ToString("N"),
-            isCollectible: true);
-        var assembly = alc.LoadFromStream(ms);
-        return (assembly, alc, Array.Empty<CompilerDiagnostic>());
-    }
-
-    /// <summary>
-    /// Roslyn metadata references needed to compile the source generator's
-    /// emitted code. Pulls trusted-platform-assemblies for BCL coverage,
-    /// then explicitly adds <c>Trulic.Runtime</c> and a deterministic
-    /// fallback reference set when TPA is unavailable (e.g. some hosting
-    /// / single-file / native-AOT publishing modes that don't surface it).
-    /// </summary>
-    private static MetadataReference[] BuildReferences()
-    {
-        var list = new List<MetadataReference>();
-        var trusted = (string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES");
-        if (!string.IsNullOrEmpty(trusted))
-        {
-            foreach (var p in trusted!.Split(Path.PathSeparator))
-            {
-                if (p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-                    list.Add(MetadataReference.CreateFromFile(p));
-            }
-        }
-        else
-        {
-            // Deterministic fallback — emitted code requires at minimum
-            // System.Runtime, netstandard, System.Linq, System.Collections,
-            // System.Collections.Immutable. We pull them from the same
-            // directory as the BCL's object type (which always exists).
-            var runtimeDir = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
-            string[] fallbackDlls =
-            {
-                typeof(object).Assembly.Location,
-                Path.Combine(runtimeDir, "System.Runtime.dll"),
-                Path.Combine(runtimeDir, "netstandard.dll"),
-                Path.Combine(runtimeDir, "System.Linq.dll"),
-                Path.Combine(runtimeDir, "System.Collections.dll"),
-                Path.Combine(runtimeDir, "System.Collections.Immutable.dll"),
-                Path.Combine(runtimeDir, "System.Console.dll"),
-            };
-            foreach (var p in fallbackDlls)
-            {
-                if (File.Exists(p))
-                    list.Add(MetadataReference.CreateFromFile(p));
-            }
-        }
-        // Trulic.Runtime — emitted code references its types
-        list.Add(MetadataReference.CreateFromFile(
-            typeof(VerifyEntry).Assembly.Location));
-        return list.ToArray();
-    }
+        VerificationPipeline.HasErrors(diagnostics);
 }

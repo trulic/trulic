@@ -1,0 +1,155 @@
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Lsp.Verification;
+using Trulic.Verification;
+using Xunit;
+
+namespace Trulic.Lsp.Tests.Verification;
+
+public class VerifyCodeLensProviderTests
+{
+    [Fact]
+    public void GetCodeLenses_OnModuleWithOnlyShapes_ProducesNoLens()
+    {
+        // CodeLens only appears above functions carrying verify / proof
+        // / conjecture blocks. Modules with only data declarations get
+        // none — the user has nothing to glance at.
+        var module = Parse("""
+            module CL.Empty
+
+            shape Bag {
+              Count: Integer
+              Total: Decimal
+            }
+            """);
+        var store = new VerificationStateStore();
+
+        Assert.Empty(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
+    }
+
+    [Fact]
+    public void GetCodeLenses_WithNoResultsYet_RendersRunning()
+    {
+        var module = Parse("""
+            module CL.Run
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var store = new VerificationStateStore();
+
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
+        Assert.Equal("running…", lens.Title);
+    }
+
+    [Fact]
+    public void GetCodeLenses_WhenAllVerified_RendersVerified()
+    {
+        var module = Parse("""
+            module CL.All
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var store = new VerificationStateStore();
+        store.Update(new VerificationResult(
+            "F_F_basic", "src.trulic", 4, 3, VerificationState.Verified));
+
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
+        Assert.Equal("verified", lens.Title);
+    }
+
+    [Fact]
+    public void GetCodeLenses_WithOneFailed_RendersFailedCount()
+    {
+        var module = Parse("""
+            module CL.Fail
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (2) == 4
+              }
+            {
+              return n + 1;
+            }
+            """);
+        var store = new VerificationStateStore();
+        store.Update(new VerificationResult(
+            "F_F_basic", "src.trulic", 4, 3, VerificationState.Failed));
+
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
+        Assert.Equal("1 failed", lens.Title);
+    }
+
+    [Fact]
+    public void GetCodeLenses_VerifiedWithRefusedProof_RendersMixed()
+    {
+        var module = Parse("""
+            module CL.Mixed
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (2) == 4
+              }
+              proof "F doubles" forall (n) {
+                (n) == n * 2
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var store = new VerificationStateStore();
+        store.Update(new VerificationResult(
+            "F_F_basic", "src.trulic", 4, 3, VerificationState.Verified));
+        store.Update(new VerificationResult(
+            "proof_F_F_doubles", "src.trulic", 7, 3, VerificationState.Refused));
+
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
+        Assert.Equal("verified · 1 refused", lens.Title);
+    }
+
+    [Fact]
+    public void GetCodeLenses_MultiAssertionBlock_LooksUpEachCase()
+    {
+        // A block with >1 assertion produces one entry per case (_CaseN);
+        // the summary must look each one up, not the block name alone.
+        var module = Parse("""
+            module CL.Multi
+
+            pure F(n: Integer): Integer
+              verify "two" {
+                (2) == 4
+                (3) == 6
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var store = new VerificationStateStore();
+        store.Update(new VerificationResult("F_two_Case1", "src.trulic", 4, 3, VerificationState.Verified));
+        // Case2 missing → at least one obligation has no result yet.
+        var runningLens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
+        Assert.Equal("running…", runningLens.Title);
+
+        store.Update(new VerificationResult("F_two_Case2", "src.trulic", 5, 3, VerificationState.Verified));
+        var verifiedLens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
+        Assert.Equal("verified", verifiedLens.Title);
+    }
+
+    private static ModuleDecl Parse(string source)
+    {
+        var (module, _) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        return module;
+    }
+}

@@ -1,0 +1,415 @@
+using Trulic.Compiler.Ast;
+using Trulic.Verification;
+using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
+
+namespace Trulic.Lsp.Verification;
+
+/// <summary>
+/// Workspace-scoped wiring for live verification (ADR-0004). Holds the
+/// <see cref="IncrementalDriver"/> + <see cref="VerificationScheduler"/>
+/// + <see cref="VerificationStateStore"/> as a single unit, exposes a
+/// document-event surface the LSP's text-sync handler drives, and emits
+/// batched <c>trulic/liveDecorations</c> notifications as results land.
+///
+/// <para>Results land in two waves: the Instant tier resolves before
+/// <see cref="VerificationScheduler.ApplyEditAsync"/> returns, and the
+/// Fast / Background tiers resolve asynchronously afterwards. The
+/// coordinator publishes a fresh per-file decoration snapshot whenever a
+/// result lands (so async tiers reach the client) and once after the edit
+/// settles to surface the <c>Running</c> placeholders for work still in
+/// flight. It also pushes verification failures into the Problems panel by
+/// asking the server to re-publish merged diagnostics for the file.</para>
+///
+/// <para>One coordinator instance per workspace; the LSP server owns its
+/// lifecycle. Disposing the coordinator disposes the underlying scheduler
+/// and driver.</para>
+/// </summary>
+public sealed class LiveVerificationCoordinator : IDisposable
+{
+    private readonly ILiveDecorationPublisher _publisher;
+    private readonly Action<string>? _onResultsChanged;
+    private readonly int? _maxParallelSmt;
+    private readonly string? _cacheRoot;
+    private readonly VerificationStateStore _store = new();
+    private readonly object _gate = new();
+    private DriverPool? _pool;
+    private readonly Dictionary<string, ModuleDecl> _modules = new(StringComparer.Ordinal);
+    // Latest decoration per (file → entry name). The scheduler feeds Running
+    // placeholders and resolved rows here; PublishFile flushes the file's
+    // current set as one notification.
+    private readonly Dictionary<string, Dictionary<string, LiveDecoration>> _decorationsByFile =
+        new(StringComparer.Ordinal);
+    // Tool-internal diagnostics from the last discharge that triggered for a
+    // file — generated-C# compile failures (TRULIC0001) and encoder failures
+    // (TRULIC8xxx). These aren't produced by the workspace's per-file semantic
+    // analysis or projected from verify results, so without surfacing them
+    // here they'd never reach the Problems panel.
+    private readonly Dictionary<string, IReadOnlyList<CompilerDiagnostic>> _runDiagnosticsByFile =
+        new(StringComparer.Ordinal);
+    private int _disposed;
+
+    /// <summary>
+    /// Construct a coordinator. <paramref name="maxParallelSmt"/> is the
+    /// scheduler's worker-pool ceiling; when null the scheduler picks
+    /// <see cref="VerificationScheduler.DefaultWorkerCount"/>.
+    /// </summary>
+    /// <param name="publisher">Sink for <c>trulic/liveDecorations</c> notifications.</param>
+    /// <param name="maxParallelSmt">Worker-pool ceiling, or null for the default.</param>
+    /// <param name="onResultsChanged">
+    /// Invoked with a file URI whenever that file's verification results
+    /// change, so the server can re-publish merged (parse + verify)
+    /// diagnostics. Null in tests that only assert on the decoration channel.
+    /// </param>
+    /// <param name="cacheRoot">
+    /// Workspace root for the <c>{logicHash, trulicVersion}</c> proof-discharge
+    /// cache (#207). Passed straight to the driver, which writes
+    /// <c>&lt;root&gt;/.trulic/proof-cache/</c> — the same location
+    /// <c>compile verify</c> uses, so live and CLI runs share cache hits.
+    /// Null disables the cache (every discharge runs fresh).
+    /// </param>
+    public LiveVerificationCoordinator(
+        ILiveDecorationPublisher publisher,
+        int? maxParallelSmt = null,
+        Action<string>? onResultsChanged = null,
+        string? cacheRoot = null)
+    {
+        _publisher = publisher ?? throw new ArgumentNullException(nameof(publisher));
+        _maxParallelSmt = maxParallelSmt;
+        _onResultsChanged = onResultsChanged;
+        _cacheRoot = cacheRoot;
+    }
+
+    /// <summary>
+    /// Read-only access to the latest result store. The CodeLens and
+    /// diagnostics handlers query this on demand.
+    /// </summary>
+    public VerificationStateStore States => _store;
+
+    /// <summary>
+    /// Diagnostics the LSP must surface that aren't already produced by the
+    /// workspace's own semantic analysis — currently the post-execution
+    /// TRULIC3005 distinct-trace check, computed over the stored verify
+    /// results for <paramref name="filePath"/> and that file's module AST.
+    /// Recomputed on every diagnostics publish, so it clears automatically
+    /// once the user adds a distinguishing row.
+    /// </summary>
+    public IReadOnlyList<CompilerDiagnostic> ExtraDiagnosticsForFile(string filePath)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        ModuleDecl? module;
+        lock (_gate)
+        {
+            if (!_modules.TryGetValue(filePath, out module))
+                return Array.Empty<CompilerDiagnostic>();
+        }
+        var results = _store.SnapshotForFile(filePath);
+        if (results.Count == 0) return Array.Empty<CompilerDiagnostic>();
+        return TraceCoverageChecker.Check(new[] { module }, results)
+            .Select(t => t.Diagnostic)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Initial workspace seed: every open document's parsed module gets
+    /// fed in here on LSP startup so the driver opens with the right
+    /// warm state.
+    /// </summary>
+    public void Initialize(IReadOnlyList<(string FilePath, ModuleDecl Module)> modules)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        lock (_gate)
+        {
+            foreach (var (filePath, module) in modules)
+                _modules[filePath] = module;
+            EnsurePoolLocked();
+        }
+    }
+
+    /// <summary>
+    /// Called on every <c>didChange</c> after the workspace's parser
+    /// produced a new AST. The coordinator applies the edit through the
+    /// scheduler (which handles cancel-by-Logic-Hash-diff and tier
+    /// dispatch), reconciles its per-file state against the obligations
+    /// that still exist, then publishes the resulting decoration set.
+    /// </summary>
+    public Task OnDocumentChangedAsync(
+        string filePath, ModuleDecl module, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        ArgumentNullException.ThrowIfNull(module);
+
+        DriverPool pool;
+        IReadOnlyList<(string, ModuleDecl)> snapshot;
+        lock (_gate)
+        {
+            _modules[filePath] = module;
+            pool = EnsurePoolLocked();
+            snapshot = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
+        }
+
+        return RunAndPublishAsync(pool, snapshot, filePath, module, cancellationToken);
+    }
+
+    /// <summary>
+    /// Called when an edit leaves a document unparsable (no <see cref="ModuleDecl"/>).
+    /// Drops all live verification state for the file — stored results and
+    /// decorations — and publishes an empty decoration set plus a diagnostics
+    /// refresh, so stale Problems entries / gutter dots don't linger on a file
+    /// that no longer has those obligations until a valid parse returns.
+    ///
+    /// <para>The file's last-valid module is also removed from the workspace
+    /// mirror and the driver: while the document doesn't parse its obligations
+    /// don't exist, and leaving the stale AST in the driver would let an edit
+    /// in another file (or an already-running discharge) keep compiling and
+    /// publishing against a version the user has already edited away. A later
+    /// valid parse re-adds it through <see cref="OnDocumentChangedAsync"/>.</para>
+    /// </summary>
+    public async Task InvalidateFileAsync(string filePath)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        _store.RemoveFile(filePath);
+        DriverPool? pool;
+        IReadOnlyList<(string, ModuleDecl)> remaining;
+        lock (_gate)
+        {
+            _decorationsByFile.Remove(filePath);
+            _runDiagnosticsByFile.Remove(filePath);
+            _modules.Remove(filePath);
+            pool = _pool;
+            remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
+        }
+        // Serialised through the pool so it can't race an in-flight discharge;
+        // awaited so the didChange path stays responsive.
+        if (pool is not null)
+            await pool.RemoveModuleAsync(remaining, filePath).ConfigureAwait(false);
+        PublishFile(filePath);
+    }
+
+    /// <summary>
+    /// Called on <c>didClose</c> when the user closes a file. The
+    /// module is dropped from the workspace mirror so its entries no
+    /// longer participate in subsequent discharges, and an empty
+    /// decoration set is published so the client clears the file's dots.
+    /// </summary>
+    public async Task OnDocumentClosedAsync(string filePath)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        DriverPool? pool;
+        IReadOnlyList<(string, ModuleDecl)> remaining;
+        bool hadDecorations;
+        lock (_gate)
+        {
+            if (!_modules.Remove(filePath)) return;
+            hadDecorations = _decorationsByFile.Remove(filePath);
+            _runDiagnosticsByFile.Remove(filePath);
+            pool = _pool;
+            remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
+            // The store keeps prior results for the closed file so a
+            // re-open within the session sees them; they'll be replaced
+            // by a fresh discharge on the next edit.
+        }
+        // Route removal through the pool so it serialises with any in-flight
+        // discharge rather than mutating the driver concurrently. Awaited (not
+        // blocking) so the LSP didClose thread stays responsive.
+        if (pool is not null)
+            await pool.RemoveModuleAsync(remaining, filePath).ConfigureAwait(false);
+        // Publish the now-empty decoration set so the client drops the file's
+        // gutter/inline dots. Without this the VS Code extension keeps the
+        // prior session's rows in liveDecorationsByUri and can reapply them on
+        // reopen (especially if the reopened content doesn't parse, where
+        // didOpen never invalidates).
+        if (hadDecorations)
+            PublishFile(filePath);
+    }
+
+    private async Task RunAndPublishAsync(
+        DriverPool pool,
+        IReadOnlyList<(string, ModuleDecl)> snapshot,
+        string filePath,
+        ModuleDecl module,
+        CancellationToken cancellationToken)
+    {
+        // Instant-tier results publish synchronously via OnResult below;
+        // Fast/Background tiers publish later as they land. The pool routes the
+        // edit to the file's import-closure shard.
+        await pool.ApplyEditAsync(snapshot, filePath, module, cancellationToken).ConfigureAwait(false);
+
+        // Reconcile against the obligations that still exist after the edit
+        // (authoritative, lock-free snapshot from the pool). Drops the cached
+        // state of any deleted / renamed block so it stops republishing, and
+        // surfaces a final snapshot carrying the Running placeholders for work
+        // still in flight.
+        var currentEntries = pool.CurrentEntries;
+        var liveNames = currentEntries
+            .Where(e => string.Equals(e.SourceFile, filePath, StringComparison.Ordinal))
+            .Select(e => e.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var resultsPruned = _store.RetainForFile(filePath, liveNames);
+
+        bool decorationsPruned;
+        bool repositioned;
+        bool runningPending;
+        lock (_gate)
+        {
+            decorationsPruned = PruneDecorationsLocked(filePath, liveNames);
+            // A location-only edit (e.g. a comment inserted above a verify)
+            // leaves the Logic Hash stable, so nothing re-dispatches — but the
+            // entries' lines shifted. Move the cached decorations to the new
+            // positions from the descriptor snapshot so they don't render at
+            // stale lines until the next semantic edit.
+            repositioned = RepositionDecorationsLocked(filePath, currentEntries);
+            runningPending = _decorationsByFile.TryGetValue(filePath, out var map)
+                && map.Values.Any(d => d.State == LiveDecorationState.Running);
+        }
+
+        if (resultsPruned || decorationsPruned || repositioned || runningPending)
+            PublishFile(filePath);
+    }
+
+    private bool RepositionDecorationsLocked(
+        string filePath, IReadOnlyList<EntryDescriptor> currentEntries)
+    {
+        if (!_decorationsByFile.TryGetValue(filePath, out var map)) return false;
+        var positions = currentEntries
+            .Where(e => string.Equals(e.SourceFile, filePath, StringComparison.Ordinal))
+            .ToDictionary(e => e.Name, e => (e.Line, e.Column), StringComparer.Ordinal);
+
+        var changed = false;
+        foreach (var name in map.Keys.ToList())
+        {
+            if (!positions.TryGetValue(name, out var pos)) continue;
+            var deco = map[name];
+            if (deco.Line != pos.Line || deco.Column != pos.Column)
+            {
+                map[name] = deco with { Line = pos.Line, Column = pos.Column };
+                changed = true;
+
+                // Keep the cached result's location in lockstep with the
+                // decoration. Diagnostics are projected from the store
+                // (VerifyDiagnosticsConverter), so a location-only edit that
+                // shifts a verify must move its stored result too — otherwise
+                // the Problems-panel entry / squiggle points at the pre-edit
+                // line even though the decoration moved.
+                var result = _store.TryGet(filePath, name);
+                if (result is not null && (result.Line != pos.Line || result.Column != pos.Column))
+                    _store.Update(result with { Line = pos.Line, Column = pos.Column });
+            }
+        }
+        return changed;
+    }
+
+    private void RecordDecoration(LiveDecoration decoration)
+    {
+        lock (_gate)
+        {
+            if (!_decorationsByFile.TryGetValue(decoration.SourceFile, out var map))
+                _decorationsByFile[decoration.SourceFile] = map = new(StringComparer.Ordinal);
+            map[decoration.EntryName] = decoration;
+        }
+    }
+
+    private void OnResult(VerificationResult result)
+    {
+        _store.Update(result);
+        // The matching FromResult decoration was already recorded by the
+        // scheduler's publishDecoration call immediately before this; flush
+        // the file so the resolved row (and any async tier's result) reaches
+        // the client, and refresh diagnostics.
+        PublishFile(result.SourceFile);
+    }
+
+    private void PublishFile(string filePath)
+    {
+        IReadOnlyList<LiveDecoration> rows;
+        lock (_gate)
+        {
+            rows = _decorationsByFile.TryGetValue(filePath, out var map)
+                ? map.Values.ToList()
+                : Array.Empty<LiveDecoration>();
+        }
+        _publisher.Publish(new LiveDecorationsParams(filePath, rows));
+        _onResultsChanged?.Invoke(filePath);
+    }
+
+    private bool PruneDecorationsLocked(string filePath, HashSet<string> liveNames)
+    {
+        if (!_decorationsByFile.TryGetValue(filePath, out var map)) return false;
+        // Mirror VerificationStateStore.RetainForFile: don't prune module-VC
+        // decorations, which aren't enumerated in the scheduler's descriptor
+        // list and would otherwise vanish on every edit.
+        var stale = map.Keys
+            .Where(name => !liveNames.Contains(name))
+            .Where(name => _store.TryGet(filePath, name)?.Claim is null or ModuleVcClaim.None)
+            .ToList();
+        foreach (var name in stale)
+            map.Remove(name);
+        return stale.Count > 0;
+    }
+
+    private DriverPool EnsurePoolLocked()
+    {
+        _pool ??= new DriverPool(
+            _maxParallelSmt,
+            _cacheRoot,
+            publishDecoration: RecordDecoration,
+            publishResult: OnResult,
+            publishRunDiagnostics: OnRunDiagnostics);
+        return _pool;
+    }
+
+    /// <summary>
+    /// Record the tool-internal diagnostics from a discharge (generated-C#
+    /// compile failures, encoder failures) for the file that triggered it,
+    /// then re-publish that file's merged diagnostics so they reach the
+    /// Problems panel. Semantic / contract diagnostics in the run are dropped
+    /// here — they're already owned by the workspace's per-file analysis and
+    /// the verify-result projection, so re-surfacing them would duplicate (and,
+    /// since driver diagnostics carry no file, could mis-attribute) them.
+    /// </summary>
+    private void OnRunDiagnostics(string filePath, IReadOnlyList<CompilerDiagnostic> diagnostics)
+    {
+        var toolInternal = diagnostics.Where(d => IsToolInternal(d.Code)).ToList();
+        lock (_gate)
+        {
+            if (toolInternal.Count == 0)
+                _runDiagnosticsByFile.Remove(filePath);
+            else
+                _runDiagnosticsByFile[filePath] = toolInternal;
+        }
+        _onResultsChanged?.Invoke(filePath);
+    }
+
+    // Generated-code compile failures (TRULIC0001) and tool-internal encoder
+    // failures (TRULIC8xxx) — the categories no per-file channel publishes.
+    private static bool IsToolInternal(string code) =>
+        code.StartsWith("TRULIC0", StringComparison.Ordinal) ||
+        code.StartsWith("TRULIC8", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Tool-internal diagnostics (generated-C# compile / encoder failures)
+    /// recorded for <paramref name="filePath"/> by the most recent discharge,
+    /// for the server to merge into <c>textDocument/publishDiagnostics</c>.
+    /// </summary>
+    public IReadOnlyList<CompilerDiagnostic> RunDiagnosticsForFile(string filePath)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        lock (_gate)
+        {
+            return _runDiagnosticsByFile.TryGetValue(filePath, out var diags)
+                ? diags
+                : Array.Empty<CompilerDiagnostic>();
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        lock (_gate)
+        {
+            _pool?.Dispose();
+            _pool = null;
+        }
+    }
+}

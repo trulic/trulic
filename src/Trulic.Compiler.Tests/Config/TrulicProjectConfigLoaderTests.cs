@@ -361,6 +361,76 @@ public class TrulicProjectConfigLoaderTests
     }
 
     // -------------------------------------------------------------------------
+    // verify section (ADR-0004 / #276)
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Load_VerifyMaxParallelSmt_ParsesPositiveInteger()
+    {
+        using var tmp = TempJson("""
+            {
+              "verify": {
+                "maxParallelSmt": 4
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.NotNull(config.Verify);
+        Assert.Equal(4, config.Verify!.MaxParallelSmt);
+    }
+
+    [Fact]
+    public void Load_VerifyMaxParallelSmtZero_EmitsError()
+    {
+        using var tmp = TempJson("""
+            {
+              "verify": {
+                "maxParallelSmt": 0
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diags[0].Code);
+        Assert.NotNull(config.Verify);
+        Assert.Null(config.Verify!.MaxParallelSmt);
+    }
+
+    [Fact]
+    public void Load_VerifyNonObject_EmitsError()
+    {
+        using var tmp = TempJson("""{ "verify": 42 }""");
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diags[0].Code);
+        Assert.Null(config.Verify);
+    }
+
+    [Fact]
+    public void Load_VerifyUnknownField_EmitsWarning()
+    {
+        using var tmp = TempJson("""
+            {
+              "verify": {
+                "wat": 7
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigUnknownField, diags[0].Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diags[0].Severity);
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 

@@ -1,0 +1,171 @@
+using Trulic.Compiler.Diagnostics;
+using Trulic.Lsp.Verification;
+using Trulic.Verification;
+using Xunit;
+
+namespace Trulic.Lsp.Tests.Verification;
+
+public class VerifyDiagnosticsConverterTests
+{
+    [Fact]
+    public void Convert_VerifiedRow_ReturnsNull()
+    {
+        var result = new VerificationResult(
+            "F_basic", "src.trulic", 5, 1, VerificationState.Verified);
+
+        Assert.Null(VerifyDiagnosticsConverter.Convert(result));
+    }
+
+    [Fact]
+    public void Convert_FailedVerify_ProducesTrulic3010Error()
+    {
+        var result = new VerificationResult(
+            "F_basic", "src.trulic", 5, 1, VerificationState.Failed,
+            Message: "expected 4 got 5", Actual: "5", Expected: "4");
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        // TRULIC3010 (VerifyFailed = executed assertion failed), NOT TRULIC3001
+        // (MissingHappyPathVerification = a static-coverage finding).
+        Assert.Equal("TRULIC3010", diag.Code);
+        Assert.NotEqual("TRULIC3001", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("expected 4 got 5", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Convert_RefusedProof_ProducesTrulic3006Warning()
+    {
+        var result = new VerificationResult(
+            "proof_F_p", "src.trulic", 7, 1, VerificationState.Refused,
+            Message: "Decimal rounding refused");
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC3006", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+    }
+
+    [Fact]
+    public void Convert_UnverifiedConjecture_ProducesTrulic3007Error()
+    {
+        var result = new VerificationResult(
+            "conjecture_F_c", "src.trulic", 9, 1, VerificationState.Unverified,
+            Message: "no counter-example sampled");
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC3007", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    [Fact]
+    public void Convert_RefusedConjecture_ProducesTrulic3008Warning()
+    {
+        var result = new VerificationResult(
+            "conjecture_F_c", "src.trulic", 9, 1, VerificationState.Refused,
+            Message: "raw String domain refused");
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC3008", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+    }
+
+    [Fact]
+    public void Convert_UnverifiedProof_ProducesTrulic3007Error()
+    {
+        var result = new VerificationResult(
+            "proof_F_p", "src.trulic", 7, 1, VerificationState.Unverified,
+            Message: "solver returned unknown");
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC3007", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    [Fact]
+    public void Convert_FailedProof_ReturnsNull_RenderedViaResult()
+    {
+        // Mirrors ProofConjectureDispatcher.DiagnosticFor: a failed proof's
+        // counter-example renders through the result/decoration, not a
+        // Problems-panel diagnostic.
+        var result = new VerificationResult(
+            "proof_F_p", "src.trulic", 7, 1, VerificationState.Failed,
+            Message: "counter-example: n = -1");
+
+        Assert.Null(VerifyDiagnosticsConverter.Convert(result));
+    }
+
+    [Fact]
+    public void Convert_ModuleVcRow_ReturnsNull_NotConjectureRefusedCode()
+    {
+        // Module-VC rows surface as decorations; their diagnostics (encoder
+        // failures → TRULIC8001) come from ModuleVcGenerator. The converter
+        // must not remap them onto TRULIC3008 (ConjectureRefusedDomain).
+        var result = new VerificationResult(
+            "F_RejCompleteness_FundsError",
+            "src.trulic", 12, 1,
+            VerificationState.Failed,
+            Claim: ModuleVcClaim.RejectionCompleteness,
+            Message: "variant unreachable");
+
+        Assert.Null(VerifyDiagnosticsConverter.Convert(result));
+    }
+
+    [Fact]
+    public void Convert_BatchFilters_VerifiedRowsOut()
+    {
+        var results = new[]
+        {
+            new VerificationResult("a", "f.trulic", 1, 1, VerificationState.Verified),
+            new VerificationResult("b", "f.trulic", 2, 1, VerificationState.Failed),
+            new VerificationResult("c", "f.trulic", 3, 1, VerificationState.Refused),
+        };
+
+        var diags = VerifyDiagnosticsConverter.Convert(results);
+
+        Assert.Equal(2, diags.Count);
+    }
+
+    // Invariant guard (not example-based): an *executed* verification outcome
+    // must never be reported with a STATIC-ANALYSIS contract code. TRULIC3001–
+    // 3005 are findings the analyzer raises before execution (missing happy-path
+    // verify, missing rejection verify, dead member, closed-set violation,
+    // insufficient distinct traces); reusing one for a runtime Failed/Unverified
+    // /Refused row makes the two indistinguishable in the Problems panel and in
+    // trulic.json severity overrides. This is the assertion that would have
+    // caught failed-verify → TRULIC3001 regardless of any one example's baked-in
+    // expected value.
+    [Theory]
+    [InlineData("F_basic", VerificationState.Failed)]      // hand-written verify
+    [InlineData("F_basic", VerificationState.Unverified)]
+    [InlineData("proof_F_p", VerificationState.Unverified)]
+    [InlineData("proof_F_p", VerificationState.Refused)]
+    [InlineData("conjecture_F_c", VerificationState.Refused)]
+    public void Convert_ExecutedOutcome_NeverUsesAStaticAnalysisCode(
+        string entryName, VerificationState state)
+    {
+        var result = new VerificationResult(
+            entryName, "src.trulic", 5, 1, state, Message: "x", TargetFunction: "M.F");
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+        if (diag is null) return; // rendered via decoration only — also fine
+
+        string[] staticAnalysisCodes =
+        {
+            DiagnosticCodes.MissingHappyPathVerification,        // TRULIC3001
+            DiagnosticCodes.MissingRejectionVerification,        // TRULIC3002
+            DiagnosticCodes.DeadContractMember,                  // TRULIC3003
+            DiagnosticCodes.ClosedRejectionSetViolation,         // TRULIC3004
+            DiagnosticCodes.InsufficientHappyPathDistinctTraces, // TRULIC3005
+        };
+        Assert.DoesNotContain(diag.Code, staticAnalysisCodes);
+    }
+}

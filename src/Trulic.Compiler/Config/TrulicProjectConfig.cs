@@ -7,13 +7,25 @@ namespace Trulic.Compiler.Config;
 public sealed record TrulicProjectConfig(
     IReadOnlyDictionary<string, string> Trackers,
     IReadOnlyDictionary<string, ConfigSeverityOverride> Diagnostics,
-    string? TrulicLang = null)
+    string? TrulicLang = null,
+    VerifyConfig? Verify = null)
 {
     /// <summary>Default config used when no <c>trulic.json</c> is found.</summary>
     public static readonly TrulicProjectConfig Empty = new(
         new Dictionary<string, string>(),
         new Dictionary<string, ConfigSeverityOverride>());
 }
+
+/// <summary>
+/// The <c>verify</c> section of <c>trulic.json</c>. Knobs that govern the
+/// in-process verification runtime and the LSP scheduler (ADR-0004).
+/// </summary>
+/// <param name="MaxParallelSmt">
+/// Worker-pool ceiling for cold SMT discharges in the LSP scheduler.
+/// When null the scheduler picks its own default
+/// (<c>min(8, ProcessorCount - 1)</c>).
+/// </param>
+public sealed record VerifyConfig(int? MaxParallelSmt = null);
 
 /// <summary>
 /// Severity value that a diagnostic code may be overridden to in <c>trulic.json</c>.

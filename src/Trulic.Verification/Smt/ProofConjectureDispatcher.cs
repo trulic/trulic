@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
@@ -69,7 +70,8 @@ public static class ProofConjectureDispatcher
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         ProofCache? cache = null,
-        IReadOnlyDictionary<string, ulong>? targetHashes = null)
+        IReadOnlyDictionary<string, ulong>? targetHashes = null,
+        CancellationToken cancellationToken = default)
     {
         var results = new List<VerificationResult>();
         var diagnostics = new List<Diagnostic>();
@@ -79,6 +81,11 @@ public static class ProofConjectureDispatcher
 
         for (int i = 0; i < modules.Count; i++)
         {
+            // Observe cancellation between modules so a cancelled background
+            // cycle (the edit that dispatched it was superseded) stops
+            // discharging promptly and releases the driver lock instead of
+            // blocking the next edit for the whole batch.
+            cancellationToken.ThrowIfCancellationRequested();
             // Lower UFCS calls before walking. The encoder / interpreter
             // only handle direct call targets (`IdentifierExpr` /
             // `QualifiedIdentifierExpr`); any `x.Foo(y)` form in a proof
@@ -99,6 +106,7 @@ public static class ProofConjectureDispatcher
             foreach (var decl in module.Declarations)
             {
                 if (decl is not FunctionDecl fn) continue;
+                cancellationToken.ThrowIfCancellationRequested();
 
                 foreach (var proof in fn.ProofBlocks)
                 {

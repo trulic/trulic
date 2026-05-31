@@ -59,6 +59,13 @@ jobs:
           dotnet-coverage collect -f cobertura -o coverage/verification.xml \
             "dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release"
 
+      - name: Benchmark smoke (live verification)
+        # Runs the live-verification benchmark's setup + each method once and
+        # fails on any throw. Benchmarks aren't otherwise run in CI, so a broken
+        # one (e.g. setup reading a path never written) would be invisible.
+        # Not coverage-collected: it's a harness, not product code.
+        run: dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-build -c Release -- --smoke
+
       - name: Merge coverage reports
         run: dotnet-coverage merge coverage/*.xml -f cobertura -o coverage/merged.xml
 

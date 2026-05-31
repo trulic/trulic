@@ -48,6 +48,18 @@
       "type": "string",
       "description": "The Trulic language version this package was authored and tested against. Informational pre-1.0 — the compiler reads but does not gate on it. Post-1.0 this becomes the anchor for cross-version compatibility tooling.",
       "examples": ["0.1", "0.2"]
+    },
+    "verify": {
+      "type": "object",
+      "description": "Knobs governing the in-process verification runtime and the LSP scheduler (ADR-0004).",
+      "additionalProperties": false,
+      "properties": {
+        "maxParallelSmt": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Worker-pool ceiling for cold SMT discharges in the LSP scheduler. Default: min(8, ProcessorCount - 1). The cap at 8 bounds Z3 context memory pressure on high-core dev workstations."
+        }
+      }
     }
   },
   "examples": [

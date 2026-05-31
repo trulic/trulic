@@ -1,0 +1,166 @@
+import { describe, expect, it } from "vitest";
+import {
+  ALL_STATES,
+  buildDiffUris,
+  buildHoverModel,
+  diffPayloadId,
+  hasDiff,
+  LiveDecoration,
+  LiveDecorationState,
+  obligationSummary,
+  OPEN_VERIFY_DIFF_COMMAND,
+  resolveDiffContent,
+  rowsForTarget,
+  shortName,
+  STATE_STYLES,
+} from "../src/liveVerification";
+
+function row(over: Partial<LiveDecoration> = {}): LiveDecoration {
+  return {
+    EntryName: "F_basic",
+    TargetFunction: "M.F",
+    Line: 1,
+    Column: 1,
+    State: "Verified",
+    ...over,
+  };
+}
+
+describe("state styles", () => {
+  it("assigns a distinct colour to every one of the six states", () => {
+    const colours = ALL_STATES.map((s) => STATE_STYLES[s].color);
+    expect(new Set(colours).size).toBe(ALL_STATES.length);
+  });
+
+  it("keeps Unverified and Refused visually distinct (the review bug)", () => {
+    expect(STATE_STYLES.Unverified.color).not.toBe(STATE_STYLES.Refused.color);
+  });
+
+  it("has a style for every declared state", () => {
+    const expected: LiveDecorationState[] = [
+      "Unknown", "Running", "Verified", "Failed", "Unverified", "Refused",
+    ];
+    expect([...ALL_STATES].sort()).toEqual(expected.sort());
+  });
+});
+
+describe("hasDiff", () => {
+  it("is true only for a Failed row carrying expected/actual", () => {
+    expect(hasDiff(row({ State: "Failed", Expected: "1", Actual: "2" }))).toBe(true);
+    expect(hasDiff(row({ State: "Failed", Actual: "2" }))).toBe(true);
+    expect(hasDiff(row({ State: "Failed" }))).toBe(false);
+    expect(hasDiff(row({ State: "Verified", Expected: "1", Actual: "2" }))).toBe(false);
+  });
+});
+
+describe("buildHoverModel", () => {
+  it("leaves a non-diff hover untrusted (no command can run from it)", () => {
+    const m = buildHoverModel(row({ State: "Verified" }), "file:///a.trulic");
+    expect(m.isTrusted).toBe(false);
+    expect(m.commandArgs).toBeUndefined();
+  });
+
+  it("trusts ONLY the diff command for a failed row, never the whole body", () => {
+    const m = buildHoverModel(
+      row({ State: "Failed", Expected: "1", Actual: "2" }),
+      "file:///a.trulic",
+    );
+    // Scoped trust object, not `true` — source-derived text can't smuggle a
+    // different command: link.
+    expect(m.isTrusted).toEqual({ enabledCommands: [OPEN_VERIFY_DIFF_COMMAND] });
+    expect(m.isTrusted).not.toBe(true);
+  });
+
+  it("never embeds the payload in the command args — only entry + id", () => {
+    const big = "X".repeat(100_000);
+    const m = buildHoverModel(
+      row({ State: "Failed", Expected: big, Actual: big }),
+      "file:///a.trulic",
+    );
+    expect(m.commandArgs).toBeDefined();
+    const decoded = JSON.parse(decodeURIComponent(m.commandArgs!));
+    expect(decoded).toEqual(["F_basic", diffPayloadId("file:///a.trulic", "F_basic")]);
+    // The huge payload must not be anywhere in the command args.
+    expect(m.commandArgs!).not.toContain("XXXX");
+    expect(m.commandArgs!.length).toBeLessThan(500);
+  });
+
+  it("does not crash on markdown-special characters in the message", () => {
+    const m = buildHoverModel(
+      row({ State: "Failed", ShortMessage: "a]b)c", Expected: "1", Actual: "2" }),
+      "file:///a.trulic",
+    );
+    expect(m.markdown).toContain("a]b)c");
+  });
+});
+
+describe("diff URI round-trip", () => {
+  it("stores the payload off-URI and resolves both sides by id", () => {
+    const id = diffPayloadId("file:///a.trulic", "F_basic");
+    const expectedText = "EXPECTED_PAYLOAD_VALUE";
+    const actualText = "ACTUAL_PAYLOAD_VALUE";
+    const payloads = new Map([[id, { expected: expectedText, actual: actualText }]]);
+    const uris = buildDiffUris("F_basic", id);
+
+    // URIs carry only the id, not the payload text.
+    expect(uris.expected).not.toContain(expectedText);
+    expect(uris.actual).not.toContain(actualText);
+
+    const parse = (u: string) => {
+      const url = new URL(u);
+      return { path: url.pathname, query: url.search.replace(/^\?/, "") };
+    };
+    const e = parse(uris.expected);
+    const a = parse(uris.actual);
+    expect(resolveDiffContent(e.path, e.query, payloads)).toBe(expectedText);
+    expect(resolveDiffContent(a.path, a.query, payloads)).toBe(actualText);
+  });
+
+  it("returns empty string for an unknown id (evicted/missing payload)", () => {
+    const uris = buildDiffUris("F", "missing-id");
+    const url = new URL(uris.expected);
+    expect(resolveDiffContent(url.pathname, url.search.replace(/^\?/, ""), new Map())).toBe("");
+  });
+
+  it("round-trips entry names with URI-special characters", () => {
+    const id = diffPayloadId("file:///a.trulic", "F Case#1/2");
+    const payloads = new Map([[id, { expected: "exp", actual: "act" }]]);
+    const uris = buildDiffUris("F Case#1/2", id);
+    const url = new URL(uris.expected);
+    expect(resolveDiffContent(url.pathname, url.search.replace(/^\?/, ""), payloads)).toBe("exp");
+  });
+});
+
+describe("obligation matching", () => {
+  const decorationsByUri = new Map<string, LiveDecoration[]>([
+    ["file:///a.trulic", [row({ TargetFunction: "M.F", EntryName: "F_a" })]],
+    ["file:///b.trulic", [row({ TargetFunction: "Other.M.F", EntryName: "OF_a" })]],
+  ]);
+
+  it("matches the exact FQN and does NOT mix modules sharing a tail", () => {
+    const rows = rowsForTarget(decorationsByUri, "M.F");
+    expect(rows.map((r) => r.EntryName)).toEqual(["F_a"]);
+    // Other.M.F shares the ".M.F" tail but must not be included.
+    expect(rows.some((r) => r.TargetFunction === "Other.M.F")).toBe(false);
+  });
+
+  it("returns nothing for an unknown target", () => {
+    expect(rowsForTarget(decorationsByUri, "Z.Q")).toEqual([]);
+  });
+
+  it("shortName strips the module qualifier", () => {
+    expect(shortName("Some.Module.F")).toBe("F");
+    expect(shortName("F")).toBe("F");
+  });
+
+  it("obligationSummary lists each row's state and entry", () => {
+    const summary = obligationSummary([
+      row({ State: "Failed", EntryName: "F_a", ShortMessage: "boom" }),
+      row({ State: "Verified", EntryName: "F_b" }),
+    ]);
+    expect(summary).toContain("Failed");
+    expect(summary).toContain("F_a — boom");
+    expect(summary).toContain("Verified");
+    expect(summary).toContain("F_b");
+  });
+});

@@ -106,7 +106,7 @@ A verification claim checked by sampled/randomized inputs rather than proven. Re
 Distinct states. **Refused** means the toolchain reached a documented boundary and explicitly declined to discharge the claim (yellow signal in LSP). **Unverified** means the claim has not yet been attempted. Silent fallback between them is not allowed — see the "Refuse Rather Than Pretend" principle.
 
 **Logic Hash**:
-The semantic identity of a function — a content hash over its normalized AST (locations, comments, and doc-comments stripped), folded across its transitive call-closure and the active capability defaults. Two functions with the same Logic Hash have identical executable logic. Reused for Replay Tokens (language-reference §6.7) and as the proof-cache currency key.
+The semantic identity of a named top-level declaration (function, shape, entity, projection, union, …) — a content hash over its normalized AST (locations, comments, and doc-comments stripped), folded across its transitive call-closure and the active capability defaults. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition and projection verifies — which group under their owning shape / entity / projection — not just function verifies. Reused for Replay Tokens (language-reference §6.7), as the proof-cache currency key, and as the LSP affected-verify targeting key (#276) — a verify re-runs iff its target declaration's transitive Logic Hash changed.
 _Avoid_: checksum, fingerprint (reserve "trace fingerprint" for the distinct runtime-execution hash).
 
 **Consumed-symbol set** (also **consumed-proof set**):
@@ -116,6 +116,10 @@ _Avoid_: dependency list, import set.
 **`fulfills`**:
 A clause linking a `verify`, `pure` function, or `transitions` declaration to one or more external specification references (issue IDs, URLs). Creates a traceable chain from requirement to verified behavior.
 _Avoid_: traces, references, satisfies.
+
+**Affected-verify targeting**:
+The discipline of re-running only those verifies whose target declaration's transitive Logic Hash changed in the current edit (#276) — the target being the function, shape, entity, or projection the verify groups under. Underpins the LSP live-feedback latency budget — most edits leave most of the workspace's Logic Hashes untouched, so unaffected entries hit the proof-discharge cache. Distinct from the trace fingerprint (#42), which serves the coverage-distinctness analyzer (TRULIC3005), not the targeting decision. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
+_Avoid_: incremental verification, dirty-set tracking.
 
 ### Events, projections, and governance
 
@@ -161,6 +165,22 @@ The canonical CLI command that emits domain code (if stale) and executes every v
 
 **`trulic compile docs`**:
 The CLI command that emits the JSON + Markdown documentation artifacts. The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.
+
+**Incremental driver**:
+The long-lived in-process session API in `Trulic.Verification` (`IncrementalDriver`) that keeps a warm collectible `AssemblyLoadContext` and reuses the loaded assembly across edits that don't touch it. It accepts pre-parsed `ModuleDecl` edit deltas from the LSP workspace (which mark the warm state stale), re-emits and recompiles the workspace in-memory (`CSharpCompilation.Create`) into a fresh ALC on the next execution, runs only the requested manifest entries, and publishes each entry's `Tier` as metadata for downstream scheduling. The substrate that makes the #276 P50 latency budget reachable without re-running the cold `VerifyRunner` pipeline on every keystroke. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
+_Avoid_: live verification engine, incremental compiler.
+
+**Verification scheduler**:
+The LSP-side policy seat in `Trulic.Lsp` that batches `EntryDescriptor` lists by `Tier`, runs instant-tier work synchronously, dispatches fast/background-tier work to a bounded worker pool, and cancels in-flight discharges whose target function's transitive Logic Hash changed on the next edit. The driver publishes tier as metadata; the scheduler is the only component that acts on it (per ADR-0003 §Tier classification).
+_Avoid_: dispatcher, runner pool, verification orchestrator.
+
+**Driver pool** (and **import closure**):
+The LSP-side owner (`DriverPool` in `Trulic.Lsp`) of one incremental driver + verification scheduler per **import closure** — a connected component of the workspace's undirected import graph, keyed by module name. Because the driver compiles a module set together to satisfy cross-module imports, only mutually import-unreachable modules can be split; each component's driver still compiles a self-contained set and produces identical results. Each component has its own driver lock, so an edit in one closure never stalls behind a discharge running in a disjoint one. Components whose membership is unchanged keep their warm driver across edits; only those whose closure merged or split (an `import` added/removed) are rebuilt. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
+_Avoid_: driver fleet, shard manager, partition (for the closure itself).
+
+**Live decoration**:
+The per-assertion UI state (`verified` / `failed` / `running` / `refused`) published by the LSP to the VSCode extension via the `trulic/liveDecorations` custom notification and rendered as an inline coloured dot plus a gutter column. Distinct from LSP diagnostics, which carry only failure squigglies and the Problems-panel rows. The two channels coexist by design; other LSP clients gracefully degrade to the standard primitives. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
+_Avoid_: live indicator, inline marker, verify status icon.
 
 ## Flagged ambiguities
 

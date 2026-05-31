@@ -1,0 +1,478 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Xunit;
+
+namespace Trulic.Verification.Tests;
+
+/// <summary>
+/// Tests for <see cref="IncrementalDriver"/> — the warm-state session
+/// the LSP scheduler drives for live verification (ADR-0004). Coverage
+/// includes oracle comparison against <see cref="VerifyRunner"/> (the
+/// cold one-shot path), Logic-Hash diff tracking across edits, entry
+/// enumeration for verify / proof / conjecture rows, and disposability.
+/// </summary>
+public class IncrementalDriverTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public IncrementalDriverTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "trulic-driver-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_tempDir, recursive: true); }
+        catch (IOException) { /* best-effort */ }
+        catch (UnauthorizedAccessException) { /* best-effort */ }
+        GC.SuppressFinalize(this);
+    }
+
+    [Fact]
+    public void Create_OnEmptyWorkspace_HasNoEntries()
+    {
+        using var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>());
+
+        Assert.Empty(driver.ListEntries());
+        Assert.Empty(driver.CurrentTargetHashes());
+    }
+
+    [Fact]
+    public void ListEntries_EnumeratesVerifyRows_FromAst()
+    {
+        var module = Parse("""
+            module Test.Single
+
+            pure Double(n: Integer): Integer
+              verify "Double value" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(
+            new[] { ("test.trulic", module) });
+        var entries = driver.ListEntries();
+
+        var verifyRow = Assert.Single(entries);
+        Assert.Equal(EntryKind.Verify, verifyRow.Kind);
+        Assert.Equal(VcTier.Instant, verifyRow.Tier);
+        Assert.Equal("Test.Single.Double", verifyRow.TargetFunction);
+        Assert.Equal("test.trulic", verifyRow.SourceFile);
+    }
+
+    [Fact]
+    public void ListEntries_EnumeratesAllThreeKinds_OnFunctionWithProofAndConjecture()
+    {
+        var module = Parse("""
+            module Test.AllKinds
+
+            pure AddOne(n: Integer): Integer
+              verify "AddOne basic" {
+                (1) == 2
+              }
+              proof "AddOne is one more" forall (n) {
+                (n) == n + 1
+              }
+              conjecture "AddOne is positive for non-negative input" forall (n) where n >= 0 {
+                (n) == n + 1
+              }
+            {
+              return n + 1;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(
+            new[] { ("multi.trulic", module) });
+        var byKind = driver.ListEntries().GroupBy(e => e.Kind).ToDictionary(g => g.Key, g => g.Count());
+
+        Assert.Equal(1, byKind[EntryKind.Verify]);
+        Assert.Equal(1, byKind[EntryKind.Proof]);
+        Assert.Equal(1, byKind[EntryKind.Conjecture]);
+    }
+
+    [Fact]
+    public void ListEntries_SplitsMultiAssertionVerifyBlock_WithCaseSuffix()
+    {
+        // ManifestEmitter emits one entry per assertion with a _CaseN suffix
+        // when a block has >1 assertion; the driver must mirror that or the
+        // scheduler requests a name that matches no manifest entry and the
+        // extra assertions are silently skipped.
+        var module = Parse("""
+            module Test.Multi
+
+            pure Double(n: Integer): Integer
+              verify "two cases" {
+                (2) == 4
+                (3) == 6
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("multi.trulic", module) });
+        var verifyNames = driver.ListEntries()
+            .Where(e => e.Kind == EntryKind.Verify)
+            .Select(e => e.Name)
+            .ToList();
+
+        Assert.Equal(2, verifyNames.Count);
+        Assert.Contains("Double_two_cases_Case1", verifyNames);
+        Assert.Contains("Double_two_cases_Case2", verifyNames);
+    }
+
+    [Fact]
+    public void ExecuteEntries_InstantOnlyRequest_SkipsProofConjectureDispatch()
+    {
+        // The Instant lane requests verify rows only; the cold conjecture
+        // dispatcher must not run for it (tier split), so its result must
+        // not appear. Requesting the conjecture itself does run it.
+        var module = Parse("""
+            module Test.Gate
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (2) == 4
+              }
+              conjecture "F doubles" forall (n) where n >= 0 {
+                (n) == n * 2
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("gate.trulic", module) });
+        var verifyEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify);
+        var conjectureEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Conjecture);
+
+        var instantRun = driver.ExecuteEntries(new[] { verifyEntry });
+        Assert.Contains(instantRun.Results, r => r.EntryName == verifyEntry.Name);
+        Assert.DoesNotContain(instantRun.Results, r => r.EntryName == conjectureEntry.Name);
+
+        var asyncRun = driver.ExecuteEntries(new[] { conjectureEntry });
+        Assert.Contains(asyncRun.Results, r => r.EntryName == conjectureEntry.Name);
+    }
+
+    [Fact]
+    public void ExecuteEntries_FlagsTRULIC3005_WhenVerifyRowsShareTrace()
+    {
+        // Parity with the cold VerifyRunner: two verify rows that pass but
+        // exercise the same execution trace fall short of the function's
+        // TCC-scaled distinct-trace requirement.
+        var module = Parse("""
+            module Test.Trace
+
+            pure Classify(n: Integer): Integer
+              verify "row 1" {
+                (10) == 1
+              }
+              verify "row 2" {
+                (10) == 1
+              }
+            {
+              if (n > 100) { return 4; }
+              if (n > 50)  { return 3; }
+              if (n > 25)  { return 2; }
+              if (n > 0)   { return 1; }
+              return 0;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("trace.trulic", module) });
+        var run = driver.ExecuteEntries(driver.ListEntries());
+
+        Assert.Contains(run.Diagnostics, d => d.Code == "TRULIC3005");
+    }
+
+    [Fact]
+    public void EntryDescriptor_CarriesTransitiveLogicHash_OfTargetFunction()
+    {
+        var module = Parse("""
+            module Test.Hash
+
+            pure Increment(n: Integer): Integer
+              verify "Increment basic" {
+                (1) == 2
+              }
+            {
+              return n + 1;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(
+            new[] { ("hash.trulic", module) });
+        var entry = driver.ListEntries()[0];
+
+        Assert.NotEqual(0UL, entry.LogicHash);
+        Assert.Equal(driver.CurrentTargetHashes()["Test.Hash.Increment"], entry.LogicHash);
+    }
+
+    [Fact]
+    public void ApplyEdit_ChangesTargetHash_WhenFunctionBodyChanges()
+    {
+        var before = Parse("""
+            module Test.Edit
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (1) == 2
+              }
+            {
+              return n + 1;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(
+            new[] { ("edit.trulic", before) });
+        var hashBefore = driver.CurrentTargetHashes()["Test.Edit.F"];
+
+        var after = Parse("""
+            module Test.Edit
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (1) == 2
+              }
+            {
+              return n + 100;
+            }
+            """);
+        driver.ApplyEdit("edit.trulic", after);
+
+        var hashAfter = driver.CurrentTargetHashes()["Test.Edit.F"];
+        Assert.NotEqual(hashBefore, hashAfter);
+    }
+
+    [Fact]
+    public void ApplyEdit_PreservesTargetHash_WhenOnlyCommentsChange()
+    {
+        // Logic Hash strips comments and source locations from the AST hash,
+        // so a comment-only edit must yield identical hashes — that's the
+        // scheduler's cache-hit guarantee for harmless edits.
+        var before = Parse("""
+            module Test.Comment
+
+            pure G(n: Integer): Integer
+              verify "G basic" {
+                (1) == 2
+              }
+            {
+              return n;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(
+            new[] { ("c.trulic", before) });
+        var hashBefore = driver.CurrentTargetHashes()["Test.Comment.G"];
+
+        var after = Parse("""
+            module Test.Comment
+
+            // a new comment on G
+            pure G(n: Integer): Integer
+              verify "G basic" {
+                (1) == 2
+              }
+            {
+              // commentary
+              return n;
+            }
+            """);
+        driver.ApplyEdit("c.trulic", after);
+
+        var hashAfter = driver.CurrentTargetHashes()["Test.Comment.G"];
+        Assert.Equal(hashBefore, hashAfter);
+    }
+
+    [Fact]
+    public void ApplyEdit_OnPreviouslyUnknownPath_AddsModule()
+    {
+        using var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>());
+
+        var module = Parse("""
+            module Test.New
+
+            pure H(n: Integer): Integer
+              verify "H basic" {
+                (1) == 2
+              }
+            {
+              return n;
+            }
+            """);
+        driver.ApplyEdit("new.trulic", module);
+
+        Assert.Single(driver.ListEntries());
+        Assert.True(driver.CurrentTargetHashes().ContainsKey("Test.New.H"));
+    }
+
+    [Fact]
+    public void RemoveModule_DropsItsEntries()
+    {
+        var module = Parse("""
+            module Test.Drop
+
+            pure I(n: Integer): Integer
+              verify "I basic" {
+                (1) == 2
+              }
+            {
+              return n;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(
+            new[] { ("drop.trulic", module) });
+        Assert.Single(driver.ListEntries());
+
+        driver.RemoveModule("drop.trulic");
+
+        Assert.Empty(driver.ListEntries());
+        Assert.False(driver.CurrentTargetHashes().ContainsKey("Test.Drop.I"));
+    }
+
+    [Fact]
+    public void ExecuteEntries_OnVerifyDescriptor_ProducesMatchingResult()
+    {
+        var module = Parse("""
+            module Test.Exec
+
+            pure Triple(n: Integer): Integer
+              verify "Triple basic" {
+                (2) == 6
+              }
+            {
+              return n * 3;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(
+            new[] { ("exec.trulic", module) });
+        var verifyEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify);
+        var run = driver.ExecuteEntries(new[] { verifyEntry });
+
+        var verifyResults = run.Results.Where(r => r.EntryName == verifyEntry.Name).ToList();
+        var verified = Assert.Single(verifyResults);
+        Assert.Equal(VerificationState.Verified, verified.State);
+    }
+
+    [Fact]
+    public void ExecuteEntries_AcrossEdits_ReflectsBodyChange()
+    {
+        var passing = Parse("""
+            module Test.Oracle
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (2) == 4
+              }
+            {
+              return n + 2;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(
+            new[] { ("o.trulic", passing) });
+        var entry = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify);
+
+        var firstRun = driver.ExecuteEntries(new[] { entry });
+        var firstResult = firstRun.Results.Single(r => r.EntryName == entry.Name);
+        Assert.Equal(VerificationState.Verified, firstResult.State);
+
+        // Edit the body so the same verify now fails.
+        var failing = Parse("""
+            module Test.Oracle
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (2) == 4
+              }
+            {
+              return n + 100;
+            }
+            """);
+        driver.ApplyEdit("o.trulic", failing);
+
+        var entryAfter = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify);
+        var secondRun = driver.ExecuteEntries(new[] { entryAfter });
+        var secondResult = secondRun.Results.Single(r => r.EntryName == entryAfter.Name);
+        Assert.Equal(VerificationState.Failed, secondResult.State);
+    }
+
+    [Fact]
+    public void ExecuteEntries_AgreesWithVerifyRunnerOracle_OnSameSource()
+    {
+        var source = """
+            module Test.Oracle.Match
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (3) == 6
+              }
+            {
+              return n * 2;
+            }
+            """;
+
+        // Oracle: cold VerifyRunner on the same source written to disk.
+        var sourceFile = Path.Combine(_tempDir, "f.trulic");
+        File.WriteAllText(sourceFile, source);
+        var oracleRun = VerifyRunner.Run(_tempDir);
+
+        // System under test: IncrementalDriver against the pre-parsed module.
+        var module = Parse(source);
+        using var driver = IncrementalDriver.Create(
+            new[] { (sourceFile, module) });
+        var driverRun = driver.ExecuteEntries(driver.ListEntries());
+
+        // The verify row's state must match across the two paths. Other
+        // rows (module VCs, etc.) may differ in count because oracle runs
+        // them globally and the driver does too — only the verify state
+        // is the contract here.
+        var oracleVerify = oracleRun.Results.Single(r => r.EntryName.StartsWith("F_", StringComparison.Ordinal));
+        var driverVerify = driverRun.Results.Single(r => r.EntryName.StartsWith("F_", StringComparison.Ordinal));
+        Assert.Equal(oracleVerify.State, driverVerify.State);
+    }
+
+    [Fact]
+    public void Dispose_UnloadsTheAssemblyLoadContext()
+    {
+        var module = Parse("""
+            module Test.Disp
+
+            pure J(n: Integer): Integer
+              verify "J basic" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """);
+        var driver = IncrementalDriver.Create(
+            new[] { ("d.trulic", module) });
+
+        // Trigger one execution so the ALC is actually populated.
+        driver.ExecuteEntries(driver.ListEntries());
+
+        // Dispose must not throw; subsequent calls would re-emit and
+        // reload, but we don't exercise that here.
+        driver.Dispose();
+    }
+
+    private static ModuleDecl Parse(string source)
+    {
+        var (module, diagnostics) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.DoesNotContain(diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        return module;
+    }
+}

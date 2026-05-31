@@ -137,8 +137,7 @@ public static class ManifestEmitter
             for (int i = 0; i < block.Assertions.Count; i++)
             {
                 var assertion = block.Assertions[i];
-                var caseSuffix = block.Assertions.Count > 1 ? $"_Case{i + 1}" : string.Empty;
-                var entryName = $"{func.Name}_{SanitizeName(block.Name)}{caseSuffix}";
+                var entryName = VerifyEntryNaming.EntryName(func.Name, block.Name, i, block.Assertions.Count);
 
                 EmitVerifyEntry(
                     sb,
@@ -171,8 +170,7 @@ public static class ManifestEmitter
             for (int i = 0; i < block.Assertions.Count; i++)
             {
                 var assertion = block.Assertions[i];
-                var caseSuffix = block.Assertions.Count > 1 ? $"_Case{i + 1}" : string.Empty;
-                var entryName = $"{declName}_{SanitizeName(block.Name)}{caseSuffix}";
+                var entryName = VerifyEntryNaming.EntryName(declName, block.Name, i, block.Assertions.Count);
 
                 EmitVerifyEntry(
                     sb,
@@ -839,21 +837,6 @@ public static class ManifestEmitter
     private static string MapPath(IReadOnlyList<string> path) =>
         string.Join(".", path.Select(MapMemberName));
 
-    private static string SanitizeName(string name)
-    {
-        var sb = new StringBuilder();
-        foreach (var ch in name)
-        {
-            if (char.IsLetterOrDigit(ch))
-                sb.Append(ch);
-            else if (ch == ' ' && sb.Length > 0 && sb[^1] != '_')
-                sb.Append('_');
-        }
-        if (sb.Length == 0 || char.IsDigit(sb[0]))
-            sb.Insert(0, '_');
-        return sb.ToString();
-    }
-
     /// <summary>
     /// Escapes a string for safe embedding in a C# string literal.
     /// Delegates to <see cref="CommonEmitter.EscapeStringLiteral"/> so
@@ -884,8 +867,7 @@ public static class ManifestEmitter
             for (int i = 0; i < block.Assertions.Count; i++)
             {
                 var assertion = block.Assertions[i];
-                var caseSuffix = block.Assertions.Count > 1 ? $"_Case{i + 1}" : string.Empty;
-                var entryName = $"{projection.Name}_{SanitizeName(block.Name)}{caseSuffix}";
+                var entryName = VerifyEntryNaming.EntryName(projection.Name, block.Name, i, block.Assertions.Count);
 
                 EmitVerifyEntry(
                     sb,

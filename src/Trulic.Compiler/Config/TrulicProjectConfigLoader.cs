@@ -119,6 +119,7 @@ public static class TrulicProjectConfigLoader
         var trackerMap = new Dictionary<string, string>(StringComparer.Ordinal);
         var severityMap = new Dictionary<string, ConfigSeverityOverride>(StringComparer.Ordinal);
         string? trulicLang = null;
+        VerifyConfig? verify = null;
 
         foreach (var prop in root.EnumerateObject())
         {
@@ -139,6 +140,10 @@ public static class TrulicProjectConfigLoader
                     trulicLang = ParseTrulicLang(prop.Value, configPath, diagnostics);
                     break;
 
+                case "verify":
+                    verify = ParseVerify(prop.Value, configPath, diagnostics);
+                    break;
+
                 default:
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ConfigUnknownField,
@@ -149,7 +154,55 @@ public static class TrulicProjectConfigLoader
             }
         }
 
-        return new TrulicProjectConfig(trackerMap, severityMap, trulicLang);
+        return new TrulicProjectConfig(trackerMap, severityMap, trulicLang, verify);
+    }
+
+    private static VerifyConfig? ParseVerify(
+        JsonElement element,
+        string configPath,
+        List<Diagnostic> diagnostics)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigJsonParseError,
+                $"'verify' in '{configPath}' must be an object.",
+                DiagnosticSeverity.Error,
+                FileLocation));
+            return null;
+        }
+
+        int? maxParallelSmt = null;
+        foreach (var prop in element.EnumerateObject())
+        {
+            switch (prop.Name)
+            {
+                case "maxParallelSmt":
+                    if (prop.Value.ValueKind != JsonValueKind.Number ||
+                        !prop.Value.TryGetInt32(out var n) ||
+                        n < 1)
+                    {
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.ConfigJsonParseError,
+                            $"'verify.maxParallelSmt' in '{configPath}' must be a positive integer.",
+                            DiagnosticSeverity.Error,
+                            FileLocation));
+                        continue;
+                    }
+                    maxParallelSmt = n;
+                    break;
+
+                default:
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.ConfigUnknownField,
+                        $"Unknown field 'verify.{prop.Name}' in '{configPath}'. This field is ignored.",
+                        DiagnosticSeverity.Warning,
+                        FileLocation));
+                    break;
+            }
+        }
+
+        return new VerifyConfig(maxParallelSmt);
     }
 
     private static string? ParseTrulicLang(

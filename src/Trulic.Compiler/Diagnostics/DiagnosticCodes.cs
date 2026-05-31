@@ -82,6 +82,17 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ForallBindingUnresolved = "TRULIC3009";
 
+    /// <summary>
+    /// A hand-written <c>verify</c> row did not pass when executed: its
+    /// assertion evaluated false (<c>Failed</c>) or it could not be run
+    /// (<c>Unverified</c>, e.g. the surrounding module failed to compile).
+    /// Distinct from <see cref="MissingHappyPathVerification"/> (TRULIC3001),
+    /// which is a static-analysis finding that a function lacks a happy-path
+    /// verify — this code reports the outcome of running one that exists.
+    /// Surfaced by the live-verification LSP path; default severity error.
+    /// </summary>
+    public const string VerifyFailed = "TRULIC3010";
+
     // Transition warnings (TRULIC2xxx)
     public const string TransitionNotExhaustive = "TRULIC2011";
 
