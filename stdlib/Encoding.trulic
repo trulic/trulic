@@ -14,11 +14,19 @@ rationale {
 /// Converts bytes to hexadecimal string (lowercase).
 /// Used for checksums, binary data display, and debugging.
 public extern ToHex(data: Bytes): String
+  verify "RFC 4648 hex encoding" {
+    (Bytes.Empty)             == ""
+    (Bytes.FromString("abc")) == "616263"
+  }
 
 /// Converts hexadecimal string to bytes.
 /// Accepts both lowercase and uppercase hex.
 /// Returns error for invalid hex characters or odd-length strings.
 public extern FromHex(text: String): Result<Bytes, EncodingError>
+  verify "decodes valid hex, rejects invalid" {
+    ("616263") == Bytes.FromString("abc")
+    ("0g") rejects EncodingError.InvalidHexCharacter
+  }
 
 // =============================================================================
 // Base64 Encoding
@@ -27,11 +35,19 @@ public extern FromHex(text: String): Result<Bytes, EncodingError>
 /// Converts bytes to Base64 string.
 /// Uses standard Base64 alphabet with padding.
 public extern ToBase64(data: Bytes): String
+  verify "RFC 4648 base64 encoding" {
+    (Bytes.Empty)             == ""
+    (Bytes.FromString("abc")) == "YWJj"
+  }
 
 /// Converts Base64 string to bytes.
 /// Accepts standard Base64 with or without padding.
 /// Returns error for invalid Base64 characters.
 public extern FromBase64(text: String): Result<Bytes, EncodingError>
+  verify "decodes valid base64, rejects invalid" {
+    ("YWJj") == Bytes.FromString("abc")
+    ("@@") rejects EncodingError.InvalidBase64Character
+  }
 
 // =============================================================================
 // UTF-8 Encoding
@@ -40,10 +56,18 @@ public extern FromBase64(text: String): Result<Bytes, EncodingError>
 /// Converts string to UTF-8 bytes.
 /// All valid Unicode strings can be encoded.
 public extern ToUtf8(text: String): Bytes
+  verify "UTF-8 encoding" {
+    ("")    == Bytes.Empty
+    ("abc") == Bytes.FromHex("616263")
+  }
 
 /// Converts UTF-8 bytes to string.
 /// Returns error for invalid UTF-8 byte sequences.
 public extern FromUtf8(data: Bytes): Result<String, EncodingError>
+  verify "decodes valid UTF-8, rejects invalid bytes" {
+    (Bytes.FromString("abc")) == "abc"
+    (Bytes.FromHex("ff")) rejects EncodingError.InvalidUtf8Sequence
+  }
 
 // =============================================================================
 // Error Types
