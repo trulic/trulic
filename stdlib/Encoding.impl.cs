@@ -39,8 +39,25 @@ public static partial class EncodingFunctions
 
     public static partial string ToBase64(byte[] data) => Convert.ToBase64String(data);
 
+    private static bool IsBase64Char(char c) =>
+        (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+        (c >= '0' && c <= '9') || c == '+' || c == '/';
+
     public static partial Result<byte[], EncodingError> FromBase64(string text)
     {
+        // Locate the first character outside the Base64 alphabet (allowing
+        // trailing '=' padding) so the error payload's Position/Character point
+        // at the actual offending byte rather than a fixed 0.
+        bool sawPad = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c == '=') { sawPad = true; continue; }
+            if (sawPad || !IsBase64Char(c))
+                return Result.Error<byte[], EncodingError>(
+                    EncodingError.InvalidBase64Character(i, c.ToString()));
+        }
+
         // The contract accepts Base64 "with or without padding", but
         // Convert.FromBase64String requires length to be a multiple of four —
         // restore the missing '=' padding first. A length ≡ 1 (mod 4) is not a
@@ -53,14 +70,8 @@ public static partial class EncodingFunctions
         };
         if (padded.Length % 4 != 0)
             return Result.Error<byte[], EncodingError>(EncodingError.InvalidBase64Character(text.Length, text));
-        try
-        {
-            return Result.Ok<byte[], EncodingError>(Convert.FromBase64String(padded));
-        }
-        catch (FormatException)
-        {
-            return Result.Error<byte[], EncodingError>(EncodingError.InvalidBase64Character(0, text));
-        }
+
+        return Result.Ok<byte[], EncodingError>(Convert.FromBase64String(padded));
     }
 
     // Fully qualified: the enclosing namespace `Standard.Encoding` shadows the
@@ -74,9 +85,11 @@ public static partial class EncodingFunctions
             var strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
             return Result.Ok<string, EncodingError>(strict.GetString(data));
         }
-        catch (DecoderFallbackException)
+        catch (DecoderFallbackException ex)
         {
-            return Result.Error<string, EncodingError>(EncodingError.InvalidUtf8Sequence(0));
+            // ex.Index is the byte offset of the failing sequence within the
+            // current decode, so the payload points at the actual bad byte.
+            return Result.Error<string, EncodingError>(EncodingError.InvalidUtf8Sequence(ex.Index));
         }
     }
 }
