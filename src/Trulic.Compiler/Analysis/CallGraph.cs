@@ -1,0 +1,444 @@
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// A shared, cross-module directed call graph keyed on fully-qualified
+/// function names (<c>"Module.Function"</c>), with edges pointing from caller
+/// to callee. Consolidates the graph construction, AST call-target extraction,
+/// and import-aware callee resolution that were previously inlined in
+/// <see cref="RecursionAnalyzer"/>, so every reachability analysis
+/// (recursion-cycle detection, extern-taint propagation) builds on one
+/// traversal and one resolver instead of a bespoke copy each.
+/// <para>
+/// Unlike the old per-analysis graph, <c>extern</c> declarations are kept as
+/// <em>sink nodes</em>: they are registered (and recorded in
+/// <see cref="ExternNodes"/>) so a call can resolve to them, but they have no
+/// outgoing edges because they have no body the spec can see through. A sink
+/// can never participate in a cycle, so this is transparent to recursion
+/// detection while giving <see cref="ExternTaintAnalyzer"/> the boundary nodes
+/// it needs.
+/// </para>
+/// </summary>
+public sealed class CallGraph
+{
+    /// <summary>Adjacency: caller FQN → set of callee FQNs.</summary>
+    public IReadOnlyDictionary<string, HashSet<string>> Edges { get; }
+
+    /// <summary>Declaration location per function FQN, for diagnostics.</summary>
+    public IReadOnlyDictionary<string, SourceLocation> Locations { get; }
+
+    /// <summary>Short (unqualified) display name per function FQN.</summary>
+    public IReadOnlyDictionary<string, string> DisplayNames { get; }
+
+    /// <summary>The subset of nodes that are <c>extern</c> declarations.</summary>
+    public IReadOnlyCollection<string> ExternNodes => _externNodes;
+
+    private readonly HashSet<string> _externNodes;
+    private readonly Dictionary<string, List<string>> _byShortName;
+    private readonly Dictionary<string, ModuleImports> _importsByModule;
+
+    private CallGraph(
+        Dictionary<string, HashSet<string>> edges,
+        Dictionary<string, SourceLocation> locations,
+        Dictionary<string, string> displayNames,
+        HashSet<string> externNodes,
+        Dictionary<string, List<string>> byShortName,
+        Dictionary<string, ModuleImports> importsByModule)
+    {
+        Edges = edges;
+        Locations = locations;
+        DisplayNames = displayNames;
+        _externNodes = externNodes;
+        _byShortName = byShortName;
+        _importsByModule = importsByModule;
+    }
+
+    private readonly record struct ModuleImports(
+        HashSet<string> Modules,
+        Dictionary<string, string> Aliases);
+
+    /// <summary>Whether the given FQN is an <c>extern</c> declaration node.</summary>
+    public bool IsExtern(string fqn) => _externNodes.Contains(fqn);
+
+    /// <summary>
+    /// Resolve a written call target — its optional qualifier path and short
+    /// name, as produced by the call-graph extractor — to a callee FQN, using
+    /// <paramref name="callerModule"/>'s import context. Returns <c>null</c>
+    /// when the target resolves to no known function node (e.g. a variant
+    /// constructor or an unresolved name).
+    /// </summary>
+    public string? Resolve(string? qualifier, string shortName, string callerModule)
+    {
+        var imports = _importsByModule.TryGetValue(callerModule, out var mi)
+            ? mi
+            : new ModuleImports(new HashSet<string>(StringComparer.Ordinal), new Dictionary<string, string>(StringComparer.Ordinal));
+        var resolved = ResolveCallee(qualifier, shortName, callerModule, imports.Modules, imports.Aliases, _byShortName);
+        return resolved is not null && Edges.ContainsKey(resolved) ? resolved : null;
+    }
+
+    /// <summary>
+    /// Build the call graph across <paramref name="modules"/>. Every user
+    /// function (extern and bodied) becomes a node; edges are collected from
+    /// each bodied function's body, check clauses, and verify-block
+    /// assertions.
+    /// </summary>
+    public static CallGraph Build(IReadOnlyList<ModuleDecl> modules)
+    {
+        var graph = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var locations = new Dictionary<string, SourceLocation>(StringComparer.Ordinal);
+        var displayNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        var externNodes = new HashSet<string>(StringComparer.Ordinal);
+
+        // First pass: register every user function so name resolution can see
+        // them, regardless of import visibility. Externs (and any bodyless
+        // function) are registered as sink nodes — resolvable targets with no
+        // outgoing edges.
+        var byShortName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var module in modules)
+        {
+            foreach (var func in module.Declarations.OfType<FunctionDecl>())
+            {
+                var qualified = module.Name + "." + func.Name;
+                graph[qualified] = new HashSet<string>(StringComparer.Ordinal);
+                locations[qualified] = func.Location;
+                displayNames[qualified] = func.Name;
+                if (func.Kind == FunctionKind.Extern || func.Body is null)
+                    externNodes.Add(qualified);
+
+                if (!byShortName.TryGetValue(func.Name, out var owners))
+                {
+                    owners = [];
+                    byShortName[func.Name] = owners;
+                }
+                owners.Add(module.Name);
+            }
+        }
+
+        // Second pass: walk each bodied function and collect call edges. Sink
+        // nodes (externs) contribute no edges. The per-module import context
+        // is retained so cross-module resolution (Resolve) can be replayed
+        // later without re-deriving it.
+        var importsByModule = new Dictionary<string, ModuleImports>(StringComparer.Ordinal);
+        foreach (var module in modules)
+        {
+            var importedModules = new HashSet<string>(
+                module.Imports.Select(i => i.ModulePath),
+                StringComparer.Ordinal);
+
+            // Import aliases: every import implicitly aliases to the last
+            // segment of its module path (matching SymbolTable.ImportFrom);
+            // `import X as Y` overrides that with an explicit alias.
+            var importAliases = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var imp in module.Imports)
+            {
+                var alias = string.IsNullOrEmpty(imp.Alias)
+                    ? imp.ModulePath.Split('.').Last()
+                    : imp.Alias!;
+                importAliases[alias] = imp.ModulePath;
+            }
+            importsByModule[module.Name] = new ModuleImports(importedModules, importAliases);
+
+            foreach (var func in module.Declarations.OfType<FunctionDecl>())
+            {
+                if (func.Kind == FunctionKind.Extern || func.Body is null) continue;
+
+                var qualified = module.Name + "." + func.Name;
+                CollectFromFunction(func, qualified, module.Name, importedModules, importAliases, byShortName, graph);
+            }
+        }
+
+        return new CallGraph(graph, locations, displayNames, externNodes, byShortName, importsByModule);
+    }
+
+    /// <summary>
+    /// Collect call edges from every expression context inside a function
+    /// declaration — body, check-clause conditions and reject expressions,
+    /// and verify-block assertions (both inputs and expectation values).
+    /// </summary>
+    private static void CollectFromFunction(
+        FunctionDecl func,
+        string callerQualified,
+        string callerModule,
+        HashSet<string> importedModules,
+        Dictionary<string, string> importAliases,
+        Dictionary<string, List<string>> byShortName,
+        Dictionary<string, HashSet<string>> graph)
+    {
+        void Walk(AstNode node) =>
+            CollectCallEdges(node, callerQualified, callerModule, importedModules, importAliases, byShortName, graph);
+
+        if (func.Body is not null)
+            Walk(func.Body);
+
+        foreach (var check in func.Checks)
+        {
+            Walk(check.Condition);
+            Walk(check.RejectsExpr);
+        }
+
+        foreach (var verify in func.VerifyBlocks)
+        {
+            foreach (var assertion in verify.Assertions)
+            {
+                foreach (var input in assertion.Inputs)
+                    Walk(input);
+
+                var expected = assertion.Expected;
+                if (expected.EqualityValue is not null) Walk(expected.EqualityValue);
+                if (expected.RejectsValue is not null) Walk(expected.RejectsValue);
+                if (expected.PatternFields is not null)
+                    foreach (var field in expected.PatternFields)
+                        Walk(field);
+                if (expected.EmitsValues is not null)
+                    foreach (var emit in expected.EmitsValues)
+                        Walk(emit);
+            }
+        }
+    }
+
+    private static void CollectCallEdges(
+        AstNode node,
+        string callerQualified,
+        string callerModule,
+        HashSet<string> importedModules,
+        Dictionary<string, string> importAliases,
+        Dictionary<string, List<string>> byShortName,
+        Dictionary<string, HashSet<string>> graph)
+    {
+        foreach (var (qualifier, calleeName) in CollectCalleeRefs(node))
+        {
+            var calleeQualified = ResolveCallee(qualifier, calleeName, callerModule, importedModules, importAliases, byShortName);
+            if (calleeQualified is not null && graph.ContainsKey(calleeQualified))
+                graph[callerQualified].Add(calleeQualified);
+        }
+    }
+
+    /// <summary>
+    /// Resolve a call to its owning module. When the call is qualified
+    /// (<c>X.F(...)</c>), prefer the explicit qualifier: it may name an
+    /// import alias or a module path directly. Unqualified calls fall
+    /// through to the caller's own module first, then its imports.
+    /// </summary>
+    private static string? ResolveCallee(
+        string? qualifier,
+        string shortName,
+        string callerModule,
+        HashSet<string> importedModules,
+        Dictionary<string, string> importAliases,
+        Dictionary<string, List<string>> byShortName)
+    {
+        if (qualifier is not null)
+        {
+            // Aliased import: qualifier is the alias, resolve to underlying module.
+            if (importAliases.TryGetValue(qualifier, out var aliased))
+                return aliased + "." + shortName;
+
+            // Direct module path (e.g. `Test.B.F()`).
+            if (importedModules.Contains(qualifier) || string.Equals(qualifier, callerModule, StringComparison.Ordinal))
+                return qualifier + "." + shortName;
+
+            // A qualifier that doesn't match any module or alias is most
+            // likely a union/error variant constructor (e.g.
+            // `Status.Cancelled(arg)`). Returning null prevents a spurious
+            // edge to any function that happens to share the short name.
+            return null;
+        }
+
+        if (!byShortName.TryGetValue(shortName, out var owners) || owners.Count == 0)
+            return null;
+
+        if (owners.Contains(callerModule))
+            return callerModule + "." + shortName;
+
+        // First-wins across imports. Safe in well-formed code because
+        // SymbolTable.ImportFrom rejects short-name conflicts upstream with
+        // TRULIC2003 (DuplicateDeclaration).
+        foreach (var owner in owners)
+            if (importedModules.Contains(owner))
+                return owner + "." + shortName;
+
+        return null;
+    }
+
+    /// <summary>
+    /// Walk the AST and yield <c>(qualifier?, name)</c> for every call
+    /// target. <c>qualifier</c> is non-null when the call was written as
+    /// <c>X.F(...)</c>; <c>X</c> may be an import alias, a module path, or a
+    /// type name (the resolver disambiguates). UFCS calls
+    /// (<c>obj.fn(args)</c>, represented pre-rewrite as
+    /// <c>CallExpr(MemberAccessExpr(obj, "fn"), args)</c>) yield the bare
+    /// member name.
+    /// </summary>
+    private static IEnumerable<(string? Qualifier, string Name)> CollectCalleeRefs(AstNode node)
+    {
+        switch (node)
+        {
+            case Block block:
+                foreach (var stmt in block.Statements)
+                    foreach (var r in CollectCalleeRefs(stmt))
+                        yield return r;
+                if (block.TrailingExpr is not null)
+                    foreach (var r in CollectCalleeRefs(block.TrailingExpr))
+                        yield return r;
+                break;
+            case ExprStatement expr:
+                foreach (var r in CollectCalleeRefs(expr.Expression))
+                    yield return r;
+                break;
+            case ReturnStatement ret:
+                foreach (var r in CollectCalleeRefs(ret.Value))
+                    yield return r;
+                break;
+            case LetStatement let:
+                foreach (var r in CollectCalleeRefs(let.Value))
+                    yield return r;
+                break;
+            case IfStatement ifs:
+                foreach (var r in CollectCalleeRefs(ifs.Condition))
+                    yield return r;
+                foreach (var r in CollectCalleeRefs(ifs.ThenBlock))
+                    yield return r;
+                if (ifs.ElseBlock is not null)
+                    foreach (var r in CollectCalleeRefs(ifs.ElseBlock))
+                        yield return r;
+                break;
+            case CallExpr call:
+                switch (call.Target)
+                {
+                    case IdentifierExpr id:
+                        yield return (null, id.Name);
+                        break;
+                    case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
+                        // Treat all but the last segment as the qualifier
+                        // path. For `A.B.F()` the qualifier is "A.B".
+                        var qual = string.Join(".", qid.Parts.Take(qid.Parts.Count - 1));
+                        yield return (qual, qid.Parts[^1]);
+                        break;
+                    case QualifiedIdentifierExpr qid:
+                        // Defensive: a single-segment qualified path
+                        // degrades to an unqualified call.
+                        yield return (null, qid.Parts[0]);
+                        break;
+                    case MemberAccessExpr ma:
+                        // UFCS: `obj.fn(args)` ≡ `fn(obj, args)`.
+                        yield return (null, ma.MemberName);
+                        foreach (var r in CollectCalleeRefs(ma.Object))
+                            yield return r;
+                        break;
+                    default:
+                        foreach (var r in CollectCalleeRefs(call.Target))
+                            yield return r;
+                        break;
+                }
+                foreach (var arg in call.Arguments)
+                    foreach (var r in CollectCalleeRefs(arg))
+                        yield return r;
+                break;
+            case MemberAccessExpr member:
+                foreach (var r in CollectCalleeRefs(member.Object))
+                    yield return r;
+                break;
+            case BinaryExpr bin:
+                foreach (var r in CollectCalleeRefs(bin.Left))
+                    yield return r;
+                foreach (var r in CollectCalleeRefs(bin.Right))
+                    yield return r;
+                break;
+            case UnaryExpr una:
+                foreach (var r in CollectCalleeRefs(una.Operand))
+                    yield return r;
+                break;
+            case IfExpr ife:
+                foreach (var r in CollectCalleeRefs(ife.Condition))
+                    yield return r;
+                foreach (var r in CollectCalleeRefs(ife.ThenBranch))
+                    yield return r;
+                foreach (var r in CollectCalleeRefs(ife.ElseBranch))
+                    yield return r;
+                break;
+            case IndexExpr idx:
+                foreach (var r in CollectCalleeRefs(idx.Collection))
+                    yield return r;
+                foreach (var r in CollectCalleeRefs(idx.Index))
+                    yield return r;
+                break;
+            case ListExpr list:
+                foreach (var element in list.Elements)
+                    foreach (var r in CollectCalleeRefs(element))
+                        yield return r;
+                break;
+            case TableExpr table:
+                foreach (var inp in table.InputVars)
+                    foreach (var r in CollectCalleeRefs(inp))
+                        yield return r;
+                foreach (var row in table.Rows)
+                {
+                    foreach (var pat in row.Patterns)
+                        foreach (var r in CollectCalleeRefs(pat))
+                            yield return r;
+                    foreach (var r in CollectCalleeRefs(row.Result))
+                        yield return r;
+                }
+                break;
+            case SomeExpr some:
+                foreach (var r in CollectCalleeRefs(some.Value))
+                    yield return r;
+                break;
+            case RoundedDivisionExpr rd:
+                foreach (var r in CollectCalleeRefs(rd.Left))
+                    yield return r;
+                foreach (var r in CollectCalleeRefs(rd.Right))
+                    yield return r;
+                break;
+            case WithExpr with:
+                foreach (var r in CollectCalleeRefs(with.Base))
+                    yield return r;
+                foreach (var assignment in with.Assignments)
+                    foreach (var r in CollectCalleeRefs(assignment))
+                        yield return r;
+                break;
+            case FieldAssignment field:
+                foreach (var r in CollectCalleeRefs(field.Value))
+                    yield return r;
+                break;
+            case IndexedFieldAssignment indexed:
+                foreach (var seg in indexed.Segments)
+                    if (seg.Index is not null)
+                        foreach (var r in CollectCalleeRefs(seg.Index))
+                            yield return r;
+                foreach (var r in CollectCalleeRefs(indexed.Value))
+                    yield return r;
+                break;
+            case ConstructExpr ctor:
+                foreach (var assignment in ctor.Assignments)
+                    foreach (var r in CollectCalleeRefs(assignment.Value))
+                        yield return r;
+                break;
+            case EmitStatement emit:
+                foreach (var r in CollectCalleeRefs(emit.Event))
+                    yield return r;
+                break;
+            case RejectStatement rej:
+                foreach (var r in CollectCalleeRefs(rej.Error))
+                    yield return r;
+                break;
+            case MatchExpr match:
+                foreach (var r in CollectCalleeRefs(match.Subject))
+                    yield return r;
+                foreach (var arm in match.Arms)
+                {
+                    foreach (var r in CollectCalleeRefs(arm.Body))
+                        yield return r;
+                    if (arm.Guard is not null)
+                        foreach (var r in CollectCalleeRefs(arm.Guard))
+                            yield return r;
+                }
+                break;
+            case LambdaExpr lambda:
+                foreach (var r in CollectCalleeRefs(lambda.Body))
+                    yield return r;
+                break;
+        }
+    }
+}
