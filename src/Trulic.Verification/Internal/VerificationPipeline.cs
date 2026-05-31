@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Threading;
 using Microsoft.CodeAnalysis;
@@ -51,6 +52,160 @@ internal static class VerificationPipeline
     }
 
     /// <summary>
+    /// Read the host C# implementation file(s) bound to every <c>extern
+    /// module</c> via its <c>impl "…"</c> clause (ADR-0005), resolved relative
+    /// to the declaring <c>.trulic</c>. The returned sources are appended to
+    /// <see cref="EmitAll"/>'s output so the bodies compile together with the
+    /// emitted partial declarations; <paramref name="implHintNames"/> records
+    /// which trees the purity gate must scope to. A clause naming a file that
+    /// does not exist yields a TRULIC3012 diagnostic.
+    /// </summary>
+    public static List<(string HintName, string SourceText)> CollectExternImplSources(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        out IReadOnlyList<CompilerDiagnostic> diagnostics,
+        out IReadOnlySet<string> implHintNames)
+    {
+        var sources = new List<(string, string)>();
+        var diags = new List<CompilerDiagnostic>();
+        var hints = new HashSet<string>(StringComparer.Ordinal);
+
+        for (int i = 0; i < modules.Count; i++)
+        {
+            var module = modules[i];
+            if (module.ImplPaths.Count == 0) continue;
+
+            var baseDir = Path.GetDirectoryName(Path.GetFullPath(modulePaths[i])) ?? ".";
+            foreach (var rel in module.ImplPaths)
+            {
+                // The impl path must be relative and stay under the declaring
+                // .trulic's directory. Reject a rooted path up front: even one
+                // that happens to point inside the tree makes verification depend
+                // on a machine-local checkout location, and `Path.Combine` would
+                // silently discard baseDir for it. A `../` escape is caught by the
+                // IsUnder check below.
+                if (Path.IsPathRooted(rel))
+                {
+                    diags.Add(new CompilerDiagnostic(
+                        DiagnosticCodes.ExternImplFileNotFound,
+                        $"extern module '{module.Name}' binds implementation '{rel}', " +
+                        "but absolute paths are not allowed. " +
+                        "The 'impl' path must be relative to the declaring .trulic file.",
+                        Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                        module.Location));
+                    continue;
+                }
+
+                var full = Path.GetFullPath(Path.Combine(baseDir, rel));
+
+                // A `../` escape would bind machine-local files outside the
+                // checked-in library source, making verification non-portable.
+                if (!IsUnder(baseDir, full))
+                {
+                    diags.Add(new CompilerDiagnostic(
+                        DiagnosticCodes.ExternImplFileNotFound,
+                        $"extern module '{module.Name}' binds implementation '{rel}', " +
+                        "but that path resolves outside the declaring .trulic file's directory. " +
+                        "The 'impl' path must be relative and stay within the library source tree.",
+                        Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                        module.Location));
+                    continue;
+                }
+
+                if (!File.Exists(full))
+                {
+                    diags.Add(new CompilerDiagnostic(
+                        DiagnosticCodes.ExternImplFileNotFound,
+                        $"extern module '{module.Name}' binds implementation '{rel}', " +
+                        $"but no such file was found (looked in '{baseDir}'). " +
+                        "The 'impl' path is resolved relative to the declaring .trulic file.",
+                        Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                        module.Location));
+                    continue;
+                }
+
+                // The lexical check above is on the path as written; a symlink
+                // under the module dir can still point outside it, and
+                // File.ReadAllText would follow it. Resolve the final link
+                // target and re-check so a symlink can't escape the source tree.
+                var resolved = ResolveFinalTarget(full);
+                if (!IsUnder(baseDir, resolved))
+                {
+                    diags.Add(new CompilerDiagnostic(
+                        DiagnosticCodes.ExternImplFileNotFound,
+                        $"extern module '{module.Name}' binds implementation '{rel}', " +
+                        "but it resolves (via a symbolic link) to a target outside the " +
+                        "declaring .trulic file's directory.",
+                        Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                        module.Location));
+                    continue;
+                }
+
+                if (!hints.Add(full)) continue;
+                try
+                {
+                    sources.Add((full, File.ReadAllText(full)));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    diags.Add(new CompilerDiagnostic(
+                        DiagnosticCodes.ExternImplFileNotFound,
+                        $"extern module '{module.Name}' binds implementation '{rel}', " +
+                        $"but the file could not be read: {ex.Message}",
+                        Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                        module.Location));
+                }
+            }
+        }
+
+        diagnostics = diags;
+        implHintNames = hints;
+        return sources;
+    }
+
+    /// <summary>
+    /// True if <paramref name="fullPath"/> is <paramref name="baseDir"/> itself
+    /// or a descendant of it. Both are already absolute+normalized; the trailing
+    /// separator prevents a sibling like <c>/a/bc</c> from matching base
+    /// <c>/a/b</c>. Comparison case-sensitivity follows the host OS: ordinal on
+    /// case-sensitive filesystems (Linux) so a case-variant sibling
+    /// (<c>/repo/library</c> vs <c>/repo/Library</c>) is correctly a different
+    /// directory; case-insensitive on Windows/macOS where it is the same
+    /// directory (and an ordinal compare would falsely reject legitimate impls,
+    /// e.g. a <c>C:</c> vs <c>c:</c> drive-letter mismatch).
+    /// </summary>
+    /// <summary>
+    /// Resolve a file path through any symbolic links to its final physical
+    /// target (absolute, normalized). Returns <paramref name="fullPath"/>
+    /// unchanged when it is not a link or cannot be resolved.
+    /// </summary>
+    private static string ResolveFinalTarget(string fullPath)
+    {
+        try
+        {
+            var info = new FileInfo(fullPath);
+            var target = info.ResolveLinkTarget(returnFinalTarget: true);
+            return target is null ? fullPath : Path.GetFullPath(target.FullName);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return fullPath;
+        }
+    }
+
+    private static bool IsUnder(string baseDir, string fullPath)
+    {
+        var root = baseDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        var candidate = fullPath + Path.DirectorySeparatorChar;
+        var caseInsensitive =
+            RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ||
+            RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+        return candidate.StartsWith(root,
+            caseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Build the metadata reference set Roslyn needs to compile the emitted
     /// code. Falls back to a deterministic minimal set if the
     /// <c>TRUSTED_PLATFORM_ASSEMBLIES</c> hint is absent (some single-file /
@@ -80,6 +235,13 @@ internal static class VerificationPipeline
                 Path.Combine(runtimeDir, "System.Collections.dll"),
                 Path.Combine(runtimeDir, "System.Collections.Immutable.dll"),
                 Path.Combine(runtimeDir, "System.Console.dll"),
+                // Extern impls (e.g. stdlib Security/Encoding) lean on these;
+                // keep the fallback set in step with the normal TPA path so
+                // `compile verify` doesn't fail with TRULIC0001 in single-file /
+                // native-AOT hosts. Missing files are skipped by File.Exists.
+                Path.Combine(runtimeDir, "System.Security.Cryptography.dll"),
+                Path.Combine(runtimeDir, "System.Text.Encoding.dll"),
+                Path.Combine(runtimeDir, "System.Text.Encoding.Extensions.dll"),
             };
             foreach (var p in fallbackDlls)
             {
@@ -102,7 +264,8 @@ internal static class VerificationPipeline
         CompileInMemory(
             IReadOnlyList<(string HintName, string SourceText)> sources,
             MetadataReference[] references,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            IReadOnlySet<string>? purityScopeHintNames = null)
     {
         if (sources.Count == 0)
             return (null, null, Array.Empty<CompilerDiagnostic>());
@@ -118,11 +281,22 @@ internal static class VerificationPipeline
             references: references,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
+        var diagnostics = new List<CompilerDiagnostic>();
+
+        // ADR-0005 purity gate — runs over the host-authored extern impl trees
+        // before execution. A violation is a hard, non-suppressible failure
+        // (TRULIC3011): we do not load or run an impure domain.
+        if (purityScopeHintNames is { Count: > 0 })
+        {
+            var implTrees = syntaxTrees.Where(t => purityScopeHintNames.Contains(t.FilePath));
+            diagnostics.AddRange(Purity.PurityGate.Analyze(compilation, implTrees, cancellationToken));
+        }
+
         using var ms = new MemoryStream();
         var emitResult = compilation.Emit(ms, cancellationToken: cancellationToken);
         if (!emitResult.Success)
         {
-            var compileDiagnostics = emitResult.Diagnostics
+            diagnostics.AddRange(emitResult.Diagnostics
                 .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
                 .Select(d =>
                 {
@@ -135,17 +309,18 @@ internal static class VerificationPipeline
                         Message: $"Generated C# compilation failed in {path}({line},{col}): {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}",
                         Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
                         Location: new SourceLocation(line, col));
-                })
-                .ToList();
-            return (null, null, compileDiagnostics);
+                }));
         }
+
+        if (HasErrors(diagnostics))
+            return (null, null, diagnostics);
 
         ms.Seek(0, SeekOrigin.Begin);
         var alc = new AssemblyLoadContext(
             name: "Trulic.Verification.InProcess_" + Guid.NewGuid().ToString("N"),
             isCollectible: true);
         var assembly = alc.LoadFromStream(ms);
-        return (assembly, alc, Array.Empty<CompilerDiagnostic>());
+        return (assembly, alc, diagnostics);
     }
 
     /// <summary>

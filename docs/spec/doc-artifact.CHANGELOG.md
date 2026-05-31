@@ -14,7 +14,26 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.6 — 2026-04 (current)
+## 0.7 — 2026-05 (current)
+
+### 2026-05 — extern visibility + impl binding (ADR-0005, #307)
+
+- `module` gains an optional `implPaths` array: the host C#
+  implementation file(s) bound to an `extern module` via its
+  `impl "…"` clause, relative to the declaring `.trulic`. Present only
+  on extern modules that declare the clause.
+- `function` gains an optional `visibility` enum (`"public"` |
+  `"internal"`), emitted only for `extern` functions — the only
+  declaration kind with a visibility concept today. A bare `extern` is
+  library-internal; `public extern` is host-callable. Absent on
+  `pure`/`contextual`, which consumers treat as `public`.
+- Both additions are optional *fields*, but the schema pins `version` with
+  `const` and sets `additionalProperties: false` on module/function objects, so
+  a validator using the `0.6` schema will **reject** a `0.7` artifact carrying
+  `implPaths`/`visibility`. Consumers must update to the `0.7` schema to
+  validate post-#307 artifacts; the `version` bump signals exactly that.
+
+## 0.6 — 2026-04
 
 ### 2026-05 — `requirementAnchor.kind` gains `"moduleVc"` (backwards-compatible addition)
 

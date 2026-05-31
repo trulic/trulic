@@ -70,6 +70,18 @@ import Examples.Shared { }
     }
 
     [Fact]
+    public void ExternModule_ImplClauseWithoutPath_Fails()
+    {
+        AssertParseFailure("extern module Standard.Security impl");
+    }
+
+    [Fact]
+    public void ExternModule_ImplClauseWithNonStringPath_Fails()
+    {
+        AssertParseFailure("extern module Standard.Security impl Security");
+    }
+
+    [Fact]
     public void CompletelyEmptyInput_Fails()
     {
         AssertParseFailure("");

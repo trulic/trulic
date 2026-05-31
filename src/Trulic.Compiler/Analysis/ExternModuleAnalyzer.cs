@@ -16,6 +16,19 @@ public static class ExternModuleAnalyzer
     {
         var diagnostics = new List<Diagnostic>();
 
+        // ADR-0005: the `impl "…"` clause binds an extern module to its host C#
+        // implementation. It is only meaningful on an extern module.
+        if (!module.IsExtern && module.ImplPaths.Count > 0)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ImplClauseOnNonExternModule,
+                $"module '{module.Name}' has an 'impl' clause but is not an 'extern module'. " +
+                "The 'impl' clause binds an extern module to its host C# implementation; " +
+                "remove it, or declare the module 'extern module'.",
+                DiagnosticSeverity.Error,
+                module.Location));
+        }
+
         if (module.IsExtern)
         {
             foreach (var decl in module.Declarations)

@@ -357,16 +357,66 @@ public class CodeGenCompilationTests
     private static string LoadStdlib(string name) =>
         File.ReadAllText(Path.Combine(StdlibDir, name));
 
-    [Fact]
-    public void StdlibSecurity_GeneratedCode_Compiles()
+    /// <summary>
+    /// Compiles a stdlib extern module's emitted C# together with the host
+    /// implementation `.cs` bound by its `impl "…"` clause (ADR-0005). The
+    /// emitted partials are unimplemented declarations; without the impl this
+    /// would fail to compile — which is exactly the binding the C# compiler
+    /// enforces.
+    /// </summary>
+    private static void AssertExternModuleWithImplCompiles(string trulicName, params string[] implNames)
     {
-        AssertEmittedCodeCompiles(LoadStdlib("Security.trulic"));
+        var module = TrulicParser.Parse(LoadStdlib(trulicName));
+
+        var analysisErrors = Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        Assert.NotEmpty(emitted);
+
+        var trees = emitted
+            .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .ToList();
+        foreach (var impl in implNames)
+        {
+            var implText = File.ReadAllText(Path.Combine(StdlibDir, impl));
+            trees.Add(CSharpSyntaxTree.ParseText(implText, path: impl));
+        }
+
+        var compilation = CSharpCompilation.Create(
+            "TestAssembly",
+            trees,
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var diagnostics = compilation.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        if (diagnostics.Count > 0)
+        {
+            var errors = string.Join(Environment.NewLine,
+                diagnostics.Select(d => $"  {d.Location}: {d.GetMessage()}"));
+            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
+                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
+            Assert.Fail($"Extern module + impl has compilation errors:\n{errors}\n\nGenerated sources:\n{sources}");
+        }
     }
 
     [Fact]
-    public void StdlibEncoding_GeneratedCode_Compiles()
+    public void StdlibSecurity_GeneratedCodeWithImpl_Compiles()
     {
-        AssertEmittedCodeCompiles(LoadStdlib("Encoding.trulic"));
+        AssertExternModuleWithImplCompiles("Security.trulic", "Security.impl.cs");
+    }
+
+    [Fact]
+    public void StdlibEncoding_GeneratedCodeWithImpl_Compiles()
+    {
+        AssertExternModuleWithImplCompiles("Encoding.trulic", "Encoding.impl.cs");
     }
 
     [Fact]

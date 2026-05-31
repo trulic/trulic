@@ -1,0 +1,86 @@
+// Host implementation for the `Standard.Security` extern module (ADR-0005).
+//
+// Bound to Security.trulic via its `impl "Security.impl.cs"` clause. Each body
+// is a pure, deterministic BCL primitive: no ambient input, no side effects.
+// The verify pipeline compiles this file into its in-memory compilation and
+// purity-checks it (TRULIC3011) — any impure construct here fails verification.
+//
+// Randomness (salts, nonces) is intentionally NOT generated here; callers
+// supply it, keeping these primitives pure. RandomNumberGenerator and the rest
+// of the impure crypto surface stay on the purity denylist even though the
+// pure hashers below share its namespace.
+
+using System;
+using System.Security.Cryptography;
+
+namespace Standard.Security;
+
+public static partial class SecurityFunctions
+{
+    public static partial byte[] Sha256(byte[] data) => SHA256.HashData(data);
+
+    public static partial byte[] Sha512(byte[] data) => SHA512.HashData(data);
+
+    public static partial byte[] HmacSha256(byte[] key, byte[] data) =>
+        HMACSHA256.HashData(key, data);
+
+    public static partial byte[] HmacSha512(byte[] key, byte[] data) =>
+        HMACSHA512.HashData(key, data);
+
+    public static partial string Pbkdf2(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
+        Convert.ToBase64String(Pbkdf2Bytes(password, salt, iterations, hashAlgorithm));
+
+    public static partial byte[] Pbkdf2Bytes(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
+        Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashName(hashAlgorithm), KeyLength(hashAlgorithm));
+
+    public static partial bool VerifyPbkdf2Bytes(byte[] storedHash, string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm)
+    {
+        // Derive the canonical key length, never `storedHash.Length`: an empty
+        // or truncated stored hash would otherwise make FixedTimeEquals compare
+        // only that many bytes (an empty stored hash matches any password).
+        var expected = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashName(hashAlgorithm), KeyLength(hashAlgorithm));
+        return CryptographicOperations.FixedTimeEquals(storedHash, expected);
+    }
+
+    public static partial int Crc32(byte[] data)
+    {
+        uint crc = 0xFFFFFFFFu;
+        foreach (var b in data)
+            crc = (crc >> 8) ^ Crc32Table[(crc ^ b) & 0xFF];
+        return unchecked((int)(crc ^ 0xFFFFFFFFu));
+    }
+
+    public static partial byte[] Md5(byte[] data) => MD5.HashData(data);
+
+    public static partial byte[] Sha1(byte[] data) => SHA1.HashData(data);
+
+    private static HashAlgorithmName HashName(HashAlgorithm algorithm) => algorithm switch
+    {
+        HashAlgorithm.SHA512_ => HashAlgorithmName.SHA512,
+        _ => HashAlgorithmName.SHA256,
+    };
+
+    private static int KeyLength(HashAlgorithm algorithm) => algorithm switch
+    {
+        HashAlgorithm.SHA512_ => 64,
+        _ => 32,
+    };
+
+    // CRC32 (IEEE 802.3) lookup table. `static readonly` over an array that is
+    // initialised once and never mutated — a deterministic constant table, the
+    // canonical shape the purity gate's static-field rule deliberately permits.
+    private static readonly uint[] Crc32Table = BuildCrc32Table();
+
+    private static uint[] BuildCrc32Table()
+    {
+        var table = new uint[256];
+        for (uint i = 0; i < 256; i++)
+        {
+            uint c = i;
+            for (int k = 0; k < 8; k++)
+                c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            table[i] = c;
+        }
+        return table;
+    }
+}

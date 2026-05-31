@@ -67,6 +67,8 @@ public enum TokenKind
     Proof,
     Conjecture,
     Where,
+    ImplKeyword,
+    Public,
 
     // Rounding modes
     Ceiling,
@@ -201,6 +203,8 @@ public sealed record Token(TokenKind Kind, string Value, int Line, int Column)
         ["proof"] = TokenKind.Proof,
         ["conjecture"] = TokenKind.Conjecture,
         ["where"] = TokenKind.Where,
+        ["impl"] = TokenKind.ImplKeyword,
+        ["public"] = TokenKind.Public,
 
         // Uppercase keywords
         ["Some"] = TokenKind.Some,

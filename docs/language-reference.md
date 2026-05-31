@@ -1495,15 +1495,18 @@ public static Result<AuditLog, LogError> RecordTransfer(
 
 ### Extern Functions
 
-Extern functions declare **domain primitives** — operations that are conceptually pure (deterministic, no side effects, no ambient input) but whose body cannot be expressed in Trulic source, such as cryptographic hashes or encoding routines. The host runtime provides the implementation via partial classes or dependency injection.
+Extern functions declare **domain primitives** — operations that are conceptually pure (deterministic, no side effects, no ambient input) but whose body cannot be expressed in Trulic source, such as cryptographic hashes or encoding routines. The library that declares the extern bundles its C# implementation; consumers import and call it but never see or write the body.
 
 **Where extern declarations are allowed.** Extern declarations are only legal inside a module introduced as `extern module Foo.Bar`. Such a module may contain only extern declarations and the supporting `error` and `union` types referenced in their signatures — no `pure` or `contextual` functions, no shapes, no entities. Application code never declares extern; needs are met by importing an extern module from the stdlib or a trusted library.
 
-```trulic
-extern module Standard.Encoding
+**The `impl` clause binds the implementation.** An extern module names the host C# file(s) that implement it, relative to the declaring `.trulic`:
 
-extern ToHex(data: Bytes): String
-extern FromHex(text: String): Result<Bytes, EncodingError>
+```trulic
+extern module Standard.Encoding impl "Encoding.impl.cs"
+
+public extern ToHex(data: Bytes): String
+public extern FromHex(text: String): Result<Bytes, EncodingError>
+extern HexNibble(value: Integer): String
 
 error EncodingError {
   InvalidHexCharacter(Position: Integer, Character: String)
@@ -1511,9 +1514,13 @@ error EncodingError {
 }
 ```
 
-**Conceptual purity.** An extern function must behave as if it were pure: the same inputs must produce the same outputs, with no observable side effects and no access to ambient state (time, randomness, identifiers, the network). Nondeterminism is the job of **capabilities** (`Moment`, `Seed`, `CauseId`) on contextual functions, not extern.
+The compiler emits the wrapper as a `public static partial class` with a partial-method declaration per extern; the library author supplies the matching partial body in the bound file, and the C# compiler enforces the match (an unimplemented partial is a compile error). A clause naming a missing file is `TRULIC3012`; the clause is rejected on a non-extern module with `TRULIC2041`.
 
-**No clauses, no body.** Extern functions cannot have `rejects`, `using`, or `emits` clauses, verify blocks, or bodies. Errors are expressed in the return type — typically `Result<T, SomeError>`. `pure` and `contextual` functions always require a body.
+**Visibility — host-implemented, not host-callable.** A bare `extern` is library-`internal`; `public extern` exports a host-callable wrapper. The host's job is to *implement* a primitive the domain depends on, not to *call* it — host code drives the domain through ordinary Trulic functions, which dispatch to externs internally. Most externs are internal helpers, so `public` is the deliberate opt-in.
+
+**Conceptual purity is enforced, not assumed.** An extern function must behave as if it were pure: same inputs, same outputs, no observable side effects, no ambient state (time, randomness, identifiers, locale, the network). The verify pipeline **purity-checks** the bound implementation and rejects impure constructs — banned BCL APIs, `unsafe`/pointers, mutable static state — as `TRULIC3011`, a non-suppressible soundness floor. Nondeterminism is the job of **capabilities** (`Moment`, `Seed`, `CauseId`) on contextual functions, never an extern. See [ADR-0005](adr/0005-extern-host-implemented-not-host-callable.md).
+
+**No clauses, no body.** Extern functions cannot have `rejects`, `using`, or `emits` clauses, verify blocks, or Trulic bodies. Errors are expressed in the return type — typically `Result<T, SomeError>`. `pure` and `contextual` functions always require a body.
 
 **Why the restriction.** Extern is a library-author tool for declaring domain primitives, not an application-author tool for calling host code. Restricting extern to dedicated modules prevents it from being used as a backdoor FFI that bypasses capabilities and undermines the "no ambient access" rule. See [ADR-0001](adr/0001-extern-restricted-to-extern-modules.md).
 
@@ -3123,27 +3130,27 @@ Immutable binary type with hex literal syntax (`0xDEADBEEF`). Methods: `.Length`
 
 ## 10.2 Standard.Security Module
 
-Pure cryptographic and hashing functions. All randomness provided by caller.
+Pure cryptographic and hashing functions, each bound to a pure-BCL implementation in `Security.impl.cs` and purity-checked at verify time (ADR-0005). All randomness is provided by the caller.
 
 Functions are organized conceptually but accessed directly under Security:
 
 **Integrity functions**: `Security.Sha256`, `Security.Sha512`, `Security.HmacSha256`, `Security.HmacSha512`
 
-**Password functions**: `Security.Argon2id`, `Security.BCrypt`, `Security.Pbkdf2`, `Security.Verify` (PHC format), `Security.Argon2idBytes`, `Security.BCryptBytes`, `Security.Pbkdf2Bytes`, `Security.VerifyArgon2idBytes`, `Security.VerifyBCryptBytes`, `Security.VerifyPbkdf2Bytes` (raw bytes)
+**Password functions**: `Security.Pbkdf2`, `Security.Pbkdf2Bytes`, `Security.VerifyPbkdf2Bytes`
 
-> ⚠️ The test runner automatically clamps work factors to prevent test suite slowdowns.
-
-**Utility functions**: `Security.MurmurHash3`, `Security.Crc32` (non-cryptographic)
+**Utility functions**: `Security.Crc32` (non-cryptographic)
 
 **Legacy functions**: `Security.Md5`, `Security.Sha1` (INSECURE, legacy only)
 
-**Types**: `HashAlgorithm` enum (SHA256, SHA512)
+**Types**: `HashAlgorithm` union (SHA256, SHA512)
 
 ```trulic
-pure ValidateLogin(hash: String, input: String): Boolean {
-    return Security.Verify(hash, input);
+pure CheckIntegrity(data: Bytes, expected: Bytes): Boolean {
+    return Security.Sha256(data) == expected;
 }
 ```
+
+> The Argon2id, BCrypt, and MurmurHash3 families need third-party dependencies and are tracked for a follow-up that decides the stdlib's NuGet-dependency policy; they are not part of the current pure-BCL surface.
 
 ## 10.3 Standard.Encoding Module
 

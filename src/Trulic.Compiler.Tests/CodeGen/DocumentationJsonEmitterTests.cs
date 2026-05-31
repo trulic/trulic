@@ -27,6 +27,44 @@ public class DocumentationJsonEmitterTests
         JsonDocument.Parse(json);
 
     // =========================================================================
+    // ADR-0005: extern visibility + impl binding in the doc artifact
+    // =========================================================================
+
+    [Fact]
+    public void ExternModule_ImplPaths_AndPerFunctionVisibility_Surface()
+    {
+        var json = EmitJson("""
+            extern module Standard.Security impl "Security.impl.cs"
+
+            public extern Sha256(data: Bytes): Bytes
+            extern Helper(x: Integer): Integer
+            """);
+        var module = ParseJson(json).RootElement.GetProperty("modules")[0];
+
+        var implPaths = module.GetProperty("implPaths");
+        Assert.Equal("Security.impl.cs", implPaths[0].GetString());
+
+        var functions = module.GetProperty("functions");
+        var byName = functions.EnumerateArray().ToDictionary(f => f.GetProperty("name").GetString()!);
+        Assert.Equal("public", byName["Sha256"].GetProperty("visibility").GetString());
+        Assert.Equal("internal", byName["Helper"].GetProperty("visibility").GetString());
+    }
+
+    [Fact]
+    public void NonExternFunction_OmitsVisibility_AndModuleOmitsImplPaths()
+    {
+        var json = EmitJson("""
+            module Test.App
+            pure Add(a: Integer, b: Integer): Integer { return a + b; }
+            """);
+        var module = ParseJson(json).RootElement.GetProperty("modules")[0];
+
+        Assert.False(module.TryGetProperty("implPaths", out _));
+        var add = module.GetProperty("functions")[0];
+        Assert.False(add.TryGetProperty("visibility", out _));
+    }
+
+    // =========================================================================
     // Basic structure
     // =========================================================================
 
@@ -35,7 +73,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.6", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.7", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -522,7 +560,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.6", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.7", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]

@@ -18,6 +18,19 @@ public static class FunctionEmitter
         var paramStr = string.Join(", ", BuildParameterList(decl, context));
 
         sb.Append(CommonEmitter.EmitFunctionXmlDoc(decl.Doc, decl.VerifyBlocks, indent: "    "));
+
+        // Extern functions emit a partial-method *declaration* only (ADR-0005):
+        // the library author supplies the body in a same-class partial bound via
+        // the extern module's `impl "…"` clause, and the C# compiler enforces the
+        // match (an unimplemented partial is a compile error). `public extern`
+        // exports a host-callable wrapper; bare `extern` stays library-internal.
+        if (decl.Kind == FunctionKind.Extern)
+        {
+            var access = decl.IsPublic ? "public" : "internal";
+            sb.AppendLine($"    {access} static partial {returnType} {decl.Name}({paramStr});");
+            return sb.ToString();
+        }
+
         sb.AppendLine($"    public static {returnType} {decl.Name}({paramStr})");
         sb.AppendLine("    {");
 
@@ -25,25 +38,6 @@ public static class FunctionEmitter
         EmitFunctionBody(sb, decl, "        ", rejectingFunctions, emitsType, context);
 
         sb.AppendLine("    }");
-        return sb.ToString();
-    }
-
-    /// <summary>Emits a function in the context of a static class wrapper.</summary>
-    public static string EmitStandalone(FunctionDecl decl,
-        IReadOnlyDictionary<string, string>? inferredEmits = null,
-        EmitContext? context = null)
-    {
-        var sb = new StringBuilder();
-        var returnType = BuildReturnType(decl, inferredEmits, context, out var emitsType);
-        var paramStr = string.Join(", ", BuildParameterList(decl, context));
-
-        sb.Append(CommonEmitter.EmitFunctionXmlDoc(decl.Doc, decl.VerifyBlocks));
-        sb.AppendLine($"public static {returnType} {decl.Name}({paramStr})");
-        sb.AppendLine("{");
-
-        EmitFunctionBody(sb, decl, "    ", emitsType: emitsType, context: context);
-
-        sb.AppendLine("}");
         return sb.ToString();
     }
 
@@ -127,12 +121,8 @@ public static class FunctionEmitter
         string indent, IReadOnlyDictionary<string, string>? rejectingFunctions,
         string? emitsType, EmitContext? context)
     {
-        // Extern functions — emit placeholder for host-provided implementation
-        if (decl.Kind == FunctionKind.Extern)
-        {
-            sb.AppendLine($"{indent}throw new NotImplementedException(\"Extern function '{decl.Name}' requires a host-provided implementation. Override this method in a partial class or register an implementation via dependency injection.\");");
-            return;
-        }
+        // Extern functions never reach here: `Emit` emits a body-less partial
+        // declaration for them (ADR-0005) and returns before any body is built.
 
         // If function emits, declare the intents bag (typed as the marker
         // base, not the specific event union) so future intent kinds can

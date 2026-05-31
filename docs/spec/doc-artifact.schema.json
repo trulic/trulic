@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.6; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.7; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.6",
-      "description": "Artifact schema version. Pinned to `0.6` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.7",
+      "description": "Artifact schema version. Pinned to `0.7` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "generatedAt": {
       "type": "string",
@@ -47,6 +47,11 @@
         "isExtern": {
           "type": "boolean",
           "description": "True when the module was declared `extern module Foo` (ADR-0001). An extern module contains only `extern` function declarations plus the error and union types referenced in their signatures. Optional for backwards compatibility with artifacts emitted by compilers predating this field; current compilers always emit it."
+        },
+        "implPaths": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Host C# implementation file(s) bound to this extern module via its `impl \"…\"` clause, relative to the declaring `.trulic` (ADR-0005). Present only on extern modules that declare the clause; lets a doc reader locate the implementation of a contract."
         },
         "rationale": {
           "type": "string",
@@ -253,6 +258,11 @@
         "name": { "type": "string" },
         "docs": { "type": "string" },
         "kind": { "type": "string", "enum": ["pure", "contextual", "extern"] },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "internal"],
+          "description": "ADR-0005 visibility of an `extern` function's emitted C# wrapper: `public` is host-callable, `internal` is library-internal. Emitted only for `extern` functions (the only kind with a visibility concept today); absent on `pure`/`contextual`, which consumers treat as `public`."
+        },
         "returns": { "type": "string" },
         "params": {
           "type": "array",

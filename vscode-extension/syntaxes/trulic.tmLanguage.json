@@ -194,7 +194,15 @@
         }
       },
       "end": "(?=$)",
-      "patterns": []
+      "patterns": [
+        {
+          "match": "\\b(impl)\\b",
+          "name": "keyword.declaration.impl.trulic"
+        },
+        {
+          "include": "#strings"
+        }
+      ]
     },
     "import": {
       "name": "meta.import.trulic",
@@ -1129,15 +1137,18 @@
     },
     "externFns": {
       "name": "meta.function.extern.trulic",
-      "begin": "\\b(extern)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\()",
+      "begin": "(?:\\b(public)\\s+)?\\b(extern)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\()",
       "beginCaptures": {
         "1": {
-          "name": "storage.type.function.trulic"
+          "name": "storage.modifier.trulic"
         },
         "2": {
-          "name": "entity.name.function.trulic"
+          "name": "storage.type.function.trulic"
         },
         "3": {
+          "name": "entity.name.function.trulic"
+        },
+        "4": {
           "name": "punctuation.section.parameters.begin.trulic"
         }
       },

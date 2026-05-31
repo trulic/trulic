@@ -339,21 +339,14 @@ public class FunctionEmitterTests
     }
 
     // =========================================================================
-    // EmitStandalone
+    // Emit — signature shapes
     // =========================================================================
 
-    private static string EmitStandalone(string source)
-    {
-        var module = TrulicParser.Parse(source);
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
-        var inferredEmits = IntentInferrer.InferEmits(module);
-        return FunctionEmitter.EmitStandalone(decl, inferredEmits: inferredEmits);
-    }
 
     [Fact]
-    public void EmitStandalone_PureFunction_ProducesStaticMethod()
+    public void Emit_PureFunction_ProducesStaticMethod()
     {
-        var code = EmitStandalone("""
+        var code = EmitFunction("""
             module Test.F
             pure Add(a: Integer, b: Integer): Integer {
               return a + b;
@@ -365,9 +358,9 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void EmitStandalone_WithRejects_WrapsReturnInResult()
+    public void Emit_WithRejects_WrapsReturnInResult()
     {
-        var code = EmitStandalone("""
+        var code = EmitFunction("""
             module Test.F
             error CalcError { Overflow }
             pure SafeCalc(x: Integer): Integer rejects CalcError {
@@ -379,9 +372,9 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void EmitStandalone_WithEmits_ReturnsDomainOutcome()
+    public void Emit_WithEmits_ReturnsDomainOutcome()
     {
-        var code = EmitStandalone("""
+        var code = EmitFunction("""
             module Test.F
             union OrderEvent { Created(Id: String) }
             pure Process(id: String): String {
@@ -395,9 +388,9 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void EmitStandalone_ContextualWithCapabilities_EmitsCapabilityParams()
+    public void Emit_ContextualWithCapabilities_EmitsCapabilityParams()
     {
-        var code = EmitStandalone("""
+        var code = EmitFunction("""
             module Test.F
             contextual DoWork(input: String): String
               using [Moment, Seed]
@@ -496,9 +489,60 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void EmitStandalone_WithShapeFirstParam_EmitsThisModifier()
+    public void ExternFunction_EmitsPartialDeclarationWithoutBody()
     {
-        var code = EmitStandalone("""
+        var code = EmitFunction("""
+            extern module Test.Externs impl "x.cs"
+            public extern Sha256(data: Bytes): Bytes
+            """);
+
+        // Declaration only — partial method, no body, terminated by ';'.
+        Assert.Contains("public static partial byte[] Sha256(byte[] data);", code);
+        Assert.DoesNotContain("NotImplementedException", code);
+        Assert.DoesNotContain("{", code);
+    }
+
+    [Fact]
+    public void ExternFunction_BareExtern_EmitsInternalAccessibility()
+    {
+        var code = EmitFunction("""
+            extern module Test.Externs impl "x.cs"
+            extern Helper(x: Integer): Integer
+            """);
+
+        Assert.Contains("internal static partial int Helper(int x);", code);
+        Assert.DoesNotContain("public static partial int Helper", code);
+    }
+
+    [Fact]
+    public void ExternModule_EmitsPartialFunctionsClass()
+    {
+        var module = TrulicParser.Parse("""
+            extern module Standard.Security impl "Security.impl.cs"
+            public extern Sha256(data: Bytes): Bytes
+            """);
+        var combined = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("public static partial class SecurityFunctions", combined);
+    }
+
+    [Fact]
+    public void NonExternModule_FunctionsClass_IsNotPartial()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.App
+            pure Add(a: Integer, b: Integer): Integer { return a + b; }
+            """);
+        var combined = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("public static class AppFunctions", combined);
+        Assert.DoesNotContain("partial class AppFunctions", combined);
+    }
+
+    [Fact]
+    public void Emit_WithShapeFirstParam_EmitsThisModifier()
+    {
+        var code = EmitFunction("""
             module Test.F
             pure GetTotal(order: Order): Integer {
               return order.Total;

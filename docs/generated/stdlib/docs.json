@@ -1,10 +1,13 @@
 {
-  "version": "0.6",
+  "version": "0.7",
   "modules": [
     {
       "name": "Standard.Encoding",
       "isExtern": true,
-      "rationale": "Safe, explicit conversion between Bytes and String formats prevents\nencoding confusion bugs and \"String as Bytes\" anti-patterns.\nAll conversions are pure and deterministic.",
+      "implPaths": [
+        "Encoding.impl.cs"
+      ],
+      "rationale": "Safe, explicit conversion between Bytes and String formats prevents\nencoding confusion bugs and \"String as Bytes\" anti-patterns.\nAll conversions are pure and deterministic, implemented in\nEncoding.impl.cs and purity-checked at verify time (ADR-0005).",
       "imports": [],
       "tags": [],
       "types": [],
@@ -73,6 +76,7 @@
           "name": "ToHex",
           "docs": "Converts bytes to hexadecimal string (lowercase).\nUsed for checksums, binary data display, and debugging.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "String",
           "params": [
             {
@@ -86,6 +90,7 @@
           "name": "FromHex",
           "docs": "Converts hexadecimal string to bytes.\nAccepts both lowercase and uppercase hex.\nReturns error for invalid hex characters or odd-length strings.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "Result<Bytes, EncodingError>",
           "params": [
             {
@@ -99,6 +104,7 @@
           "name": "ToBase64",
           "docs": "Converts bytes to Base64 string.\nUses standard Base64 alphabet with padding.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "String",
           "params": [
             {
@@ -112,6 +118,7 @@
           "name": "FromBase64",
           "docs": "Converts Base64 string to bytes.\nAccepts standard Base64 with or without padding.\nReturns error for invalid Base64 characters.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "Result<Bytes, EncodingError>",
           "params": [
             {
@@ -125,6 +132,7 @@
           "name": "ToUtf8",
           "docs": "Converts string to UTF-8 bytes.\nAll valid Unicode strings can be encoded.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "Bytes",
           "params": [
             {
@@ -138,6 +146,7 @@
           "name": "FromUtf8",
           "docs": "Converts UTF-8 bytes to string.\nReturns error for invalid UTF-8 byte sequences.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "Result<String, EncodingError>",
           "params": [
             {
@@ -407,7 +416,10 @@
     {
       "name": "Standard.Security",
       "isExtern": true,
-      "rationale": "Security operations require deterministic, pure implementations for \ndata integrity, password handling, and legacy system interoperability.\nAll randomness (salts, nonces) must be provided by the caller to \nmaintain purity and testability.",
+      "implPaths": [
+        "Security.impl.cs"
+      ],
+      "rationale": "Security operations require deterministic, pure implementations for\ndata integrity, password handling, and legacy system interoperability.\nAll randomness (salts, nonces) must be provided by the caller to\nmaintain purity and testability. Each extern is bound to a pure-BCL\nimplementation in Security.impl.cs and purity-checked at verify time\n(ADR-0005).",
       "imports": [],
       "tags": [],
       "types": [],
@@ -434,6 +446,7 @@
           "name": "Sha256",
           "docs": "Computes SHA-256 hash of the input data.\nUsed for data integrity, checksums, and PII masking.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "Bytes",
           "params": [
             {
@@ -447,6 +460,7 @@
           "name": "Sha512",
           "docs": "Computes SHA-512 hash of the input data.\nUsed for enhanced security requirements.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "Bytes",
           "params": [
             {
@@ -460,6 +474,7 @@
           "name": "HmacSha256",
           "docs": "Computes HMAC-SHA256 using the provided key and data.\nUsed for message authentication and API key generation.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "Bytes",
           "params": [
             {
@@ -477,6 +492,7 @@
           "name": "HmacSha512",
           "docs": "Computes HMAC-SHA512 using the provided key and data.\nUsed for enhanced message authentication.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "Bytes",
           "params": [
             {
@@ -491,59 +507,10 @@
           "verifications": []
         },
         {
-          "name": "Argon2id",
-          "docs": "Derives a password hash using Argon2id (modern default).\nReturns PHC string format for storage.\nSalt must be at least 8 bytes (16 bytes recommended).\nWork factors are automatically clamped during test execution.",
-          "kind": "extern",
-          "returns": "String",
-          "params": [
-            {
-              "name": "password",
-              "type": "String"
-            },
-            {
-              "name": "salt",
-              "type": "Bytes"
-            },
-            {
-              "name": "iterations",
-              "type": "Integer"
-            },
-            {
-              "name": "memory",
-              "type": "Integer"
-            },
-            {
-              "name": "parallelism",
-              "type": "Integer"
-            }
-          ],
-          "verifications": []
-        },
-        {
-          "name": "BCrypt",
-          "docs": "Derives a password hash using BCrypt (legacy support).\nReturns PHC string format for storage.\nSalt must be exactly 16 bytes.\nWork factor is automatically clamped during test execution.",
-          "kind": "extern",
-          "returns": "String",
-          "params": [
-            {
-              "name": "password",
-              "type": "String"
-            },
-            {
-              "name": "salt",
-              "type": "Bytes"
-            },
-            {
-              "name": "workFactor",
-              "type": "Integer"
-            }
-          ],
-          "verifications": []
-        },
-        {
           "name": "Pbkdf2",
-          "docs": "Derives a password hash using PBKDF2 (FIPS-compliant).\nReturns PHC string format for storage.\nSalt must be at least 8 bytes (16 bytes recommended).\nIterations are automatically clamped during test execution.",
+          "docs": "Derives a password hash using PBKDF2 (FIPS-compliant).\nReturns the derived key as a Base64 string.\nSalt must be at least 8 bytes (16 bytes recommended).\nIterations are provided by the caller for determinism.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "String",
           "params": [
             {
@@ -561,81 +528,15 @@
             {
               "name": "hashAlgorithm",
               "type": "HashAlgorithm"
-            }
-          ],
-          "verifications": []
-        },
-        {
-          "name": "Verify",
-          "docs": "Verifies a password against a stored hash.\nSupports all PHC formats (Argon2id, BCrypt, PBKDF2).",
-          "kind": "extern",
-          "returns": "Boolean",
-          "params": [
-            {
-              "name": "hash",
-              "type": "String"
-            },
-            {
-              "name": "password",
-              "type": "String"
-            }
-          ],
-          "verifications": []
-        },
-        {
-          "name": "Argon2idBytes",
-          "docs": "Derives a password hash using Argon2id returning raw bytes.\nFor applications that need the raw hash bytes for custom encoding or storage formats.\nSalt must be at least 8 bytes (16 bytes recommended).",
-          "kind": "extern",
-          "returns": "Bytes",
-          "params": [
-            {
-              "name": "password",
-              "type": "String"
-            },
-            {
-              "name": "salt",
-              "type": "Bytes"
-            },
-            {
-              "name": "iterations",
-              "type": "Integer"
-            },
-            {
-              "name": "memory",
-              "type": "Integer"
-            },
-            {
-              "name": "parallelism",
-              "type": "Integer"
-            }
-          ],
-          "verifications": []
-        },
-        {
-          "name": "BCryptBytes",
-          "docs": "Derives a password hash using BCrypt returning raw bytes.\nFor applications that need the raw hash bytes for custom encoding or storage formats.\nSalt must be exactly 16 bytes.",
-          "kind": "extern",
-          "returns": "Bytes",
-          "params": [
-            {
-              "name": "password",
-              "type": "String"
-            },
-            {
-              "name": "salt",
-              "type": "Bytes"
-            },
-            {
-              "name": "workFactor",
-              "type": "Integer"
             }
           ],
           "verifications": []
         },
         {
           "name": "Pbkdf2Bytes",
-          "docs": "Derives a password hash using PBKDF2 returning raw bytes.\nFor applications that need the raw hash bytes for custom encoding or storage formats.\nSalt must be at least 8 bytes (16 bytes recommended).",
+          "docs": "Derives a password hash using PBKDF2 returning raw bytes.\nFor applications that need the raw hash bytes for custom encoding.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "Bytes",
           "params": [
             {
@@ -658,67 +559,10 @@
           "verifications": []
         },
         {
-          "name": "VerifyArgon2idBytes",
-          "docs": "Verifies an Argon2id password hash against stored bytes.",
-          "kind": "extern",
-          "returns": "Boolean",
-          "params": [
-            {
-              "name": "storedHash",
-              "type": "Bytes"
-            },
-            {
-              "name": "password",
-              "type": "String"
-            },
-            {
-              "name": "salt",
-              "type": "Bytes"
-            },
-            {
-              "name": "iterations",
-              "type": "Integer"
-            },
-            {
-              "name": "memory",
-              "type": "Integer"
-            },
-            {
-              "name": "parallelism",
-              "type": "Integer"
-            }
-          ],
-          "verifications": []
-        },
-        {
-          "name": "VerifyBCryptBytes",
-          "docs": "Verifies a BCrypt password hash against stored bytes.",
-          "kind": "extern",
-          "returns": "Boolean",
-          "params": [
-            {
-              "name": "storedHash",
-              "type": "Bytes"
-            },
-            {
-              "name": "password",
-              "type": "String"
-            },
-            {
-              "name": "salt",
-              "type": "Bytes"
-            },
-            {
-              "name": "workFactor",
-              "type": "Integer"
-            }
-          ],
-          "verifications": []
-        },
-        {
           "name": "VerifyPbkdf2Bytes",
-          "docs": "Verifies a PBKDF2 password hash against stored bytes.",
+          "docs": "Verifies a PBKDF2-derived key against stored bytes in constant time.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "Boolean",
           "params": [
             {
@@ -740,19 +584,6 @@
             {
               "name": "hashAlgorithm",
               "type": "HashAlgorithm"
-            }
-          ],
-          "verifications": []
-        },
-        {
-          "name": "MurmurHash3",
-          "docs": "Computes MurmurHash3 (32-bit) for fast bucketing and sharding.\nNot cryptographically secure - use for performance-critical scenarios.",
-          "kind": "extern",
-          "returns": "Integer",
-          "params": [
-            {
-              "name": "data",
-              "type": "Bytes"
             }
           ],
           "verifications": []
@@ -761,6 +592,7 @@
           "name": "Crc32",
           "docs": "Computes CRC32 checksum for data integrity checks.\nNot cryptographically secure - use for error detection only.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "Integer",
           "params": [
             {
@@ -774,6 +606,7 @@
           "name": "Md5",
           "docs": "Computes MD5 hash (INSECURE - legacy systems only).\nDO NOT use for new systems. Retained only for legacy integration.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "Bytes",
           "params": [
             {
@@ -787,6 +620,7 @@
           "name": "Sha1",
           "docs": "Computes SHA-1 hash (INSECURE - legacy systems only).\nDO NOT use for new systems. Retained only for legacy integration.",
           "kind": "extern",
+          "visibility": "public",
           "returns": "Bytes",
           "params": [
             {

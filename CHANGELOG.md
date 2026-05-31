@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Externs are host-implemented, not host-callable — and verified pure** (#307, ADR-0005).
+  - `extern module` gains an `impl "…"` clause binding it to its host C#
+    implementation file(s), relative to the declaring `.trulic`. The compiler
+    emits the wrapper as a `public static partial class` with a partial-method
+    declaration per extern; the library author supplies the matching partial
+    body, and the C# compiler enforces the binding. A clause on a non-extern
+    module is `TRULIC2041`; a clause naming a missing file is `TRULIC3012`.
+  - Per-function visibility: a bare `extern` is library-`internal`,
+    `public extern` is host-callable.
+  - **Purity gate (`TRULIC3011`)** — the verify pipeline ingests the bound C#
+    implementations and rejects impure constructs: a curated, embedded
+    BannedApiAnalyzers-format denylist (filesystem, network, console, ambient
+    clock/locale, randomness, sync-over-async, reflection, interop — matched at
+    symbol level for the mixed `System.Security.Cryptography` and `System.IO`
+    namespaces) plus a non-symbol complement (`unsafe`/pointer/`stackalloc`/
+    `fixed`, mutable static fields). The closed reference set keeps third-party
+    calls from resolving. `TRULIC3011` is a fixed-`error` soundness floor — not
+    overridable via `trulic.json`.
+  - Stdlib `Security`/`Encoding` migrated to the model with pure-BCL companion
+    impls; third-party-backed externs (`Argon2id`, `BCrypt`, `MurmurHash3` and
+    cousins) trimmed pending the stdlib NuGet-dependency-policy follow-up.
+  - Doc artifact schema `0.6` → `0.7`: `module.implPaths` and per-extern
+    `function.visibility`.
+
 - **Live verification: instant inner-loop feedback via in-process runner and LSP decorations** (#276).
   - `Trulic.Verification.IncrementalDriver` — warm-state in-process session API
     the LSP scheduler drives. Owns a Roslyn `CSharpCompilation` swapped tree-by-tree

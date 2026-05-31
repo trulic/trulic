@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.6";
+    internal const string ArtifactVersion = "0.7";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -185,6 +185,17 @@ public static class DocumentationJsonEmitter
         w.WriteStartObject();
         w.WriteString("name", module.Name);
         w.WriteBoolean("isExtern", module.IsExtern);
+
+        // ADR-0005: the host C# implementation file(s) bound to an extern
+        // module. Surfaced so doc readers can locate the implementation of a
+        // contract; emitted only when the `impl "…"` clause is present.
+        if (module.ImplPaths.Count > 0)
+        {
+            w.WriteStartArray("implPaths");
+            foreach (var path in module.ImplPaths)
+                w.WriteStringValue(path);
+            w.WriteEndArray();
+        }
 
         if (module.Rationale is not null)
             w.WriteString("rationale", module.Rationale.Text.Trim());
@@ -688,6 +699,12 @@ public static class DocumentationJsonEmitter
         w.WriteString("name", func.Name);
         WriteDoc(w, func.Doc);
         w.WriteString("kind", func.Kind.ToString().ToLowerInvariant());
+        // ADR-0005 visibility, surfaced only for externs (the only declaration
+        // kind with a visibility concept today). `public` externs are
+        // host-callable; bare externs are library-internal. Pure/contextual
+        // functions omit the field and default to public for consumers.
+        if (func.Kind == FunctionKind.Extern)
+            w.WriteString("visibility", func.IsPublic ? "public" : "internal");
         w.WriteString("returns", func.ReturnType.Format());
 
         // Parameters
