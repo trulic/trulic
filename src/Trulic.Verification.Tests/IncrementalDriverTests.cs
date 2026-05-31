@@ -506,4 +506,27 @@ public class IncrementalDriverTests : IDisposable
         var second = driver.ExecuteEntries(driver.ListEntries());
         Assert.Contains(second.Diagnostics, d => d.Code == "TRULIC3011");
     }
+
+    [Fact]
+    public void ExecuteEntries_RecompilesWithError_WhenBoundImplFileDeleted()
+    {
+        // Deleting a bound impl file must also invalidate the warm assembly
+        // (the stamp goes to "missing"), so the next run recompiles and reports
+        // the now-missing impl rather than serving stale results.
+        var trulicPath = Path.Combine(_tempDir, "D.trulic");
+        var implPath = Path.Combine(_tempDir, "D.impl.cs");
+        File.WriteAllText(trulicPath,
+            "extern module Test.Ext impl \"D.impl.cs\"\n\npublic extern Run(data: Bytes): Bytes\n");
+        File.WriteAllText(implPath,
+            "namespace Test.Ext; public static partial class ExtFunctions { public static partial byte[] Run(byte[] data) => data; }");
+        var module = Parse(File.ReadAllText(trulicPath));
+        using var driver = IncrementalDriver.Create(new[] { (trulicPath, module) });
+
+        var first = driver.ExecuteEntries(driver.ListEntries());
+        Assert.DoesNotContain(first.Diagnostics, d => d.Code == "TRULIC3012");
+
+        File.Delete(implPath);
+        var second = driver.ExecuteEntries(driver.ListEntries());
+        Assert.Contains(second.Diagnostics, d => d.Code == "TRULIC3012");
+    }
 }

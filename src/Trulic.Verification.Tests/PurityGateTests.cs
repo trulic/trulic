@@ -223,6 +223,56 @@ public class PurityGateTests : IDisposable
     }
 
     [Fact]
+    public void StaticGetOnlyProperties_AreAllowed()
+    {
+        // Get-only static properties (expression-bodied and accessor-list forms)
+        // are constants by another name — they must NOT trip the mutable-static
+        // rule, exercising the non-set accessor paths.
+        Write("M.trulic", """
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Run(data: Bytes): Integer
+            """);
+        Write("M.impl.cs", """
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static int Expr => 7;
+                private static int GetOnly { get; } = 9;
+                public static partial int Run(byte[] data) => Expr + GetOnly + data.Length;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.Equal(0, CountPurity(run));
+    }
+
+    [Fact]
+    public void StaticEventWithAccessors_FiresTrulic3011()
+    {
+        // An accessor-bodied static event (EventDeclarationSyntax, distinct from
+        // the field-like EventFieldDeclarationSyntax) is still mutable static state.
+        Write("M.trulic", """
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Run(data: Bytes): Integer
+            """);
+        Write("M.impl.cs", """
+            using System;
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static event EventHandler Evt { add { } remove { } }
+                public static partial int Run(byte[] data) { Evt += (_, _) => { }; return data.Length; }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.Contains(run.Diagnostics, d =>
+            d.Code == DiagnosticCodes.ImpureExternImplementation && d.Message.Contains("static event"));
+    }
+
+    [Fact]
     public void StaticEvent_FiresTrulic3011()
     {
         Write("M.trulic", """
