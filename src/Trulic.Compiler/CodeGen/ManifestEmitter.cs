@@ -229,7 +229,7 @@ public static class ManifestEmitter
         ModuleDecl module, string functionsClass)
     {
         var call = BuildFunctionCall(assertion, func, functionsClass);
-        var returnsResult = func.Rejects is not null;
+        var (returnsResult, successType) = ResolveResultShape(func);
         var expected = assertion.Expected;
 
         if (expected.RejectsValue is not null)
@@ -247,7 +247,7 @@ public static class ManifestEmitter
         }
         else if (expected.EqualityValue is not null)
         {
-            EmitEqualityCheck(sb, call, expected.EqualityValue, returnsResult, func, expected.ComparisonOp);
+            EmitEqualityCheck(sb, call, expected.EqualityValue, returnsResult, successType, expected.ComparisonOp);
         }
         else if (expected.PatternFields is not null)
         {
@@ -596,8 +596,25 @@ public static class ManifestEmitter
         return TypeRef.Simple(capability);
     }
 
+    /// <summary>
+    /// Resolves the success-value shape of a function for verify checking. A
+    /// <c>rejects</c> clause means the emitted return is <c>Result&lt;T,E&gt;</c>
+    /// with <c>T = ReturnType</c>; a declared <c>Result&lt;T,E&gt;</c> return
+    /// type (the form externs use — #280) unwraps to its first type argument.
+    /// Either way the equality check compares against the unwrapped success
+    /// value.
+    /// </summary>
+    private static (bool ReturnsResult, TypeRef SuccessType) ResolveResultShape(FunctionDecl func)
+    {
+        if (func.Rejects is not null)
+            return (true, func.ReturnType);
+        if (func.ReturnType is { Name: "Result", TypeArgs: { Count: 2 } args })
+            return (true, args[0]);
+        return (false, func.ReturnType);
+    }
+
     private static void EmitEqualityCheck(
-        StringBuilder sb, string callExpr, AstNode expectedValue, bool returnsResult, FunctionDecl func,
+        StringBuilder sb, string callExpr, AstNode expectedValue, bool returnsResult, TypeRef successType,
         string comparisonOp = "==")
     {
         sb.AppendLine($"                    var __result = {callExpr};");
@@ -615,14 +632,35 @@ public static class ManifestEmitter
             sb.AppendLine("                    var __actual = __result;");
         }
 
-        var expectedCode = CoerceValue(expectedValue, func.ReturnType);
+        var expectedCode = CoerceValue(expectedValue, successType);
+        sb.AppendLine($"                    var __expected = {expectedCode};");
+
+        // Bytes (byte[]) has no value equality — compare structurally. This is
+        // what makes crypto known-answer vectors on Bytes-returning externs
+        // (#280) compare by content rather than reference.
+        if (successType.Name == "Bytes")
+        {
+            EmitBytesComparison(sb, comparisonOp);
+            return;
+        }
+
         // Match XUnitTestEmitter's cast-to-common-primitive — handles
         // constrained-alias equality (e.g. Money over Decimal) where boxed
         // equality on object fails even when underlying values match.
-        var castType = LiteralCastType(expectedValue, func.ReturnType);
-
-        sb.AppendLine($"                    var __expected = {expectedCode};");
+        var castType = LiteralCastType(expectedValue, successType);
         EmitComparisonOrEqualityCheck(sb, comparisonOp, castType, "__actual", "__expected");
+    }
+
+    /// <summary>Structural <c>byte[]</c> comparison for a verify row, rendering
+    /// mismatches as hex. Only <c>==</c> / <c>!=</c> are meaningful on Bytes.</summary>
+    private static void EmitBytesComparison(StringBuilder sb, string comparisonOp)
+    {
+        var equal = "System.Linq.Enumerable.SequenceEqual(__actual, __expected)";
+        var cond = comparisonOp == "!=" ? $"!{equal}" : equal;
+        sb.AppendLine($"                    if ({cond})");
+        sb.AppendLine("                        ctx.Pass();");
+        sb.AppendLine("                    else");
+        sb.AppendLine("                        ctx.Fail(System.Convert.ToHexString(__actual).ToLowerInvariant(), System.Convert.ToHexString(__expected).ToLowerInvariant());");
     }
 
     /// <summary>
