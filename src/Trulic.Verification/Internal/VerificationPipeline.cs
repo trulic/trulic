@@ -51,6 +51,56 @@ internal static class VerificationPipeline
     }
 
     /// <summary>
+    /// Read the host C# implementation file(s) bound to every <c>extern
+    /// module</c> via its <c>impl "…"</c> clause (ADR-0005), resolved relative
+    /// to the declaring <c>.trulic</c>. The returned sources are appended to
+    /// <see cref="EmitAll"/>'s output so the bodies compile together with the
+    /// emitted partial declarations; <paramref name="implHintNames"/> records
+    /// which trees the purity gate must scope to. A clause naming a file that
+    /// does not exist yields a TRULIC3012 diagnostic.
+    /// </summary>
+    public static List<(string HintName, string SourceText)> CollectExternImplSources(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        out IReadOnlyList<CompilerDiagnostic> diagnostics,
+        out IReadOnlySet<string> implHintNames)
+    {
+        var sources = new List<(string, string)>();
+        var diags = new List<CompilerDiagnostic>();
+        var hints = new HashSet<string>(StringComparer.Ordinal);
+
+        for (int i = 0; i < modules.Count; i++)
+        {
+            var module = modules[i];
+            if (module.ImplPaths.Count == 0) continue;
+
+            var baseDir = Path.GetDirectoryName(Path.GetFullPath(modulePaths[i])) ?? ".";
+            foreach (var rel in module.ImplPaths)
+            {
+                var full = Path.GetFullPath(Path.Combine(baseDir, rel));
+                if (!File.Exists(full))
+                {
+                    diags.Add(new CompilerDiagnostic(
+                        DiagnosticCodes.ExternImplFileNotFound,
+                        $"extern module '{module.Name}' binds implementation '{rel}', " +
+                        $"but no such file was found (looked in '{baseDir}'). " +
+                        "The 'impl' path is resolved relative to the declaring .trulic file.",
+                        Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                        module.Location));
+                    continue;
+                }
+
+                if (hints.Add(full))
+                    sources.Add((full, File.ReadAllText(full)));
+            }
+        }
+
+        diagnostics = diags;
+        implHintNames = hints;
+        return sources;
+    }
+
+    /// <summary>
     /// Build the metadata reference set Roslyn needs to compile the emitted
     /// code. Falls back to a deterministic minimal set if the
     /// <c>TRUSTED_PLATFORM_ASSEMBLIES</c> hint is absent (some single-file /
@@ -102,7 +152,8 @@ internal static class VerificationPipeline
         CompileInMemory(
             IReadOnlyList<(string HintName, string SourceText)> sources,
             MetadataReference[] references,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            IReadOnlySet<string>? purityScopeHintNames = null)
     {
         if (sources.Count == 0)
             return (null, null, Array.Empty<CompilerDiagnostic>());
@@ -118,11 +169,22 @@ internal static class VerificationPipeline
             references: references,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
+        var diagnostics = new List<CompilerDiagnostic>();
+
+        // ADR-0005 purity gate — runs over the host-authored extern impl trees
+        // before execution. A violation is a hard, non-suppressible failure
+        // (TRULIC3011): we do not load or run an impure domain.
+        if (purityScopeHintNames is { Count: > 0 })
+        {
+            var implTrees = syntaxTrees.Where(t => purityScopeHintNames.Contains(t.FilePath));
+            diagnostics.AddRange(Purity.PurityGate.Analyze(compilation, implTrees, cancellationToken));
+        }
+
         using var ms = new MemoryStream();
         var emitResult = compilation.Emit(ms, cancellationToken: cancellationToken);
         if (!emitResult.Success)
         {
-            var compileDiagnostics = emitResult.Diagnostics
+            diagnostics.AddRange(emitResult.Diagnostics
                 .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
                 .Select(d =>
                 {
@@ -135,17 +197,18 @@ internal static class VerificationPipeline
                         Message: $"Generated C# compilation failed in {path}({line},{col}): {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}",
                         Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
                         Location: new SourceLocation(line, col));
-                })
-                .ToList();
-            return (null, null, compileDiagnostics);
+                }));
         }
+
+        if (HasErrors(diagnostics))
+            return (null, null, diagnostics);
 
         ms.Seek(0, SeekOrigin.Begin);
         var alc = new AssemblyLoadContext(
             name: "Trulic.Verification.InProcess_" + Guid.NewGuid().ToString("N"),
             isCollectible: true);
         var assembly = alc.LoadFromStream(ms);
-        return (assembly, alc, Array.Empty<CompilerDiagnostic>());
+        return (assembly, alc, diagnostics);
     }
 
     /// <summary>

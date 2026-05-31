@@ -56,6 +56,7 @@ TRULIC3008	ConjectureRefusedDomain
 TRULIC3009	ForallBindingUnresolved
 TRULIC3010	VerifyFailed
 TRULIC3011	ImpureExternImplementation
+TRULIC3012	ExternImplFileNotFound
 TRULIC4001	ConfigJsonParseError
 TRULIC4002	ConfigUnknownField
 TRULIC4003	ConfigTrackerMissingIdPlaceholder

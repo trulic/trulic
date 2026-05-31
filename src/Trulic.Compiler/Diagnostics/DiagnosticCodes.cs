@@ -107,6 +107,14 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ImpureExternImplementation = "TRULIC3011";
 
+    /// <summary>
+    /// ADR-0005: an <c>extern module</c>'s <c>impl "…"</c> clause names a host
+    /// C# file the verify pipeline cannot find (resolved relative to the
+    /// declaring <c>.trulic</c>). Without the implementation the emitted
+    /// partial declarations are unbound, so verification cannot proceed.
+    /// </summary>
+    public const string ExternImplFileNotFound = "TRULIC3012";
+
     // Transition warnings (TRULIC2xxx)
     public const string TransitionNotExhaustive = "TRULIC2011";
 

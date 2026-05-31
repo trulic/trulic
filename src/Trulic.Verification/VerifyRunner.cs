@@ -95,16 +95,23 @@ public static class VerifyRunner
         diagnostics.AddRange(analysis.Diagnostics);
         if (HasErrors(diagnostics)) return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());
 
-        // Phase 3: Emit C# (domain + manifests). Materialise into syntax
-        // trees so Phase 4 can hand them to Roslyn.
+        // Phase 3: Emit C# (domain + manifests), then ingest the host C#
+        // implementations bound to any extern module (ADR-0005) so the bodies
+        // compile alongside the emitted partial declarations.
         var sources = VerificationPipeline.EmitAll(parsedModules, modulePaths);
+        var implSources = VerificationPipeline.CollectExternImplSources(
+            parsedModules, modulePaths, out var implDiagnostics, out var implHintNames);
+        sources.AddRange(implSources);
+        diagnostics.AddRange(implDiagnostics);
+        if (HasErrors(diagnostics)) return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());
 
         // Phase 4: Compile in-memory and load the resulting assembly into a
         // collectible AssemblyLoadContext so repeated runs (LSP, watch mode,
-        // long-lived hosts) don't accumulate in the default ALC.
+        // long-lived hosts) don't accumulate in the default ALC. The purity
+        // gate (TRULIC3011) runs over the extern impl trees before execution.
         var references = VerificationPipeline.BuildReferences();
         var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.CompileInMemory(
-            sources, references, cancellationToken);
+            sources, references, cancellationToken, implHintNames);
         diagnostics.AddRange(compileDiagnostics);
         if (assembly is null || loadContext is null || HasErrors(diagnostics))
             return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());

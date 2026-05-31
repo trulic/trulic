@@ -206,8 +206,14 @@ public sealed class IncrementalDriver : IIncrementalDriver
         {
             DisposeLoadContext();
             var sources = VerificationPipeline.EmitAll(moduleList, pathList);
+            var implSources = VerificationPipeline.CollectExternImplSources(
+                moduleList, pathList, out var implDiagnostics, out var implHintNames);
+            sources.AddRange(implSources);
+            diagnostics.AddRange(implDiagnostics);
+            if (VerificationPipeline.HasErrors(diagnostics))
+                return new DriverRun(diagnostics, results);
             var (asm, alc, compileDiagnostics) = VerificationPipeline.CompileInMemory(
-                sources, _references, cancellationToken);
+                sources, _references, cancellationToken, implHintNames);
             diagnostics.AddRange(compileDiagnostics);
             if (asm is null || alc is null || VerificationPipeline.HasErrors(diagnostics))
                 return new DriverRun(diagnostics, results);

@@ -1,0 +1,64 @@
+# ADR-0005 purity denylist for extern C# implementations.
+#
+# Format matches Microsoft.CodeAnalysis.BannedApiAnalyzers: one
+# documentation-comment ID per line (T:type, M:method, P:property, F:field,
+# N:namespace), optional `;` trailing note. A symbol use is impure if it (or an
+# enclosing type / namespace) matches an entry here. Curated, embedded, and
+# versioned with the toolchain — extern authors cannot weaken it.
+#
+# Grouped by WHY the API is impure. Two namespaces are deliberately matched at
+# SYMBOL level rather than as a whole, because they mix pure and impure members:
+#   - System.Security.Cryptography: the hashers (SHA256/HMAC…) are pure and must
+#     stay usable; only the RNG types are banned.
+#   - System.IO: in-memory streams are pure; only the filesystem types are banned.
+
+# --- Filesystem (side effects / ambient state) ---
+T:System.IO.File
+T:System.IO.Directory
+T:System.IO.FileStream
+T:System.IO.StreamReader
+T:System.IO.StreamWriter
+T:System.IO.Path
+T:System.IO.FileInfo
+T:System.IO.DirectoryInfo
+
+# --- Network (side effects / ambient input) ---
+N:System.Net
+N:System.Net.Http
+N:System.Net.Sockets
+
+# --- Console / environment / process (side effects / ambient input) ---
+T:System.Console
+T:System.Environment
+N:System.Diagnostics
+
+# --- Ambient clock (non-determinism) ---
+P:System.DateTime.Now
+P:System.DateTime.UtcNow
+P:System.DateTime.Today
+P:System.DateTimeOffset.Now
+P:System.DateTimeOffset.UtcNow
+
+# --- Randomness (non-determinism) ---
+T:System.Random
+M:System.Guid.NewGuid
+T:System.Security.Cryptography.RandomNumberGenerator
+T:System.Security.Cryptography.RNGCryptoServiceProvider
+
+# --- Ambient locale (non-determinism across environments) ---
+P:System.Globalization.CultureInfo.CurrentCulture
+P:System.Globalization.CultureInfo.CurrentUICulture
+
+# --- Sync-over-async / concurrency (shared mutable state, scheduling) ---
+M:System.Threading.Tasks.Task.Run
+M:System.Threading.Tasks.Task.Wait
+N:System.Threading
+
+# --- Reflection / dynamic code loading (escape hatch, non-determinism) ---
+N:System.Reflection
+T:System.Activator
+M:System.Type.GetType
+N:System.Runtime.Loader
+
+# --- Interop / native (escape hatch — Marshal, DllImport P/Invoke) ---
+N:System.Runtime.InteropServices

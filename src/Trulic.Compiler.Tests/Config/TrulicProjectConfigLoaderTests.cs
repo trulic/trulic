@@ -230,6 +230,46 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Fact]
+    public void Load_NonOverridableCode_TRULIC3011_Purity_EmitsWarning()
+    {
+        // ADR-0005: the purity gate is a soundness floor — a deliberate
+        // non-overridable exception within the otherwise-overridable
+        // TRULIC3xxx (verification) range.
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC3011": "warning"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, diags[0].Code);
+        Assert.Empty(config.Diagnostics);
+    }
+
+    [Fact]
+    public void Load_OverridableCode_TRULIC3006_ProofRefusal_IsAccepted()
+    {
+        // Sibling check: a normal TRULIC3xxx verification code *is* overridable,
+        // so the 3011 carve-out is genuinely an exception, not a range change.
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC3006": "warning"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(ConfigSeverityOverride.Warning, config.Diagnostics["TRULIC3006"]);
+    }
+
+    [Fact]
     public void Load_NonExistentFile_EmitsParseError()
     {
         var (config, diags) = TrulicProjectConfigLoader.Load("/nonexistent/path/trulic.json");

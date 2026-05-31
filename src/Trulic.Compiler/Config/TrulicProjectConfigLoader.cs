@@ -390,11 +390,16 @@ public static class TrulicProjectConfigLoader
 
     /// <summary>
     /// TRULIC1xxx (syntax) and TRULIC2xxx (semantic) codes cannot be overridden.
+    /// TRULIC3011 (ADR-0005 purity gate) is a deliberate exception within the
+    /// otherwise-overridable TRULIC3xxx (verification) range: it is a soundness
+    /// floor, and a `trulic.json` severity knob would be suppression by another
+    /// name (and would ship to every consumer under source-as-canonical).
     /// </summary>
     private static bool IsOverridable(string code)
     {
         if (code.StartsWith("TRULIC1", StringComparison.Ordinal)) return false;
         if (code.StartsWith("TRULIC2", StringComparison.Ordinal)) return false;
+        if (code == DiagnosticCodes.ImpureExternImplementation) return false;
         return true;
     }
 

@@ -1,0 +1,216 @@
+using System;
+using System.IO;
+using System.Linq;
+using Trulic.Compiler.Diagnostics;
+using Xunit;
+
+namespace Trulic.Verification.Tests;
+
+/// <summary>
+/// ADR-0005 purity gate (TRULIC3011): the verify pipeline ingests the host C#
+/// implementation bound to an extern module via its <c>impl "…"</c> clause and
+/// rejects impure constructs. Each test writes an extern module + a companion
+/// <c>.cs</c> impl to a temp dir and runs <see cref="VerifyRunner"/> end-to-end.
+/// </summary>
+public class PurityGateTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public PurityGateTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "trulic-purity-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_tempDir, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        GC.SuppressFinalize(this);
+    }
+
+    private void Write(string fileName, string content) =>
+        File.WriteAllText(Path.Combine(_tempDir, fileName), content);
+
+    /// <summary>Writes a single-extern module bound to a body and runs verify.</summary>
+    private VerifyRun RunWithImpl(string returnType, string body, string usings = "")
+    {
+        Write("M.trulic", """
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Run(data: Bytes): RETURN
+            """.Replace("RETURN", returnType));
+
+        Write("M.impl.cs", $$"""
+            {{usings}}
+            namespace Test.Ext;
+
+            public static partial class ExtFunctions
+            {
+                public static partial {{returnType switch { "Bytes" => "byte[]", "Integer" => "int", "String" => "string", _ => returnType }}} Run(byte[] data)
+                {
+                    {{body}}
+                }
+            }
+            """);
+
+        return VerifyRunner.Run(_tempDir);
+    }
+
+    private static int CountPurity(VerifyRun run) =>
+        run.Diagnostics.Count(d => d.Code == DiagnosticCodes.ImpureExternImplementation);
+
+    // =========================================================================
+    // Happy path — pure BCL impl passes the gate
+    // =========================================================================
+
+    [Fact]
+    public void PureCryptoImpl_PassesGate()
+    {
+        var run = RunWithImpl(
+            "Bytes",
+            "return System.Security.Cryptography.SHA256.HashData(data);");
+
+        Assert.Equal(0, CountPurity(run));
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC0001");
+    }
+
+    [Fact]
+    public void StaticReadonlyLookupTable_IsAllowed()
+    {
+        // The canonical crypto S-box shape: a `static readonly` array used as a
+        // constant table must NOT trip the mutable-static rule.
+        Write("M.trulic", """
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Run(data: Bytes): Integer
+            """);
+        Write("M.impl.cs", """
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static readonly int[] Table = { 1, 2, 3 };
+                public static partial int Run(byte[] data) => Table[data.Length % 3];
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.Equal(0, CountPurity(run));
+    }
+
+    // =========================================================================
+    // Error path — each impurity category fires TRULIC3011
+    // =========================================================================
+
+    [Theory]
+    [InlineData("filesystem", "return System.IO.File.ReadAllBytes(\"/etc/passwd\");", "System.IO.File")]
+    [InlineData("console", "System.Console.WriteLine(\"x\"); return data;", "System.Console")]
+    [InlineData("clock", "return System.BitConverter.GetBytes(System.DateTime.UtcNow.Ticks);", "System.DateTime.UtcNow")]
+    [InlineData("guid", "return System.Guid.NewGuid().ToByteArray();", "System.Guid.NewGuid")]
+    [InlineData("random", "return System.BitConverter.GetBytes(new System.Random().Next());", "System.Random")]
+    [InlineData("environment", "return System.Text.Encoding.UTF8.GetBytes(System.Environment.MachineName);", "System.Environment")]
+    [InlineData("crypto-rng", "var b = new byte[4]; System.Security.Cryptography.RandomNumberGenerator.Fill(b); return b;", "RandomNumberGenerator")]
+    public void ImpureApi_FiresTrulic3011_NamingTheApi(string _, string body, string expectedSymbolFragment)
+    {
+        var run = RunWithImpl("Bytes", body);
+
+        var diag = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.ImpureExternImplementation);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains(expectedSymbolFragment, diag.Message);
+        Assert.True(diag.Location.Line > 0);
+        Assert.True(run.HasFailures || run.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
+    [Fact]
+    public void MutableStaticField_FiresTrulic3011()
+    {
+        Write("M.trulic", """
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Run(data: Bytes): Integer
+            """);
+        Write("M.impl.cs", """
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static int _counter;
+                public static partial int Run(byte[] data) { _counter++; return _counter; }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.Equal(1, CountPurity(run));
+        Assert.Contains("mutable static field", run.Diagnostics.Single(d => d.Code == DiagnosticCodes.ImpureExternImplementation).Message);
+    }
+
+    [Fact]
+    public void UnsafeBlock_FiresTrulic3011()
+    {
+        Write("M.trulic", """
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Run(data: Bytes): Integer
+            """);
+        Write("M.impl.cs", """
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                public static partial int Run(byte[] data)
+                {
+                    unsafe { fixed (byte* p = data) { return *p; } }
+                }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.True(CountPurity(run) >= 1);
+        Assert.Contains(run.Diagnostics, d =>
+            d.Code == DiagnosticCodes.ImpureExternImplementation && d.Message.Contains("unsafe"));
+    }
+
+    [Fact]
+    public void MultipleViolations_AreAllReported()
+    {
+        Write("M.trulic", """
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Run(data: Bytes): Bytes
+            """);
+        Write("M.impl.cs", """
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                public static partial byte[] Run(byte[] data)
+                {
+                    System.Console.WriteLine("a");
+                    var n = System.DateTime.Now;
+                    return System.IO.File.ReadAllBytes("x");
+                }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        // Three distinct impure APIs on three distinct lines.
+        Assert.Equal(3, CountPurity(run));
+    }
+
+    // =========================================================================
+    // Missing impl file — TRULIC3012
+    // =========================================================================
+
+    [Fact]
+    public void MissingImplFile_FiresTrulic3012()
+    {
+        Write("M.trulic", """
+            extern module Test.Ext impl "Nope.impl.cs"
+
+            public extern Run(data: Bytes): Bytes
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        var diag = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.ExternImplFileNotFound);
+        Assert.Contains("Nope.impl.cs", diag.Message);
+        Assert.Contains("Test.Ext", diag.Message);
+    }
+}
