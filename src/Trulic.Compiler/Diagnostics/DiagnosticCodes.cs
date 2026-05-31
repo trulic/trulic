@@ -115,6 +115,31 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ExternImplFileNotFound = "TRULIC3012";
 
+    /// <summary>
+    /// A <c>proof</c> on a function whose call graph transitively reaches an
+    /// <c>extern</c> declaration. The SMT encoder cannot see through any C#
+    /// body, so the proof can never be discharged symbolically — the outcome is
+    /// <c>Unverified</c> carrying <c>Reason.ExternTaint</c> (the locked
+    /// four-state model is preserved; this is not a fifth state). Distinct from
+    /// <see cref="ProofRefusedNonExactOperation"/> (TRULIC3006), which is a
+    /// widenable "can't-yet" refusal; extern taint is a permanent "can't-ever".
+    /// The message names the reached extern and points the author at
+    /// <c>verify</c> / <c>conjecture</c>, which execute against the bundled
+    /// impl. Default severity <c>error</c> (Unverified fails the build);
+    /// overridable per #194.
+    /// </summary>
+    public const string ProofTaintedByExtern = "TRULIC3013";
+
+    /// <summary>
+    /// A <c>public extern</c> declaration carries no <c>verify</c> blocks. The
+    /// exported surface of an extern module should publish test vectors that
+    /// pin its bundled implementation to known-answer values; a vector-less
+    /// public extern ships unconstrained. Bare (library-internal) externs are
+    /// exempt — the obligation applies to the exported surface. Default
+    /// severity <c>warning</c>; escalatable to error via <c>trulic.json</c>.
+    /// </summary>
+    public const string ExternMissingTestVectors = "TRULIC3014";
+
     // Transition warnings (TRULIC2xxx)
     public const string TransitionNotExhaustive = "TRULIC2011";
 
@@ -181,6 +206,15 @@ public static class DiagnosticCodes
     // ADR-0005: the `impl "…"` clause binds an extern module to its host C#
     // implementation; it is meaningless on a non-extern module.
     public const string ImplClauseOnNonExternModule = "TRULIC2041";
+
+    // A `Bytes.FromHex("…")` compile-time constructor was given a literal that
+    // is not valid even-length hexadecimal.
+    public const string InvalidBytesLiteral = "TRULIC2042";
+
+    // A `proof` clause was attached to an extern declaration. Externs are
+    // opaque to the SMT encoder; their executable obligations are `verify` /
+    // `conjecture`, not `proof`.
+    public const string ProofClauseOnExtern = "TRULIC2043";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

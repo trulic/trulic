@@ -45,6 +45,8 @@ TRULIC2038	RecursiveCallGraph
 TRULIC2039	ExternOutsideExternModule
 TRULIC2040	ExternModuleHasNonExternMember
 TRULIC2041	ImplClauseOnNonExternModule
+TRULIC2042	InvalidBytesLiteral
+TRULIC2043	ProofClauseOnExtern
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
@@ -57,6 +59,8 @@ TRULIC3009	ForallBindingUnresolved
 TRULIC3010	VerifyFailed
 TRULIC3011	ImpureExternImplementation
 TRULIC3012	ExternImplFileNotFound
+TRULIC3013	ProofTaintedByExtern
+TRULIC3014	ExternMissingTestVectors
 TRULIC4001	ConfigJsonParseError
 TRULIC4002	ConfigUnknownField
 TRULIC4003	ConfigTrackerMissingIdPlaceholder

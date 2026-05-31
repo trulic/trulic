@@ -215,10 +215,11 @@ pure Outer(x: Decimal): Decimal
     }
 
     [Fact]
-    public void Refuses_CallToFunctionNotInModule()
+    public void Refuses_CallToExtern_AsExternTaint()
     {
-        // Extern call (unresolvable inside the module) must be refused
-        // because the walker cannot prove exactness without seeing the body.
+        // An extern has no body the encoder can walk; reaching one is a
+        // permanent extern-taint refusal (TRULIC3013 downstream), distinct
+        // from a widenable operator refusal — and the message names it.
         var r = Check(@"
 module Test.Refuse
 
@@ -233,7 +234,8 @@ pure Echo(n: Integer): Integer
 }
 ");
         Assert.NotNull(r);
-        Assert.Contains("not visible", r!.Reason);
+        Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, r!.RefusalKind);
+        Assert.Contains("extern", r.Reason);
     }
 
     // ----------------------------------------------------------------------

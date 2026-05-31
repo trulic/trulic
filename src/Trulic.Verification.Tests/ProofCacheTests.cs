@@ -68,6 +68,23 @@ public sealed class ProofCacheTests : IDisposable
     }
 
     [Fact]
+    public void ExternTaintReason_PersistsAcrossFlushAndReopen()
+    {
+        // The extern-taint reason rides on the cached claim so `compile
+        // proof-status` can render `tainted-by-extern` from a cache hit
+        // without re-discharging.
+        var write = ProofCache.ForRoot(_root, "1.0.0");
+        write.PutClaim("M", 9UL, Claim("proof_M_p", VerificationState.Unverified)
+            with { Reason = VerificationFailureReason.ExternTaint });
+        write.Flush();
+
+        var read = ProofCache.ForRoot(_root, "1.0.0");
+        Assert.True(read.TryGetClaim("M", 9UL, out var got));
+        Assert.Equal(VerificationState.Unverified, got.State);
+        Assert.Equal(VerificationFailureReason.ExternTaint, got.Reason);
+    }
+
+    [Fact]
     public void VersionMismatch_InvalidatesClaims()
     {
         var v1 = ProofCache.ForRoot(_root, "1.0.0");

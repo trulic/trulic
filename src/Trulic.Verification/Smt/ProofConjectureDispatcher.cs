@@ -76,6 +76,12 @@ public static class ProofConjectureDispatcher
         var results = new List<VerificationResult>();
         var diagnostics = new List<Diagnostic>();
 
+        // Cross-module extern-taint set, computed once over the whole module
+        // set: a proof whose call graph reaches an extern can never be
+        // discharged symbolically (TRULIC3013). Built from the original
+        // (pre-UFCS) modules — CallGraph handles both call forms.
+        var externTaint = ExternTaintAnalyzer.Analyze(modules);
+
         ulong ClaimKey(string moduleName, string fnName, AstNode block) =>
             ProofClaimKeys.For(moduleName, fnName, block, targetHashes);
 
@@ -132,14 +138,20 @@ public static class ProofConjectureDispatcher
                     }
                     else
                     {
-                        var dischargeResult = ProofDischargeEngine.Discharge(proof, fn, module, analysis);
+                        var dischargeResult = ProofDischargeEngine.Discharge(proof, fn, module, analysis, externTaint);
                         var state = dischargeResult.Outcome switch
                         {
                             ProofDischargeEngine.Outcome.Verified => VerificationState.Verified,
                             ProofDischargeEngine.Outcome.Failed => VerificationState.Failed,
                             ProofDischargeEngine.Outcome.Refused => VerificationState.Refused,
+                            // Extern taint is a permanently-undischargeable proof:
+                            // exactly Unverified's documented meaning (ADR-0002).
+                            ProofDischargeEngine.Outcome.ExternTainted => VerificationState.Unverified,
                             _ => VerificationState.Unverified,
                         };
+                        var reason = dischargeResult.Outcome == ProofDischargeEngine.Outcome.ExternTainted
+                            ? (VerificationFailureReason?)VerificationFailureReason.ExternTaint
+                            : null;
                         result = new VerificationResult(
                             EntryName: entryName,
                             SourceFile: sourceFile,
@@ -147,7 +159,8 @@ public static class ProofConjectureDispatcher
                             Column: proof.Location.Column,
                             State: state,
                             Message: dischargeResult.Detail,
-                            TargetFunction: targetFunction);
+                            TargetFunction: targetFunction,
+                            Reason: reason);
                         cache?.PutClaim(module.Name, claimKey, ToCache(result, blockName));
                     }
 
@@ -233,6 +246,13 @@ public static class ProofConjectureDispatcher
                 $"{kind} '{blockName}' on `{r.TargetFunction}` refused: {r.Message}",
                 DiagnosticSeverity.Warning,
                 location),
+            // Extern taint is Unverified but reported distinctly: a permanent
+            // can't-ever, pointing the author at verify / conjecture.
+            VerificationState.Unverified when r.Reason == VerificationFailureReason.ExternTaint => new Diagnostic(
+                DiagnosticCodes.ProofTaintedByExtern,
+                $"{kind} '{blockName}' on `{r.TargetFunction}` cannot be discharged: {r.Message}",
+                DiagnosticSeverity.Error,
+                location),
             VerificationState.Unverified => new Diagnostic(
                 DiagnosticCodes.ProofUndischarged,
                 $"{kind} '{blockName}' on `{r.TargetFunction}` undischarged: {r.Message}",
@@ -243,7 +263,7 @@ public static class ProofConjectureDispatcher
     }
 
     private static CachedClaim ToCache(VerificationResult r, string blockName) =>
-        new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName);
+        new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName, r.Reason);
 
     // The location comes from the live AST, not the cached claim: the cache
     // key is location-independent (the Logic Hash strips locations), so a hit
@@ -258,7 +278,8 @@ public static class ProofConjectureDispatcher
             Column: column,
             State: c.State,
             Message: c.Message,
-            TargetFunction: c.TargetFunction);
+            TargetFunction: c.TargetFunction,
+            Reason: c.Reason);
 
     private static string Sanitize(string name)
     {

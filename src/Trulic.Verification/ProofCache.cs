@@ -21,7 +21,8 @@ public sealed record CachedClaim(
     VerificationState State,
     string? Message,
     string TargetFunction,
-    string BlockName = "");
+    string BlockName = "",
+    VerificationFailureReason? Reason = null);
 
 /// <summary>A cached claim paired with its cache key (the claim hash).</summary>
 public sealed record CachedEntry(ulong ClaimKey, CachedClaim Claim);
