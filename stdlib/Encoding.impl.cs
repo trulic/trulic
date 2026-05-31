@@ -58,16 +58,23 @@ public static partial class EncodingFunctions
         }
 
         // The contract accepts Base64 "with or without padding". A data portion
-        // length ≡ 1 (mod 4) is never valid Base64 (and all-padding like "===="
-        // has dataLen 0 with trailing pad — caught here too). Re-pad the data to
-        // a multiple of four; ignore whatever padding the caller supplied.
+        // length ≡ 1 (mod 4) is never valid Base64.
         int rem = dataLen % 4;
-        if (rem == 1 || (dataLen == 0 && text.Length > 0))
+        if (rem == 1)
             return Result.Error<byte[], EncodingError>(
                 EncodingError.InvalidBase64Character(dataLen, text));
 
-        var data = text.Substring(0, dataLen);
-        var padded = rem switch { 2 => data + "==", 3 => data + "=", _ => data };
+        // Padding must be either absent or *exactly* correct for the data
+        // length — `2 => "=="`, `3 => "="`, else none. Wrong-count padding
+        // ("AA=", "AAAA=", "====") is malformed, not "unpadded", and is
+        // rejected at the first stray '=' rather than silently re-padded.
+        int suppliedPad = text.Length - dataLen;
+        int expectedPad = rem switch { 2 => 2, 3 => 1, _ => 0 };
+        if (suppliedPad != 0 && suppliedPad != expectedPad)
+            return Result.Error<byte[], EncodingError>(
+                EncodingError.InvalidBase64Character(dataLen, text));
+
+        var padded = rem switch { 2 => text.Substring(0, dataLen) + "==", 3 => text.Substring(0, dataLen) + "=", _ => text.Substring(0, dataLen) };
 
         // Safety net: never let a FormatException escape the domain boundary.
         try
@@ -85,12 +92,17 @@ public static partial class EncodingFunctions
     // unqualified `Encoding` type name.
     public static partial byte[] ToUtf8(string text) => System.Text.Encoding.UTF8.GetBytes(text);
 
+    // Cached: UTF8Encoding is stateless and thread-safe, so a single strict
+    // instance avoids per-call allocation. `static readonly` is permitted by the
+    // purity gate (it is a constant, not mutable ambient state).
+    private static readonly UTF8Encoding StrictUtf8 =
+        new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     public static partial Result<string, EncodingError> FromUtf8(byte[] data)
     {
         try
         {
-            var strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-            return Result.Ok<string, EncodingError>(strict.GetString(data));
+            return Result.Ok<string, EncodingError>(StrictUtf8.GetString(data));
         }
         catch (DecoderFallbackException ex)
         {
