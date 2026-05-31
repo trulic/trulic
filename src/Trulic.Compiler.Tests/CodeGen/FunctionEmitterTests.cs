@@ -496,6 +496,57 @@ public class FunctionEmitterTests
     }
 
     [Fact]
+    public void ExternFunction_EmitsPartialDeclarationWithoutBody()
+    {
+        var code = EmitFunction("""
+            extern module Test.Externs impl "x.cs"
+            public extern Sha256(data: Bytes): Bytes
+            """);
+
+        // Declaration only — partial method, no body, terminated by ';'.
+        Assert.Contains("public static partial byte[] Sha256(byte[] data);", code);
+        Assert.DoesNotContain("NotImplementedException", code);
+        Assert.DoesNotContain("{", code);
+    }
+
+    [Fact]
+    public void ExternFunction_BareExtern_EmitsInternalAccessibility()
+    {
+        var code = EmitFunction("""
+            extern module Test.Externs impl "x.cs"
+            extern Helper(x: Integer): Integer
+            """);
+
+        Assert.Contains("internal static partial int Helper(int x);", code);
+        Assert.DoesNotContain("public static partial int Helper", code);
+    }
+
+    [Fact]
+    public void ExternModule_EmitsPartialFunctionsClass()
+    {
+        var module = TrulicParser.Parse("""
+            extern module Standard.Security impl "Security.impl.cs"
+            public extern Sha256(data: Bytes): Bytes
+            """);
+        var combined = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("public static partial class SecurityFunctions", combined);
+    }
+
+    [Fact]
+    public void NonExternModule_FunctionsClass_IsNotPartial()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.App
+            pure Add(a: Integer, b: Integer): Integer { return a + b; }
+            """);
+        var combined = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("public static class AppFunctions", combined);
+        Assert.DoesNotContain("partial class AppFunctions", combined);
+    }
+
+    [Fact]
     public void EmitStandalone_WithShapeFirstParam_EmitsThisModifier()
     {
         var code = EmitStandalone("""

@@ -22,6 +22,9 @@ internal static class RoslynReferences
             Path.Combine(runtimeDir, "System.Collections.Immutable.dll"),
             Path.Combine(runtimeDir, "System.Linq.dll"),
             Path.Combine(runtimeDir, "System.Console.dll"),
+            Path.Combine(runtimeDir, "System.Security.Cryptography.dll"),
+            Path.Combine(runtimeDir, "System.Text.Encoding.dll"),
+            Path.Combine(runtimeDir, "System.Text.Encoding.Extensions.dll"),
             Path.Combine(runtimeDir, "netstandard.dll"),
             typeof(Trulic.Runtime.Result).Assembly.Location,
         };

@@ -217,7 +217,10 @@ public static class CSharpEmitter
 
             var sb = new StringBuilder();
             var className = module.Name.Split('.').Last() + "Functions";
-            sb.AppendLine($"public static class {className}");
+            // Extern modules emit a `partial` wrapper so the library author can
+            // supply the extern bodies in a same-class partial (ADR-0005).
+            var classModifiers = module.IsExtern ? "static partial" : "static";
+            sb.AppendLine($"public {classModifiers} class {className}");
             sb.AppendLine("{");
             foreach (var decl in functions)
             {

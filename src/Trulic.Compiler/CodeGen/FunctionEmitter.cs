@@ -18,6 +18,19 @@ public static class FunctionEmitter
         var paramStr = string.Join(", ", BuildParameterList(decl, context));
 
         sb.Append(CommonEmitter.EmitFunctionXmlDoc(decl.Doc, decl.VerifyBlocks, indent: "    "));
+
+        // Extern functions emit a partial-method *declaration* only (ADR-0005):
+        // the library author supplies the body in a same-class partial bound via
+        // the extern module's `impl "…"` clause, and the C# compiler enforces the
+        // match (an unimplemented partial is a compile error). `public extern`
+        // exports a host-callable wrapper; bare `extern` stays library-internal.
+        if (decl.Kind == FunctionKind.Extern)
+        {
+            var access = decl.IsPublic ? "public" : "internal";
+            sb.AppendLine($"    {access} static partial {returnType} {decl.Name}({paramStr});");
+            return sb.ToString();
+        }
+
         sb.AppendLine($"    public static {returnType} {decl.Name}({paramStr})");
         sb.AppendLine("    {");
 

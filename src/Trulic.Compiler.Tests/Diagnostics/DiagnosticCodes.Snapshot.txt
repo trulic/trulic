@@ -44,6 +44,7 @@ TRULIC2037	UnknownTransitionState
 TRULIC2038	RecursiveCallGraph
 TRULIC2039	ExternOutsideExternModule
 TRULIC2040	ExternModuleHasNonExternMember
+TRULIC2041	ImplClauseOnNonExternModule
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
@@ -54,6 +55,7 @@ TRULIC3007	ProofUndischarged
 TRULIC3008	ConjectureRefusedDomain
 TRULIC3009	ForallBindingUnresolved
 TRULIC3010	VerifyFailed
+TRULIC3011	ImpureExternImplementation
 TRULIC4001	ConfigJsonParseError
 TRULIC4002	ConfigUnknownField
 TRULIC4003	ConfigTrackerMissingIdPlaceholder
