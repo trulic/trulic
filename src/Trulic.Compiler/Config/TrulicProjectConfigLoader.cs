@@ -327,7 +327,7 @@ public static class TrulicProjectConfigLoader
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.ConfigNonOverridableDiagnosticCode,
-                    $"Diagnostic '{code}' cannot be overridden (parse/semantic errors are locked). This override is ignored.",
+                    $"Diagnostic '{code}' cannot be overridden (syntax, semantic, and soundness-floor diagnostics are locked). This override is ignored.",
                     DiagnosticSeverity.Warning,
                     FileLocation));
                 continue;
