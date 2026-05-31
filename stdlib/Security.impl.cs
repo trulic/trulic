@@ -33,10 +33,14 @@ public static partial class SecurityFunctions
     public static partial byte[] Pbkdf2Bytes(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
         Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashName(hashAlgorithm), KeyLength(hashAlgorithm));
 
-    public static partial bool VerifyPbkdf2Bytes(byte[] storedHash, string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
-        CryptographicOperations.FixedTimeEquals(
-            storedHash,
-            Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashName(hashAlgorithm), storedHash.Length));
+    public static partial bool VerifyPbkdf2Bytes(byte[] storedHash, string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm)
+    {
+        // Derive the canonical key length, never `storedHash.Length`: an empty
+        // or truncated stored hash would otherwise make FixedTimeEquals compare
+        // only that many bytes (an empty stored hash matches any password).
+        var expected = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashName(hashAlgorithm), KeyLength(hashAlgorithm));
+        return CryptographicOperations.FixedTimeEquals(storedHash, expected);
+    }
 
     public static partial int Crc32(byte[] data)
     {
