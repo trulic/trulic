@@ -476,14 +476,15 @@ import Examples.Shared { }
     }
 
     [Fact]
-    public void Function_ExternWithVerifyBlock_Fails()
+    public void Function_ExternWithRejectsClause_Fails()
     {
+        // Externs may carry verify / conjecture / proof clauses, but not a
+        // `rejects` clause — errors live in the return type. The clause has no
+        // syntactic position on an extern, so it fails to parse.
         AssertParseFailure("""
             module Test.Bad
             extern Process(input: String): String
-              verify "test" {
-                ("x") == "x"
-              }
+              rejects ProcessError
             """);
     }
 

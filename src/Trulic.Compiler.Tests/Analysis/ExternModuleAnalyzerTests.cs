@@ -18,6 +18,43 @@ public class ExternModuleAnalyzerTests
     }
 
     // =========================================================================
+    // Verification clauses on externs (#280)
+    // =========================================================================
+
+    [Fact]
+    public void ExternWithProofClause_IsRejected_WithTRULIC2043_NamingTheProof()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            public extern Hash(data: Bytes): Bytes
+              proof "idempotent" forall (d) {
+                (d) == d
+              }
+            """);
+        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ProofClauseOnExtern);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("idempotent", diag.Message);
+    }
+
+    [Fact]
+    public void ExternWithVerifyOrConjecture_IsAccepted_NoProofDiagnostic()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            public extern Hash(data: Bytes): Bytes
+              verify "vector" {
+                (Bytes.Empty) == Bytes.Empty
+              }
+              conjecture "deterministic" forall (d) {
+                (d) == d
+              }
+            """);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ProofClauseOnExtern);
+    }
+
+    // =========================================================================
     // Happy paths
     // =========================================================================
 
