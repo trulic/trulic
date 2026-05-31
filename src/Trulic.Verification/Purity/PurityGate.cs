@@ -47,7 +47,10 @@ internal static class PurityGate
     {
         var banned = BannedSymbols.Value;
         var diagnostics = new List<CompilerDiagnostic>();
-        var seen = new HashSet<(int Line, string Key)>();
+        // Dedupe key includes the file path so the same banned API on the same
+        // line number in two different impl files is reported once *per file*,
+        // not collapsed across files.
+        var seen = new HashSet<(string Path, int Line, string Key)>();
 
         void Report(SyntaxNodeOrToken nodeOrToken, string key, string message)
         {
@@ -56,7 +59,7 @@ internal static class PurityGate
             var span = location.GetLineSpan();
             var line = span.StartLinePosition.Line + 1;
             var col = span.StartLinePosition.Character + 1;
-            if (!seen.Add((line, key))) return;
+            if (!seen.Add((span.Path, line, key))) return;
             diagnostics.Add(new CompilerDiagnostic(
                 DiagnosticCodes.ImpureExternImplementation,
                 message,
@@ -70,9 +73,12 @@ internal static class PurityGate
             var model = compilation.GetSemanticModel(tree);
             var root = tree.GetRoot(cancellationToken);
 
-            // Tier 1 — banned symbol references.
+            // Tier 1 — banned symbol references. `using` directives are skipped:
+            // an unused import of a banned namespace is not impurity; the actual
+            // call site (resolved unqualified or qualified) is still caught.
             foreach (var name in root.DescendantNodes().OfType<SimpleNameSyntax>())
             {
+                if (name.FirstAncestorOrSelf<UsingDirectiveSyntax>() is not null) continue;
                 var symbol = model.GetSymbolInfo(name, cancellationToken).Symbol;
                 if (symbol is null) continue;
                 if (TryMatchBanned(symbol, banned, out var matched))
@@ -81,15 +87,21 @@ internal static class PurityGate
                         "or non-determinism through a capability, not an extern.");
             }
 
-            // Tier 2 — non-symbol impurity the denylist cannot express.
+            // Tier 2a — the `unsafe` keyword in any position (block, or a class /
+            // struct / method modifier), caught at the token level so a modifier
+            // can't slip past a statement-shaped check.
+            foreach (var token in root.DescendantTokens())
+            {
+                if (token.IsKind(SyntaxKind.UnsafeKeyword))
+                    Report(token, "unsafe", "extern implementation uses 'unsafe', which can read arbitrary memory and is outside the purity model.");
+            }
+
+            // Tier 2b — non-symbol impurity the denylist cannot express.
             foreach (var node in root.DescendantNodes())
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 switch (node)
                 {
-                    case UnsafeStatementSyntax:
-                        Report(node, "unsafe", "extern implementation uses an 'unsafe' block, which can read arbitrary memory and is outside the purity model.");
-                        break;
                     case StackAllocArrayCreationExpressionSyntax:
                     case ImplicitStackAllocArrayCreationExpressionSyntax:
                         Report(node, "stackalloc", "extern implementation uses 'stackalloc', which is outside the purity model.");
@@ -107,11 +119,40 @@ internal static class PurityGate
                             "extern implementation declares a mutable static field, which is hidden, ambient, non-deterministic state. " +
                             "Use 'const' or 'static readonly' for constant tables, or model the state as a capability.");
                         break;
+                    case PropertyDeclarationSyntax prop when IsMutableStaticProperty(prop):
+                        Report(prop, "mutable-static-property",
+                            "extern implementation declares a mutable static property, which is hidden, ambient, non-deterministic state. " +
+                            "Use 'const' or 'static readonly' fields for constant tables, or model the state as a capability.");
+                        break;
+                    case EventDeclarationSyntax ev when IsStatic(ev.Modifiers):
+                        Report(ev, "static-event", "extern implementation declares a static event, which is hidden, ambient, mutable state.");
+                        break;
+                    case EventFieldDeclarationSyntax evf when IsStatic(evf.Modifiers):
+                        Report(evf, "static-event", "extern implementation declares a static event, which is hidden, ambient, mutable state.");
+                        break;
                 }
             }
         }
 
         return diagnostics;
+    }
+
+    private static bool IsStatic(SyntaxTokenList modifiers) =>
+        modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword));
+
+    /// <summary>
+    /// A static auto/expression property with a <c>set</c> or <c>init</c>
+    /// accessor — mutable static state that declares no field, so it bypasses
+    /// <see cref="IsMutableStatic"/>. A get-only static property is allowed
+    /// (it is a constant by another name).
+    /// </summary>
+    private static bool IsMutableStaticProperty(PropertyDeclarationSyntax prop)
+    {
+        if (!IsStatic(prop.Modifiers)) return false;
+        var accessors = prop.AccessorList?.Accessors;
+        if (accessors is null) return false;
+        return accessors.Value.Any(a =>
+            a.IsKind(SyntaxKind.SetAccessorDeclaration) || a.IsKind(SyntaxKind.InitAccessorDeclaration));
     }
 
     /// <summary>
@@ -124,8 +165,7 @@ internal static class PurityGate
     private static bool IsMutableStatic(FieldDeclarationSyntax field)
     {
         var mods = field.Modifiers;
-        var isStatic = mods.Any(m => m.IsKind(SyntaxKind.StaticKeyword));
-        if (!isStatic) return false;
+        if (!IsStatic(mods)) return false;
         var isConst = mods.Any(m => m.IsKind(SyntaxKind.ConstKeyword));
         var isReadonly = mods.Any(m => m.IsKind(SyntaxKind.ReadOnlyKeyword));
         return !isConst && !isReadonly;
@@ -146,16 +186,16 @@ internal static class PurityGate
             return true;
         }
 
-        if (symbol is ITypeSymbol typeSelf)
-        {
-            var tid = typeSelf.GetDocumentationCommentId();
-            if (tid is not null && banned.Contains(tid)) { matched = tid; return true; }
-        }
-
+        // The symbol's own type (if it is one) and each enclosing type, each
+        // walked up its *base-type* chain — so banning a base class
+        // (`SymmetricAlgorithm`) catches every derived factory/instance
+        // (`Aes`, `RSA`, …) without enumerating them, closing the
+        // `Aes.Create().Key` RNG-bypass route.
+        if (symbol is ITypeSymbol typeSelf && TypeOrBaseBanned(typeSelf, banned, out matched))
+            return true;
         for (var t = symbol.ContainingType; t is not null; t = t.ContainingType)
         {
-            var tid = t.GetDocumentationCommentId();
-            if (tid is not null && banned.Contains(tid)) { matched = tid; return true; }
+            if (TypeOrBaseBanned(t, banned, out matched)) return true;
         }
 
         for (var ns = NamespaceOf(symbol); ns is not null && !ns.IsGlobalNamespace; ns = ns.ContainingNamespace)
@@ -164,6 +204,17 @@ internal static class PurityGate
             if (banned.Contains(nid)) { matched = nid; return true; }
         }
 
+        matched = string.Empty;
+        return false;
+    }
+
+    private static bool TypeOrBaseBanned(ITypeSymbol? type, HashSet<string> banned, out string matched)
+    {
+        for (var t = type; t is not null; t = t.BaseType)
+        {
+            var tid = t.GetDocumentationCommentId();
+            if (tid is not null && banned.Contains(tid)) { matched = tid; return true; }
+        }
         matched = string.Empty;
         return false;
     }
