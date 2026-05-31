@@ -78,6 +78,23 @@ internal static class VerificationPipeline
             foreach (var rel in module.ImplPaths)
             {
                 var full = Path.GetFullPath(Path.Combine(baseDir, rel));
+
+                // The impl path must stay under the declaring .trulic's directory:
+                // an absolute path (Path.Combine returns the absolute arg verbatim)
+                // or a `../` escape would bind machine-local files outside the
+                // checked-in library source, making verification non-portable.
+                if (!IsUnder(baseDir, full))
+                {
+                    diags.Add(new CompilerDiagnostic(
+                        DiagnosticCodes.ExternImplFileNotFound,
+                        $"extern module '{module.Name}' binds implementation '{rel}', " +
+                        "but that path resolves outside the declaring .trulic file's directory. " +
+                        "The 'impl' path must be relative and stay within the library source tree.",
+                        Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                        module.Location));
+                    continue;
+                }
+
                 if (!File.Exists(full))
                 {
                     diags.Add(new CompilerDiagnostic(
@@ -110,6 +127,21 @@ internal static class VerificationPipeline
         diagnostics = diags;
         implHintNames = hints;
         return sources;
+    }
+
+    /// <summary>
+    /// True if <paramref name="fullPath"/> is <paramref name="baseDir"/> itself
+    /// or a descendant of it. Both are already absolute+normalized; the trailing
+    /// separator prevents a sibling like <c>/a/bc</c> from matching base
+    /// <c>/a/b</c>. Comparison is ordinal-case-insensitive to match common
+    /// filesystem behaviour without depending on the host OS.
+    /// </summary>
+    private static bool IsUnder(string baseDir, string fullPath)
+    {
+        var root = baseDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        var candidate = fullPath + Path.DirectorySeparatorChar;
+        return candidate.StartsWith(root, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

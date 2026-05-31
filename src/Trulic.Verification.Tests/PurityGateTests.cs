@@ -355,4 +355,47 @@ public class PurityGateTests : IDisposable
         Assert.Contains("Nope.impl.cs", diag.Message);
         Assert.Contains("Test.Ext", diag.Message);
     }
+
+    [Fact]
+    public void ParentTraversalImplPath_IsRejected()
+    {
+        // A `../` escape would bind a file outside the library source tree.
+        var outside = Path.Combine(Path.GetTempPath(), "outside-" + Guid.NewGuid().ToString("N") + ".cs");
+        File.WriteAllText(outside, "namespace X; public static class Y { }");
+        try
+        {
+            Write("M.trulic", """
+                extern module Test.Ext impl "../evil.impl.cs"
+
+                public extern Run(data: Bytes): Bytes
+                """);
+
+            var run = VerifyRunner.Run(_tempDir);
+            var diag = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.ExternImplFileNotFound);
+            Assert.Contains("outside the declaring", diag.Message);
+        }
+        finally { File.Delete(outside); }
+    }
+
+    [Fact]
+    public void AbsoluteImplPath_IsRejected()
+    {
+        // Path.Combine returns an absolute second arg verbatim, bypassing baseDir;
+        // an absolute impl path must be rejected so verification stays portable.
+        var abs = Path.Combine(Path.GetTempPath(), "abs-" + Guid.NewGuid().ToString("N") + ".cs");
+        File.WriteAllText(abs, "namespace X; public static class Y { }");
+        try
+        {
+            Write("M.trulic", $"""
+                extern module Test.Ext impl "{abs.Replace("\\", "/")}"
+
+                public extern Run(data: Bytes): Bytes
+                """);
+
+            var run = VerifyRunner.Run(_tempDir);
+            Assert.Contains(run.Diagnostics, d =>
+                d.Code == DiagnosticCodes.ExternImplFileNotFound && d.Message.Contains("outside the declaring"));
+        }
+        finally { File.Delete(abs); }
+    }
 }
