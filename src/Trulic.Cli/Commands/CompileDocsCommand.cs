@@ -177,9 +177,12 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         // derived views have at least one entry)
         if (emitMarkdown)
         {
+            // One taint analysis over the whole set so cross-module extern
+            // reach resolves for every module's `reachesExtern` rendering (#280).
+            var externTaint = ExternTaintAnalyzer.Analyze(parsedModules);
             foreach (var module in parsedModules)
             {
-                var md = DocumentationMarkdownEmitter.Emit(module, config, out var mdDiagnostics);
+                var md = DocumentationMarkdownEmitter.Emit(module, config, externTaint, out var mdDiagnostics);
                 foreach (var diag in mdDiagnostics) RenderDiagnostic(diag);
                 var mdPath = Path.Combine(settings.OutputDir, module.Name + ".md");
                 File.WriteAllText(mdPath, md);

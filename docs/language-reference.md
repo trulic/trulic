@@ -1520,7 +1520,22 @@ The compiler emits the wrapper as a `public static partial class` with a partial
 
 **Conceptual purity is enforced, not assumed.** An extern function must behave as if it were pure: same inputs, same outputs, no observable side effects, no ambient state (time, randomness, identifiers, locale, the network). The verify pipeline **purity-checks** the bound implementation and rejects impure constructs — banned BCL APIs, `unsafe`/pointers, mutable static state — as `TRULIC3011`, a non-suppressible soundness floor. Nondeterminism is the job of **capabilities** (`Moment`, `Seed`, `CauseId`) on contextual functions, never an extern. See [ADR-0005](adr/0005-extern-host-implemented-not-host-callable.md).
 
-**No clauses, no body.** Extern functions cannot have `rejects`, `using`, or `emits` clauses, verify blocks, or Trulic bodies. Errors are expressed in the return type — typically `Result<T, SomeError>`. `pure` and `contextual` functions always require a body.
+**Clauses and body.** Extern functions have no Trulic body and cannot carry `rejects`, `using`, or `emits` clauses — errors are expressed in the return type, typically `Result<T, SomeError>`. They *may* carry `verify` and `conjecture` blocks (executable test vectors against the bundled implementation), but not `proof`: the SMT encoder cannot see through the host body, so a `proof` clause on an extern is rejected with `TRULIC2043`. `pure` and `contextual` functions always require a body.
+
+**Verification implications.** The extern boundary *is* the SMT encoder's boundary — anything Z3 could encode would be a `pure` function, not an extern. The executable verification forms work across it because the bundled impl is executable; the symbolic form does not:
+
+- `verify` and `conjecture` execute concrete (or sampled) inputs against the linked implementation, so they are legal on an `extern` and run during the library build. A mismatch is a build error. (`conjecture` over `Bytes`/`String` domains refuses until a generator for them exists.)
+- `proof` is refused across the boundary: a proof on any function whose call graph transitively reaches an `extern` is reported as **`Unverified`** with reason **`ExternTaint`** and **`TRULIC3013`** — a permanent "can't-ever", distinct from the widenable `Refused`/`TRULIC3006` raised by a non-exact Decimal operation. The four-state model (ADR-0002) is unchanged; extern taint is `Unverified` carrying a structured reason, not a fifth state. The generated documentation flags every affected function with a `reachesExtern` boolean.
+
+A `public extern` with no `verify` vectors warns with **`TRULIC3014`** (escalatable to an error via `trulic.json`); bare, library-internal externs are exempt — the obligation applies to the exported surface. `Bytes` test-vector literals use the total compile-time constructors `Bytes.Empty`, `Bytes.FromHex("…")` (hex validated at compile time, `TRULIC2042` on bad input), and `Bytes.FromString("…")` (UTF-8):
+
+```trulic
+public extern Sha256(data: Bytes): Bytes
+  verify "NIST known-answer vectors" {
+    (Bytes.Empty)             == Bytes.FromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+    (Bytes.FromString("abc")) == Bytes.FromHex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+  }
+```
 
 **Why the restriction.** Extern is a library-author tool for declaring domain primitives, not an application-author tool for calling host code. Restricting extern to dedicated modules prevents it from being used as a backdoor FFI that bypasses capabilities and undermines the "no ambient access" rule. See [ADR-0001](adr/0001-extern-restricted-to-extern-modules.md).
 

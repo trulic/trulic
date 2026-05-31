@@ -263,6 +263,10 @@
           "enum": ["public", "internal"],
           "description": "ADR-0005 visibility of an `extern` function's emitted C# wrapper: `public` is host-callable, `internal` is library-internal. Emitted only for `extern` functions (the only kind with a visibility concept today); absent on `pure`/`contextual`, which consumers treat as `public`."
         },
+        "reachesExtern": {
+          "type": "boolean",
+          "description": "True when this function's call graph transitively reaches an `extern` declaration. A `proof` on such a function cannot be discharged symbolically (TRULIC3013) — the SMT encoder cannot see through any C# body; `verify`/`conjecture` remain its executable obligations. Omitted when false."
+        },
         "returns": { "type": "string" },
         "params": {
           "type": "array",
