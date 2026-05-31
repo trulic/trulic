@@ -26,45 +26,79 @@ namespace Trulic.Lsp.Verification;
 /// bounded-drains their in-flight work) so a superseded discharge can't
 /// publish stale rows.</para>
 ///
-/// <para>Not thread-safe; the coordinator serialises calls into the pool under
-/// its own gate. The per-component schedulers are themselves thread-safe, so
-/// discharges already dispatched keep running concurrently across components.</para>
+/// <para>Thread-safe: the coordinator may call in from concurrent per-file
+/// debounce callbacks. A single lock guards the synchronous topology work
+/// (<see cref="Reconcile"/> and shard routing / map reads); the actual — and
+/// possibly long — scheduler discharge runs outside that lock so disjoint
+/// shards still verify in parallel. The per-component schedulers are
+/// themselves thread-safe.</para>
 /// </summary>
 internal sealed class DriverPool : IDisposable
 {
-    private readonly int? _maxParallelSmt;
     private readonly string? _cacheRoot;
     private readonly Action<LiveDecoration> _publishDecoration;
     private readonly Action<VerificationResult> _publishResult;
     private readonly Action<string, IReadOnlyList<CompilerDiagnostic>> _publishRunDiagnostics;
+    private readonly Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver> _driverFactory;
+
+    // Serialises topology mutation (Reconcile) and shard-map reads/routing.
+    // Held only for the synchronous map work — never across a scheduler
+    // discharge, an await, or a scheduler disposal.
+    private readonly object _poolLock = new();
+
+    // One SMT worker pool shared by every shard so maxParallelSmt caps
+    // concurrent discharges across the whole workspace, not per import-closure.
+    // Owned here; schedulers borrow it (sharedWorkerPool) and must not dispose it.
+    private readonly SemaphoreSlim _smtPool;
 
     // One shard per import-closure component, keyed by the component's stable
     // identity (the ordinal-min file path of its members).
     private readonly Dictionary<string, Shard> _shards = new(StringComparer.Ordinal);
     // File path -> owning shard key, for O(1) routing of edits/removals.
     private readonly Dictionary<string, string> _fileToShard = new(StringComparer.Ordinal);
+    // Background disposals of superseded shards. A rebuilt/dropped shard is
+    // disposed off the pool lock (its Dispose drains in-flight work under a
+    // 5s cap; doing it under _poolLock would freeze every other file's edit
+    // routing). Tracked so Dispose can drain them before tearing down the
+    // shared semaphore their cancelled cycles may still be releasing.
+    private readonly List<Task> _pendingDisposals = new();
+    private int _disposed;
 
     public DriverPool(
         int? maxParallelSmt,
         string? cacheRoot,
         Action<LiveDecoration> publishDecoration,
         Action<VerificationResult> publishResult,
-        Action<string, IReadOnlyList<CompilerDiagnostic>> publishRunDiagnostics)
+        Action<string, IReadOnlyList<CompilerDiagnostic>> publishRunDiagnostics,
+        Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? driverFactory = null)
     {
-        _maxParallelSmt = maxParallelSmt;
+        var count = maxParallelSmt ?? VerificationScheduler.DefaultWorkerCount;
+        if (count <= 0)
+            throw new ArgumentOutOfRangeException(nameof(maxParallelSmt), "must be positive");
+        _smtPool = new SemaphoreSlim(count, count);
         _cacheRoot = cacheRoot;
         _publishDecoration = publishDecoration;
         _publishResult = publishResult;
         _publishRunDiagnostics = publishRunDiagnostics;
+        // Default: real warm-state drivers sharing the CLI proof cache. Tests
+        // inject a fake to drive the concurrency / disposal paths deterministically.
+        _driverFactory = driverFactory ?? (modules => IncrementalDriver.Create(modules, cacheRoot: _cacheRoot));
     }
 
     /// <summary>
     /// Entry descriptors across every shard, as of each shard's most recent
-    /// edit. Lock-free per shard (the scheduler exposes a volatile snapshot),
-    /// so this never blocks on a running discharge.
+    /// edit. The scheduler snapshot per shard is lock-free (volatile), so this
+    /// only holds <see cref="_poolLock"/> to read the shard map consistently —
+    /// it never blocks on a running discharge.
     /// </summary>
-    public IReadOnlyList<EntryDescriptor> CurrentEntries =>
-        _shards.Values.SelectMany(s => s.Scheduler.CurrentEntries).ToList();
+    public IReadOnlyList<EntryDescriptor> CurrentEntries
+    {
+        get
+        {
+            lock (_poolLock)
+                return _shards.Values.SelectMany(s => s.Scheduler.CurrentEntries).ToList();
+        }
+    }
 
     /// <summary>
     /// (Re)build the pool from the full module set, reusing shards whose
@@ -78,9 +112,17 @@ internal sealed class DriverPool : IDisposable
         ModuleDecl editedModule,
         CancellationToken cancellationToken)
     {
-        Reconcile(allModules);
-        var shardKey = _fileToShard[editedFile];
-        return _shards[shardKey].Scheduler.ApplyEditAsync(editedFile, editedModule, cancellationToken);
+        VerificationScheduler scheduler;
+        List<VerificationScheduler> superseded;
+        lock (_poolLock)
+        {
+            superseded = Reconcile(allModules);
+            scheduler = _shards[_fileToShard[editedFile]].Scheduler;
+        }
+        // Dispose superseded shards off the lock (and off the edit's critical
+        // path) so a slow-cancelling discharge can't freeze edit routing.
+        DisposeOffLock(superseded);
+        return scheduler.ApplyEditAsync(editedFile, editedModule, cancellationToken);
     }
 
     /// <summary>
@@ -92,35 +134,57 @@ internal sealed class DriverPool : IDisposable
         IReadOnlyList<(string FilePath, ModuleDecl Module)> remainingModules,
         string removedFile)
     {
-        if (_fileToShard.TryGetValue(removedFile, out var shardKey)
-            && _shards.TryGetValue(shardKey, out var shard))
+        VerificationScheduler? owning = null;
+        lock (_poolLock)
         {
-            await shard.Scheduler.RemoveModuleAsync(removedFile).ConfigureAwait(false);
-            _fileToShard.Remove(removedFile);
+            if (_fileToShard.TryGetValue(removedFile, out var shardKey)
+                && _shards.TryGetValue(shardKey, out var shard))
+                owning = shard.Scheduler;
         }
-        // The removal can split or empty a component; reconcile so the shard map
-        // matches the new topology (drops the emptied shard, etc.).
-        Reconcile(remainingModules);
+
+        // Drop the module from its shard's driver outside the lock (it awaits the
+        // driver lock and can take a moment). The owning shard can't be disposed
+        // underneath us during this await: a shard is only superseded when its
+        // closure membership changes, and every concurrent edit still sees
+        // removedFile in its module snapshot until this call returns, so the
+        // closure — and thus the shard key — stays stable here.
+        if (owning is not null)
+            await owning.RemoveModuleAsync(removedFile).ConfigureAwait(false);
+
+        List<VerificationScheduler> superseded;
+        lock (_poolLock)
+        {
+            _fileToShard.Remove(removedFile);
+            // The removal can split or empty a component; reconcile so the shard
+            // map matches the new topology (drops the emptied shard, etc.).
+            superseded = Reconcile(remainingModules);
+        }
+        DisposeOffLock(superseded);
     }
 
     /// <summary>
     /// Bring <see cref="_shards"/> in line with the import-closure partition of
     /// <paramref name="allModules"/>. A component is reused iff a shard exists
     /// whose member-file set is exactly equal; otherwise the overlapping old
-    /// shards are disposed and a fresh shard is built for the component.
+    /// shards are superseded and a fresh shard is built for the component.
+    /// Returns the superseded schedulers for the caller to dispose off-lock —
+    /// this method runs under <see cref="_poolLock"/> and must not block on a
+    /// scheduler's bounded drain. Caller must hold <see cref="_poolLock"/>.
     /// </summary>
-    private void Reconcile(IReadOnlyList<(string FilePath, ModuleDecl Module)> allModules)
+    private List<VerificationScheduler> Reconcile(
+        IReadOnlyList<(string FilePath, ModuleDecl Module)> allModules)
     {
+        var superseded = new List<VerificationScheduler>();
         var components = ImportGraphPartitioner.Partition(allModules);
         var desired = new Dictionary<string, ImportGraphPartitioner.Component>(StringComparer.Ordinal);
         foreach (var component in components)
             desired[ComponentKey(component)] = component;
 
-        // Dispose shards that no longer correspond to any desired component
+        // Retire shards that no longer correspond to any desired component
         // (their closure merged into / split out of another component).
         foreach (var key in _shards.Keys.Where(k => !desired.ContainsKey(k)).ToList())
         {
-            _shards[key].Scheduler.Dispose();
+            superseded.Add(_shards[key].Scheduler);
             _shards.Remove(key);
         }
 
@@ -132,29 +196,57 @@ internal sealed class DriverPool : IDisposable
             {
                 // New or membership-changed component: rebuild the shard so the
                 // driver compiles exactly this component's modules.
-                shard?.Scheduler.Dispose();
+                if (shard is not null)
+                    superseded.Add(shard.Scheduler);
                 shard = BuildShard(component);
                 _shards[key] = shard;
             }
             foreach (var file in shard.MemberFiles)
                 _fileToShard[file] = key;
         }
+        return superseded;
     }
 
     private Shard BuildShard(ImportGraphPartitioner.Component component)
     {
-        var driver = IncrementalDriver.Create(
-            component.Members.Select(m => (m.FilePath, m.Module)).ToList(),
-            cacheRoot: _cacheRoot);
+        var driver = _driverFactory(
+            component.Members.Select(m => (m.FilePath, m.Module)).ToList());
         var scheduler = VerificationScheduler.Create(
             driver,
-            maxParallelSmt: _maxParallelSmt,
             publishDecoration: _publishDecoration,
             publishResult: _publishResult,
-            publishRunDiagnostics: (file, diags) => _publishRunDiagnostics(file, diags));
+            publishRunDiagnostics: (file, diags) => _publishRunDiagnostics(file, diags),
+            sharedWorkerPool: _smtPool);
         var memberFiles = new HashSet<string>(
             component.Members.Select(m => m.FilePath), StringComparer.Ordinal);
         return new Shard(scheduler, memberFiles);
+    }
+
+    /// <summary>
+    /// Dispose superseded (already-unrouted) shards on a background task so the
+    /// caller — an LSP edit/close handler — never waits on a scheduler's 5s
+    /// drain cap. The schedulers are gone from the maps, so nothing routes to
+    /// them; their Dispose cancels in-flight work, and the publish guard keyed
+    /// on cancellation stops any stale rows. Faults during teardown are
+    /// swallowed (the shard is already unrouted) so the fire-and-forget task
+    /// never surfaces an unobserved exception.
+    /// </summary>
+    private void DisposeOffLock(List<VerificationScheduler> superseded)
+    {
+        if (superseded.Count == 0) return;
+        foreach (var scheduler in superseded)
+        {
+            var task = Task.Run(() =>
+            {
+                try { scheduler.Dispose(); }
+                catch { /* teardown race on an already-unrouted shard; non-fatal */ }
+            });
+            lock (_poolLock)
+            {
+                _pendingDisposals.RemoveAll(t => t.IsCompleted);
+                _pendingDisposals.Add(task);
+            }
+        }
     }
 
     private static string ComponentKey(ImportGraphPartitioner.Component component) =>
@@ -162,10 +254,36 @@ internal sealed class DriverPool : IDisposable
 
     public void Dispose()
     {
-        foreach (var shard in _shards.Values)
-            shard.Scheduler.Dispose();
-        _shards.Clear();
-        _fileToShard.Clear();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+
+        List<VerificationScheduler> schedulers;
+        Task[] pending;
+        lock (_poolLock)
+        {
+            schedulers = _shards.Values.Select(s => s.Scheduler).ToList();
+            _shards.Clear();
+            _fileToShard.Clear();
+            pending = _pendingDisposals.ToArray();
+            _pendingDisposals.Clear();
+        }
+
+        foreach (var scheduler in schedulers)
+        {
+            try { scheduler.Dispose(); }
+            catch { /* shutdown teardown race; non-fatal */ }
+        }
+
+        // Drain background disposals before disposing the shared semaphore their
+        // cancelled cycles may still be releasing as they unwind.
+        if (pending.Length > 0)
+        {
+#pragma warning disable VSTHRD002 // synchronous drain in Dispose; no async Dispose
+            try { Task.WaitAll(pending, TimeSpan.FromSeconds(5)); }
+            catch { /* faults/cancellation during shutdown are expected */ }
+#pragma warning restore VSTHRD002
+        }
+
+        _smtPool.Dispose();
     }
 
     private sealed record Shard(VerificationScheduler Scheduler, HashSet<string> MemberFiles);

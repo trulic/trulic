@@ -96,6 +96,43 @@ public class VerificationSchedulerConcurrencyTests
         await edit;
     }
 
+    [Fact]
+    public async Task SharedWorkerPool_CapsConcurrentDischarges_AcrossSchedulers()
+    {
+        // Two schedulers (as DriverPool builds one per import closure) share a
+        // single-permit worker pool. The first scheduler's background discharge
+        // takes the only permit and parks at the gate; the second's discharge
+        // must NOT enter ExecuteEntries until the first releases it — i.e.
+        // maxParallelSmt caps SMT concurrency across schedulers, not per shard.
+        using var sharedPool = new SemaphoreSlim(1, 1);
+
+        var driverA = new GatedFakeDriver();
+        driverA.SetEntries(Entry("A_smoke", "a.trulic", "M.A", VcTier.Fast));
+        driverA.SetAffected("M.A");
+        var driverB = new GatedFakeDriver();
+        driverB.SetEntries(Entry("B_smoke", "b.trulic", "M.B", VcTier.Fast));
+        driverB.SetAffected("M.B");
+
+        using var schedulerA = VerificationScheduler.Create(driverA, sharedWorkerPool: sharedPool);
+        using var schedulerB = VerificationScheduler.Create(driverB, sharedWorkerPool: sharedPool);
+
+        await schedulerA.ApplyEditAsync("a.trulic", Module("M.A"));
+        Assert.True(await driverA.WaitForExecuteEnteredAsync(),
+            "First scheduler's discharge never started.");
+
+        await schedulerB.ApplyEditAsync("b.trulic", Module("M.B"));
+        // Give B's background cycle time to (try to) acquire the shared permit.
+        await Task.Delay(500);
+        Assert.False(driverB.ExecuteEntered,
+            "Second scheduler ran a discharge while the shared worker-pool permit was held — the cap is per-scheduler, not global.");
+
+        // Release the first; the freed permit lets the second proceed.
+        driverA.ReleaseGate();
+        Assert.True(await driverB.WaitForExecuteEnteredAsync(),
+            "Second scheduler's discharge did not start after the shared permit was released.");
+        driverB.ReleaseGate();
+    }
+
     // ----- helpers --------------------------------------------------------
 
     private static EntryDescriptor Entry(string name, string file, string target, VcTier tier) =>
@@ -124,6 +161,10 @@ public class VerificationSchedulerConcurrencyTests
         private ulong _bump;
 
         public volatile bool LastExecuteWasCancelled;
+        // Set true once a Fast/Background ExecuteEntries has entered (and is
+        // sitting at the gate). Lets a test assert a discharge has NOT started
+        // because it's blocked acquiring a shared worker-pool slot.
+        public volatile bool ExecuteEntered;
 
         public void SetEntries(params EntryDescriptor[] entries) => _entries = entries.ToList();
         public void SetAffected(params string[] targets) =>
@@ -162,6 +203,7 @@ public class VerificationSchedulerConcurrencyTests
             if (list.All(d => d.Tier == VcTier.Instant))
                 return new DriverRun(System.Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>(), Results(list));
 
+            ExecuteEntered = true;
             _executeEntered.Release();
             // Wait for the test to release the gate OR for cancellation.
             var index = WaitHandle.WaitAny(

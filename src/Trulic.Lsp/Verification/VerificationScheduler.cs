@@ -19,6 +19,12 @@ namespace Trulic.Lsp.Verification;
 /// <see cref="IncrementalDriver.ExecuteEntries"/>; the scheduler does not
 /// re-implement it.</para>
 ///
+/// <para>The SMT worker pool may be shared across schedulers (see
+/// <see cref="Create"/>'s <c>sharedWorkerPool</c>): <see cref="DriverPool"/>
+/// hands every per-import-closure scheduler the same semaphore so
+/// <c>maxParallelSmt</c> bounds concurrent discharges across the whole
+/// workspace rather than per shard.</para>
+///
 /// <para>Threading: instances are safe to use from multiple threads. The
 /// underlying driver is <em>not</em> thread-safe, so every call into it
 /// (<see cref="IncrementalDriver.ApplyEdit"/>,
@@ -32,6 +38,11 @@ public sealed class VerificationScheduler : IDisposable
 {
     private readonly IIncrementalDriver _driver;
     private readonly SemaphoreSlim _workerPool;
+    // True when this scheduler created _workerPool and must dispose it. False
+    // when the pool was injected (shared across schedulers by DriverPool so
+    // maxParallelSmt caps SMT concurrency workspace-wide, not per-shard); the
+    // owner disposes a shared pool, not us.
+    private readonly bool _ownsWorkerPool;
     // Serialises every access to the non-thread-safe driver: ApplyEdit,
     // ListEntries, CurrentTargetHashes, and ExecuteEntries (instant +
     // background). Async-aware so background workers can await it without
@@ -69,13 +80,15 @@ public sealed class VerificationScheduler : IDisposable
 
     private VerificationScheduler(
         IIncrementalDriver driver,
-        int maxParallelSmt,
+        SemaphoreSlim workerPool,
+        bool ownsWorkerPool,
         Action<LiveDecoration> publishDecoration,
         Action<VerificationResult> publishResult,
         Action<string, IReadOnlyList<Diagnostic>> publishRunDiagnostics)
     {
         _driver = driver;
-        _workerPool = new SemaphoreSlim(maxParallelSmt, maxParallelSmt);
+        _workerPool = workerPool;
+        _ownsWorkerPool = ownsWorkerPool;
         _publishDecoration = publishDecoration;
         _publishResult = publishResult;
         _publishRunDiagnostics = publishRunDiagnostics;
@@ -112,20 +125,44 @@ public sealed class VerificationScheduler : IDisposable
     /// (compile / encoder failures) keyed by the file that triggered the run,
     /// so the coordinator can surface them in the Problems panel.
     /// </param>
+    /// <param name="sharedWorkerPool">
+    /// SMT worker-pool semaphore to borrow instead of creating one. Passed by
+    /// <see cref="DriverPool"/> so a single pool caps concurrent discharges
+    /// across every per-import-closure scheduler — otherwise <c>maxParallelSmt</c>
+    /// would apply per shard and a workspace of N disjoint closures could run
+    /// N×<c>maxParallelSmt</c> solvers at once. When supplied, <paramref name="maxParallelSmt"/>
+    /// is ignored (the shared pool already encodes the cap) and the scheduler
+    /// does not dispose it. When null, the scheduler owns a pool sized from
+    /// <paramref name="maxParallelSmt"/>.
+    /// </param>
     public static VerificationScheduler Create(
         IIncrementalDriver driver,
         int? maxParallelSmt = null,
         Action<LiveDecoration>? publishDecoration = null,
         Action<VerificationResult>? publishResult = null,
-        Action<string, IReadOnlyList<Diagnostic>>? publishRunDiagnostics = null)
+        Action<string, IReadOnlyList<Diagnostic>>? publishRunDiagnostics = null,
+        SemaphoreSlim? sharedWorkerPool = null)
     {
         ArgumentNullException.ThrowIfNull(driver);
-        var count = maxParallelSmt ?? DefaultWorkerCount;
-        if (count <= 0)
-            throw new ArgumentOutOfRangeException(nameof(maxParallelSmt), "must be positive");
+        SemaphoreSlim workerPool;
+        bool ownsWorkerPool;
+        if (sharedWorkerPool is not null)
+        {
+            workerPool = sharedWorkerPool;
+            ownsWorkerPool = false;
+        }
+        else
+        {
+            var count = maxParallelSmt ?? DefaultWorkerCount;
+            if (count <= 0)
+                throw new ArgumentOutOfRangeException(nameof(maxParallelSmt), "must be positive");
+            workerPool = new SemaphoreSlim(count, count);
+            ownsWorkerPool = true;
+        }
         return new VerificationScheduler(
             driver,
-            count,
+            workerPool,
+            ownsWorkerPool,
             publishDecoration ?? (static _ => { }),
             publishResult ?? (static _ => { }),
             publishRunDiagnostics ?? (static (_, _) => { }));
@@ -542,7 +579,8 @@ public sealed class VerificationScheduler : IDisposable
 
         _disposeCts.Dispose();
         _driverLock.Dispose();
-        _workerPool.Dispose();
+        if (_ownsWorkerPool)
+            _workerPool.Dispose();
         _driver.Dispose();
     }
 
