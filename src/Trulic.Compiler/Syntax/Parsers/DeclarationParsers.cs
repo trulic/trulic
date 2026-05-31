@@ -17,7 +17,7 @@ public static class DeclarationParsers
     // Module declaration: [extern] module Dotted.Name
     // -------------------------------------------------------------------------
 
-    public record ModuleHeaderInfo(string Name, bool IsExtern);
+    public record ModuleHeaderInfo(string Name, bool IsExtern, IReadOnlyList<string> ImplPaths);
 
     public static readonly TokenListParser<TokenKind, ModuleHeaderInfo> ModuleHeader =
         Parse.Ref(() => ModuleHeaderImpl);
@@ -25,7 +25,22 @@ public static class DeclarationParsers
         from externKw in Tok(TokenKind.Extern).Optional()
         from _mod in Tok(TokenKind.Module)
         from name in QualifiedNameString
-        select new ModuleHeaderInfo(name, externKw.HasValue);
+        from impl in ImplClause.Optional()
+        select new ModuleHeaderInfo(
+            name,
+            externKw.HasValue,
+            impl.HasValue ? impl.Value : Array.Empty<string>());
+
+    /// <summary>
+    /// Binds an <c>extern module</c> to its host C# implementation file(s):
+    /// <c>impl "Security.impl.cs"</c> or <c>impl "a.cs", "b.cs"</c>. Paths are
+    /// resolved relative to the declaring <c>.trulic</c> file (ADR-0005).
+    /// </summary>
+    private static readonly TokenListParser<TokenKind, IReadOnlyList<string>> ImplClause = Parse.Ref(() => ImplClauseImpl);
+    private static TokenListParser<TokenKind, IReadOnlyList<string>> ImplClauseImpl =>
+        from _impl in Tok(TokenKind.ImplKeyword)
+        from paths in TokValue(TokenKind.StringLiteral).AtLeastOnceDelimitedBy(Tok(TokenKind.Comma))
+        select (IReadOnlyList<string>)paths.ToList();
 
     // -------------------------------------------------------------------------
     // Import declaration
@@ -819,10 +834,15 @@ public static class DeclarationParsers
     public static readonly TokenListParser<TokenKind, AstNode> FunctionDecl = Parse.Ref(() =>
         ExternFunctionDeclImpl.Try().Or(BodyFunctionDeclImpl));
 
-    /// <summary>Extern functions: signature only, no clauses, no body.</summary>
+    /// <summary>
+    /// Extern functions: signature only, no clauses, no body. An optional
+    /// <c>public</c> modifier before <c>extern</c> exports the wrapper as
+    /// host-callable; bare <c>extern</c> is library-internal (ADR-0005).
+    /// </summary>
     private static TokenListParser<TokenKind, AstNode> ExternFunctionDeclImpl =>
         from doc in DocComments
         from loc in CurrentPos
+        from pub in Tok(TokenKind.Public).Optional()
         from _kw in Tok(TokenKind.Extern)
         from name in CommonParsers.TypeIdentifier
         from parms in ParamListOrEmpty
@@ -840,7 +860,10 @@ public static class DeclarationParsers
             null,
             doc,
             Array.Empty<string>(),
-            loc);
+            loc)
+        {
+            IsPublic = pub.HasValue,
+        };
 
     /// <summary>Pure/contextual functions: clauses + required body.</summary>
     private static TokenListParser<TokenKind, AstNode> BodyFunctionDeclImpl =>

@@ -11,7 +11,18 @@ public record ModuleDecl(
     RationaleBlock? Rationale,
     SourceLocation Location,
     bool IsExtern = false
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>
+    /// The host C# implementation file(s) bound to this <c>extern module</c>
+    /// via an <c>impl "…"</c> clause, relative to the declaring <c>.trulic</c>
+    /// file. Empty when no clause is present. Only meaningful on extern modules
+    /// (ADR-0005). The verify pipeline compiles these into its in-memory
+    /// compilation and purity-checks them; the C# compiler enforces that the
+    /// emitted partial declarations are implemented here.
+    /// </summary>
+    public IReadOnlyList<string> ImplPaths { get; init; } = Array.Empty<string>();
+}
 
 public record ImportDecl(
     string ModulePath,
@@ -160,6 +171,15 @@ public record FunctionDecl(
 {
     public IReadOnlyList<ProofBlock> ProofBlocks { get; init; } = Array.Empty<ProofBlock>();
     public IReadOnlyList<ConjectureBlock> ConjectureBlocks { get; init; } = Array.Empty<ConjectureBlock>();
+
+    /// <summary>
+    /// Visibility of an <c>extern</c> function's emitted C# wrapper (ADR-0005):
+    /// <c>public extern …</c> maps to a host-callable <c>public</c> partial,
+    /// a bare <c>extern …</c> to <c>internal</c> (library-internal). Default
+    /// <c>true</c>: pure/contextual functions have no visibility modifier yet
+    /// and remain implicitly public.
+    /// </summary>
+    public bool IsPublic { get; init; } = true;
 }
 
 // ---------------------------------------------------------------------------

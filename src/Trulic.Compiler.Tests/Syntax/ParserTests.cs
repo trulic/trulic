@@ -71,6 +71,86 @@ extern Sha256(data: Bytes): Bytes
     }
 
     // -----------------------------------------------------------------------
+    // ADR-0005: `impl "…"` clause and `public` extern visibility
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void ExternModule_WithoutImplClause_HasEmptyImplPaths()
+    {
+        var module = Parse("extern module Standard.Encoding");
+        Assert.Empty(module.ImplPaths);
+    }
+
+    [Fact]
+    public void ExternModule_ImplClause_BindsSingleImplFile()
+    {
+        var module = Parse("extern module Standard.Security impl \"Security.impl.cs\"");
+        Assert.True(module.IsExtern);
+        Assert.Equal(new[] { "Security.impl.cs" }, module.ImplPaths);
+    }
+
+    [Fact]
+    public void ExternModule_ImplClause_BindsMultipleImplFiles()
+    {
+        var module = Parse("extern module Standard.Security impl \"a.cs\", \"b.cs\"");
+        Assert.Equal(new[] { "a.cs", "b.cs" }, module.ImplPaths);
+    }
+
+    [Fact]
+    public void ExternModule_ImplClause_AllowsExternDeclarationsAfterClause()
+    {
+        var module = Parse(@"
+extern module Test.Externs impl ""Test.impl.cs""
+
+extern Sha256(data: Bytes): Bytes
+");
+        Assert.Equal(new[] { "Test.impl.cs" }, module.ImplPaths);
+        Assert.Single(module.Declarations);
+        var fn = Assert.IsType<FunctionDecl>(module.Declarations[0]);
+        Assert.Equal("Sha256", fn.Name);
+    }
+
+    [Fact]
+    public void ExternFunction_IsInternalByDefault()
+    {
+        var module = Parse(@"
+extern module Test.Externs impl ""Test.impl.cs""
+
+extern Helper(x: Int): Int
+");
+        var fn = Assert.IsType<FunctionDecl>(module.Declarations[0]);
+        Assert.False(fn.IsPublic);
+    }
+
+    [Fact]
+    public void ExternFunction_PublicModifier_SetsIsPublic()
+    {
+        var module = Parse(@"
+extern module Test.Externs impl ""Test.impl.cs""
+
+public extern Sha256(data: Bytes): Bytes
+");
+        var fn = Assert.IsType<FunctionDecl>(module.Declarations[0]);
+        Assert.True(fn.IsPublic);
+        Assert.Equal(FunctionKind.Extern, fn.Kind);
+    }
+
+    [Fact]
+    public void ExternModule_MixedVisibility_ParsesPerFunction()
+    {
+        var module = Parse(@"
+extern module Test.Externs impl ""Test.impl.cs""
+
+public extern Sha256(data: Bytes): Bytes
+extern Helper(x: Int): Int
+");
+        var pub = Assert.IsType<FunctionDecl>(module.Declarations[0]);
+        var intern = Assert.IsType<FunctionDecl>(module.Declarations[1]);
+        Assert.True(pub.IsPublic);
+        Assert.False(intern.IsPublic);
+    }
+
+    // -----------------------------------------------------------------------
     // Import
     // -----------------------------------------------------------------------
 

@@ -31,7 +31,10 @@ public static class ModuleParser
             declarations,
             rationale,
             loc,
-            header.IsExtern);
+            header.IsExtern)
+        {
+            ImplPaths = header.ImplPaths,
+        };
 
     /// <summary>
     /// Skips newlines and stray doc comments that appear between sections.

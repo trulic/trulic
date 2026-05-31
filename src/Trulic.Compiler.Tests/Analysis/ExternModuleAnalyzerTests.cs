@@ -46,6 +46,36 @@ public class ExternModuleAnalyzerTests
     }
 
     [Fact]
+    public void ExternModule_WithImplClause_HasNoImplClauseDiagnostic()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            extern Sha256(data: Bytes): Bytes
+            """);
+
+        Assert.DoesNotContain(diagnostics, d =>
+            d.Code == DiagnosticCodes.ImplClauseOnNonExternModule);
+    }
+
+    [Fact]
+    public void NonExternModule_WithImplClause_ReportsImplClauseOnNonExternModule()
+    {
+        var diagnostics = AnalyzeSource("""
+            module Test.App impl "App.impl.cs"
+
+            shape Order { Id: String }
+            """);
+
+        var diag = Assert.Single(
+            diagnostics,
+            d => d.Code == DiagnosticCodes.ImplClauseOnNonExternModule);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("Test.App", diag.Message);
+        Assert.True(diag.Location.Line > 0);
+    }
+
+    [Fact]
     public void NonExternModule_WithoutExterns_HasNoDiagnostic()
     {
         var diagnostics = AnalyzeSource("""

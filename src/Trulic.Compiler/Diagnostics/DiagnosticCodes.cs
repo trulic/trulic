@@ -93,6 +93,20 @@ public static class DiagnosticCodes
     /// </summary>
     public const string VerifyFailed = "TRULIC3010";
 
+    /// <summary>
+    /// ADR-0005 purity gate: the host C# implementation of an <c>extern</c>
+    /// function reaches an impure construct — a banned BCL API (filesystem,
+    /// network, console, ambient clock/locale, randomness, sync-over-async,
+    /// reflection, interop), an <c>unsafe</c>/pointer/<c>stackalloc</c>
+    /// construct, or mutable static state. Externs are trusted as pure domain
+    /// primitives; impurity must be modelled as a capability (ADR-0001), never
+    /// laundered through an extern. Fixed severity <c>error</c> and
+    /// <b>not</b> overridable via <c>trulic.json</c> (#194) — it is a
+    /// soundness floor, and a severity knob would be suppression by another
+    /// name. Emitted by the verify pipeline over the in-memory compilation.
+    /// </summary>
+    public const string ImpureExternImplementation = "TRULIC3011";
+
     // Transition warnings (TRULIC2xxx)
     public const string TransitionNotExhaustive = "TRULIC2011";
 
@@ -155,6 +169,10 @@ public static class DiagnosticCodes
     // ADR-0001: 'extern' declarations restricted to dedicated 'extern module' files
     public const string ExternOutsideExternModule = "TRULIC2039";
     public const string ExternModuleHasNonExternMember = "TRULIC2040";
+
+    // ADR-0005: the `impl "…"` clause binds an extern module to its host C#
+    // implementation; it is meaningless on a non-extern module.
+    public const string ImplClauseOnNonExternModule = "TRULIC2041";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
