@@ -41,25 +41,6 @@ public static class FunctionEmitter
         return sb.ToString();
     }
 
-    /// <summary>Emits a function in the context of a static class wrapper.</summary>
-    public static string EmitStandalone(FunctionDecl decl,
-        IReadOnlyDictionary<string, string>? inferredEmits = null,
-        EmitContext? context = null)
-    {
-        var sb = new StringBuilder();
-        var returnType = BuildReturnType(decl, inferredEmits, context, out var emitsType);
-        var paramStr = string.Join(", ", BuildParameterList(decl, context));
-
-        sb.Append(CommonEmitter.EmitFunctionXmlDoc(decl.Doc, decl.VerifyBlocks));
-        sb.AppendLine($"public static {returnType} {decl.Name}({paramStr})");
-        sb.AppendLine("{");
-
-        EmitFunctionBody(sb, decl, "    ", emitsType: emitsType, context: context);
-
-        sb.AppendLine("}");
-        return sb.ToString();
-    }
-
     /// <summary>
     /// Builds the C# parameter list for a function declaration, prefixing the
     /// first parameter with <c>this</c> when it is eligible for extension-method

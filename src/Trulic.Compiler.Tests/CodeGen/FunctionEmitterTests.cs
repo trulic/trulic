@@ -339,21 +339,14 @@ public class FunctionEmitterTests
     }
 
     // =========================================================================
-    // EmitStandalone
+    // Emit — signature shapes
     // =========================================================================
 
-    private static string EmitStandalone(string source)
-    {
-        var module = TrulicParser.Parse(source);
-        var decl = module.Declarations.OfType<FunctionDecl>().Single();
-        var inferredEmits = IntentInferrer.InferEmits(module);
-        return FunctionEmitter.EmitStandalone(decl, inferredEmits: inferredEmits);
-    }
 
     [Fact]
-    public void EmitStandalone_PureFunction_ProducesStaticMethod()
+    public void Emit_PureFunction_ProducesStaticMethod()
     {
-        var code = EmitStandalone("""
+        var code = EmitFunction("""
             module Test.F
             pure Add(a: Integer, b: Integer): Integer {
               return a + b;
@@ -365,9 +358,9 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void EmitStandalone_WithRejects_WrapsReturnInResult()
+    public void Emit_WithRejects_WrapsReturnInResult()
     {
-        var code = EmitStandalone("""
+        var code = EmitFunction("""
             module Test.F
             error CalcError { Overflow }
             pure SafeCalc(x: Integer): Integer rejects CalcError {
@@ -379,9 +372,9 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void EmitStandalone_WithEmits_ReturnsDomainOutcome()
+    public void Emit_WithEmits_ReturnsDomainOutcome()
     {
-        var code = EmitStandalone("""
+        var code = EmitFunction("""
             module Test.F
             union OrderEvent { Created(Id: String) }
             pure Process(id: String): String {
@@ -395,9 +388,9 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void EmitStandalone_ContextualWithCapabilities_EmitsCapabilityParams()
+    public void Emit_ContextualWithCapabilities_EmitsCapabilityParams()
     {
-        var code = EmitStandalone("""
+        var code = EmitFunction("""
             module Test.F
             contextual DoWork(input: String): String
               using [Moment, Seed]
@@ -547,9 +540,9 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void EmitStandalone_WithShapeFirstParam_EmitsThisModifier()
+    public void Emit_WithShapeFirstParam_EmitsThisModifier()
     {
-        var code = EmitStandalone("""
+        var code = EmitFunction("""
             module Test.F
             pure GetTotal(order: Order): Integer {
               return order.Total;
