@@ -3130,27 +3130,27 @@ Immutable binary type with hex literal syntax (`0xDEADBEEF`). Methods: `.Length`
 
 ## 10.2 Standard.Security Module
 
-Pure cryptographic and hashing functions. All randomness provided by caller.
+Pure cryptographic and hashing functions, each bound to a pure-BCL implementation in `Security.impl.cs` and purity-checked at verify time (ADR-0005). All randomness is provided by the caller.
 
 Functions are organized conceptually but accessed directly under Security:
 
 **Integrity functions**: `Security.Sha256`, `Security.Sha512`, `Security.HmacSha256`, `Security.HmacSha512`
 
-**Password functions**: `Security.Argon2id`, `Security.BCrypt`, `Security.Pbkdf2`, `Security.Verify` (PHC format), `Security.Argon2idBytes`, `Security.BCryptBytes`, `Security.Pbkdf2Bytes`, `Security.VerifyArgon2idBytes`, `Security.VerifyBCryptBytes`, `Security.VerifyPbkdf2Bytes` (raw bytes)
+**Password functions**: `Security.Pbkdf2`, `Security.Pbkdf2Bytes`, `Security.VerifyPbkdf2Bytes`
 
-> ⚠️ The test runner automatically clamps work factors to prevent test suite slowdowns.
-
-**Utility functions**: `Security.MurmurHash3`, `Security.Crc32` (non-cryptographic)
+**Utility functions**: `Security.Crc32` (non-cryptographic)
 
 **Legacy functions**: `Security.Md5`, `Security.Sha1` (INSECURE, legacy only)
 
-**Types**: `HashAlgorithm` enum (SHA256, SHA512)
+**Types**: `HashAlgorithm` union (SHA256, SHA512)
 
 ```trulic
-pure ValidateLogin(hash: String, input: String): Boolean {
-    return Security.Verify(hash, input);
+pure CheckIntegrity(data: Bytes, expected: Bytes): Boolean {
+    return Security.Sha256(data) == expected;
 }
 ```
+
+> The Argon2id, BCrypt, and MurmurHash3 families need third-party dependencies and are tracked for a follow-up that decides the stdlib's NuGet-dependency policy; they are not part of the current pure-BCL surface.
 
 ## 10.3 Standard.Encoding Module
 
