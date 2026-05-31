@@ -140,12 +140,8 @@ public static class FunctionEmitter
         string indent, IReadOnlyDictionary<string, string>? rejectingFunctions,
         string? emitsType, EmitContext? context)
     {
-        // Extern functions — emit placeholder for host-provided implementation
-        if (decl.Kind == FunctionKind.Extern)
-        {
-            sb.AppendLine($"{indent}throw new NotImplementedException(\"Extern function '{decl.Name}' requires a host-provided implementation. Override this method in a partial class or register an implementation via dependency injection.\");");
-            return;
-        }
+        // Extern functions never reach here: `Emit` emits a body-less partial
+        // declaration for them (ADR-0005) and returns before any body is built.
 
         // If function emits, declare the intents bag (typed as the marker
         // base, not the specific event union) so future intent kinds can
