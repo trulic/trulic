@@ -31,9 +31,6 @@ public sealed class ExternTaintAnalyzer
         _reachedExtern = reachedExtern;
     }
 
-    /// <summary>The underlying call graph the taint set was computed over.</summary>
-    public CallGraph Graph => _graph;
-
     /// <summary>
     /// Every bodied-function FQN from which an <c>extern</c> is reachable. The
     /// <c>extern</c> sink nodes themselves are excluded — they <em>are</em> the

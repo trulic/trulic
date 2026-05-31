@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
@@ -102,5 +103,67 @@ public class ExternTaintAnalyzerTests
             """);
 
         Assert.True(taint.ReachesExtern("App.Core.Digest"));
+    }
+
+    [Fact]
+    public void CallReachedThroughEveryExpressionNodeKind_TaintsTheFunction()
+    {
+        // Build the body via AST so a call to the extern is reachable through
+        // every node form the call-graph walker descends — list, index, with,
+        // indexed-field-assignment, construct, match (subject/guard/body),
+        // table, lambda, some, rounded division, if-expression, binary/unary,
+        // member access, qualified/closure targets — plus each statement kind.
+        var loc = new SourceLocation(1, 1);
+        CallExpr Hash() => new(new IdentifierExpr("Hash", loc), new AstNode[] { new IdentifierExpr("d", loc) }, loc);
+        var lit = new LiteralExpr(LiteralKind.Integer, "1", loc);
+        var id = new IdentifierExpr("x", loc);
+
+        var values = new AstNode[]
+        {
+            new BinaryExpr(Hash(), "+", lit, loc),
+            new UnaryExpr("-", Hash(), loc),
+            new SomeExpr(Hash(), loc),
+            new IfExpr(Hash(), Hash(), Hash(), loc),
+            new ListExpr(new AstNode[] { Hash() }, loc),
+            new IndexExpr(Hash(), Hash(), loc),
+            new MemberAccessExpr(Hash(), "f", loc),
+            new WithExpr(id, new AstNode[] { new FieldAssignment(new[] { "f" }, Hash(), loc) }, loc),
+            new WithExpr(id, new AstNode[]
+            {
+                new IndexedFieldAssignment(new[] { new PathSegment("items", Hash(), loc) }, Hash(), loc),
+            }, loc),
+            new ConstructExpr(TypeRef.Simple("T"), new[] { new FieldAssignment(new[] { "f" }, Hash(), loc) }, loc),
+            new MatchExpr(Hash(), new[] { new MatchArm(id, Hash(), Hash(), loc) }, loc),
+            new TableExpr(new AstNode[] { Hash() }, new[] { new TableRow(new AstNode[] { id }, Hash(), loc) }, loc),
+            new LambdaExpr("z", Hash(), loc),
+            new RoundedDivisionExpr(Hash(), Hash(), "HalfUp", 2, loc),
+            new CallExpr(new QualifiedIdentifierExpr(new[] { "Hash" }, loc), new AstNode[] { id }, loc),
+            new CallExpr(Hash(), System.Array.Empty<AstNode>(), loc),
+        };
+
+        var statements = new List<AstNode>();
+        foreach (var v in values)
+            statements.Add(new LetStatement("v", null, v, loc));
+        statements.Add(new IfStatement(Hash(),
+            new Block(new AstNode[] { new ReturnStatement(Hash(), loc) }, null, loc),
+            new Block(new AstNode[] { new ExprStatement(Hash(), loc) }, null, loc), loc));
+        statements.Add(new RejectStatement(Hash(), loc));
+        statements.Add(new EmitStatement(Hash(), loc));
+        var body = new Block(statements, Hash(), loc);
+
+        var hashExtern = new FunctionDecl(FunctionKind.Extern, "Hash",
+            System.Array.Empty<ParamDecl>(), TypeRef.Simple("Bytes"), null,
+            System.Array.Empty<string>(), System.Array.Empty<CheckClause>(),
+            System.Array.Empty<VerifyBlock>(), null, null, System.Array.Empty<string>(), loc);
+        var reach = new FunctionDecl(FunctionKind.Pure, "Reach",
+            System.Array.Empty<ParamDecl>(), TypeRef.Simple("Bytes"), null,
+            System.Array.Empty<string>(), System.Array.Empty<CheckClause>(),
+            System.Array.Empty<VerifyBlock>(), body, null, System.Array.Empty<string>(), loc);
+        var module = new ModuleDecl("M", System.Array.Empty<ImportDecl>(),
+            new AstNode[] { hashExtern, reach }, null, loc, IsExtern: true);
+
+        var taint = ExternTaintAnalyzer.Analyze(new[] { module });
+        Assert.True(taint.ReachesExtern("M.Reach"));
+        Assert.Equal("M.Hash", taint.ReachedExtern("M.Reach"));
     }
 }

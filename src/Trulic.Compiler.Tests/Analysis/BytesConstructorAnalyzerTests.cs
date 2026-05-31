@@ -82,4 +82,43 @@ public class BytesConstructorAnalyzerTests
             """);
         Assert.Single(diags);
     }
+
+    [Fact]
+    public void BytesEmptyCalledAsFunction_IsRejected()
+    {
+        var diags = Analyze("""
+            module Test.App
+            pure F(): Bytes { return Bytes.Empty(); }
+            """);
+        var d = Assert.Single(diags);
+        Assert.Contains("without parentheses", d.Message);
+    }
+
+    [Fact]
+    public void FromStringWithNonLiteralArgument_IsRejected()
+    {
+        var diags = Analyze("""
+            module Test.App
+            pure F(s: String): Bytes { return Bytes.FromString(s); }
+            """);
+        Assert.Single(diags);
+    }
+
+    [Fact]
+    public void ConstructorsNestedInListAndIndex_AreReached()
+    {
+        // Exercises the walker's descent through list and index nodes: the one
+        // invalid hex nested in the list must still be found, proving those
+        // nodes are traversed.
+        var diags = Analyze("""
+            module Test.App
+            pure F(xs: List<Bytes>, i: Integer): Bytes {
+              let idx = xs[i];
+              let lst = [Bytes.FromHex("00"), Bytes.FromString("x"), Bytes.FromHex("zz")];
+              return Bytes.Empty;
+            }
+            """);
+        var d = Assert.Single(diags);
+        Assert.Contains("zz", d.Message);
+    }
 }
