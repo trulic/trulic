@@ -190,7 +190,12 @@ internal static class PurityGate
     /// </summary>
     private static bool TryMatchBanned(ISymbol symbol, HashSet<string> banned, out string matched)
     {
-        var id = symbol.GetDocumentationCommentId();
+        // Resolve to the unbound generic definition first: a constructed
+        // generic member (`Unsafe.SizeOf<byte>`) or type (`Banned<int>`) has a
+        // doc-comment id carrying the type arguments, which would not match the
+        // unbound entry in the denylist.
+        var original = symbol.OriginalDefinition;
+        var id = original.GetDocumentationCommentId();
         if (id is not null && banned.Contains(StripSignature(id)))
         {
             matched = StripSignature(id);
@@ -202,14 +207,14 @@ internal static class PurityGate
         // (`SymmetricAlgorithm`) catches every derived factory/instance
         // (`Aes`, `RSA`, …) without enumerating them, closing the
         // `Aes.Create().Key` RNG-bypass route.
-        if (symbol is ITypeSymbol typeSelf && TypeOrBaseBanned(typeSelf, banned, out matched))
+        if (original is ITypeSymbol typeSelf && TypeOrBaseBanned(typeSelf, banned, out matched))
             return true;
-        for (var t = symbol.ContainingType; t is not null; t = t.ContainingType)
+        for (var t = original.ContainingType; t is not null; t = t.ContainingType)
         {
             if (TypeOrBaseBanned(t, banned, out matched)) return true;
         }
 
-        for (var ns = NamespaceOf(symbol); ns is not null && !ns.IsGlobalNamespace; ns = ns.ContainingNamespace)
+        for (var ns = NamespaceOf(original); ns is not null && !ns.IsGlobalNamespace; ns = ns.ContainingNamespace)
         {
             var nid = "N:" + ns.ToDisplayString();
             if (banned.Contains(nid)) { matched = nid; return true; }
@@ -223,7 +228,9 @@ internal static class PurityGate
     {
         for (var t = type; t is not null; t = t.BaseType)
         {
-            var tid = t.GetDocumentationCommentId();
+            // OriginalDefinition so a constructed generic base type still matches
+            // its unbound definition in the denylist.
+            var tid = t.OriginalDefinition.GetDocumentationCommentId();
             if (tid is not null && banned.Contains(tid)) { matched = tid; return true; }
         }
         matched = string.Empty;
