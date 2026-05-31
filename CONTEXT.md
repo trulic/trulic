@@ -17,8 +17,12 @@ A boundary function that may read explicitly declared **capabilities** via a `us
 _Avoid_: impure function, effectful function.
 
 **Extern function**:
-A signature-only declaration of a **domain primitive** — conceptually pure but with a body that cannot be expressed in Trulic (e.g. cryptographic hash). Permitted only inside an `extern module`. Marked with `extern`. See [ADR-0001](docs/adr/0001-extern-restricted-to-extern-modules.md).
-_Avoid_: FFI, intrinsic, native function.
+A signature-only declaration of a **domain primitive** — conceptually pure but with a body that cannot be expressed in Trulic (e.g. cryptographic hash). Permitted only inside an `extern module`. Marked with `extern`. The body is **host-implemented but not host-callable**: the library that declares the extern bundles a C# implementation (bound by the module's `impl "…"` clause), and the verify pipeline **purity-checks** that implementation (TRULIC3011) so the trusted-pure contract is enforced, not merely assumed. A bare `extern` is library-`internal`; `public extern` exports a host-callable wrapper. See [ADR-0001](docs/adr/0001-extern-restricted-to-extern-modules.md) and [ADR-0005](docs/adr/0005-extern-host-implemented-not-host-callable.md).
+_Avoid_: FFI, intrinsic, native function. _Note_: an extern is host-**implemented**, not host-**invoked** — the host provides the body, the domain calls it.
+
+**Purity gate**:
+The verify-time check (ADR-0005, TRULIC3011) that an extern's host C# implementation contains no impure construct — no banned BCL API (filesystem, network, console, ambient clock/locale, randomness, sync-over-async, reflection, interop), no `unsafe`/pointer/`stackalloc`, no mutable static state. A soundness floor: fixed `error` severity, not overridable via `trulic.json`. Impurity must be modelled as a **capability**, never laundered through an extern.
+_Avoid_: linter, style check.
 
 **Capability**:
 A named, host-supplied input passed implicitly to a contextual function — currently `Moment` (frozen now), `CauseId` (deterministic causality root), `Seed` (deterministic randomness root). Capabilities are *parameters*, never globals or ambient context.

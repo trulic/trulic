@@ -199,6 +199,39 @@ public class PurityGateTests : IDisposable
     // Missing impl file — TRULIC3012
     // =========================================================================
 
+    // =========================================================================
+    // The real stdlib impls must pass the gate end-to-end
+    // =========================================================================
+
+    [Theory]
+    [InlineData("Security.trulic", "Security.impl.cs")]
+    [InlineData("Encoding.trulic", "Encoding.impl.cs")]
+    public void StdlibExternModule_PassesPurityGate(string trulicName, string implName)
+    {
+        var stdlibDir = FindStdlibDir();
+        File.Copy(Path.Combine(stdlibDir, trulicName), Path.Combine(_tempDir, trulicName));
+        File.Copy(Path.Combine(stdlibDir, implName), Path.Combine(_tempDir, implName));
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Equal(0, CountPurity(run));
+        Assert.DoesNotContain(run.Diagnostics, d =>
+            d.Code == DiagnosticCodes.ExternImplFileNotFound || d.Code == "TRULIC0001");
+    }
+
+    private static string FindStdlibDir()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, "stdlib");
+            if (File.Exists(Path.Combine(candidate, "Security.trulic")))
+                return candidate;
+            dir = dir.Parent;
+        }
+        throw new DirectoryNotFoundException("Could not locate the repository 'stdlib' directory.");
+    }
+
     [Fact]
     public void MissingImplFile_FiresTrulic3012()
     {
