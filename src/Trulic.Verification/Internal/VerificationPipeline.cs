@@ -77,11 +77,27 @@ internal static class VerificationPipeline
             var baseDir = Path.GetDirectoryName(Path.GetFullPath(modulePaths[i])) ?? ".";
             foreach (var rel in module.ImplPaths)
             {
+                // The impl path must be relative and stay under the declaring
+                // .trulic's directory. Reject a rooted path up front: even one
+                // that happens to point inside the tree makes verification depend
+                // on a machine-local checkout location, and `Path.Combine` would
+                // silently discard baseDir for it. A `../` escape is caught by the
+                // IsUnder check below.
+                if (Path.IsPathRooted(rel))
+                {
+                    diags.Add(new CompilerDiagnostic(
+                        DiagnosticCodes.ExternImplFileNotFound,
+                        $"extern module '{module.Name}' binds implementation '{rel}', " +
+                        "but absolute paths are not allowed. " +
+                        "The 'impl' path must be relative to the declaring .trulic file.",
+                        Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                        module.Location));
+                    continue;
+                }
+
                 var full = Path.GetFullPath(Path.Combine(baseDir, rel));
 
-                // The impl path must stay under the declaring .trulic's directory:
-                // an absolute path (Path.Combine returns the absolute arg verbatim)
-                // or a `../` escape would bind machine-local files outside the
+                // A `../` escape would bind machine-local files outside the
                 // checked-in library source, making verification non-portable.
                 if (!IsUnder(baseDir, full))
                 {
@@ -133,15 +149,18 @@ internal static class VerificationPipeline
     /// True if <paramref name="fullPath"/> is <paramref name="baseDir"/> itself
     /// or a descendant of it. Both are already absolute+normalized; the trailing
     /// separator prevents a sibling like <c>/a/bc</c> from matching base
-    /// <c>/a/b</c>. Comparison is ordinal-case-insensitive to match common
-    /// filesystem behaviour without depending on the host OS.
+    /// <c>/a/b</c>. Comparison is <b>ordinal</b> (case-sensitive): on a
+    /// case-sensitive filesystem a case-variant sibling (<c>/repo/library</c> vs
+    /// <c>/repo/Library</c>) is a different directory, and for a sandbox check a
+    /// false reject is safe while a false accept reintroduces an out-of-tree
+    /// binding.
     /// </summary>
     private static bool IsUnder(string baseDir, string fullPath)
     {
         var root = baseDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             + Path.DirectorySeparatorChar;
         var candidate = fullPath + Path.DirectorySeparatorChar;
-        return candidate.StartsWith(root, StringComparison.OrdinalIgnoreCase);
+        return candidate.StartsWith(root, StringComparison.Ordinal);
     }
 
     /// <summary>
