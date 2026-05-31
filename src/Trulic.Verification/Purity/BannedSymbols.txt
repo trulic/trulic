@@ -35,6 +35,8 @@ N:System.Net.Sockets
 # --- Console / environment / process (side effects / ambient input) ---
 T:System.Console
 T:System.Environment
+T:System.AppContext
+T:System.AppDomain
 N:System.Diagnostics
 
 # --- Ambient clock (non-determinism) ---
@@ -84,6 +86,10 @@ N:System.Reflection
 T:System.Activator
 M:System.Type.GetType
 N:System.Runtime.Loader
+# Pointer-like reinterpret/memory access without the `unsafe` keyword, so it
+# slips past the token-level unsafe check — ban the type (not the whole
+# CompilerServices namespace, which holds pure things like MethodImplAttribute).
+T:System.Runtime.CompilerServices.Unsafe
 
 # --- Interop / native (escape hatch — Marshal, DllImport P/Invoke) ---
 N:System.Runtime.InteropServices

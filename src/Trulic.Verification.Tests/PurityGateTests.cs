@@ -170,6 +170,17 @@ public class PurityGateTests : IDisposable
         Assert.True(CountPurity(run) >= 1);
     }
 
+    [Theory]
+    [InlineData("return System.BitConverter.GetBytes(System.AppContext.BaseDirectory.Length);", "System.AppContext")]
+    [InlineData("return System.BitConverter.GetBytes(System.AppDomain.CurrentDomain.Id);", "System.AppDomain")]
+    [InlineData("return System.BitConverter.GetBytes(System.Runtime.CompilerServices.Unsafe.SizeOf<byte>());", "System.Runtime.CompilerServices.Unsafe")]
+    public void AmbientStateAndTypeSafetyBypass_FireTrulic3011(string body, string expectedSymbolFragment)
+    {
+        var run = RunWithImpl("Bytes", body);
+        Assert.Contains(run.Diagnostics, d =>
+            d.Code == DiagnosticCodes.ImpureExternImplementation && d.Message.Contains(expectedSymbolFragment));
+    }
+
     [Fact]
     public void CurrentCultureStringComparison_FiresTrulic3011()
     {
@@ -419,8 +430,29 @@ public class PurityGateTests : IDisposable
 
             var run = VerifyRunner.Run(_tempDir);
             Assert.Contains(run.Diagnostics, d =>
-                d.Code == DiagnosticCodes.ExternImplFileNotFound && d.Message.Contains("outside the declaring"));
+                d.Code == DiagnosticCodes.ExternImplFileNotFound && d.Message.Contains("absolute paths are not allowed"));
         }
         finally { File.Delete(abs); }
     }
+
+    [Fact]
+    public void AbsoluteImplPath_EvenUnderSourceDir_IsRejected()
+    {
+        // An absolute path that *does* point inside the source tree still binds
+        // to a machine-local checkout location; it must be rejected too.
+        File.WriteAllText(Path.Combine(_tempDir, "Inside.impl.cs"),
+            "namespace Test.Ext; public static partial class ExtFunctions { public static partial byte[] Run(byte[] data) => data; }");
+        var absInside = Path.Combine(_tempDir, "Inside.impl.cs").Replace("\\", "/");
+
+        Write("M.trulic", $"""
+            extern module Test.Ext impl "{absInside}"
+
+            public extern Run(data: Bytes): Bytes
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.Contains(run.Diagnostics, d =>
+            d.Code == DiagnosticCodes.ExternImplFileNotFound && d.Message.Contains("absolute paths are not allowed"));
+    }
+
 }
