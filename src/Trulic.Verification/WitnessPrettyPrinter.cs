@@ -165,7 +165,12 @@ public static class WitnessPrettyPrinter
                 start = i + 1;
             }
         }
-        AppendIndent(sb, indent);
-        sb.Append(text, start, text.Length - start);
+        // Skip the final segment when text ended on a '\n' (start == Length):
+        // emitting the indent there would leave trailing spaces on the output.
+        if (start < text.Length)
+        {
+            AppendIndent(sb, indent);
+            sb.Append(text, start, text.Length - start);
+        }
     }
 }

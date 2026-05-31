@@ -195,4 +195,18 @@ public class WitnessPrettyPrinterTests
 
         Assert.Equal(WitnessPrettyPrinter.Format(a), WitnessPrettyPrinter.Format(b));
     }
+
+    [Fact]
+    public void FormatActualExpected_PayloadEndingInNewline_LeavesNoTrailingIndent()
+    {
+        // A multi-line payload whose text ends in '\n' must not emit a final
+        // indent-only line: that left "  \n" (whitespace-only) trailing the
+        // expected block, which the diff editor / `trulic why` would render as
+        // stray trailing whitespace.
+        var rendered = WitnessPrettyPrinter.FormatActualExpected("a\nb\n", "x");
+
+        Assert.Equal("expected:\n  a\n  b\n\nactual:\n  x", rendered);
+        Assert.DoesNotContain("  \n", rendered);
+        Assert.False(rendered.EndsWith(' '), "output should not end with trailing spaces");
+    }
 }

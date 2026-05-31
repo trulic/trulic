@@ -52,7 +52,12 @@ public static class TrulicLanguageServer
                     capabilities.CodeLensRefreshSupported =
                         codeLens is { IsSupported: true } cl && cl.Value?.RefreshSupport == true;
 
-                    var maxParallelSmt = TryLoadMaxParallelSmt(request.RootPath);
+                    // Modern clients may send only rootUri / workspaceFolders and
+                    // leave the deprecated rootPath unset; resolve from all three
+                    // so VS Code still picks up verify.maxParallelSmt and shares
+                    // the proof cache under <root>/.trulic/proof-cache.
+                    var rootPath = ResolveWorkspaceRoot(request);
+                    var maxParallelSmt = TryLoadMaxParallelSmt(rootPath);
                     LiveVerificationCoordinator created = null!;
                     created = new LiveVerificationCoordinator(
                         new LanguageServerLiveDecorationPublisher(server),
@@ -64,7 +69,7 @@ public static class TrulicLanguageServer
                             PublishMergedDiagnostics(server, workspace, created, uri, capabilities.CodeLensRefreshSupported),
                         // Share the CLI's {logicHash, trulicVersion} proof cache
                         // under <root>/.trulic/proof-cache so live discharges hit it.
-                        cacheRoot: string.IsNullOrEmpty(request.RootPath) ? null : request.RootPath);
+                        cacheRoot: string.IsNullOrEmpty(rootPath) ? null : rootPath);
                     coordinator = created;
                     server.Window.LogInfo("Trulic Language Server initialized");
                     return Task.CompletedTask;
@@ -102,6 +107,36 @@ public static class TrulicLanguageServer
             // pool size. Anything else is an unexpected defect and propagates.
             return null;
         }
+    }
+
+    private static string? ResolveWorkspaceRoot(InitializeParams request) =>
+        ResolveWorkspaceRoot(
+            request.RootPath, request.RootUri, request.WorkspaceFolders?.Select(f => f.Uri));
+
+    /// <summary>
+    /// Resolve the workspace root, preferring the deprecated <c>rootPath</c>
+    /// when present, then <c>rootUri</c>, then the first file-scheme workspace
+    /// folder. rootUri-only clients (e.g. VS Code) would otherwise lose
+    /// <c>verify.maxParallelSmt</c> and proof-cache sharing. Returns null only
+    /// when none resolves to a local filesystem path.
+    /// </summary>
+    internal static string? ResolveWorkspaceRoot(
+        string? rootPath, DocumentUri? rootUri, IEnumerable<DocumentUri>? workspaceFolderUris)
+    {
+        if (!string.IsNullOrEmpty(rootPath)) return rootPath;
+
+        var fromUri = rootUri?.GetFileSystemPath();
+        if (!string.IsNullOrEmpty(fromUri)) return fromUri;
+
+        if (workspaceFolderUris is not null)
+        {
+            foreach (var uri in workspaceFolderUris)
+            {
+                var path = uri?.GetFileSystemPath();
+                if (!string.IsNullOrEmpty(path)) return path;
+            }
+        }
+        return null;
     }
 
     /// <summary>
@@ -278,10 +313,31 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
         PublishDiagnostics(uri);
         var module = _workspace.GetDocumentModule(uri);
         var coordinator = _coordinator();
-        if (module is not null && coordinator is not null)
-            _ = coordinator.OnDocumentChangedAsync(uri, module, token);
+        if (coordinator is not null)
+        {
+            if (module is not null)
+                // Initial verification runs fire-and-forget; log faults instead
+                // of discarding the task so an unexpected failure is traceable.
+                LogFaults(coordinator.OnDocumentChangedAsync(uri, module, token), "initial verification");
+            else
+                // Opened text that doesn't parse: invalidate any stale results
+                // kept from a prior session/close so they don't linger in the
+                // Problems panel for obligations that no longer exist. Mirrors
+                // the didChange invalid-parse path.
+                LogFaults(coordinator.InvalidateFileAsync(uri), "invalidate-on-open");
+        }
         return Unit.Task;
     }
+
+    // Observe a fire-and-forget coordinator task: a faulted initial verification
+    // would otherwise be swallowed by the discard, leaving no trace to debug.
+    private void LogFaults(Task task, string what) =>
+        _ = task.ContinueWith(
+            t => _server.Window.LogError(
+                $"Trulic LSP {what} failed: {t.Exception!.InnerException ?? t.Exception}"),
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
 
     public override Task<Unit> Handle(DidChangeTextDocumentParams request, CancellationToken token)
     {
