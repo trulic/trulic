@@ -23,23 +23,39 @@ public static partial class EncodingFunctions
     {
         if (text.Length % 2 != 0)
             return Result.Error<byte[], EncodingError>(EncodingError.InvalidHexLength(text.Length));
-        try
+        // Locate the actual offending character so the error payload's Position
+        // and Character match the contract (not a fixed 0 + whole string).
+        for (int i = 0; i < text.Length; i++)
         {
-            return Result.Ok<byte[], EncodingError>(Convert.FromHexString(text));
+            if (!IsHexDigit(text[i]))
+                return Result.Error<byte[], EncodingError>(
+                    EncodingError.InvalidHexCharacter(i, text[i].ToString()));
         }
-        catch (FormatException)
-        {
-            return Result.Error<byte[], EncodingError>(EncodingError.InvalidHexCharacter(0, text));
-        }
+        return Result.Ok<byte[], EncodingError>(Convert.FromHexString(text));
     }
+
+    private static bool IsHexDigit(char c) =>
+        (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 
     public static partial string ToBase64(byte[] data) => Convert.ToBase64String(data);
 
     public static partial Result<byte[], EncodingError> FromBase64(string text)
     {
+        // The contract accepts Base64 "with or without padding", but
+        // Convert.FromBase64String requires length to be a multiple of four —
+        // restore the missing '=' padding first. A length ≡ 1 (mod 4) is not a
+        // valid Base64 length and cannot be padded.
+        var padded = (text.Length % 4) switch
+        {
+            2 => text + "==",
+            3 => text + "=",
+            _ => text,
+        };
+        if (padded.Length % 4 != 0)
+            return Result.Error<byte[], EncodingError>(EncodingError.InvalidBase64Character(text.Length, text));
         try
         {
-            return Result.Ok<byte[], EncodingError>(Convert.FromBase64String(text));
+            return Result.Ok<byte[], EncodingError>(Convert.FromBase64String(padded));
         }
         catch (FormatException)
         {
