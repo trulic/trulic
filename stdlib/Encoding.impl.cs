@@ -45,33 +45,40 @@ public static partial class EncodingFunctions
 
     public static partial Result<byte[], EncodingError> FromBase64(string text)
     {
-        // Locate the first character outside the Base64 alphabet (allowing
-        // trailing '=' padding) so the error payload's Position/Character point
-        // at the actual offending byte rather than a fixed 0.
-        bool sawPad = false;
-        for (int i = 0; i < text.Length; i++)
+        // Split off the trailing '=' run, then require the data portion to be
+        // pure alphabet so the error payload's Position/Character point at the
+        // actual offending byte rather than a fixed 0.
+        int dataLen = text.Length;
+        while (dataLen > 0 && text[dataLen - 1] == '=') dataLen--;
+        for (int i = 0; i < dataLen; i++)
         {
-            var c = text[i];
-            if (c == '=') { sawPad = true; continue; }
-            if (sawPad || !IsBase64Char(c))
+            if (!IsBase64Char(text[i]))
                 return Result.Error<byte[], EncodingError>(
-                    EncodingError.InvalidBase64Character(i, c.ToString()));
+                    EncodingError.InvalidBase64Character(i, text[i].ToString()));
         }
 
-        // The contract accepts Base64 "with or without padding", but
-        // Convert.FromBase64String requires length to be a multiple of four —
-        // restore the missing '=' padding first. A length ≡ 1 (mod 4) is not a
-        // valid Base64 length and cannot be padded.
-        var padded = (text.Length % 4) switch
-        {
-            2 => text + "==",
-            3 => text + "=",
-            _ => text,
-        };
-        if (padded.Length % 4 != 0)
-            return Result.Error<byte[], EncodingError>(EncodingError.InvalidBase64Character(text.Length, text));
+        // The contract accepts Base64 "with or without padding". A data portion
+        // length ≡ 1 (mod 4) is never valid Base64 (and all-padding like "===="
+        // has dataLen 0 with trailing pad — caught here too). Re-pad the data to
+        // a multiple of four; ignore whatever padding the caller supplied.
+        int rem = dataLen % 4;
+        if (rem == 1 || (dataLen == 0 && text.Length > 0))
+            return Result.Error<byte[], EncodingError>(
+                EncodingError.InvalidBase64Character(dataLen, text));
 
-        return Result.Ok<byte[], EncodingError>(Convert.FromBase64String(padded));
+        var data = text.Substring(0, dataLen);
+        var padded = rem switch { 2 => data + "==", 3 => data + "=", _ => data };
+
+        // Safety net: never let a FormatException escape the domain boundary.
+        try
+        {
+            return Result.Ok<byte[], EncodingError>(Convert.FromBase64String(padded));
+        }
+        catch (FormatException)
+        {
+            return Result.Error<byte[], EncodingError>(
+                EncodingError.InvalidBase64Character(0, text));
+        }
     }
 
     // Fully qualified: the enclosing namespace `Standard.Encoding` shadows the
