@@ -90,8 +90,20 @@ internal static class VerificationPipeline
                     continue;
                 }
 
-                if (hints.Add(full))
+                if (!hints.Add(full)) continue;
+                try
+                {
                     sources.Add((full, File.ReadAllText(full)));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    diags.Add(new CompilerDiagnostic(
+                        DiagnosticCodes.ExternImplFileNotFound,
+                        $"extern module '{module.Name}' binds implementation '{rel}', " +
+                        $"but the file could not be read: {ex.Message}",
+                        Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                        module.Location));
+                }
             }
         }
 
