@@ -48,6 +48,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
     private AssemblyLoadContext? _loadContext;
     private bool _stale = true;
 
+    // Last-write-time of each bound extern impl `.cs` at the time of the last
+    // successful compile. `Reindex()` only marks the driver stale on `.trulic`
+    // edits, so without this an edit to a bound impl file (changing behaviour or
+    // adding an impure API) would keep serving the stale warm assembly and skip
+    // the purity gate until an unrelated `.trulic` edit or restart.
+    private Dictionary<string, DateTime> _implStamps = new(StringComparer.Ordinal);
+
     private IncrementalDriver(
         List<ModuleSnapshot> modules,
         string? cacheRoot)
@@ -134,6 +141,28 @@ public sealed class IncrementalDriver : IIncrementalDriver
     }
 
     /// <summary>
+    /// True if any extern impl file compiled into the warm assembly has a
+    /// different last-write-time now (edited, or deleted) than when it was last
+    /// compiled. A newly-bound impl path is reached via a <c>.trulic</c> edit,
+    /// which <see cref="Reindex"/> already marks stale, so only the
+    /// already-bound set needs watching here.
+    /// </summary>
+    private bool ImplFilesChanged() =>
+        _implStamps.Any(kv => ImplStamp(kv.Key) != kv.Value);
+
+    private static DateTime ImplStamp(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return DateTime.MinValue;
+        }
+    }
+
+    /// <summary>
     /// Current per-entry metadata, one row per verify / proof / conjecture
     /// across every module the driver holds. Module-VC rows are not
     /// enumerated here for v0.2 — they execute as a batch under
@@ -199,6 +228,12 @@ public sealed class IncrementalDriver : IIncrementalDriver
         if (VerificationPipeline.HasErrors(diagnostics))
             return new DriverRun(diagnostics, results);
 
+        // A bound impl `.cs` edited since the last compile invalidates the warm
+        // assembly even when no `.trulic` changed — otherwise the purity gate
+        // and verify results would go stale against the new impl.
+        if (!_stale && ImplFilesChanged())
+            _stale = true;
+
         // Phase B: Emit + Roslyn compile + ALC load when the warm state is
         // stale. Re-using the assembly across calls is what makes the
         // steady-state typing case cheap.
@@ -220,6 +255,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
             _assembly = asm;
             _loadContext = alc;
             _stale = false;
+            // Snapshot the compiled impl files' mtimes for the next staleness check.
+            _implStamps = implHintNames.ToDictionary(p => p, ImplStamp, StringComparer.Ordinal);
         }
 
         // Phase C: Filter verify entries and execute. Cache short-circuit

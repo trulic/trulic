@@ -475,4 +475,35 @@ public class IncrementalDriverTests : IDisposable
         Assert.DoesNotContain(diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         return module;
     }
+
+    [Fact]
+    public void ExecuteEntries_RecompilesAndReGates_WhenBoundImplFileChanges()
+    {
+        // ADR-0005: editing a bound impl `.cs` (no `.trulic` change) must
+        // invalidate the warm assembly so the purity gate re-runs against it.
+        var trulicPath = Path.Combine(_tempDir, "M.trulic");
+        var implPath = Path.Combine(_tempDir, "M.impl.cs");
+        File.WriteAllText(trulicPath,
+            "extern module Test.Ext impl \"M.impl.cs\"\n\npublic extern Run(data: Bytes): Bytes\n");
+
+        const string pureImpl =
+            "namespace Test.Ext; public static partial class ExtFunctions { public static partial byte[] Run(byte[] data) => data; }";
+        const string impureImpl =
+            "using System; namespace Test.Ext; public static partial class ExtFunctions { public static partial byte[] Run(byte[] data) => BitConverter.GetBytes(DateTime.Now.Ticks); }";
+
+        File.WriteAllText(implPath, pureImpl);
+        var module = Parse(File.ReadAllText(trulicPath));
+        using var driver = IncrementalDriver.Create(new[] { (trulicPath, module) });
+
+        var first = driver.ExecuteEntries(driver.ListEntries());
+        Assert.DoesNotContain(first.Diagnostics, d => d.Code == "TRULIC3011");
+
+        // Edit the impl to an impure body without touching the .trulic, and
+        // bump the mtime so the staleness check fires deterministically.
+        File.WriteAllText(implPath, impureImpl);
+        File.SetLastWriteTimeUtc(implPath, DateTime.UtcNow.AddMinutes(1));
+
+        var second = driver.ExecuteEntries(driver.ListEntries());
+        Assert.Contains(second.Diagnostics, d => d.Code == "TRULIC3011");
+    }
 }
