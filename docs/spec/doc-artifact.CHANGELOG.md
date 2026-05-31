@@ -14,7 +14,23 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.6 — 2026-04 (current)
+## 0.7 — 2026-05 (current)
+
+### 2026-05 — extern visibility + impl binding (ADR-0005, #307)
+
+- `module` gains an optional `implPaths` array: the host C#
+  implementation file(s) bound to an `extern module` via its
+  `impl "…"` clause, relative to the declaring `.trulic`. Present only
+  on extern modules that declare the clause.
+- `function` gains an optional `visibility` enum (`"public"` |
+  `"internal"`), emitted only for `extern` functions — the only
+  declaration kind with a visibility concept today. A bare `extern` is
+  library-internal; `public extern` is host-callable. Absent on
+  `pure`/`contextual`, which consumers treat as `public`.
+- Both additions are optional, so a `0.6` reader tolerates a `0.7`
+  artifact; the bump records that the shape grew.
+
+## 0.6 — 2026-04
 
 ### 2026-05 — `requirementAnchor.kind` gains `"moduleVc"` (backwards-compatible addition)
 

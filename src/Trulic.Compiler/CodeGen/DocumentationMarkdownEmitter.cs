@@ -192,6 +192,14 @@ public static class DocumentationMarkdownEmitter
         var header = module.IsExtern ? "# Extern module: " : "# Module: ";
         sb.Append(header).Append(module.Name).Append("\n\n");
 
+        // ADR-0005: surface the host C# implementation binding for extern modules.
+        if (module.ImplPaths.Count > 0)
+        {
+            sb.Append("_Implemented by: ")
+              .Append(string.Join(", ", module.ImplPaths.Select(p => $"`{p}`")))
+              .Append("_\n\n");
+        }
+
         if (module.Rationale is not null)
         {
             sb.Append("## Rationale\n\n");
@@ -399,8 +407,14 @@ public static class DocumentationMarkdownEmitter
         foreach (var f in functions)
         {
             var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {p.Type.Format()}"));
-            sb.Append("### `").Append(f.Kind.ToString().ToLowerInvariant()).Append(' ')
+            // ADR-0005: render the `public` modifier for host-callable externs,
+            // matching the source form; bare externs are library-internal.
+            var visibilityPrefix = f.Kind == FunctionKind.Extern && f.IsPublic ? "public " : "";
+            sb.Append("### `").Append(visibilityPrefix).Append(f.Kind.ToString().ToLowerInvariant()).Append(' ')
               .Append(f.Name).Append('(').Append(paramList).Append("): ").Append(f.ReturnType.Format()).Append("`\n\n");
+
+            if (f.Kind == FunctionKind.Extern && !f.IsPublic)
+                sb.Append("_(internal — not host-callable)_\n\n");
 
             WriteDoc(sb, f.Doc);
 

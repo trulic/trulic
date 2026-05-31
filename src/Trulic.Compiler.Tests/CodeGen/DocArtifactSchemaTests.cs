@@ -151,6 +151,6 @@ public class DocArtifactSchemaTests
         var version = parsed.RootElement
             .GetProperty("properties")
             .GetProperty("version");
-        Assert.Equal("0.6", version.GetProperty("const").GetString());
+        Assert.Equal("0.7", version.GetProperty("const").GetString());
     }
 }

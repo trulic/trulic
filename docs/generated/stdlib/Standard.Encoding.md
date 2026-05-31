@@ -1,10 +1,13 @@
 # Extern module: Standard.Encoding
 
+_Implemented by: `Encoding.impl.cs`_
+
 ## Rationale
 
 > Safe, explicit conversion between Bytes and String formats prevents
 > encoding confusion bugs and "String as Bytes" anti-patterns.
-> All conversions are pure and deterministic.
+> All conversions are pure and deterministic, implemented in
+> Encoding.impl.cs and purity-checked at verify time (ADR-0005).
 
 ## Errors
 
@@ -19,34 +22,34 @@ Errors that can occur during encoding/decoding operations.
 
 ## Functions
 
-### `extern ToHex(data: Bytes): String`
+### `public extern ToHex(data: Bytes): String`
 
 Converts bytes to hexadecimal string (lowercase).
 Used for checksums, binary data display, and debugging.
 
-### `extern FromHex(text: String): Result<Bytes, EncodingError>`
+### `public extern FromHex(text: String): Result<Bytes, EncodingError>`
 
 Converts hexadecimal string to bytes.
 Accepts both lowercase and uppercase hex.
 Returns error for invalid hex characters or odd-length strings.
 
-### `extern ToBase64(data: Bytes): String`
+### `public extern ToBase64(data: Bytes): String`
 
 Converts bytes to Base64 string.
 Uses standard Base64 alphabet with padding.
 
-### `extern FromBase64(text: String): Result<Bytes, EncodingError>`
+### `public extern FromBase64(text: String): Result<Bytes, EncodingError>`
 
 Converts Base64 string to bytes.
 Accepts standard Base64 with or without padding.
 Returns error for invalid Base64 characters.
 
-### `extern ToUtf8(text: String): Bytes`
+### `public extern ToUtf8(text: String): Bytes`
 
 Converts string to UTF-8 bytes.
 All valid Unicode strings can be encoded.
 
-### `extern FromUtf8(data: Bytes): Result<String, EncodingError>`
+### `public extern FromUtf8(data: Bytes): Result<String, EncodingError>`
 
 Converts UTF-8 bytes to string.
 Returns error for invalid UTF-8 byte sequences.
