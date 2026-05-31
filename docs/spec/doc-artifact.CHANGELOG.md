@@ -27,8 +27,11 @@ When the shape changes:
   declaration kind with a visibility concept today. A bare `extern` is
   library-internal; `public extern` is host-callable. Absent on
   `pure`/`contextual`, which consumers treat as `public`.
-- Both additions are optional, so a `0.6` reader tolerates a `0.7`
-  artifact; the bump records that the shape grew.
+- Both additions are optional *fields*, but the schema pins `version` with
+  `const` and sets `additionalProperties: false` on module/function objects, so
+  a validator using the `0.6` schema will **reject** a `0.7` artifact carrying
+  `implPaths`/`visibility`. Consumers must update to the `0.7` schema to
+  validate post-#307 artifacts; the `version` bump signals exactly that.
 
 ## 0.6 — 2026-04
 
