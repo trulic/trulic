@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Threading;
 using Microsoft.CodeAnalysis;
@@ -123,6 +124,23 @@ internal static class VerificationPipeline
                     continue;
                 }
 
+                // The lexical check above is on the path as written; a symlink
+                // under the module dir can still point outside it, and
+                // File.ReadAllText would follow it. Resolve the final link
+                // target and re-check so a symlink can't escape the source tree.
+                var resolved = ResolveFinalTarget(full);
+                if (!IsUnder(baseDir, resolved))
+                {
+                    diags.Add(new CompilerDiagnostic(
+                        DiagnosticCodes.ExternImplFileNotFound,
+                        $"extern module '{module.Name}' binds implementation '{rel}', " +
+                        "but it resolves (via a symbolic link) to a target outside the " +
+                        "declaring .trulic file's directory.",
+                        Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                        module.Location));
+                    continue;
+                }
+
                 if (!hints.Add(full)) continue;
                 try
                 {
@@ -149,18 +167,42 @@ internal static class VerificationPipeline
     /// True if <paramref name="fullPath"/> is <paramref name="baseDir"/> itself
     /// or a descendant of it. Both are already absolute+normalized; the trailing
     /// separator prevents a sibling like <c>/a/bc</c> from matching base
-    /// <c>/a/b</c>. Comparison is <b>ordinal</b> (case-sensitive): on a
-    /// case-sensitive filesystem a case-variant sibling (<c>/repo/library</c> vs
-    /// <c>/repo/Library</c>) is a different directory, and for a sandbox check a
-    /// false reject is safe while a false accept reintroduces an out-of-tree
-    /// binding.
+    /// <c>/a/b</c>. Comparison case-sensitivity follows the host OS: ordinal on
+    /// case-sensitive filesystems (Linux) so a case-variant sibling
+    /// (<c>/repo/library</c> vs <c>/repo/Library</c>) is correctly a different
+    /// directory; case-insensitive on Windows/macOS where it is the same
+    /// directory (and an ordinal compare would falsely reject legitimate impls,
+    /// e.g. a <c>C:</c> vs <c>c:</c> drive-letter mismatch).
     /// </summary>
+    /// <summary>
+    /// Resolve a file path through any symbolic links to its final physical
+    /// target (absolute, normalized). Returns <paramref name="fullPath"/>
+    /// unchanged when it is not a link or cannot be resolved.
+    /// </summary>
+    private static string ResolveFinalTarget(string fullPath)
+    {
+        try
+        {
+            var info = new FileInfo(fullPath);
+            var target = info.ResolveLinkTarget(returnFinalTarget: true);
+            return target is null ? fullPath : Path.GetFullPath(target.FullName);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return fullPath;
+        }
+    }
+
     private static bool IsUnder(string baseDir, string fullPath)
     {
         var root = baseDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             + Path.DirectorySeparatorChar;
         var candidate = fullPath + Path.DirectorySeparatorChar;
-        return candidate.StartsWith(root, StringComparison.Ordinal);
+        var caseInsensitive =
+            RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ||
+            RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+        return candidate.StartsWith(root,
+            caseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
     /// <summary>

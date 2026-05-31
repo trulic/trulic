@@ -455,4 +455,37 @@ public class PurityGateTests : IDisposable
             d.Code == DiagnosticCodes.ExternImplFileNotFound && d.Message.Contains("absolute paths are not allowed"));
     }
 
+    [Fact]
+    public void SymlinkedImplEscapingSourceTree_IsRejected()
+    {
+        // A symlink under the module dir whose target is outside the tree must
+        // be rejected — the lexical IsUnder check passes, but the resolved final
+        // target escapes, and File.ReadAllText would otherwise follow the link.
+        var outside = Path.Combine(Path.GetTempPath(), "outside-" + Guid.NewGuid().ToString("N") + ".cs");
+        File.WriteAllText(outside,
+            "namespace Test.Ext; public static partial class ExtFunctions { public static partial byte[] Run(byte[] data) => data; }");
+        var link = Path.Combine(_tempDir, "Linked.impl.cs");
+        try
+        {
+            File.CreateSymbolicLink(link, outside);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            return; // symlink creation unavailable (e.g. unprivileged Windows) — skip.
+        }
+
+        try
+        {
+            Write("M.trulic", """
+                extern module Test.Ext impl "Linked.impl.cs"
+
+                public extern Run(data: Bytes): Bytes
+                """);
+
+            var run = VerifyRunner.Run(_tempDir);
+            Assert.Contains(run.Diagnostics, d =>
+                d.Code == DiagnosticCodes.ExternImplFileNotFound && d.Message.Contains("symbolic link"));
+        }
+        finally { File.Delete(outside); }
+    }
 }
