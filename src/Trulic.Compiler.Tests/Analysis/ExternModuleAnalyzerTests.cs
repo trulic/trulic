@@ -54,6 +54,44 @@ public class ExternModuleAnalyzerTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ProofClauseOnExtern);
     }
 
+    [Fact]
+    public void PublicExternWithoutVerify_Warns_WithTRULIC3014()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            public extern Hash(data: Bytes): Bytes
+            """);
+        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ExternMissingTestVectors);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Contains("Hash", diag.Message);
+    }
+
+    [Fact]
+    public void BareInternalExternWithoutVerify_IsExemptFromTRULIC3014()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            extern Helper(data: Bytes): Bytes
+            """);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ExternMissingTestVectors);
+    }
+
+    [Fact]
+    public void PublicExternWithVerify_IsTRULIC3014Clean()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            public extern Hash(data: Bytes): Bytes
+              verify "vector" {
+                (Bytes.Empty) == Bytes.Empty
+              }
+            """);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ExternMissingTestVectors);
+    }
+
     // =========================================================================
     // Happy paths
     // =========================================================================

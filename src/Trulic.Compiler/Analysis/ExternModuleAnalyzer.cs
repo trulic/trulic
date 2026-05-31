@@ -49,6 +49,18 @@ public static class ExternModuleAnalyzer
                                 DiagnosticSeverity.Error,
                                 proof.Location));
                         }
+                        // The exported surface should publish test vectors that
+                        // pin the bundled impl. A vector-less `public extern`
+                        // warns (TRULIC3014); bare internal externs are exempt.
+                        if (fn.IsPublic && fn.VerifyBlocks.Count == 0)
+                        {
+                            diagnostics.Add(new Diagnostic(
+                                DiagnosticCodes.ExternMissingTestVectors,
+                                $"public extern '{fn.Name}' has no 'verify' test vectors: its bundled implementation ships unconstrained. " +
+                                "Add a 'verify' block with known-answer vectors (escalate to an error via trulic.json if required).",
+                                DiagnosticSeverity.Warning,
+                                fn.Location));
+                        }
                         break;
                     case ErrorDecl:
                     case UnionDecl:
