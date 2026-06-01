@@ -81,6 +81,59 @@ import Examples.Shared { }
         AssertParseFailure("extern module Standard.Security impl Security");
     }
 
+    // =========================================================================
+    // #306: namespace clause errors
+    // =========================================================================
+
+    [Fact]
+    public void NamespaceClause_WithoutName_Fails()
+    {
+        AssertParseFailure(@"
+module Test.Orders
+namespace
+");
+    }
+
+    [Fact]
+    public void NamespaceClause_BeforeModule_Fails()
+    {
+        AssertParseFailure(@"
+namespace Acme
+module Test.Orders
+");
+    }
+
+    [Fact]
+    public void NamespaceClause_Duplicate_Fails()
+    {
+        AssertParseFailure(@"
+module Test.Orders
+namespace Acme
+namespace Corp
+");
+    }
+
+    [Fact]
+    public void NamespaceClause_AfterImports_Fails()
+    {
+        AssertParseFailure(@"
+module Test.Orders
+
+import Test.Shared
+
+namespace Acme
+");
+    }
+
+    [Fact]
+    public void NamespaceClause_TrailingDot_Fails()
+    {
+        AssertParseFailure(@"
+module Test.Orders
+namespace Acme.
+");
+    }
+
     [Fact]
     public void CompletelyEmptyInput_Fails()
     {

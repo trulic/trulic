@@ -66,6 +66,7 @@ public class LexerTests
     [InlineData("or", TokenKind.Or)]
     [InlineData("forall", TokenKind.Forall)]
     [InlineData("exists", TokenKind.Exists)]
+    [InlineData("namespace", TokenKind.Namespace)]
     public void Keyword_TokenizesCorrectly(string keyword, TokenKind expected)
     {
         var token = FirstNonNewline(keyword);
