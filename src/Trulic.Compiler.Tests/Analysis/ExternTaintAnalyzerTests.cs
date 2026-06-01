@@ -159,6 +159,34 @@ public class ExternTaintAnalyzerTests
     }
 
     [Fact]
+    public void EquidistantExterns_NamedDeterministically_LexicographicTieBreak()
+    {
+        // App.Core.Both reaches two externs at the same distance. The recorded
+        // name must be the lexicographically smallest — structurally guaranteed
+        // by sorted BFS seeds + sorted reverse-adjacency lists, not an artifact
+        // of hash-randomized dictionary iteration order. Module order in the
+        // input deliberately lists Zeta first.
+        var taint = Analyze("""
+            extern module Lib.Zeta impl "Z.impl.cs"
+            public extern ZetaHash(data: Bytes): Bytes
+            """, """
+            extern module Lib.Alpha impl "A.impl.cs"
+            public extern AlphaHash(data: Bytes): Bytes
+            """, """
+            module App.Core
+            import Lib.Zeta
+            import Lib.Alpha
+            pure Both(d: Bytes): Bytes {
+              let z = ZetaHash(d);
+              return AlphaHash(z);
+            }
+            """);
+
+        Assert.True(taint.ReachesExtern("App.Core.Both"));
+        Assert.Equal("Lib.Alpha.AlphaHash", taint.ReachedExtern("App.Core.Both"));
+    }
+
+    [Fact]
     public void BodylessNonExternFunction_DoesNotSeedExternTaint()
     {
         // A degenerate bodyless *pure* function (only constructible via AST —

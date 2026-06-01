@@ -95,9 +95,17 @@ public sealed class ExternTaintAnalyzer
                 callers.Add(edge.Key);
             }
 
-        // Multi-source BFS from every extern node over reverse edges. Sorting
-        // the sources makes the "nearest extern, lexicographic tie-break"
-        // naming deterministic across runs.
+        // Sort every caller list: Dictionary/HashSet iteration order is not
+        // stable across processes (.NET randomizes string hashing), so without
+        // this the BFS visit order — and therefore which of several
+        // equidistant externs gets recorded as the "reached" one — would vary
+        // between runs, churning TRULIC3013 messages and doc output.
+        foreach (var callers in reverse.Values)
+            callers.Sort(StringComparer.Ordinal);
+
+        // Multi-source BFS from every extern node over reverse edges. Sorted
+        // seeds + sorted adjacency lists make the "nearest extern,
+        // lexicographic tie-break" naming deterministic across runs.
         var reached = new Dictionary<string, string>(StringComparer.Ordinal);
         var queue = new Queue<string>();
         foreach (var ext in graph.ExternNodes.OrderBy(e => e, StringComparer.Ordinal))
