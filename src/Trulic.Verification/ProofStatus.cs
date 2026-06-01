@@ -35,7 +35,8 @@ public static class ProofStatus
         string TargetFunction,
         string SourceFile,
         VerificationState? State,
-        bool IsStale);
+        bool IsStale,
+        VerificationFailureReason? Reason = null);
 
     /// <summary>
     /// Reconcile the cache under <paramref name="rootDir"/> against the claims
@@ -67,7 +68,8 @@ public static class ProofStatus
                 entry.Claim.TargetFunction,
                 entry.Claim.SourceFile,
                 entry.Claim.State,
-                isStale));
+                isStale,
+                entry.Claim.Reason));
         }
 
         // Claims present in source but absent from the cache: never discharged.

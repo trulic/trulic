@@ -1,4 +1,5 @@
 using System;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Verification.Smt;
@@ -22,9 +23,18 @@ public static class ProofDischargeEngine
         Failed,
         Unverified,
         Refused,
+
+        /// <summary>
+        /// The proof transitively reaches an <c>extern</c>; it can never be
+        /// discharged symbolically. Surfaced downstream as <c>Unverified</c>
+        /// carrying <c>Reason.ExternTaint</c> and TRULIC3013, kept a separate
+        /// engine outcome so the dispatcher can attach the reason and the
+        /// reached-extern name without re-deriving them.
+        /// </summary>
+        ExternTainted,
     }
 
-    public readonly record struct Result(Outcome Outcome, string? Detail, SourceLocation? RefusedAt);
+    public readonly record struct Result(Outcome Outcome, string? Detail, SourceLocation? RefusedAt, string? ReachedExtern = null);
 
     public static Result Discharge(ProofBlock proof, FunctionDecl enclosingFunction, ModuleDecl module)
         => Discharge(proof, enclosingFunction, module, ModuleAnalysis.Build(module));
@@ -32,10 +42,14 @@ public static class ProofDischargeEngine
     /// <summary>
     /// Internal overload that reuses pre-built per-module lookups. Called
     /// from <see cref="ProofConjectureDispatcher"/> so the lookups are built
-    /// once per module rather than once per proof.
+    /// once per module rather than once per proof. When
+    /// <paramref name="externTaint"/> is supplied, a proof reaching an extern
+    /// is classified as <see cref="Outcome.ExternTainted"/> (vs the generic
+    /// out-of-module <see cref="Outcome.Refused"/> for an imported pure call).
     /// </summary>
     internal static Result Discharge(
-        ProofBlock proof, FunctionDecl enclosingFunction, ModuleDecl module, ModuleAnalysis analysis)
+        ProofBlock proof, FunctionDecl enclosingFunction, ModuleDecl module, ModuleAnalysis analysis,
+        ExternTaintAnalyzer? externTaint = null)
     {
         ArgumentNullException.ThrowIfNull(proof);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
@@ -43,10 +57,12 @@ public static class ProofDischargeEngine
         ArgumentNullException.ThrowIfNull(analysis);
 
         var refusal = ProofRefusalPredicate.Check(
-            proof.Where, proof.Assertions, enclosingFunction, module, analysis);
+            proof.Where, proof.Assertions, enclosingFunction, module, analysis, externTaint);
         if (refusal is not null)
         {
-            return new Result(Outcome.Refused, refusal.Reason, refusal.Location);
+            return refusal.RefusalKind == ProofRefusalPredicate.Kind.ExternTaint
+                ? new Result(Outcome.ExternTainted, refusal.Reason, refusal.Location, refusal.ExternFqn)
+                : new Result(Outcome.Refused, refusal.Reason, refusal.Location);
         }
 
         using var encoder = new SmtEncoder(enclosingFunction, module, analysis);

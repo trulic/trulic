@@ -51,6 +51,27 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
+    public void ReachesExtern_SurfacesForExternReachingFunction_OmittedOtherwise()
+    {
+        var json = EmitJson("""
+            extern module Lib.Crypto impl "Crypto.impl.cs"
+            public extern Hash(data: Bytes): Bytes
+            """, """
+            module App.Core
+            import Lib.Crypto
+            pure Digest(d: Bytes): Bytes { return Hash(d); }
+            pure Pure(x: Integer): Integer { return x + 1; }
+            """);
+        var modules = ParseJson(json).RootElement.GetProperty("modules");
+        var app = modules.EnumerateArray().Single(m => m.GetProperty("name").GetString() == "App.Core");
+        var byName = app.GetProperty("functions").EnumerateArray()
+            .ToDictionary(f => f.GetProperty("name").GetString()!);
+
+        Assert.True(byName["Digest"].GetProperty("reachesExtern").GetBoolean());
+        Assert.False(byName["Pure"].TryGetProperty("reachesExtern", out _));
+    }
+
+    [Fact]
     public void NonExternFunction_OmitsVisibility_AndModuleOmitsImplPaths()
     {
         var json = EmitJson("""

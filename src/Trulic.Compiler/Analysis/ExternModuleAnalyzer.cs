@@ -8,7 +8,10 @@ namespace Trulic.Compiler.Analysis;
 /// Enforces ADR-0001: <c>extern</c> declarations are only legal inside modules
 /// introduced as <c>extern module Foo</c>, and an extern module may contain only
 /// extern declarations plus the error and union types referenced in their
-/// signatures.
+/// signatures. Also enforces the converse boundary rule: a declared
+/// <c>Result&lt;T,E&gt;</c> return type is the extern form (the host impl
+/// constructs the Result), so a non-extern function declaring one is rejected
+/// with <c>TRULIC2044</c> — Trulic bodies express failure with <c>rejects</c>.
 /// </summary>
 public static class ExternModuleAnalyzer
 {
@@ -36,6 +39,32 @@ public static class ExternModuleAnalyzer
                 switch (decl)
                 {
                     case FunctionDecl fn when fn.Kind == FunctionKind.Extern:
+                        // verify / conjecture are legal (they execute against
+                        // the bundled impl); proof is not — the SMT encoder
+                        // cannot see through the host body.
+                        foreach (var proof in fn.ProofBlocks)
+                        {
+                            diagnostics.Add(new Diagnostic(
+                                DiagnosticCodes.ProofClauseOnExtern,
+                                $"extern '{fn.Name}' cannot carry a 'proof' clause ('{proof.Name}'): an extern's body is opaque to the " +
+                                "SMT encoder, so it can never be discharged symbolically. Use 'verify' or 'conjecture', which execute " +
+                                "against the bundled implementation.",
+                                DiagnosticSeverity.Error,
+                                proof.Location));
+                        }
+                        // The exported surface should publish test vectors that
+                        // pin the bundled impl. A vector-less `public extern`
+                        // warns (TRULIC3014); bare internal externs are exempt.
+                        if (fn.IsPublic && fn.VerifyBlocks.Count == 0)
+                        {
+                            diagnostics.Add(new Diagnostic(
+                                DiagnosticCodes.ExternMissingTestVectors,
+                                $"public extern '{fn.Name}' has no 'verify' test vectors: its bundled implementation ships unconstrained. " +
+                                "Add a 'verify' block with known-answer vectors (escalate to an error via trulic.json if required).",
+                                DiagnosticSeverity.Warning,
+                                fn.Location));
+                        }
+                        break;
                     case ErrorDecl:
                     case UnionDecl:
                         break;
@@ -71,13 +100,30 @@ public static class ExternModuleAnalyzer
         {
             foreach (var decl in module.Declarations)
             {
-                if (decl is FunctionDecl fn && fn.Kind == FunctionKind.Extern)
+                if (decl is not FunctionDecl fn) continue;
+
+                if (fn.Kind == FunctionKind.Extern)
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ExternOutsideExternModule,
                         $"'extern' declaration '{fn.Name}' is only allowed in an 'extern module'. " +
                         "To use host primitives, import an extern module from the stdlib or a trusted library; " +
                         "do not declare new externs in application code.",
+                        DiagnosticSeverity.Error,
+                        fn.Location));
+                }
+                // A declared Result<T,E> return is the extern form: the host
+                // impl constructs the Result. A Trulic body has no Ok/Error
+                // constructor syntax, so a non-extern function with this
+                // return type can never produce a value of it — the emitted
+                // C# would not even compile. Failure paths use `rejects`,
+                // which wraps the return in Result automatically.
+                else if (fn.ReturnType is { Name: "Result" })
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.ResultReturnOnNonExtern,
+                        $"function '{fn.Name}' declares a 'Result<...>' return type, which is reserved for extern declarations. " +
+                        "Express failure with a 'rejects' clause instead; the compiler wraps the return in Result automatically.",
                         DiagnosticSeverity.Error,
                         fn.Location));
                 }

@@ -23,6 +23,10 @@ namespace Trulic.Verification.Smt;
 ///   <item><c>Boolean</c> — both values.</item>
 ///   <item><c>String</c> — refused per #279.</item>
 ///   <item>Other types — refused; the entry reports the missing generator.</item>
+///   <item><c>extern</c> functions — refused regardless of domain; the
+///   interpreter cannot evaluate a host body, and sampling against the
+///   bundled implementation is not yet supported. The message points at
+///   <c>verify</c> vectors instead.</item>
 /// </list>
 ///
 /// <para>The interpreter walks the same AST as the SMT encoder; it inlines
@@ -74,6 +78,19 @@ public sealed class ConjectureSampler
         ArgumentNullException.ThrowIfNull(enclosingFunction);
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(analysis);
+
+        // An extern has no Trulic body the interpreter can evaluate, and
+        // sampling against the bundled C# implementation is not supported
+        // yet. Refuse up front (a widenable "can't-yet") with an actionable
+        // message, instead of degrading to Unverified with a confusing
+        // "function has no body" once the sampler reaches the implicit call.
+        if (enclosingFunction.Kind == FunctionKind.Extern || enclosingFunction.Body is null)
+        {
+            return new Result(Outcome.Refused,
+                $"conjecture on extern `{enclosingFunction.Name}` requires sampling against the bundled implementation, " +
+                "which is not yet supported; use `verify` with explicit known-answer vectors",
+                seed, 0);
+        }
 
         var functionsByName = analysis.FunctionsByName;
         var aliasByName = analysis.AliasesByName;

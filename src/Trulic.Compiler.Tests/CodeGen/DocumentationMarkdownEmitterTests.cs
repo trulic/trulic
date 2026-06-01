@@ -25,6 +25,26 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void ReachesExtern_RendersFlag_OnExternReachingFunction()
+    {
+        var modules = ParseModules("""
+            extern module Lib.Crypto impl "Crypto.impl.cs"
+            public extern Hash(data: Bytes): Bytes
+            """, """
+            module App.Core
+            import Lib.Crypto
+            pure Digest(d: Bytes): Bytes { return Hash(d); }
+            """);
+        var taint = Trulic.Compiler.Analysis.ExternTaintAnalyzer.Analyze(modules);
+        var app = modules.Single(m => m.Name == "App.Core");
+
+        var md = DocumentationMarkdownEmitter.Emit(app, config: null, taint, out _);
+
+        Assert.Contains("Reaches an `extern`", md);
+        Assert.Contains("TRULIC3013", md);
+    }
+
+    [Fact]
     public void Module_WithRationale_IncludesRationaleCallout()
     {
         var md = EmitMarkdown("""

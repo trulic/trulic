@@ -68,15 +68,20 @@ public sealed class CompileProofStatusCommand : Command<CompileProofStatusComman
         {
             var status = row.IsStale
                 ? "stale"
-                : row.State switch
-                {
-                    VerificationState.Verified => "verified",
-                    VerificationState.Failed => "failed",
-                    VerificationState.Unverified => "unverified",
-                    VerificationState.Refused => "refused",
-                    _ => "uncached",
-                };
-            Console.WriteLine($"  {status,-10}  {row.EntryName} ({row.TargetFunction})");
+                // Extern taint is an Unverified outcome, but rendered
+                // distinctly so a permanently-undischargeable proof reads
+                // differently from a timed-out / unknown one.
+                : row.Reason == VerificationFailureReason.ExternTaint
+                    ? "tainted-by-extern"
+                    : row.State switch
+                    {
+                        VerificationState.Verified => "verified",
+                        VerificationState.Failed => "failed",
+                        VerificationState.Unverified => "unverified",
+                        VerificationState.Refused => "refused",
+                        _ => "uncached",
+                    };
+            Console.WriteLine($"  {status,-17}  {row.EntryName} ({row.TargetFunction})");
         }
 
         Console.WriteLine($"{rows.Count} claim(s).");

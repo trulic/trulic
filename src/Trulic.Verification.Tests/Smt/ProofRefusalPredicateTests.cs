@@ -1,4 +1,5 @@
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
@@ -215,10 +216,11 @@ pure Outer(x: Decimal): Decimal
     }
 
     [Fact]
-    public void Refuses_CallToFunctionNotInModule()
+    public void Refuses_CallToExtern_AsExternTaint()
     {
-        // Extern call (unresolvable inside the module) must be refused
-        // because the walker cannot prove exactness without seeing the body.
+        // An extern has no body the encoder can walk; reaching one is a
+        // permanent extern-taint refusal (TRULIC3013 downstream), distinct
+        // from a widenable operator refusal — and the message names it.
         var r = Check(@"
 module Test.Refuse
 
@@ -233,7 +235,35 @@ pure Echo(n: Integer): Integer
 }
 ");
         Assert.NotNull(r);
-        Assert.Contains("not visible", r!.Reason);
+        Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, r!.RefusalKind);
+        Assert.Contains("extern", r.Reason);
+    }
+
+    [Fact]
+    public void ExternTaint_Wins_OverDecimalRefusalThatAppearsEarlierInWalk()
+    {
+        // The body hits a non-exact `/` before the extern call in walk order.
+        // Extern taint is the permanent "can't-ever" classification and must
+        // win over the widenable Decimal refusal — otherwise the proof would
+        // be reported as fixable when it never can be.
+        var r = Check(@"
+module Test.Refuse
+
+extern Hash(x: Integer): Integer
+
+pure Mixed(n: Decimal): Decimal
+  proof ""mixed blockers"" forall (n) {
+    (n) == n
+  }
+{
+  let half = n / 2.0;
+  let h = Hash(1);
+  return half;
+}
+");
+        Assert.NotNull(r);
+        Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, r!.RefusalKind);
+        Assert.Contains("extern", r.Reason);
     }
 
     // ----------------------------------------------------------------------
@@ -1250,8 +1280,50 @@ pure F(x: Decimal, n: Decimal): Decimal
     }
 
     // ----------------------------------------------------------------------
-    // Statement-form coverage: EmitStatement, ExprStatement carry walked
-    // sub-expressions and must surface refusal.
+    // Check-clause taint: extern reach the AST walk cannot see.
     // ----------------------------------------------------------------------
 
+    [Fact]
+    public void ExternReachableOnlyThroughCheckClause_RefusesAsExternTaint()
+    {
+        // The predicate's walk covers proof expressions and the function
+        // body — not check clauses. The taint analyzer (body+check edges)
+        // does see the check-clause extern call, so the predicate must query
+        // it for the enclosing function and refuse as ExternTaint, keeping
+        // the proof verdict consistent with docs' `reachesExtern`.
+        var crypto = TrulicParser.Parse("""
+            extern module Lib.Crypto impl "Crypto.impl.cs"
+            public extern Hash(data: Bytes): Bytes
+            """);
+        var app = TrulicParser.Parse("""
+            module App.Core
+            import Lib.Crypto
+
+            error CoreError {
+              BadDigest(Reason: String)
+            }
+
+            pure StoreDigest(d: Bytes): Bytes
+              rejects CoreError
+              check Hash(d) != Bytes.Empty rejects CoreError.BadDigest("empty hash")
+              proof "identity" forall (d) {
+                (d) == d
+              }
+            {
+              return d;
+            }
+            """);
+
+        var fn = app.Declarations.OfType<FunctionDecl>().Single();
+        var proof = fn.ProofBlocks.Single();
+        var taint = ExternTaintAnalyzer.Analyze(new[] { crypto, app });
+
+        var refusal = ProofRefusalPredicate.Check(
+            proof.Where, proof.Assertions, fn, app, ModuleAnalysis.Build(app), taint);
+
+        Assert.NotNull(refusal);
+        Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, refusal!.RefusalKind);
+        Assert.Equal("Lib.Crypto.Hash", refusal.ExternFqn);
+        Assert.Contains("check clause", refusal.Reason);
+    }
 }

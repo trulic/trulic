@@ -18,6 +18,81 @@ public class ExternModuleAnalyzerTests
     }
 
     // =========================================================================
+    // Verification clauses on externs (#280)
+    // =========================================================================
+
+    [Fact]
+    public void ExternWithProofClause_IsRejected_WithTRULIC2043_NamingTheProof()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            public extern Hash(data: Bytes): Bytes
+              proof "idempotent" forall (d) {
+                (d) == d
+              }
+            """);
+        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ProofClauseOnExtern);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("idempotent", diag.Message);
+    }
+
+    [Fact]
+    public void ExternWithVerifyOrConjecture_IsAccepted_NoProofDiagnostic()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            public extern Hash(data: Bytes): Bytes
+              verify "vector" {
+                (Bytes.Empty) == Bytes.Empty
+              }
+              conjecture "deterministic" forall (d) {
+                (d) == d
+              }
+            """);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ProofClauseOnExtern);
+    }
+
+    [Fact]
+    public void PublicExternWithoutVerify_Warns_WithTRULIC3014()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            public extern Hash(data: Bytes): Bytes
+            """);
+        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ExternMissingTestVectors);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Contains("Hash", diag.Message);
+    }
+
+    [Fact]
+    public void BareInternalExternWithoutVerify_IsExemptFromTRULIC3014()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            extern Helper(data: Bytes): Bytes
+            """);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ExternMissingTestVectors);
+    }
+
+    [Fact]
+    public void PublicExternWithVerify_IsTRULIC3014Clean()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            public extern Hash(data: Bytes): Bytes
+              verify "vector" {
+                (Bytes.Empty) == Bytes.Empty
+              }
+            """);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ExternMissingTestVectors);
+    }
+
+    // =========================================================================
     // Happy paths
     // =========================================================================
 
@@ -291,4 +366,112 @@ public class ExternModuleAnalyzerTests
 
     private static void AssertViolation(IReadOnlyList<Diagnostic> violations, string offender, string kindPhrase) =>
         Assert.Single(violations, d => d.Message.Contains($"'{offender}'") && d.Message.Contains(kindPhrase));
+
+    // =========================================================================
+    // Result<T,E> returns are extern-only (TRULIC2044)
+    // =========================================================================
+
+    [Fact]
+    public void NonExternPureFunctionWithResultReturn_IsRejected_WithTRULIC2044()
+    {
+        var diagnostics = AnalyzeSource("""
+            module App.Core
+
+            error MathError { DivByZero(Detail: String) }
+
+            pure SafeDiv(a: Integer, b: Integer): Result<Integer, MathError>
+            {
+              return a;
+            }
+            """);
+
+        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ResultReturnOnNonExtern);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        // Message must name the offender and point at the idiomatic alternative.
+        Assert.Contains("'SafeDiv'", diag.Message);
+        Assert.Contains("rejects", diag.Message);
+        // Location points at the function declaration.
+        Assert.Equal(5, diag.Location.Line);
+    }
+
+    [Fact]
+    public void NonExternContextualFunctionWithResultReturn_IsRejected_WithTRULIC2044()
+    {
+        var diagnostics = AnalyzeSource("""
+            module App.Core
+
+            error ClockError { Skew(Detail: String) }
+
+            contextual Stamp(id: String): Result<String, ClockError>
+              using [Moment]
+            {
+              return id;
+            }
+            """);
+
+        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ResultReturnOnNonExtern);
+        Assert.Contains("'Stamp'", diag.Message);
+    }
+
+    [Fact]
+    public void MultipleResultReturningFunctions_AllReported_NotJustTheFirst()
+    {
+        var diagnostics = AnalyzeSource("""
+            module App.Core
+
+            error E { Bad(Detail: String) }
+
+            pure First(x: Integer): Result<Integer, E> { return x; }
+
+            pure Clean(x: Integer): Integer { return x; }
+
+            pure Second(x: Integer): Result<Integer, E> { return x; }
+            """);
+
+        var violations = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.ResultReturnOnNonExtern)
+            .ToList();
+        Assert.Equal(2, violations.Count);
+        Assert.Single(violations, d => d.Message.Contains("'First'"));
+        Assert.Single(violations, d => d.Message.Contains("'Second'"));
+        Assert.DoesNotContain(violations, d => d.Message.Contains("'Clean'"));
+    }
+
+    [Fact]
+    public void ExternWithResultReturn_IsAccepted_NoTRULIC2044()
+    {
+        // The extern form: the host impl constructs the Result.
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            error EncodingError { InvalidHexCharacter(Position: Integer) }
+
+            public extern FromHex(text: String): Result<Bytes, EncodingError>
+              verify "round trip" {
+                ("616263") == Bytes.FromString("abc")
+              }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ResultReturnOnNonExtern);
+    }
+
+    [Fact]
+    public void RejectsClauseFunction_IsAccepted_NoTRULIC2044()
+    {
+        // The idiomatic non-extern form: rejects wraps the return in Result
+        // automatically; the declared return type stays the success type.
+        var diagnostics = AnalyzeSource("""
+            module App.Core
+
+            error MathError { DivByZero(Detail: String) }
+
+            pure SafeDiv(a: Integer, b: Integer): Integer
+              rejects MathError
+            {
+              return a;
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ResultReturnOnNonExtern);
+    }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Verification.Smt;
@@ -36,14 +37,40 @@ namespace Trulic.Verification.Smt;
 /// </summary>
 public static class ProofRefusalPredicate
 {
+    /// <summary>What kind of construct blocked the proof.</summary>
+    public enum Kind
+    {
+        /// <summary>A non-exact Decimal operation (division, <c>rounded</c>) or
+        /// a transitive in-module call into one. Maps to <c>Refused</c> /
+        /// TRULIC3006 — a widenable "can't-yet".</summary>
+        Operator,
+
+        /// <summary>A call into a function whose body the module cannot see
+        /// (an imported pure helper not yet inlinable, #66). Maps to
+        /// <c>Refused</c> — also "can't-yet".</summary>
+        OutOfModule,
+
+        /// <summary>A call that transitively reaches an <c>extern</c>. Maps to
+        /// <c>Unverified</c> / <c>ExternTaint</c> / TRULIC3013 — a permanent
+        /// "can't-ever".</summary>
+        ExternTaint,
+    }
+
     /// <summary>The reason a proof was refused, along with the source span
-    /// of the offending sub-expression for diagnostics.</summary>
-    public sealed record Refusal(string Reason, SourceLocation Location);
+    /// of the offending sub-expression for diagnostics. For
+    /// <see cref="Kind.ExternTaint"/>, <see cref="ExternFqn"/> names the
+    /// reached extern.</summary>
+    public sealed record Refusal(string Reason, SourceLocation Location, Kind RefusalKind = Kind.Operator, string? ExternFqn = null);
 
     /// <summary>
     /// Decide whether the given proof can be dispatched to the SMT encoder.
-    /// Returns <c>null</c> when no refusing construct is reachable; otherwise
-    /// the first refusal hit during the walk (left-to-right, depth-first).
+    /// Returns <c>null</c> when no refusing construct is reachable. Extern
+    /// taint takes precedence: if any reachable call crosses the extern
+    /// boundary, that <see cref="Kind.ExternTaint"/> refusal is returned even
+    /// when a widenable refusal (Decimal operator, out-of-module call) appears
+    /// earlier in the walk — a permanent "can't-ever" must not be masked by a
+    /// "can't-yet". Otherwise the first refusal hit during the walk
+    /// (left-to-right, depth-first) is returned.
     /// </summary>
     /// <param name="proofWhere">The proof's <c>where</c> clause, if any.</param>
     /// <param name="proofAssertions">The proof's assertion rows.</param>
@@ -62,22 +89,66 @@ public static class ProofRefusalPredicate
     /// <summary>
     /// Internal overload accepting a pre-built <see cref="ModuleAnalysis"/>
     /// so the dispatcher can amortise dictionary construction across every
-    /// proof in the same module.
+    /// proof in the same module. When <paramref name="externTaint"/> is
+    /// supplied, out-of-module calls that transitively reach an <c>extern</c>
+    /// are reported as <see cref="Kind.ExternTaint"/> rather than collapsed
+    /// into the generic out-of-module refusal — the cross-module resolution
+    /// that distinguishes an imported extern from an imported pure helper.
     /// </summary>
     internal static Refusal? Check(
         AstNode? proofWhere,
         IReadOnlyList<VerifyAssertion> proofAssertions,
         FunctionDecl enclosingFunction,
         ModuleDecl module,
-        ModuleAnalysis analysis)
+        ModuleAnalysis analysis,
+        ExternTaintAnalyzer? externTaint = null)
     {
         ArgumentNullException.ThrowIfNull(proofAssertions);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(analysis);
 
-        var walker = new Walker(analysis.FunctionsByName);
+        // Pass 1 — extern taint only. The permanent "can't-ever" classification
+        // (Unverified / TRULIC3013) must win over any widenable refusal that the
+        // depth-first walk would otherwise hit first.
+        var taintWalker = new Walker(analysis.FunctionsByName, externTaint, module.Name, taintOnly: true);
+        var taintRefusal = Walk(taintWalker, proofWhere, proofAssertions, enclosingFunction);
+        if (taintRefusal is not null) return taintRefusal;
 
+        // Pass 1.5 — extern taint the AST walk cannot see. The cross-module
+        // taint analysis flows over body AND check-clause edges, but the walk
+        // above only descends into bodies — so an extern reached solely
+        // through a `check` clause (the enclosing function's own, or a
+        // transitive callee's) escapes it. Query the analyzer for the
+        // enclosing function directly so the proof verdict stays consistent
+        // with docs/TRULIC3013 `reachesExtern`: without this, the same
+        // function would be documented as permanently undischargeable while
+        // its proof gets dispatched and possibly verified. Runs after pass 1
+        // so the precise call-site location wins whenever the walk can see
+        // the offending call.
+        if (externTaint is not null
+            && externTaint.ReachedExtern(module.Name + "." + enclosingFunction.Name) is { } reachedExtern)
+        {
+            return new Refusal(
+                $"function `{enclosingFunction.Name}` transitively reaches extern `{reachedExtern}` through a check clause, " +
+                "whose body the SMT encoder cannot see through; " +
+                "use `verify` or `conjecture` (they execute against the bundled implementation)",
+                enclosingFunction.Location,
+                Kind.ExternTaint,
+                reachedExtern);
+        }
+
+        // Pass 2 — full walk: first widenable refusal (operator / out-of-module).
+        var walker = new Walker(analysis.FunctionsByName, externTaint, module.Name);
+        return Walk(walker, proofWhere, proofAssertions, enclosingFunction);
+    }
+
+    private static Refusal? Walk(
+        Walker walker,
+        AstNode? proofWhere,
+        IReadOnlyList<VerifyAssertion> proofAssertions,
+        FunctionDecl enclosingFunction)
+    {
         if (proofWhere is not null)
         {
             var r = walker.WalkExpression(proofWhere);
@@ -118,9 +189,21 @@ public static class ProofRefusalPredicate
     private sealed class Walker
     {
         private readonly IReadOnlyDictionary<string, FunctionDecl> _byName;
+        private readonly ExternTaintAnalyzer? _externTaint;
+        private readonly string _module;
+        private readonly bool _taintOnly;
         private readonly HashSet<string> _visiting = new(StringComparer.Ordinal);
 
-        public Walker(IReadOnlyDictionary<string, FunctionDecl> byName) => _byName = byName;
+        public Walker(IReadOnlyDictionary<string, FunctionDecl> byName, ExternTaintAnalyzer? externTaint, string module, bool taintOnly = false)
+        {
+            _byName = byName;
+            _externTaint = externTaint;
+            _module = module;
+            // Taint-only mode: walk past widenable refusals (Decimal operators,
+            // out-of-module calls) and report only extern-taint refusals, so
+            // the caller can give extern taint precedence.
+            _taintOnly = taintOnly;
+        }
 
         public Refusal? WalkExpression(AstNode? node)
         {
@@ -129,12 +212,14 @@ public static class ProofRefusalPredicate
             switch (node)
             {
                 case RoundedDivisionExpr rd:
+                    if (_taintOnly)
+                        return WalkExpression(rd.Left) ?? WalkExpression(rd.Right);
                     return new Refusal(
                         $"`rounded {rd.RoundingMode} to {rd.DecimalPlaces}` is not exact under the Decimal→Real encoding",
                         rd.Location);
 
                 case BinaryExpr b when b.Operator == "/":
-                    if (IsTriviallyExactDivision(b))
+                    if (_taintOnly || IsTriviallyExactDivision(b))
                     {
                         var leftR = WalkExpression(b.Left);
                         if (leftR is not null) return leftR;
@@ -296,8 +381,24 @@ public static class ProofRefusalPredicate
 
         private Refusal? WalkCallTarget(CallExpr call)
         {
-            var name = ResolveCalleeName(call.Target);
+            var (qualifier, name) = ResolveCalleeRef(call.Target);
             if (name is null) return null;
+
+            // Cross-module extern reach takes precedence: if the callee is — or
+            // transitively reaches — an extern, the proof can never be
+            // discharged symbolically. This is the permanent "can't-ever" line,
+            // reported distinctly from the widenable refusals below.
+            if (_externTaint is not null
+                && _externTaint.CallReachesExtern(qualifier, name, _module, out var externFqn))
+            {
+                var externName = externFqn ?? name;
+                return new Refusal(
+                    $"call to `{name}` transitively reaches extern `{externName}`, whose body the SMT encoder cannot see through; " +
+                    "use `verify` or `conjecture` (they execute against the bundled implementation)",
+                    call.Location,
+                    Kind.ExternTaint,
+                    externName);
+            }
 
             // In-module function call: recurse into its body so we catch
             // transitive non-exact ops through #268's category (4).
@@ -305,19 +406,39 @@ public static class ProofRefusalPredicate
             {
                 // Out-of-module / intrinsic: conservative refuse. Without
                 // visibility we cannot prove the callee exact under the
-                // Real encoding.
+                // Real encoding. Not a taint — the extern-aware check above
+                // already ruled that out.
+                if (_taintOnly) return null;
                 return new Refusal(
                     $"call to `{name}` reaches a function whose body is not visible in this module",
-                    call.Location);
+                    call.Location,
+                    Kind.OutOfModule);
             }
 
-            // Extern functions have no body the encoder can walk; their
-            // behaviour is opaque under any encoding, so refuse.
-            if (callee.Kind == FunctionKind.Extern || callee.Body is null)
+            // A genuine extern has no body the encoder can walk; its behaviour
+            // is opaque under any encoding. Even without the cross-module taint
+            // analyzer, an in-module extern is known here via _byName.
+            if (callee.Kind == FunctionKind.Extern)
             {
+                var fqn = _module + "." + name;
                 return new Refusal(
-                    $"call to `{name}` reaches an extern declaration whose body is not visible in this module",
-                    call.Location);
+                    $"call to `{name}` reaches extern `{name}`, whose body the SMT encoder cannot see through; " +
+                    "use `verify` or `conjecture` (they execute against the bundled implementation)",
+                    call.Location,
+                    Kind.ExternTaint,
+                    fqn);
+            }
+
+            // A bodyless non-extern function is degenerate (the parser requires
+            // a body for pure/contextual); there is nothing to inspect, so
+            // refuse generically rather than mislabel it extern taint.
+            if (callee.Body is null)
+            {
+                if (_taintOnly) return null;
+                return new Refusal(
+                    $"call to `{name}` reaches a function with no visible body",
+                    call.Location,
+                    Kind.OutOfModule);
             }
 
             // Recursion ban (#278) means the visiting-set is for defence
@@ -333,11 +454,20 @@ public static class ProofRefusalPredicate
             }
         }
 
-        private static string? ResolveCalleeName(AstNode target) => target switch
+        // Intrinsic member calls (`xs.first()`, `.length`) surface as a
+        // MemberAccessExpr target and are deliberately ignored — they are
+        // built-in collection operations, not user functions or externs. The
+        // dispatcher lowers UFCS extern calls to direct calls before discharge,
+        // so a real extern reached through `data.Hash()` is already a plain
+        // IdentifierExpr / QualifiedIdentifierExpr target by the time it
+        // reaches here.
+        private static (string? Qualifier, string? Name) ResolveCalleeRef(AstNode target) => target switch
         {
-            IdentifierExpr i => i.Name,
-            QualifiedIdentifierExpr q => q.Parts[^1],
-            _ => null,
+            IdentifierExpr i => (null, i.Name),
+            QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
+                (string.Join(".", q.Parts.Take(q.Parts.Count - 1)), q.Parts[^1]),
+            QualifiedIdentifierExpr q => (null, q.Parts[0]),
+            _ => (null, null),
         };
 
         private static bool IsTriviallyExactDivision(BinaryExpr div)

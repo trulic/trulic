@@ -50,9 +50,14 @@ public static class DocumentationJsonEmitter
             if (!omitTimestamp)
                 w.WriteString("generatedAt", ts.ToString("O"));
 
+            // Cross-module extern-taint, computed once: surfaces the
+            // per-function `reachesExtern` flag (a proof on such a function is
+            // TRULIC3013, undischargeable symbolically — #280).
+            var externTaint = ExternTaintAnalyzer.Analyze(modules);
+
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module);
+                WriteModule(w, module, externTaint);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -180,7 +185,7 @@ public static class DocumentationJsonEmitter
         w.WriteEndArray();
     }
 
-    private static void WriteModule(Utf8JsonWriter w, ModuleDecl module)
+    private static void WriteModule(Utf8JsonWriter w, ModuleDecl module, ExternTaintAnalyzer externTaint)
     {
         w.WriteStartObject();
         w.WriteString("name", module.Name);
@@ -262,7 +267,7 @@ public static class DocumentationJsonEmitter
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         w.WriteStartArray("functions");
         foreach (var f in functions)
-            WriteFunction(w, f);
+            WriteFunction(w, f, externTaint.ReachesExtern(module.Name + "." + f.Name));
         w.WriteEndArray();
 
         // Projections (read-side state computed from event streams)
@@ -693,7 +698,7 @@ public static class DocumentationJsonEmitter
         w.WriteEndObject();
     }
 
-    private static void WriteFunction(Utf8JsonWriter w, FunctionDecl func)
+    private static void WriteFunction(Utf8JsonWriter w, FunctionDecl func, bool reachesExtern)
     {
         w.WriteStartObject();
         w.WriteString("name", func.Name);
@@ -705,6 +710,12 @@ public static class DocumentationJsonEmitter
         // functions omit the field and default to public for consumers.
         if (func.Kind == FunctionKind.Extern)
             w.WriteString("visibility", func.IsPublic ? "public" : "internal");
+        // #280: a function whose call graph transitively reaches an extern. A
+        // `proof` on it is TRULIC3013 (undischargeable symbolically); verify /
+        // conjecture remain the executable obligations. Omitted when false to
+        // keep the common case quiet.
+        if (reachesExtern)
+            w.WriteBoolean("reachesExtern", true);
         w.WriteString("returns", func.ReturnType.Format());
 
         // Parameters

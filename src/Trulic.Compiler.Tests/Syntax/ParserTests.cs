@@ -136,6 +136,48 @@ public extern Sha256(data: Bytes): Bytes
     }
 
     [Fact]
+    public void ExternFunction_WithVerifyAndConjecture_CapturesBothBlocks()
+    {
+        var module = Parse(@"
+extern module Test.Externs impl ""Test.impl.cs""
+
+public extern Sha256(data: Bytes): Bytes
+  verify ""empty"" {
+    (Bytes.Empty) == Bytes.FromHex(""e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"")
+  }
+  conjecture ""deterministic"" forall (d) {
+    (d) == d
+  }
+
+public extern Sha512(data: Bytes): Bytes
+");
+        var sha256 = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Sha256");
+        Assert.Equal(FunctionKind.Extern, sha256.Kind);
+        Assert.Single(sha256.VerifyBlocks);
+        Assert.Equal("empty", sha256.VerifyBlocks[0].Name);
+        Assert.Single(sha256.ConjectureBlocks);
+        // A following extern still parses as its own declaration.
+        Assert.Contains(module.Declarations.OfType<FunctionDecl>(), f => f.Name == "Sha512");
+    }
+
+    [Fact]
+    public void ExternFunction_WithProofBlock_ParsesForSemanticRejection()
+    {
+        // The parser accepts proof on an extern uniformly; the analyser rejects
+        // it (TRULIC2043) so the message can point at verify/conjecture.
+        var module = Parse(@"
+extern module Test.Externs impl ""Test.impl.cs""
+
+public extern Sha256(data: Bytes): Bytes
+  proof ""nope"" forall (d) {
+    (d) == d
+  }
+");
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Single(fn.ProofBlocks);
+    }
+
+    [Fact]
     public void ExternModule_MixedVisibility_ParsesPerFunction()
     {
         var module = Parse(@"

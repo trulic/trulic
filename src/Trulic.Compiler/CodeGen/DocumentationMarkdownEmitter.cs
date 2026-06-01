@@ -179,14 +179,27 @@ public static class DocumentationMarkdownEmitter
         ModuleDecl module,
         TrulicProjectConfig? config,
         out IReadOnlyList<Diagnostic> diagnostics)
+        => Emit(module, config, externTaint: null, out diagnostics);
+
+    /// <summary>
+    /// Overload that surfaces the per-function <c>reachesExtern</c> flag (#280).
+    /// The caller builds one <see cref="ExternTaintAnalyzer"/> over the full
+    /// module set and passes it for every module so cross-module extern reach
+    /// resolves; <c>null</c> omits the flag.
+    /// </summary>
+    public static string Emit(
+        ModuleDecl module,
+        TrulicProjectConfig? config,
+        ExternTaintAnalyzer? externTaint,
+        out IReadOnlyList<Diagnostic> diagnostics)
     {
         var collected = new List<Diagnostic>();
-        var result = EmitCore(module, config ?? TrulicProjectConfig.Empty, collected);
+        var result = EmitCore(module, config ?? TrulicProjectConfig.Empty, externTaint, collected);
         diagnostics = collected;
         return result;
     }
 
-    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, List<Diagnostic> diagnostics)
+    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics)
     {
         var sb = new StringBuilder();
         var header = module.IsExtern ? "# Extern module: " : "# Module: ";
@@ -238,7 +251,7 @@ public static class DocumentationMarkdownEmitter
 
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         if (functions.Count > 0)
-            WriteFunctionsSection(sb, functions, config, diagnostics);
+            WriteFunctionsSection(sb, functions, module.Name, externTaint, config, diagnostics);
 
         var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
         if (projections.Count > 0)
@@ -401,7 +414,7 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, TrulicProjectConfig config, List<Diagnostic> diagnostics)
+    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics)
     {
         sb.Append("## Functions\n\n");
         foreach (var f in functions)
@@ -417,6 +430,12 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("_(internal — not host-callable)_\n\n");
 
             WriteDoc(sb, f.Doc);
+
+            // #280: flag functions whose call graph reaches an extern — a
+            // `proof` here is undischargeable (TRULIC3013); verify/conjecture
+            // are the executable obligations.
+            if (externTaint is not null && externTaint.ReachesExtern(moduleName + "." + f.Name))
+                sb.Append("_Reaches an `extern`: a `proof` on this function cannot be discharged symbolically (TRULIC3013); use `verify`/`conjecture`._\n\n");
 
             if (f.Rejects is not null)
                 sb.Append("**Rejects:** `").Append(f.Rejects.Format()).Append("`\n\n");

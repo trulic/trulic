@@ -28,6 +28,12 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             diagnostics.AddRange(ExternModuleAnalyzer.Analyze(module));
 
+        // Phase 0.1: validate Bytes compile-time constructors (TRULIC2042).
+        // Runs on the original AST — these are literal forms, independent of
+        // UFCS lowering.
+        foreach (var module in modules)
+            diagnostics.AddRange(BytesConstructorAnalyzer.Analyze(module));
+
         // Phase 1: build a symbol table per module
         var tables = new Dictionary<string, SymbolTable>();
         foreach (var module in modules)

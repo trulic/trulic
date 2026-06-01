@@ -835,7 +835,21 @@ public static class DeclarationParsers
         ExternFunctionDeclImpl.Try().Or(BodyFunctionDeclImpl));
 
     /// <summary>
-    /// Extern functions: signature only, no clauses, no body. An optional
+    /// A verification clause legal on an <c>extern</c>: a <c>verify</c> or
+    /// <c>conjecture</c> block (executable test vectors against the bundled
+    /// impl), or a <c>proof</c> block — which the parser accepts uniformly but
+    /// semantic analysis rejects with <c>TRULIC2043</c>, so the error message
+    /// can point the author at <c>verify</c> rather than failing as a bare
+    /// syntax error.
+    /// </summary>
+    private static readonly TokenListParser<TokenKind, AstNode> ExternVerificationClause = Parse.Ref(() =>
+        VerifyBlock.Select(v => (AstNode)v).Try()
+            .Or(ProofBlock.Select(p => (AstNode)p).Try())
+            .Or(ConjectureBlock.Select(c => (AstNode)c).Try()));
+
+    /// <summary>
+    /// Extern functions: signature plus optional <c>verify</c> / <c>conjecture</c>
+    /// / <c>proof</c> verification clauses, never a body. An optional
     /// <c>public</c> modifier before <c>extern</c> exports the wrapper as
     /// host-callable; bare <c>extern</c> is library-internal (ADR-0005).
     /// </summary>
@@ -848,6 +862,9 @@ public static class DeclarationParsers
         from parms in ParamListOrEmpty
         from _colon in Tok(TokenKind.Colon)
         from returnType in CommonParsers.TypeRef
+        from _nl in SkipNewlines
+        from clauses in ExternVerificationClause.Before(SkipNewlines).Many()
+        let clauseList = clauses.ToList()
         select (AstNode)new Ast.FunctionDecl(
             Ast.FunctionKind.Extern,
             name,
@@ -856,13 +873,15 @@ public static class DeclarationParsers
             null,
             Array.Empty<string>(),
             Array.Empty<CheckClause>(),
-            Array.Empty<VerifyBlock>(),
+            clauseList.OfType<VerifyBlock>().ToList(),
             null,
             doc,
             Array.Empty<string>(),
             loc)
         {
             IsPublic = pub.HasValue,
+            ProofBlocks = clauseList.OfType<ProofBlock>().ToList(),
+            ConjectureBlocks = clauseList.OfType<ConjectureBlock>().ToList(),
         };
 
     /// <summary>Pure/contextual functions: clauses + required body.</summary>

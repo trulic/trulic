@@ -27,16 +27,34 @@ Errors that can occur during encoding/decoding operations.
 Converts bytes to hexadecimal string (lowercase).
 Used for checksums, binary data display, and debugging.
 
+**Verified behaviors:**
+
+- **RFC 4648 hex encoding**
+  - `Bytes.Empty` == ""
+  - `Bytes.FromString("abc")` == "616263"
+
 ### `public extern FromHex(text: String): Result<Bytes, EncodingError>`
 
 Converts hexadecimal string to bytes.
 Accepts both lowercase and uppercase hex.
 Returns error for invalid hex characters or odd-length strings.
 
+**Verified behaviors:**
+
+- **decodes valid hex, rejects invalid**
+  - `"616263"` == Bytes.FromString("abc")
+  - `"0g"` rejects EncodingError.InvalidHexCharacter
+
 ### `public extern ToBase64(data: Bytes): String`
 
 Converts bytes to Base64 string.
 Uses standard Base64 alphabet with padding.
+
+**Verified behaviors:**
+
+- **RFC 4648 base64 encoding**
+  - `Bytes.Empty` == ""
+  - `Bytes.FromString("abc")` == "YWJj"
 
 ### `public extern FromBase64(text: String): Result<Bytes, EncodingError>`
 
@@ -44,13 +62,31 @@ Converts Base64 string to bytes.
 Accepts standard Base64 with or without padding.
 Returns error for invalid Base64 characters.
 
+**Verified behaviors:**
+
+- **decodes valid base64, rejects invalid**
+  - `"YWJj"` == Bytes.FromString("abc")
+  - `"@@"` rejects EncodingError.InvalidBase64Character
+
 ### `public extern ToUtf8(text: String): Bytes`
 
 Converts string to UTF-8 bytes.
 All valid Unicode strings can be encoded.
 
+**Verified behaviors:**
+
+- **UTF-8 encoding**
+  - `""` == Bytes.Empty
+  - `"abc"` == Bytes.FromHex("616263")
+
 ### `public extern FromUtf8(data: Bytes): Result<String, EncodingError>`
 
 Converts UTF-8 bytes to string.
 Returns error for invalid UTF-8 byte sequences.
+
+**Verified behaviors:**
+
+- **decodes valid UTF-8, rejects invalid bytes**
+  - `Bytes.FromString("abc")` == "abc"
+  - `Bytes.FromHex("ff")` rejects EncodingError.InvalidUtf8Sequence
 

@@ -57,6 +57,18 @@ public enum VerificationFailureReason
     /// referenced-field set; will retire as the SMT discharge path lands.
     /// </summary>
     DischargeDeferred,
+
+    /// <summary>
+    /// A <c>proof</c> transitively reaches an <c>extern</c> declaration, whose
+    /// C# body the SMT encoder cannot see through. The proof can never be
+    /// discharged symbolically, so the outcome is <c>Unverified</c> carrying
+    /// this reason and TRULIC3013 — distinct, at the report layer, from a
+    /// <c>RefusedOperator</c> (a widenable "can't-yet"), without reopening the
+    /// locked four-state model. Executable obligations on the extern boundary
+    /// are expressed as <c>verify</c> / <c>conjecture</c>, which run against
+    /// the bundled impl.
+    /// </summary>
+    ExternTaint,
 }
 
 /// <summary>
