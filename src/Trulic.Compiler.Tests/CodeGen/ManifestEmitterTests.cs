@@ -136,10 +136,68 @@ public class ManifestEmitterTests
         // Bytes (byte[]) has no value equality: the row must compare
         // structurally, and a null from a buggy impl must render as a failed
         // comparison ("null" vs expected hex) rather than throw inside the
-        // generated entry and degrade the row to Unverified.
-        Assert.Contains("System.Linq.Enumerable.SequenceEqual(__actual, __expected)", code);
-        Assert.Contains("__actual != null && __expected != null", code);
-        Assert.Contains("__actual == null ? \"null\"", code);
+        // generated entry and degrade the row to Unverified. The actual is
+        // first normalised to byte[] (so alias-over-Bytes struct returns take
+        // the same code path).
+        Assert.Contains("byte[] __actualBytes = __actual;", code);
+        Assert.Contains("System.Linq.Enumerable.SequenceEqual(__actualBytes, __expected)", code);
+        Assert.Contains("__actualBytes != null && __expected != null", code);
+        Assert.Contains("__actualBytes == null ? \"null\"", code);
+    }
+
+    [Fact]
+    public void AliasOverBytes_VerifyEquality_ComparesStructurally()
+    {
+        // `type Digest: Bytes` lives in a regular module (extern modules
+        // cannot declare aliases per ADR-0001), so the alias always resolves
+        // through an import for externs. Both the plain and the Result-wrapped
+        // alias return must take the structural byte[] branch — the alias's
+        // emitted record-struct wrapper has reference equality on the
+        // underlying byte[] and would never match a vector otherwise.
+        var typesModule = TrulicParser.Parse("""
+            module App.Types
+
+            type Digest: Bytes
+            """);
+        var externModule = TrulicParser.Parse("""
+            extern module Lib.Crypto impl "Crypto.impl.cs"
+
+            import App.Types
+
+            error CryptoError {
+              Malformed(Reason: String)
+            }
+
+            public extern Hash(data: Bytes): Digest
+              verify "known answer" {
+                (Bytes.FromString("abc")) == Bytes.FromHex("ba7816bf")
+              }
+
+            public extern ParseDigest(text: String): Result<Digest, CryptoError>
+              verify "round trip" {
+                ("ba7816bf") == Bytes.FromHex("ba7816bf")
+              }
+            """);
+
+        var manifest = string.Join("\n",
+            ManifestEmitter.Emit(externModule, new[] { typesModule }).Select(o => o.SourceText));
+
+        // Both entries (plain Digest and Result<Digest, E>) must emit the
+        // structural comparison, not boxed/record equality.
+        Assert.Equal(2, CountOccurrences(manifest, "byte[] __actualBytes = __actual;"));
+        Assert.Equal(2, CountOccurrences(manifest, "System.Linq.Enumerable.SequenceEqual(__actualBytes, __expected)"));
+        Assert.DoesNotContain("EqualityComparer", manifest);
+    }
+
+    private static int CountOccurrences(string text, string needle)
+    {
+        int count = 0, index = 0;
+        while ((index = text.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += needle.Length;
+        }
+        return count;
     }
 
     [Fact]

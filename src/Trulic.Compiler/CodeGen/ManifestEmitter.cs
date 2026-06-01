@@ -70,9 +70,16 @@ public static class ManifestEmitter
         // and entries fall back to 0UL.
         var targetHashes = LogicHasher.ComputeTargetHashes(importedModules);
 
+        // Alias-over-Bytes resolution (e.g. `type Digest: Bytes`): the alias
+        // can live in this module (a non-extern `rejects` function) or an
+        // imported one (an extern module cannot declare aliases per ADR-0001,
+        // so an alias-typed extern return always resolves through an import).
+        // Pre-resolve every visible alias chain to its base type name once.
+        var aliasBases = BuildAliasBaseMap(module, importedModules);
+
         foreach (var func in functions)
         {
-            EmitFunctionEntries(sb, func, module, functionsClass, sourceFile, targetHashes);
+            EmitFunctionEntries(sb, func, module, functionsClass, sourceFile, targetHashes, aliasBases);
         }
 
         foreach (var (declName, transitions) in transitionsWithVerify)
@@ -128,7 +135,8 @@ public static class ManifestEmitter
 
     private static void EmitFunctionEntries(
         StringBuilder sb, FunctionDecl func, ModuleDecl module, string functionsClass,
-        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
+        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
+        IReadOnlyDictionary<string, string> aliasBases)
     {
         var targetFunction = $"{module.Name}.{func.Name}";
         var logicHash = HashFor(targetHashes, targetFunction);
@@ -154,7 +162,7 @@ public static class ManifestEmitter
                     // same in different modules don't collide.
                     targetFunction,
                     logicHash,
-                    () => EmitFunctionRunBody(sb, func, assertion, module, functionsClass));
+                    () => EmitFunctionRunBody(sb, func, assertion, module, functionsClass, aliasBases));
             }
         }
     }
@@ -226,7 +234,8 @@ public static class ManifestEmitter
 
     private static void EmitFunctionRunBody(
         StringBuilder sb, FunctionDecl func, VerifyAssertion assertion,
-        ModuleDecl module, string functionsClass)
+        ModuleDecl module, string functionsClass,
+        IReadOnlyDictionary<string, string> aliasBases)
     {
         var call = BuildFunctionCall(assertion, func, functionsClass);
         var (returnsResult, successType) = ResolveResultShape(func);
@@ -247,7 +256,7 @@ public static class ManifestEmitter
         }
         else if (expected.EqualityValue is not null)
         {
-            EmitEqualityCheck(sb, call, expected.EqualityValue, returnsResult, successType, expected.ComparisonOp);
+            EmitEqualityCheck(sb, call, expected.EqualityValue, returnsResult, successType, aliasBases, expected.ComparisonOp);
         }
         else if (expected.PatternFields is not null)
         {
@@ -618,7 +627,7 @@ public static class ManifestEmitter
 
     private static void EmitEqualityCheck(
         StringBuilder sb, string callExpr, AstNode expectedValue, bool returnsResult, TypeRef successType,
-        string comparisonOp = "==")
+        IReadOnlyDictionary<string, string> aliasBases, string comparisonOp = "==")
     {
         sb.AppendLine($"                    var __result = {callExpr};");
         if (returnsResult)
@@ -640,8 +649,15 @@ public static class ManifestEmitter
 
         // Bytes (byte[]) has no value equality — compare structurally. This is
         // what makes crypto known-answer vectors on Bytes-returning externs
-        // (#280) compare by content rather than reference.
-        if (successType.Name == "Bytes")
+        // (#280) compare by content rather than reference. The success type is
+        // resolved through the visible alias chains so a domain alias over
+        // Bytes (e.g. `type Digest: Bytes`) takes the same branch — its
+        // emitted record-struct wrapper has reference equality on the
+        // underlying byte[] and would otherwise never match a vector.
+        var baseTypeName = aliasBases.TryGetValue(successType.Name, out var resolved)
+            ? resolved
+            : successType.Name;
+        if (baseTypeName == "Bytes")
         {
             EmitBytesComparison(sb, comparisonOp);
             return;
@@ -661,18 +677,47 @@ public static class ManifestEmitter
     /// degrading to equality. A <c>null</c> from a buggy impl renders as a
     /// failed comparison (<c>"null"</c> vs the expected hex) rather than
     /// throwing inside the generated entry and degrading the row to
-    /// Unverified.</summary>
+    /// Unverified. <c>__actual</c> is first normalised to <c>byte[]</c> so an
+    /// alias-over-Bytes return (an emitted record-struct wrapper with an
+    /// implicit conversion to its base) compares by content like raw Bytes —
+    /// and so the null guards compile for struct-typed actuals.</summary>
     private static void EmitBytesComparison(StringBuilder sb, string comparisonOp)
     {
         if (comparisonOp is not ("==" or "!="))
             throw new InvalidOperationException($"unsupported comparison operator `{comparisonOp}` on Bytes");
 
-        var equal = "(__actual == null && __expected == null) || (__actual != null && __expected != null && System.Linq.Enumerable.SequenceEqual(__actual, __expected))";
+        sb.AppendLine("                    byte[] __actualBytes = __actual;");
+        var equal = "(__actualBytes == null && __expected == null) || (__actualBytes != null && __expected != null && System.Linq.Enumerable.SequenceEqual(__actualBytes, __expected))";
         var cond = comparisonOp == "!=" ? $"!({equal})" : equal;
         sb.AppendLine($"                    if ({cond})");
         sb.AppendLine("                        ctx.Pass();");
         sb.AppendLine("                    else");
-        sb.AppendLine("                        ctx.Fail(__actual == null ? \"null\" : System.Convert.ToHexString(__actual).ToLowerInvariant(), __expected == null ? \"null\" : System.Convert.ToHexString(__expected).ToLowerInvariant());");
+        sb.AppendLine("                        ctx.Fail(__actualBytes == null ? \"null\" : System.Convert.ToHexString(__actualBytes).ToLowerInvariant(), __expected == null ? \"null\" : System.Convert.ToHexString(__expected).ToLowerInvariant());");
+    }
+
+    /// <summary>Resolves every type-alias name visible from the module (its
+    /// own declarations plus its imports') to the underlying base type name,
+    /// following alias-of-alias chains with a cycle guard. Used to detect
+    /// alias-over-Bytes success types so verify equality compares
+    /// structurally.</summary>
+    private static Dictionary<string, string> BuildAliasBaseMap(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+    {
+        var direct = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var m in importedModules.Append(module))
+            foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
+                direct[alias.Name] = alias.BaseType.Name;
+
+        var bases = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var name in direct.Keys)
+        {
+            var current = name;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            while (direct.TryGetValue(current, out var next) && seen.Add(current))
+                current = next;
+            bases[name] = current;
+        }
+        return bases;
     }
 
     /// <summary>
