@@ -42,6 +42,19 @@ public sealed class InitCommand : Command<InitCommand.Settings>
             type Name: String
             """);
 
+        // .trulic/ holds workspace-local tool state (proof cache, rename
+        // manifest) that should never be committed.
+        var gitignorePath = Path.Combine(targetDir, ".gitignore");
+        const string trulicIgnoreEntry = ".trulic/";
+        if (!File.Exists(gitignorePath))
+        {
+            File.WriteAllText(gitignorePath, trulicIgnoreEntry + System.Environment.NewLine);
+        }
+        else if (!File.ReadAllLines(gitignorePath).Any(l => l.Trim() == trulicIgnoreEntry))
+        {
+            File.AppendAllText(gitignorePath, trulicIgnoreEntry + System.Environment.NewLine);
+        }
+
         AnsiConsole.MarkupLine($"[green]Initialized Trulic project:[/] {settings.Name}");
         AnsiConsole.MarkupLine($"  Created [blue]{Path.GetRelativePath(System.Environment.CurrentDirectory, mainFile)}[/]");
         AnsiConsole.MarkupLine("");

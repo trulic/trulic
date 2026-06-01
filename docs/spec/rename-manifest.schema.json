@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trulic.dev/spec/rename-manifest.schema.json",
+  "title": "Trulic Rename Manifest",
+  "description": "Schema for the cumulative rename log the LSP writes to <workspace root>/.trulic/renames.json after every applied symbolic rename. External tooling (e.g. cross-language host migration) replays entries newer than its last sync point to follow renames the LSP cannot apply itself. The file is workspace-local state and is gitignored by `trulic init`.",
+  "type": "object",
+  "required": ["renames"],
+  "additionalProperties": false,
+  "properties": {
+    "renames": {
+      "type": "array",
+      "description": "Applied renames in chronological order. Appended to, never rewritten.",
+      "items": { "$ref": "#/$defs/rename" }
+    }
+  },
+  "$defs": {
+    "rename": {
+      "type": "object",
+      "required": ["timestamp", "kind", "oldName", "newName", "module", "container", "locations"],
+      "additionalProperties": false,
+      "properties": {
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO-8601 UTC timestamp of when the rename was applied."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["Module", "Type", "Function", "Field", "Variant", "Tag", "Example", "Local"],
+          "description": "What kind of symbol was renamed."
+        },
+        "oldName": {
+          "type": "string",
+          "description": "The symbol's name before the rename."
+        },
+        "newName": {
+          "type": "string",
+          "description": "The symbol's name after the rename."
+        },
+        "module": {
+          "type": "string",
+          "description": "The module that defines the symbol. Empty for module renames (modules are global)."
+        },
+        "container": {
+          "type": "string",
+          "description": "The declaring type for fields, variants, and examples; the declaring function for locals; empty otherwise."
+        },
+        "locations": {
+          "type": "array",
+          "description": "Every source location the rename rewrote (definition + references), so consumers can correlate against their own artifacts.",
+          "items": { "$ref": "#/$defs/location" }
+        }
+      }
+    },
+    "location": {
+      "type": "object",
+      "required": ["uri", "line", "column"],
+      "additionalProperties": false,
+      "properties": {
+        "uri": { "type": "string", "description": "Document URI of the rewritten occurrence." },
+        "line": { "type": "integer", "minimum": 1, "description": "1-based line of the occurrence." },
+        "column": { "type": "integer", "minimum": 1, "description": "1-based column of the occurrence." }
+      }
+    }
+  }
+}

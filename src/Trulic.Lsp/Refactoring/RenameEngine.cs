@@ -114,7 +114,42 @@ public static class RenameEngine
             .Distinct()
             .ToDictionary(u => u, workspace.GetDocumentVersion);
 
-        return new RenameOutcome(edits, null, versions, key, key.Name, newName);
+        return new RenameOutcome(edits, null, versions, key, key.Name, newName)
+        {
+            FileRenames = ComputeFileRenames(graph, key, newName),
+        };
+    }
+
+    /// <summary>
+    /// A module rename also renames the file when the file follows the
+    /// last-segment naming convention (Acme.Shared lives in Shared.trulic).
+    /// Files with unconventional names are left alone.
+    /// </summary>
+    private static IReadOnlyList<FileRename> ComputeFileRenames(
+        SymbolGraph graph, SymbolKey key, string newName)
+    {
+        if (key.Kind != SymbolKind.Module)
+            return [];
+
+        var definition = graph.GetDefinition(key);
+        if (definition is null)
+            return [];
+
+        var oldLastSegment = key.Name.Split('.')[^1];
+        var newLastSegment = newName.Split('.')[^1];
+        if (oldLastSegment == newLastSegment)
+            return [];
+
+        var oldUri = definition.NameSpan.Uri;
+        var expectedFileName = oldLastSegment + ".trulic";
+        var slashIndex = oldUri.LastIndexOf('/');
+        var currentFileName = slashIndex >= 0 ? oldUri[(slashIndex + 1)..] : oldUri;
+
+        if (!string.Equals(currentFileName, expectedFileName, StringComparison.Ordinal))
+            return [];
+
+        var newUri = oldUri[..(slashIndex + 1)] + newLastSegment + ".trulic";
+        return [new FileRename(oldUri, newUri)];
     }
 
     // -------------------------------------------------------------------------

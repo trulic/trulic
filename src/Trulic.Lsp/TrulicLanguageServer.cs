@@ -52,6 +52,14 @@ public static class TrulicLanguageServer
                     capabilities.CodeLensRefreshSupported =
                         codeLens is { IsSupported: true } cl && cl.Value?.RefreshSupport == true;
 
+                    // workspaceEdit.resourceOperations gates file renames: a module
+                    // rename only includes the .trulic file rename when the client
+                    // can apply resource operations.
+                    var workspaceEditCapability = request.Capabilities?.Workspace?.WorkspaceEdit;
+                    capabilities.FileRenameSupported =
+                        workspaceEditCapability is { IsSupported: true } we &&
+                        we.Value?.ResourceOperations?.Contains(ResourceOperationKind.Rename) == true;
+
                     // Modern clients may send only rootUri / workspaceFolders and
                     // leave the deprecated rootPath unset; resolve from all three
                     // so VS Code still picks up verify.maxParallelSmt and shares
@@ -254,6 +262,12 @@ internal sealed class LspCapabilityState
     /// gating server-initiated <c>workspace/codeLens/refresh</c> requests.
     /// </summary>
     public bool CodeLensRefreshSupported { get; set; }
+
+    /// <summary>
+    /// Whether the client advertised <c>workspaceEdit.resourceOperations</c>
+    /// with rename support, so module renames can also rename the .trulic file.
+    /// </summary>
+    public bool FileRenameSupported { get; set; }
 }
 
 /// <summary>
@@ -747,8 +761,16 @@ internal sealed class TrulicCustomReferencesHandler
 internal sealed class TrulicRenameHandler : RenameHandlerBase
 {
     private readonly TrulicWorkspace _workspace;
+    private readonly LspCapabilityState _capabilities;
+    private readonly ILanguageServerFacade _server;
 
-    public TrulicRenameHandler(TrulicWorkspace workspace) => _workspace = workspace;
+    public TrulicRenameHandler(
+        TrulicWorkspace workspace, LspCapabilityState capabilities, ILanguageServerFacade server)
+    {
+        _workspace = workspace;
+        _capabilities = capabilities;
+        _server = server;
+    }
 
     [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
     protected override RenameRegistrationOptions CreateRegistrationOptions(
@@ -804,6 +826,36 @@ internal sealed class TrulicRenameHandler : RenameHandlerBase
                 });
             })
             .ToList();
+
+        // Module renames also rename the .trulic file to the new last segment,
+        // but only when the client can apply resource operations. Without the
+        // capability the text edits still apply and the user is told why the
+        // file kept its old name.
+        if (outcome.FileRenames.Count > 0)
+        {
+            if (_capabilities.FileRenameSupported)
+            {
+                foreach (var fileRename in outcome.FileRenames)
+                {
+                    documentChanges.Add(new WorkspaceEditDocumentChange(new RenameFile
+                    {
+                        OldUri = DocumentUri.From(fileRename.OldUri),
+                        NewUri = DocumentUri.From(fileRename.NewUri),
+                    }));
+                }
+            }
+            else
+            {
+                _server.Window.LogWarning(
+                    $"[{Trulic.Compiler.Diagnostics.DiagnosticCodes.RefactorRequiresFileOperations}] " +
+                    "File not renamed: the client does not support workspace file operations. " +
+                    $"Rename the file manually to match the new module name: {outcome.FileRenames[0].NewUri}");
+            }
+        }
+
+        // Record the applied rename in the cumulative manifest so external
+        // tooling (cross-language migration) can replay it.
+        Refactoring.RenameManifestWriter.Append(_workspace.RootPath, outcome);
 
         return Task.FromResult<WorkspaceEdit?>(new WorkspaceEdit
         {
