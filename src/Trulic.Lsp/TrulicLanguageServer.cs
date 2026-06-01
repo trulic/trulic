@@ -56,9 +56,12 @@ public static class TrulicLanguageServer
                     // rename only includes the .trulic file rename when the client
                     // can apply resource operations.
                     var workspaceEditCapability = request.Capabilities?.Workspace?.WorkspaceEdit;
+                    var resourceOperations =
+                        workspaceEditCapability is { IsSupported: true } we ? we.Value?.ResourceOperations : null;
                     capabilities.FileRenameSupported =
-                        workspaceEditCapability is { IsSupported: true } we &&
-                        we.Value?.ResourceOperations?.Contains(ResourceOperationKind.Rename) == true;
+                        resourceOperations?.Contains(ResourceOperationKind.Rename) == true;
+                    capabilities.FileCreateSupported =
+                        resourceOperations?.Contains(ResourceOperationKind.Create) == true;
 
                     // Modern clients may send only rootUri / workspaceFolders and
                     // leave the deprecated rootPath unset; resolve from all three
@@ -270,6 +273,12 @@ internal sealed class LspCapabilityState
     /// with rename support, so module renames can also rename the .trulic file.
     /// </summary>
     public bool FileRenameSupported { get; set; }
+
+    /// <summary>
+    /// Whether the client advertised <c>workspaceEdit.resourceOperations</c>
+    /// with create support, so moves can create new module files.
+    /// </summary>
+    public bool FileCreateSupported { get; set; }
 }
 
 /// <summary>
@@ -1063,8 +1072,9 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
         var targetModule = args[3]?.ToString() ?? "";
         var newModuleUri = args.Count > 4 ? args[4]?.ToString() : null;
 
-        // Creating a new module file needs client-side resource operations
-        if (newModuleUri is not null && !_capabilities.FileRenameSupported)
+        // Creating a new module file needs client-side create-file support
+        // (distinct from rename support: a client may advertise one but not the other)
+        if (newModuleUri is not null && !_capabilities.FileCreateSupported)
         {
             _server.Window.LogError(
                 $"[{Trulic.Compiler.Diagnostics.DiagnosticCodes.RefactorRequiresFileOperations}] " +

@@ -826,6 +826,97 @@ public class RefactoringEdgeCaseTests
     // Workspace: disk-document precedence
     // -------------------------------------------------------------------------
 
+    // -------------------------------------------------------------------------
+    // Let bindings, lambda parameters, and pattern bindings are renameable
+    // -------------------------------------------------------------------------
+
+    private const string LetBindingModule = """
+        module Edge.Lets
+
+        pure Total(price: Decimal, quantity: Decimal): Decimal
+        {
+          let subtotal = price * quantity;
+          let withTax = subtotal * 1.25;
+          return subtotal + withTax;
+        }
+        """;
+
+    [Fact]
+    public void Rename_LetBinding_FromDefinition_RewritesDefinitionAndUses()
+    {
+        var workspace = Workspace(("file:///lets.trulic", LetBindingModule));
+
+        // "subtotal" definition on line 5 ("  let subtotal = ..."), col 7
+        var outcome = RenameEngine.Rename(workspace, "file:///lets.trulic", 5, 8, "net");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Definition (line 5) + use in withTax (line 6) + use in return (line 7) = 3
+        Assert.Equal(3, outcome.Edits.Count);
+        Assert.Contains(outcome.Edits, e => e.Line == 5);
+        Assert.Contains(outcome.Edits, e => e.Line == 6);
+        Assert.Contains(outcome.Edits, e => e.Line == 7);
+    }
+
+    [Fact]
+    public void Rename_LetBinding_FromUseSite_AlsoRewritesTheDefinition()
+    {
+        var workspace = Workspace(("file:///lets.trulic", LetBindingModule));
+
+        // "subtotal" use in the return statement (line 7, col 10)
+        var outcome = RenameEngine.Rename(workspace, "file:///lets.trulic", 7, 11, "net");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // The let definition itself must be rewritten too — otherwise the
+        // rename produces code referring to a name that is never defined
+        Assert.Contains(outcome.Edits, e => e.Line == 5);
+        Assert.Equal(3, outcome.Edits.Count);
+    }
+
+    [Fact]
+    public void PrepareRename_OnLetBindingDefinition_ReturnsRange()
+    {
+        var workspace = Workspace(("file:///lets.trulic", LetBindingModule));
+
+        var outcome = RenameEngine.PrepareRename(workspace, "file:///lets.trulic", 5, 8);
+
+        Assert.NotNull(outcome.Range);
+        Assert.Equal("subtotal", outcome.Range.Placeholder);
+    }
+
+    // -------------------------------------------------------------------------
+    // Extract: refuse when a free variable's type cannot be determined
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void ExtractFunction_FreeVariableWithUndeterminableType_Refused()
+    {
+        var source = """
+            module Edge.Untypable
+
+            pure Process(data: List<Integer>): Integer
+            {
+              let mystery = data.fold(0);
+              return mystery + 1;
+            }
+            """;
+        var workspace = Workspace(("file:///untypable.trulic", source));
+
+        // Select "mystery + 1" on line 6 (cols 10-21): mystery's type cannot be
+        // inferred (fold's return type is unknown to shallow inference), so the
+        // extraction must refuse rather than guess a parameter type
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///untypable.trulic", 6, 10, 6, 21, "Bump");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal.Code);
+        Assert.Contains("mystery", outcome.Refusal.Message);
+    }
+
     [Fact]
     public void LoadDiskDocument_OverOpenDocument_DoesNotClobberEditorState()
     {

@@ -117,13 +117,8 @@ public sealed class TrulicWorkspace
             if (path is null)
                 return false;
 
-            // Windows file systems are case-insensitive; ordinal comparison there
-            // would misclassify paths that differ only by case
-            var comparison = OperatingSystem.IsWindows()
-                ? StringComparison.OrdinalIgnoreCase
-                : StringComparison.Ordinal;
             var root = Path.TrimEndingDirectorySeparator(RootPath) + Path.DirectorySeparatorChar;
-            return Path.GetFullPath(path).StartsWith(root, comparison);
+            return Path.GetFullPath(path).StartsWith(root, PathComparison.ForPaths);
         }
     }
 

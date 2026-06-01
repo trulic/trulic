@@ -379,6 +379,9 @@ internal sealed class DocumentSymbolWalker
                 if (variantKey is not null && variantSpan is not null)
                     _references.Add(new SymbolReference(variantKey, variantSpan, UsageKind.InPattern));
 
+                // The handler's event binding is a renameable local
+                AddDefinition(SymbolKind.Local, projection.Name, handler.BindingName, handler, handler.Location);
+
                 WithLocals(_containerFunction, new Dictionary<string, string?> { [handler.BindingName] = null }, () =>
                     WalkBlock(handler.Body));
             }
@@ -702,6 +705,8 @@ internal sealed class DocumentSymbolWalker
                 break;
 
             case LambdaExpr lambda:
+                // The lambda parameter is a renameable local scoped to the body
+                AddDefinition(SymbolKind.Local, "", lambda.Parameter, lambda, lambda.Location);
                 WithLocals(_containerFunction, new Dictionary<string, string?> { [lambda.Parameter] = null }, () =>
                     WalkExpr(lambda.Body));
                 break;
@@ -1025,6 +1030,9 @@ internal sealed class DocumentSymbolWalker
                         ? variantFields[i].Type.Name
                         : null;
                     locals[binding.Name] = fieldType;
+
+                    // Pattern bindings (Closed(reason)) are renameable locals too
+                    AddDefinition(SymbolKind.Local, "", binding.Name, binding, binding.Location);
                 }
             }
         }
@@ -1142,6 +1150,10 @@ internal sealed class DocumentSymbolWalker
         switch (statement)
         {
             case LetStatement let:
+                // The binding is a renameable local: it needs a definition span,
+                // otherwise renaming from a use site would rewrite the references
+                // but leave the `let` itself untouched
+                AddDefinition(SymbolKind.Local, "", let.Name, let, let.Location);
                 if (let.TypeAnnotation is not null)
                     WalkTypeRef(let.TypeAnnotation);
                 WalkExpr(let.Value);
@@ -1193,7 +1205,8 @@ internal sealed class DocumentSymbolWalker
         ConstructExpr construct => construct.Type.Name,
         WithExpr with => InferType(with.Base),
         CallExpr { Target: IdentifierExpr fn } =>
-            _table.ResolveFunction(fn.Name)?.Declaration is FunctionDecl decl ? decl.ReturnType.Name : null,
+            // Null-conditional: a malformed function mid-edit may lack a return type
+            _table.ResolveFunction(fn.Name)?.Declaration is FunctionDecl decl ? decl.ReturnType?.Name : null,
         QualifiedIdentifierExpr qualified when qualified.Parts.Count >= 2 =>
             // Type.Example has the type itself as its type
             _table.ResolveType(qualified.Parts[0]) is not null &&
@@ -1217,7 +1230,8 @@ internal sealed class DocumentSymbolWalker
             ShapeDecl shape => shape.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
             EntityDecl entity => entity.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
             TraitDecl trait => trait.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
-            TypeAliasDecl alias => FieldTypeRefOf(alias.BaseType.Name, fieldName),
+            // Null-conditional: an alias mid-edit may lack a base type
+            TypeAliasDecl alias => FieldTypeRefOf(alias.BaseType?.Name, fieldName),
             _ => null,
         };
     }

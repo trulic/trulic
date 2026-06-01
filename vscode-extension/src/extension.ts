@@ -363,6 +363,9 @@ async function findAllReferences(
     await vscode.commands.executeCommand("setContext", "trulicReferences.hasResults", true);
     await vscode.commands.executeCommand("trulicReferences.focus");
   } else {
+    // Clear stale results from a previous query
+    treeView.title = "Trulic References";
+    await vscode.commands.executeCommand("setContext", "trulicReferences.hasResults", false);
     void vscode.window.showInformationMessage("No Trulic symbol at the cursor.");
   }
 }
@@ -408,11 +411,17 @@ async function promptMove(uri: string, line: number, character: number): Promise
   const files = await vscode.workspace.findFiles("**/*.trulic");
   const moduleNames = new Set<string>();
   const decoder = new TextDecoder();
-  for (const file of files) {
-    const bytes = await vscode.workspace.fs.readFile(file);
-    const match = /^\s*(?:extern\s+)?module\s+([A-Za-z0-9_.]+)/m.exec(decoder.decode(bytes));
-    if (match) moduleNames.add(match[1]);
-  }
+  await Promise.all(
+    files.map(async (file) => {
+      try {
+        const bytes = await vscode.workspace.fs.readFile(file);
+        const match = /^\s*(?:extern\s+)?module\s+([A-Za-z0-9_.]+)/m.exec(decoder.decode(bytes));
+        if (match) moduleNames.add(match[1]);
+      } catch {
+        // Unreadable files just don't contribute a module name
+      }
+    }),
+  );
 
   const picks = [...[...moduleNames].sort(), NEW_MODULE_PICK];
   const picked = await vscode.window.showQuickPick(picks, {

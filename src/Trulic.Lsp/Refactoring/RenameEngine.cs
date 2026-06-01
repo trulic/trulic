@@ -145,7 +145,9 @@ public static class RenameEngine
         var slashIndex = oldUri.LastIndexOf('/');
         var currentFileName = slashIndex >= 0 ? oldUri[(slashIndex + 1)..] : oldUri;
 
-        if (!string.Equals(currentFileName, expectedFileName, StringComparison.Ordinal))
+        // Windows and macOS file systems are case-insensitive: a file named
+        // "shared.trulic" still follows the convention for module ...Shared
+        if (!string.Equals(currentFileName, expectedFileName, PathComparison.ForPaths))
             return [];
 
         var newUri = oldUri[..(slashIndex + 1)] + newLastSegment + ".trulic";

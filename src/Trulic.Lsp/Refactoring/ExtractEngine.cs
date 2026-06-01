@@ -236,6 +236,17 @@ public static class ExtractEngine
             .Where(name => paramTypes.ContainsKey(name) && !capabilities.Contains(name))
             .ToList();
 
+        // Refuse-when-unsafe: a free variable whose type cannot be determined
+        // would force a guessed parameter type and produce uncompilable code
+        var untyped = freeVariables.FirstOrDefault(name => paramTypes[name] is null);
+        if (untyped is not null)
+        {
+            return ExtractOutcome.Refused(new RenameRefusal(
+                DiagnosticCodes.ExtractInvalidSelection,
+                $"Cannot extract: the type of '{untyped}' cannot be determined, so the new function's parameter list would be a guess.",
+                uri, startLine, startColumn));
+        }
+
         // Build the new function
         var kind = capabilities.Count > 0 ? "contextual" : "pure";
         var paramList = string.Join(", ", freeVariables.Select(v => $"{v}: {paramTypes[v]}"));
@@ -275,10 +286,14 @@ public static class ExtractEngine
         return null;
     }
 
-    /// <summary>Parameter and let-binding types visible in a function body.</summary>
-    private static Dictionary<string, string> BuildLocalTypeMap(FunctionDecl function)
+    /// <summary>
+    /// Parameter and let-binding types visible in a function body. A null value
+    /// means the local exists but its type cannot be determined — extraction
+    /// refuses rather than guessing.
+    /// </summary>
+    private static Dictionary<string, string?> BuildLocalTypeMap(FunctionDecl function)
     {
-        var types = new Dictionary<string, string>();
+        var types = new Dictionary<string, string?>();
 
         foreach (var param in function.Params)
             types[param.Name] = param.Type.Name;
@@ -288,8 +303,7 @@ public static class ExtractEngine
             foreach (var statement in function.Body.Statements.OfType<LetStatement>())
             {
                 types[statement.Name] = statement.TypeAnnotation?.Name
-                    ?? InferSimpleType(statement.Value, types)
-                    ?? "Decimal";
+                    ?? InferSimpleType(statement.Value, types);
             }
         }
 
@@ -297,13 +311,13 @@ public static class ExtractEngine
     }
 
     private static string InferReturnType(
-        AstNode expression, Dictionary<string, string> localTypes, FunctionDecl enclosing)
+        AstNode expression, Dictionary<string, string?> localTypes, FunctionDecl enclosing)
     {
         return InferSimpleType(expression, localTypes) ?? enclosing.ReturnType.Name;
     }
 
     /// <summary>Shallow type inference over locals; null when unknown.</summary>
-    private static string? InferSimpleType(AstNode expression, Dictionary<string, string> localTypes) =>
+    private static string? InferSimpleType(AstNode expression, Dictionary<string, string?> localTypes) =>
         expression switch
         {
             IdentifierExpr id => localTypes.TryGetValue(id.Name, out var type) ? type : null,
