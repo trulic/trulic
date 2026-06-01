@@ -25,6 +25,8 @@ Trulic generates always up to date documentation from the source.
   - `Trulic.Compiler.Tests` — Fast unit tests (no file I/O)
   - `Trulic.Compiler.Tests.E2E` — Full pipeline tests on real .trulic files
   - `Trulic.Lsp.Tests` — LSP handler tests against an in-memory workspace
+  - `Trulic.Verification` — verify/proof execution: IncrementalDriver, ProofCache, SMT discharge, purity gate
+  - `Trulic.Verification.Tests` — verification engine tests
   - `Trulic.Benchmarks` — BenchmarkDotNet with [MemoryDiagnoser]
 - `Trulic.Compiler`, `Trulic.Runtime`, and `Trulic.SourceGenerator` target netstandard2.0 (for source generator compatibility); all other projects target net10.0 via `Directory.Build.props`
 - Tests blocked on an unimplemented feature are marked `[Fact(Skip = "Requires #NNN: <short reason>")]` with the tracking issue number
@@ -46,6 +48,8 @@ Trulic generates always up to date documentation from the source.
   - Error locations (line/column) are populated and accurate
   - All errors are reported, not just the first one
 - When code maps an N-state model to an M-state vocabulary (state → outcome, severity → exit code, AST kind → emit form, etc.), assert the full mapping — every input state to its expected output **and** exact counts. Existence assertions like `Assert.Contains("Failed", outcomes)` pass even when an extra state is mis-mapped into the same bucket; prefer `Assert.Equal(N, count_of_X)` or `byOutcome[X] == N`. Also assert cross-element consistency where the format has redundancy (e.g. TRX's per-test `outcome=` must agree with `ResultSummary/Counters`). See `Trx_Summary_Counters_Match_Per_Test_Outcomes` for the pattern.
+- When a component's contract is concurrency or lifecycle (schedulers, pools, cancel/dispose semantics), design a test seam up front: depend on an interface so a gated fake can hold operations mid-flight, then assert cancel-on-edit, dispose-drains, and no-stall deterministically. See `IIncrementalDriver` + `VerificationSchedulerConcurrencyTests`. Without the seam these contracts are untestable and the bugs surface only in review.
+- Every shipped surface needs a CI job that builds and runs its tests — including the VS Code extension (`extension.yml`: type-check, unit tests, bundle) and benchmarks (the `--smoke` gate in `dotnet-tests.yml`). A surface CI never exercises is invisible to both tests and reviews.
 - For parser changes: add negative tests in `NegativeParserTests.cs` for invalid syntax the parser should reject (missing semicolons, unclosed braces, malformed declarations)
 - For analysis/semantic changes: add tests in the relevant analyzer test class verifying the diagnostic code and message content
 - For codegen changes: add tests verifying both the generated output and that invalid inputs are handled
@@ -59,10 +63,13 @@ Trulic generates always up to date documentation from the source.
 
 - Requires .NET 10 SDK (`dotnet --version` should show 10.x); if `dotnet` is not on PATH, use the full path (e.g., `/root/.dotnet/dotnet`)
 - Unit tests: `dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj`
+- LSP tests: `dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj`
+- Verification tests: `dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj`
 - E2E tests: `dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj`
 - Benchmarks: `dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release -- --filter '*'`
 - BenchmarkDotNet requires `dotnet` on PATH; if installed in a non-standard location, prepend: `PATH="/root/.dotnet:$PATH"`
 - Filter specific benchmarks: `--filter '*ParserBenchmarks*'`
+- Benchmark smoke gate: `dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release -- --smoke` — discovers every `[Benchmark]` class, runs each method once, fails on any throw; new benchmark classes are gated automatically
 
 ## Analyzer suppressions
 
