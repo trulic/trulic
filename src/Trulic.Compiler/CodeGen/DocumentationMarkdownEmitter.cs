@@ -205,6 +205,15 @@ public static class DocumentationMarkdownEmitter
         var header = module.IsExtern ? "# Extern module: " : "# Module: ";
         sb.Append(header).Append(module.Name).Append("\n\n");
 
+        // #306: surface the resolved emit namespace when a prefix moves the
+        // generated C# away from the module name. The header keeps the Trulic
+        // module name — the emit namespace is a host-binding annotation.
+        var emitNamespace = EmitNamespaceResolver.Resolve(module, config);
+        if (!string.Equals(emitNamespace, module.Name, StringComparison.Ordinal))
+        {
+            sb.Append("_Emit namespace: `").Append(emitNamespace).Append("`_\n\n");
+        }
+
         // ADR-0005: surface the host C# implementation binding for extern modules.
         if (module.ImplPaths.Count > 0)
         {

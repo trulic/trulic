@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.7; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.8; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.7",
-      "description": "Artifact schema version. Pinned to `0.7` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.8",
+      "description": "Artifact schema version. Pinned to `0.8` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "generatedAt": {
       "type": "string",
@@ -47,6 +47,10 @@
         "isExtern": {
           "type": "boolean",
           "description": "True when the module was declared `extern module Foo` (ADR-0001). An extern module contains only `extern` function declarations plus the error and union types referenced in their signatures. Optional for backwards compatibility with artifacts emitted by compilers predating this field; current compilers always emit it."
+        },
+        "emitNamespace": {
+          "type": "string",
+          "description": "The C# namespace generated code for this module lands in, when a namespace prefix (file-level `namespace` clause or trulic.json `namespace_prefix`, ADR-0006) moves it away from the module name. Present only when it differs from `name`; `name` remains the module's identity for imports, `fulfills`, and the referenceIndex."
         },
         "implPaths": {
           "type": "array",

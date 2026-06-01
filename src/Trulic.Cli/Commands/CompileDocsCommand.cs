@@ -165,7 +165,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             var json = DocumentationJsonEmitter.Emit(
                 parsedModules,
                 result,
-                omitTimestamp: settings.Deterministic);
+                omitTimestamp: settings.Deterministic,
+                config: config);
             var jsonPath = Path.Combine(settings.OutputDir, "docs.json");
             File.WriteAllText(jsonPath, json);
             writtenPaths.Add(Path.GetFullPath(jsonPath));
