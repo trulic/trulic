@@ -104,7 +104,8 @@ public static class TrulicLanguageServer
                 .WithHandler<TrulicRenameHandler>()
                 .WithHandler<TrulicPrepareRenameHandler>()
                 .WithHandler<TrulicRefactorCommandHandler>()
-                .WithHandler<TrulicCodeActionHandler>();
+                .WithHandler<TrulicCodeActionHandler>()
+                .WithHandler<TrulicWatchedFilesHandler>();
         }).ConfigureAwait(false);
 
         await server.WaitForExit.ConfigureAwait(false);
@@ -1265,4 +1266,69 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
     public override Task<CodeAction> Handle(CodeAction request, CancellationToken cancellationToken) =>
         Task.FromResult(request);
+}
+
+/// <summary>
+/// workspace/didChangeWatchedFiles handler: keeps disk-loaded documents in sync
+/// with external changes — files written by applied refactor edits (move into
+/// unopened or new files), git operations, or any other out-of-editor change.
+/// Without this, the symbol graph goes stale until the user opens the changed
+/// files or restarts the server.
+/// </summary>
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; the workspace reload behavior is tested directly.")]
+internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBase
+{
+    private readonly TrulicWorkspace _workspace;
+
+    public TrulicWatchedFilesHandler(TrulicWorkspace workspace) => _workspace = workspace;
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override DidChangeWatchedFilesRegistrationOptions CreateRegistrationOptions(
+        DidChangeWatchedFilesCapability capability,
+        ClientCapabilities clientCapabilities) =>
+        new()
+        {
+            Watchers = new Container<OmniSharp.Extensions.LanguageServer.Protocol.Models.FileSystemWatcher>(
+                new OmniSharp.Extensions.LanguageServer.Protocol.Models.FileSystemWatcher
+                {
+                    GlobPattern = new GlobPattern("**/*.trulic"),
+                    Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete,
+                }),
+        };
+
+    public override Task<Unit> Handle(DidChangeWatchedFilesParams request, CancellationToken cancellationToken)
+    {
+        foreach (var change in request.Changes)
+        {
+            var path = TrulicWorkspace.UriToPath(change.Uri.ToString());
+            if (path is null)
+                continue;
+
+            // Normalize to the workspace's canonical URI form so watcher events
+            // update the existing entry instead of adding a duplicate
+            var canonicalUri = TrulicWorkspace.PathToUri(path);
+
+            switch (change.Type)
+            {
+                case FileChangeType.Created:
+                case FileChangeType.Changed:
+                    try
+                    {
+                        if (File.Exists(path))
+                            _workspace.LoadDiskDocument(canonicalUri, File.ReadAllText(path));
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Unreadable file: keep the previous state
+                    }
+                    break;
+
+                case FileChangeType.Deleted:
+                    _workspace.DeleteDocument(canonicalUri);
+                    break;
+            }
+        }
+
+        return Unit.Task;
+    }
 }

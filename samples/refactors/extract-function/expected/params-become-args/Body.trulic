@@ -6,7 +6,7 @@ pure Price(quantity: Integer, unitPrice: Decimal, taxRate: Decimal): Decimal
   return subtotal + subtotal * taxRate;
 }
 
-pure Subtotal(quantity: Integer, unitPrice: Decimal): Integer
+pure Subtotal(quantity: Integer, unitPrice: Decimal): Decimal
 {
   return quantity * unitPrice;
 }

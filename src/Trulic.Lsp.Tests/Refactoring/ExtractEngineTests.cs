@@ -341,6 +341,24 @@ public class ExtractEngineTests
         Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal.Code);
     }
 
+    [Fact]
+    public void ExtractFunction_MixedNumericArithmetic_WidensToDecimal()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///body.trulic", BodyModule);
+
+        // Select "quantity * unitPrice" (Integer * Decimal) on line 5 (cols 18-38)
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///body.trulic", 5, 18, 5, 38, "Subtotal");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var combined = string.Join("\n", outcome.Edits.Select(e => e.NewText));
+        // Integer * Decimal widens to Decimal — emitting Integer would not compile
+        Assert.Contains("): Decimal", combined);
+    }
+
     private const string SubstringParamsModule = """
         module Ex.Substr
 

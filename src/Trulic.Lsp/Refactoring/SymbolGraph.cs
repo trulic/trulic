@@ -1042,13 +1042,20 @@ internal sealed class DocumentSymbolWalker
 
     private void WalkConstruct(ConstructExpr construct)
     {
-        // The constructed type may be qualified (Module.Type or Union.Variant)
-        var typeName = construct.Type.Name;
+        // The constructed type may be qualified (Module.Type or Union.Variant);
+        // mid-edit it can also be missing entirely
+        var typeName = construct.Type?.Name;
+        if (typeName is null)
+        {
+            WalkFieldAssignments(construct.Assignments, "", construct.Location, UsageKind.ValuePosition);
+            return;
+        }
+        var constructType = construct.Type!;
         var lastDot = typeName.LastIndexOf('.');
 
         if (lastDot < 0)
         {
-            WalkTypeRef(construct.Type);
+            WalkTypeRef(constructType);
             WalkFieldAssignments(construct.Assignments, typeName, construct.Location, UsageKind.ValuePosition);
             return;
         }
@@ -1202,7 +1209,7 @@ internal sealed class DocumentSymbolWalker
     {
         IdentifierExpr id => _locals.TryGetValue(id.Name, out var type) ? type : null,
         MemberAccessExpr member => FieldTypeOf(InferType(member.Object), member.MemberName),
-        ConstructExpr construct => construct.Type.Name,
+        ConstructExpr construct => construct.Type?.Name,
         WithExpr with => InferType(with.Base),
         CallExpr { Target: IdentifierExpr fn } =>
             // Null-conditional: a malformed function mid-edit may lack a return type

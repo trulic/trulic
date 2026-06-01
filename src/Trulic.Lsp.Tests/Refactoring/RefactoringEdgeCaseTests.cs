@@ -822,6 +822,23 @@ public class RefactoringEdgeCaseTests
             string.Join("\n", someOutcome.Edits.Select(e => e.NewText)));
     }
 
+    [Fact]
+    public void ExtractFunction_ComparisonSelection_InfersBooleanReturnType()
+    {
+        var workspace = Workspace(("file:///flow.trulic", ControlFlowModule));
+
+        // Select "score > 0" inside the if condition on line 14 (cols 20-29)
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///flow.trulic", 14, 20, 14, 29, "IsPositive");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var combined = string.Join("\n", outcome.Edits.Select(e => e.NewText));
+        // Comparisons produce Boolean, not the operand's numeric type
+        Assert.Contains("IsPositive(score: Integer): Boolean", combined);
+    }
+
     // -------------------------------------------------------------------------
     // Workspace: disk-document precedence
     // -------------------------------------------------------------------------

@@ -251,6 +251,13 @@ public static class ExtractEngine
         var kind = capabilities.Count > 0 ? "contextual" : "pure";
         var paramList = string.Join(", ", freeVariables.Select(v => $"{v}: {paramTypes[v]}"));
         var returnType = InferReturnType(expression, paramTypes, enclosing);
+        if (returnType is null)
+        {
+            return ExtractOutcome.Refused(new RenameRefusal(
+                DiagnosticCodes.ExtractInvalidSelection,
+                "Cannot extract: the selection's return type cannot be determined.",
+                uri, startLine, startColumn));
+        }
         var usingClause = capabilities.Count > 0
             ? $"\n  using [{string.Join(", ", capabilities)}]"
             : "";
@@ -310,10 +317,14 @@ public static class ExtractEngine
         return types;
     }
 
-    private static string InferReturnType(
+    /// <summary>
+    /// The extracted function's return type, or null when it cannot be
+    /// determined (the caller refuses rather than guessing).
+    /// </summary>
+    private static string? InferReturnType(
         AstNode expression, Dictionary<string, string?> localTypes, FunctionDecl enclosing)
     {
-        return InferSimpleType(expression, localTypes) ?? enclosing.ReturnType.Name;
+        return InferSimpleType(expression, localTypes) ?? enclosing.ReturnType?.Name;
     }
 
     /// <summary>Shallow type inference over locals; null when unknown.</summary>
@@ -322,11 +333,37 @@ public static class ExtractEngine
         {
             IdentifierExpr id => localTypes.TryGetValue(id.Name, out var type) ? type : null,
             WithExpr with => InferSimpleType(with.Base, localTypes),
-            ConstructExpr construct => construct.Type.Name,
-            BinaryExpr binary => InferSimpleType(binary.Left, localTypes)
-                ?? InferSimpleType(binary.Right, localTypes),
+            ConstructExpr construct => construct.Type?.Name,
+            BinaryExpr binary => InferBinaryType(binary, localTypes),
             _ => null,
         };
+
+    /// <summary>
+    /// Result type of a binary expression: comparisons/logical operators are
+    /// Boolean, division is always Decimal (Trulic's Integer/Integer == Decimal
+    /// rule), mixed numeric arithmetic widens to Decimal, and same-type
+    /// arithmetic keeps the operand type.
+    /// </summary>
+    private static string? InferBinaryType(BinaryExpr binary, Dictionary<string, string?> localTypes)
+    {
+        if (IsBooleanOperator(binary.Operator))
+            return "Boolean";
+
+        if (binary.Operator == "/")
+            return "Decimal";
+
+        var left = InferSimpleType(binary.Left, localTypes);
+        var right = InferSimpleType(binary.Right, localTypes);
+
+        if (left == "Decimal" || right == "Decimal")
+            return "Decimal";
+        if (left is not null && (right is null || left == right))
+            return left;
+        return right;
+    }
+
+    private static bool IsBooleanOperator(string op) =>
+        op is "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" or "and" or "or";
 
     /// <summary>
     /// Parses text as a standalone expression by wrapping it in a synthetic
@@ -459,17 +496,28 @@ public static class ExtractEngine
     private static string ExtractText(
         string[] lines, int startLine, int startColumn, int endLine, int endColumn)
     {
+        // Clients can send out-of-bounds coordinates (encoding mismatches,
+        // concurrent edits): clamp everything instead of throwing
+        if (startLine < 1 || startLine > lines.Length || endLine < 1 || endLine > lines.Length)
+            return "";
+
         if (startLine == endLine)
         {
             var line = lines[startLine - 1];
-            var endCol = Math.Min(endColumn, line.Length + 1);
-            return startColumn <= line.Length ? line[(startColumn - 1)..(endCol - 1)] : "";
+            var from = Math.Clamp(startColumn, 1, line.Length + 1);
+            var to = Math.Clamp(endColumn, from, line.Length + 1);
+            return line[(from - 1)..(to - 1)];
         }
 
-        var parts = new List<string> { lines[startLine - 1][(startColumn - 1)..] };
+        var firstLine = lines[startLine - 1];
+        var lastLine = lines[endLine - 1];
+        var clampedStart = Math.Clamp(startColumn, 1, firstLine.Length + 1);
+        var clampedEnd = Math.Clamp(endColumn, 1, lastLine.Length + 1);
+
+        var parts = new List<string> { firstLine[(clampedStart - 1)..] };
         for (var i = startLine + 1; i < endLine; i++)
             parts.Add(lines[i - 1]);
-        parts.Add(lines[endLine - 1][..Math.Min(endColumn - 1, lines[endLine - 1].Length)]);
+        parts.Add(lastLine[..(clampedEnd - 1)]);
         return string.Join("\n", parts);
     }
 

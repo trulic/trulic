@@ -191,6 +191,30 @@ public sealed class TrulicWorkspace
         }
     }
 
+    /// <summary>
+    /// Removes a document whose file was deleted on disk. Open documents keep
+    /// their editor state but lose the disk snapshot; disk-only documents are
+    /// removed from the workspace entirely.
+    /// </summary>
+    public void DeleteDocument(string uri)
+    {
+        lock (_gate)
+        {
+            _symbolGraph = null;
+            if (_documents.TryGetValue(uri, out var state) && state.IsOpen)
+            {
+                _documents[uri] = state with { DiskContent = null };
+            }
+            else
+            {
+                _documents.Remove(uri);
+            }
+
+            if (_documents.Count > 0)
+                ReanalyzeAll();
+        }
+    }
+
     public void CloseDocument(string uri)
     {
         lock (_gate)

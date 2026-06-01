@@ -315,6 +315,51 @@ public class WorkspaceRootTests
         Assert.Null(workspace.GetDocumentVersion("file:///disk.trulic"));
     }
 
+    [Fact]
+    public void DeleteDocument_DiskDocument_RemovesFromWorkspace()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.LoadDiskDocument("file:///gone.trulic", ProviderModule);
+        workspace.LoadDiskDocument("file:///stays.trulic", ConsumerModule);
+
+        workspace.DeleteDocument("file:///gone.trulic");
+
+        Assert.Null(workspace.GetDocumentModule("file:///gone.trulic"));
+        Assert.NotNull(workspace.GetDocumentModule("file:///stays.trulic"));
+    }
+
+    [Fact]
+    public void DeleteDocument_OpenDocument_KeepsEditorStateDropsDiskSnapshot()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.LoadDiskDocument("file:///doc.trulic", ProviderModule);
+        workspace.OpenDocument("file:///doc.trulic", ProviderModule);
+
+        // The file is deleted on disk while open in the editor: the editor
+        // state survives, but closing it later removes the document entirely
+        workspace.DeleteDocument("file:///doc.trulic");
+
+        Assert.True(workspace.IsOpenDocument("file:///doc.trulic"));
+        Assert.NotNull(workspace.GetDocumentModule("file:///doc.trulic"));
+
+        workspace.CloseDocument("file:///doc.trulic");
+        Assert.Null(workspace.GetDocumentModule("file:///doc.trulic"));
+    }
+
+    [Fact]
+    public void LoadDiskDocument_ChangedContent_ReplacesDiskDocument()
+    {
+        // The file-watcher change path: a disk document's content is reloaded
+        var workspace = new TrulicWorkspace();
+        workspace.LoadDiskDocument("file:///watched.trulic", ProviderModule);
+
+        var updated = ProviderModule.Replace("Test.Provider", "Test.Renamed");
+        workspace.LoadDiskDocument("file:///watched.trulic", updated);
+
+        Assert.Equal("Test.Renamed", workspace.GetDocumentModule("file:///watched.trulic")!.Name);
+        Assert.Null(workspace.GetUriForModule("Test.Provider"));
+    }
+
     // --- GetAllDocumentUris ---
 
     [Fact]
