@@ -20,6 +20,7 @@ public static class ModuleParser
         from loc in CurrentPos
         from header in DeclarationParsers.ModuleHeader
         from _nl2 in SkipNewlines
+        from nsPrefix in NamespaceSection
         from imports in ImportSection
         from rationale in RationaleSection
         from declarations in DeclarationsSection
@@ -34,6 +35,7 @@ public static class ModuleParser
             header.IsExtern)
         {
             ImplPaths = header.ImplPaths,
+            NamespacePrefix = nsPrefix,
         };
 
     /// <summary>
@@ -41,6 +43,20 @@ public static class ModuleParser
     /// </summary>
     private static readonly TokenListParser<TokenKind, Unit> SkipNonCode =
         Tok(TokenKind.Newline).Or(Tok(TokenKind.DocComment)).IgnoreMany();
+
+    // -------------------------------------------------------------------------
+    // Namespace section (optional, #306)
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Optional <c>namespace Dotted.Prefix</c> line between the module header
+    /// and the import section. The prefix is prepended to the module name to
+    /// form the emit namespace (ADR-0006); it never replaces the module name.
+    /// </summary>
+    private static readonly TokenListParser<TokenKind, string?> NamespaceSection = Parse.Ref(() =>
+        DeclarationParsers.NamespaceClause.Before(SkipNewlines).Try()
+            .Optional()
+            .Select(opt => opt.HasValue ? opt.Value : null));
 
     // -------------------------------------------------------------------------
     // Import section

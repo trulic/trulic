@@ -43,6 +43,21 @@ public static class DeclarationParsers
         select (IReadOnlyList<string>)paths.ToList();
 
     // -------------------------------------------------------------------------
+    // Namespace clause: namespace Dotted.Prefix  (#306, ADR-0006)
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// The optional emit-namespace prefix line that follows the module header.
+    /// The dotted name is a prefix prepended to the module name when emitting
+    /// C# — never a replacement for it.
+    /// </summary>
+    public static readonly TokenListParser<TokenKind, string> NamespaceClause = Parse.Ref(() => NamespaceClauseImpl);
+    private static TokenListParser<TokenKind, string> NamespaceClauseImpl =>
+        from _ns in Tok(TokenKind.Namespace)
+        from prefix in QualifiedNameString
+        select prefix;
+
+    // -------------------------------------------------------------------------
     // Import declaration
     // -------------------------------------------------------------------------
 

@@ -22,6 +22,18 @@ public record ModuleDecl(
     /// emitted partial declarations are implemented here.
     /// </summary>
     public IReadOnlyList<string> ImplPaths { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// The emit-namespace prefix declared by an optional <c>namespace …</c>
+    /// clause on the line after the module header (#306, ADR-0006). When
+    /// present, generated C# lands in <c>{NamespacePrefix}.{Name}</c> instead
+    /// of <c>{Name}</c> — always a prefix, never a replacement. Null when the
+    /// file declares no clause (the module may still pick up a project-wide
+    /// prefix from <c>trulic.json</c>'s <c>namespace_prefix</c>). Purely a
+    /// host-binding concern: imports, <c>fulfills</c>, and doc-artifact
+    /// identity keep using <see cref="Name"/>.
+    /// </summary>
+    public string? NamespacePrefix { get; init; }
 }
 
 public record ImportDecl(

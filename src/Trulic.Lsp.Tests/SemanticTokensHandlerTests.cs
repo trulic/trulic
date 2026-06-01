@@ -16,6 +16,7 @@ public class SemanticTokensHandlerTests
         Assert.Equal(TrulicSemanticTokenTypes.Keyword, SemanticTokensEncoder.MapTokenKind(TokenKind.Pure));
         Assert.Equal(TrulicSemanticTokenTypes.Keyword, SemanticTokensEncoder.MapTokenKind(TokenKind.Import));
         Assert.Equal(TrulicSemanticTokenTypes.Keyword, SemanticTokensEncoder.MapTokenKind(TokenKind.Trait));
+        Assert.Equal(TrulicSemanticTokenTypes.Keyword, SemanticTokensEncoder.MapTokenKind(TokenKind.Namespace));
     }
 
     [Fact]
