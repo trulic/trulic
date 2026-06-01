@@ -12,6 +12,13 @@ public sealed record RenameRefusal(string Code, string Message, string Uri, int 
 /// <summary>The renameable range and current name, for prepareRename.</summary>
 public sealed record RenameRange(int Line, int Column, int Length, string Placeholder);
 
+/// <summary>
+/// A file rename that accompanies a module rename: the .trulic file follows the
+/// module's new last segment. Applied only when the client supports
+/// workspaceEdit.resourceOperations.
+/// </summary>
+public sealed record FileRename(string OldUri, string NewUri);
+
 /// <summary>Outcome of prepareRename: a range, a refusal, or neither (not a symbol).</summary>
 public sealed record PrepareRenameOutcome(RenameRange? Range, RenameRefusal? Refusal);
 
@@ -28,6 +35,9 @@ public sealed record RenameOutcome(
     string? OldName,
     string? NewName)
 {
+    /// <summary>File renames accompanying a module rename (empty otherwise).</summary>
+    public IReadOnlyList<FileRename> FileRenames { get; init; } = [];
+
     public static RenameOutcome Refused(RenameRefusal refusal) =>
         new(null, refusal, new Dictionary<string, int?>(), null, null, null);
 
