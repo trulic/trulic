@@ -123,10 +123,14 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
-        // Emit errors (same structure as unions)
+        // Emit errors (same structure as unions). The effective declaration
+        // scans externs across all visible modules — an extern in another
+        // module returning Result<_, ThisError> injects `Unexpected` here,
+        // matching the cross-module function set the analyzers use.
+        var visibleModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         foreach (var decl in errors)
         {
-            var body = UnionEmitter.EmitError(BuildEffectiveErrorDecl(module, decl));
+            var body = UnionEmitter.EmitError(BuildEffectiveErrorDecl(visibleModules, decl));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -134,7 +138,6 @@ public static class CSharpEmitter
         // `rejects` clause references but no module declares. Emitted once —
         // by the first visible module that needs it — to avoid a duplicate
         // type across the compilation.
-        var visibleModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         var declaredErrorNames = new HashSet<string>(
             visibleModules
                 .SelectMany(m => m.Declarations.OfType<ErrorDecl>())
@@ -256,9 +259,11 @@ public static class CSharpEmitter
         }
     }
 
-    private static ErrorDecl BuildEffectiveErrorDecl(ModuleDecl module, ErrorDecl decl)
+    private static ErrorDecl BuildEffectiveErrorDecl(IReadOnlyList<ModuleDecl> visibleModules, ErrorDecl decl)
     {
-        var functions = module.Declarations.OfType<FunctionDecl>().ToList();
+        var functions = visibleModules
+            .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
+            .ToList();
         if (!ExternContracts.HasUnexpectedVariant(decl.Name, functions))
             return decl;
 
