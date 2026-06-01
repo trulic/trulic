@@ -52,9 +52,13 @@ public static class ModuleParser
     /// Optional <c>namespace Dotted.Prefix</c> line between the module header
     /// and the import section. The prefix is prepended to the module name to
     /// form the emit namespace (ADR-0006); it never replaces the module name.
+    /// No <c>Try()</c>: once the <c>namespace</c> keyword is consumed nothing
+    /// else can legally follow but a qualified name, so a malformed clause
+    /// fails right there with a targeted "expected Identifier" error instead
+    /// of backtracking into a confusing unexpected-token failure later.
     /// </summary>
     private static readonly TokenListParser<TokenKind, string?> NamespaceSection = Parse.Ref(() =>
-        DeclarationParsers.NamespaceClause.Before(SkipNewlines).Try()
+        DeclarationParsers.NamespaceClause.Before(SkipNewlines)
             .Optional()
             .Select(opt => opt.HasValue ? opt.Value : null));
 

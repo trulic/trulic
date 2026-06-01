@@ -88,10 +88,16 @@ import Examples.Shared { }
     [Fact]
     public void NamespaceClause_WithoutName_Fails()
     {
-        AssertParseFailure(@"
+        // No backtracking: the error points at the missing name right after
+        // the `namespace` keyword, not at some leftover token later.
+        var diagnostics = AssertParseFailureWithDiagnostics(@"
 module Test.Orders
 namespace
 ");
+        var error = diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
+        Assert.Equal(3, error.Location.Line);
+        Assert.Contains("Identifier", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -128,10 +134,16 @@ namespace Acme
     [Fact]
     public void NamespaceClause_TrailingDot_Fails()
     {
-        AssertParseFailure(@"
+        // The error lands on line 3 after the trailing dot, naming what was
+        // expected there.
+        var diagnostics = AssertParseFailureWithDiagnostics(@"
 module Test.Orders
 namespace Acme.
 ");
+        var error = diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
+        Assert.Equal(3, error.Location.Line);
+        Assert.Contains("Identifier", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
