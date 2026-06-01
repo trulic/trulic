@@ -1,4 +1,5 @@
 using System.IO;
+using Trulic.Lsp.Refactoring;
 
 namespace Trulic.Lsp;
 
@@ -26,6 +27,7 @@ public sealed class TrulicWorkspace
     /// </summary>
     public void InitializeRoot(string rootPath)
     {
+        _symbolGraph = null;
         RootPath = Path.GetFullPath(rootPath);
 
         if (!Directory.Exists(RootPath))
@@ -62,6 +64,7 @@ public sealed class TrulicWorkspace
     /// <summary>Loads a document that is not open in the editor (disk-backed).</summary>
     public void LoadDiskDocument(string uri, string content)
     {
+        _symbolGraph = null;
         // Don't clobber a document the editor already has open
         if (_documents.TryGetValue(uri, out var existing) && existing.IsOpen)
             return;
@@ -109,6 +112,7 @@ public sealed class TrulicWorkspace
 
     public void OpenDocument(string uri, string content, int? version = null)
     {
+        _symbolGraph = null;
         // Preserve the disk snapshot if this URI was previously disk-loaded so
         // closing the editor reverts to it instead of dropping the document.
         var diskContent = _documents.TryGetValue(uri, out var existing) ? existing.DiskContent : null;
@@ -119,6 +123,7 @@ public sealed class TrulicWorkspace
 
     public void UpdateDocument(string uri, string content, int? version = null)
     {
+        _symbolGraph = null;
         var diskContent = _documents.TryGetValue(uri, out var existing) ? existing.DiskContent : null;
 
         _documents[uri] = ParseAndAnalyze(content, isOpen: true, version, diskContent);
@@ -137,6 +142,7 @@ public sealed class TrulicWorkspace
 
     public void CloseDocument(string uri)
     {
+        _symbolGraph = null;
         if (_documents.TryGetValue(uri, out var state) && state.DiskContent is not null)
         {
             // The document exists on disk: revert to the disk content so
@@ -189,6 +195,14 @@ public sealed class TrulicWorkspace
             .Select(s => s.Module!)
             .ToList();
     }
+
+    /// <summary>
+    /// The workspace-wide symbol graph. Cached until any document changes;
+    /// callers must not hold the instance across document edits.
+    /// </summary>
+    public SymbolGraph GetSymbolGraph() => _symbolGraph ??= SymbolGraph.Build(this);
+
+    private SymbolGraph? _symbolGraph;
 
     /// <summary>Returns the URI for a given module name, if open.</summary>
     public string? GetUriForModule(string moduleName)
