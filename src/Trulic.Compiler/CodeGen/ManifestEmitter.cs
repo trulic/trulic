@@ -602,7 +602,10 @@ public static class ManifestEmitter
     /// with <c>T = ReturnType</c>; a declared <c>Result&lt;T,E&gt;</c> return
     /// type (the form externs use — #280) unwraps to its first type argument.
     /// Either way the equality check compares against the unwrapped success
-    /// value.
+    /// value. The declared-Result branch is extern-only by construction:
+    /// semantic analysis rejects a non-extern function declaring a Result
+    /// return (<see cref="Diagnostics.DiagnosticCodes.ResultReturnOnNonExtern"/>,
+    /// TRULIC2044) before codegen runs.
     /// </summary>
     private static (bool ReturnsResult, TypeRef SuccessType) ResolveResultShape(FunctionDecl func)
     {

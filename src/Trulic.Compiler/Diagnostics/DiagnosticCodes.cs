@@ -216,6 +216,14 @@ public static class DiagnosticCodes
     // `conjecture`, not `proof`.
     public const string ProofClauseOnExtern = "TRULIC2043";
 
+    // A non-extern function declares a `Result<T,E>` return type. Result
+    // returns are the extern form: the host implementation constructs the
+    // Result. A Trulic body has no Ok/Error constructor syntax, so a
+    // non-extern function with this return type can never produce a value —
+    // failure paths are expressed with a `rejects` clause, which the compiler
+    // wraps in Result automatically.
+    public const string ResultReturnOnNonExtern = "TRULIC2044";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

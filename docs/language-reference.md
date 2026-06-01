@@ -1522,6 +1522,8 @@ The compiler emits the wrapper as a `public static partial class` with a partial
 
 **Clauses and body.** Extern functions have no Trulic body and cannot carry `rejects`, `using`, or `emits` clauses — errors are expressed in the return type, typically `Result<T, SomeError>`. They *may* carry `verify` and `conjecture` blocks (executable test vectors against the bundled implementation), but not `proof`: the SMT encoder cannot see through the host body, so a `proof` clause on an extern is rejected with `TRULIC2043`. `pure` and `contextual` functions always require a body.
 
+The `Result<T,E>` return form is **extern-only**: the host implementation is what constructs the `Result` value. A non-extern function declaring a `Result<...>` return is rejected with **`TRULIC2044`** — Trulic bodies have no `Ok`/`Error` constructor syntax, so such a function could never produce its own return value. Non-extern functions express failure with a `rejects` clause, and the compiler wraps the declared (success) return type in `Result` automatically.
+
 **Verification implications.** The extern boundary *is* the SMT encoder's boundary — anything Z3 could encode would be a `pure` function, not an extern. The executable verification forms work across it because the bundled impl is executable; the symbolic form does not:
 
 - `verify` and `conjecture` execute concrete (or sampled) inputs against the linked implementation, so they are legal on an `extern` and run during the library build. A mismatch is a build error. (`conjecture` over `Bytes`/`String` domains refuses until a generator for them exists.)

@@ -8,7 +8,10 @@ namespace Trulic.Compiler.Analysis;
 /// Enforces ADR-0001: <c>extern</c> declarations are only legal inside modules
 /// introduced as <c>extern module Foo</c>, and an extern module may contain only
 /// extern declarations plus the error and union types referenced in their
-/// signatures.
+/// signatures. Also enforces the converse boundary rule: a declared
+/// <c>Result&lt;T,E&gt;</c> return type is the extern form (the host impl
+/// constructs the Result), so a non-extern function declaring one is rejected
+/// with <c>TRULIC2044</c> — Trulic bodies express failure with <c>rejects</c>.
 /// </summary>
 public static class ExternModuleAnalyzer
 {
@@ -97,13 +100,30 @@ public static class ExternModuleAnalyzer
         {
             foreach (var decl in module.Declarations)
             {
-                if (decl is FunctionDecl fn && fn.Kind == FunctionKind.Extern)
+                if (decl is not FunctionDecl fn) continue;
+
+                if (fn.Kind == FunctionKind.Extern)
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ExternOutsideExternModule,
                         $"'extern' declaration '{fn.Name}' is only allowed in an 'extern module'. " +
                         "To use host primitives, import an extern module from the stdlib or a trusted library; " +
                         "do not declare new externs in application code.",
+                        DiagnosticSeverity.Error,
+                        fn.Location));
+                }
+                // A declared Result<T,E> return is the extern form: the host
+                // impl constructs the Result. A Trulic body has no Ok/Error
+                // constructor syntax, so a non-extern function with this
+                // return type can never produce a value of it — the emitted
+                // C# would not even compile. Failure paths use `rejects`,
+                // which wraps the return in Result automatically.
+                else if (fn.ReturnType is { Name: "Result" })
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.ResultReturnOnNonExtern,
+                        $"function '{fn.Name}' declares a 'Result<...>' return type, which is reserved for extern declarations. " +
+                        "Express failure with a 'rejects' clause instead; the compiler wraps the return in Result automatically.",
                         DiagnosticSeverity.Error,
                         fn.Location));
                 }
