@@ -16,6 +16,15 @@ public sealed class TrulicWorkspace
 {
     private readonly Dictionary<string, DocumentState> _documents = new();
 
+    /// <summary>
+    /// Guards <see cref="_documents"/>, <see cref="_symbolGraph"/>, and
+    /// <see cref="RootPath"/>. LSP requests run concurrently with debounced
+    /// document updates, so every read and write of workspace state takes this
+    /// lock. Monitor re-entrancy keeps <see cref="SymbolGraph.Build"/> (which
+    /// calls back into the getters on the same thread) deadlock-free.
+    /// </summary>
+    private readonly object _gate = new();
+
     /// <summary>The workspace root directory, set by <see cref="InitializeRoot"/>.</summary>
     public string? RootPath { get; private set; }
 
@@ -27,76 +36,114 @@ public sealed class TrulicWorkspace
     /// </summary>
     public void InitializeRoot(string rootPath)
     {
-        _symbolGraph = null;
-        RootPath = Path.GetFullPath(rootPath);
-
-        if (!Directory.Exists(RootPath))
-            return;
-
-        foreach (var file in Directory.EnumerateFiles(RootPath, "*.trulic", SearchOption.AllDirectories))
+        lock (_gate)
         {
-            string content;
-            try
+            _symbolGraph = null;
+            RootPath = Path.GetFullPath(rootPath);
+
+            if (!Directory.Exists(RootPath))
+                return;
+
+            // IgnoreInaccessible: an unreadable subdirectory (permissions, broken
+            // symlink) must not abort loading the rest of the workspace
+            var enumeration = new EnumerationOptions
             {
-                content = File.ReadAllText(file);
-            }
-            catch (IOException)
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+            };
+
+            foreach (var file in Directory.EnumerateFiles(RootPath, "*.trulic", enumeration))
             {
-                continue;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                continue;
+                string content;
+                try
+                {
+                    content = File.ReadAllText(file);
+                }
+                catch (IOException)
+                {
+                    continue;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    continue;
+                }
+
+                var uri = PathToUri(file);
+
+                // Don't clobber a document the editor already has open
+                if (_documents.TryGetValue(uri, out var existing) && existing.IsOpen)
+                    continue;
+
+                _documents[uri] = ParseAndAnalyze(content, isOpen: false, version: null, diskContent: content);
             }
 
-            var uri = PathToUri(file);
-
-            // Don't clobber a document the editor already has open
-            if (_documents.TryGetValue(uri, out var existing) && existing.IsOpen)
-                continue;
-
-            _documents[uri] = ParseAndAnalyze(content, isOpen: false, version: null, diskContent: content);
+            ReanalyzeAll();
         }
-
-        ReanalyzeAll();
     }
 
     /// <summary>Loads a document that is not open in the editor (disk-backed).</summary>
     public void LoadDiskDocument(string uri, string content)
     {
-        _symbolGraph = null;
-        // Don't clobber a document the editor already has open
-        if (_documents.TryGetValue(uri, out var existing) && existing.IsOpen)
-            return;
+        lock (_gate)
+        {
+            _symbolGraph = null;
+            // Don't clobber a document the editor already has open
+            if (_documents.TryGetValue(uri, out var existing) && existing.IsOpen)
+                return;
 
-        _documents[uri] = ParseAndAnalyze(content, isOpen: false, version: null, diskContent: content);
-        ReanalyzeAll();
+            _documents[uri] = ParseAndAnalyze(content, isOpen: false, version: null, diskContent: content);
+            ReanalyzeAll();
+        }
     }
 
     /// <summary>True when the document is open in the editor (vs. loaded from disk).</summary>
-    public bool IsOpenDocument(string uri) =>
-        _documents.TryGetValue(uri, out var state) && state.IsOpen;
+    public bool IsOpenDocument(string uri)
+    {
+        lock (_gate)
+        {
+            return _documents.TryGetValue(uri, out var state) && state.IsOpen;
+        }
+    }
 
     /// <summary>True when the URI's filesystem path lies under the workspace root.</summary>
     public bool IsInWorkspaceRoot(string uri)
     {
-        if (RootPath is null)
-            return false;
+        lock (_gate)
+        {
+            if (RootPath is null)
+                return false;
 
-        var path = UriToPath(uri);
-        if (path is null)
-            return false;
+            var path = UriToPath(uri);
+            if (path is null)
+                return false;
 
-        var root = Path.TrimEndingDirectorySeparator(RootPath) + Path.DirectorySeparatorChar;
-        return Path.GetFullPath(path).StartsWith(root, StringComparison.Ordinal);
+            // Windows file systems are case-insensitive; ordinal comparison there
+            // would misclassify paths that differ only by case
+            var comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            var root = Path.TrimEndingDirectorySeparator(RootPath) + Path.DirectorySeparatorChar;
+            return Path.GetFullPath(path).StartsWith(root, comparison);
+        }
     }
 
     /// <summary>The last known editor version of an open document, if any.</summary>
-    public int? GetDocumentVersion(string uri) =>
-        _documents.TryGetValue(uri, out var state) ? state.Version : null;
+    public int? GetDocumentVersion(string uri)
+    {
+        lock (_gate)
+        {
+            return _documents.TryGetValue(uri, out var state) ? state.Version : null;
+        }
+    }
 
     /// <summary>All tracked document URIs (open and disk-loaded).</summary>
-    public IReadOnlyList<string> GetAllDocumentUris() => _documents.Keys.ToList();
+    public IReadOnlyList<string> GetAllDocumentUris()
+    {
+        lock (_gate)
+        {
+            return _documents.Keys.ToList();
+        }
+    }
 
     /// <summary>Converts a file URI to a local filesystem path, or null for non-file URIs.</summary>
     public static string? UriToPath(string uri)
@@ -112,22 +159,28 @@ public sealed class TrulicWorkspace
 
     public void OpenDocument(string uri, string content, int? version = null)
     {
-        _symbolGraph = null;
-        // Preserve the disk snapshot if this URI was previously disk-loaded so
-        // closing the editor reverts to it instead of dropping the document.
-        var diskContent = _documents.TryGetValue(uri, out var existing) ? existing.DiskContent : null;
+        lock (_gate)
+        {
+            _symbolGraph = null;
+            // Preserve the disk snapshot if this URI was previously disk-loaded so
+            // closing the editor reverts to it instead of dropping the document.
+            var diskContent = _documents.TryGetValue(uri, out var existing) ? existing.DiskContent : null;
 
-        _documents[uri] = ParseAndAnalyze(content, isOpen: true, version, diskContent);
-        ReanalyzeAll();
+            _documents[uri] = ParseAndAnalyze(content, isOpen: true, version, diskContent);
+            ReanalyzeAll();
+        }
     }
 
     public void UpdateDocument(string uri, string content, int? version = null)
     {
-        _symbolGraph = null;
-        var diskContent = _documents.TryGetValue(uri, out var existing) ? existing.DiskContent : null;
+        lock (_gate)
+        {
+            _symbolGraph = null;
+            var diskContent = _documents.TryGetValue(uri, out var existing) ? existing.DiskContent : null;
 
-        _documents[uri] = ParseAndAnalyze(content, isOpen: true, version, diskContent);
-        ReanalyzeAll();
+            _documents[uri] = ParseAndAnalyze(content, isOpen: true, version, diskContent);
+            ReanalyzeAll();
+        }
     }
 
     /// <summary>
@@ -136,83 +189,114 @@ public sealed class TrulicWorkspace
     /// </summary>
     public void MarkDocumentSaved(string uri)
     {
-        if (_documents.TryGetValue(uri, out var state) && state.IsOpen)
-            _documents[uri] = state with { DiskContent = state.Content };
+        lock (_gate)
+        {
+            if (_documents.TryGetValue(uri, out var state) && state.IsOpen)
+                _documents[uri] = state with { DiskContent = state.Content };
+        }
     }
 
     public void CloseDocument(string uri)
     {
-        _symbolGraph = null;
-        if (_documents.TryGetValue(uri, out var state) && state.DiskContent is not null)
+        lock (_gate)
         {
-            // The document exists on disk: revert to the disk content so
-            // workspace-wide refactoring still sees the file.
-            _documents[uri] = ParseAndAnalyze(
-                state.DiskContent, isOpen: false, version: null, diskContent: state.DiskContent);
-        }
-        else
-        {
-            _documents.Remove(uri);
-        }
+            _symbolGraph = null;
+            if (_documents.TryGetValue(uri, out var state) && state.DiskContent is not null)
+            {
+                // The document exists on disk: revert to the disk content so
+                // workspace-wide refactoring still sees the file.
+                _documents[uri] = ParseAndAnalyze(
+                    state.DiskContent, isOpen: false, version: null, diskContent: state.DiskContent);
+            }
+            else
+            {
+                _documents.Remove(uri);
+            }
 
-        if (_documents.Count > 0)
-            ReanalyzeAll();
+            if (_documents.Count > 0)
+                ReanalyzeAll();
+        }
     }
 
     public IReadOnlyList<Diagnostic> GetDiagnostics(string uri)
     {
-        if (!_documents.TryGetValue(uri, out var state))
-            return [];
-
-        return state.Diagnostics;
+        lock (_gate)
+        {
+            return _documents.TryGetValue(uri, out var state) ? state.Diagnostics : [];
+        }
     }
 
     public ModuleDecl? GetDocumentModule(string uri)
     {
-        return _documents.TryGetValue(uri, out var state) ? state.Module : null;
+        lock (_gate)
+        {
+            return _documents.TryGetValue(uri, out var state) ? state.Module : null;
+        }
     }
 
     public SymbolTable? GetSymbolTable(string uri)
     {
-        return _documents.TryGetValue(uri, out var state) ? state.SymbolTable : null;
+        lock (_gate)
+        {
+            return _documents.TryGetValue(uri, out var state) ? state.SymbolTable : null;
+        }
     }
 
     public IReadOnlyList<Token> GetTokens(string uri)
     {
-        return _documents.TryGetValue(uri, out var state) ? state.Tokens : [];
+        lock (_gate)
+        {
+            return _documents.TryGetValue(uri, out var state) ? state.Tokens : [];
+        }
     }
 
     /// <summary>The current text of a tracked document, or null if unknown.</summary>
     public string? GetDocumentContent(string uri)
     {
-        return _documents.TryGetValue(uri, out var state) ? state.Content : null;
+        lock (_gate)
+        {
+            return _documents.TryGetValue(uri, out var state) ? state.Content : null;
+        }
     }
 
     public IReadOnlyList<ModuleDecl> GetAllModules()
     {
-        return _documents.Values
-            .Where(s => s.Module is not null)
-            .Select(s => s.Module!)
-            .ToList();
+        lock (_gate)
+        {
+            return _documents.Values
+                .Where(s => s.Module is not null)
+                .Select(s => s.Module!)
+                .ToList();
+        }
     }
 
     /// <summary>
     /// The workspace-wide symbol graph. Cached until any document changes;
-    /// callers must not hold the instance across document edits.
+    /// callers must not hold the instance across document edits. Built under
+    /// the gate so concurrent requests share one build instead of racing.
     /// </summary>
-    public SymbolGraph GetSymbolGraph() => _symbolGraph ??= SymbolGraph.Build(this);
+    public SymbolGraph GetSymbolGraph()
+    {
+        lock (_gate)
+        {
+            return _symbolGraph ??= SymbolGraph.Build(this);
+        }
+    }
 
     private SymbolGraph? _symbolGraph;
 
     /// <summary>Returns the URI for a given module name, if open.</summary>
     public string? GetUriForModule(string moduleName)
     {
-        foreach (var (uri, state) in _documents)
+        lock (_gate)
         {
-            if (state.Module?.Name == moduleName)
-                return uri;
+            foreach (var (uri, state) in _documents)
+            {
+                if (state.Module?.Name == moduleName)
+                    return uri;
+            }
+            return null;
         }
-        return null;
     }
 
     private static DocumentState ParseAndAnalyze(

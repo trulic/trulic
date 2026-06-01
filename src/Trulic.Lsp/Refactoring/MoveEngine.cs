@@ -155,7 +155,9 @@ public static class MoveEngine
                 $"import {targetModuleName} {{ {declName} }}\n"));
         }
 
-        // 6c. Strip source imports that only the moved declaration used
+        // 6c. Strip source imports that only the moved declaration used. This
+        // covers dependency modules and a pre-existing import of the target
+        // module alike — anything with no references left outside the moved span.
         foreach (var import in sourceModule.Imports)
         {
             var stillUsed = graph.AllReferences.Any(r =>
@@ -164,7 +166,10 @@ public static class MoveEngine
                 r.Usage != UsageKind.Import &&
                 r.Key.Module == import.ModulePath);
 
-            if (!stillUsed && dependsOnOthers.ContainsKey(import.ModulePath))
+            var usedByMovedDeclaration = dependsOnOthers.ContainsKey(import.ModulePath) ||
+                import.ModulePath == targetModuleName;
+
+            if (!stillUsed && usedByMovedDeclaration)
                 edits.Add(new RangeEdit(sourceUri, import.Location.Line, 1, import.Location.Line + 1, 1, ""));
         }
 

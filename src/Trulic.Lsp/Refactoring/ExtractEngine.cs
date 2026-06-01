@@ -222,16 +222,18 @@ public static class ExtractEngine
                 uri, startLine, startColumn));
         }
 
-        // Free variables: identifiers bound by the enclosing function
-        var identifiers = new HashSet<string>();
+        // Free variables: identifiers bound by the enclosing function, in AST
+        // traversal order (which follows source order). Text-based ordering
+        // (IndexOf) breaks when one name is a substring of another.
+        var identifiers = new List<string>();
         CollectIdentifiers(expression, identifiers);
+        var orderedDistinct = identifiers.Distinct().ToList();
 
-        var capabilities = enclosing.Capabilities.Where(identifiers.Contains).ToList();
+        var capabilities = enclosing.Capabilities.Where(orderedDistinct.Contains).ToList();
 
         var paramTypes = BuildLocalTypeMap(enclosing);
-        var freeVariables = identifiers
+        var freeVariables = orderedDistinct
             .Where(name => paramTypes.ContainsKey(name) && !capabilities.Contains(name))
-            .OrderBy(name => selectedText.IndexOf(name, StringComparison.Ordinal))
             .ToList();
 
         // Build the new function
@@ -336,7 +338,7 @@ public static class ExtractEngine
     // Shared helpers
     // -------------------------------------------------------------------------
 
-    private static void CollectIdentifiers(AstNode? node, HashSet<string> into)
+    private static void CollectIdentifiers(AstNode? node, ICollection<string> into)
     {
         switch (node)
         {

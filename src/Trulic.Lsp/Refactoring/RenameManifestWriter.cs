@@ -34,25 +34,34 @@ public static class RenameManifestWriter
             return;
         }
 
-        var trulicDir = Path.Combine(rootPath, ".trulic");
-        Directory.CreateDirectory(trulicDir);
-        var manifestPath = Path.Combine(trulicDir, "renames.json");
+        try
+        {
+            var trulicDir = Path.Combine(rootPath, ".trulic");
+            Directory.CreateDirectory(trulicDir);
+            var manifestPath = Path.Combine(trulicDir, "renames.json");
 
-        var entries = ReadExistingEntries(manifestPath);
+            var entries = ReadExistingEntries(manifestPath);
 
-        entries.Add(new ManifestEntry(
-            DateTimeOffset.UtcNow.ToString("O"),
-            outcome.Symbol.Kind.ToString(),
-            outcome.OldName ?? "",
-            outcome.NewName ?? "",
-            outcome.Symbol.Module,
-            outcome.Symbol.Container,
-            outcome.Edits
-                .Select(e => new ManifestLocation(e.Uri, e.Line, e.Column))
-                .ToList()));
+            entries.Add(new ManifestEntry(
+                DateTimeOffset.UtcNow.ToString("O"),
+                outcome.Symbol.Kind.ToString(),
+                outcome.OldName ?? "",
+                outcome.NewName ?? "",
+                outcome.Symbol.Module,
+                outcome.Symbol.Container,
+                outcome.Edits
+                    .Select(e => new ManifestLocation(e.Uri, e.Line, e.Column))
+                    .ToList()));
 
-        var manifest = new Manifest(entries);
-        File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifest, JsonOptions));
+            var manifest = new Manifest(entries);
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifest, JsonOptions));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The manifest is best-effort bookkeeping: a locked or read-only
+            // .trulic directory must never fail the rename that already
+            // succeeded in the editor.
+        }
     }
 
     private static List<ManifestEntry> ReadExistingEntries(string manifestPath)
@@ -65,9 +74,10 @@ public static class RenameManifestWriter
             var existing = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(manifestPath), JsonOptions);
             return existing?.Renames?.ToList() ?? [];
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            // A corrupt manifest must not block the rename itself; start fresh.
+            // A corrupt or unreadable manifest must not block the rename
+            // itself; start fresh.
             return [];
         }
     }

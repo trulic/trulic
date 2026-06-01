@@ -358,6 +358,9 @@ async function findAllReferences(
   provider.setResult(response);
   if (response) {
     treeView.title = provider.viewTitle;
+    // The view's `when` clause keys off this context so results stay visible
+    // even when the user switches to a non-Trulic editor
+    await vscode.commands.executeCommand("setContext", "trulicReferences.hasResults", true);
     await vscode.commands.executeCommand("trulicReferences.focus");
   } else {
     void vscode.window.showInformationMessage("No Trulic symbol at the cursor.");
@@ -399,12 +402,15 @@ async function promptExtractFunction(
 }
 
 async function promptMove(uri: string, line: number, character: number): Promise<void> {
-  // Gather candidate target modules from the workspace's .trulic files
+  // Gather candidate target modules from the workspace's .trulic files.
+  // Raw byte reads: opening TextDocuments for every file would be slow in
+  // large workspaces and churn the editor's document lifecycle.
   const files = await vscode.workspace.findFiles("**/*.trulic");
   const moduleNames = new Set<string>();
+  const decoder = new TextDecoder();
   for (const file of files) {
-    const document = await vscode.workspace.openTextDocument(file);
-    const match = /^\s*(?:extern\s+)?module\s+([A-Za-z0-9_.]+)/m.exec(document.getText());
+    const bytes = await vscode.workspace.fs.readFile(file);
+    const match = /^\s*(?:extern\s+)?module\s+([A-Za-z0-9_.]+)/m.exec(decoder.decode(bytes));
     if (match) moduleNames.add(match[1]);
   }
 

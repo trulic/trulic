@@ -9,7 +9,7 @@
   "properties": {
     "renames": {
       "type": "array",
-      "description": "Applied renames in chronological order. Appended to, never rewritten.",
+      "description": "Applied renames in chronological order. Logically append-only: each rename adds one entry and existing entries are preserved (the file itself is rewritten on every append).",
       "items": { "$ref": "#/$defs/rename" }
     }
   },

@@ -52,7 +52,13 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         }
         else if (!File.ReadAllLines(gitignorePath).Any(l => l.Trim() == trulicIgnoreEntry))
         {
-            File.AppendAllText(gitignorePath, trulicIgnoreEntry + System.Environment.NewLine);
+            // An existing .gitignore without a trailing newline would otherwise
+            // get the entry glued onto its last line, corrupting both.
+            var existing = File.ReadAllText(gitignorePath);
+            var endsWithNewline = existing.Length == 0 ||
+                existing[^1] is '\n' or '\r';
+            var separator = endsWithNewline ? "" : System.Environment.NewLine;
+            File.AppendAllText(gitignorePath, separator + trulicIgnoreEntry + System.Environment.NewLine);
         }
 
         AnsiConsole.MarkupLine($"[green]Initialized Trulic project:[/] {settings.Name}");

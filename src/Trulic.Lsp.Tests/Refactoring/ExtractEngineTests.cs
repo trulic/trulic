@@ -341,6 +341,37 @@ public class ExtractEngineTests
         Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal.Code);
     }
 
+    private const string SubstringParamsModule = """
+        module Ex.Substr
+
+        pure Calc(rate: Decimal, taxRate: Decimal): Decimal
+        {
+          return taxRate * rate;
+        }
+        """;
+
+    [Fact]
+    public void ExtractFunction_ParameterNamesThatAreSubstrings_KeepSourceOrder()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///substr.trulic", SubstringParamsModule);
+
+        // Select "taxRate * rate" on line 5 (cols 10-23): "taxRate" appears
+        // first, and "rate" is a substring of it — ordering must follow the
+        // AST, not text IndexOf
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///substr.trulic", 5, 10, 5, 24, "Combined");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var combined = string.Join("\n", outcome.Edits.Select(e => e.NewText));
+
+        // Parameters and call arguments in source-appearance order
+        Assert.Contains("Combined(taxRate: Decimal, rate: Decimal)", combined);
+        Assert.Contains("Combined(taxRate, rate)", combined);
+    }
+
     /// <summary>
     /// Applies range edits to source text (last edit first so positions stay
     /// valid), mirroring how an LSP client applies a WorkspaceEdit.
