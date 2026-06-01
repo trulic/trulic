@@ -67,6 +67,81 @@ public class ManifestEmitterTests
         Assert.Contains("Trulic.Runtime.Verification", code);
     }
 
+    // -----------------------------------------------------------------------
+    // #306: manifest emits into the resolved emit namespace
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Manifest_WithoutPrefix_UsesModuleNameNamespace()
+    {
+        var code = EmitManifest("""
+            module Test.V
+
+            pure Double(n: Integer): Integer
+              verify "Double value" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        Assert.Contains("namespace Test.V.Verification;", code);
+        Assert.Contains("using Test.V;", code);
+    }
+
+    [Fact]
+    public void Manifest_FileNamespaceClause_UsesResolvedNamespace()
+    {
+        var code = EmitManifest("""
+            module Test.V
+            namespace Acme.Domain
+
+            pure Double(n: Integer): Integer
+              verify "Double value" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        Assert.Contains("namespace Acme.Domain.Test.V.Verification;", code);
+        Assert.Contains("using Acme.Domain.Test.V;", code);
+        Assert.DoesNotContain("namespace Test.V.Verification;", code);
+        Assert.DoesNotContain("using Test.V;", code);
+        // Domain identity is untouched by the emit namespace: the runtime
+        // groups verify entries by the Trulic module name, not the C# namespace.
+        Assert.Contains("TargetFunction: \"Test.V.Double\"", code);
+    }
+
+    [Fact]
+    public void Manifest_ConfigPrefix_UsesResolvedNamespace()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.V
+
+            pure Double(n: Integer): Integer
+              verify "Double value" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var config = new Trulic.Compiler.Config.TrulicProjectConfig(
+            new Dictionary<string, string>(),
+            new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>(),
+            NamespacePrefix: "Acme.Domain");
+
+        var code = string.Join("\n",
+            ManifestEmitter.Emit(module, [], sourceFile: "", config: config)
+                .Select(o => o.SourceText));
+
+        Assert.Contains("namespace Acme.Domain.Test.V.Verification;", code);
+        Assert.Contains("using Acme.Domain.Test.V;", code);
+    }
+
     [Fact]
     public void Equality_Verify_Calls_Pass_Or_Fail_On_RunContext()
     {

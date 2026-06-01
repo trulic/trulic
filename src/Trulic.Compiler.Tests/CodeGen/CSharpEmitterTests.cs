@@ -707,6 +707,137 @@ public class CSharpEmitterTests
         Assert.DoesNotContain("return Clamp(", output);
     }
 
+    // -----------------------------------------------------------------------
+    // #306: emit-namespace resolution
+    // -----------------------------------------------------------------------
+
+    private static Trulic.Compiler.Config.TrulicProjectConfig ConfigWithPrefix(string prefix) => new(
+        new Dictionary<string, string>(),
+        new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>(),
+        NamespacePrefix: prefix);
+
+    [Fact]
+    public void Module_WithoutPrefix_EmitsModuleNameNamespace()
+    {
+        var output = EmitCombined("""
+            module Refunds
+
+            shape Refund { Id: String }
+            """);
+
+        Assert.Contains("namespace Refunds;", output);
+    }
+
+    [Fact]
+    public void FileNamespaceClause_EmitsPrefixedNamespace()
+    {
+        var output = EmitCombined("""
+            module Refunds
+            namespace Acme.Billing.Domain
+
+            shape Refund { Id: String }
+            """);
+
+        Assert.Contains("namespace Acme.Billing.Domain.Refunds;", output);
+        Assert.DoesNotContain("namespace Refunds;", output);
+    }
+
+    [Fact]
+    public void ConfigNamespacePrefix_EmitsPrefixedNamespace()
+    {
+        var module = TrulicParser.Parse("""
+            module Refunds
+
+            shape Refund { Id: String }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(module, config: ConfigWithPrefix("Acme.Billing.Domain"))
+                .Select(o => o.SourceText));
+
+        Assert.Contains("namespace Acme.Billing.Domain.Refunds;", output);
+        Assert.DoesNotContain("namespace Refunds;", output);
+    }
+
+    [Fact]
+    public void FileNamespaceClause_WinsOverConfigPrefix_WithoutStacking()
+    {
+        var module = TrulicParser.Parse("""
+            module Refunds
+            namespace Acme.Billing
+
+            shape Refund { Id: String }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(module, config: ConfigWithPrefix("Other.Corp"))
+                .Select(o => o.SourceText));
+
+        Assert.Contains("namespace Acme.Billing.Refunds;", output);
+        Assert.DoesNotContain("Other.Corp", output);
+    }
+
+    [Fact]
+    public void ImportedModuleWithNamespaceClause_UsingAndQualifiersUseResolvedNamespace()
+    {
+        var shared = TrulicParser.Parse("""
+            module Lib.Shared
+            namespace Acme
+
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer {
+              return value;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module App.Consumer
+
+            import Lib.Shared as Shared { Clamp }
+
+            pure Use(raw: Integer): Integer {
+              return Shared.Clamp(raw, 0, 10);
+            }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer, [shared, consumer]).Select(o => o.SourceText));
+
+        // The using directive and the qualified Functions reference must both
+        // target the imported module's *resolved* emit namespace.
+        Assert.Contains("using Acme.Lib.Shared;", output);
+        Assert.Contains("Acme.Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
+        Assert.DoesNotContain("using Lib.Shared;", output);
+    }
+
+    [Fact]
+    public void ConfigPrefix_AppliesToImportingAndImportedModules()
+    {
+        var shared = TrulicParser.Parse("""
+            module Lib.Shared
+
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer {
+              return value;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module App.Consumer
+
+            import Lib.Shared
+
+            pure Use(raw: Integer): Integer {
+              return Shared.Clamp(raw, 0, 10);
+            }
+            """);
+
+        var config = ConfigWithPrefix("Acme");
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer, [shared, consumer], config: config)
+                .Select(o => o.SourceText));
+
+        Assert.Contains("namespace Acme.App.Consumer;", output);
+        Assert.Contains("using Acme.Lib.Shared;", output);
+        Assert.Contains("Acme.Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
+    }
+
     [Fact]
     public void ImportedModule_EmitsUsingDirective()
     {
