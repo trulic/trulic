@@ -105,6 +105,24 @@ public class BytesConstructorAnalyzerTests
     }
 
     [Fact]
+    public void InvalidHexLiteral_InTableRowPattern_IsRejected()
+    {
+        // Table row patterns are full expressions; a Bytes constructor used as
+        // a match pattern must be validated like any other occurrence.
+        var diags = Analyze("""
+            module Test.App
+            pure Classify(data: Bytes): Integer {
+              return table (data) {
+                (Bytes.FromHex("zz")) => 1
+                (_) => 0
+              };
+            }
+            """);
+        var d = Assert.Single(diags);
+        Assert.Contains("zz", d.Message);
+    }
+
+    [Fact]
     public void ConstructorsNestedInListAndIndex_AreReached()
     {
         // Exercises the walker's descent through list and index nodes: the one

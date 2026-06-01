@@ -173,7 +173,11 @@ public static class BytesConstructorAnalyzer
                 break;
             case TableExpr e:
                 foreach (var v in e.InputVars) yield return v;
-                foreach (var row in e.Rows) yield return row.Result;
+                foreach (var row in e.Rows)
+                {
+                    foreach (var pat in row.Patterns) yield return pat;
+                    yield return row.Result;
+                }
                 break;
             case LambdaExpr e: yield return e.Body; break;
         }
