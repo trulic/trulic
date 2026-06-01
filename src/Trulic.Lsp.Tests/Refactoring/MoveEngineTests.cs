@@ -101,11 +101,17 @@ public class MoveEngineTests
         Assert.Null(outcome.Refusal);
         Assert.NotNull(outcome.Edits);
 
-        var insertion = outcome.Edits.Single(e => e.Uri == "file:///target.trulic");
+        var insertion = outcome.Edits.Single(e =>
+            e.Uri == "file:///target.trulic" && e.NewText.Contains("shape Documented"));
         // Doc comment, tag application, and nested example all travel
         Assert.Contains("/// A documented shape with a tag.", insertion.NewText);
         Assert.Contains("@Important", insertion.NewText);
         Assert.Contains("example Standard {", insertion.NewText);
+
+        // The moved shape applies @Important, which stays behind in the source
+        // module — so the target also needs an import for it
+        Assert.Contains(outcome.Edits, e =>
+            e.Uri == "file:///target.trulic" && e.NewText.Contains("import Mv.Source { Important }"));
 
         // Deletion starts at the doc comment line (5), not the shape keyword line (7)
         var deletion = outcome.Edits.Single(e => e.Uri == "file:///source.trulic" && e.NewText.Length == 0);

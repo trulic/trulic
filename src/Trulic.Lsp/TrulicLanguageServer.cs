@@ -99,7 +99,8 @@ public static class TrulicLanguageServer
                 .WithHandler<TrulicReferencesHandler>()
                 .WithHandler<TrulicCustomReferencesHandler>()
                 .WithHandler<TrulicRenameHandler>()
-                .WithHandler<TrulicPrepareRenameHandler>();
+                .WithHandler<TrulicPrepareRenameHandler>()
+                .WithHandler<TrulicMoveCommandHandler>();
         }).ConfigureAwait(false);
 
         await server.WaitForExit.ConfigureAwait(false);
@@ -904,5 +905,133 @@ internal sealed class TrulicPrepareRenameHandler : PrepareRenameHandlerBase
                     new Position(startLine, startChar + outcome.Range.Length)),
                 Placeholder = outcome.Range.Placeholder,
             }));
+    }
+}
+
+/// <summary>
+/// workspace/executeCommand handler for <c>trulic.move</c>: moves a top-level
+/// declaration to another module. Arguments (JSON array):
+/// [sourceUri, line (0-based), character (0-based), targetModuleName, newModuleUri?].
+/// The resulting workspace edit is applied via workspace/applyEdit.
+/// </summary>
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; MoveEngine is tested directly.")]
+internal sealed class TrulicMoveCommandHandler : ExecuteCommandHandlerBase
+{
+    public const string CommandName = "trulic.move";
+
+    private readonly TrulicWorkspace _workspace;
+    private readonly LspCapabilityState _capabilities;
+    private readonly ILanguageServerFacade _server;
+
+    public TrulicMoveCommandHandler(
+        TrulicWorkspace workspace, LspCapabilityState capabilities, ILanguageServerFacade server)
+    {
+        _workspace = workspace;
+        _capabilities = capabilities;
+        _server = server;
+    }
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override ExecuteCommandRegistrationOptions CreateRegistrationOptions(
+        ExecuteCommandCapability capability,
+        ClientCapabilities clientCapabilities) =>
+        new() { Commands = new Container<string>(CommandName) };
+
+    public override async Task<MediatR.Unit> Handle(
+        ExecuteCommandParams request, CancellationToken cancellationToken)
+    {
+        var args = request.Arguments;
+        if (args is null || args.Count < 4)
+            return MediatR.Unit.Value;
+
+        var sourceUri = args[0]?.ToString() ?? "";
+        var lspLine = args[1]?.ToObject<int>() ?? 0;
+        var lspCharacter = args[2]?.ToObject<int>() ?? 0;
+        var targetModule = args[3]?.ToString() ?? "";
+        var newModuleUri = args.Count > 4 ? args[4]?.ToString() : null;
+
+        // Creating a new module file needs client-side resource operations
+        if (newModuleUri is not null && !_capabilities.FileRenameSupported)
+        {
+            _server.Window.LogError(
+                $"[{Trulic.Compiler.Diagnostics.DiagnosticCodes.RefactorRequiresFileOperations}] " +
+                "Cannot move to a new module: the client does not support workspace file operations.");
+            return MediatR.Unit.Value;
+        }
+
+        var (line, col) = LspPositionConverter.ToTrulic(lspLine, lspCharacter);
+        var outcome = Refactoring.MoveEngine.Move(
+            _workspace, sourceUri, line, col, targetModule, newModuleUri);
+
+        if (outcome.Refusal is { } refusal)
+        {
+            _server.Window.LogError($"[{refusal.Code}] {refusal.Message}");
+            return MediatR.Unit.Value;
+        }
+
+        if (outcome.Edits is null || outcome.Edits.Count == 0)
+            return MediatR.Unit.Value;
+
+        var documentChanges = new List<WorkspaceEditDocumentChange>();
+
+        // New module file first so subsequent text edits land in an existing file
+        if (outcome.NewFile is { } newFile)
+        {
+            documentChanges.Add(new WorkspaceEditDocumentChange(new CreateFile
+            {
+                Uri = DocumentUri.From(newFile.Uri),
+            }));
+            documentChanges.Add(new WorkspaceEditDocumentChange(new TextDocumentEdit
+            {
+                TextDocument = new OptionalVersionedTextDocumentIdentifier
+                {
+                    Uri = DocumentUri.From(newFile.Uri),
+                    Version = null,
+                },
+                Edits = new TextEditContainer(new TextEdit
+                {
+                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                        new Position(0, 0), new Position(0, 0)),
+                    NewText = newFile.Content,
+                }),
+            }));
+        }
+
+        foreach (var uriGroup in outcome.Edits.GroupBy(e => e.Uri))
+        {
+            var edits = uriGroup.Select(e =>
+            {
+                var (startLine, startChar) = LspPositionConverter.ToLsp(e.StartLine, e.StartColumn);
+                var (endLine, endChar) = LspPositionConverter.ToLsp(e.EndLine, e.EndColumn);
+                return new TextEdit
+                {
+                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                        new Position(startLine, startChar),
+                        new Position(endLine, endChar)),
+                    NewText = e.NewText,
+                };
+            }).ToList();
+
+            documentChanges.Add(new WorkspaceEditDocumentChange(new TextDocumentEdit
+            {
+                TextDocument = new OptionalVersionedTextDocumentIdentifier
+                {
+                    Uri = DocumentUri.From(uriGroup.Key),
+                    Version = _workspace.GetDocumentVersion(uriGroup.Key),
+                },
+                Edits = new TextEditContainer(edits),
+            }));
+        }
+
+        await _server.Workspace.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams
+        {
+            Label = $"Move to {targetModule}",
+            Edit = new WorkspaceEdit
+            {
+                DocumentChanges = new Container<WorkspaceEditDocumentChange>(documentChanges),
+            },
+        }, cancellationToken).ConfigureAwait(false);
+
+        return MediatR.Unit.Value;
     }
 }
