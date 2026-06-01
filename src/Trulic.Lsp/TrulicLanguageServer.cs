@@ -57,6 +57,13 @@ public static class TrulicLanguageServer
                     // so VS Code still picks up verify.maxParallelSmt and shares
                     // the proof cache under <root>/.trulic/proof-cache.
                     var rootPath = ResolveWorkspaceRoot(request);
+
+                    // Load every .trulic file under the root as a disk document so
+                    // workspace-wide operations (references, rename, move) see files
+                    // the user never opened in the editor.
+                    if (!string.IsNullOrEmpty(rootPath))
+                        workspace.InitializeRoot(rootPath);
+
                     var maxParallelSmt = TryLoadMaxParallelSmt(rootPath);
                     LiveVerificationCoordinator created = null!;
                     created = new LiveVerificationCoordinator(
@@ -309,7 +316,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
     public override Task<Unit> Handle(DidOpenTextDocumentParams request, CancellationToken token)
     {
         var uri = request.TextDocument.Uri.ToString();
-        _workspace.OpenDocument(uri, request.TextDocument.Text);
+        _workspace.OpenDocument(uri, request.TextDocument.Text, request.TextDocument.Version);
         PublishDiagnostics(uri);
         var module = _workspace.GetDocumentModule(uri);
         var coordinator = _coordinator();
@@ -346,6 +353,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
         if (changes.Count == 0)
             return Unit.Task;
         var text = changes[^1].Text;
+        var version = request.TextDocument.Version;
 
         _scheduler.Schedule(uri, async scheduledToken =>
         {
@@ -354,7 +362,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
             // swap observed it.
             if (scheduledToken.IsCancellationRequested)
                 return;
-            _workspace.UpdateDocument(uri, text);
+            _workspace.UpdateDocument(uri, text, version);
             PublishDiagnostics(uri);
             var module = _workspace.GetDocumentModule(uri);
             var coordinator = _coordinator();
@@ -388,8 +396,13 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
         return Unit.Value;
     }
 
-    public override Task<Unit> Handle(DidSaveTextDocumentParams request, CancellationToken token) =>
-        Unit.Task;
+    public override Task<Unit> Handle(DidSaveTextDocumentParams request, CancellationToken token)
+    {
+        // After a save the on-disk content matches the editor content, so
+        // refresh the disk snapshot (used when the document is later closed).
+        _workspace.MarkDocumentSaved(request.TextDocument.Uri.ToString());
+        return Unit.Task;
+    }
 
     private void PublishDiagnostics(string uri) =>
         TrulicLanguageServer.PublishMergedDiagnostics(

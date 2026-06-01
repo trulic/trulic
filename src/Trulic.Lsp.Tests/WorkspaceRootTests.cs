@@ -110,6 +110,27 @@ public class WorkspaceRootTests
     }
 
     [Fact]
+    public void MarkDocumentSaved_ThenClose_KeepsSavedContent()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.LoadDiskDocument("file:///provider.trulic", ProviderModule);
+
+        var editorContent = """
+            module Test.ProviderEdited
+
+            type Money: Decimal
+            """;
+        workspace.OpenDocument("file:///provider.trulic", editorContent);
+        workspace.MarkDocumentSaved("file:///provider.trulic");
+        workspace.CloseDocument("file:///provider.trulic");
+
+        // Saved content (not the original disk content) survives the close
+        var module = workspace.GetDocumentModule("file:///provider.trulic");
+        Assert.NotNull(module);
+        Assert.Equal("Test.ProviderEdited", module.Name);
+    }
+
+    [Fact]
     public void CloseDocument_WithoutDiskSnapshot_RemovesDocument()
     {
         var workspace = new TrulicWorkspace();
