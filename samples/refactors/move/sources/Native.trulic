@@ -1,0 +1,3 @@
+extern module Fix.Native impl "Native.impl.cs"
+
+public extern Hash(input: String): String

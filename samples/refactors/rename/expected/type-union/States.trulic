@@ -1,0 +1,21 @@
+module Fix.States
+
+union Lifecycle {
+  Draft
+  Active
+  Closed(Reason: String)
+}
+
+pure IsOpen(status: Lifecycle): Boolean
+{
+  match status {
+    Draft => return true
+    Active => return true
+    Closed(reason) => return false
+  };
+}
+
+pure Close(status: Lifecycle): Lifecycle
+{
+  return Lifecycle.Closed("done");
+}

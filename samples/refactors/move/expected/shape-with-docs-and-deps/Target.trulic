@@ -1,0 +1,9 @@
+module Fix.Target
+import Fix.Other { Helper }
+
+type Unrelated: Integer
+
+/// A shape that depends on another module.
+shape Dependent {
+  Extra: Helper
+}

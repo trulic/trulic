@@ -1,0 +1,31 @@
+module Fix.Source
+
+
+tag Critical
+
+
+shape Standalone {
+  Name: String
+  Count: Integer
+
+  example Default {
+    Name: "x"
+    Count: 1
+  }
+}
+
+type Keep: String
+
+shape Linked {
+  Label: Keep
+}
+
+pure UseStandalone(s: Standalone): String
+{
+  return s.Name;
+}
+
+pure UseLinked(l: Linked): Keep
+{
+  return l.Label;
+}

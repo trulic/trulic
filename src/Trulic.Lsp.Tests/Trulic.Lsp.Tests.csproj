@@ -16,6 +16,10 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <!-- Refactor fixture corpus: copied to output so snapshot tests can read it -->
+    <Content Include="..\..\samples\refactors\**\*" LinkBase="samples\refactors" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Trulic.Lsp\Trulic.Lsp.csproj" />
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
     <ProjectReference Include="..\Trulic.Verification\Trulic.Verification.csproj" />

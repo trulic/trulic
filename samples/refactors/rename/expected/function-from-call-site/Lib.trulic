@@ -1,0 +1,13 @@
+module Fix.Lib
+
+type Money: Decimal
+
+shape Item {
+  Price: Money
+  Count: Integer
+}
+
+pure Reduce(amount: Money, rate: Decimal): Money
+{
+  return amount * rate;
+}

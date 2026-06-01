@@ -1,0 +1,9 @@
+module Fix.Target
+import Fix.Source { Standalone }
+
+type Unrelated: Integer
+
+pure UseStandalone(s: Standalone): String
+{
+  return s.Name;
+}

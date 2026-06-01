@@ -1,0 +1,24 @@
+module Fix.Gov
+
+tag PII propagates
+tag Audited
+
+@Audited
+shape Person {
+  @PII
+  Email: String
+  Name: String
+
+  example Default {
+    Email: "a@example.com"
+    Name: "Alice"
+  }
+}
+
+pure Anonymize(person: Person): Person
+  verify "clears email" {
+    (Person.Default) is { Email: "" }
+  }
+{
+  return person with { Email: "" };
+}
