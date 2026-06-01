@@ -89,7 +89,9 @@ public static class TrulicLanguageServer
                 .WithHandler<TrulicSemanticTokensHandler>()
                 .WithHandler<TrulicCodeLensHandler>()
                 .WithHandler<TrulicReferencesHandler>()
-                .WithHandler<TrulicCustomReferencesHandler>();
+                .WithHandler<TrulicCustomReferencesHandler>()
+                .WithHandler<TrulicRenameHandler>()
+                .WithHandler<TrulicPrepareRenameHandler>();
         }).ConfigureAwait(false);
 
         await server.WaitForExit.ConfigureAwait(false);
@@ -738,5 +740,117 @@ internal sealed class TrulicCustomReferencesHandler
         var (lspLine, lspChar) = LspPositionConverter.ToLsp(location.Line, location.Column);
         return new Refactoring.TrulicReferenceDto(
             location.Uri, lspLine, lspChar, location.Length, location.Usage.ToString());
+    }
+}
+
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; RenameEngine is tested directly.")]
+internal sealed class TrulicRenameHandler : RenameHandlerBase
+{
+    private readonly TrulicWorkspace _workspace;
+
+    public TrulicRenameHandler(TrulicWorkspace workspace) => _workspace = workspace;
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override RenameRegistrationOptions CreateRegistrationOptions(
+        RenameCapability capability,
+        ClientCapabilities clientCapabilities) =>
+        new()
+        {
+            DocumentSelector = TextDocumentSelector.ForLanguage("trulic"),
+            PrepareProvider = true,
+        };
+
+    public override Task<WorkspaceEdit?> Handle(RenameParams request, CancellationToken cancellationToken)
+    {
+        var uri = request.TextDocument.Uri.ToString();
+        var (line, col) = LspPositionConverter.ToTrulic((int)request.Position.Line, (int)request.Position.Character);
+
+        var outcome = Refactoring.RenameEngine.Rename(_workspace, uri, line, col, request.NewName);
+
+        if (outcome.Refusal is { } refusal)
+            // Refusals never partial-apply: surface the TRULIC code + message as
+            // a request error so the client shows why nothing changed.
+            throw new InvalidOperationException($"[{refusal.Code}] {refusal.Message}");
+
+        if (outcome.Edits is null || outcome.Edits.Count == 0)
+            return Task.FromResult<WorkspaceEdit?>(new WorkspaceEdit());
+
+        var documentChanges = outcome.Edits
+            .GroupBy(e => e.Uri)
+            .Select(group =>
+            {
+                var edits = group.Select(e =>
+                {
+                    var (startLine, startChar) = LspPositionConverter.ToLsp(e.Line, e.Column);
+                    return new TextEdit
+                    {
+                        Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                            new Position(startLine, startChar),
+                            new Position(startLine, startChar + e.Length)),
+                        NewText = e.NewText,
+                    };
+                }).ToList();
+
+                return new WorkspaceEditDocumentChange(new TextDocumentEdit
+                {
+                    TextDocument = new OptionalVersionedTextDocumentIdentifier
+                    {
+                        Uri = DocumentUri.From(group.Key),
+                        // Stale-document safety: the client refuses to apply edits
+                        // against a version it no longer has
+                        Version = outcome.DocumentVersions.TryGetValue(group.Key, out var version) ? version : null,
+                    },
+                    Edits = new TextEditContainer(edits),
+                });
+            })
+            .ToList();
+
+        return Task.FromResult<WorkspaceEdit?>(new WorkspaceEdit
+        {
+            DocumentChanges = new Container<WorkspaceEditDocumentChange>(documentChanges),
+        });
+    }
+}
+
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; RenameEngine is tested directly.")]
+internal sealed class TrulicPrepareRenameHandler : PrepareRenameHandlerBase
+{
+    private readonly TrulicWorkspace _workspace;
+
+    public TrulicPrepareRenameHandler(TrulicWorkspace workspace) => _workspace = workspace;
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override RenameRegistrationOptions CreateRegistrationOptions(
+        RenameCapability capability,
+        ClientCapabilities clientCapabilities) =>
+        new()
+        {
+            DocumentSelector = TextDocumentSelector.ForLanguage("trulic"),
+            PrepareProvider = true,
+        };
+
+    public override Task<RangeOrPlaceholderRange?> Handle(
+        PrepareRenameParams request, CancellationToken cancellationToken)
+    {
+        var uri = request.TextDocument.Uri.ToString();
+        var (line, col) = LspPositionConverter.ToTrulic((int)request.Position.Line, (int)request.Position.Character);
+
+        var outcome = Refactoring.RenameEngine.PrepareRename(_workspace, uri, line, col);
+
+        if (outcome.Refusal is { } refusal)
+            throw new InvalidOperationException($"[{refusal.Code}] {refusal.Message}");
+
+        if (outcome.Range is null)
+            return Task.FromResult<RangeOrPlaceholderRange?>(null);
+
+        var (startLine, startChar) = LspPositionConverter.ToLsp(outcome.Range.Line, outcome.Range.Column);
+        return Task.FromResult<RangeOrPlaceholderRange?>(new RangeOrPlaceholderRange(
+            new PlaceholderRange
+            {
+                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                    new Position(startLine, startChar),
+                    new Position(startLine, startChar + outcome.Range.Length)),
+                Placeholder = outcome.Range.Placeholder,
+            }));
     }
 }

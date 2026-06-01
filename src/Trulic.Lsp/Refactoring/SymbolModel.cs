@@ -88,3 +88,6 @@ public sealed record SymbolDefinition(SymbolKey Key, SymbolSpan NameSpan, AstNod
 
 /// <summary>A referencing occurrence of a symbol.</summary>
 public sealed record SymbolReference(SymbolKey Key, SymbolSpan Span, UsageKind Usage);
+
+/// <summary>A symbol occurrence at a position: the key plus the exact span under the cursor.</summary>
+public sealed record SymbolOccurrence(SymbolKey Key, SymbolSpan Span);

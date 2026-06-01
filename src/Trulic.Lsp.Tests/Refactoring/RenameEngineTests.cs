@@ -212,12 +212,13 @@ public class RenameEngineTests
         Assert.Null(outcome.Refusal);
         Assert.NotNull(outcome.Edits);
 
-        // Definition + 2 lib refs (param, return) + 3 app refs (import, field, return) = 6
-        Assert.Equal(6, outcome.Edits.Count);
+        // Lib: definition + Item.Price field type + Discount param + return = 4
+        // App: import entry + Cart.Total field type + Checkout return = 3
+        Assert.Equal(7, outcome.Edits.Count);
         Assert.All(outcome.Edits, e => Assert.Equal("Cash", e.NewText));
         Assert.All(outcome.Edits, e => Assert.Equal(5, e.Length)); // "Money".Length
 
-        Assert.Equal(3, outcome.Edits.Count(e => e.Uri == "file:///lib.trulic"));
+        Assert.Equal(4, outcome.Edits.Count(e => e.Uri == "file:///lib.trulic"));
         Assert.Equal(3, outcome.Edits.Count(e => e.Uri == "file:///app.trulic"));
 
         // The definition edit
@@ -271,7 +272,7 @@ public class RenameEngineTests
 
         // Definition + match pattern = 2
         Assert.Equal(2, outcome.Edits.Count);
-        Assert.Contains(outcome.Edits, e => e.Line == 12); // match pattern
+        Assert.Contains(outcome.Edits, e => e.Line == 11); // match pattern
     }
 
     [Fact]

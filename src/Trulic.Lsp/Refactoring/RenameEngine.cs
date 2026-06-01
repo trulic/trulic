@@ -43,14 +43,279 @@ public static class RenameEngine
 {
     /// <summary>Determines whether the symbol at the position can be renamed.</summary>
     public static PrepareRenameOutcome PrepareRename(
-        TrulicWorkspace workspace, string uri, int line, int column) =>
-        throw new NotImplementedException();
+        TrulicWorkspace workspace, string uri, int line, int column)
+    {
+        var graph = workspace.GetSymbolGraph();
+        var occurrence = graph.FindOccurrenceAt(uri, line, column);
+        if (occurrence is null)
+            return new PrepareRenameOutcome(null, null);
+
+        var refusal = CheckRenameable(workspace, graph, occurrence);
+        if (refusal is not null)
+            return new PrepareRenameOutcome(null, refusal);
+
+        var span = occurrence.Span;
+        return new PrepareRenameOutcome(
+            new RenameRange(span.Line, span.Column, span.Length, occurrence.Key.Name), null);
+    }
 
     /// <summary>
     /// Computes the workspace edits renaming the symbol at the position to
     /// <paramref name="newName"/>, or a refusal.
     /// </summary>
     public static RenameOutcome Rename(
-        TrulicWorkspace workspace, string uri, int line, int column, string newName) =>
-        throw new NotImplementedException();
+        TrulicWorkspace workspace, string uri, int line, int column, string newName)
+    {
+        var graph = workspace.GetSymbolGraph();
+        var occurrence = graph.FindOccurrenceAt(uri, line, column);
+        if (occurrence is null)
+            return RenameOutcome.NotASymbol();
+
+        var key = occurrence.Key;
+
+        var refusal = CheckRenameable(workspace, graph, occurrence)
+            ?? CheckNewName(key, newName, occurrence)
+            ?? (newName == key.Name ? null : CheckConflicts(workspace, graph, key, newName, occurrence));
+
+        if (refusal is not null)
+            return RenameOutcome.Refused(refusal);
+
+        if (newName == key.Name)
+            return new RenameOutcome([], null, new Dictionary<string, int?>(), key, key.Name, newName);
+
+        // Collect every span to rewrite: the definition plus all references
+        var spans = new List<SymbolSpan>();
+        if (graph.GetDefinition(key) is { } definition)
+            spans.Add(definition.NameSpan);
+        foreach (var reference in graph.GetReferences(key))
+            spans.Add(reference.Span);
+
+        // Dedup: a span can surface through multiple walks (e.g. qualified
+        // names); rename must touch each location exactly once
+        var edits = spans
+            .GroupBy(s => (s.Uri, s.Line, s.Column))
+            .Select(g => g.First())
+            .Select(s => new RenameEdit(s.Uri, s.Line, s.Column, s.Length, newName))
+            .OrderBy(e => e.Uri).ThenBy(e => e.Line).ThenBy(e => e.Column)
+            .ToList();
+
+        var versions = edits
+            .Select(e => e.Uri)
+            .Distinct()
+            .ToDictionary(u => u, workspace.GetDocumentVersion);
+
+        return new RenameOutcome(edits, null, versions, key, key.Name, newName);
+    }
+
+    // -------------------------------------------------------------------------
+    // Refusal checks
+    // -------------------------------------------------------------------------
+
+    private static RenameRefusal? CheckRenameable(
+        TrulicWorkspace workspace, SymbolGraph graph, SymbolOccurrence occurrence)
+    {
+        var key = occurrence.Key;
+        var span = occurrence.Span;
+
+        if (key.Kind == SymbolKind.FulfillsId)
+        {
+            return new RenameRefusal(
+                DiagnosticCodes.RenameInformationalSymbol,
+                $"'{key.Name}' is an external spec ID. It can be found across the workspace but is owned by an external system and cannot be renamed from here.",
+                span.Uri, span.Line, span.Column);
+        }
+
+        if (key.Module == "builtin")
+        {
+            return new RenameRefusal(
+                DiagnosticCodes.RenameBuiltInSymbol,
+                $"'{key.Name}' is a built-in type and cannot be renamed.",
+                span.Uri, span.Line, span.Column);
+        }
+
+        var definition = graph.GetDefinition(key);
+
+        // Without a reachable definition the rename cannot be applied safely
+        if (definition is null && key.Kind != SymbolKind.Local)
+        {
+            return new RenameRefusal(
+                DiagnosticCodes.RenameOutsideWorkspace,
+                $"The definition of '{key.Name}' is not part of this workspace and cannot be renamed.",
+                span.Uri, span.Line, span.Column);
+        }
+
+        // Read-only by provenance: definitions outside the workspace root
+        // (stdlib resolved from an installed path, vendored libraries)
+        if (definition is not null &&
+            workspace.RootPath is not null &&
+            !workspace.IsInWorkspaceRoot(definition.NameSpan.Uri))
+        {
+            return new RenameRefusal(
+                DiagnosticCodes.RenameOutsideWorkspace,
+                $"'{key.Name}' is defined outside the workspace root ({definition.NameSpan.Uri}) and is read-only.",
+                span.Uri, span.Line, span.Column);
+        }
+
+        return null;
+    }
+
+    private static RenameRefusal? CheckNewName(SymbolKey key, string newName, SymbolOccurrence occurrence)
+    {
+        var span = occurrence.Span;
+
+        string? problem = null;
+
+        if (string.IsNullOrEmpty(newName))
+        {
+            problem = "the new name is empty";
+        }
+        else if (key.Kind == SymbolKind.Module)
+        {
+            // Dotted module path: every segment must be a valid uppercase identifier
+            var segments = newName.Split('.');
+            if (segments.Any(s => !IsValidIdentifier(s, requireUppercase: true)))
+                problem = $"'{newName}' is not a valid dotted module name";
+        }
+        else if (!IsValidIdentifier(newName, requireUppercase: key.Kind != SymbolKind.Local))
+        {
+            var expectedCase = key.Kind == SymbolKind.Local ? "lowercase" : "an uppercase";
+            problem = $"'{newName}' is not a valid {KindLabel(key.Kind)} name (must start with {expectedCase} letter and contain only letters, digits, and underscores)";
+        }
+
+        return problem is null
+            ? null
+            : new RenameRefusal(
+                DiagnosticCodes.RenameInvalidName,
+                $"Cannot rename '{key.Name}': {problem}.",
+                span.Uri, span.Line, span.Column);
+    }
+
+    private static RenameRefusal? CheckConflicts(
+        TrulicWorkspace workspace, SymbolGraph graph, SymbolKey key, string newName, SymbolOccurrence occurrence)
+    {
+        var span = occurrence.Span;
+
+        switch (key.Kind)
+        {
+            case SymbolKind.Type:
+            case SymbolKind.Function:
+            case SymbolKind.Tag:
+            {
+                // Check every scope where the symbol or its references are visible:
+                // the defining module's table plus each referencing document's table
+                var affectedUris = new HashSet<string>();
+                if (graph.GetDefinition(key) is { } def)
+                    affectedUris.Add(def.NameSpan.Uri);
+                foreach (var reference in graph.GetReferences(key))
+                    affectedUris.Add(reference.Span.Uri);
+
+                foreach (var affectedUri in affectedUris)
+                {
+                    var table = workspace.GetSymbolTable(affectedUri);
+                    if (table is null)
+                        continue;
+
+                    var existing = table.ResolveType(newName, includeErrorTypes: true)
+                        ?? table.ResolveFunction(newName);
+                    if (existing is null)
+                        continue;
+
+                    var message = existing.Declaration is BuiltInMarker
+                        ? $"Cannot rename '{key.Name}' to '{newName}': '{newName}' is a built-in type."
+                        : $"Cannot rename '{key.Name}' to '{newName}': '{newName}' is already declared in module '{existing.ModuleName}' at line {existing.Declaration.Location.Line}.";
+
+                    return new RenameRefusal(
+                        DiagnosticCodes.RenameConflict, message, span.Uri, span.Line, span.Column);
+                }
+                break;
+            }
+
+            case SymbolKind.Field:
+            case SymbolKind.Variant:
+            case SymbolKind.Example:
+            {
+                // Conflict with a sibling in the same container
+                var sibling = graph.AllDefinitions.FirstOrDefault(d =>
+                    d.Key.Kind == key.Kind &&
+                    d.Key.Module == key.Module &&
+                    d.Key.Container == key.Container &&
+                    d.Key.Name == newName);
+
+                if (sibling is not null)
+                {
+                    return new RenameRefusal(
+                        DiagnosticCodes.RenameConflict,
+                        $"Cannot rename '{key.Name}' to '{newName}': '{key.Container}' already declares '{newName}' at line {sibling.NameSpan.Line}.",
+                        span.Uri, span.Line, span.Column);
+                }
+                break;
+            }
+
+            case SymbolKind.Local:
+            {
+                var sibling = graph.AllDefinitions.FirstOrDefault(d =>
+                    d.Key.Kind == SymbolKind.Local &&
+                    d.Key.Module == key.Module &&
+                    d.Key.Container == key.Container &&
+                    d.Key.Name == newName);
+
+                if (sibling is not null)
+                {
+                    return new RenameRefusal(
+                        DiagnosticCodes.RenameConflict,
+                        $"Cannot rename '{key.Name}' to '{newName}': '{newName}' is already in scope in '{key.Container}' at line {sibling.NameSpan.Line}.",
+                        span.Uri, span.Line, span.Column);
+                }
+                break;
+            }
+
+            case SymbolKind.Module:
+            {
+                var existing = graph.AllDefinitions.FirstOrDefault(d =>
+                    d.Key.Kind == SymbolKind.Module && d.Key.Name == newName);
+
+                if (existing is not null)
+                {
+                    return new RenameRefusal(
+                        DiagnosticCodes.RenameConflict,
+                        $"Cannot rename module '{key.Name}' to '{newName}': a module with that name already exists ({existing.NameSpan.Uri}).",
+                        span.Uri, span.Line, span.Column);
+                }
+                break;
+            }
+        }
+
+        return null;
+    }
+
+    // -------------------------------------------------------------------------
+    // Name validation
+    // -------------------------------------------------------------------------
+
+    private static bool IsValidIdentifier(string name, bool requireUppercase)
+    {
+        if (string.IsNullOrEmpty(name))
+            return false;
+
+        if (!char.IsLetter(name[0]))
+            return false;
+
+        if (requireUppercase != char.IsUpper(name[0]))
+            return false;
+
+        return name.All(c => char.IsLetterOrDigit(c) || c == '_');
+    }
+
+    private static string KindLabel(SymbolKind kind) => kind switch
+    {
+        SymbolKind.Type => "type",
+        SymbolKind.Function => "function",
+        SymbolKind.Field => "field",
+        SymbolKind.Variant => "variant",
+        SymbolKind.Tag => "tag",
+        SymbolKind.Example => "example",
+        SymbolKind.Module => "module",
+        SymbolKind.Local => "local",
+        _ => "symbol",
+    };
 }

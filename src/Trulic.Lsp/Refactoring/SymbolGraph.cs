@@ -78,7 +78,14 @@ public sealed class SymbolGraph
         _references.TryGetValue(key, out var refs) ? refs : [];
 
     /// <summary>The symbol whose definition or reference span contains the given position.</summary>
-    public SymbolKey? FindSymbolAt(string uri, int line, int column)
+    public SymbolKey? FindSymbolAt(string uri, int line, int column) =>
+        FindOccurrenceAt(uri, line, column)?.Key;
+
+    /// <summary>
+    /// The symbol occurrence (key + exact span) containing the given position,
+    /// or null when the position is not on a symbol.
+    /// </summary>
+    public SymbolOccurrence? FindOccurrenceAt(string uri, int line, int column)
     {
         if (!_spansByUri.TryGetValue(uri, out var spans))
             return null;
@@ -88,7 +95,7 @@ public sealed class SymbolGraph
             if (span.Line > line)
                 break;
             if (span.Line == line && column >= span.Column && column < span.Column + span.Length)
-                return key;
+                return new SymbolOccurrence(key, span);
         }
 
         return null;
