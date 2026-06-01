@@ -138,6 +138,27 @@ public class ExternTaintAnalyzerTests
     }
 
     [Fact]
+    public void ExternCallInMatchArmPattern_TaintsTheFunction()
+    {
+        // Match arm patterns are full expressions the call-graph walker must
+        // descend into — an extern reached only through a pattern still taints.
+        var taint = Analyze(CryptoLib, """
+            module App.Core
+            import Lib.Crypto
+            pure Classify(d: Bytes): Integer
+            {
+              return match d {
+                Hash(d) => 1
+                _ => 0
+              };
+            }
+            """);
+
+        Assert.True(taint.ReachesExtern("App.Core.Classify"));
+        Assert.Equal("Lib.Crypto.Hash", taint.ReachedExtern("App.Core.Classify"));
+    }
+
+    [Fact]
     public void BodylessNonExternFunction_DoesNotSeedExternTaint()
     {
         // A degenerate bodyless *pure* function (only constructible via AST —

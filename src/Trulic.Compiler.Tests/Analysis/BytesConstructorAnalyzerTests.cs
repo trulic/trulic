@@ -123,6 +123,24 @@ public class BytesConstructorAnalyzerTests
     }
 
     [Fact]
+    public void InvalidHexLiteral_InMatchArmPattern_IsRejected()
+    {
+        // Match arm patterns are full expressions; a Bytes constructor used
+        // as an equality pattern must be validated like any other occurrence.
+        var diags = Analyze("""
+            module Test.App
+            pure Classify(data: Bytes): Integer {
+              return match data {
+                Bytes.FromHex("zz") => 1
+                _ => 0
+              };
+            }
+            """);
+        var d = Assert.Single(diags);
+        Assert.Contains("zz", d.Message);
+    }
+
+    [Fact]
     public void ConstructorsNestedInListAndIndex_AreReached()
     {
         // Exercises the walker's descent through list and index nodes: the one

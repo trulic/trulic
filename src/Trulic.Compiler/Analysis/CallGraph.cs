@@ -461,6 +461,8 @@ public sealed class CallGraph
                     yield return r;
                 foreach (var arm in match.Arms)
                 {
+                    foreach (var r in CollectCalleeRefs(arm.Pattern))
+                        yield return r;
                     foreach (var r in CollectCalleeRefs(arm.Body))
                         yield return r;
                     if (arm.Guard is not null)

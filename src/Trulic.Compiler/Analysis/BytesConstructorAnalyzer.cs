@@ -167,6 +167,7 @@ public static class BytesConstructorAnalyzer
                 yield return e.Subject;
                 foreach (var arm in e.Arms)
                 {
+                    yield return arm.Pattern;
                     if (arm.Guard is not null) yield return arm.Guard;
                     yield return arm.Body;
                 }
