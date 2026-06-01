@@ -94,13 +94,16 @@ The primary way to use Trulic is as a **.NET Source Generator**. Add it to your 
 </ItemGroup>
 ```
 
-2. Add your `.trulic` files as `AdditionalFiles`:
+2. Add your `.trulic` files — and your `trulic.json`, if you have one — as `AdditionalFiles`:
 
 ```xml
 <ItemGroup>
   <AdditionalFiles Include="domain/**/*.trulic" />
+  <AdditionalFiles Include="trulic.json" />
 </ItemGroup>
 ```
+
+The source generator cannot read the filesystem, so `trulic.json` only reaches it through this item — without it, project-wide settings like `namespace_prefix` apply to `compile verify`/`compile docs` but not to source-generated code.
 
 3. Build your project — the generator parses each `.trulic` file, runs semantic analysis, and emits:
    - **Domain code** — C# classes implementing your types, shapes, and functions
