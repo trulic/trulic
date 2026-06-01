@@ -89,6 +89,90 @@ public class TrulicProjectConfigLoaderTests
     }
 
     // -------------------------------------------------------------------------
+    // namespace_prefix (#306)
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Load_NoNamespacePrefix_IsNull()
+    {
+        using var tmp = TempJson("{}");
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Null(config.NamespacePrefix);
+    }
+
+    [Theory]
+    [InlineData("Acme")]
+    [InlineData("Acme.Billing.Domain")]
+    [InlineData("Acme_Corp.Billing")]
+    [InlineData("_internal.Billing")]
+    [InlineData("Acme.V2")]
+    public void Load_ValidNamespacePrefix_ParsesCorrectly(string prefix)
+    {
+        using var tmp = TempJson($$"""{ "namespace_prefix": "{{prefix}}" }""");
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(prefix, config.NamespacePrefix);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("Acme.")]
+    [InlineData(".Acme")]
+    [InlineData("Acme..Billing")]
+    [InlineData("1Acme")]
+    [InlineData("Acme.2Billing")]
+    [InlineData("Acme-Corp")]
+    [InlineData("Acme Billing")]
+    public void Load_MalformedNamespacePrefix_EmitsInvalidNamespacePrefix(string prefix)
+    {
+        using var tmp = TempJson($$"""{ "namespace_prefix": "{{prefix}}" }""");
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diag = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigInvalidNamespacePrefix, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        // The message must name the offending value so users can locate it.
+        Assert.Contains($"'{prefix}'", diag.Message, StringComparison.Ordinal);
+        Assert.Contains(tmp.Path, diag.Message, StringComparison.Ordinal);
+        // A malformed prefix is dropped, not half-applied.
+        Assert.Null(config.NamespacePrefix);
+    }
+
+    [Fact]
+    public void Load_NonStringNamespacePrefix_EmitsInvalidNamespacePrefix()
+    {
+        using var tmp = TempJson("""{ "namespace_prefix": 42 }""");
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diag = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigInvalidNamespacePrefix, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Null(config.NamespacePrefix);
+    }
+
+    [Fact]
+    public void Load_MalformedNamespacePrefix_DoesNotSuppressOtherFields()
+    {
+        using var tmp = TempJson("""
+            {
+              "namespace_prefix": "Bad.",
+              "trackers": {
+                "GH": "https://github.com/org/repo/issues/{id}"
+              }
+            }
+            """);
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigInvalidNamespacePrefix, diags[0].Code);
+        Assert.Single(config.Trackers);
+    }
+
+    // -------------------------------------------------------------------------
     // Load — failure modes
     // -------------------------------------------------------------------------
 
