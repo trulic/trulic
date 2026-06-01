@@ -333,6 +333,68 @@ public class EmitNamespaceCollisionAnalyzerTests
     }
 
     [Fact]
+    public void SharedNamespace_FacadeCollidesWithDeclaredType_Reported()
+    {
+        // 'Acme.Refunds' has a function with a typed-alias parameter, so it
+        // emits a RefundsFunctionsFacade class. The co-located module has no
+        // functions at all (so no RefundsFunctions collision fires) but
+        // declares a shape with the facade's name — without facade tracking
+        // this falls through to CS0101 in generated code.
+        var facadeEmitting = Parse("""
+            module Acme.Refunds
+
+            type Money: Decimal
+
+            pure Charge(amount: Money): Decimal {
+              return amount.Value;
+            }
+            """);
+        var collidingShape = Parse("""
+            module Refunds
+            namespace Acme
+
+            shape RefundsFunctionsFacade {
+              Id: String
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([facadeEmitting, collidingShape]);
+        var collisions = Collisions(result.Diagnostics);
+
+        // The facade collision is reported at both modules; nothing else
+        // collides (only one module has functions, declared names are disjoint).
+        Assert.Equal(2, collisions.Count);
+        Assert.All(collisions, d => Assert.Contains(
+            "RefundsFunctionsFacade", d.Message, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SharedNamespace_NoTypedAliasParams_NoFacadeCollision()
+    {
+        // A module whose functions take only built-in types emits no facade,
+        // so a co-located shape named like the facade is not a collision.
+        var noFacade = Parse("""
+            module Acme.Refunds
+
+            pure Double(n: Integer): Integer {
+              return n * 2;
+            }
+            """);
+        var shapeWithFacadeName = Parse("""
+            module Refunds
+            namespace Acme
+
+            shape RefundsFunctionsFacade {
+              Id: String
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([noFacade, shapeWithFacadeName]);
+
+        Assert.Empty(Collisions(result.Diagnostics));
+    }
+
+    [Fact]
     public void SharedNamespace_OnlyOneModuleEmitsManifest_NoManifestCollision()
     {
         // A module with no verify blocks emits no manifest, so co-locating it

@@ -71,9 +71,6 @@ public static class EmitNamespaceCollisionAnalyzer
     /// Collects what each declaration actually lands in C# as, using the same
     /// <see cref="EmittedTypeNames"/> helpers the emitters themselves use —
     /// detection and emission share one set of naming rules by construction.
-    /// (A module's <c>{ShortName}FunctionsFacade</c> is not tracked
-    /// separately: it can only collide when the Functions name itself
-    /// collides, which is detected first.)
     /// </summary>
     private static void CollectEmittedTypeNames(ModuleDecl module, List<EmittedType> emitted)
     {
@@ -114,8 +111,19 @@ public static class EmitNamespaceCollisionAnalyzer
 
         if (module.Declarations.OfType<FunctionDecl>().Any())
         {
-            emitted.Add(new EmittedType(
-                EmittedTypeNames.FunctionsClass(module.Name), module, module.Location));
+            var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
+            emitted.Add(new EmittedType(functionsClass, module, module.Location));
+
+            // CSharpEmitter additionally emits a {ShortName}FunctionsFacade
+            // class when the module would produce an input-binding facade.
+            // It is its own top-level type: a co-located module can collide
+            // with it (e.g. by declaring a shape with that name) even when
+            // the Functions class itself does not collide.
+            if (EmitsFunctionsFacade(module))
+            {
+                emitted.Add(new EmittedType(
+                    EmittedTypeNames.FacadeClass(functionsClass), module, module.Location));
+            }
         }
 
         // ManifestEmitter emits one __TrulicVerificationManifest class into
@@ -129,6 +137,25 @@ public static class EmitNamespaceCollisionAnalyzer
                 EmittedTypeNames.ManifestSubNamespace + "." + EmittedTypeNames.ManifestClass,
                 module, module.Location));
         }
+    }
+
+    /// <summary>
+    /// Mirrors <c>FacadeEmitter</c>'s emission predicate: a facade exists iff
+    /// at least one non-extern function has a parameter whose type is a type
+    /// alias declared in the same module.
+    /// </summary>
+    private static bool EmitsFunctionsFacade(ModuleDecl module)
+    {
+        var aliasNames = new HashSet<string>(
+            module.Declarations.OfType<TypeAliasDecl>().Select(a => a.Name),
+            StringComparer.Ordinal);
+        if (aliasNames.Count == 0)
+            return false;
+
+        return module.Declarations
+            .OfType<FunctionDecl>()
+            .Where(f => f.Kind != FunctionKind.Extern)
+            .Any(f => f.Params.Any(p => aliasNames.Contains(p.Type.Name)));
     }
 
     /// <summary>

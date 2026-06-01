@@ -45,7 +45,7 @@ public static class FacadeEmitter
                 sb.AppendLine("/// Input binding facades — accept host primitives, validate, and call Trulic functions.");
                 sb.AppendLine("/// </summary>");
                 var facadeClassName = functionsClassName is not null
-                    ? $"{functionsClassName}Facade"
+                    ? EmittedTypeNames.FacadeClass(functionsClassName)
                     : "Facade";
                 sb.AppendLine($"public static class {facadeClassName}");
                 sb.AppendLine("{");

@@ -35,6 +35,14 @@ public static class EmittedTypeNames
     public static string FunctionsClass(string moduleName) =>
         moduleName.Split('.')[^1] + "Functions";
 
+    /// <summary>
+    /// The input-binding facade class accompanying a functions class:
+    /// <c>{FunctionsClassName}Facade</c>. Emitted only when the module has a
+    /// non-extern function with a typed-alias parameter.
+    /// </summary>
+    public static string FacadeClass(string functionsClassName) =>
+        functionsClassName + "Facade";
+
     /// <summary>The per-module verification manifest class (ADR-0002).</summary>
     public const string ManifestClass = "__TrulicVerificationManifest";
 

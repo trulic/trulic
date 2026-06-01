@@ -252,7 +252,7 @@ public static class CSharpEmitter
             // Emit input binding facade if any functions have typed-alias parameters
             var facadeBody = FacadeEmitter.Emit(functions, types, className, emitContext);
             if (facadeBody is not null)
-                yield return ($"{className}Facade.g.cs", Wrap(facadeBody));
+                yield return ($"{EmittedTypeNames.FacadeClass(className)}.g.cs", Wrap(facadeBody));
         }
 
         // Emit projections. The hint name carries the `Projection` suffix so
