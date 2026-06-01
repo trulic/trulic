@@ -83,13 +83,16 @@ public static class EmitNamespaceCollisionAnalyzer
                     break;
                 case ShapeDecl shape:
                     emitted.Add(new EmittedType(shape.Name, module, shape.Location));
+                    // The transitions block is the declaration responsible for
+                    // the {Name}Transitions class, so the diagnostic points at
+                    // it rather than at the shape/entity header.
                     if (shape.Transitions is not null)
-                        emitted.Add(new EmittedType(EmittedTypeNames.ForTransitions(shape.Name), module, shape.Location));
+                        emitted.Add(new EmittedType(EmittedTypeNames.ForTransitions(shape.Name), module, shape.Transitions.Location));
                     break;
                 case EntityDecl entity:
                     emitted.Add(new EmittedType(entity.Name, module, entity.Location));
                     if (entity.Transitions is not null)
-                        emitted.Add(new EmittedType(EmittedTypeNames.ForTransitions(entity.Name), module, entity.Location));
+                        emitted.Add(new EmittedType(EmittedTypeNames.ForTransitions(entity.Name), module, entity.Transitions.Location));
                     break;
                 case UnionDecl union:
                     emitted.Add(new EmittedType(union.Name, module, union.Location));

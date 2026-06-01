@@ -333,6 +333,77 @@ public class EmitNamespaceCollisionAnalyzerTests
     }
 
     [Fact]
+    public void TransitionsClassCollision_PointsAtTransitionsBlock_NotDeclarationHeader()
+    {
+        // The {Name}Transitions collision is attributed to the transitions
+        // block that emits the class — not to the parent shape/entity header,
+        // which already carries its own collision diagnostic for the
+        // shape/entity name itself.
+        const string body = """
+
+            union OrderStatus {
+              Draft
+              Confirmed
+            }
+
+            shape Order {
+              Id: String
+              Status: OrderStatus
+
+              transitions on Status {
+                Confirm() {
+                  Draft => Confirmed
+                }
+              }
+            }
+
+            entity Customer {
+              Id: Uuid
+              Status: OrderStatus
+
+              transitions on Status {
+                Confirm() {
+                  Draft => Confirmed
+                }
+              }
+            }
+            """;
+
+        var direct = Parse("module Acme.Domain\n" + body);
+        var prefixed = Parse("module Domain\nnamespace Acme\n" + body);
+
+        var result = SemanticAnalyzer.Analyze([direct, prefixed]);
+        var collisions = Collisions(result.Diagnostics);
+
+        // Per declaration kind: the header collision and the transitions
+        // collision land on different lines, with the transitions block
+        // strictly below its parent header in both modules.
+        AssertTransitionsBelowHeader("'Order'", "'OrderTransitions'");
+        AssertTransitionsBelowHeader("'Customer'", "'CustomerTransitions'");
+
+        void AssertTransitionsBelowHeader(string headerName, string transitionsName)
+        {
+            var headerLines = collisions
+                .Where(d => d.Message.Contains(headerName, StringComparison.Ordinal))
+                .Select(d => d.Location.Line)
+                .OrderBy(l => l)
+                .ToList();
+            var transitionsLines = collisions
+                .Where(d => d.Message.Contains(transitionsName, StringComparison.Ordinal))
+                .Select(d => d.Location.Line)
+                .OrderBy(l => l)
+                .ToList();
+
+            Assert.Equal(2, headerLines.Count);
+            Assert.Equal(2, transitionsLines.Count);
+            Assert.True(transitionsLines[0] > headerLines[0],
+                $"{transitionsName} collision must point inside the declaration, below the {headerName} header");
+            Assert.True(transitionsLines[1] > headerLines[1],
+                $"{transitionsName} collision must point inside the declaration, below the {headerName} header");
+        }
+    }
+
+    [Fact]
     public void SharedNamespace_FacadeCollidesWithDeclaredType_Reported()
     {
         // 'Acme.Refunds' has a function with a typed-alias parameter, so it
