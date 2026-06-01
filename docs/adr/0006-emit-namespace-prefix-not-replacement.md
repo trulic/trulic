@@ -80,3 +80,20 @@ keyword-looking namespace segments.
   answer from the source.
 - LSP surfacing (hover showing the resolved emit namespace) is a follow-up,
   not part of this decision.
+
+## Interaction with refactoring (#267)
+
+Two cross-feature rules, decided when the LSP refactoring suite and emit
+namespaces landed together:
+
+- **Move to a new module does not inherit the source module's `namespace`
+  clause.** A new module is a new domain unit: it picks up the project-wide
+  `namespace_prefix` like any other module, and the author adds a file-level
+  clause deliberately. Inheriting the clause would smuggle a host-binding
+  detail through a domain-level refactor.
+- **A module rename that creates an emit-namespace collision is applied, not
+  refused.** Refactoring refusals (`TRULIC5xxx`) guard against edits that
+  corrupt or ambiguate *source*; an emit-namespace collision is a semantic
+  error in the result, and it surfaces immediately as `TRULIC2045` at both
+  module declarations (the workspace re-analyzes with the project config after
+  every edit). The user sees the collision and can undo or rename again.
