@@ -22,6 +22,31 @@ import {
   STATE_STYLES,
   VERIFY_DIFF_SCHEME,
 } from "./liveVerification";
+import {
+  FIND_REFERENCES_COMMAND,
+  groupReferences,
+  ReferenceGroup,
+  referenceLabel,
+  referencesTitle,
+  TrulicReference,
+  TrulicReferencesResponse,
+  TRULIC_REFERENCES_METHOD,
+} from "./references";
+import {
+  buildExtractFunctionArgs,
+  buildExtractTypeArgs,
+  buildMoveArgs,
+  EXTRACT_FUNCTION_COMMAND,
+  EXTRACT_FUNCTION_PROMPT_COMMAND,
+  EXTRACT_TYPE_COMMAND,
+  EXTRACT_TYPE_PROMPT_COMMAND,
+  MOVE_COMMAND,
+  MOVE_PROMPT_COMMAND,
+  NEW_MODULE_PICK,
+  newModuleUriNextTo,
+  validateModuleName,
+  validateUpperIdentifier,
+} from "./refactorCommands";
 
 // -------------------------------------------------------------------------
 // Live verification — trulic/liveDecorations notification handling
@@ -243,6 +268,172 @@ function setupDllWatcher(
   );
 }
 
+// -------------------------------------------------------------------------
+// Trulic References tree view — grouped by usage kind via trulic/references
+// -------------------------------------------------------------------------
+
+type ReferenceTreeNode =
+  | { kind: "group"; group: ReferenceGroup }
+  | { kind: "reference"; reference: TrulicReference };
+
+class TrulicReferencesProvider implements vscode.TreeDataProvider<ReferenceTreeNode> {
+  private readonly emitter = new vscode.EventEmitter<ReferenceTreeNode | undefined>();
+  readonly onDidChangeTreeData = this.emitter.event;
+
+  private groups: ReferenceGroup[] = [];
+  private title = "";
+
+  setResult(response: TrulicReferencesResponse | null): void {
+    this.groups = response ? groupReferences(response) : [];
+    this.title = response ? referencesTitle(response) : "";
+    this.emitter.fire(undefined);
+  }
+
+  get viewTitle(): string {
+    return this.title;
+  }
+
+  getTreeItem(node: ReferenceTreeNode): vscode.TreeItem {
+    if (node.kind === "group") {
+      const item = new vscode.TreeItem(
+        `${node.group.label} (${node.group.references.length})`,
+        vscode.TreeItemCollapsibleState.Expanded,
+      );
+      item.contextValue = "trulicReferenceGroup";
+      return item;
+    }
+
+    const reference = node.reference;
+    const item = new vscode.TreeItem(
+      referenceLabel(reference),
+      vscode.TreeItemCollapsibleState.None,
+    );
+    item.command = {
+      command: "vscode.open",
+      title: "Open",
+      arguments: [
+        vscode.Uri.parse(reference.Uri),
+        {
+          selection: new vscode.Range(
+            reference.Line,
+            reference.Character,
+            reference.Line,
+            reference.Character + reference.Length,
+          ),
+        },
+      ],
+    };
+    return item;
+  }
+
+  getChildren(node?: ReferenceTreeNode): ReferenceTreeNode[] {
+    if (!node) {
+      return this.groups.map((group) => ({ kind: "group", group }) as ReferenceTreeNode);
+    }
+    if (node.kind === "group") {
+      return node.group.references.map(
+        (reference) => ({ kind: "reference", reference }) as ReferenceTreeNode,
+      );
+    }
+    return [];
+  }
+}
+
+async function findAllReferences(
+  provider: TrulicReferencesProvider,
+  treeView: vscode.TreeView<ReferenceTreeNode>,
+): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.document.languageId !== "trulic" || !client) return;
+
+  const response = await client.sendRequest<TrulicReferencesResponse | null>(
+    TRULIC_REFERENCES_METHOD,
+    {
+      uri: editor.document.uri.toString(),
+      line: editor.selection.active.line,
+      character: editor.selection.active.character,
+    },
+  );
+
+  provider.setResult(response);
+  if (response) {
+    treeView.title = provider.viewTitle;
+    await vscode.commands.executeCommand("trulicReferences.focus");
+  } else {
+    void vscode.window.showInformationMessage("No Trulic symbol at the cursor.");
+  }
+}
+
+// -------------------------------------------------------------------------
+// Refactor prompt commands: gather names / targets, then call the server
+// -------------------------------------------------------------------------
+
+async function promptExtractType(uri: string, line: number, character: number): Promise<void> {
+  const name = await vscode.window.showInputBox({
+    prompt: "Name for the extracted type alias",
+    validateInput: validateUpperIdentifier,
+  });
+  if (!name) return;
+  await vscode.commands.executeCommand(
+    EXTRACT_TYPE_COMMAND,
+    ...buildExtractTypeArgs(uri, line, character, name),
+  );
+}
+
+async function promptExtractFunction(
+  uri: string,
+  startLine: number,
+  startCharacter: number,
+  endLine: number,
+  endCharacter: number,
+): Promise<void> {
+  const name = await vscode.window.showInputBox({
+    prompt: "Name for the extracted function",
+    validateInput: validateUpperIdentifier,
+  });
+  if (!name) return;
+  await vscode.commands.executeCommand(
+    EXTRACT_FUNCTION_COMMAND,
+    ...buildExtractFunctionArgs(uri, startLine, startCharacter, endLine, endCharacter, name),
+  );
+}
+
+async function promptMove(uri: string, line: number, character: number): Promise<void> {
+  // Gather candidate target modules from the workspace's .trulic files
+  const files = await vscode.workspace.findFiles("**/*.trulic");
+  const moduleNames = new Set<string>();
+  for (const file of files) {
+    const document = await vscode.workspace.openTextDocument(file);
+    const match = /^\s*(?:extern\s+)?module\s+([A-Za-z0-9_.]+)/m.exec(document.getText());
+    if (match) moduleNames.add(match[1]);
+  }
+
+  const picks = [...[...moduleNames].sort(), NEW_MODULE_PICK];
+  const picked = await vscode.window.showQuickPick(picks, {
+    placeHolder: "Move declaration to module…",
+  });
+  if (!picked) return;
+
+  if (picked === NEW_MODULE_PICK) {
+    const newModule = await vscode.window.showInputBox({
+      prompt: "Name for the new module (e.g. Acme.Shipping)",
+      validateInput: validateModuleName,
+    });
+    if (!newModule) return;
+    const newUri = newModuleUriNextTo(uri, newModule);
+    await vscode.commands.executeCommand(
+      MOVE_COMMAND,
+      ...buildMoveArgs(uri, line, character, newModule, newUri),
+    );
+    return;
+  }
+
+  await vscode.commands.executeCommand(
+    MOVE_COMMAND,
+    ...buildMoveArgs(uri, line, character, picked),
+  );
+}
+
 export async function activate(
   context: vscode.ExtensionContext,
 ): Promise<void> {
@@ -289,6 +480,45 @@ export async function activate(
       ),
   );
   context.subscriptions.push(restartCommand);
+
+  // Trulic References tree view (grouped by usage kind)
+  const referencesProvider = new TrulicReferencesProvider();
+  const referencesTree = vscode.window.createTreeView("trulicReferences", {
+    treeDataProvider: referencesProvider,
+  });
+  context.subscriptions.push(referencesTree);
+  context.subscriptions.push(
+    vscode.commands.registerCommand(FIND_REFERENCES_COMMAND, () =>
+      findAllReferences(referencesProvider, referencesTree).catch((err) =>
+        outputChannel.appendLine(`Find references failed: ${err}`),
+      ),
+    ),
+  );
+
+  // Refactor prompt commands (invoked by server code actions)
+  context.subscriptions.push(
+    vscode.commands.registerCommand(
+      EXTRACT_TYPE_PROMPT_COMMAND,
+      (uri: string, line: number, character: number) =>
+        promptExtractType(uri, line, character).catch((err) =>
+          outputChannel.appendLine(`Extract type failed: ${err}`),
+        ),
+    ),
+    vscode.commands.registerCommand(
+      EXTRACT_FUNCTION_PROMPT_COMMAND,
+      (uri: string, startLine: number, startCharacter: number, endLine: number, endCharacter: number) =>
+        promptExtractFunction(uri, startLine, startCharacter, endLine, endCharacter).catch((err) =>
+          outputChannel.appendLine(`Extract function failed: ${err}`),
+        ),
+    ),
+    vscode.commands.registerCommand(
+      MOVE_PROMPT_COMMAND,
+      (uri: string, line: number, character: number) =>
+        promptMove(uri, line, character).catch((err) =>
+          outputChannel.appendLine(`Move declaration failed: ${err}`),
+        ),
+    ),
+  );
 
   const configWatcher = vscode.workspace.onDidChangeConfiguration((e) => {
     if (e.affectsConfiguration("trulic.lspPath")) {

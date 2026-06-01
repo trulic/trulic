@@ -1,7 +1,7 @@
 {
   "name": "trulic",
   "displayName": "Trulic",
-  "description": "Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, document symbols, and live verification with inline / gutter decorations + side-by-side diff for failed assertions.",
+  "description": "Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, document symbols, live verification with inline / gutter decorations, and a refactoring suite: find-all-references (grouped by usage kind), rename across modules, move declarations between modules, and extract type / extract function.",
   "version": "0.1.0",
   "publisher": "trulic",
   "license": "MIT",
@@ -81,6 +81,22 @@
       {
         "command": "trulic.openVerifyDiff",
         "title": "Trulic: Open Verify Failure Diff"
+      },
+      {
+        "command": "trulic.findAllReferences",
+        "title": "Trulic: Find All References (grouped by usage)"
+      },
+      {
+        "command": "trulic.extractType.prompt",
+        "title": "Trulic: Extract Type Alias from Check"
+      },
+      {
+        "command": "trulic.extractFunction.prompt",
+        "title": "Trulic: Extract Function from Selection"
+      },
+      {
+        "command": "trulic.move.prompt",
+        "title": "Trulic: Move Declaration to Another Module"
       }
     ],
     "configuration": {
@@ -102,6 +118,43 @@
           "description": "Path to the Trulic CLI project directory, used to watch for build output changes."
         }
       }
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "trulicReferences",
+          "name": "Trulic References",
+          "when": "resourceLangId == trulic || trulicReferences.hasResults",
+          "icon": "$(references)"
+        }
+      ]
+    },
+    "menus": {
+      "editor/context": [
+        {
+          "command": "trulic.findAllReferences",
+          "when": "resourceLangId == trulic",
+          "group": "navigation@9"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "trulic.findAllReferences",
+          "when": "resourceLangId == trulic"
+        },
+        {
+          "command": "trulic.extractType.prompt",
+          "when": "false"
+        },
+        {
+          "command": "trulic.extractFunction.prompt",
+          "when": "false"
+        },
+        {
+          "command": "trulic.move.prompt",
+          "when": "resourceLangId == trulic"
+        }
+      ]
     }
   }
 }
