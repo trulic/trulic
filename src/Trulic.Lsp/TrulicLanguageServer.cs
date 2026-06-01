@@ -87,7 +87,9 @@ public static class TrulicLanguageServer
                 .WithHandler<TrulicDocumentSymbolHandler>()
                 .WithHandler<TrulicCompletionHandler>()
                 .WithHandler<TrulicSemanticTokensHandler>()
-                .WithHandler<TrulicCodeLensHandler>();
+                .WithHandler<TrulicCodeLensHandler>()
+                .WithHandler<TrulicReferencesHandler>()
+                .WithHandler<TrulicCustomReferencesHandler>();
         }).ConfigureAwait(false);
 
         await server.WaitForExit.ConfigureAwait(false);
@@ -663,4 +665,78 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
 
     public override Task<CodeLens> Handle(CodeLens request, CancellationToken cancellationToken) =>
         Task.FromResult(request);
+}
+
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; ReferencesResolver is tested directly.")]
+internal sealed class TrulicReferencesHandler : ReferencesHandlerBase
+{
+    private readonly TrulicWorkspace _workspace;
+
+    public TrulicReferencesHandler(TrulicWorkspace workspace) => _workspace = workspace;
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override ReferenceRegistrationOptions CreateRegistrationOptions(
+        ReferenceCapability capability,
+        ClientCapabilities clientCapabilities) =>
+        new() { DocumentSelector = TextDocumentSelector.ForLanguage("trulic") };
+
+    public override Task<LocationContainer?> Handle(
+        ReferenceParams request, CancellationToken cancellationToken)
+    {
+        var uri = request.TextDocument.Uri.ToString();
+        var (line, col) = LspPositionConverter.ToTrulic((int)request.Position.Line, (int)request.Position.Character);
+
+        var results = ReferencesResolver.Resolve(
+            _workspace, uri, line, col, request.Context?.IncludeDeclaration ?? false);
+
+        var locations = results.Select(r =>
+        {
+            var (lspLine, lspChar) = LspPositionConverter.ToLsp(r.Line, r.Column);
+            return new Location
+            {
+                Uri = DocumentUri.From(r.Uri),
+                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                    new Position(lspLine, lspChar),
+                    new Position(lspLine, lspChar + r.Length)),
+            };
+        }).ToList();
+
+        return Task.FromResult<LocationContainer?>(new LocationContainer(locations));
+    }
+}
+
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; ReferencesResolver is tested directly.")]
+internal sealed class TrulicCustomReferencesHandler
+    : OmniSharp.Extensions.JsonRpc.IJsonRpcRequestHandler<Refactoring.TrulicReferencesRequest, Refactoring.TrulicReferencesResponse?>
+{
+    private readonly TrulicWorkspace _workspace;
+
+    public TrulicCustomReferencesHandler(TrulicWorkspace workspace) => _workspace = workspace;
+
+    public Task<Refactoring.TrulicReferencesResponse?> Handle(
+        Refactoring.TrulicReferencesRequest request, CancellationToken cancellationToken)
+    {
+        var (line, col) = LspPositionConverter.ToTrulic(request.Line, request.Character);
+
+        var result = ReferencesResolver.ResolveWithKinds(_workspace, request.Uri, line, col);
+        if (result is null)
+            return Task.FromResult<Refactoring.TrulicReferencesResponse?>(null);
+
+        var response = new Refactoring.TrulicReferencesResponse(
+            result.Name,
+            result.Kind.ToString(),
+            result.Module,
+            result.Container,
+            result.Definition is null ? null : ToDto(result.Definition),
+            result.References.Select(ToDto).ToList());
+
+        return Task.FromResult<Refactoring.TrulicReferencesResponse?>(response);
+    }
+
+    private static Refactoring.TrulicReferenceDto ToDto(ReferenceLocation location)
+    {
+        var (lspLine, lspChar) = LspPositionConverter.ToLsp(location.Line, location.Column);
+        return new Refactoring.TrulicReferenceDto(
+            location.Uri, lspLine, lspChar, location.Length, location.Usage.ToString());
+    }
 }
