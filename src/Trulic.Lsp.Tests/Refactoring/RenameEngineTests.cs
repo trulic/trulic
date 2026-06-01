@@ -471,4 +471,116 @@ public class RenameEngineTests
         Assert.Null(outcome.Edits);
         Assert.Null(outcome.Refusal);
     }
+
+    // -------------------------------------------------------------------------
+    // Refusal: ambiguous symbols (more than one declaration per key)
+    // -------------------------------------------------------------------------
+
+    private const string DuplicatesModule = """
+        module Rn.Dups
+
+        shape Item {
+          Price: Decimal
+        }
+
+        shape Item {
+          Count: Integer
+        }
+
+        pure Describe(item: Item): Decimal
+        {
+          return item.Price;
+        }
+        """;
+
+    private const string ProjectionsModule = """
+        module Rn.Proj
+
+        shape Dashboard {
+          Total: Decimal
+        }
+
+        union OrderEvent {
+          Submitted(Amount: Decimal)
+          Captured(Amount: Decimal)
+        }
+
+        projection Dashboard handles OrderEvent {
+          init {
+            Total: 0.00,
+          }
+
+          when Submitted(evt) {
+            return state with { Total: state.Total + evt.Amount };
+          }
+
+          when Captured(evt) {
+            return state with { Total: state.Total + evt.Amount };
+          }
+        }
+        """;
+
+    [Fact]
+    public void Rename_TypeWithDuplicateDeclarations_RefusedNotPartiallyApplied()
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///dups.trulic", DuplicatesModule);
+
+        // "Item" on the first duplicate declaration (line 3, cols 7-10)
+        var outcome = RenameEngine.Rename(workspace, "file:///dups.trulic", 3, 8, "Product");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameAmbiguousSymbol, outcome.Refusal.Code);
+        Assert.Contains("Item", outcome.Refusal.Message);
+        Assert.Equal("file:///dups.trulic", outcome.Refusal.Uri);
+        Assert.Equal(3, outcome.Refusal.Line);
+        Assert.Equal(7, outcome.Refusal.Column);
+    }
+
+    [Fact]
+    public void Rename_FromReferenceToDuplicateDeclaredType_Refused()
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///dups.trulic", DuplicatesModule);
+
+        // "Item" reference in Describe's parameter type (line 11, cols 21-24)
+        var outcome = RenameEngine.Rename(workspace, "file:///dups.trulic", 11, 21, "Product");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameAmbiguousSymbol, outcome.Refusal.Code);
+        Assert.Contains("Item", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void PrepareRename_TypeWithDuplicateDeclarations_Refused()
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///dups.trulic", DuplicatesModule);
+
+        var outcome = RenameEngine.PrepareRename(workspace, "file:///dups.trulic", 3, 8);
+
+        Assert.Null(outcome.Range);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameAmbiguousSymbol, outcome.Refusal.Code);
+        Assert.Contains("Item", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void Rename_LocalBoundInMultipleProjectionHandlers_Refused()
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///proj.trulic", ProjectionsModule);
+
+        // "evt" binding in the first handler (line 17, cols 18-20): both handlers
+        // bind the same name, so the keys collide and rename must refuse rather
+        // than rewrite one handler's binding with the other's references
+        var outcome = RenameEngine.Rename(workspace, "file:///proj.trulic", 17, 18, "ev");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameAmbiguousSymbol, outcome.Refusal.Code);
+        Assert.Contains("evt", outcome.Refusal.Message);
+    }
 }

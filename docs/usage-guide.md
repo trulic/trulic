@@ -772,6 +772,7 @@ Rename refuses, with the offending name and location:
 | `fulfills` spec IDs (owned by external systems) | `TRULIC5003` |
 | The new name collides with a visible declaration | `TRULIC5004` |
 | The new name violates Trulic naming conventions | `TRULIC5005` |
+| The symbol has more than one declaration with the same name (duplicate declarations, or same-named bindings in sibling scopes) | `TRULIC5010` |
 
 ### Move
 

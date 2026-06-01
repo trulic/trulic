@@ -265,6 +265,13 @@ public static class DiagnosticCodes
     /// <summary>The selection cannot be extracted (not an expression, crosses declaration boundaries, …).</summary>
     public const string ExtractInvalidSelection = "TRULIC5009";
 
+    /// <summary>
+    /// The symbol has more than one declaration with the same name in the same scope
+    /// (duplicate-declaration errors mid-edit, or same-named bindings in sibling scopes),
+    /// so a rename cannot tell them apart and would silently skip all but one.
+    /// </summary>
+    public const string RenameAmbiguousSymbol = "TRULIC5010";
+
     // Tool-internal errors (TRULIC8xxx) — ADR-0003.
     // Encoder failure escape hatch. Maps the offending VC to
     // Unverified(EncoderError) without taking the build down.

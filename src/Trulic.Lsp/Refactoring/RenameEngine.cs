@@ -203,6 +203,18 @@ public static class RenameEngine
                 span.Uri, span.Line, span.Column);
         }
 
+        // More than one declaration collides on this key (duplicate declarations
+        // mid-edit, or same-named bindings in sibling scopes). Only one definition
+        // span survives in the graph, so renaming would silently skip the others —
+        // refuse rather than partially apply.
+        if (graph.HasAmbiguousDefinitions(key))
+        {
+            return new RenameRefusal(
+                DiagnosticCodes.RenameAmbiguousSymbol,
+                $"Cannot rename '{key.Name}': it has more than one declaration with the same name, so the rename cannot tell them apart. Resolve the duplicate declarations first.",
+                span.Uri, span.Line, span.Column);
+        }
+
         return null;
     }
 

@@ -8,6 +8,7 @@ namespace Trulic.Lsp.Refactoring;
 public sealed class SymbolGraph
 {
     private readonly Dictionary<SymbolKey, SymbolDefinition> _definitions;
+    private readonly HashSet<SymbolKey> _ambiguousKeys;
     private readonly Dictionary<SymbolKey, List<SymbolReference>> _references;
     private readonly Dictionary<string, List<(SymbolSpan Span, SymbolKey Key)>> _spansByUri;
 
@@ -15,9 +16,19 @@ public sealed class SymbolGraph
         List<SymbolDefinition> definitions,
         List<SymbolReference> references)
     {
+        // Keys are name-based, so two declarations can collide on one key:
+        // duplicate declarations (TRULIC2003 mid-edit code) or same-named
+        // bindings in sibling scopes (match arms, projection handlers). The map
+        // keeps the last definition; the colliding keys are remembered so rename
+        // can refuse instead of silently skipping all but one declaration.
         _definitions = new Dictionary<SymbolKey, SymbolDefinition>();
+        _ambiguousKeys = new HashSet<SymbolKey>();
         foreach (var def in definitions)
+        {
+            if (_definitions.ContainsKey(def.Key))
+                _ambiguousKeys.Add(def.Key);
             _definitions[def.Key] = def;
+        }
 
         _references = new Dictionary<SymbolKey, List<SymbolReference>>();
         foreach (var reference in references)
@@ -72,6 +83,13 @@ public sealed class SymbolGraph
     /// <summary>The defining occurrence of a symbol, or null for definition-less symbols (built-ins, fulfills IDs).</summary>
     public SymbolDefinition? GetDefinition(SymbolKey key) =>
         _definitions.TryGetValue(key, out var def) ? def : null;
+
+    /// <summary>
+    /// Whether more than one declaration produced this key. Such symbols cannot be
+    /// renamed safely: only one definition span survives in the graph, so the edit
+    /// would silently leave the other declarations untouched.
+    /// </summary>
+    public bool HasAmbiguousDefinitions(SymbolKey key) => _ambiguousKeys.Contains(key);
 
     /// <summary>All referencing occurrences of a symbol (excluding the definition itself).</summary>
     public IReadOnlyList<SymbolReference> GetReferences(SymbolKey key) =>

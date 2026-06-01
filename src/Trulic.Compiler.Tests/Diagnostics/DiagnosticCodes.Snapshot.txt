@@ -78,4 +78,5 @@ TRULIC5006	MoveCreatesImportCycle
 TRULIC5007	MoveTargetIsExternModule
 TRULIC5008	RefactorRequiresFileOperations
 TRULIC5009	ExtractInvalidSelection
+TRULIC5010	RenameAmbiguousSymbol
 TRULIC8001	EncoderInternalFailure
