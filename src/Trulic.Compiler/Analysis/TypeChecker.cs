@@ -500,7 +500,12 @@ public sealed class TypeChecker
                 else if (_symbols.ResolveFunction(calleeName)?.Declaration is FunctionDecl resolved)
                     callee = resolved;
 
-                var calleeRejects = ExternContracts.GetEffectiveRejects(callee!);
+                // Unresolved call target (e.g. a typo) — leave it to undefined-
+                // symbol diagnostics rather than crashing on a null callee.
+                if (callee is null)
+                    continue;
+
+                var calleeRejects = ExternContracts.GetEffectiveRejects(callee);
                 if (calleeRejects is null)
                     continue;
 
