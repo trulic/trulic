@@ -26,6 +26,16 @@ public class DebouncedPerKeySchedulerTests
     private static TaskCompletionSource NewTcs() =>
         new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    // Drains queued thread-pool continuations so a callback the scheduler
+    // wrongly let fire becomes observable before a negative assertion. A
+    // correct scheduler never fires these callbacks, so draining can never
+    // make a passing test flaky — it only improves detection of misbehavior.
+    private static async Task DrainContinuationsAsync()
+    {
+        for (var i = 0; i < 10; i++)
+            await Task.Yield();
+    }
+
     // -------------------------------------------------------------------
     // Wall-clock smoke test (the only test on the real clock)
     // -------------------------------------------------------------------
@@ -68,6 +78,7 @@ public class DebouncedPerKeySchedulerTests
 
         // Just short of the deadline: the debounce timer must not fire.
         time.Advance(FakeDelay - TimeSpan.FromMilliseconds(1));
+        await DrainContinuationsAsync();
         Assert.Equal(0, Volatile.Read(ref fireCount));
 
         // Crossing the deadline fires exactly once.
@@ -100,11 +111,12 @@ public class DebouncedPerKeySchedulerTests
 
         AdvancePastDelay(time);
         await secondFired.Task.WaitAsync(DrainTimeout);
+        await DrainContinuationsAsync();
         Assert.False(firstFired);
     }
 
     [Fact]
-    public void Cancel_prevents_callback_from_firing()
+    public async Task Cancel_prevents_callback_from_firing()
     {
         var time = new FakeTimeProvider();
         using var scheduler = new DebouncedPerKeyScheduler(FakeDelayMs, time);
@@ -119,6 +131,7 @@ public class DebouncedPerKeySchedulerTests
         // Cancel before any time passes: the callback can never run.
         var cancelled = scheduler.Cancel("a");
         AdvancePastDelay(time);
+        await DrainContinuationsAsync();
 
         Assert.True(cancelled);
         Assert.False(fired);
@@ -158,7 +171,7 @@ public class DebouncedPerKeySchedulerTests
     }
 
     [Fact]
-    public void Dispose_cancels_pending_callbacks()
+    public async Task Dispose_cancels_pending_callbacks()
     {
         var time = new FakeTimeProvider();
         var scheduler = new DebouncedPerKeyScheduler(FakeDelayMs, time);
@@ -172,6 +185,7 @@ public class DebouncedPerKeySchedulerTests
         // Dispose before any time passes: the callback can never run.
         scheduler.Dispose();
         AdvancePastDelay(time);
+        await DrainContinuationsAsync();
 
         Assert.False(fired);
     }
@@ -278,6 +292,8 @@ public class DebouncedPerKeySchedulerTests
 
         AdvancePastDelay(time);
         await anyFired.Task.WaitAsync(DrainTimeout);
+        // Drain so a wrongly-surviving second callback is counted before the assert.
+        await DrainContinuationsAsync();
         Assert.Equal(1, Volatile.Read(ref fireCount));
     }
 
@@ -310,6 +326,7 @@ public class DebouncedPerKeySchedulerTests
         // Time never advanced, so nothing fired before Dispose; every entry
         // must now be cancelled, so advancing must fire nothing either.
         AdvancePastDelay(time);
+        await DrainContinuationsAsync();
         Assert.Equal(0, Volatile.Read(ref fireCount));
     }
 
