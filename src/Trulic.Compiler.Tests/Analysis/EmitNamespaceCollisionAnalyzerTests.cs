@@ -177,6 +177,101 @@ public class EmitNamespaceCollisionAnalyzerTests
         Assert.Equal(2, collisions.Count(d => d.Message.Contains("CoreError", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public void EveryDeclarationKind_MapsToItsEmittedTypeName_InCollisionReport()
+    {
+        // Full-mapping check: every AST declaration kind that produces a
+        // top-level C# type is detected under its *emitted* name — traits as
+        // I{Name}, projections as {Name}Projection, tags as {Name}Attribute,
+        // transitions blocks as {Name}Transitions.
+        const string body = """
+
+            type Money: Decimal
+
+            trait Billable {
+              Total: Money
+            }
+
+            tag PII propagates
+
+            union OrderStatus {
+              Draft
+              Confirmed
+            }
+
+            union OrderEvent {
+              Created(At: DateTime)
+            }
+
+            shape Order {
+              Id: String
+              Status: OrderStatus
+
+              transitions on Status {
+                Confirm() {
+                  Draft => Confirmed
+                }
+              }
+            }
+
+            entity Customer {
+              Id: Uuid
+              Status: OrderStatus
+
+              transitions on Status {
+                Confirm() {
+                  Draft => Confirmed
+                }
+              }
+            }
+
+            shape Dashboard {
+              Orders: Integer
+            }
+
+            projection Dashboard handles OrderEvent {
+              init {
+                Orders: 0,
+              }
+
+              when Created(evt) {
+                return state;
+              }
+            }
+            """;
+
+        var direct = Parse("module Acme.Domain\n" + body);
+        var prefixed = Parse("module Domain\nnamespace Acme\n" + body);
+
+        var result = SemanticAnalyzer.Analyze([direct, prefixed]);
+        var collisions = Collisions(result.Diagnostics);
+
+        // Each emitted type name collides exactly once per declaring module.
+        var expectedEmittedNames = new[]
+        {
+            "Money",                // type alias
+            "IBillable",            // trait → interface
+            "PIIAttribute",         // tag → attribute class
+            "OrderStatus",          // union
+            "OrderEvent",           // union
+            "Order",                // shape
+            "OrderTransitions",     // shape transitions class
+            "Customer",             // entity
+            "CustomerTransitions",  // entity transitions class
+            "Dashboard",            // shape
+            "DashboardProjection",  // projection class
+        };
+
+        foreach (var name in expectedEmittedNames)
+        {
+            Assert.Equal(2, collisions.Count(d =>
+                d.Message.Contains($"'{name}'", StringComparison.Ordinal)));
+        }
+
+        // And nothing else: the mapping is exact, not merely inclusive.
+        Assert.Equal(expectedEmittedNames.Length * 2, collisions.Count);
+    }
+
     // -----------------------------------------------------------------------
     // No false positives
     // -----------------------------------------------------------------------
