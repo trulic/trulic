@@ -102,12 +102,42 @@ public class TrulicProjectConfigLoaderTests
         Assert.Null(config.NamespacePrefix);
     }
 
+    /// <summary>
+    /// Shared vectors for namespace_prefix validity. Used by both the loader
+    /// theories and the editor-schema cross-check below so the compiler-side
+    /// rule (TRULIC4008) and the editor-side rule (the JSON-schema regex in
+    /// vscode-extension) can never silently disagree.
+    /// </summary>
+    private static readonly string[] ValidPrefixVectors =
+    [
+        "Acme",
+        "Acme.Billing.Domain",
+        "Acme_Corp.Billing",
+        "_internal.Billing",
+        "Acme.V2",
+    ];
+
+    private static readonly string[] MalformedPrefixVectors =
+    [
+        "",
+        " ",
+        "Acme.",
+        ".Acme",
+        "Acme..Billing",
+        "1Acme",
+        "Acme.2Billing",
+        "Acme-Corp",
+        "Acme Billing",
+    ];
+
+    public static TheoryData<string> ValidNamespacePrefixes =>
+        new(ValidPrefixVectors);
+
+    public static TheoryData<string> MalformedNamespacePrefixes =>
+        new(MalformedPrefixVectors);
+
     [Theory]
-    [InlineData("Acme")]
-    [InlineData("Acme.Billing.Domain")]
-    [InlineData("Acme_Corp.Billing")]
-    [InlineData("_internal.Billing")]
-    [InlineData("Acme.V2")]
+    [MemberData(nameof(ValidNamespacePrefixes))]
     public void Load_ValidNamespacePrefix_ParsesCorrectly(string prefix)
     {
         using var tmp = TempJson($$"""{ "namespace_prefix": "{{prefix}}" }""");
@@ -118,15 +148,7 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData(" ")]
-    [InlineData("Acme.")]
-    [InlineData(".Acme")]
-    [InlineData("Acme..Billing")]
-    [InlineData("1Acme")]
-    [InlineData("Acme.2Billing")]
-    [InlineData("Acme-Corp")]
-    [InlineData("Acme Billing")]
+    [MemberData(nameof(MalformedNamespacePrefixes))]
     public void Load_MalformedNamespacePrefix_EmitsInvalidNamespacePrefix(string prefix)
     {
         using var tmp = TempJson($$"""{ "namespace_prefix": "{{prefix}}" }""");
@@ -140,6 +162,58 @@ public class TrulicProjectConfigLoaderTests
         Assert.Contains(tmp.Path, diag.Message, StringComparison.Ordinal);
         // A malformed prefix is dropped, not half-applied.
         Assert.Null(config.NamespacePrefix);
+    }
+
+    [Fact]
+    public void NamespacePrefix_EditorSchemaPattern_AgreesWithLoaderValidation()
+    {
+        // The same rule exists twice: TrulicProjectConfigLoader.IsValidNamespacePrefix
+        // (compiler, TRULIC4008) and the namespace_prefix `pattern` regex in the
+        // VS Code trulic.json schema (editor squigglies). This cross-check runs
+        // the loader's own vectors through the editor regex so the two
+        // implementations cannot drift apart unnoticed.
+        var schemaPath = Path.Combine(
+            RepoRoot(), "vscode-extension", "schemas", "trulic.schema.json");
+        Assert.True(File.Exists(schemaPath), $"editor schema not found at {schemaPath}");
+
+        using var schema = System.Text.Json.JsonDocument.Parse(File.ReadAllText(schemaPath));
+        var pattern = schema.RootElement
+            .GetProperty("properties")
+            .GetProperty("namespace_prefix")
+            .GetProperty("pattern")
+            .GetString();
+        Assert.False(string.IsNullOrEmpty(pattern), "namespace_prefix.pattern missing from editor schema");
+
+        var regex = new System.Text.RegularExpressions.Regex(pattern!);
+
+        foreach (var valid in ValidPrefixVectors)
+        {
+            Assert.True(regex.IsMatch(valid),
+                $"editor schema rejects '{valid}' but the loader accepts it");
+        }
+
+        foreach (var malformed in MalformedPrefixVectors)
+        {
+            Assert.False(regex.IsMatch(malformed),
+                $"editor schema accepts '{malformed}' but the loader rejects it (TRULIC4008)");
+        }
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (Directory.Exists(Path.Combine(dir.FullName, "src"))
+                && Directory.Exists(Path.Combine(dir.FullName, "vscode-extension")))
+            {
+                return dir.FullName;
+            }
+            dir = dir.Parent;
+        }
+
+        throw new InvalidOperationException(
+            "Could not locate repo root (a directory containing both 'src' and 'vscode-extension').");
     }
 
     [Fact]
