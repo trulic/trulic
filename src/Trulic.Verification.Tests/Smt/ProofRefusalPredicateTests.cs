@@ -1,4 +1,5 @@
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
@@ -1279,8 +1280,50 @@ pure F(x: Decimal, n: Decimal): Decimal
     }
 
     // ----------------------------------------------------------------------
-    // Statement-form coverage: EmitStatement, ExprStatement carry walked
-    // sub-expressions and must surface refusal.
+    // Check-clause taint: extern reach the AST walk cannot see.
     // ----------------------------------------------------------------------
 
+    [Fact]
+    public void ExternReachableOnlyThroughCheckClause_RefusesAsExternTaint()
+    {
+        // The predicate's walk covers proof expressions and the function
+        // body — not check clauses. The taint analyzer (body+check edges)
+        // does see the check-clause extern call, so the predicate must query
+        // it for the enclosing function and refuse as ExternTaint, keeping
+        // the proof verdict consistent with docs' `reachesExtern`.
+        var crypto = TrulicParser.Parse("""
+            extern module Lib.Crypto impl "Crypto.impl.cs"
+            public extern Hash(data: Bytes): Bytes
+            """);
+        var app = TrulicParser.Parse("""
+            module App.Core
+            import Lib.Crypto
+
+            error CoreError {
+              BadDigest(Reason: String)
+            }
+
+            pure StoreDigest(d: Bytes): Bytes
+              rejects CoreError
+              check Hash(d) != Bytes.Empty rejects CoreError.BadDigest("empty hash")
+              proof "identity" forall (d) {
+                (d) == d
+              }
+            {
+              return d;
+            }
+            """);
+
+        var fn = app.Declarations.OfType<FunctionDecl>().Single();
+        var proof = fn.ProofBlocks.Single();
+        var taint = ExternTaintAnalyzer.Analyze(new[] { crypto, app });
+
+        var refusal = ProofRefusalPredicate.Check(
+            proof.Where, proof.Assertions, fn, app, ModuleAnalysis.Build(app), taint);
+
+        Assert.NotNull(refusal);
+        Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, refusal!.RefusalKind);
+        Assert.Equal("Lib.Crypto.Hash", refusal.ExternFqn);
+        Assert.Contains("check clause", refusal.Reason);
+    }
 }

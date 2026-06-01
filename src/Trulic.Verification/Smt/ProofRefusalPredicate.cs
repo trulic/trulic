@@ -115,6 +115,29 @@ public static class ProofRefusalPredicate
         var taintRefusal = Walk(taintWalker, proofWhere, proofAssertions, enclosingFunction);
         if (taintRefusal is not null) return taintRefusal;
 
+        // Pass 1.5 — extern taint the AST walk cannot see. The cross-module
+        // taint analysis flows over body AND check-clause edges, but the walk
+        // above only descends into bodies — so an extern reached solely
+        // through a `check` clause (the enclosing function's own, or a
+        // transitive callee's) escapes it. Query the analyzer for the
+        // enclosing function directly so the proof verdict stays consistent
+        // with docs/TRULIC3013 `reachesExtern`: without this, the same
+        // function would be documented as permanently undischargeable while
+        // its proof gets dispatched and possibly verified. Runs after pass 1
+        // so the precise call-site location wins whenever the walk can see
+        // the offending call.
+        if (externTaint is not null
+            && externTaint.ReachedExtern(module.Name + "." + enclosingFunction.Name) is { } reachedExtern)
+        {
+            return new Refusal(
+                $"function `{enclosingFunction.Name}` transitively reaches extern `{reachedExtern}` through a check clause, " +
+                "whose body the SMT encoder cannot see through; " +
+                "use `verify` or `conjecture` (they execute against the bundled implementation)",
+                enclosingFunction.Location,
+                Kind.ExternTaint,
+                reachedExtern);
+        }
+
         // Pass 2 — full walk: first widenable refusal (operator / out-of-module).
         var walker = new Walker(analysis.FunctionsByName, externTaint, module.Name);
         return Walk(walker, proofWhere, proofAssertions, enclosingFunction);

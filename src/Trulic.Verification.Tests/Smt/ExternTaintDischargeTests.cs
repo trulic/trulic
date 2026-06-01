@@ -176,4 +176,40 @@ public class ExternTaintDischargeTests
         Assert.Equal(VerificationState.Unverified, result.State);
         Assert.Equal(VerificationFailureReason.ExternTaint, result.Reason);
     }
+
+    [Fact]
+    public void ExternCallInOwnCheckClause_TaintsTheProof()
+    {
+        // The extern is reached only through the function's own `check`
+        // clause — never its body. The proof verdict must agree with the
+        // taint analysis (which flows over body+check edges) and with the
+        // docs' `reachesExtern`: ExternTaint / TRULIC3013, not a dispatched
+        // (and possibly Verified) proof.
+        var output = Run(CryptoLib, """
+            module App.Core
+            import Lib.Crypto
+
+            error CoreError {
+              BadDigest(Reason: String)
+            }
+
+            pure StoreDigest(d: Bytes): Bytes
+              rejects CoreError
+              check Hash(d) != Bytes.Empty rejects CoreError.BadDigest("empty hash")
+              proof "identity" forall (d) {
+                (d) == d
+              }
+            {
+              return d;
+            }
+            """);
+
+        var result = Assert.Single(output.Results, r => r.TargetFunction == "App.Core.StoreDigest");
+        Assert.Equal(VerificationState.Unverified, result.State);
+        Assert.Equal(VerificationFailureReason.ExternTaint, result.Reason);
+        Assert.Contains("Lib.Crypto.Hash", result.Message);
+
+        var diag = Assert.Single(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofTaintedByExtern);
+        Assert.Contains("Lib.Crypto.Hash", diag.Message);
+    }
 }
