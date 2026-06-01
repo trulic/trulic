@@ -144,11 +144,17 @@ public static class MoveEngine
         var edits = new List<RangeEdit>();
 
         // 6a. Delete the declaration from the source (whole lines, inclusive).
-        // For the last line of the file, end at that line's end instead of one
-        // line past EOF — clients reject out-of-range positions.
-        edits.Add(endLine < sourceLines.Length
-            ? new RangeEdit(sourceUri, startLine, 1, endLine + 1, 1, "")
-            : new RangeEdit(sourceUri, startLine, 1, endLine, sourceLines[endLine - 1].Length + 1, ""));
+        // A trailing blank line is consumed too, so the cut doesn't leave a
+        // doubled blank between the surrounding declarations. For the last line
+        // of the file, end at that line's end instead of one line past EOF —
+        // clients reject out-of-range positions.
+        var deleteEnd = endLine;
+        if (deleteEnd < sourceLines.Length && string.IsNullOrWhiteSpace(sourceLines[deleteEnd]))
+            deleteEnd++;
+
+        edits.Add(deleteEnd < sourceLines.Length
+            ? new RangeEdit(sourceUri, startLine, 1, deleteEnd + 1, 1, "")
+            : new RangeEdit(sourceUri, startLine, 1, deleteEnd, sourceLines[deleteEnd - 1].Length + 1, ""));
 
         // 6b. Source gains an import of the moved declaration if it still uses it
         if (sourceStillUses)

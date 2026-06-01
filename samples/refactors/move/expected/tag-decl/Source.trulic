@@ -2,7 +2,6 @@ module Fix.Source
 
 import Fix.Other { Helper }
 
-
 /// A shape that depends on another module.
 shape Dependent {
   Extra: Helper

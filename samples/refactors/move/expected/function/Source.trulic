@@ -25,7 +25,6 @@ shape Linked {
   Label: Keep
 }
 
-
 pure UseLinked(l: Linked): Keep
 {
   return l.Label;

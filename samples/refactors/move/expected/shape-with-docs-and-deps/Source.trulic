@@ -3,7 +3,6 @@ module Fix.Source
 
 tag Critical
 
-
 shape Standalone {
   Name: String
   Count: Integer

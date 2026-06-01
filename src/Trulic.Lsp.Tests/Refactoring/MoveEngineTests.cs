@@ -56,6 +56,27 @@ public class MoveEngineTests
     }
 
     [Fact]
+    public void Move_CutSite_DoesNotLeaveDoubledBlankLine()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///source.trulic", SourceWithStandalone);
+        workspace.OpenDocument("file:///target.trulic", TargetModule);
+
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 3, 8, "Mv.Target");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Apply the source edits and verify the cut site has no doubled blank line
+        var sourceEdits = outcome.Edits.Where(e => e.Uri == "file:///source.trulic").ToList();
+        var result = ExtractEngineTests.ApplyEdits(SourceWithStandalone, sourceEdits);
+
+        Assert.DoesNotContain("\n\n\n", result);
+        // The remaining declaration is still intact
+        Assert.Contains("type Keep: String", result);
+    }
+
+    [Fact]
     public void Move_NoDependencies_AddsNoImports()
     {
         var workspace = new TrulicWorkspace();
