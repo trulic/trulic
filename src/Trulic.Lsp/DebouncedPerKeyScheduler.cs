@@ -17,10 +17,15 @@ namespace Trulic.Lsp;
 /// The cancel-and-replace step in Schedule runs inside ConcurrentDictionary's
 /// update factory so two concurrent schedules for the same key cannot both
 /// install a CTS.
+///
+/// Time: the debounce window is measured against an injectable TimeProvider
+/// (system clock in production) so contract tests can advance time explicitly
+/// instead of racing the wall clock.
 /// </remarks>
 internal sealed class DebouncedPerKeyScheduler : IDisposable
 {
-    private readonly int _delayMs;
+    private readonly TimeSpan _delay;
+    private readonly TimeProvider _timeProvider;
     private readonly Action<Exception>? _onError;
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _pending = new();
     private int _disposed;
@@ -29,10 +34,8 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
     /// Creates a scheduler that debounces on the system clock.
     /// </summary>
     public DebouncedPerKeyScheduler(int delayMs, Action<Exception>? onError = null)
+        : this(delayMs, TimeProvider.System, onError)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(delayMs);
-        _delayMs = delayMs;
-        _onError = onError;
     }
 
     /// <summary>
@@ -41,9 +44,12 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
     /// advancing time explicitly instead of racing the wall clock.
     /// </summary>
     public DebouncedPerKeyScheduler(int delayMs, TimeProvider timeProvider, Action<Exception>? onError = null)
-        : this(delayMs, onError)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(delayMs);
         ArgumentNullException.ThrowIfNull(timeProvider);
+        _delay = TimeSpan.FromMilliseconds(delayMs);
+        _timeProvider = timeProvider;
+        _onError = onError;
     }
 
     public void Schedule(string key, Func<CancellationToken, Task> callback)
@@ -122,7 +128,7 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
         {
             try
             {
-                await Task.Delay(_delayMs, cts.Token).ConfigureAwait(false);
+                await Task.Delay(_delay, _timeProvider, cts.Token).ConfigureAwait(false);
             }
             catch (TaskCanceledException)
             {
