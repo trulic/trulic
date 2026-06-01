@@ -52,8 +52,6 @@ public static class TrulicProjectConfigLoader
     public static (TrulicProjectConfig Config, IReadOnlyList<Diagnostic> Diagnostics)
         Load(string configPath)
     {
-        var diagnostics = new List<Diagnostic>();
-
         string json;
         try
         {
@@ -61,13 +59,30 @@ public static class TrulicProjectConfigLoader
         }
         catch (IOException ex)
         {
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.ConfigJsonParseError,
-                $"Cannot read '{configPath}': {ex.Message}",
-                DiagnosticSeverity.Error,
-                FileLocation));
-            return (TrulicProjectConfig.Empty, diagnostics);
+            return (TrulicProjectConfig.Empty, new[]
+            {
+                new Diagnostic(
+                    DiagnosticCodes.ConfigJsonParseError,
+                    $"Cannot read '{configPath}': {ex.Message}",
+                    DiagnosticSeverity.Error,
+                    FileLocation),
+            });
         }
+
+        return Parse(json, configPath);
+    }
+
+    /// <summary>
+    /// Parse <c>trulic.json</c> content already in memory.
+    /// <paramref name="sourceName"/> names the origin (a file path or hint
+    /// name) in diagnostics. This is the entry point for hosts that cannot
+    /// touch the filesystem — chiefly the source generator, which receives
+    /// the file through Roslyn's <c>AdditionalFiles</c>.
+    /// </summary>
+    public static (TrulicProjectConfig Config, IReadOnlyList<Diagnostic> Diagnostics)
+        Parse(string json, string sourceName)
+    {
+        var diagnostics = new List<Diagnostic>();
 
         JsonDocument doc;
         try
@@ -86,7 +101,7 @@ public static class TrulicProjectConfigLoader
 
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ConfigJsonParseError,
-                $"JSON parse error in '{configPath}': {ex.Message}",
+                $"JSON parse error in '{sourceName}': {ex.Message}",
                 DiagnosticSeverity.Error,
                 loc));
             return (TrulicProjectConfig.Empty, diagnostics);
@@ -94,7 +109,7 @@ public static class TrulicProjectConfigLoader
 
         using (doc)
         {
-            var config = ParseRoot(doc.RootElement, configPath, diagnostics);
+            var config = ParseRoot(doc.RootElement, sourceName, diagnostics);
             return (config, diagnostics);
         }
     }

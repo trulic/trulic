@@ -1019,7 +1019,11 @@ public class CodeGenCompilationTests
               Currency: String
             }
 
-            pure Clamp(value: Integer, min: Integer, max: Integer): Integer {
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer
+              verify "passes through in-range values" {
+                (5, 0, 100) == 5
+              }
+            {
               if (value < min) { return min; }
               return value;
             }
@@ -1034,7 +1038,11 @@ public class CodeGenCompilationTests
               Total: Money
             }
 
-            pure Normalize(raw: Integer): Integer {
+            pure Normalize(raw: Integer): Integer
+              verify "clamps below minimum" {
+                (-5) == 0
+              }
+            {
               return Shared.Clamp(raw, 0, 100);
             }
             """);

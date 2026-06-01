@@ -74,4 +74,39 @@ public class EmitNamespaceResolverTests
 
         Assert.Equal("Acme.Examples.Core", EmitNamespaceResolver.Resolve(module, null));
     }
+
+    // -----------------------------------------------------------------------
+    // Extern modules: the consumer's json prefix never moves them, because
+    // their bundled host implementation declares partial classes in a
+    // namespace fixed by the library author (ADR-0005 / ADR-0006).
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void ExternModule_ConfigPrefix_DoesNotApply()
+    {
+        var module = TrulicParser.Parse("""
+            extern module Standard.Security impl "Security.impl.cs"
+
+            public extern Sha256(data: Bytes): Bytes
+            """);
+
+        Assert.Equal(
+            "Standard.Security",
+            EmitNamespaceResolver.Resolve(module, ConfigWithPrefix("Acme.Billing")));
+    }
+
+    [Fact]
+    public void ExternModule_FileLevelClause_StillApplies()
+    {
+        var module = TrulicParser.Parse("""
+            extern module Standard.Security impl "Security.impl.cs"
+            namespace Acme.Crypto
+
+            public extern Sha256(data: Bytes): Bytes
+            """);
+
+        Assert.Equal(
+            "Acme.Crypto.Standard.Security",
+            EmitNamespaceResolver.Resolve(module, ConfigWithPrefix("Other.Corp")));
+    }
 }

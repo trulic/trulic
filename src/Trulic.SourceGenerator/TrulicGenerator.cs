@@ -48,13 +48,46 @@ public sealed class TrulicGenerator : IIncrementalGenerator
 
         var collected = parsed.Collect();
 
-        context.RegisterSourceOutput(collected, static (spc, modules) =>
+        // trulic.json rides along as an AdditionalFile (the generator cannot
+        // touch the filesystem). It supplies project-wide settings — today the
+        // namespace_prefix (#306) that codegen folds into emit namespaces.
+        var configs = context.AdditionalTextsProvider
+            .Where(static file => System.IO.Path.GetFileName(file.Path)
+                .Equals(Trulic.Compiler.Config.TrulicProjectConfigLoader.FileName, System.StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, ct) =>
+            {
+                var text = file.GetText(ct);
+                if (text == null)
+                    return (Config: (Trulic.Compiler.Config.TrulicProjectConfig?)null,
+                            Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)System.Array.Empty<CompilerDiagnostic>());
+
+                var (config, diagnostics) = Trulic.Compiler.Config.TrulicProjectConfigLoader.Parse(text.ToString(), file.Path);
+                return (Config: (Trulic.Compiler.Config.TrulicProjectConfig?)config,
+                        Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)diagnostics);
+            })
+            .Collect();
+
+        context.RegisterSourceOutput(collected.Combine(configs), static (spc, pair) =>
         {
+            var modules = pair.Left;
+            var configEntries = pair.Right;
+
             var allDiagnostics = new System.Collections.Generic.List<CompilerDiagnostic>();
             var parsedModules = new System.Collections.Generic.List<ModuleDecl>();
             // Parallel list of source-file paths so ManifestEmitter can
             // stamp every VerifyEntry with the originating .trulic path.
             var modulePaths = new System.Collections.Generic.List<string>();
+
+            // A project has at most one trulic.json; if several are passed as
+            // AdditionalFiles the first wins (matching the loader's
+            // walk-up-and-stop-at-the-first discovery semantics).
+            Trulic.Compiler.Config.TrulicProjectConfig? config = null;
+            foreach (var entry in configEntries)
+            {
+                allDiagnostics.AddRange(entry.Diagnostics);
+                if (config == null && entry.Config != null)
+                    config = entry.Config;
+            }
 
             foreach (var entry in modules)
             {
@@ -98,7 +131,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             var eventUnionNames = CSharpEmitter.BuildEventUnionNames(parsedModules);
             foreach (var module in parsedModules)
             {
-                foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, parsedModules, moduleLookup, eventUnionNames))
+                foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, parsedModules, moduleLookup, eventUnionNames, config))
                 {
                     spc.AddSource(hintName, sourceText);
                 }
@@ -112,7 +145,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             for (int i = 0; i < parsedModules.Count; i++)
             {
                 foreach (var (hintName, sourceText) in
-                    ManifestEmitter.Emit(parsedModules[i], parsedModules, modulePaths[i]))
+                    ManifestEmitter.Emit(parsedModules[i], parsedModules, modulePaths[i], config))
                 {
                     spc.AddSource(hintName, sourceText);
                 }
