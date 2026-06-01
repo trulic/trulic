@@ -110,6 +110,33 @@ public class ExternTaintDischargeTests
     }
 
     [Fact]
+    public void ProofWithBothDecimalAndExternBlockers_ReportsExternTaint()
+    {
+        // Cross-module variant of extern-taint precedence: even when a
+        // widenable Decimal refusal appears earlier in the walk, the proof is
+        // classified Unverified/ExternTaint/TRULIC3013, not Refused/TRULIC3006.
+        var output = Run(CryptoLib, """
+            module App.Core
+            import Lib.Crypto
+            pure Mixed(d: Bytes, x: Decimal): Decimal
+              proof "both blockers" forall (d, x) {
+                (d, x) == x
+              }
+            {
+              let y = x / 3.0;
+              let h = Hash(d);
+              return y;
+            }
+            """);
+
+        var result = Assert.Single(output.Results, r => r.TargetFunction == "App.Core.Mixed");
+        Assert.Equal(VerificationState.Unverified, result.State);
+        Assert.Equal(VerificationFailureReason.ExternTaint, result.Reason);
+        Assert.Single(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofTaintedByExtern);
+        Assert.DoesNotContain(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofRefusedNonExactOperation);
+    }
+
+    [Fact]
     public void TransitiveReachToExtern_TaintsTheCallingProof()
     {
         var output = Run(CryptoLib, """

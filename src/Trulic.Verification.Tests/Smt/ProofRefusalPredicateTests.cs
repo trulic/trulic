@@ -238,6 +238,33 @@ pure Echo(n: Integer): Integer
         Assert.Contains("extern", r.Reason);
     }
 
+    [Fact]
+    public void ExternTaint_Wins_OverDecimalRefusalThatAppearsEarlierInWalk()
+    {
+        // The body hits a non-exact `/` before the extern call in walk order.
+        // Extern taint is the permanent "can't-ever" classification and must
+        // win over the widenable Decimal refusal — otherwise the proof would
+        // be reported as fixable when it never can be.
+        var r = Check(@"
+module Test.Refuse
+
+extern Hash(x: Integer): Integer
+
+pure Mixed(n: Decimal): Decimal
+  proof ""mixed blockers"" forall (n) {
+    (n) == n
+  }
+{
+  let half = n / 2.0;
+  let h = Hash(1);
+  return half;
+}
+");
+        Assert.NotNull(r);
+        Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, r!.RefusalKind);
+        Assert.Contains("extern", r.Reason);
+    }
+
     // ----------------------------------------------------------------------
     // AST-shape coverage: many wrapper nodes need their refusal path
     // traversed even when they cannot themselves refuse the proof. Each of

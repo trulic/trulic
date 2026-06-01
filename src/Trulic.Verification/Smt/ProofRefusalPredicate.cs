@@ -64,8 +64,13 @@ public static class ProofRefusalPredicate
 
     /// <summary>
     /// Decide whether the given proof can be dispatched to the SMT encoder.
-    /// Returns <c>null</c> when no refusing construct is reachable; otherwise
-    /// the first refusal hit during the walk (left-to-right, depth-first).
+    /// Returns <c>null</c> when no refusing construct is reachable. Extern
+    /// taint takes precedence: if any reachable call crosses the extern
+    /// boundary, that <see cref="Kind.ExternTaint"/> refusal is returned even
+    /// when a widenable refusal (Decimal operator, out-of-module call) appears
+    /// earlier in the walk — a permanent "can't-ever" must not be masked by a
+    /// "can't-yet". Otherwise the first refusal hit during the walk
+    /// (left-to-right, depth-first) is returned.
     /// </summary>
     /// <param name="proofWhere">The proof's <c>where</c> clause, if any.</param>
     /// <param name="proofAssertions">The proof's assertion rows.</param>
@@ -103,8 +108,24 @@ public static class ProofRefusalPredicate
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(analysis);
 
-        var walker = new Walker(analysis.FunctionsByName, externTaint, module.Name);
+        // Pass 1 — extern taint only. The permanent "can't-ever" classification
+        // (Unverified / TRULIC3013) must win over any widenable refusal that the
+        // depth-first walk would otherwise hit first.
+        var taintWalker = new Walker(analysis.FunctionsByName, externTaint, module.Name, taintOnly: true);
+        var taintRefusal = Walk(taintWalker, proofWhere, proofAssertions, enclosingFunction);
+        if (taintRefusal is not null) return taintRefusal;
 
+        // Pass 2 — full walk: first widenable refusal (operator / out-of-module).
+        var walker = new Walker(analysis.FunctionsByName, externTaint, module.Name);
+        return Walk(walker, proofWhere, proofAssertions, enclosingFunction);
+    }
+
+    private static Refusal? Walk(
+        Walker walker,
+        AstNode? proofWhere,
+        IReadOnlyList<VerifyAssertion> proofAssertions,
+        FunctionDecl enclosingFunction)
+    {
         if (proofWhere is not null)
         {
             var r = walker.WalkExpression(proofWhere);
@@ -147,13 +168,18 @@ public static class ProofRefusalPredicate
         private readonly IReadOnlyDictionary<string, FunctionDecl> _byName;
         private readonly ExternTaintAnalyzer? _externTaint;
         private readonly string _module;
+        private readonly bool _taintOnly;
         private readonly HashSet<string> _visiting = new(StringComparer.Ordinal);
 
-        public Walker(IReadOnlyDictionary<string, FunctionDecl> byName, ExternTaintAnalyzer? externTaint, string module)
+        public Walker(IReadOnlyDictionary<string, FunctionDecl> byName, ExternTaintAnalyzer? externTaint, string module, bool taintOnly = false)
         {
             _byName = byName;
             _externTaint = externTaint;
             _module = module;
+            // Taint-only mode: walk past widenable refusals (Decimal operators,
+            // out-of-module calls) and report only extern-taint refusals, so
+            // the caller can give extern taint precedence.
+            _taintOnly = taintOnly;
         }
 
         public Refusal? WalkExpression(AstNode? node)
@@ -163,12 +189,14 @@ public static class ProofRefusalPredicate
             switch (node)
             {
                 case RoundedDivisionExpr rd:
+                    if (_taintOnly)
+                        return WalkExpression(rd.Left) ?? WalkExpression(rd.Right);
                     return new Refusal(
                         $"`rounded {rd.RoundingMode} to {rd.DecimalPlaces}` is not exact under the Decimal→Real encoding",
                         rd.Location);
 
                 case BinaryExpr b when b.Operator == "/":
-                    if (IsTriviallyExactDivision(b))
+                    if (_taintOnly || IsTriviallyExactDivision(b))
                     {
                         var leftR = WalkExpression(b.Left);
                         if (leftR is not null) return leftR;
@@ -355,7 +383,9 @@ public static class ProofRefusalPredicate
             {
                 // Out-of-module / intrinsic: conservative refuse. Without
                 // visibility we cannot prove the callee exact under the
-                // Real encoding.
+                // Real encoding. Not a taint — the extern-aware check above
+                // already ruled that out.
+                if (_taintOnly) return null;
                 return new Refusal(
                     $"call to `{name}` reaches a function whose body is not visible in this module",
                     call.Location,
@@ -381,6 +411,7 @@ public static class ProofRefusalPredicate
             // refuse generically rather than mislabel it extern taint.
             if (callee.Body is null)
             {
+                if (_taintOnly) return null;
                 return new Refusal(
                     $"call to `{name}` reaches a function with no visible body",
                     call.Location,
