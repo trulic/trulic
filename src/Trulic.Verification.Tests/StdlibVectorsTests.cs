@@ -22,7 +22,17 @@ public class StdlibVectorsTests
         var path = Path.Combine(StdlibDir, trulicName);
         // Use a per-module cacheRoot in temp to avoid writing into the output dir.
         var cacheRoot = Path.Combine(Path.GetTempPath(), "trulic-stdvec-" + Guid.NewGuid().ToString("N"));
-        return VerifyRunner.RunFiles(new[] { path }, cacheRoot: cacheRoot);
+        try
+        {
+            return VerifyRunner.RunFiles(new[] { path }, cacheRoot: cacheRoot);
+        }
+        finally
+        {
+            // Best-effort cleanup so repeated runs don't leak temp directories.
+            try { Directory.Delete(cacheRoot, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     [Theory]
