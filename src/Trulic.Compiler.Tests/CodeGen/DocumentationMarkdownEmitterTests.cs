@@ -44,6 +44,46 @@ public class DocumentationMarkdownEmitterTests
         Assert.Contains("TRULIC3013", md);
     }
 
+    // =========================================================================
+    // #306: emit namespace in the module header
+    // =========================================================================
+
+    [Fact]
+    public void EmitNamespace_FileLevelClause_Rendered()
+    {
+        var md = EmitMarkdown("""
+            module Refunds
+            namespace Acme.Billing
+            """);
+
+        // The header keeps the Trulic module name; the resolved emit
+        // namespace is surfaced as a separate annotation.
+        Assert.Contains("# Module: Refunds", md);
+        Assert.Contains("Acme.Billing.Refunds", md);
+    }
+
+    [Fact]
+    public void EmitNamespace_NoPrefix_NotRendered()
+    {
+        var md = EmitMarkdown("module Test.Plain");
+
+        Assert.DoesNotContain("Emit namespace", md);
+    }
+
+    [Fact]
+    public void EmitNamespace_ConfigPrefix_Rendered()
+    {
+        var module = TrulicParser.Parse("module Test.Plain");
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string>(),
+            new Dictionary<string, ConfigSeverityOverride>(),
+            NamespacePrefix: "Acme");
+
+        var md = DocumentationMarkdownEmitter.Emit(module, config, out _);
+
+        Assert.Contains("Acme.Test.Plain", md);
+    }
+
     [Fact]
     public void Module_WithRationale_IncludesRationaleCallout()
     {
