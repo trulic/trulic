@@ -138,6 +138,34 @@ public class ExternTaintAnalyzerTests
     }
 
     [Fact]
+    public void BodylessNonExternFunction_DoesNotSeedExternTaint()
+    {
+        // A degenerate bodyless *pure* function (only constructible via AST —
+        // the parser requires a body) is a sink node but not an extern:
+        // callers must classify as out-of-module downstream, not be
+        // mislabelled as crossing the extern boundary.
+        var loc = new SourceLocation(1, 1);
+        var bodyless = new FunctionDecl(FunctionKind.Pure, "Ghost",
+            System.Array.Empty<ParamDecl>(), TypeRef.Simple("Integer"), null,
+            System.Array.Empty<string>(), System.Array.Empty<CheckClause>(),
+            System.Array.Empty<VerifyBlock>(), null, null, System.Array.Empty<string>(), loc);
+        var callGhost = new CallExpr(new IdentifierExpr("Ghost", loc), System.Array.Empty<AstNode>(), loc);
+        var caller = new FunctionDecl(FunctionKind.Pure, "Caller",
+            System.Array.Empty<ParamDecl>(), TypeRef.Simple("Integer"), null,
+            System.Array.Empty<string>(), System.Array.Empty<CheckClause>(),
+            System.Array.Empty<VerifyBlock>(),
+            new Block(System.Array.Empty<AstNode>(), callGhost, loc),
+            null, System.Array.Empty<string>(), loc);
+        var module = new ModuleDecl("M", System.Array.Empty<ImportDecl>(),
+            new AstNode[] { bodyless, caller }, null, loc);
+
+        var taint = ExternTaintAnalyzer.Analyze(new[] { module });
+        Assert.False(taint.ReachesExtern("M.Caller"));
+        Assert.Null(taint.ReachedExtern("M.Caller"));
+        Assert.Empty(taint.TaintedFunctions);
+    }
+
+    [Fact]
     public void QualifiedCallToExtern_ResolvesThroughImportAlias()
     {
         var taint = Analyze(CryptoLib, """

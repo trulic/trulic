@@ -109,9 +109,12 @@ public sealed class CallGraph
         var externNodes = new HashSet<string>(StringComparer.Ordinal);
 
         // First pass: register every user function so name resolution can see
-        // them, regardless of import visibility. Externs (and any bodyless
-        // function) are registered as sink nodes — resolvable targets with no
-        // outgoing edges.
+        // them, regardless of import visibility. Only genuine `extern`
+        // declarations are recorded in ExternNodes — a bodyless non-extern
+        // function (degenerate; the parser requires a body for
+        // pure/contextual) is still a sink (it contributes no edges) but must
+        // not seed extern taint, so callers of one classify as out-of-module
+        // rather than being mislabelled as crossing the extern boundary.
         var byShortName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
@@ -122,7 +125,7 @@ public sealed class CallGraph
                 bodyGraph[qualified] = new HashSet<string>(StringComparer.Ordinal);
                 locations[qualified] = func.Location;
                 displayNames[qualified] = func.Name;
-                if (func.Kind == FunctionKind.Extern || func.Body is null)
+                if (func.Kind == FunctionKind.Extern)
                     externNodes.Add(qualified);
 
                 if (!byShortName.TryGetValue(func.Name, out var owners))
