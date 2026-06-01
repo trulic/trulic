@@ -105,9 +105,14 @@ public class EmitNamespaceCollisionAnalyzerTests
         var result = SemanticAnalyzer.Analyze([direct, prefixed]);
         var collisions = Collisions(result.Diagnostics);
 
-        Assert.Equal(2, collisions.Count);
-        Assert.All(collisions, d =>
-            Assert.Contains("RefundsFunctions", d.Message, StringComparison.Ordinal));
+        // Both modules emit a RefundsFunctions class AND (because both carry
+        // verify blocks) a __TrulicVerificationManifest — two colliding type
+        // names, reported at both modules each.
+        Assert.Equal(4, collisions.Count);
+        Assert.Equal(2, collisions.Count(d =>
+            d.Message.Contains("RefundsFunctions", StringComparison.Ordinal)));
+        Assert.Equal(2, collisions.Count(d =>
+            d.Message.Contains("__TrulicVerificationManifest", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -270,6 +275,91 @@ public class EmitNamespaceCollisionAnalyzerTests
 
         // And nothing else: the mapping is exact, not merely inclusive.
         Assert.Equal(expectedEmittedNames.Length * 2, collisions.Count);
+    }
+
+    [Fact]
+    public void SharedNamespace_BothModulesEmitManifests_ReportsManifestCollision()
+    {
+        // Co-located modules with disjoint declared type names can still
+        // collide on the synthesized __TrulicVerificationManifest class:
+        // ManifestEmitter emits one per module with verify blocks, into
+        // {emitNamespace}.Verification. One module verifies a transition,
+        // the other a function — no declared name overlaps, but both emit a
+        // manifest into the same namespace.
+        var transitionVerifier = Parse("""
+            module Acme.Refunds
+
+            union TicketStatus {
+              Open
+              Closed
+            }
+
+            shape Ticket {
+              Id: String
+              Status: TicketStatus
+
+              transitions on Status {
+                Close() {
+                  Open => Closed
+                }
+
+                verify "lifecycle" {
+                  Close(Ticket.Open) is { Status: TicketStatus.Closed }
+                }
+              }
+            }
+            """);
+        var functionVerifier = Parse("""
+            module Refunds
+            namespace Acme
+
+            pure Double(n: Integer): Integer
+              verify "doubles" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([transitionVerifier, functionVerifier]);
+        var collisions = Collisions(result.Diagnostics);
+
+        // The manifest collision is reported at both modules; nothing else
+        // collides (declared names are disjoint, only one module has functions).
+        Assert.Equal(2, collisions.Count);
+        Assert.All(collisions, d => Assert.Contains(
+            "__TrulicVerificationManifest", d.Message, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SharedNamespace_OnlyOneModuleEmitsManifest_NoManifestCollision()
+    {
+        // A module with no verify blocks emits no manifest, so co-locating it
+        // with a verifying module cannot produce a manifest collision.
+        var verifying = Parse("""
+            module Acme.Refunds
+
+            pure Double(n: Integer): Integer
+              verify "doubles" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var passive = Parse("""
+            module Refunds
+            namespace Acme
+
+            shape Receipt {
+              Id: String
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([verifying, passive]);
+
+        Assert.Empty(Collisions(result.Diagnostics));
     }
 
     // -----------------------------------------------------------------------

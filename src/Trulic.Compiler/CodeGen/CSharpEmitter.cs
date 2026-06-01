@@ -78,10 +78,13 @@ public static class CSharpEmitter
         // Each directive targets the imported module's *resolved* emit
         // namespace; an import whose module isn't in the compilation falls
         // back to the module path (today's behavior for unresolved imports).
+        // An import that co-locates into this module's own emit namespace
+        // needs no using at all.
         var importNamespaces = module.Imports
             .Select(i => i.ModulePath)
             .Where(p => !string.Equals(p, module.Name, StringComparison.Ordinal))
             .Select(p => ResolveImportedNamespace(p, lookupForNamespaces, config))
+            .Where(resolved => !string.Equals(resolved, ns, StringComparison.Ordinal))
             .Distinct(StringComparer.Ordinal)
             .ToList();
 

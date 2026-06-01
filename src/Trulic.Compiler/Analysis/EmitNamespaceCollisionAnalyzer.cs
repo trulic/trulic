@@ -120,5 +120,39 @@ public static class EmitNamespaceCollisionAnalyzer
             var shortName = module.Name.Split('.')[^1];
             emitted.Add(new EmittedType(shortName + "Functions", module, module.Location));
         }
+
+        // ManifestEmitter emits one __TrulicVerificationManifest class into
+        // {emitNamespace}.Verification per module that has verify blocks. Two
+        // co-located modules that both verify therefore collide on it even
+        // when every declared type name is disjoint. Tracked under its
+        // sub-namespace-qualified name so the diagnostic reads accurately.
+        if (EmitsVerificationManifest(module))
+        {
+            emitted.Add(new EmittedType(
+                "Verification.__TrulicVerificationManifest", module, module.Location));
+        }
+    }
+
+    /// <summary>
+    /// Mirrors <c>ManifestEmitter</c>'s emission predicate: a manifest exists
+    /// iff the module has at least one verify block on a function, on a
+    /// shape/entity transitions block, or on a projection.
+    /// </summary>
+    private static bool EmitsVerificationManifest(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var hasVerify = decl switch
+            {
+                FunctionDecl f => f.VerifyBlocks.Count > 0,
+                ShapeDecl s => s.Transitions is { VerifyBlocks.Count: > 0 },
+                EntityDecl e => e.Transitions is { VerifyBlocks.Count: > 0 },
+                ProjectionDecl p => p.VerifyBlocks.Count > 0,
+                _ => false,
+            };
+            if (hasVerify)
+                return true;
+        }
+        return false;
     }
 }

@@ -839,6 +839,39 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void ImportedModuleInSameResolvedNamespace_EmitsNoSelfUsing()
+    {
+        // Importing a module that co-locates into this module's own emit
+        // namespace must not produce a `using` of that namespace — types
+        // resolve without it, and a self-using is noise in generated code.
+        var library = TrulicParser.Parse("""
+            module Refunds
+            namespace Acme
+
+            shape Receipt {
+              Id: String
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Acme.Refunds
+
+            import Refunds { Receipt }
+
+            shape Order {
+              Id: String
+              Proof: Receipt
+            }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(consumer, [library, consumer]).Select(o => o.SourceText));
+
+        // Both modules resolve to namespace Acme.Refunds.
+        Assert.Contains("namespace Acme.Refunds;", output);
+        Assert.DoesNotContain("using Acme.Refunds;", output);
+    }
+
+    [Fact]
     public void ImportedModule_EmitsUsingDirective()
     {
         // Imported types resolve through a `using` directive for the imported
