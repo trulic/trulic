@@ -1,0 +1,21 @@
+module Fix.States
+
+union Status {
+  Pending
+  Active
+  Closed(Reason: String)
+}
+
+pure IsOpen(status: Status): Boolean
+{
+  match status {
+    Pending => return true
+    Active => return true
+    Closed(reason) => return false
+  };
+}
+
+pure Close(status: Status): Status
+{
+  return Status.Closed("done");
+}

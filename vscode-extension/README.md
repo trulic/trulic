@@ -1,6 +1,6 @@
 # Trulic VS Code Extension
 
-Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, document symbols, and semantic tokens.
+Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, document symbols, semantic tokens, live verification, and a refactoring suite.
 
 ## Using the Extension
 
@@ -8,11 +8,25 @@ Language support for Trulic — syntax highlighting, diagnostics, go-to-definiti
 2. Ensure `trulic` is on your PATH, or set `trulic.lspPath` in VS Code settings
 3. Open any `.trulic` file — the language server starts automatically
 
+### Refactoring
+
+| Refactor | How to invoke | What it does |
+|---|---|---|
+| **Find All References** | Right-click → *Trulic: Find All References*, or Shift+F12 | Shift+F12 shows the standard flat peek; the Trulic command additionally populates the **Trulic References** tree view in the Explorer, grouped by usage kind (type positions, patterns, with-expressions, verify blocks, imports, tag applications, fulfills) |
+| **Rename** | F2 on any symbol | Renames across every module in the workspace — declarations, references, imports, patterns, with-expressions. Module renames also rename the `.trulic` file. Refusals (built-ins, read-only stdlib symbols, conflicts) explain why with a `TRULIC` code |
+| **Move declaration** | Code action (lightbulb) on a declaration, or *Trulic: Move Declaration to Another Module* | Moves a top-level declaration to another module (or a brand-new one), adjusting imports everywhere; refuses moves that would create import cycles |
+| **Extract type alias** | Code action on a function `check` clause | Turns the check into a named `type` alias, retypes the parameter, and replaces every structurally identical check in the module |
+| **Extract function** | Code action on a selected expression | Creates a named function from the selection; free variables become parameters; the kind (pure/contextual) follows the selection's capability use |
+
+`fulfills` spec IDs are findable (grouped under *Fulfilled by*) but never renameable — they belong to external systems.
+
 ### Commands
 
 | Command | Description |
 |---|---|
 | `Trulic: Restart Language Server` | Stop and restart the LSP server without reloading the window |
+| `Trulic: Find All References (grouped by usage)` | Query references for the symbol at the cursor and show them in the Trulic References view |
+| `Trulic: Move Declaration to Another Module` | Pick a target module (or create a new one) for the declaration at the cursor |
 
 The server also restarts automatically when the `trulic.lspPath` setting changes.
 

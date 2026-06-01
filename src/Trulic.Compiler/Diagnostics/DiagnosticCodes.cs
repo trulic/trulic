@@ -233,6 +233,45 @@ public static class DiagnosticCodes
     public const string ConfigNonOverridableDiagnosticCode = "TRULIC4006";
     public const string FulfillsUnknownTracker = "TRULIC4007";
 
+    // LSP refactoring refusals (TRULIC5xxx) — emitted by the rename / move /
+    // extract engines when an edit cannot be applied safely. A refusal never
+    // partial-applies: the workspace edit is withheld entirely and the
+    // diagnostic explains why, naming the offending symbol and location.
+
+    /// <summary>The symbol is a built-in type or intrinsic (String, Integer, Option/Result variants, …).</summary>
+    public const string RenameBuiltInSymbol = "TRULIC5001";
+
+    /// <summary>The symbol's definition lives outside the workspace root (stdlib or installed library) and is read-only.</summary>
+    public const string RenameOutsideWorkspace = "TRULIC5002";
+
+    /// <summary>The symbol is informational (a fulfills spec ID): findable but owned by an external system.</summary>
+    public const string RenameInformationalSymbol = "TRULIC5003";
+
+    /// <summary>The new name collides with an existing declaration visible in a scope the rename touches.</summary>
+    public const string RenameConflict = "TRULIC5004";
+
+    /// <summary>The new name is not a valid Trulic identifier for this symbol kind.</summary>
+    public const string RenameInvalidName = "TRULIC5005";
+
+    /// <summary>A move would create an import cycle between modules.</summary>
+    public const string MoveCreatesImportCycle = "TRULIC5006";
+
+    /// <summary>The move target is an extern module, whose body is host-implemented.</summary>
+    public const string MoveTargetIsExternModule = "TRULIC5007";
+
+    /// <summary>The operation needs file create/rename support the client did not advertise (resourceOperations).</summary>
+    public const string RefactorRequiresFileOperations = "TRULIC5008";
+
+    /// <summary>The selection cannot be extracted (not an expression, crosses declaration boundaries, …).</summary>
+    public const string ExtractInvalidSelection = "TRULIC5009";
+
+    /// <summary>
+    /// The symbol has more than one declaration with the same name in the same scope
+    /// (duplicate-declaration errors mid-edit, or same-named bindings in sibling scopes),
+    /// so a rename cannot tell them apart and would silently skip all but one.
+    /// </summary>
+    public const string RenameAmbiguousSymbol = "TRULIC5010";
+
     // Tool-internal errors (TRULIC8xxx) — ADR-0003.
     // Encoder failure escape hatch. Maps the offending VC to
     // Unverified(EncoderError) without taking the build down.

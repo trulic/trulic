@@ -1,0 +1,7 @@
+module Fix.Body
+
+pure Price(quantity: Integer, unitPrice: Decimal, taxRate: Decimal): Decimal
+{
+  let subtotal = quantity * unitPrice;
+  return subtotal + subtotal * taxRate;
+}

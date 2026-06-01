@@ -17,7 +17,8 @@ Codes are grouped by category into numeric ranges:
 | `2xxx`        | Semantic       | Name resolution, type checking, analysis (incl. transitions, decision tables, units, entity identity) |
 | `3xxx`        | Contract       | Verification obligations — `verify` coverage, `proof` discharge outcomes, `conjecture` domain refusals |
 | `4xxx`        | Config         | `trulic.json` parse and validation errors |
-| `5xxx`-`7xxx` | *(reserved)*   | Unallocated. Held for future categories. |
+| `5xxx`        | Refactoring    | LSP refactoring refusals — rename / move / extract operations the engine declines to apply (never partial-applied) |
+| `6xxx`-`7xxx` | *(reserved)*   | Unallocated. Held for future categories. |
 | `8xxx`        | Tool-internal  | Encoder failures and other tool bugs; not user-actionable (see ADR-0003). |
 | `9xxx`        | *(reserved)*   | Held for formatter / lint-style suggestions (see #220). |
 

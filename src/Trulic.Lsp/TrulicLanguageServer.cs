@@ -52,11 +52,29 @@ public static class TrulicLanguageServer
                     capabilities.CodeLensRefreshSupported =
                         codeLens is { IsSupported: true } cl && cl.Value?.RefreshSupport == true;
 
+                    // workspaceEdit.resourceOperations gates file renames: a module
+                    // rename only includes the .trulic file rename when the client
+                    // can apply resource operations.
+                    var workspaceEditCapability = request.Capabilities?.Workspace?.WorkspaceEdit;
+                    var resourceOperations =
+                        workspaceEditCapability is { IsSupported: true } we ? we.Value?.ResourceOperations : null;
+                    capabilities.FileRenameSupported =
+                        resourceOperations?.Contains(ResourceOperationKind.Rename) == true;
+                    capabilities.FileCreateSupported =
+                        resourceOperations?.Contains(ResourceOperationKind.Create) == true;
+
                     // Modern clients may send only rootUri / workspaceFolders and
                     // leave the deprecated rootPath unset; resolve from all three
                     // so VS Code still picks up verify.maxParallelSmt and shares
                     // the proof cache under <root>/.trulic/proof-cache.
                     var rootPath = ResolveWorkspaceRoot(request);
+
+                    // Load every .trulic file under the root as a disk document so
+                    // workspace-wide operations (references, rename, move) see files
+                    // the user never opened in the editor.
+                    if (!string.IsNullOrEmpty(rootPath))
+                        workspace.InitializeRoot(rootPath);
+
                     var maxParallelSmt = TryLoadMaxParallelSmt(rootPath);
                     LiveVerificationCoordinator created = null!;
                     created = new LiveVerificationCoordinator(
@@ -80,7 +98,14 @@ public static class TrulicLanguageServer
                 .WithHandler<TrulicDocumentSymbolHandler>()
                 .WithHandler<TrulicCompletionHandler>()
                 .WithHandler<TrulicSemanticTokensHandler>()
-                .WithHandler<TrulicCodeLensHandler>();
+                .WithHandler<TrulicCodeLensHandler>()
+                .WithHandler<TrulicReferencesHandler>()
+                .WithHandler<TrulicCustomReferencesHandler>()
+                .WithHandler<TrulicRenameHandler>()
+                .WithHandler<TrulicPrepareRenameHandler>()
+                .WithHandler<TrulicRefactorCommandHandler>()
+                .WithHandler<TrulicCodeActionHandler>()
+                .WithHandler<TrulicWatchedFilesHandler>();
         }).ConfigureAwait(false);
 
         await server.WaitForExit.ConfigureAwait(false);
@@ -243,6 +268,18 @@ internal sealed class LspCapabilityState
     /// gating server-initiated <c>workspace/codeLens/refresh</c> requests.
     /// </summary>
     public bool CodeLensRefreshSupported { get; set; }
+
+    /// <summary>
+    /// Whether the client advertised <c>workspaceEdit.resourceOperations</c>
+    /// with rename support, so module renames can also rename the .trulic file.
+    /// </summary>
+    public bool FileRenameSupported { get; set; }
+
+    /// <summary>
+    /// Whether the client advertised <c>workspaceEdit.resourceOperations</c>
+    /// with create support, so moves can create new module files.
+    /// </summary>
+    public bool FileCreateSupported { get; set; }
 }
 
 /// <summary>
@@ -309,7 +346,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
     public override Task<Unit> Handle(DidOpenTextDocumentParams request, CancellationToken token)
     {
         var uri = request.TextDocument.Uri.ToString();
-        _workspace.OpenDocument(uri, request.TextDocument.Text);
+        _workspace.OpenDocument(uri, request.TextDocument.Text, request.TextDocument.Version);
         PublishDiagnostics(uri);
         var module = _workspace.GetDocumentModule(uri);
         var coordinator = _coordinator();
@@ -346,6 +383,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
         if (changes.Count == 0)
             return Unit.Task;
         var text = changes[^1].Text;
+        var version = request.TextDocument.Version;
 
         _scheduler.Schedule(uri, async scheduledToken =>
         {
@@ -354,7 +392,7 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
             // swap observed it.
             if (scheduledToken.IsCancellationRequested)
                 return;
-            _workspace.UpdateDocument(uri, text);
+            _workspace.UpdateDocument(uri, text, version);
             PublishDiagnostics(uri);
             var module = _workspace.GetDocumentModule(uri);
             var coordinator = _coordinator();
@@ -388,8 +426,13 @@ internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDi
         return Unit.Value;
     }
 
-    public override Task<Unit> Handle(DidSaveTextDocumentParams request, CancellationToken token) =>
-        Unit.Task;
+    public override Task<Unit> Handle(DidSaveTextDocumentParams request, CancellationToken token)
+    {
+        // After a save the on-disk content matches the editor content, so
+        // refresh the disk snapshot (used when the document is later closed).
+        _workspace.MarkDocumentSaved(request.TextDocument.Uri.ToString());
+        return Unit.Task;
+    }
 
     private void PublishDiagnostics(string uri) =>
         TrulicLanguageServer.PublishMergedDiagnostics(
@@ -650,4 +693,642 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
 
     public override Task<CodeLens> Handle(CodeLens request, CancellationToken cancellationToken) =>
         Task.FromResult(request);
+}
+
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; ReferencesResolver is tested directly.")]
+internal sealed class TrulicReferencesHandler : ReferencesHandlerBase
+{
+    private readonly TrulicWorkspace _workspace;
+
+    public TrulicReferencesHandler(TrulicWorkspace workspace) => _workspace = workspace;
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override ReferenceRegistrationOptions CreateRegistrationOptions(
+        ReferenceCapability capability,
+        ClientCapabilities clientCapabilities) =>
+        new() { DocumentSelector = TextDocumentSelector.ForLanguage("trulic") };
+
+    public override Task<LocationContainer?> Handle(
+        ReferenceParams request, CancellationToken cancellationToken)
+    {
+        var uri = request.TextDocument.Uri.ToString();
+        var (line, col) = LspPositionConverter.ToTrulic((int)request.Position.Line, (int)request.Position.Character);
+
+        var results = ReferencesResolver.Resolve(
+            _workspace, uri, line, col, request.Context?.IncludeDeclaration ?? false);
+
+        var locations = results.Select(r =>
+        {
+            var (lspLine, lspChar) = LspPositionConverter.ToLsp(r.Line, r.Column);
+            return new Location
+            {
+                Uri = DocumentUri.From(r.Uri),
+                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                    new Position(lspLine, lspChar),
+                    new Position(lspLine, lspChar + r.Length)),
+            };
+        }).ToList();
+
+        return Task.FromResult<LocationContainer?>(new LocationContainer(locations));
+    }
+}
+
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; ReferencesResolver is tested directly.")]
+internal sealed class TrulicCustomReferencesHandler
+    : OmniSharp.Extensions.JsonRpc.IJsonRpcRequestHandler<Refactoring.TrulicReferencesRequest, Refactoring.TrulicReferencesResponse?>
+{
+    private readonly TrulicWorkspace _workspace;
+
+    public TrulicCustomReferencesHandler(TrulicWorkspace workspace) => _workspace = workspace;
+
+    public Task<Refactoring.TrulicReferencesResponse?> Handle(
+        Refactoring.TrulicReferencesRequest request, CancellationToken cancellationToken)
+    {
+        var (line, col) = LspPositionConverter.ToTrulic(request.Line, request.Character);
+
+        var result = ReferencesResolver.ResolveWithKinds(_workspace, request.Uri, line, col);
+        if (result is null)
+            return Task.FromResult<Refactoring.TrulicReferencesResponse?>(null);
+
+        var response = new Refactoring.TrulicReferencesResponse(
+            result.Name,
+            result.Kind.ToString(),
+            result.Module,
+            result.Container,
+            result.Definition is null ? null : ToDto(result.Definition),
+            result.References.Select(ToDto).ToList());
+
+        return Task.FromResult<Refactoring.TrulicReferencesResponse?>(response);
+    }
+
+    private static Refactoring.TrulicReferenceDto ToDto(ReferenceLocation location)
+    {
+        var (lspLine, lspChar) = LspPositionConverter.ToLsp(location.Line, location.Column);
+        return new Refactoring.TrulicReferenceDto(
+            location.Uri, lspLine, lspChar, location.Length, location.Usage.ToString());
+    }
+}
+
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; RenameEngine is tested directly.")]
+internal sealed class TrulicRenameHandler : RenameHandlerBase
+{
+    private readonly TrulicWorkspace _workspace;
+    private readonly LspCapabilityState _capabilities;
+    private readonly ILanguageServerFacade _server;
+
+    public TrulicRenameHandler(
+        TrulicWorkspace workspace, LspCapabilityState capabilities, ILanguageServerFacade server)
+    {
+        _workspace = workspace;
+        _capabilities = capabilities;
+        _server = server;
+    }
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override RenameRegistrationOptions CreateRegistrationOptions(
+        RenameCapability capability,
+        ClientCapabilities clientCapabilities) =>
+        new()
+        {
+            DocumentSelector = TextDocumentSelector.ForLanguage("trulic"),
+            PrepareProvider = true,
+        };
+
+    public override Task<WorkspaceEdit?> Handle(RenameParams request, CancellationToken cancellationToken)
+    {
+        var uri = request.TextDocument.Uri.ToString();
+        var (line, col) = LspPositionConverter.ToTrulic((int)request.Position.Line, (int)request.Position.Character);
+
+        var outcome = Refactoring.RenameEngine.Rename(_workspace, uri, line, col, request.NewName);
+
+        if (outcome.Refusal is { } refusal)
+            // Refusals never partial-apply: surface the TRULIC code + message as
+            // a request error so the client shows why nothing changed.
+            throw new InvalidOperationException($"[{refusal.Code}] {refusal.Message}");
+
+        if (outcome.Edits is null || outcome.Edits.Count == 0)
+            return Task.FromResult<WorkspaceEdit?>(new WorkspaceEdit());
+
+        var documentChanges = outcome.Edits
+            .GroupBy(e => e.Uri)
+            .Select(group =>
+            {
+                var edits = group.Select(e =>
+                {
+                    var (startLine, startChar) = LspPositionConverter.ToLsp(e.Line, e.Column);
+                    return new TextEdit
+                    {
+                        Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                            new Position(startLine, startChar),
+                            new Position(startLine, startChar + e.Length)),
+                        NewText = e.NewText,
+                    };
+                }).ToList();
+
+                return new WorkspaceEditDocumentChange(new TextDocumentEdit
+                {
+                    TextDocument = new OptionalVersionedTextDocumentIdentifier
+                    {
+                        Uri = DocumentUri.From(group.Key),
+                        // Stale-document safety: the client refuses to apply edits
+                        // against a version it no longer has
+                        Version = outcome.DocumentVersions.TryGetValue(group.Key, out var version) ? version : null,
+                    },
+                    Edits = new TextEditContainer(edits),
+                });
+            })
+            .ToList();
+
+        // Module renames also rename the .trulic file to the new last segment,
+        // but only when the client can apply resource operations. Without the
+        // capability the text edits still apply and the user is told why the
+        // file kept its old name.
+        if (outcome.FileRenames.Count > 0)
+        {
+            if (_capabilities.FileRenameSupported)
+            {
+                foreach (var fileRename in outcome.FileRenames)
+                {
+                    documentChanges.Add(new WorkspaceEditDocumentChange(new RenameFile
+                    {
+                        OldUri = DocumentUri.From(fileRename.OldUri),
+                        NewUri = DocumentUri.From(fileRename.NewUri),
+                    }));
+                }
+            }
+            else
+            {
+                _server.Window.LogWarning(
+                    $"[{Trulic.Compiler.Diagnostics.DiagnosticCodes.RefactorRequiresFileOperations}] " +
+                    "File not renamed: the client does not support workspace file operations. " +
+                    $"Rename the file manually to match the new module name: {outcome.FileRenames[0].NewUri}");
+            }
+        }
+
+        // Record the applied rename in the cumulative manifest so external
+        // tooling (cross-language migration) can replay it.
+        Refactoring.RenameManifestWriter.Append(_workspace.RootPath, outcome);
+
+        return Task.FromResult<WorkspaceEdit?>(new WorkspaceEdit
+        {
+            DocumentChanges = new Container<WorkspaceEditDocumentChange>(documentChanges),
+        });
+    }
+}
+
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; RenameEngine is tested directly.")]
+internal sealed class TrulicPrepareRenameHandler : PrepareRenameHandlerBase
+{
+    private readonly TrulicWorkspace _workspace;
+
+    public TrulicPrepareRenameHandler(TrulicWorkspace workspace) => _workspace = workspace;
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override RenameRegistrationOptions CreateRegistrationOptions(
+        RenameCapability capability,
+        ClientCapabilities clientCapabilities) =>
+        new()
+        {
+            DocumentSelector = TextDocumentSelector.ForLanguage("trulic"),
+            PrepareProvider = true,
+        };
+
+    public override Task<RangeOrPlaceholderRange?> Handle(
+        PrepareRenameParams request, CancellationToken cancellationToken)
+    {
+        var uri = request.TextDocument.Uri.ToString();
+        var (line, col) = LspPositionConverter.ToTrulic((int)request.Position.Line, (int)request.Position.Character);
+
+        var outcome = Refactoring.RenameEngine.PrepareRename(_workspace, uri, line, col);
+
+        if (outcome.Refusal is { } refusal)
+            throw new InvalidOperationException($"[{refusal.Code}] {refusal.Message}");
+
+        if (outcome.Range is null)
+            return Task.FromResult<RangeOrPlaceholderRange?>(null);
+
+        var (startLine, startChar) = LspPositionConverter.ToLsp(outcome.Range.Line, outcome.Range.Column);
+        return Task.FromResult<RangeOrPlaceholderRange?>(new RangeOrPlaceholderRange(
+            new PlaceholderRange
+            {
+                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                    new Position(startLine, startChar),
+                    new Position(startLine, startChar + outcome.Range.Length)),
+                Placeholder = outcome.Range.Placeholder,
+            }));
+    }
+}
+
+/// <summary>
+/// workspace/executeCommand handler for the refactoring suite:
+/// <list type="bullet">
+/// <item><c>trulic.move</c> [sourceUri, line, character, targetModuleName, newModuleUri?]</item>
+/// <item><c>trulic.extractType</c> [uri, line, character, newTypeName]</item>
+/// <item><c>trulic.extractFunction</c> [uri, startLine, startCharacter, endLine, endCharacter, newFunctionName]</item>
+/// </list>
+/// Positions use LSP convention (0-based). Resulting edits are applied via
+/// workspace/applyEdit; refusals surface as window log errors with their
+/// TRULIC code.
+/// </summary>
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; the engines are tested directly.")]
+internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
+{
+    public const string MoveCommand = "trulic.move";
+    public const string ExtractTypeCommand = "trulic.extractType";
+    public const string ExtractFunctionCommand = "trulic.extractFunction";
+
+    private readonly TrulicWorkspace _workspace;
+    private readonly LspCapabilityState _capabilities;
+    private readonly ILanguageServerFacade _server;
+
+    public TrulicRefactorCommandHandler(
+        TrulicWorkspace workspace, LspCapabilityState capabilities, ILanguageServerFacade server)
+    {
+        _workspace = workspace;
+        _capabilities = capabilities;
+        _server = server;
+    }
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override ExecuteCommandRegistrationOptions CreateRegistrationOptions(
+        ExecuteCommandCapability capability,
+        ClientCapabilities clientCapabilities) =>
+        new() { Commands = new Container<string>(MoveCommand, ExtractTypeCommand, ExtractFunctionCommand) };
+
+    public override async Task<MediatR.Unit> Handle(
+        ExecuteCommandParams request, CancellationToken cancellationToken)
+    {
+        switch (request.Command)
+        {
+            case MoveCommand:
+                await HandleMoveAsync(request, cancellationToken).ConfigureAwait(false);
+                break;
+            case ExtractTypeCommand:
+                await HandleExtractTypeAsync(request, cancellationToken).ConfigureAwait(false);
+                break;
+            case ExtractFunctionCommand:
+                await HandleExtractFunctionAsync(request, cancellationToken).ConfigureAwait(false);
+                break;
+        }
+        return MediatR.Unit.Value;
+    }
+
+    private async Task HandleExtractTypeAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
+    {
+        var args = request.Arguments;
+        if (args is null || args.Count < 4)
+            return;
+
+        var uri = args[0]?.ToString() ?? "";
+        var (line, col) = LspPositionConverter.ToTrulic(
+            args[1]?.ToObject<int>() ?? 0, args[2]?.ToObject<int>() ?? 0);
+        var newName = args[3]?.ToString() ?? "";
+
+        var outcome = Refactoring.ExtractEngine.ExtractType(_workspace, uri, line, col, newName);
+        await ApplyExtractOutcomeAsync(outcome, $"Extract type {newName}", cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task HandleExtractFunctionAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
+    {
+        var args = request.Arguments;
+        if (args is null || args.Count < 6)
+            return;
+
+        var uri = args[0]?.ToString() ?? "";
+        var (startLine, startCol) = LspPositionConverter.ToTrulic(
+            args[1]?.ToObject<int>() ?? 0, args[2]?.ToObject<int>() ?? 0);
+        var (endLine, endCol) = LspPositionConverter.ToTrulic(
+            args[3]?.ToObject<int>() ?? 0, args[4]?.ToObject<int>() ?? 0);
+        var newName = args[5]?.ToString() ?? "";
+
+        var outcome = Refactoring.ExtractEngine.ExtractFunction(
+            _workspace, uri, startLine, startCol, endLine, endCol, newName);
+        await ApplyExtractOutcomeAsync(outcome, $"Extract function {newName}", cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task ApplyExtractOutcomeAsync(
+        Refactoring.ExtractOutcome outcome, string label, CancellationToken cancellationToken)
+    {
+        if (outcome.Refusal is { } refusal)
+        {
+            _server.Window.LogError($"[{refusal.Code}] {refusal.Message}");
+            return;
+        }
+
+        if (outcome.Edits is null || outcome.Edits.Count == 0)
+            return;
+
+        var documentChanges = BuildDocumentChanges(outcome.Edits);
+        await _server.Workspace.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams
+        {
+            Label = label,
+            Edit = new WorkspaceEdit
+            {
+                DocumentChanges = new Container<WorkspaceEditDocumentChange>(documentChanges),
+            },
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private List<WorkspaceEditDocumentChange> BuildDocumentChanges(
+        IReadOnlyList<Refactoring.RangeEdit> rangeEdits)
+    {
+        var documentChanges = new List<WorkspaceEditDocumentChange>();
+        foreach (var uriGroup in rangeEdits.GroupBy(e => e.Uri))
+        {
+            var edits = uriGroup.Select(e =>
+            {
+                var (startLine, startChar) = LspPositionConverter.ToLsp(e.StartLine, e.StartColumn);
+                var (endLine, endChar) = LspPositionConverter.ToLsp(e.EndLine, e.EndColumn);
+                return new TextEdit
+                {
+                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                        new Position(startLine, startChar),
+                        new Position(endLine, endChar)),
+                    NewText = e.NewText,
+                };
+            }).ToList();
+
+            documentChanges.Add(new WorkspaceEditDocumentChange(new TextDocumentEdit
+            {
+                TextDocument = new OptionalVersionedTextDocumentIdentifier
+                {
+                    Uri = DocumentUri.From(uriGroup.Key),
+                    Version = _workspace.GetDocumentVersion(uriGroup.Key),
+                },
+                Edits = new TextEditContainer(edits),
+            }));
+        }
+        return documentChanges;
+    }
+
+    private async Task HandleMoveAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
+    {
+        var args = request.Arguments;
+        if (args is null || args.Count < 4)
+            return;
+
+        var sourceUri = args[0]?.ToString() ?? "";
+        var lspLine = args[1]?.ToObject<int>() ?? 0;
+        var lspCharacter = args[2]?.ToObject<int>() ?? 0;
+        var targetModule = args[3]?.ToString() ?? "";
+        var newModuleUri = args.Count > 4 ? args[4]?.ToString() : null;
+
+        // Creating a new module file needs client-side create-file support
+        // (distinct from rename support: a client may advertise one but not the other)
+        if (newModuleUri is not null && !_capabilities.FileCreateSupported)
+        {
+            _server.Window.LogError(
+                $"[{Trulic.Compiler.Diagnostics.DiagnosticCodes.RefactorRequiresFileOperations}] " +
+                "Cannot move to a new module: the client does not support workspace file operations.");
+            return;
+        }
+
+        var (line, col) = LspPositionConverter.ToTrulic(lspLine, lspCharacter);
+        var outcome = Refactoring.MoveEngine.Move(
+            _workspace, sourceUri, line, col, targetModule, newModuleUri);
+
+        if (outcome.Refusal is { } refusal)
+        {
+            _server.Window.LogError($"[{refusal.Code}] {refusal.Message}");
+            return;
+        }
+
+        if (outcome.Edits is null || outcome.Edits.Count == 0)
+            return;
+
+        var documentChanges = new List<WorkspaceEditDocumentChange>();
+
+        // New module file first so subsequent text edits land in an existing file
+        if (outcome.NewFile is { } newFile)
+        {
+            documentChanges.Add(new WorkspaceEditDocumentChange(new CreateFile
+            {
+                Uri = DocumentUri.From(newFile.Uri),
+            }));
+            documentChanges.Add(new WorkspaceEditDocumentChange(new TextDocumentEdit
+            {
+                TextDocument = new OptionalVersionedTextDocumentIdentifier
+                {
+                    Uri = DocumentUri.From(newFile.Uri),
+                    Version = null,
+                },
+                Edits = new TextEditContainer(new TextEdit
+                {
+                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                        new Position(0, 0), new Position(0, 0)),
+                    NewText = newFile.Content,
+                }),
+            }));
+        }
+
+        foreach (var uriGroup in outcome.Edits.GroupBy(e => e.Uri))
+        {
+            var edits = uriGroup.Select(e =>
+            {
+                var (startLine, startChar) = LspPositionConverter.ToLsp(e.StartLine, e.StartColumn);
+                var (endLine, endChar) = LspPositionConverter.ToLsp(e.EndLine, e.EndColumn);
+                return new TextEdit
+                {
+                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                        new Position(startLine, startChar),
+                        new Position(endLine, endChar)),
+                    NewText = e.NewText,
+                };
+            }).ToList();
+
+            documentChanges.Add(new WorkspaceEditDocumentChange(new TextDocumentEdit
+            {
+                TextDocument = new OptionalVersionedTextDocumentIdentifier
+                {
+                    Uri = DocumentUri.From(uriGroup.Key),
+                    Version = _workspace.GetDocumentVersion(uriGroup.Key),
+                },
+                Edits = new TextEditContainer(edits),
+            }));
+        }
+
+        await _server.Workspace.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams
+        {
+            Label = $"Move to {targetModule}",
+            Edit = new WorkspaceEdit
+            {
+                DocumentChanges = new Container<WorkspaceEditDocumentChange>(documentChanges),
+            },
+        }, cancellationToken).ConfigureAwait(false);
+    }
+}
+
+/// <summary>
+/// textDocument/codeAction handler: offers the Extract Type, Extract Function,
+/// and Move refactors. Each action invokes a client-side command
+/// (trulic.*.prompt) that asks for the new name / target module and then calls
+/// the corresponding server executeCommand.
+/// </summary>
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; the engines are tested directly.")]
+internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
+{
+    private readonly TrulicWorkspace _workspace;
+
+    public TrulicCodeActionHandler(TrulicWorkspace workspace) => _workspace = workspace;
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override CodeActionRegistrationOptions CreateRegistrationOptions(
+        CodeActionCapability capability,
+        ClientCapabilities clientCapabilities) =>
+        new()
+        {
+            DocumentSelector = TextDocumentSelector.ForLanguage("trulic"),
+            CodeActionKinds = new Container<CodeActionKind>(
+                CodeActionKind.RefactorExtract, CodeActionKind.Refactor),
+            ResolveProvider = false,
+        };
+
+    public override Task<CommandOrCodeActionContainer?> Handle(
+        CodeActionParams request, CancellationToken cancellationToken)
+    {
+        var uri = request.TextDocument.Uri.ToString();
+        var module = _workspace.GetDocumentModule(uri);
+        if (module is null)
+            return Task.FromResult<CommandOrCodeActionContainer?>(new CommandOrCodeActionContainer());
+
+        var actions = new List<CommandOrCodeAction>();
+
+        var (startLine, _) = LspPositionConverter.ToTrulic(
+            (int)request.Range.Start.Line, (int)request.Range.Start.Character);
+
+        // Extract Type: the range starts on a function check clause
+        var hasCheckHere = module.Declarations.OfType<FunctionDecl>()
+            .Any(f => f.Checks.Any(c => c.Location.Line == startLine));
+        if (hasCheckHere)
+        {
+            actions.Add(new CommandOrCodeAction(new CodeAction
+            {
+                Title = "Extract type alias from check",
+                Kind = CodeActionKind.RefactorExtract,
+                Command = new Command
+                {
+                    Title = "Extract type alias from check",
+                    Name = "trulic.extractType.prompt",
+                    Arguments = new Newtonsoft.Json.Linq.JArray
+                    {
+                        uri, (int)request.Range.Start.Line, (int)request.Range.Start.Character,
+                    },
+                },
+            }));
+        }
+
+        // Extract Function: a non-empty selection inside a function body
+        var hasSelection = request.Range.Start != request.Range.End;
+        var insideFunctionBody = module.Declarations.OfType<FunctionDecl>()
+            .Any(f => f.Body is not null && startLine >= f.Body.Location.Line);
+        if (hasSelection && insideFunctionBody)
+        {
+            actions.Add(new CommandOrCodeAction(new CodeAction
+            {
+                Title = "Extract function from selection",
+                Kind = CodeActionKind.RefactorExtract,
+                Command = new Command
+                {
+                    Title = "Extract function from selection",
+                    Name = "trulic.extractFunction.prompt",
+                    Arguments = new Newtonsoft.Json.Linq.JArray
+                    {
+                        uri,
+                        (int)request.Range.Start.Line, (int)request.Range.Start.Character,
+                        (int)request.Range.End.Line, (int)request.Range.End.Character,
+                    },
+                },
+            }));
+        }
+
+        // Move: the range starts on a top-level declaration
+        var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
+        if (onDeclaration)
+        {
+            actions.Add(new CommandOrCodeAction(new CodeAction
+            {
+                Title = "Move declaration to another module",
+                Kind = CodeActionKind.Refactor,
+                Command = new Command
+                {
+                    Title = "Move declaration to another module",
+                    Name = "trulic.move.prompt",
+                    Arguments = new Newtonsoft.Json.Linq.JArray
+                    {
+                        uri, (int)request.Range.Start.Line, (int)request.Range.Start.Character,
+                    },
+                },
+            }));
+        }
+
+        return Task.FromResult<CommandOrCodeActionContainer?>(new CommandOrCodeActionContainer(actions));
+    }
+
+    public override Task<CodeAction> Handle(CodeAction request, CancellationToken cancellationToken) =>
+        Task.FromResult(request);
+}
+
+/// <summary>
+/// workspace/didChangeWatchedFiles handler: keeps disk-loaded documents in sync
+/// with external changes — files written by applied refactor edits (move into
+/// unopened or new files), git operations, or any other out-of-editor change.
+/// Without this, the symbol graph goes stale until the user opens the changed
+/// files or restarts the server.
+/// </summary>
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; the workspace reload behavior is tested directly.")]
+internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBase
+{
+    private readonly TrulicWorkspace _workspace;
+
+    public TrulicWatchedFilesHandler(TrulicWorkspace workspace) => _workspace = workspace;
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override DidChangeWatchedFilesRegistrationOptions CreateRegistrationOptions(
+        DidChangeWatchedFilesCapability capability,
+        ClientCapabilities clientCapabilities) =>
+        new()
+        {
+            Watchers = new Container<OmniSharp.Extensions.LanguageServer.Protocol.Models.FileSystemWatcher>(
+                new OmniSharp.Extensions.LanguageServer.Protocol.Models.FileSystemWatcher
+                {
+                    GlobPattern = new GlobPattern("**/*.trulic"),
+                    Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete,
+                }),
+        };
+
+    public override Task<Unit> Handle(DidChangeWatchedFilesParams request, CancellationToken cancellationToken)
+    {
+        foreach (var change in request.Changes)
+        {
+            var path = TrulicWorkspace.UriToPath(change.Uri.ToString());
+            if (path is null)
+                continue;
+
+            // Normalize to the workspace's canonical URI form so watcher events
+            // update the existing entry instead of adding a duplicate
+            var canonicalUri = TrulicWorkspace.PathToUri(path);
+
+            switch (change.Type)
+            {
+                case FileChangeType.Created:
+                case FileChangeType.Changed:
+                    try
+                    {
+                        if (File.Exists(path))
+                            _workspace.LoadDiskDocument(canonicalUri, File.ReadAllText(path));
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Unreadable file: keep the previous state
+                    }
+                    break;
+
+                case FileChangeType.Deleted:
+                    _workspace.DeleteDocument(canonicalUri);
+                    break;
+            }
+        }
+
+        return Unit.Task;
+    }
 }

@@ -1,0 +1,700 @@
+using Trulic.Lsp.Refactoring;
+
+namespace Trulic.Lsp.Tests.Refactoring;
+
+/// <summary>
+/// Tests for the workspace-wide symbol graph: every declaration (definition)
+/// and every reference to it, with usage kinds, across all documents.
+/// The graph is the shared engine behind References, Rename, Move, and Extract.
+/// </summary>
+public class SymbolGraphTests
+{
+    // Columns are 1-based and verified by hand against these sources; tests
+    // assert exact (line, column, length) spans because rename rewrites text
+    // by span — an off-by-one corrupts identifiers.
+
+    private const string LibModule = """
+        module Refs.Lib
+
+        type Money: Decimal
+
+        shape Item {
+          Price: Money
+          Count: Integer
+        }
+
+        pure Discount(amount: Money, rate: Decimal): Money
+        {
+          return amount * rate;
+        }
+        """;
+
+    private const string AppModule = """
+        module Refs.App
+
+        import Refs.Lib { Money, Discount }
+
+        shape Cart {
+          Total: Money
+        }
+
+        pure Checkout(cart: Cart): Money
+        {
+          return Discount(cart.Total, 0.1);
+        }
+        """;
+
+    private const string StatesModule = """
+        module Refs.States
+
+        union Status {
+          Draft
+          Active
+          Closed(Reason: String)
+        }
+
+        pure IsOpen(status: Status): Boolean
+        {
+          match status {
+            Draft => return true
+            Active => return true
+            Closed(reason) => return false
+          };
+        }
+
+        pure Close(status: Status): Status
+        {
+          return Status.Closed("done");
+        }
+        """;
+
+    private const string GovernanceModule = """
+        module Refs.Governance
+
+        tag PII propagates
+        tag Audited
+
+        @Audited
+        shape Person {
+          @PII
+          Email: String
+          Name: String
+
+          example Standard {
+            Email: "a@example.com"
+            Name: "Alice"
+          }
+        }
+
+        pure Anonymize(person: Person): Person
+          verify "clears email" {
+            (Person.Standard) is { Email: "" }
+          }
+        {
+          return person with { Email: "" };
+        }
+        """;
+
+    private const string FulfillsModule = """
+        module Refs.Specs
+
+        pure Double(x: Integer): Integer
+          fulfills("SPEC-001", "SPEC-002")
+          verify "doubles" {
+            (2) == 4
+          }
+        {
+          return x * 2;
+        }
+
+        pure Triple(x: Integer): Integer
+          fulfills("SPEC-001")
+        {
+          return x * 3;
+        }
+        """;
+
+    private static TrulicWorkspace CreateWorkspace(params (string Uri, string Content)[] docs)
+    {
+        var workspace = new TrulicWorkspace();
+        foreach (var (uri, content) in docs)
+            workspace.OpenDocument(uri, content);
+        return workspace;
+    }
+
+    private static SymbolGraph BuildGraph(params (string Uri, string Content)[] docs) =>
+        CreateWorkspace(docs).GetSymbolGraph();
+
+    // -------------------------------------------------------------------------
+    // Definitions: every declaration kind gets a definition with an exact
+    // name span (not the keyword span)
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Definition_TypeAlias_HasExactNameSpan()
+    {
+        var graph = BuildGraph(("file:///lib.trulic", LibModule));
+
+        var key = new SymbolKey(SymbolKind.Type, "Refs.Lib", "", "Money");
+        var def = graph.GetDefinition(key);
+
+        Assert.NotNull(def);
+        Assert.Equal("file:///lib.trulic", def.NameSpan.Uri);
+        Assert.Equal(3, def.NameSpan.Line);
+        Assert.Equal(6, def.NameSpan.Column);
+        Assert.Equal(5, def.NameSpan.Length);
+    }
+
+    [Fact]
+    public void Definition_Shape_HasExactNameSpan()
+    {
+        var graph = BuildGraph(("file:///lib.trulic", LibModule));
+
+        var def = graph.GetDefinition(new SymbolKey(SymbolKind.Type, "Refs.Lib", "", "Item"));
+
+        Assert.NotNull(def);
+        Assert.Equal(5, def.NameSpan.Line);
+        Assert.Equal(7, def.NameSpan.Column);
+        Assert.Equal(4, def.NameSpan.Length);
+    }
+
+    [Fact]
+    public void Definition_Function_HasExactNameSpan()
+    {
+        var graph = BuildGraph(("file:///lib.trulic", LibModule));
+
+        var def = graph.GetDefinition(new SymbolKey(SymbolKind.Function, "Refs.Lib", "", "Discount"));
+
+        Assert.NotNull(def);
+        Assert.Equal(10, def.NameSpan.Line);
+        Assert.Equal(6, def.NameSpan.Column);
+        Assert.Equal(8, def.NameSpan.Length);
+    }
+
+    [Fact]
+    public void Definition_Field_KeyedByContainerType()
+    {
+        var graph = BuildGraph(("file:///lib.trulic", LibModule));
+
+        var def = graph.GetDefinition(new SymbolKey(SymbolKind.Field, "Refs.Lib", "Item", "Price"));
+
+        Assert.NotNull(def);
+        Assert.Equal(6, def.NameSpan.Line);
+        Assert.Equal(3, def.NameSpan.Column);
+        Assert.Equal(5, def.NameSpan.Length);
+    }
+
+    [Fact]
+    public void Definition_Module_SpansDottedName()
+    {
+        var graph = BuildGraph(("file:///lib.trulic", LibModule));
+
+        var def = graph.GetDefinition(new SymbolKey(SymbolKind.Module, "", "", "Refs.Lib"));
+
+        Assert.NotNull(def);
+        Assert.Equal(1, def.NameSpan.Line);
+        Assert.Equal(8, def.NameSpan.Column);
+        Assert.Equal(8, def.NameSpan.Length);
+    }
+
+    [Fact]
+    public void Definition_UnionVariants_KeyedByContainerUnion()
+    {
+        var graph = BuildGraph(("file:///states.trulic", StatesModule));
+
+        var draft = graph.GetDefinition(new SymbolKey(SymbolKind.Variant, "Refs.States", "Status", "Draft"));
+        var closed = graph.GetDefinition(new SymbolKey(SymbolKind.Variant, "Refs.States", "Status", "Closed"));
+
+        Assert.NotNull(draft);
+        Assert.Equal(4, draft.NameSpan.Line);
+        Assert.Equal(3, draft.NameSpan.Column);
+
+        Assert.NotNull(closed);
+        Assert.Equal(6, closed.NameSpan.Line);
+        Assert.Equal(3, closed.NameSpan.Column);
+        Assert.Equal(6, closed.NameSpan.Length);
+    }
+
+    [Fact]
+    public void Definition_Tag_HasExactNameSpan()
+    {
+        var graph = BuildGraph(("file:///gov.trulic", GovernanceModule));
+
+        var def = graph.GetDefinition(new SymbolKey(SymbolKind.Tag, "Refs.Governance", "", "PII"));
+
+        Assert.NotNull(def);
+        Assert.Equal(3, def.NameSpan.Line);
+        Assert.Equal(5, def.NameSpan.Column);
+        Assert.Equal(3, def.NameSpan.Length);
+    }
+
+    [Fact]
+    public void Definition_Example_KeyedByContainerType()
+    {
+        var graph = BuildGraph(("file:///gov.trulic", GovernanceModule));
+
+        var def = graph.GetDefinition(new SymbolKey(SymbolKind.Example, "Refs.Governance", "Person", "Standard"));
+
+        Assert.NotNull(def);
+        Assert.Equal(12, def.NameSpan.Line);
+        Assert.Equal(11, def.NameSpan.Column);
+        Assert.Equal(8, def.NameSpan.Length);
+    }
+
+    [Fact]
+    public void Definition_FulfillsId_HasNoDefinition()
+    {
+        var graph = BuildGraph(("file:///specs.trulic", FulfillsModule));
+
+        // Fulfills IDs are informational symbols: referenced but never defined
+        var def = graph.GetDefinition(new SymbolKey(SymbolKind.FulfillsId, "", "", "SPEC-001"));
+
+        Assert.Null(def);
+    }
+
+    // -------------------------------------------------------------------------
+    // References: type positions
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void References_TypeAlias_AllTypePositions()
+    {
+        var graph = BuildGraph(("file:///lib.trulic", LibModule));
+
+        var refs = graph.GetReferences(new SymbolKey(SymbolKind.Type, "Refs.Lib", "", "Money"));
+
+        // Line 6 (field), line 10 (param + return type)
+        Assert.Equal(3, refs.Count);
+        Assert.Equal(3, refs.Count(r => r.Usage == UsageKind.TypePosition));
+        Assert.Contains(refs, r => r.Span.Line == 6 && r.Span.Column == 10);
+        Assert.Contains(refs, r => r.Span.Line == 10 && r.Span.Column == 23);
+        Assert.Contains(refs, r => r.Span.Line == 10 && r.Span.Column == 46);
+    }
+
+    [Fact]
+    public void References_BuiltInType_TrackedUnderBuiltinModule()
+    {
+        var graph = BuildGraph(("file:///lib.trulic", LibModule));
+
+        var refs = graph.GetReferences(new SymbolKey(SymbolKind.Type, "builtin", "", "Decimal"));
+
+        // Line 3 (alias base) and line 10 (rate param)
+        Assert.Equal(2, refs.Count);
+    }
+
+    // -------------------------------------------------------------------------
+    // References: cross-module binding
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void References_CrossModule_TypeBindsToDefiningModule()
+    {
+        var graph = BuildGraph(
+            ("file:///lib.trulic", LibModule),
+            ("file:///app.trulic", AppModule));
+
+        var refs = graph.GetReferences(new SymbolKey(SymbolKind.Type, "Refs.Lib", "", "Money"));
+
+        // Lib: field + param + return = 3.
+        // App: import list entry + Cart.Total field type + Checkout return type = 3.
+        Assert.Equal(6, refs.Count);
+        Assert.Equal(3, refs.Count(r => r.Span.Uri == "file:///app.trulic"));
+
+        var importRef = refs.Single(r => r.Usage == UsageKind.Import);
+        Assert.Equal("file:///app.trulic", importRef.Span.Uri);
+        Assert.Equal(3, importRef.Span.Line);
+    }
+
+    [Fact]
+    public void References_CrossModule_FunctionCallBindsToDefiningModule()
+    {
+        var graph = BuildGraph(
+            ("file:///lib.trulic", LibModule),
+            ("file:///app.trulic", AppModule));
+
+        var refs = graph.GetReferences(new SymbolKey(SymbolKind.Function, "Refs.Lib", "", "Discount"));
+
+        // Import list entry + call in Checkout
+        Assert.Equal(2, refs.Count);
+        Assert.Equal(1, refs.Count(r => r.Usage == UsageKind.Import));
+        Assert.Equal(1, refs.Count(r => r.Usage == UsageKind.ValuePosition));
+
+        var call = refs.Single(r => r.Usage == UsageKind.ValuePosition);
+        Assert.Equal(11, call.Span.Line);
+        Assert.Equal(10, call.Span.Column);
+    }
+
+    [Fact]
+    public void References_Module_ImportStatementsReferenceIt()
+    {
+        var graph = BuildGraph(
+            ("file:///lib.trulic", LibModule),
+            ("file:///app.trulic", AppModule));
+
+        var refs = graph.GetReferences(new SymbolKey(SymbolKind.Module, "", "", "Refs.Lib"));
+
+        Assert.Single(refs);
+        Assert.Equal(UsageKind.Import, refs[0].Usage);
+        Assert.Equal("file:///app.trulic", refs[0].Span.Uri);
+        Assert.Equal(3, refs[0].Span.Line);
+        Assert.Equal(8, refs[0].Span.Column);
+        Assert.Equal(8, refs[0].Span.Length);
+    }
+
+    // -------------------------------------------------------------------------
+    // References: variants, patterns, qualified constructors
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void References_Variant_InMatchPattern_HasInPatternKind()
+    {
+        var graph = BuildGraph(("file:///states.trulic", StatesModule));
+
+        var refs = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Refs.States", "Status", "Draft"));
+
+        Assert.Single(refs);
+        Assert.Equal(UsageKind.InPattern, refs[0].Usage);
+        Assert.Equal(12, refs[0].Span.Line);
+        Assert.Equal(5, refs[0].Span.Column);
+    }
+
+    [Fact]
+    public void References_Variant_QualifiedConstructor_HasValuePositionKind()
+    {
+        var graph = BuildGraph(("file:///states.trulic", StatesModule));
+
+        var refs = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Refs.States", "Status", "Closed"));
+
+        // Pattern (line 14) + qualified constructor Status.Closed (line 21)
+        Assert.Equal(2, refs.Count);
+        Assert.Equal(1, refs.Count(r => r.Usage == UsageKind.InPattern));
+
+        var ctor = refs.Single(r => r.Usage == UsageKind.ValuePosition);
+        Assert.Equal(20, ctor.Span.Line);
+        Assert.Equal(17, ctor.Span.Column);
+        Assert.Equal(6, ctor.Span.Length);
+    }
+
+    [Fact]
+    public void References_UnionType_QualifierInConstructorCounts()
+    {
+        var graph = BuildGraph(("file:///states.trulic", StatesModule));
+
+        var refs = graph.GetReferences(new SymbolKey(SymbolKind.Type, "Refs.States", "", "Status"));
+
+        // Line 9:  pure IsOpen(status: Status): Boolean        -> 1 type position
+        // Line 18: pure Close(status: Status): Status          -> 2 type positions
+        // Line 20: return Status.Closed("done") qualifier      -> 1 value position
+        Assert.Equal(4, refs.Count);
+        Assert.Equal(3, refs.Count(r => r.Usage == UsageKind.TypePosition));
+        Assert.Equal(1, refs.Count(r => r.Usage == UsageKind.ValuePosition));
+    }
+
+    // -------------------------------------------------------------------------
+    // References: fields, with-expressions, member access, examples
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void References_Field_MemberAccessOnTypedParameter()
+    {
+        var graph = BuildGraph(
+            ("file:///lib.trulic", LibModule),
+            ("file:///app.trulic", AppModule));
+
+        var refs = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.App", "Cart", "Total"));
+
+        // cart.Total in Checkout body
+        Assert.Single(refs);
+        Assert.Equal(UsageKind.ValuePosition, refs[0].Usage);
+        Assert.Equal(11, refs[0].Span.Line);
+        Assert.Equal(24, refs[0].Span.Column);
+    }
+
+    [Fact]
+    public void References_Field_InWithExpression_HasInWithKind()
+    {
+        var graph = BuildGraph(("file:///gov.trulic", GovernanceModule));
+
+        var refs = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Governance", "Person", "Email"));
+
+        // Email refs: example assignment (line 13), verify pattern field (line 20),
+        // with-expression (line 23)
+        Assert.Equal(3, refs.Count);
+        Assert.Equal(1, refs.Count(r => r.Usage == UsageKind.InWith));
+
+        var withRef = refs.Single(r => r.Usage == UsageKind.InWith);
+        Assert.Equal(23, withRef.Span.Line);
+    }
+
+    [Fact]
+    public void References_Example_QualifiedReferenceInVerify()
+    {
+        var graph = BuildGraph(("file:///gov.trulic", GovernanceModule));
+
+        var refs = graph.GetReferences(new SymbolKey(SymbolKind.Example, "Refs.Governance", "Person", "Standard"));
+
+        // (Person.Standard) in the verify block
+        Assert.Single(refs);
+        Assert.Equal(UsageKind.InVerify, refs[0].Usage);
+        Assert.Equal(20, refs[0].Span.Line);
+    }
+
+    // -------------------------------------------------------------------------
+    // References: tags
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void References_Tag_ApplicationsOnShapeAndField()
+    {
+        var graph = BuildGraph(("file:///gov.trulic", GovernanceModule));
+
+        var piiRefs = graph.GetReferences(new SymbolKey(SymbolKind.Tag, "Refs.Governance", "", "PII"));
+        var auditedRefs = graph.GetReferences(new SymbolKey(SymbolKind.Tag, "Refs.Governance", "", "Audited"));
+
+        Assert.Single(piiRefs);
+        Assert.Equal(UsageKind.TagUse, piiRefs[0].Usage);
+        Assert.Equal(8, piiRefs[0].Span.Line);
+
+        Assert.Single(auditedRefs);
+        Assert.Equal(UsageKind.TagUse, auditedRefs[0].Usage);
+        Assert.Equal(6, auditedRefs[0].Span.Line);
+    }
+
+    // -------------------------------------------------------------------------
+    // References: fulfills IDs (informational, definition-less)
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void References_FulfillsId_GroupsAcrossDeclarations()
+    {
+        var graph = BuildGraph(("file:///specs.trulic", FulfillsModule));
+
+        var spec1 = graph.GetReferences(new SymbolKey(SymbolKind.FulfillsId, "", "", "SPEC-001"));
+        var spec2 = graph.GetReferences(new SymbolKey(SymbolKind.FulfillsId, "", "", "SPEC-002"));
+
+        // SPEC-001 is fulfilled by both Double and Triple
+        Assert.Equal(2, spec1.Count);
+        Assert.Equal(2, spec1.Count(r => r.Usage == UsageKind.Fulfills));
+        Assert.Contains(spec1, r => r.Span.Line == 4);
+        Assert.Contains(spec1, r => r.Span.Line == 13);
+
+        Assert.Single(spec2);
+        Assert.Equal(4, spec2[0].Span.Line);
+    }
+
+    // -------------------------------------------------------------------------
+    // References: locals (parameters, let bindings)
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void References_Parameter_ReferencedInBody()
+    {
+        var graph = BuildGraph(("file:///lib.trulic", LibModule));
+
+        var refs = graph.GetReferences(
+            new SymbolKey(SymbolKind.Local, "Refs.Lib", "Discount", "amount"));
+
+        Assert.Single(refs);
+        Assert.Equal(12, refs[0].Span.Line);
+        Assert.Equal(10, refs[0].Span.Column);
+    }
+
+    // -------------------------------------------------------------------------
+    // Verify context
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void References_InsideVerifyBlock_HaveInVerifyKind()
+    {
+        var graph = BuildGraph(("file:///gov.trulic", GovernanceModule));
+
+        // Person.Standard example reference and Email pattern field both sit
+        // inside the verify block of Anonymize
+        var exampleRefs = graph.GetReferences(
+            new SymbolKey(SymbolKind.Example, "Refs.Governance", "Person", "Standard"));
+        var fieldRefs = graph.GetReferences(
+            new SymbolKey(SymbolKind.Field, "Refs.Governance", "Person", "Email"));
+
+        Assert.All(exampleRefs, r => Assert.Equal(UsageKind.InVerify, r.Usage));
+        Assert.Contains(fieldRefs, r => r.Usage == UsageKind.InVerify && r.Span.Line == 20);
+    }
+
+    // -------------------------------------------------------------------------
+    // Position lookup: FindSymbolAt
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void FindSymbolAt_OnDefinitionName_ReturnsKey()
+    {
+        var graph = BuildGraph(("file:///lib.trulic", LibModule));
+
+        // "Money" in "type Money: Decimal" (line 3, col 6-10)
+        var key = graph.FindSymbolAt("file:///lib.trulic", 3, 8);
+
+        Assert.NotNull(key);
+        Assert.Equal(SymbolKind.Type, key.Kind);
+        Assert.Equal("Money", key.Name);
+        Assert.Equal("Refs.Lib", key.Module);
+    }
+
+    [Fact]
+    public void FindSymbolAt_OnReference_ReturnsKey()
+    {
+        var graph = BuildGraph(
+            ("file:///lib.trulic", LibModule),
+            ("file:///app.trulic", AppModule));
+
+        // "Money" in "  Total: Money" of app.trulic (line 6, col 10)
+        var key = graph.FindSymbolAt("file:///app.trulic", 6, 12);
+
+        Assert.NotNull(key);
+        Assert.Equal(SymbolKind.Type, key.Kind);
+        Assert.Equal("Money", key.Name);
+        Assert.Equal("Refs.Lib", key.Module);
+    }
+
+    [Fact]
+    public void FindSymbolAt_OnFulfillsString_ReturnsFulfillsKey()
+    {
+        var graph = BuildGraph(("file:///specs.trulic", FulfillsModule));
+
+        // "SPEC-001" string literal on line 4
+        var key = graph.FindSymbolAt("file:///specs.trulic", 4, 14);
+
+        Assert.NotNull(key);
+        Assert.Equal(SymbolKind.FulfillsId, key.Kind);
+        Assert.Equal("SPEC-001", key.Name);
+    }
+
+    [Fact]
+    public void FindSymbolAt_OnKeyword_ReturnsNull()
+    {
+        var graph = BuildGraph(("file:///lib.trulic", LibModule));
+
+        // "type" keyword on line 3, col 1
+        Assert.Null(graph.FindSymbolAt("file:///lib.trulic", 3, 2));
+    }
+
+    [Fact]
+    public void FindSymbolAt_OnWhitespace_ReturnsNull()
+    {
+        var graph = BuildGraph(("file:///lib.trulic", LibModule));
+
+        Assert.Null(graph.FindSymbolAt("file:///lib.trulic", 2, 1));
+    }
+
+    // -------------------------------------------------------------------------
+    // Usage kind full mapping: a single source exercising every kind, with
+    // exact counts per kind (existence checks alone can hide mis-mapping)
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void UsageKinds_FullMapping_ExactCountsPerKind()
+    {
+        var graph = BuildGraph(
+            ("file:///lib.trulic", LibModule),
+            ("file:///app.trulic", AppModule),
+            ("file:///states.trulic", StatesModule),
+            ("file:///gov.trulic", GovernanceModule),
+            ("file:///specs.trulic", FulfillsModule));
+
+        var allRefs = graph.AllReferences.ToList();
+        var byKind = allRefs
+            .GroupBy(r => r.Usage)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        // Every usage kind the issue names must appear in this corpus
+        Assert.True(byKind.ContainsKey(UsageKind.TypePosition), "no TypePosition refs");
+        Assert.True(byKind.ContainsKey(UsageKind.ValuePosition), "no ValuePosition refs");
+        Assert.True(byKind.ContainsKey(UsageKind.InVerify), "no InVerify refs");
+        Assert.True(byKind.ContainsKey(UsageKind.InWith), "no InWith refs");
+        Assert.True(byKind.ContainsKey(UsageKind.InPattern), "no InPattern refs");
+        Assert.True(byKind.ContainsKey(UsageKind.Import), "no Import refs");
+        Assert.True(byKind.ContainsKey(UsageKind.TagUse), "no TagUse refs");
+        Assert.True(byKind.ContainsKey(UsageKind.Fulfills), "no Fulfills refs");
+
+        // Definition is never a reference usage: definitions live in
+        // GetDefinition, not GetReferences
+        Assert.False(byKind.ContainsKey(UsageKind.Definition));
+
+        // Exact counts for the kinds that are easy to mis-map
+        Assert.Equal(3, byKind[UsageKind.InPattern]);   // Draft, Active, Closed patterns
+        Assert.Equal(2, byKind[UsageKind.TagUse]);      // @Audited, @PII
+        Assert.Equal(3, byKind[UsageKind.Fulfills]);    // SPEC-001 x2, SPEC-002 x1
+        Assert.Equal(3, byKind[UsageKind.Import]);      // Refs.Lib module + Money + Discount
+    }
+
+    // -------------------------------------------------------------------------
+    // Incrementality: graph refreshes when documents change
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void GetSymbolGraph_SameInstanceUntilDocumentChanges()
+    {
+        var workspace = CreateWorkspace(("file:///lib.trulic", LibModule));
+
+        var graph1 = workspace.GetSymbolGraph();
+        var graph2 = workspace.GetSymbolGraph();
+        Assert.Same(graph1, graph2);
+
+        workspace.UpdateDocument("file:///lib.trulic", LibModule + "\n");
+        var graph3 = workspace.GetSymbolGraph();
+        Assert.NotSame(graph1, graph3);
+    }
+
+    [Fact]
+    public void UpdateDocument_GraphReflectsNewContent()
+    {
+        var workspace = CreateWorkspace(("file:///lib.trulic", LibModule));
+
+        var graph1 = workspace.GetSymbolGraph();
+        Assert.NotNull(graph1.GetDefinition(new SymbolKey(SymbolKind.Type, "Refs.Lib", "", "Money")));
+
+        var renamed = LibModule.Replace("Money", "Cash");
+        workspace.UpdateDocument("file:///lib.trulic", renamed);
+
+        var graph2 = workspace.GetSymbolGraph();
+        Assert.Null(graph2.GetDefinition(new SymbolKey(SymbolKind.Type, "Refs.Lib", "", "Money")));
+        Assert.NotNull(graph2.GetDefinition(new SymbolKey(SymbolKind.Type, "Refs.Lib", "", "Cash")));
+    }
+
+    [Fact]
+    public void CloseDocument_RemovesItsSymbolsFromGraph()
+    {
+        var workspace = CreateWorkspace(
+            ("file:///lib.trulic", LibModule),
+            ("file:///app.trulic", AppModule));
+
+        workspace.CloseDocument("file:///app.trulic");
+
+        var graph = workspace.GetSymbolGraph();
+        var refs = graph.GetReferences(new SymbolKey(SymbolKind.Type, "Refs.Lib", "", "Money"));
+
+        // Only lib's own references remain
+        Assert.Equal(3, refs.Count);
+        Assert.All(refs, r => Assert.Equal("file:///lib.trulic", r.Span.Uri));
+    }
+
+    // -------------------------------------------------------------------------
+    // All definitions enumeration (used by conflict detection)
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void AllDefinitions_CoversEveryDeclarationKind()
+    {
+        var graph = BuildGraph(
+            ("file:///lib.trulic", LibModule),
+            ("file:///states.trulic", StatesModule),
+            ("file:///gov.trulic", GovernanceModule));
+
+        var byKind = graph.AllDefinitions
+            .GroupBy(d => d.Key.Kind)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        Assert.Equal(3, byKind[SymbolKind.Module]);   // Refs.Lib, Refs.States, Refs.Governance
+        Assert.Equal(4, byKind[SymbolKind.Type]);     // Money, Item, Status, Person
+        Assert.Equal(3, byKind[SymbolKind.Variant]);  // Draft, Active, Closed
+        Assert.Equal(2, byKind[SymbolKind.Tag]);      // PII, Audited
+        Assert.Equal(1, byKind[SymbolKind.Example]);  // Person.Standard
+    }
+}

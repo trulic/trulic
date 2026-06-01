@@ -1,0 +1,12 @@
+module Fix.Ctx
+
+entity Order {
+  Id: Uuid
+  UpdatedAt: Option<DateTime>
+}
+
+contextual Touch(order: Order): Order
+  using [Moment]
+{
+  return order with { UpdatedAt: Some(Moment) };
+}

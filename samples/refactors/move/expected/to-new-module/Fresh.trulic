@@ -1,0 +1,11 @@
+module Fix.Fresh
+
+shape Standalone {
+  Name: String
+  Count: Integer
+
+  example Default {
+    Name: "x"
+    Count: 1
+  }
+}

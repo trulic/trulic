@@ -1,0 +1,72 @@
+{
+  "refactor": "move",
+  "cases": [
+    {
+      "name": "standalone-shape",
+      "uri": "Source.trulic",
+      "line": 12,
+      "column": 7,
+      "targetModule": "Fix.Target"
+    },
+    {
+      "name": "shape-with-docs-and-deps",
+      "uri": "Source.trulic",
+      "line": 8,
+      "column": 7,
+      "targetModule": "Fix.Target"
+    },
+    {
+      "name": "type-alias-with-dependent",
+      "uri": "Source.trulic",
+      "line": 22,
+      "column": 6,
+      "targetModule": "Fix.Target"
+    },
+    {
+      "name": "function",
+      "uri": "Source.trulic",
+      "line": 28,
+      "column": 6,
+      "targetModule": "Fix.Target"
+    },
+    {
+      "name": "tag-decl",
+      "uri": "Source.trulic",
+      "line": 5,
+      "column": 5,
+      "targetModule": "Fix.Target"
+    },
+    {
+      "name": "to-new-module",
+      "uri": "Source.trulic",
+      "line": 12,
+      "column": 7,
+      "targetModule": "Fix.Fresh",
+      "newModuleUri": "Fresh.trulic"
+    },
+    {
+      "name": "refusal-extern-target",
+      "uri": "Source.trulic",
+      "line": 12,
+      "column": 7,
+      "targetModule": "Fix.Native",
+      "expectRefusal": "TRULIC5007"
+    },
+    {
+      "name": "refusal-cycle",
+      "uri": "Source.trulic",
+      "line": 24,
+      "column": 7,
+      "targetModule": "Fix.Target",
+      "expectRefusal": "TRULIC5006"
+    },
+    {
+      "name": "refusal-missing-target",
+      "uri": "Source.trulic",
+      "line": 12,
+      "column": 7,
+      "targetModule": "Fix.Nowhere",
+      "expectRefusal": "TRULIC2002"
+    }
+  ]
+}

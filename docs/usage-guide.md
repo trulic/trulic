@@ -24,6 +24,7 @@ This guide walks through Trulic's features in the order you will typically use t
 - [15. Boundary Patterns](#15-boundary-patterns)
   - [15.1 Preconditions for Cross-Aggregate Facts](#151-preconditions-for-cross-aggregate-facts)
   - [15.2 Time-Based Rules and Scheduled Triggers](#152-time-based-rules-and-scheduled-triggers)
+- [16. Authoring & Refactoring](#16-authoring--refactoring)
 
 ---
 
@@ -747,6 +748,40 @@ A predicate that conflates "is it time?" with "do the side-effects" would be unt
 
 - `Recurrence` as a first-class value type — distinct concern (what schedules look like as data); see backlog.
 - For recurring rules that need cron-like cadence in the *spec*, capture the recurrence as input data the predicate reads, not as embedded scheduling logic.
+
+---
+
+## 16. Authoring & Refactoring
+
+The Trulic LSP (VS Code extension, or any LSP client) ships a refactoring suite built on a workspace-wide symbol graph. Every operation is all-or-nothing: when an edit cannot be applied safely it is refused with a `TRULIC5xxx` diagnostic naming the reason — never partially applied.
+
+### Find All References
+
+References work on every symbol kind: types, functions, fields, union variants, tags, modules, examples, and `fulfills` spec IDs. Each reference carries a usage kind (type position, value position, in pattern, in with-expression, in verify block, import, tag application). In VS Code, *Trulic: Find All References* populates the **Trulic References** view grouped by usage kind; `fulfills` IDs group every declaration that fulfills a given spec.
+
+### Rename
+
+Renaming rewrites the definition and every reference across all modules in the workspace, including imports, patterns, and with-expressions. Renaming a module also renames its `.trulic` file (when the file follows the last-segment naming convention and the client supports file operations). Applied renames append to `.trulic/renames.json` (see `docs/spec/rename-manifest.schema.json`) so external tooling can follow.
+
+Rename refuses, with the offending name and location:
+
+| Refusal | Code |
+|---|---|
+| Built-in types and intrinsics | `TRULIC5001` |
+| Symbols defined outside the workspace root (stdlib, vendored libraries) | `TRULIC5002` |
+| `fulfills` spec IDs (owned by external systems) | `TRULIC5003` |
+| The new name collides with a visible declaration | `TRULIC5004` |
+| The new name violates Trulic naming conventions | `TRULIC5005` |
+| The symbol has more than one declaration with the same name (duplicate declarations, or same-named bindings in sibling scopes) | `TRULIC5010` |
+
+### Move
+
+Moving a top-level declaration to another module cuts its full span (doc comments, tags, nested examples and verifies) and inserts it into the target, adjusting imports everywhere: the target gains imports for the declaration's dependencies, the source gains an import if it still uses the declaration, consumers' selective imports split between old and new homes, and emptied imports are stripped. Moves refuse when the target is an extern module (`TRULIC5007`) or when the move would create an import cycle (`TRULIC5006`, naming the cycle).
+
+### Extract
+
+- **Extract type alias** — on a function `check` clause constraining a single parameter: the check becomes a named `type` alias (rewritten over `value`), the parameter is retyped, and every structurally identical check in the module is replaced the same way.
+- **Extract function** — on a selected expression: free variables become typed parameters and the new function's kind follows the selection's capability footprint (`contextual` carrying the capability when the selection touches one, `pure` otherwise).
 
 ---
 
