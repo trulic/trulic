@@ -57,7 +57,7 @@ public static class TrulicProjectConfigLoader
         {
             json = File.ReadAllText(configPath);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return (TrulicProjectConfig.Empty, new[]
             {

@@ -80,7 +80,6 @@ public static class CSharpEmitter
         // back to the module path (today's behavior for unresolved imports).
         var importNamespaces = module.Imports
             .Select(i => i.ModulePath)
-            .Distinct(StringComparer.Ordinal)
             .Where(p => !string.Equals(p, module.Name, StringComparison.Ordinal))
             .Select(p => ResolveImportedNamespace(p, lookupForNamespaces, config))
             .Distinct(StringComparer.Ordinal)
