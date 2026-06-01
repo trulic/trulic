@@ -1,0 +1,360 @@
+using Trulic.Lsp.Refactoring;
+
+namespace Trulic.Lsp.Tests.Refactoring;
+
+/// <summary>
+/// Tests for the Move engine: relocating a top-level declaration to another
+/// module, with import-graph adjustments, cycle refusal, and extern refusal.
+/// </summary>
+public class MoveEngineTests
+{
+    // -------------------------------------------------------------------------
+    // Clean move: no dependencies in either direction
+    // -------------------------------------------------------------------------
+
+    private const string SourceWithStandalone = """
+        module Mv.Source
+
+        shape Standalone {
+          Name: String
+          Count: Integer
+        }
+
+        type Keep: String
+        """;
+
+    private const string TargetModule = """
+        module Mv.Target
+
+        type Unrelated: Integer
+        """;
+
+    [Fact]
+    public void Move_StandaloneShape_CutsFromSourceAndInsertsIntoTarget()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///source.trulic", SourceWithStandalone);
+        workspace.OpenDocument("file:///target.trulic", TargetModule);
+
+        // Cursor on "Standalone" (line 3, col 7)
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 3, 8, "Mv.Target");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // One deletion in source covering the shape block
+        var deletion = outcome.Edits.Single(e => e.Uri == "file:///source.trulic" && e.NewText.Length == 0);
+        Assert.Equal(3, deletion.StartLine);
+        Assert.True(deletion.EndLine >= 6, $"deletion should cover the whole block, got end line {deletion.EndLine}");
+
+        // One insertion in target containing the shape text
+        var insertion = outcome.Edits.Single(e => e.Uri == "file:///target.trulic");
+        Assert.Contains("shape Standalone {", insertion.NewText);
+        Assert.Contains("Count: Integer", insertion.NewText);
+        // Inserted after the module declaration (line 1)
+        Assert.True(insertion.StartLine > 1);
+    }
+
+    [Fact]
+    public void Move_CutSite_DoesNotLeaveDoubledBlankLine()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///source.trulic", SourceWithStandalone);
+        workspace.OpenDocument("file:///target.trulic", TargetModule);
+
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 3, 8, "Mv.Target");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Apply the source edits and verify the cut site has no doubled blank line
+        var sourceEdits = outcome.Edits.Where(e => e.Uri == "file:///source.trulic").ToList();
+        var result = ExtractEngineTests.ApplyEdits(SourceWithStandalone, sourceEdits);
+
+        Assert.DoesNotContain("\n\n\n", result);
+        // The remaining declaration is still intact
+        Assert.Contains("type Keep: String", result);
+    }
+
+    [Fact]
+    public void Move_NoDependencies_AddsNoImports()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///source.trulic", SourceWithStandalone);
+        workspace.OpenDocument("file:///target.trulic", TargetModule);
+
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 3, 8, "Mv.Target");
+
+        Assert.NotNull(outcome.Edits);
+        Assert.DoesNotContain(outcome.Edits, e => e.NewText.Contains("import"));
+    }
+
+    // -------------------------------------------------------------------------
+    // Move with docs and tags: the whole span travels
+    // -------------------------------------------------------------------------
+
+    private const string SourceWithDocumented = """
+        module Mv.Source
+
+        tag Important
+
+        /// A documented shape with a tag.
+        @Important
+        shape Documented {
+          Name: String
+
+          example Standard {
+            Name: "doc"
+          }
+        }
+        """;
+
+    [Fact]
+    public void Move_DeclarationWithDocsTagsAndExamples_MovesWholeSpan()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///source.trulic", SourceWithDocumented);
+        workspace.OpenDocument("file:///target.trulic", TargetModule);
+
+        // Cursor on "Documented" (line 7, col 7)
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 7, 8, "Mv.Target");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var insertion = outcome.Edits.Single(e =>
+            e.Uri == "file:///target.trulic" && e.NewText.Contains("shape Documented"));
+        // Doc comment, tag application, and nested example all travel
+        Assert.Contains("/// A documented shape with a tag.", insertion.NewText);
+        Assert.Contains("@Important", insertion.NewText);
+        Assert.Contains("example Standard {", insertion.NewText);
+
+        // The moved shape applies @Important, which stays behind in the source
+        // module — so the target also needs an import for it
+        Assert.Contains(outcome.Edits, e =>
+            e.Uri == "file:///target.trulic" && e.NewText.Contains("import Mv.Source { Important }"));
+
+        // Deletion starts at the doc comment line (5), not the shape keyword line (7)
+        var deletion = outcome.Edits.Single(e => e.Uri == "file:///source.trulic" && e.NewText.Length == 0);
+        Assert.Equal(5, deletion.StartLine);
+    }
+
+    // -------------------------------------------------------------------------
+    // Import adjustments
+    // -------------------------------------------------------------------------
+
+    private const string SourceWithDependency = """
+        module Mv.Source
+
+        import Mv.Other { Helper }
+
+        shape Moved {
+          Extra: Helper
+        }
+        """;
+
+    private const string OtherModule = """
+        module Mv.Other
+
+        type Helper: Decimal
+        """;
+
+    [Fact]
+    public void Move_DeclarationWithExternalDependency_TargetGainsImport_SourceLosesIt()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///source.trulic", SourceWithDependency);
+        workspace.OpenDocument("file:///target.trulic", TargetModule);
+        workspace.OpenDocument("file:///other.trulic", OtherModule);
+
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 5, 8, "Mv.Target");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Target gains the dependency import
+        Assert.Contains(outcome.Edits, e =>
+            e.Uri == "file:///target.trulic" && e.NewText.Contains("import Mv.Other { Helper }"));
+
+        // Source's now-unused import is stripped
+        Assert.Contains(outcome.Edits, e =>
+            e.Uri == "file:///source.trulic" && e.StartLine == 3 && e.NewText.Length == 0);
+    }
+
+    private const string SourceStillUsing = """
+        module Mv.Source
+
+        shape Moved {
+          Name: String
+        }
+
+        pure Use(m: Moved): String
+        {
+          return m.Name;
+        }
+        """;
+
+    [Fact]
+    public void Move_SourceStillReferencesDeclaration_SourceGainsImport()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///source.trulic", SourceStillUsing);
+        workspace.OpenDocument("file:///target.trulic", TargetModule);
+
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 3, 8, "Mv.Target");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Source needs to import the moved shape from its new home
+        Assert.Contains(outcome.Edits, e =>
+            e.Uri == "file:///source.trulic" && e.NewText.Contains("import Mv.Target { Moved }"));
+    }
+
+    private const string ConsumerModule = """
+        module Mv.Consumer
+
+        import Mv.Source { Standalone, Keep }
+
+        shape Wrapper {
+          Inner: Standalone
+          Label: Keep
+        }
+        """;
+
+    [Fact]
+    public void Move_ReferencingModule_SelectiveImportSplitAcrossModules()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///source.trulic", SourceWithStandalone);
+        workspace.OpenDocument("file:///target.trulic", TargetModule);
+        workspace.OpenDocument("file:///consumer.trulic", ConsumerModule);
+
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 3, 8, "Mv.Target");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var consumerEdits = outcome.Edits.Where(e => e.Uri == "file:///consumer.trulic").ToList();
+        Assert.NotEmpty(consumerEdits);
+
+        // The consumer's import of Standalone moves from Mv.Source to Mv.Target;
+        // Keep stays imported from Mv.Source
+        var combined = string.Join("\n", consumerEdits.Select(e => e.NewText));
+        Assert.Contains("import Mv.Target { Standalone }", combined);
+        Assert.Contains("Keep", combined); // Keep remains imported from source
+        Assert.DoesNotContain("import Mv.Source { Standalone", combined);
+    }
+
+    // -------------------------------------------------------------------------
+    // Refusals
+    // -------------------------------------------------------------------------
+
+    private const string ExternTarget = """
+        extern module Mv.Native impl "Native.impl.cs"
+
+        extern Hash(input: String): String
+        """;
+
+    [Fact]
+    public void Move_ToExternModule_Refused()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///source.trulic", SourceWithStandalone);
+        workspace.OpenDocument("file:///native.trulic", ExternTarget);
+
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 3, 8, "Mv.Native");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.MoveTargetIsExternModule, outcome.Refusal.Code);
+        Assert.Contains("Mv.Native", outcome.Refusal.Message);
+    }
+
+    private const string CycleSource = """
+        module Mv.Source
+
+        type Keep: String
+
+        shape Moved {
+          Name: Keep
+        }
+
+        pure Use(m: Moved): Keep
+        {
+          return m.Name;
+        }
+        """;
+
+    [Fact]
+    public void Move_CreatingImportCycle_RefusedWithCyclePath()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///source.trulic", CycleSource);
+        workspace.OpenDocument("file:///target.trulic", TargetModule);
+
+        // Moving Moved to Mv.Target: target would need Keep from source,
+        // and source would need Moved from target -> cycle
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 5, 8, "Mv.Target");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.MoveCreatesImportCycle, outcome.Refusal.Code);
+        // The cycle is reported in the message
+        Assert.Contains("Mv.Source", outcome.Refusal.Message);
+        Assert.Contains("Mv.Target", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void Move_TargetModuleDoesNotExist_RefusedUnlessCreating()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///source.trulic", SourceWithStandalone);
+
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 3, 8, "Mv.Nonexistent");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Contains("Mv.Nonexistent", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void Move_PositionNotOnDeclaration_NoOp()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///source.trulic", SourceWithStandalone);
+        workspace.OpenDocument("file:///target.trulic", TargetModule);
+
+        // Line 2 is blank
+        var outcome = MoveEngine.Move(workspace, "file:///source.trulic", 2, 1, "Mv.Target");
+
+        Assert.Null(outcome.Edits);
+        Assert.Null(outcome.Refusal);
+    }
+
+    // -------------------------------------------------------------------------
+    // Move to a new module (file creation)
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Move_ToNewModule_CreatesFileWithModuleDeclarationAndShape()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///project/source.trulic", SourceWithStandalone);
+
+        var outcome = MoveEngine.Move(
+            workspace, "file:///project/source.trulic", 3, 8, "Mv.Fresh",
+            newModuleUri: "file:///project/Fresh.trulic");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.NotNull(outcome.NewFile);
+
+        Assert.Equal("file:///project/Fresh.trulic", outcome.NewFile.Uri);
+        Assert.StartsWith("module Mv.Fresh", outcome.NewFile.Content, StringComparison.Ordinal);
+        Assert.Contains("shape Standalone {", outcome.NewFile.Content);
+
+        // Source still gets the deletion edit
+        Assert.Contains(outcome.Edits, e => e.Uri == "file:///project/source.trulic" && e.NewText.Length == 0);
+    }
+}

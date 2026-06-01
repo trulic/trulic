@@ -1,0 +1,13 @@
+module Fix.Target
+
+type Unrelated: Integer
+
+shape Standalone {
+  Name: String
+  Count: Integer
+
+  example Default {
+    Name: "x"
+    Count: 1
+  }
+}

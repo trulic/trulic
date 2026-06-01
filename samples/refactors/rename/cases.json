@@ -1,0 +1,149 @@
+{
+  "refactor": "rename",
+  "cases": [
+    {
+      "name": "type-alias-cross-module",
+      "uri": "Lib.trulic",
+      "line": 3,
+      "column": 6,
+      "newName": "Cash"
+    },
+    {
+      "name": "type-shape",
+      "uri": "Lib.trulic",
+      "line": 5,
+      "column": 7,
+      "newName": "Product"
+    },
+    {
+      "name": "type-shape-cross-module",
+      "uri": "App.trulic",
+      "line": 5,
+      "column": 7,
+      "newName": "Basket"
+    },
+    {
+      "name": "type-union",
+      "uri": "States.trulic",
+      "line": 3,
+      "column": 7,
+      "newName": "Lifecycle"
+    },
+    {
+      "name": "function-with-import-and-call",
+      "uri": "Lib.trulic",
+      "line": 10,
+      "column": 6,
+      "newName": "ApplyRate"
+    },
+    {
+      "name": "function-from-call-site",
+      "uri": "App.trulic",
+      "line": 11,
+      "column": 10,
+      "newName": "Reduce"
+    },
+    {
+      "name": "field-member-access",
+      "uri": "App.trulic",
+      "line": 6,
+      "column": 3,
+      "newName": "GrandTotal"
+    },
+    {
+      "name": "field-shape-internal",
+      "uri": "Lib.trulic",
+      "line": 6,
+      "column": 3,
+      "newName": "UnitPrice"
+    },
+    {
+      "name": "field-with-verify-and-with",
+      "uri": "Gov.trulic",
+      "line": 9,
+      "column": 3,
+      "newName": "Address"
+    },
+    {
+      "name": "variant-pattern-and-ctor",
+      "uri": "States.trulic",
+      "line": 6,
+      "column": 3,
+      "newName": "Done"
+    },
+    {
+      "name": "variant-bare-pattern",
+      "uri": "States.trulic",
+      "line": 4,
+      "column": 3,
+      "newName": "Pending"
+    },
+    {
+      "name": "tag-with-applications",
+      "uri": "Gov.trulic",
+      "line": 3,
+      "column": 5,
+      "newName": "Sensitive"
+    },
+    {
+      "name": "example-block",
+      "uri": "Gov.trulic",
+      "line": 12,
+      "column": 11,
+      "newName": "Default"
+    },
+    {
+      "name": "local-parameter",
+      "uri": "Lib.trulic",
+      "line": 10,
+      "column": 15,
+      "newName": "value"
+    },
+    {
+      "name": "local-from-body-reference",
+      "uri": "Lib.trulic",
+      "line": 12,
+      "column": 10,
+      "newName": "sum"
+    },
+    {
+      "name": "module-decl-and-imports",
+      "uri": "Lib.trulic",
+      "line": 1,
+      "column": 8,
+      "newName": "Fix.Core"
+    },
+    {
+      "name": "refusal-builtin",
+      "uri": "Lib.trulic",
+      "line": 3,
+      "column": 13,
+      "newName": "MyDecimal",
+      "expectRefusal": "TRULIC5001"
+    },
+    {
+      "name": "refusal-fulfills-id",
+      "uri": "Specs.trulic",
+      "line": 4,
+      "column": 14,
+      "newName": "SPEC-002",
+      "expectRefusal": "TRULIC5003"
+    },
+    {
+      "name": "refusal-conflict",
+      "uri": "Lib.trulic",
+      "line": 3,
+      "column": 6,
+      "newName": "Item",
+      "expectRefusal": "TRULIC5004"
+    },
+    {
+      "name": "refusal-invalid-name",
+      "uri": "Lib.trulic",
+      "line": 3,
+      "column": 6,
+      "newName": "cash",
+      "expectRefusal": "TRULIC5005"
+    }
+  ]
+}

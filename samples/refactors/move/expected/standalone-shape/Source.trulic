@@ -1,0 +1,27 @@
+module Fix.Source
+
+import Fix.Other { Helper }
+import Fix.Target { Standalone }
+
+tag Critical
+
+/// A shape that depends on another module.
+shape Dependent {
+  Extra: Helper
+}
+
+type Keep: String
+
+shape Linked {
+  Label: Keep
+}
+
+pure UseStandalone(s: Standalone): String
+{
+  return s.Name;
+}
+
+pure UseLinked(l: Linked): Keep
+{
+  return l.Label;
+}

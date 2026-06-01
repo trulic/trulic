@@ -1,0 +1,50 @@
+{
+  "refactor": "extract-type",
+  "cases": [
+    {
+      "name": "decimal-check-module-wide",
+      "uri": "Checks.trulic",
+      "line": 4,
+      "column": 3,
+      "newName": "NonNegativeAmount"
+    },
+    {
+      "name": "string-contains-check",
+      "uri": "Checks.trulic",
+      "line": 16,
+      "column": 3,
+      "newName": "ValidEmail"
+    },
+    {
+      "name": "integer-positive-check",
+      "uri": "Checks.trulic",
+      "line": 22,
+      "column": 3,
+      "newName": "PositiveQuantity"
+    },
+    {
+      "name": "refusal-multi-param-check",
+      "uri": "Checks.trulic",
+      "line": 28,
+      "column": 3,
+      "newName": "Settled",
+      "expectRefusal": "TRULIC5009"
+    },
+    {
+      "name": "refusal-conflict-builtin",
+      "uri": "Checks.trulic",
+      "line": 4,
+      "column": 3,
+      "newName": "Decimal",
+      "expectRefusal": "TRULIC5004"
+    },
+    {
+      "name": "refusal-invalid-name",
+      "uri": "Checks.trulic",
+      "line": 4,
+      "column": 3,
+      "newName": "bad name",
+      "expectRefusal": "TRULIC5005"
+    }
+  ]
+}

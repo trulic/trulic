@@ -1,0 +1,13 @@
+module Fix.Core
+
+type Money: Decimal
+
+shape Item {
+  Price: Money
+  Count: Integer
+}
+
+pure Discount(amount: Money, rate: Decimal): Money
+{
+  return amount * rate;
+}

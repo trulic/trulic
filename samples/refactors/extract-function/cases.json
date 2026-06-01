@@ -1,0 +1,61 @@
+{
+  "refactor": "extract-function",
+  "cases": [
+    {
+      "name": "binary-expression",
+      "uri": "Body.trulic",
+      "line": 6,
+      "column": 10,
+      "endLine": 6,
+      "endColumn": 39,
+      "newName": "WithTax"
+    },
+    {
+      "name": "params-become-args",
+      "uri": "Body.trulic",
+      "line": 5,
+      "column": 18,
+      "endLine": 5,
+      "endColumn": 38,
+      "newName": "Subtotal"
+    },
+    {
+      "name": "capability-contextual",
+      "uri": "Ctx.trulic",
+      "line": 11,
+      "column": 10,
+      "endLine": 11,
+      "endColumn": 48,
+      "newName": "Stamp"
+    },
+    {
+      "name": "single-identifier-pure",
+      "uri": "Ctx.trulic",
+      "line": 11,
+      "column": 10,
+      "endLine": 11,
+      "endColumn": 15,
+      "newName": "Identity"
+    },
+    {
+      "name": "refusal-conflict",
+      "uri": "Body.trulic",
+      "line": 6,
+      "column": 10,
+      "endLine": 6,
+      "endColumn": 39,
+      "newName": "Price",
+      "expectRefusal": "TRULIC5004"
+    },
+    {
+      "name": "refusal-not-expression",
+      "uri": "Body.trulic",
+      "line": 6,
+      "column": 3,
+      "endLine": 6,
+      "endColumn": 18,
+      "newName": "Broken",
+      "expectRefusal": "TRULIC5009"
+    }
+  ]
+}

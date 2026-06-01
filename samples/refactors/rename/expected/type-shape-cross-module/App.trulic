@@ -1,0 +1,12 @@
+module Fix.App
+
+import Fix.Lib { Money, Discount }
+
+shape Basket {
+  Total: Money
+}
+
+pure Checkout(cart: Basket): Money
+{
+  return Discount(cart.Total, 0.1);
+}

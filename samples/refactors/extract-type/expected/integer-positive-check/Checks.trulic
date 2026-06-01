@@ -1,0 +1,33 @@
+module Fix.Checks
+
+pure Withdraw(amount: Decimal, balance: Decimal): Decimal
+  check amount >= 0.0 rejects InvalidAmount("negative")
+{
+  return balance - amount;
+}
+
+pure Deposit(sum: Decimal, balance: Decimal): Decimal
+  check sum >= 0.0 rejects InvalidAmount("negative")
+{
+  return balance + sum;
+}
+
+pure Register(email: String, name: String): String
+  check email.contains("@") rejects InvalidEmail("missing @")
+{
+  return email;
+}
+
+type PositiveQuantity: Integer
+  check value > 0 rejects InvalidQuantity("must be positive")
+
+pure Reserve(quantity: PositiveQuantity, stock: Integer): Integer
+{
+  return stock - quantity;
+}
+
+pure Settle(paid: Decimal, owed: Decimal): Decimal
+  check paid == owed rejects Mismatch("amounts differ")
+{
+  return paid;
+}

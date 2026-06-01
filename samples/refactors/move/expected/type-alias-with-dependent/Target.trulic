@@ -1,0 +1,5 @@
+module Fix.Target
+
+type Unrelated: Integer
+
+type Keep: String

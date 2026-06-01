@@ -1,0 +1,1537 @@
+namespace Trulic.Lsp.Refactoring;
+
+/// <summary>
+/// Workspace-wide reverse index of every symbol definition and every reference
+/// to it, with usage kinds. The shared engine behind References, Rename, Move,
+/// and Extract.
+/// </summary>
+public sealed class SymbolGraph
+{
+    private readonly Dictionary<SymbolKey, SymbolDefinition> _definitions;
+    private readonly HashSet<SymbolKey> _ambiguousKeys;
+    private readonly Dictionary<SymbolKey, List<SymbolReference>> _references;
+    private readonly Dictionary<string, List<(SymbolSpan Span, SymbolKey Key)>> _spansByUri;
+
+    private SymbolGraph(
+        List<SymbolDefinition> definitions,
+        List<SymbolReference> references)
+    {
+        // Keys are name-based, so two declarations can collide on one key:
+        // duplicate declarations (TRULIC2003 mid-edit code) or same-named
+        // bindings in sibling scopes (match arms, projection handlers). The map
+        // keeps the last definition; the colliding keys are remembered so rename
+        // can refuse instead of silently skipping all but one declaration.
+        _definitions = new Dictionary<SymbolKey, SymbolDefinition>();
+        _ambiguousKeys = new HashSet<SymbolKey>();
+        foreach (var def in definitions)
+        {
+            if (_definitions.ContainsKey(def.Key))
+                _ambiguousKeys.Add(def.Key);
+            _definitions[def.Key] = def;
+        }
+
+        _references = new Dictionary<SymbolKey, List<SymbolReference>>();
+        foreach (var reference in references)
+        {
+            if (!_references.TryGetValue(reference.Key, out var list))
+                _references[reference.Key] = list = new List<SymbolReference>();
+            list.Add(reference);
+        }
+
+        // Position index: every definition and reference span, per URI, for
+        // cursor-position lookup
+        _spansByUri = new Dictionary<string, List<(SymbolSpan, SymbolKey)>>();
+        foreach (var def in definitions)
+            AddSpan(def.NameSpan, def.Key);
+        foreach (var reference in references)
+            AddSpan(reference.Span, reference.Key);
+
+        foreach (var spans in _spansByUri.Values)
+            spans.Sort((a, b) => a.Span.Line != b.Span.Line
+                ? a.Span.Line.CompareTo(b.Span.Line)
+                : a.Span.Column.CompareTo(b.Span.Column));
+    }
+
+    private void AddSpan(SymbolSpan span, SymbolKey key)
+    {
+        if (!_spansByUri.TryGetValue(span.Uri, out var list))
+            _spansByUri[span.Uri] = list = new List<(SymbolSpan, SymbolKey)>();
+        list.Add((span, key));
+    }
+
+    /// <summary>Builds the graph from every document tracked by the workspace.</summary>
+    public static SymbolGraph Build(TrulicWorkspace workspace)
+    {
+        var definitions = new List<SymbolDefinition>();
+        var references = new List<SymbolReference>();
+
+        foreach (var uri in workspace.GetAllDocumentUris())
+        {
+            var module = workspace.GetDocumentModule(uri);
+            var table = workspace.GetSymbolTable(uri);
+            var tokens = workspace.GetTokens(uri);
+            if (module is null || table is null)
+                continue;
+
+            var walker = new DocumentSymbolWalker(uri, module, table, tokens);
+            walker.Walk(definitions, references);
+        }
+
+        return new SymbolGraph(definitions, references);
+    }
+
+    /// <summary>The defining occurrence of a symbol, or null for definition-less symbols (built-ins, fulfills IDs).</summary>
+    public SymbolDefinition? GetDefinition(SymbolKey key) =>
+        _definitions.TryGetValue(key, out var def) ? def : null;
+
+    /// <summary>
+    /// Whether more than one declaration produced this key. Such symbols cannot be
+    /// renamed safely: only one definition span survives in the graph, so the edit
+    /// would silently leave the other declarations untouched.
+    /// </summary>
+    public bool HasAmbiguousDefinitions(SymbolKey key) => _ambiguousKeys.Contains(key);
+
+    /// <summary>All referencing occurrences of a symbol (excluding the definition itself).</summary>
+    public IReadOnlyList<SymbolReference> GetReferences(SymbolKey key) =>
+        _references.TryGetValue(key, out var refs) ? refs : [];
+
+    /// <summary>The symbol whose definition or reference span contains the given position.</summary>
+    public SymbolKey? FindSymbolAt(string uri, int line, int column) =>
+        FindOccurrenceAt(uri, line, column)?.Key;
+
+    /// <summary>
+    /// The symbol occurrence (key + exact span) containing the given position,
+    /// or null when the position is not on a symbol.
+    /// </summary>
+    public SymbolOccurrence? FindOccurrenceAt(string uri, int line, int column)
+    {
+        if (!_spansByUri.TryGetValue(uri, out var spans))
+            return null;
+
+        foreach (var (span, key) in spans)
+        {
+            if (span.Line > line)
+                break;
+            if (span.Line == line && column >= span.Column && column < span.Column + span.Length)
+                return new SymbolOccurrence(key, span);
+        }
+
+        return null;
+    }
+
+    /// <summary>Every definition in the workspace.</summary>
+    public IEnumerable<SymbolDefinition> AllDefinitions => _definitions.Values;
+
+    /// <summary>Every reference in the workspace.</summary>
+    public IEnumerable<SymbolReference> AllReferences => _references.Values.SelectMany(r => r);
+}
+
+/// <summary>
+/// Walks one document's AST and emits symbol definitions and references.
+/// Identifier spans come from the token stream because AST nodes only carry
+/// start positions (often of the introducing keyword, not the name itself).
+/// </summary>
+internal sealed class DocumentSymbolWalker
+{
+    private readonly string _uri;
+    private readonly ModuleDecl _module;
+    private readonly SymbolTable _table;
+    private readonly IReadOnlyList<Token> _tokens;
+
+    private List<SymbolDefinition> _definitions = null!;
+    private List<SymbolReference> _references = null!;
+
+    // Context flags for usage-kind classification
+    private bool _inVerify;
+    private bool _inWith;
+    private bool _inPattern;
+
+    // Local scope of the function / check being walked: name -> type name (or null when unknown)
+    private readonly Dictionary<string, string?> _locals = new();
+    private string _containerFunction = "";
+
+    public DocumentSymbolWalker(
+        string uri, ModuleDecl module, SymbolTable table, IReadOnlyList<Token> tokens)
+    {
+        _uri = uri;
+        _module = module;
+        _table = table;
+        _tokens = tokens;
+    }
+
+    public void Walk(List<SymbolDefinition> definitions, List<SymbolReference> references)
+    {
+        _definitions = definitions;
+        _references = references;
+
+        WalkModuleDeclaration();
+        WalkImports();
+
+        foreach (var decl in _module.Declarations)
+            WalkTopLevel(decl);
+    }
+
+    // -------------------------------------------------------------------------
+    // Top-level declarations
+    // -------------------------------------------------------------------------
+
+    private void WalkModuleDeclaration()
+    {
+        var span = FindNameSpan(_module.Location, _module.Name);
+        if (span is not null)
+            _definitions.Add(new SymbolDefinition(ModuleKey(_module.Name), span, _module));
+    }
+
+    private void WalkImports()
+    {
+        foreach (var import in _module.Imports)
+        {
+            // The module path references the imported module
+            var moduleSpan = FindNameSpan(import.Location, import.ModulePath);
+            if (moduleSpan is not null)
+                _references.Add(new SymbolReference(ModuleKey(import.ModulePath), moduleSpan, UsageKind.Import));
+
+            // Selective-import names reference the imported types/functions
+            var searchFrom = import.Location;
+            foreach (var name in import.TypeList)
+            {
+                var span = FindNameSpan(searchFrom, name);
+                if (span is null)
+                    continue;
+                searchFrom = new SourceLocation(span.Line, span.Column + span.Length);
+
+                var key = ResolveTypeKey(name) ?? ResolveFunctionKey(name);
+                if (key is not null)
+                    _references.Add(new SymbolReference(key, span, UsageKind.Import));
+            }
+        }
+    }
+
+    private void WalkTopLevel(AstNode decl)
+    {
+        switch (decl)
+        {
+            case TypeAliasDecl alias: WalkTypeAlias(alias); break;
+            case ShapeDecl shape:
+                WalkShapeLike(shape, shape.Name, shape.TraitImpls, shape.Fields, shape.Checks,
+                    shape.Transitions, shape.Examples, shape.Tags, shape.ImplementBlocks);
+                break;
+            case EntityDecl entity:
+                WalkShapeLike(entity, entity.Name, entity.TraitImpls, entity.Fields, entity.Checks,
+                    entity.Transitions, entity.Examples, entity.Tags, entity.ImplementBlocks);
+                break;
+            case UnionDecl union: WalkUnion(union, union.Name, union.Variants); break;
+            case ErrorDecl error: WalkUnion(error, error.Name, error.Variants); break;
+            case TraitDecl trait: WalkTrait(trait); break;
+            case FunctionDecl function: WalkFunction(function); break;
+            case TagDecl tag: WalkTagDecl(tag); break;
+            case ProjectionDecl projection: WalkProjection(projection); break;
+        }
+    }
+
+    private void WalkTypeAlias(TypeAliasDecl alias)
+    {
+        AddDefinition(SymbolKind.Type, "", alias.Name, alias, alias.Location);
+        WalkTypeRef(alias.BaseType);
+        if (alias.RejectsType is not null)
+            WalkTypeRef(alias.RejectsType);
+
+        // `value` is the implicit subject of type alias checks
+        WithLocals(alias.Name, new Dictionary<string, string?> { ["value"] = alias.BaseType.Name }, () =>
+        {
+            foreach (var check in alias.Checks)
+                WalkCheck(check);
+        });
+    }
+
+    private void WalkShapeLike(
+        AstNode decl, string name, IReadOnlyList<TypeRef> traitImpls,
+        IReadOnlyList<FieldDecl> fields, IReadOnlyList<CheckClause> checks,
+        TransitionsBlock? transitions, IReadOnlyList<ExampleBlock> examples,
+        IReadOnlyList<TagApplication> tags, IReadOnlyList<ImplementBlock> implementBlocks)
+    {
+        AddDefinition(SymbolKind.Type, "", name, decl, decl.Location);
+
+        WalkTags(tags);
+
+        foreach (var traitImpl in traitImpls)
+            WalkTypeRef(traitImpl);
+
+        foreach (var field in fields)
+        {
+            AddDefinition(SymbolKind.Field, name, field.Name, field, field.Location);
+            WalkTypeRef(field.Type);
+            WalkTags(field.Tags);
+            if (field.Default is not null)
+                WalkExpr(field.Default);
+        }
+
+        // Shape-level checks see fields as locals of the shape's own type
+        WithLocals(name, FieldsAsLocals(fields), () =>
+        {
+            foreach (var check in checks)
+                WalkCheck(check);
+        });
+
+        if (transitions is not null)
+            WalkTransitions(transitions, name, fields);
+
+        foreach (var example in examples)
+        {
+            AddDefinition(SymbolKind.Example, name, example.Name, example, example.Location);
+            WalkFieldAssignments(example.Assignments, name, example.Location, UsageKind.ValuePosition);
+        }
+
+        foreach (var implement in implementBlocks)
+        {
+            // implement TraitName { TraitField: Own.Field.Path }
+            var traitSpan = FindNameSpan(implement.Location, implement.TraitName);
+            var traitKey = ResolveTypeKey(implement.TraitName);
+            if (traitSpan is not null && traitKey is not null)
+                _references.Add(new SymbolReference(traitKey, traitSpan, UsageKind.TypePosition));
+
+            foreach (var mapping in implement.Mappings)
+            {
+                // Trait-side field
+                var traitFieldKey = FieldKeyOf(implement.TraitName, mapping.TraitField);
+                var traitFieldSpan = FindNameSpan(mapping.Location, mapping.TraitField);
+                if (traitFieldKey is not null && traitFieldSpan is not null)
+                    _references.Add(new SymbolReference(traitFieldKey, traitFieldSpan, UsageKind.ValuePosition));
+
+                // Own-side field path
+                WalkFieldPath(mapping.SourcePath, name, mapping.Location, UsageKind.ValuePosition);
+            }
+        }
+    }
+
+    private void WalkUnion(AstNode decl, string name, IReadOnlyList<UnionVariant> variants)
+    {
+        AddDefinition(SymbolKind.Type, "", name, decl, decl.Location);
+
+        foreach (var variant in variants)
+        {
+            AddDefinition(SymbolKind.Variant, name, variant.Name, variant, variant.Location);
+            foreach (var field in variant.Fields)
+            {
+                AddDefinition(SymbolKind.Field, variant.Name, field.Name, field, field.Location);
+                WalkTypeRef(field.Type);
+            }
+        }
+    }
+
+    private void WalkTrait(TraitDecl trait)
+    {
+        AddDefinition(SymbolKind.Type, "", trait.Name, trait, trait.Location);
+        foreach (var field in trait.Fields)
+        {
+            AddDefinition(SymbolKind.Field, trait.Name, field.Name, field, field.Location);
+            WalkTypeRef(field.Type);
+        }
+    }
+
+    private void WalkTagDecl(TagDecl tag)
+    {
+        AddDefinition(SymbolKind.Tag, "", tag.Name, tag, tag.Location);
+        foreach (var field in tag.Fields)
+        {
+            AddDefinition(SymbolKind.Field, tag.Name, field.Name, field, field.Location);
+            WalkTypeRef(field.Type);
+        }
+    }
+
+    private void WalkFunction(FunctionDecl function)
+    {
+        AddDefinition(SymbolKind.Function, "", function.Name, function, function.Location);
+
+        var locals = new Dictionary<string, string?>();
+        foreach (var param in function.Params)
+        {
+            AddDefinition(SymbolKind.Local, function.Name, param.Name, param, param.Location);
+            locals[param.Name] = param.Type.Name;
+            WalkTypeRef(param.Type);
+            WalkTags(param.Tags);
+        }
+
+        WalkTypeRef(function.ReturnType);
+        if (function.Rejects is not null)
+            WalkTypeRef(function.Rejects);
+
+        WalkFulfills(function.Fulfills, function.Location);
+
+        WithLocals(function.Name, locals, () =>
+        {
+            foreach (var check in function.Checks)
+                WalkCheck(check);
+
+            foreach (var verify in function.VerifyBlocks)
+                WalkVerify(verify, function.ReturnType.Name);
+
+            foreach (var proof in function.ProofBlocks)
+                WalkProofLike(proof.Bindings, proof.Where, proof.Assertions, proof.Fulfills,
+                    proof.Location, function.ReturnType.Name);
+
+            foreach (var conjecture in function.ConjectureBlocks)
+                WalkProofLike(conjecture.Bindings, conjecture.Where, conjecture.Assertions,
+                    conjecture.Fulfills, conjecture.Location, function.ReturnType.Name);
+
+            if (function.Body is not null)
+                WalkBlock(function.Body);
+        });
+    }
+
+    private void WalkProjection(ProjectionDecl projection)
+    {
+        AddDefinition(SymbolKind.Function, "", projection.Name, projection, projection.Location);
+        WalkTypeRef(projection.EventUnion);
+
+        // `state` inside handlers is the projection's shape (same name by convention)
+        WithLocals(projection.Name, new Dictionary<string, string?> { ["state"] = projection.Name }, () =>
+        {
+            WalkBlock(projection.InitBlock);
+
+            foreach (var handler in projection.Handlers)
+            {
+                // when EventVariant(binding) { ... }
+                var variantKey = VariantKeyOf(projection.EventUnion.Name, handler.EventVariantName);
+                var variantSpan = FindNameSpan(handler.Location, handler.EventVariantName);
+                if (variantKey is not null && variantSpan is not null)
+                    _references.Add(new SymbolReference(variantKey, variantSpan, UsageKind.InPattern));
+
+                // The handler's event binding is a renameable local
+                AddDefinition(SymbolKind.Local, projection.Name, handler.BindingName, handler, handler.Location);
+
+                WithLocals(_containerFunction, new Dictionary<string, string?> { [handler.BindingName] = null }, () =>
+                    WalkBlock(handler.Body));
+            }
+
+            foreach (var verify in projection.VerifyBlocks)
+                WalkVerify(verify, projection.Name);
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Transitions
+    // -------------------------------------------------------------------------
+
+    private void WalkTransitions(TransitionsBlock transitions, string entityName, IReadOnlyList<FieldDecl> fields)
+    {
+        // transitions on <TargetField>
+        var targetFieldKey = new SymbolKey(SymbolKind.Field, _module.Name, entityName, transitions.TargetField);
+        var targetFieldSpan = FindNameSpan(transitions.Location, transitions.TargetField);
+        if (targetFieldSpan is not null)
+            _references.Add(new SymbolReference(targetFieldKey, targetFieldSpan, UsageKind.ValuePosition));
+
+        // The union the transitions cycle through is the target field's type
+        var statusField = fields.FirstOrDefault(f => f.Name == transitions.TargetField);
+        var unionTypeName = statusField?.Type.Name;
+
+        var entityLocals = FieldsAsLocals(fields);
+
+        foreach (var entry in transitions.Entries)
+        {
+            var locals = new Dictionary<string, string?>(entityLocals);
+            foreach (var param in entry.Params)
+            {
+                locals[param.Name] = param.Type.Name;
+                WalkTypeRef(param.Type);
+            }
+
+            WithLocals(entityName, locals, () =>
+            {
+                foreach (var arrow in entry.Arrows)
+                {
+                    WalkVariantNames(arrow.SourceVariants, unionTypeName, arrow.Location);
+                    WalkPattern(arrow.TargetVariant, unionTypeName);
+
+                    foreach (var check in arrow.Checks)
+                        WalkCheck(check);
+
+                    var wasInWith = _inWith;
+                    _inWith = true;
+                    WalkFieldAssignments(arrow.WithUpdates, entityName, arrow.Location, UsageKind.InWith);
+                    _inWith = wasInWith;
+
+                    WalkFulfills(arrow.Fulfills, arrow.Location);
+                }
+            });
+        }
+
+        foreach (var forbidden in transitions.Forbidden)
+        {
+            WalkVariantNames(forbidden.SourceVariants, unionTypeName, forbidden.Location);
+            WalkVariantNames([forbidden.TargetVariant], unionTypeName, forbidden.Location);
+        }
+
+        WithLocals(entityName, entityLocals, () =>
+        {
+            foreach (var verify in transitions.VerifyBlocks)
+                WalkVerify(verify, entityName);
+        });
+    }
+
+    private void WalkVariantNames(IReadOnlyList<string> names, string? unionTypeName, SourceLocation from)
+    {
+        if (unionTypeName is null)
+            return;
+
+        var searchFrom = from;
+        foreach (var name in names)
+        {
+            var key = VariantKeyOf(unionTypeName, name);
+            var span = FindNameSpan(searchFrom, name);
+            if (span is null)
+                continue;
+            searchFrom = new SourceLocation(span.Line, span.Column + span.Length);
+            if (key is not null)
+                _references.Add(new SymbolReference(key, span, UsageKind.InPattern));
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Verify / proof / conjecture
+    // -------------------------------------------------------------------------
+
+    private void WalkVerify(VerifyBlock verify, string? subjectTypeName)
+    {
+        WalkFulfills(verify.Fulfills, verify.Location);
+
+        var wasInVerify = _inVerify;
+        _inVerify = true;
+
+        foreach (var assertion in verify.Assertions)
+            WalkAssertion(assertion, subjectTypeName);
+
+        _inVerify = wasInVerify;
+    }
+
+    private void WalkProofLike(
+        IReadOnlyList<ForallBinding> bindings, AstNode? where,
+        IReadOnlyList<VerifyAssertion> assertions, IReadOnlyList<string> fulfills,
+        SourceLocation location, string? subjectTypeName)
+    {
+        WalkFulfills(fulfills, location);
+
+        var locals = new Dictionary<string, string?>();
+        foreach (var binding in bindings)
+        {
+            locals[binding.Name] = binding.Type?.Name;
+            if (binding.Type is not null)
+                WalkTypeRef(binding.Type);
+        }
+
+        var wasInVerify = _inVerify;
+        _inVerify = true;
+
+        WithLocals(_containerFunction, locals, () =>
+        {
+            if (where is not null)
+                WalkExpr(where);
+            foreach (var assertion in assertions)
+                WalkAssertion(assertion, subjectTypeName);
+        });
+
+        _inVerify = wasInVerify;
+    }
+
+    private void WalkAssertion(VerifyAssertion assertion, string? subjectTypeName)
+    {
+        foreach (var input in assertion.Inputs)
+            WalkExpr(input);
+
+        var expected = assertion.Expected;
+        if (expected.EqualityValue is not null)
+            WalkExpr(expected.EqualityValue);
+        if (expected.RejectsValue is not null)
+            WalkExpr(expected.RejectsValue);
+        if (expected.EmitsValues is not null)
+        {
+            foreach (var emit in expected.EmitsValues)
+                WalkExpr(emit);
+        }
+        if (expected.PatternFields is not null && subjectTypeName is not null)
+            WalkFieldAssignments(expected.PatternFields, subjectTypeName, expected.Location, UsageKind.InVerify);
+        if (expected.TaggedWith is not null)
+            WalkTags(expected.TaggedWith);
+    }
+
+    // -------------------------------------------------------------------------
+    // Checks, fulfills, tags
+    // -------------------------------------------------------------------------
+
+    private void WalkCheck(CheckClause check)
+    {
+        WalkExpr(check.Condition);
+        WalkExpr(check.RejectsExpr);
+    }
+
+    private void WalkFulfills(IReadOnlyList<string> ids, SourceLocation from)
+    {
+        var searchFrom = from;
+        foreach (var id in ids)
+        {
+            var span = FindStringSpan(searchFrom, id);
+            if (span is null)
+                continue;
+            searchFrom = new SourceLocation(span.Line, span.Column + span.Length);
+            _references.Add(new SymbolReference(FulfillsKey(id), span, UsageKind.Fulfills));
+        }
+    }
+
+    private void WalkTags(IReadOnlyList<TagApplication> tags)
+    {
+        foreach (var tag in tags)
+        {
+            var key = ResolveTypeKey(tag.Name);
+            var span = FindNameSpan(tag.Location, tag.Name);
+            if (key is not null && span is not null)
+                _references.Add(new SymbolReference(key, span, UsageKind.TagUse));
+
+            foreach (var arg in tag.Args)
+            {
+                // Tag argument paths reference the tag's own fields
+                WalkFieldPath(arg.Path, tag.Name, arg.Location, UsageKind.ValuePosition);
+                WalkExpr(arg.Value);
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Types
+    // -------------------------------------------------------------------------
+
+    private void WalkTypeRef(TypeRef typeRef)
+    {
+        // Generic args first establish search bounds: List<LineItem> has the
+        // outer name before the args
+        var key = ResolveTypeKey(typeRef.Name);
+        if (key is not null)
+        {
+            var span = FindNameSpan(typeRef.Location, typeRef.Name);
+            if (span is not null)
+                _references.Add(new SymbolReference(key, span, Effective(UsageKind.TypePosition)));
+        }
+
+        foreach (var arg in typeRef.TypeArgs)
+            WalkTypeRef(arg);
+    }
+
+    // -------------------------------------------------------------------------
+    // Expressions
+    // -------------------------------------------------------------------------
+
+    private void WalkExpr(AstNode? expr)
+    {
+        switch (expr)
+        {
+            case null:
+            case LiteralExpr:
+            case NoneExpr:
+                break;
+
+            case IdentifierExpr id:
+                WalkIdentifier(id);
+                break;
+
+            case QualifiedIdentifierExpr qualified:
+                WalkQualified(qualified, isCallTarget: false);
+                break;
+
+            case BinaryExpr binary:
+                WalkExpr(binary.Left);
+                WalkExpr(binary.Right);
+                break;
+
+            case UnaryExpr unary:
+                WalkExpr(unary.Operand);
+                break;
+
+            case CallExpr call:
+                WalkCall(call);
+                break;
+
+            case MemberAccessExpr member:
+                WalkMemberAccess(member, isCallTarget: false);
+                break;
+
+            case IndexExpr index:
+                WalkExpr(index.Collection);
+                WalkExpr(index.Index);
+                break;
+
+            case WithExpr with:
+                WalkWith(with);
+                break;
+
+            case MatchExpr match:
+                WalkMatch(match);
+                break;
+
+            case TableExpr table:
+                // Table input variables reference function locals; the parser
+                // assigns every input the table's own location, so exact spans
+                // are token-recovered (rename must rewrite them precisely)
+                foreach (var input in table.InputVars)
+                {
+                    if (input is IdentifierExpr inputId && _locals.ContainsKey(inputId.Name))
+                    {
+                        var inputSpan = FindNameSpan(table.Location, inputId.Name);
+                        if (inputSpan is not null)
+                        {
+                            var inputKey = new SymbolKey(SymbolKind.Local, _module.Name, _containerFunction, inputId.Name);
+                            _references.Add(new SymbolReference(inputKey, inputSpan, Effective(UsageKind.ValuePosition)));
+                        }
+                    }
+                }
+                foreach (var row in table.Rows)
+                {
+                    foreach (var pattern in row.Patterns)
+                        WalkPattern(pattern, subjectTypeName: null);
+                    WalkExpr(row.Result);
+                }
+                break;
+
+            case ConstructExpr construct:
+                WalkConstruct(construct);
+                break;
+
+            case FieldAssignment assignment:
+                WalkExpr(assignment.Value);
+                break;
+
+            case IndexedFieldAssignment indexed:
+                foreach (var segment in indexed.Segments)
+                {
+                    if (segment.Index is not null)
+                        WalkExpr(segment.Index);
+                }
+                WalkExpr(indexed.Value);
+                break;
+
+            case SomeExpr some:
+                WalkExpr(some.Value);
+                break;
+
+            case IfExpr ifExpr:
+                WalkExpr(ifExpr.Condition);
+                WalkExpr(ifExpr.ThenBranch);
+                WalkExpr(ifExpr.ElseBranch);
+                break;
+
+            case ListExpr list:
+                foreach (var element in list.Elements)
+                    WalkExpr(element);
+                break;
+
+            case LambdaExpr lambda:
+                // The lambda parameter is a renameable local scoped to the body
+                AddDefinition(SymbolKind.Local, "", lambda.Parameter, lambda, lambda.Location);
+                WithLocals(_containerFunction, new Dictionary<string, string?> { [lambda.Parameter] = null }, () =>
+                    WalkExpr(lambda.Body));
+                break;
+
+            case RoundedDivisionExpr rounded:
+                WalkExpr(rounded.Left);
+                WalkExpr(rounded.Right);
+                break;
+
+            // Statements can appear in expression position (match arm bodies)
+            case Block block:
+                WalkBlock(block);
+                break;
+            case LetStatement or ReturnStatement or RejectStatement or EmitStatement
+                or IfStatement or ExprStatement:
+                WalkStatement(expr);
+                break;
+        }
+    }
+
+    private void WalkIdentifier(IdentifierExpr id)
+    {
+        // Locals shadow everything
+        if (_locals.ContainsKey(id.Name))
+        {
+            var key = new SymbolKey(SymbolKind.Local, _module.Name, _containerFunction, id.Name);
+            AddRefAt(key, id.Location, id.Name, Effective(UsageKind.ValuePosition));
+            return;
+        }
+
+        // Functions referenced by bare name (call targets route here too)
+        var functionKey = ResolveFunctionKey(id.Name);
+        if (functionKey is not null)
+        {
+            AddRefAt(functionKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
+            return;
+        }
+
+        // Types used in value position (e.g. bare enum-like usage)
+        var typeKey = ResolveTypeKey(id.Name);
+        if (typeKey is not null)
+            AddRefAt(typeKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
+    }
+
+    private void WalkCall(CallExpr call)
+    {
+        switch (call.Target)
+        {
+            case IdentifierExpr id:
+                WalkIdentifier(id);
+                break;
+
+            case QualifiedIdentifierExpr qualified:
+                WalkQualified(qualified, isCallTarget: true);
+                break;
+
+            case MemberAccessExpr member:
+                // UFCS: receiver.Function(args)
+                WalkMemberAccess(member, isCallTarget: true);
+                break;
+
+            default:
+                WalkExpr(call.Target);
+                break;
+        }
+
+        foreach (var arg in call.Arguments)
+            WalkExpr(arg);
+    }
+
+    /// <summary>
+    /// Resolves a dotted name: Type.Variant, Type.Example, ModuleAlias.Function,
+    /// ModuleAlias.Type, or local.Field.Field chains.
+    /// </summary>
+    private void WalkQualified(QualifiedIdentifierExpr qualified, bool isCallTarget)
+    {
+        var parts = qualified.Parts;
+        if (parts.Count == 0)
+            return;
+
+        var first = parts[0];
+        var firstSpan = FindNameSpan(qualified.Location, first);
+
+        // Case 1: first part is a known type -> second part is a variant or example
+        var typeEntry = _table.ResolveType(first, includeErrorTypes: true);
+        if (typeEntry is not null && parts.Count >= 2 && typeEntry.Declaration is not BuiltInMarker)
+        {
+            var memberName = parts[1];
+            var memberKey = VariantKeyOf(first, memberName)
+                ?? ExampleKeyOf(first, memberName)
+                ?? FieldKeyOf(first, memberName);
+
+            if (memberKey is not null)
+            {
+                // Qualifier references the type
+                var typeKey = TypeKeyOf(typeEntry);
+                if (firstSpan is not null)
+                    _references.Add(new SymbolReference(typeKey, firstSpan, Effective(UsageKind.ValuePosition)));
+
+                // Member references the variant/example/field
+                var searchAfter = firstSpan is not null
+                    ? new SourceLocation(firstSpan.Line, firstSpan.Column + firstSpan.Length)
+                    : qualified.Location;
+                var memberSpan = FindNameSpan(searchAfter, memberName);
+                if (memberSpan is not null)
+                {
+                    var usage = memberKey.Kind == SymbolKind.Variant && _inPattern
+                        ? UsageKind.InPattern
+                        : Effective(UsageKind.ValuePosition);
+                    _references.Add(new SymbolReference(memberKey, memberSpan, usage));
+                }
+                return;
+            }
+        }
+
+        // Case 2: dotted name resolves as a whole via import alias (Alias.Function / Alias.Type)
+        var joined = string.Join(".", parts);
+        var aliasKey = ResolveFunctionKey(joined) ?? ResolveTypeKey(joined);
+        if (aliasKey is not null)
+        {
+            // Span the member name (last part) so rename rewrites just the name
+            var lastSpan = FindNameSpan(qualified.Location, parts[^1]);
+            if (lastSpan is not null)
+                _references.Add(new SymbolReference(aliasKey, lastSpan, Effective(UsageKind.ValuePosition)));
+            return;
+        }
+
+        // Case 3: first part is a local -> field access chain
+        if (_locals.TryGetValue(first, out var localType))
+        {
+            var localKey = new SymbolKey(SymbolKind.Local, _module.Name, _containerFunction, first);
+            if (firstSpan is not null)
+                _references.Add(new SymbolReference(localKey, firstSpan, Effective(UsageKind.ValuePosition)));
+
+            if (localType is not null)
+            {
+                var searchAfter = firstSpan is not null
+                    ? new SourceLocation(firstSpan.Line, firstSpan.Column + firstSpan.Length)
+                    : qualified.Location;
+                WalkFieldPath(parts.Skip(1).ToList(), localType, searchAfter, UsageKind.ValuePosition);
+            }
+        }
+    }
+
+    private void WalkMemberAccess(MemberAccessExpr member, bool isCallTarget)
+    {
+        WalkExpr(member.Object);
+
+        if (isCallTarget)
+        {
+            // UFCS: the member is a function name
+            var functionKey = ResolveFunctionKey(member.MemberName);
+            if (functionKey is not null)
+            {
+                var span = FindNameSpan(member.Location, member.MemberName);
+                if (span is not null)
+                    _references.Add(new SymbolReference(functionKey, span, Effective(UsageKind.ValuePosition)));
+            }
+            return;
+        }
+
+        // Field access: resolve the receiver's type
+        var receiverType = InferType(member.Object);
+        if (receiverType is null)
+            return;
+
+        var fieldKey = FieldKeyOf(receiverType, member.MemberName);
+        if (fieldKey is null)
+            return;
+
+        var memberSpan = FindNameSpan(member.Location, member.MemberName);
+        if (memberSpan is not null)
+            _references.Add(new SymbolReference(fieldKey, memberSpan, Effective(UsageKind.ValuePosition)));
+    }
+
+    private void WalkWith(WithExpr with)
+    {
+        WalkExpr(with.Base);
+
+        var baseType = InferType(with.Base);
+
+        var wasInWith = _inWith;
+        _inWith = true;
+
+        foreach (var assignment in with.Assignments)
+        {
+            switch (assignment)
+            {
+                case FieldAssignment field:
+                    if (baseType is not null)
+                        WalkFieldPath(field.Path, baseType, field.Location, UsageKind.InWith);
+                    _inWith = wasInWith;
+                    WalkExpr(field.Value);
+                    _inWith = true;
+                    break;
+
+                case IndexedFieldAssignment indexed:
+                    var currentType = baseType;
+                    var searchFrom = indexed.Location;
+                    foreach (var segment in indexed.Segments)
+                    {
+                        if (currentType is not null)
+                        {
+                            var key = FieldKeyOf(currentType, segment.FieldName);
+                            var span = FindNameSpan(searchFrom, segment.FieldName);
+                            if (span is not null)
+                            {
+                                searchFrom = new SourceLocation(span.Line, span.Column + span.Length);
+                                if (key is not null)
+                                    _references.Add(new SymbolReference(key, span, UsageKind.InWith));
+                            }
+
+                            // Indexed segments (Items[0]) step into the collection's
+                            // element type, not the collection type itself
+                            var fieldType = FieldTypeRefOf(currentType, segment.FieldName);
+                            currentType = segment.Index is not null
+                                ? (fieldType?.TypeArgs.Count > 0 ? fieldType.TypeArgs[0].Name : null)
+                                : fieldType?.Name;
+                        }
+                        if (segment.Index is not null)
+                        {
+                            _inWith = wasInWith;
+                            WalkExpr(segment.Index);
+                            _inWith = true;
+                        }
+                    }
+                    _inWith = wasInWith;
+                    WalkExpr(indexed.Value);
+                    _inWith = true;
+                    break;
+            }
+        }
+
+        _inWith = wasInWith;
+    }
+
+    private void WalkMatch(MatchExpr match)
+    {
+        WalkExpr(match.Subject);
+        var subjectType = InferType(match.Subject);
+
+        foreach (var arm in match.Arms)
+        {
+            // Pattern variables (e.g. Cancelled(reason)) bind locals for the arm body
+            var patternLocals = CollectPatternLocals(arm.Pattern, subjectType);
+
+            WalkPattern(arm.Pattern, subjectType);
+
+            WithLocals(_containerFunction, patternLocals, () =>
+            {
+                if (arm.Guard is not null)
+                    WalkExpr(arm.Guard);
+                WalkExpr(arm.Body);
+            });
+        }
+    }
+
+    private void WalkPattern(AstNode pattern, string? subjectTypeName)
+    {
+        var wasInPattern = _inPattern;
+        _inPattern = true;
+
+        switch (pattern)
+        {
+            case IdentifierExpr id when id.Name != "_":
+                // Resolve against the subject's type when it's a known union;
+                // otherwise (unknown/unresolvable subject) fall back to a
+                // workspace-unique variant name search
+                var variantKey = (subjectTypeName is not null ? VariantKeyOf(subjectTypeName, id.Name) : null)
+                    ?? FindUniqueVariant(id.Name);
+                if (variantKey is not null)
+                    AddRefAt(variantKey, id.Location, id.Name, UsageKind.InPattern);
+                break;
+
+            case CallExpr { Target: IdentifierExpr targetId } call:
+                var ctorKey = (subjectTypeName is not null ? VariantKeyOf(subjectTypeName, targetId.Name) : null)
+                    ?? FindUniqueVariant(targetId.Name);
+                if (ctorKey is not null)
+                    AddRefAt(ctorKey, targetId.Location, targetId.Name, UsageKind.InPattern);
+                // Pattern args are bindings, not references — handled by CollectPatternLocals
+                break;
+
+            case CallExpr { Target: QualifiedIdentifierExpr qualified } call2:
+                WalkQualified(qualified, isCallTarget: true);
+                foreach (var arg in call2.Arguments)
+                {
+                    if (arg is not IdentifierExpr)
+                        WalkExpr(arg);
+                }
+                break;
+
+            case QualifiedIdentifierExpr qualified2:
+                WalkQualified(qualified2, isCallTarget: false);
+                break;
+
+            default:
+                // Literals, comparison patterns, underscores
+                if (pattern is BinaryExpr binary)
+                {
+                    WalkExpr(binary.Right);
+                }
+                break;
+        }
+
+        _inPattern = wasInPattern;
+    }
+
+    private Dictionary<string, string?> CollectPatternLocals(AstNode pattern, string? subjectTypeName)
+    {
+        var locals = new Dictionary<string, string?>();
+
+        if (pattern is CallExpr { Target: IdentifierExpr targetId } call)
+        {
+            // Closed(reason) -> reason binds the variant's payload field
+            var variantFields = VariantFieldsOf(subjectTypeName, targetId.Name);
+            for (var i = 0; i < call.Arguments.Count; i++)
+            {
+                if (call.Arguments[i] is IdentifierExpr binding && binding.Name != "_")
+                {
+                    var fieldType = variantFields is not null && i < variantFields.Count
+                        ? variantFields[i].Type.Name
+                        : null;
+                    locals[binding.Name] = fieldType;
+
+                    // Pattern bindings (Closed(reason)) are renameable locals too
+                    AddDefinition(SymbolKind.Local, "", binding.Name, binding, binding.Location);
+                }
+            }
+        }
+
+        return locals;
+    }
+
+    private void WalkConstruct(ConstructExpr construct)
+    {
+        // The constructed type may be qualified (Module.Type or Union.Variant);
+        // mid-edit it can also be missing entirely
+        var typeName = construct.Type?.Name;
+        if (typeName is null)
+        {
+            WalkFieldAssignments(construct.Assignments, "", construct.Location, UsageKind.ValuePosition);
+            return;
+        }
+        var constructType = construct.Type!;
+        var lastDot = typeName.LastIndexOf('.');
+
+        if (lastDot < 0)
+        {
+            WalkTypeRef(constructType);
+            WalkFieldAssignments(construct.Assignments, typeName, construct.Location, UsageKind.ValuePosition);
+            return;
+        }
+
+        // Qualified construct: OrderEvent.OrderPlaced { ... } or Alias.Type { ... }
+        var qualifier = typeName[..lastDot];
+        var memberName = typeName[(lastDot + 1)..];
+
+        var qualifierEntry = _table.ResolveType(qualifier, includeErrorTypes: true);
+        if (qualifierEntry is not null && qualifierEntry.Declaration is not BuiltInMarker)
+        {
+            var qualifierSpan = FindNameSpan(construct.Location, qualifier);
+            if (qualifierSpan is not null)
+                _references.Add(new SymbolReference(TypeKeyOf(qualifierEntry), qualifierSpan, Effective(UsageKind.ValuePosition)));
+
+            var variantKey = VariantKeyOf(qualifier, memberName);
+            if (variantKey is not null)
+            {
+                var memberSpan = FindNameSpan(
+                    qualifierSpan is not null
+                        ? new SourceLocation(qualifierSpan.Line, qualifierSpan.Column + qualifierSpan.Length)
+                        : construct.Location,
+                    memberName);
+                if (memberSpan is not null)
+                    _references.Add(new SymbolReference(variantKey, memberSpan, Effective(UsageKind.ValuePosition)));
+
+                // Construct fields belong to the variant's payload
+                WalkFieldAssignments(construct.Assignments, memberName, construct.Location, UsageKind.ValuePosition);
+                return;
+            }
+        }
+
+        // Fall back: alias-qualified type
+        var typeKey = ResolveTypeKey(typeName);
+        if (typeKey is not null)
+        {
+            var span = FindNameSpan(construct.Location, memberName);
+            if (span is not null)
+                _references.Add(new SymbolReference(typeKey, span, Effective(UsageKind.TypePosition)));
+        }
+        WalkFieldAssignments(construct.Assignments, memberName, construct.Location, UsageKind.ValuePosition);
+    }
+
+    private void WalkFieldAssignments(
+        IReadOnlyList<FieldAssignment> assignments, string containerTypeName,
+        SourceLocation from, UsageKind usage)
+    {
+        foreach (var assignment in assignments)
+        {
+            WalkFieldPath(assignment.Path, containerTypeName, assignment.Location, usage);
+            WalkExpr(assignment.Value);
+        }
+    }
+
+    /// <summary>
+    /// Walks a dotted field path (e.g. Flags.Priority) where each segment is a
+    /// field of the previous segment's type.
+    /// </summary>
+    private void WalkFieldPath(
+        IReadOnlyList<string> path, string containerTypeName, SourceLocation from, UsageKind usage)
+    {
+        var currentType = (string?)containerTypeName;
+        var searchFrom = from;
+
+        foreach (var segment in path)
+        {
+            if (currentType is null)
+                break;
+
+            var key = FieldKeyOf(currentType, segment);
+            var span = FindNameSpan(searchFrom, segment);
+            if (span is null)
+                break;
+
+            searchFrom = new SourceLocation(span.Line, span.Column + span.Length);
+
+            if (key is not null)
+                _references.Add(new SymbolReference(key, span, Effective(usage)));
+
+            currentType = FieldTypeOf(currentType, segment);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Statements
+    // -------------------------------------------------------------------------
+
+    private void WalkBlock(Block block)
+    {
+        foreach (var statement in block.Statements)
+            WalkStatement(statement);
+
+        if (block.TrailingExpr is not null)
+            WalkExpr(block.TrailingExpr);
+    }
+
+    private void WalkStatement(AstNode statement)
+    {
+        switch (statement)
+        {
+            case LetStatement let:
+                // The binding is a renameable local: it needs a definition span,
+                // otherwise renaming from a use site would rewrite the references
+                // but leave the `let` itself untouched
+                AddDefinition(SymbolKind.Local, "", let.Name, let, let.Location);
+                if (let.TypeAnnotation is not null)
+                    WalkTypeRef(let.TypeAnnotation);
+                WalkExpr(let.Value);
+                // The binding is visible to subsequent statements; record its type
+                _locals[let.Name] = let.TypeAnnotation?.Name ?? InferType(let.Value);
+                break;
+
+            case ReturnStatement ret:
+                WalkExpr(ret.Value);
+                break;
+
+            case RejectStatement reject:
+                WalkExpr(reject.Error);
+                break;
+
+            case EmitStatement emit:
+                WalkExpr(emit.Event);
+                break;
+
+            case IfStatement ifStatement:
+                WalkExpr(ifStatement.Condition);
+                WalkBlock(ifStatement.ThenBlock);
+                if (ifStatement.ElseBlock is not null)
+                    WalkBlock(ifStatement.ElseBlock);
+                break;
+
+            case ExprStatement exprStatement:
+                WalkExpr(exprStatement.Expression);
+                break;
+
+            case Block block:
+                WalkBlock(block);
+                break;
+
+            default:
+                WalkExpr(statement);
+                break;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Type inference (limited, local)
+    // -------------------------------------------------------------------------
+
+    private string? InferType(AstNode? expr) => expr switch
+    {
+        IdentifierExpr id => _locals.TryGetValue(id.Name, out var type) ? type : null,
+        MemberAccessExpr member => FieldTypeOf(InferType(member.Object), member.MemberName),
+        ConstructExpr construct => construct.Type?.Name,
+        WithExpr with => InferType(with.Base),
+        CallExpr { Target: IdentifierExpr fn } =>
+            // Null-conditional: a malformed function mid-edit may lack a return type
+            _table.ResolveFunction(fn.Name)?.Declaration is FunctionDecl decl ? decl.ReturnType?.Name : null,
+        QualifiedIdentifierExpr qualified when qualified.Parts.Count >= 2 =>
+            // Type.Example has the type itself as its type
+            _table.ResolveType(qualified.Parts[0]) is not null &&
+            ExampleKeyOf(qualified.Parts[0], qualified.Parts[1]) is not null
+                ? qualified.Parts[0]
+                : null,
+        _ => null,
+    };
+
+    private string? FieldTypeOf(string? typeName, string fieldName) =>
+        FieldTypeRefOf(typeName, fieldName)?.Name;
+
+    private TypeRef? FieldTypeRefOf(string? typeName, string fieldName)
+    {
+        if (typeName is null)
+            return null;
+
+        var entry = _table.ResolveType(typeName, includeErrorTypes: true);
+        return entry?.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
+            EntityDecl entity => entity.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
+            TraitDecl trait => trait.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
+            // Null-conditional: an alias mid-edit may lack a base type
+            TypeAliasDecl alias => FieldTypeRefOf(alias.BaseType?.Name, fieldName),
+            _ => null,
+        };
+    }
+
+    private IReadOnlyList<FieldDecl>? VariantFieldsOf(string? unionName, string variantName)
+    {
+        if (unionName is null)
+            return null;
+
+        var entry = _table.ResolveType(unionName, includeErrorTypes: true);
+        var variants = entry?.Declaration switch
+        {
+            UnionDecl union => union.Variants,
+            ErrorDecl error => error.Variants,
+            _ => null,
+        };
+        return variants?.FirstOrDefault(v => v.Name == variantName)?.Fields;
+    }
+
+    // -------------------------------------------------------------------------
+    // Key construction and resolution
+    // -------------------------------------------------------------------------
+
+    private static SymbolKey ModuleKey(string name) => new(SymbolKind.Module, "", "", name);
+
+    private static SymbolKey FulfillsKey(string id) => new(SymbolKind.FulfillsId, "", "", id);
+
+    private static SymbolKey TypeKeyOf(SymbolEntry entry) =>
+        new(entry.Declaration is TagDecl ? SymbolKind.Tag : SymbolKind.Type, entry.ModuleName, "", entry.Name);
+
+    private SymbolKey? ResolveTypeKey(string name)
+    {
+        var entry = _table.ResolveType(name, includeErrorTypes: true);
+        return entry is null ? null : TypeKeyOf(entry);
+    }
+
+    private SymbolKey? ResolveFunctionKey(string name)
+    {
+        var entry = _table.ResolveFunction(name);
+        return entry is null ? null : new SymbolKey(SymbolKind.Function, entry.ModuleName, "", entry.Name);
+    }
+
+    private SymbolKey? VariantKeyOf(string typeName, string variantName)
+    {
+        var entry = _table.ResolveType(typeName, includeErrorTypes: true);
+        var variants = entry?.Declaration switch
+        {
+            UnionDecl union => union.Variants,
+            ErrorDecl error => error.Variants,
+            _ => null,
+        };
+        if (variants is null || variants.All(v => v.Name != variantName))
+            return null;
+
+        return new SymbolKey(SymbolKind.Variant, entry!.ModuleName, entry.Name, variantName);
+    }
+
+    private SymbolKey? ExampleKeyOf(string typeName, string exampleName)
+    {
+        var entry = _table.ResolveType(typeName);
+        var examples = entry?.Declaration switch
+        {
+            ShapeDecl shape => shape.Examples,
+            EntityDecl entity => entity.Examples,
+            _ => null,
+        };
+        if (examples is null || examples.All(e => e.Name != exampleName))
+            return null;
+
+        return new SymbolKey(SymbolKind.Example, entry!.ModuleName, entry.Name, exampleName);
+    }
+
+    private SymbolKey? FieldKeyOf(string typeName, string fieldName)
+    {
+        var entry = _table.ResolveType(typeName, includeErrorTypes: true);
+        var fields = entry?.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            TraitDecl trait => trait.Fields,
+            TagDecl tag => tag.Fields,
+            _ => null,
+        };
+        if (fields is null || fields.All(f => f.Name != fieldName))
+            return null;
+
+        return new SymbolKey(SymbolKind.Field, entry!.ModuleName, entry.Name, fieldName);
+    }
+
+    /// <summary>
+    /// Binds a bare variant pattern when the match subject's type is unknown:
+    /// only when exactly one union/error in scope declares that variant name.
+    /// </summary>
+    private SymbolKey? FindUniqueVariant(string variantName)
+    {
+        SymbolKey? found = null;
+        foreach (var entry in _table.AllTypes)
+        {
+            var variants = entry.Declaration switch
+            {
+                UnionDecl union => union.Variants,
+                ErrorDecl error => error.Variants,
+                _ => null,
+            };
+            if (variants is null || variants.All(v => v.Name != variantName))
+                continue;
+
+            if (found is not null)
+                return null; // Ambiguous
+
+            found = new SymbolKey(SymbolKind.Variant, entry.ModuleName, entry.Name, variantName);
+        }
+        return found;
+    }
+
+    // -------------------------------------------------------------------------
+    // Definition / reference helpers
+    // -------------------------------------------------------------------------
+
+    private void AddDefinition(SymbolKind kind, string container, string name, AstNode decl, SourceLocation from)
+    {
+        var key = kind switch
+        {
+            SymbolKind.Module => ModuleKey(name),
+            SymbolKind.Local => new SymbolKey(SymbolKind.Local, _module.Name, container.Length > 0 ? container : _containerFunction, name),
+            _ => new SymbolKey(kind, _module.Name, container, name),
+        };
+
+        var span = FindNameSpan(from, name);
+        if (span is not null)
+            _definitions.Add(new SymbolDefinition(key, span, decl));
+    }
+
+    private void AddRefAt(SymbolKey key, SourceLocation location, string name, UsageKind usage)
+    {
+        // The AST location points at the identifier itself for expression nodes
+        var span = new SymbolSpan(_uri, location.Line, location.Column, name.Length);
+        _references.Add(new SymbolReference(key, span, usage));
+    }
+
+    private UsageKind Effective(UsageKind natural)
+    {
+        if (_inPattern) return UsageKind.InPattern;
+        if (_inWith) return UsageKind.InWith;
+        if (_inVerify) return UsageKind.InVerify;
+        return natural;
+    }
+
+    private void WithLocals(string containerFunction, Dictionary<string, string?> locals, Action walk)
+    {
+        var savedFunction = _containerFunction;
+        var savedLocals = new Dictionary<string, string?>(_locals);
+
+        _containerFunction = containerFunction;
+        foreach (var (name, type) in locals)
+            _locals[name] = type;
+
+        walk();
+
+        _containerFunction = savedFunction;
+        _locals.Clear();
+        foreach (var (name, type) in savedLocals)
+            _locals[name] = type;
+    }
+
+    private static Dictionary<string, string?> FieldsAsLocals(IReadOnlyList<FieldDecl> fields)
+    {
+        var locals = new Dictionary<string, string?>();
+        foreach (var field in fields)
+            locals[field.Name] = field.Type.Name;
+        return locals;
+    }
+
+    // -------------------------------------------------------------------------
+    // Token-based span recovery
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Finds the exact span of a name occurrence at or after the given location.
+    /// Handles dotted names (module paths) by matching consecutive token runs.
+    /// </summary>
+    private SymbolSpan? FindNameSpan(SourceLocation from, string name)
+    {
+        if (name.Contains('.'))
+            return FindDottedNameSpan(from, name);
+
+        for (var i = StartIndexAt(from); i < _tokens.Count; i++)
+        {
+            var token = _tokens[i];
+            if (token.Kind is TokenKind.Newline or TokenKind.Eof)
+                continue;
+            if (IsNameToken(token) && token.Value == name)
+                return new SymbolSpan(_uri, token.Line, token.Column, name.Length);
+        }
+
+        return null;
+    }
+
+    private SymbolSpan? FindDottedNameSpan(SourceLocation from, string dottedName)
+    {
+        var parts = dottedName.Split('.');
+
+        for (var i = StartIndexAt(from); i < _tokens.Count; i++)
+        {
+            if (!IsNameToken(_tokens[i]) || _tokens[i].Value != parts[0])
+                continue;
+
+            // Try to match the full dotted run: part Dot part Dot ...
+            var j = i;
+            var matched = true;
+            for (var p = 1; p < parts.Length; p++)
+            {
+                if (j + 2 >= _tokens.Count ||
+                    _tokens[j + 1].Kind != TokenKind.Dot ||
+                    !IsNameToken(_tokens[j + 2]) ||
+                    _tokens[j + 2].Value != parts[p])
+                {
+                    matched = false;
+                    break;
+                }
+                j += 2;
+            }
+
+            if (matched)
+            {
+                var first = _tokens[i];
+                var last = _tokens[j];
+                var length = last.Column + last.Value.Length - first.Column;
+                return new SymbolSpan(_uri, first.Line, first.Column, length);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Finds the span of a string literal's content (excluding quotes).</summary>
+    private SymbolSpan? FindStringSpan(SourceLocation from, string content)
+    {
+        for (var i = StartIndexAt(from); i < _tokens.Count; i++)
+        {
+            var token = _tokens[i];
+            if (token.Kind == TokenKind.StringLiteral && token.Value == content)
+                return new SymbolSpan(_uri, token.Line, token.Column + 1, content.Length);
+        }
+
+        return null;
+    }
+
+    private int StartIndexAt(SourceLocation from)
+    {
+        // Binary search for the first token at or after (from.Line, from.Column)
+        int low = 0, high = _tokens.Count;
+        while (low < high)
+        {
+            var mid = (low + high) / 2;
+            var token = _tokens[mid];
+            if (token.Line < from.Line || (token.Line == from.Line && token.Column < from.Column))
+                low = mid + 1;
+            else
+                high = mid;
+        }
+        return low;
+    }
+
+    /// <summary>
+    /// Token kinds that can carry a symbol name. Includes the soft keywords
+    /// (Option, Result, List, Map, Some, None) so names that collide with them
+    /// are still findable.
+    /// </summary>
+    private static readonly HashSet<TokenKind> NameTokenKinds = new()
+    {
+        TokenKind.Identifier, TokenKind.TypeIdentifier,
+        TokenKind.Option, TokenKind.Result, TokenKind.List, TokenKind.Map,
+        TokenKind.Some, TokenKind.None,
+    };
+
+    private static bool IsNameToken(Token token) => NameTokenKinds.Contains(token.Kind);
+}

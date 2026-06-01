@@ -1,0 +1,9 @@
+module Fix.Consumer
+
+import Fix.Source { Standalone }
+import Fix.Target { Keep }
+
+shape Wrapper {
+  Inner: Standalone
+  Tag: Keep
+}

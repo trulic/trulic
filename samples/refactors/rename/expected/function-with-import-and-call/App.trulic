@@ -1,0 +1,12 @@
+module Fix.App
+
+import Fix.Lib { Money, ApplyRate }
+
+shape Cart {
+  Total: Money
+}
+
+pure Checkout(cart: Cart): Money
+{
+  return ApplyRate(cart.Total, 0.1);
+}
