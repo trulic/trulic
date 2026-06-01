@@ -137,6 +137,26 @@ public class ExternTaintDischargeTests
     }
 
     [Fact]
+    public void ConjectureOnExtern_IsRefused_NotUnverified()
+    {
+        // Conjecture is legal on an extern (no TRULIC2043), but until sampling
+        // against the bundled impl exists, the dispatcher must report Refused
+        // with an actionable message — never Unverified with "has no body".
+        var output = Run("""
+            extern module Lib.Math impl "Math.impl.cs"
+            public extern Twice(n: Integer): Integer
+              conjecture "doubles" forall (n) {
+                (n) == n + n
+              }
+            """);
+
+        var result = Assert.Single(output.Results, r => r.EntryName.StartsWith("conjecture_", System.StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Contains("verify", result.Message);
+        Assert.DoesNotContain("has no body", result.Message);
+    }
+
+    [Fact]
     public void TransitiveReachToExtern_TaintsTheCallingProof()
     {
         var output = Run(CryptoLib, """

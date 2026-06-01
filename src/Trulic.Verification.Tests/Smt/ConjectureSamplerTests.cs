@@ -142,6 +142,27 @@ pure Echo(s: String): String
     }
 
     [Fact]
+    public void Refuses_ConjectureOnExtern_WithActionableMessage()
+    {
+        // An extern has no Trulic body to interpret, and sampling against the
+        // bundled impl is not supported yet. Even a supported-domain binding
+        // (Integer) must refuse with a message pointing at verify — not
+        // degrade to Unverified with "function has no body".
+        var r = Sample(@"
+extern module Test.Ext impl ""M.impl.cs""
+
+public extern Twice(n: Integer): Integer
+  conjecture ""doubles"" forall (n) {
+    (n) == n + n
+  }
+");
+        Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
+        Assert.Contains("Twice", r.Detail);
+        Assert.Contains("verify", r.Detail);
+        Assert.Equal(0, r.CasesRun);
+    }
+
+    [Fact]
     public void Seed_Is_Reproducible()
     {
         // Two runs with the same seed should produce identical sample
