@@ -1,0 +1,264 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// Tests for the cross-module type-name collision check (#306, TRULIC2045):
+/// two modules may share a resolved emit namespace (legitimate co-location),
+/// but identically-named emitted types within that namespace are an error —
+/// otherwise the failure surfaces as CS0101 in generated code with no
+/// back-reference to the responsible <c>.trulic</c> sources.
+/// </summary>
+public class EmitNamespaceCollisionAnalyzerTests
+{
+    private static ModuleDecl Parse(string source) => TrulicParser.Parse(source);
+
+    private static TrulicProjectConfig ConfigWithPrefix(string prefix) => new(
+        new Dictionary<string, string>(),
+        new Dictionary<string, ConfigSeverityOverride>(),
+        NamespacePrefix: prefix);
+
+    private static IReadOnlyList<Diagnostic> Collisions(
+        IReadOnlyList<Diagnostic> diagnostics) =>
+        diagnostics.Where(d => d.Code == DiagnosticCodes.CrossModuleTypeCollision).ToList();
+
+    // -----------------------------------------------------------------------
+    // Collisions detected
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void SharedNamespace_SameShapeName_ReportsCollisionAtBothLocations()
+    {
+        // Module 'Acme.Refunds' and module 'Refunds' with file prefix 'Acme'
+        // both resolve to emit namespace 'Acme.Refunds'.
+        var direct = Parse("""
+            module Acme.Refunds
+
+            shape Payment {
+              Id: String
+            }
+            """);
+        var prefixed = Parse("""
+            module Refunds
+            namespace Acme
+
+            shape Payment {
+              Id: String
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([direct, prefixed]);
+        var collisions = Collisions(result.Diagnostics);
+
+        // One diagnostic per colliding declaration so both source locations
+        // are pointed at — and every one is an error.
+        Assert.Equal(2, collisions.Count);
+        Assert.All(collisions, d => Assert.Equal(DiagnosticSeverity.Error, d.Severity));
+        Assert.All(collisions, d =>
+        {
+            // Message names the offending type, the shared namespace, and both modules.
+            Assert.Contains("Payment", d.Message, StringComparison.Ordinal);
+            Assert.Contains("Acme.Refunds", d.Message, StringComparison.Ordinal);
+            Assert.Contains("'Refunds'", d.Message, StringComparison.Ordinal);
+        });
+
+        // Locations point at the colliding declarations (one per module).
+        var locations = collisions.Select(d => (d.Location.Line, d.Location.Column)).ToList();
+        Assert.Equal(2, locations.Distinct().Count());
+        Assert.All(collisions, d => Assert.True(d.Location.Line > 0,
+            "collision diagnostics must carry a real source location"));
+    }
+
+    [Fact]
+    public void SharedNamespace_FunctionsClassCollision_Reported()
+    {
+        // 'Acme.Refunds' emits RefundsFunctions; 'Refunds' under prefix 'Acme'
+        // also emits RefundsFunctions into the same namespace.
+        var direct = Parse("""
+            module Acme.Refunds
+
+            pure A(x: Integer): Integer
+              verify "identity" {
+                (1) == 1
+              }
+            {
+              return x;
+            }
+            """);
+        var prefixed = Parse("""
+            module Refunds
+            namespace Acme
+
+            pure B(x: Integer): Integer
+              verify "identity" {
+                (1) == 1
+              }
+            {
+              return x;
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([direct, prefixed]);
+        var collisions = Collisions(result.Diagnostics);
+
+        Assert.Equal(2, collisions.Count);
+        Assert.All(collisions, d =>
+            Assert.Contains("RefundsFunctions", d.Message, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ConfigPrefix_InducedCollision_Reported()
+    {
+        // Config prefix 'Acme' moves module 'Refunds' into 'Acme.Refunds',
+        // colliding with the module literally named 'Acme.Refunds'.
+        var direct = Parse("""
+            module Acme.Refunds
+
+            union Status {
+              Open
+              Closed
+            }
+            """);
+        var moved = Parse("""
+            module Refunds
+
+            union Status {
+              Pending
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([direct, moved], ConfigWithPrefix("Acme"));
+        var collisions = Collisions(result.Diagnostics);
+
+        Assert.Equal(2, collisions.Count);
+        Assert.All(collisions, d => Assert.Contains("Status", d.Message, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void MultipleCollidingTypes_AllReported()
+    {
+        var a = Parse("""
+            module Acme.Core
+
+            shape Item {
+              Id: String
+            }
+
+            error CoreError {
+              Bad(Reason: String)
+            }
+            """);
+        var b = Parse("""
+            module Core
+            namespace Acme
+
+            shape Item {
+              Name: String
+            }
+
+            error CoreError {
+              Worse(Reason: String)
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([a, b]);
+        var collisions = Collisions(result.Diagnostics);
+
+        // Two colliding type names × two locations each.
+        Assert.Equal(4, collisions.Count);
+        Assert.Equal(2, collisions.Count(d => d.Message.Contains("Item", StringComparison.Ordinal)));
+        Assert.Equal(2, collisions.Count(d => d.Message.Contains("CoreError", StringComparison.Ordinal)));
+    }
+
+    // -----------------------------------------------------------------------
+    // No false positives
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void SharedNamespace_DisjointTypeNames_NoCollision()
+    {
+        // Co-locating two modules in one namespace is legitimate as long as
+        // their emitted type names don't overlap.
+        var a = Parse("""
+            module Acme.Billing
+
+            shape Invoice {
+              Id: String
+            }
+            """);
+        var b = Parse("""
+            module Payments
+            namespace Acme.Billing
+
+            shape Receipt {
+              Id: String
+            }
+            """);
+
+        // Note: 'Acme.Billing' + 'Payments' resolve to different namespaces
+        // ('Acme.Billing' vs 'Acme.Billing.Payments') — so also assert the
+        // same-namespace-different-types case explicitly below.
+        var result = SemanticAnalyzer.Analyze([a, b]);
+        Assert.Empty(Collisions(result.Diagnostics));
+
+        var c = Parse("""
+            module Acme.Refunds
+
+            shape Refund {
+              Id: String
+            }
+            """);
+        var d = Parse("""
+            module Refunds
+            namespace Acme
+
+            shape Chargeback {
+              Id: String
+            }
+            """);
+
+        var result2 = SemanticAnalyzer.Analyze([c, d]);
+        Assert.Empty(Collisions(result2.Diagnostics));
+    }
+
+    [Fact]
+    public void SameTypeNames_DifferentNamespaces_NoCollision()
+    {
+        var a = Parse("""
+            module Orders.Domain
+
+            shape Status {
+              Code: String
+            }
+            """);
+        var b = Parse("""
+            module Items.Domain
+
+            shape Status {
+              Code: String
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([a, b]);
+        Assert.Empty(Collisions(result.Diagnostics));
+    }
+
+    [Fact]
+    public void SingleModule_NeverCollidesWithItself()
+    {
+        var module = Parse("""
+            module Acme.Solo
+
+            shape Thing {
+              Id: String
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.Empty(Collisions(result.Diagnostics));
+    }
+}
