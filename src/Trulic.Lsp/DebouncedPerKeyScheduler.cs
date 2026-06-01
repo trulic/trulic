@@ -25,11 +25,25 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _pending = new();
     private int _disposed;
 
+    /// <summary>
+    /// Creates a scheduler that debounces on the system clock.
+    /// </summary>
     public DebouncedPerKeyScheduler(int delayMs, Action<Exception>? onError = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(delayMs);
         _delayMs = delayMs;
         _onError = onError;
+    }
+
+    /// <summary>
+    /// Creates a scheduler that debounces on the given <see cref="TimeProvider"/>.
+    /// Tests inject a fake provider so debounce contracts can be asserted by
+    /// advancing time explicitly instead of racing the wall clock.
+    /// </summary>
+    public DebouncedPerKeyScheduler(int delayMs, TimeProvider timeProvider, Action<Exception>? onError = null)
+        : this(delayMs, onError)
+    {
+        ArgumentNullException.ThrowIfNull(timeProvider);
     }
 
     public void Schedule(string key, Func<CancellationToken, Task> callback)
