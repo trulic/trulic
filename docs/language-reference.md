@@ -84,6 +84,40 @@ rationale {
 import Finance.Common
 ```
 
+### Emit namespace (`namespace` clause)
+
+The Trulic module name doubles as the C# namespace generated code lands in. To
+integrate with an existing .NET solution without renaming modules, an optional
+`namespace` clause on the line after the module header supplies a **prefix**
+for the emit namespace:
+
+```trulic
+module Refunds
+namespace Acme.Billing.Domain
+```
+
+This emits C# into `namespace Acme.Billing.Domain.Refunds`. The prefix is
+always prepended — the module name remains the immutable suffix of every emit
+namespace, never replaced (see ADR-0006). Alternatively, `trulic.json` can set
+a project-wide prefix for every module that does not declare its own clause:
+
+```json
+{ "namespace_prefix": "Acme.Billing.Domain" }
+```
+
+Resolution rules:
+
+1. File-level `namespace P` → `P.{ModuleName}` (wins absolutely; never stacks on the json prefix).
+2. Else `trulic.json` `namespace_prefix: P` → `P.{ModuleName}`.
+3. Else → the module name unchanged.
+
+The emit namespace is purely a host-binding concern: `import` statements,
+`fulfills` references, and documentation identity keep using the Trulic module
+name. Extern modules ignore the json prefix (their bundled `impl "…"` C# pins
+the namespace); only their own file-level clause can move them. Two modules may
+share a resolved emit namespace as long as their emitted type names don't
+collide — a collision is refused with `TRULIC2045` at both declarations.
+
 The `import` statement has several forms:
 
 - `import Module.Path` — imports all exported types; alias defaults to the last path segment.
