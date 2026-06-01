@@ -22,7 +22,7 @@ public static class TagEmitter
             var propAssignments = decl.Fields.Select(f =>
                 $"    public {CommonEmitter.ResolveType(f.Type)} {f.Name} {{ get; }} = {CommonEmitter.ToCamelCase(f.Name)};");
 
-            sb.AppendLine($"public sealed class {name}Attribute({paramList}) : Attribute");
+            sb.AppendLine($"public sealed class {EmittedTypeNames.ForTag(name)}({paramList}) : Attribute");
             sb.AppendLine("{");
             foreach (var prop in propAssignments)
                 sb.AppendLine(prop);
@@ -41,7 +41,7 @@ public static class TagEmitter
         }
         else
         {
-            sb.AppendLine($"public sealed class {name}Attribute : Attribute");
+            sb.AppendLine($"public sealed class {EmittedTypeNames.ForTag(name)} : Attribute");
             sb.AppendLine("{");
             if (decl.Propagates)
                 sb.AppendLine("    public bool Propagates => true;");

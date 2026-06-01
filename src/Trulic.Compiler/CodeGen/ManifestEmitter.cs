@@ -61,12 +61,12 @@ public static class ManifestEmitter
 
         var sb = new StringBuilder();
         EmitFileHeader(sb, module, config);
-        sb.AppendLine("internal static class __TrulicVerificationManifest");
+        sb.AppendLine($"internal static class {EmittedTypeNames.ManifestClass}");
         sb.AppendLine("{");
         sb.AppendLine("    public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]");
         sb.AppendLine("    {");
 
-        var functionsClass = module.Name.Split('.').Last() + "Functions";
+        var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
 
         // The Logic Hash (#207) stamped on each entry: the transitive content
         // hash of the verified target, keyed module-qualified. Computed across
@@ -101,7 +101,7 @@ public static class ManifestEmitter
         sb.AppendLine("}");
 
         var ns = module.Name.Replace(".", "_");
-        var hintName = $"{ns}.__TrulicVerificationManifest.g.cs";
+        var hintName = $"{ns}.{EmittedTypeNames.ManifestClass}.g.cs";
         yield return (hintName, sb.ToString());
     }
 
@@ -135,7 +135,7 @@ public static class ManifestEmitter
         sb.AppendLine("using Trulic.Runtime.Verification;");
         sb.AppendLine($"using {emitNamespace};");
         sb.AppendLine();
-        sb.AppendLine($"namespace {emitNamespace}.Verification;");
+        sb.AppendLine($"namespace {emitNamespace}.{EmittedTypeNames.ManifestSubNamespace};");
         sb.AppendLine();
     }
 
@@ -442,7 +442,7 @@ public static class ManifestEmitter
                 positionalIndex++;
             }
         }
-        var callExpr = $"{declName}Transitions.{transitionName}({string.Join(", ", emittedArgs)})";
+        var callExpr = $"{EmittedTypeNames.ForTransitions(declName)}.{transitionName}({string.Join(", ", emittedArgs)})";
 
         var expected = assertion.Expected;
         if (expected.RejectsValue is not null)
@@ -991,12 +991,12 @@ public static class ManifestEmitter
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         var events = ((ListExpr)assertion.Inputs[0]).Elements;
-        sb.AppendLine($"                    var __state = {projection.Name}Projection.Initial;");
+        sb.AppendLine($"                    var __state = {EmittedTypeNames.ForProjection(projection.Name)}.Initial;");
         foreach (var evt in events)
         {
             var emittedEvent = EmitProjectionEvent(evt, module, importedModules);
             sb.AppendLine(
-                $"                    __state = {projection.Name}Projection.Apply(__state, {emittedEvent});");
+                $"                    __state = {EmittedTypeNames.ForProjection(projection.Name)}.Apply(__state, {emittedEvent});");
         }
 
         var expected = assertion.Expected;

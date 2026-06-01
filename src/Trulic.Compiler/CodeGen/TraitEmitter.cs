@@ -11,7 +11,7 @@ public static class TraitEmitter
     public static string Emit(TraitDecl decl)
     {
         var sb = new StringBuilder();
-        var ifaceName = $"I{decl.Name}";
+        var ifaceName = EmittedTypeNames.ForTrait(decl.Name);
 
         sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
         sb.AppendLine($"public interface {ifaceName}");

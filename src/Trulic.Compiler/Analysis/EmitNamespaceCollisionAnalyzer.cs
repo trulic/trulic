@@ -68,15 +68,12 @@ public static class EmitNamespaceCollisionAnalyzer
     }
 
     /// <summary>
-    /// Mirrors the emitters' top-level type naming so collisions are detected
-    /// against what actually lands in C#: traits emit as <c>I{Name}</c>
-    /// (TraitEmitter), projections as <c>{Name}Projection</c>
-    /// (ProjectionEmitter), tags as <c>{Name}Attribute</c> (TagEmitter),
-    /// shapes/entities with transitions add <c>{Name}Transitions</c>
-    /// (CSharpEmitter), and a module with functions emits
-    /// <c>{ShortName}Functions</c> (+ a <c>{ShortName}FunctionsFacade</c>
-    /// when applicable — covered by the Functions name itself colliding
-    /// first, so it is not tracked separately).
+    /// Collects what each declaration actually lands in C# as, using the same
+    /// <see cref="EmittedTypeNames"/> helpers the emitters themselves use —
+    /// detection and emission share one set of naming rules by construction.
+    /// (A module's <c>{ShortName}FunctionsFacade</c> is not tracked
+    /// separately: it can only collide when the Functions name itself
+    /// collides, which is detected first.)
     /// </summary>
     private static void CollectEmittedTypeNames(ModuleDecl module, List<EmittedType> emitted)
     {
@@ -90,12 +87,12 @@ public static class EmitNamespaceCollisionAnalyzer
                 case ShapeDecl shape:
                     emitted.Add(new EmittedType(shape.Name, module, shape.Location));
                     if (shape.Transitions is not null)
-                        emitted.Add(new EmittedType(shape.Name + "Transitions", module, shape.Location));
+                        emitted.Add(new EmittedType(EmittedTypeNames.ForTransitions(shape.Name), module, shape.Location));
                     break;
                 case EntityDecl entity:
                     emitted.Add(new EmittedType(entity.Name, module, entity.Location));
                     if (entity.Transitions is not null)
-                        emitted.Add(new EmittedType(entity.Name + "Transitions", module, entity.Location));
+                        emitted.Add(new EmittedType(EmittedTypeNames.ForTransitions(entity.Name), module, entity.Location));
                     break;
                 case UnionDecl union:
                     emitted.Add(new EmittedType(union.Name, module, union.Location));
@@ -104,21 +101,21 @@ public static class EmitNamespaceCollisionAnalyzer
                     emitted.Add(new EmittedType(error.Name, module, error.Location));
                     break;
                 case TraitDecl trait:
-                    emitted.Add(new EmittedType("I" + trait.Name, module, trait.Location));
+                    emitted.Add(new EmittedType(EmittedTypeNames.ForTrait(trait.Name), module, trait.Location));
                     break;
                 case ProjectionDecl projection:
-                    emitted.Add(new EmittedType(projection.Name + "Projection", module, projection.Location));
+                    emitted.Add(new EmittedType(EmittedTypeNames.ForProjection(projection.Name), module, projection.Location));
                     break;
                 case TagDecl tag:
-                    emitted.Add(new EmittedType(tag.Name + "Attribute", module, tag.Location));
+                    emitted.Add(new EmittedType(EmittedTypeNames.ForTag(tag.Name), module, tag.Location));
                     break;
             }
         }
 
         if (module.Declarations.OfType<FunctionDecl>().Any())
         {
-            var shortName = module.Name.Split('.')[^1];
-            emitted.Add(new EmittedType(shortName + "Functions", module, module.Location));
+            emitted.Add(new EmittedType(
+                EmittedTypeNames.FunctionsClass(module.Name), module, module.Location));
         }
 
         // ManifestEmitter emits one __TrulicVerificationManifest class into
@@ -129,7 +126,8 @@ public static class EmitNamespaceCollisionAnalyzer
         if (EmitsVerificationManifest(module))
         {
             emitted.Add(new EmittedType(
-                "Verification.__TrulicVerificationManifest", module, module.Location));
+                EmittedTypeNames.ManifestSubNamespace + "." + EmittedTypeNames.ManifestClass,
+                module, module.Location));
         }
     }
 

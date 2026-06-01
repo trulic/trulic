@@ -37,7 +37,7 @@ public static class CommonEmitter
     {
         var baseName = MapType(typeRef.Name);
         if (context is not null && context.TraitNames.Contains(typeRef.Name))
-            baseName = $"I{typeRef.Name}";
+            baseName = EmittedTypeNames.ForTrait(typeRef.Name);
 
         if (typeRef.Name == "Option" && typeRef.TypeArgs.Count == 1)
             return $"Option<{ResolveType(typeRef.TypeArgs[0], context)}>";

@@ -25,7 +25,7 @@ public static class ShapeEmitter
             }));
 
         // Base types (traits)
-        var baseTypes = decl.TraitImpls.Select(t => $"I{t.Name}").ToList();
+        var baseTypes = decl.TraitImpls.Select(t => EmittedTypeNames.ForTrait(t.Name)).ToList();
         var baseClause = baseTypes.Count > 0
             ? $" : {string.Join(", ", baseTypes)}"
             : "";

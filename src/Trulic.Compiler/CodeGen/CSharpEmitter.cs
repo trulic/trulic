@@ -116,7 +116,7 @@ public static class CSharpEmitter
         foreach (var decl in traits)
         {
             var body = TraitEmitter.Emit(decl);
-            yield return ($"I{decl.Name}.g.cs", Wrap(body));
+            yield return ($"{EmittedTypeNames.ForTrait(decl.Name)}.g.cs", Wrap(body));
         }
 
         // Determine which unions are referenced from any `emit` statement
@@ -185,7 +185,7 @@ public static class CSharpEmitter
             if (decl.Transitions is not null)
             {
                 sb.AppendLine();
-                sb.AppendLine($"public static class {decl.Name}Transitions");
+                sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
                 sb.Append(TransitionEmitter.Emit(decl));
                 sb.AppendLine("}");
@@ -207,7 +207,7 @@ public static class CSharpEmitter
             if (decl.Transitions is not null)
             {
                 sb.AppendLine();
-                sb.AppendLine($"public static class {decl.Name}Transitions");
+                sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
                 sb.Append(TransitionEmitter.Emit(decl));
                 sb.AppendLine("}");
@@ -235,7 +235,7 @@ public static class CSharpEmitter
             var inferredEmits = IntentInferrer.InferEmits(module, allModules);
 
             var sb = new StringBuilder();
-            var className = module.Name.Split('.').Last() + "Functions";
+            var className = EmittedTypeNames.FunctionsClass(module.Name);
             // Extern modules emit a `partial` wrapper so the library author can
             // supply the extern bodies in a same-class partial (ADR-0005).
             var classModifiers = module.IsExtern ? "static partial" : "static";
@@ -261,14 +261,14 @@ public static class CSharpEmitter
         foreach (var decl in projections)
         {
             var body = ProjectionEmitter.Emit(decl);
-            yield return ($"{decl.Name}Projection.g.cs", Wrap(body));
+            yield return ($"{EmittedTypeNames.ForProjection(decl.Name)}.g.cs", Wrap(body));
         }
 
         // Emit tags as attribute classes
         foreach (var decl in tags)
         {
             var body = TagEmitter.Emit(decl);
-            yield return ($"{decl.Name}Attribute.g.cs", Wrap(body));
+            yield return ($"{EmittedTypeNames.ForTag(decl.Name)}.g.cs", Wrap(body));
         }
     }
 
@@ -350,7 +350,7 @@ public static class CSharpEmitter
             // share a last path segment (and therefore emit a
             // `<ShortName>Functions` class of the same simple name) — and
             // still correct when a namespace prefix moves the module (#306).
-            var functionsClass = $"{EmitNamespaceResolver.Resolve(source, config)}.{shortName}Functions";
+            var functionsClass = $"{EmitNamespaceResolver.Resolve(source, config)}.{EmittedTypeNames.FunctionsClass(import.ModulePath)}";
             var alias = import.Alias ?? shortName;
 
             // An import with an explicit `{ ... }` list only brings in the
