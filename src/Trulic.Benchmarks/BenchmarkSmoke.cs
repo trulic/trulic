@@ -34,7 +34,7 @@ internal static class BenchmarkSmoke
     /// that declarations BenchmarkDotNet would reject are reported as failures
     /// instead of being silently invisible to the gate.
     /// </summary>
-    private const BindingFlags AllMethods =
+    private const BindingFlags AllMembers =
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
     public static async Task<int> RunAsync()
@@ -47,7 +47,7 @@ internal static class BenchmarkSmoke
 
         var benchmarkClasses = typeof(BenchmarkSmoke).Assembly.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false } &&
-                        t.GetMethods(AllMethods).Any(m => m.GetCustomAttribute<BenchmarkAttribute>() is not null))
+                        t.GetMethods(AllMembers).Any(m => m.GetCustomAttribute<BenchmarkAttribute>() is not null))
             .OrderBy(t => t.Name, StringComparer.Ordinal)
             .ToList();
 
@@ -97,7 +97,7 @@ internal static class BenchmarkSmoke
         // setup; no benchmark uses them today. Fail loudly rather than run
         // with default values — a silently mis-set-up benchmark is exactly
         // the bug class this gate exists to catch.
-        var paramMembers = benchmarkClass.GetMembers()
+        var paramMembers = benchmarkClass.GetMembers(AllMembers)
             .Where(m => m.GetCustomAttribute<ParamsAttribute>() is not null ||
                         m.GetCustomAttribute<ParamsSourceAttribute>() is not null)
             .Select(m => m.Name)
@@ -192,7 +192,7 @@ internal static class BenchmarkSmoke
                 "BenchmarkDotNet rejects non-public benchmark classes.");
         }
 
-        foreach (var method in benchmarkClass.GetMethods(AllMethods))
+        foreach (var method in benchmarkClass.GetMethods(AllMembers))
         {
             if (method.IsPublic)
                 continue;
