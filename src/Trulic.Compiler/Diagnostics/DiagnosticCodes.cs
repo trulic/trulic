@@ -233,6 +233,15 @@ public static class DiagnosticCodes
     public const string ConfigNonOverridableDiagnosticCode = "TRULIC4006";
     public const string FulfillsUnknownTracker = "TRULIC4007";
 
+    /// <summary>
+    /// The <c>namespace_prefix</c> field in <c>trulic.json</c> is not a valid
+    /// dotted identifier: every segment must match
+    /// <c>[A-Za-z_][A-Za-z0-9_]*</c> and segments are joined by single dots
+    /// (no leading, trailing, or doubled dots). The prefix is prepended to
+    /// each module name to form the emit namespace (#306, ADR-0006).
+    /// </summary>
+    public const string ConfigInvalidNamespacePrefix = "TRULIC4008";
+
     // Tool-internal errors (TRULIC8xxx) — ADR-0003.
     // Encoder failure escape hatch. Maps the offending VC to
     // Unverified(EncoderError) without taking the build down.
