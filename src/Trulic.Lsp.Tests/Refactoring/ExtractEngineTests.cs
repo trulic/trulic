@@ -1,0 +1,339 @@
+using Trulic.Lsp.Refactoring;
+
+namespace Trulic.Lsp.Tests.Refactoring;
+
+/// <summary>
+/// Tests for Extract Type (function check clause -> named type alias, with
+/// module-wide structural matching) and Extract Function (selection -> named
+/// function with inferred pure/contextual kind).
+///
+/// Note: the language has no field-level inline checks — the extractable
+/// inline check lives on function preconditions, so Extract Type operates on
+/// those.
+/// </summary>
+public class ExtractEngineTests
+{
+    // -------------------------------------------------------------------------
+    // Extract Type
+    // -------------------------------------------------------------------------
+
+    private const string ChecksModule = """
+        module Ex.Checks
+
+        pure Withdraw(amount: Decimal, balance: Decimal): Decimal
+          check amount >= 0.0 rejects InvalidAmount("negative")
+        {
+          return balance - amount;
+        }
+
+        pure Deposit(sum: Decimal, balance: Decimal): Decimal
+          check sum >= 0.0 rejects InvalidAmount("negative")
+        {
+          return balance + sum;
+        }
+
+        pure Transfer(value: Decimal, fee: Decimal): Decimal
+          check value >= 100.0 rejects InvalidAmount("too small")
+        {
+          return value - fee;
+        }
+        """;
+
+    [Fact]
+    public void ExtractType_CheckClause_CreatesAliasAndRetypesParameter()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///checks.trulic", ChecksModule);
+
+        // Cursor on the check clause of Withdraw (line 4)
+        var outcome = ExtractEngine.ExtractType(
+            workspace, "file:///checks.trulic", 4, 3, "NonNegativeAmount");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var combined = string.Join("\n---\n", outcome.Edits.Select(e => e.NewText));
+
+        // A new type alias is declared with the check rewritten over `value`
+        Assert.Contains("type NonNegativeAmount: Decimal", combined);
+        Assert.Contains("check value >= 0.0 rejects InvalidAmount(\"negative\")", combined);
+
+        // The parameter is retyped to the new alias
+        Assert.Contains("amount: NonNegativeAmount", combined);
+
+        // The original check clause is removed (Withdraw's check line deleted)
+        Assert.Contains(outcome.Edits, e =>
+            e.StartLine == 4 && e.NewText.Length == 0);
+    }
+
+    [Fact]
+    public void ExtractType_ModuleWideMatching_ReplacesStructurallyIdenticalChecks()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///checks.trulic", ChecksModule);
+
+        var outcome = ExtractEngine.ExtractType(
+            workspace, "file:///checks.trulic", 4, 3, "NonNegativeAmount");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var combined = string.Join("\n", outcome.Edits.Select(e => e.NewText));
+
+        // Deposit's check is alpha-equivalent (sum >= 0.0 over Decimal with the
+        // same rejects) -> its parameter is retyped too and its check removed
+        Assert.Contains("sum: NonNegativeAmount", combined);
+        Assert.Contains(outcome.Edits, e => e.StartLine == 10 && e.NewText.Length == 0);
+
+        // Transfer's check has a different bound (>= 100.0) -> untouched
+        Assert.DoesNotContain("value: NonNegativeAmount", combined);
+        Assert.DoesNotContain(outcome.Edits, e => e.StartLine == 16);
+    }
+
+    [Fact]
+    public void ExtractType_AliasInsertedBeforeFirstUsingDeclaration()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///checks.trulic", ChecksModule);
+
+        var outcome = ExtractEngine.ExtractType(
+            workspace, "file:///checks.trulic", 4, 3, "NonNegativeAmount");
+
+        Assert.NotNull(outcome.Edits);
+
+        // The alias declaration is inserted before Withdraw (line 3)
+        var aliasInsertion = outcome.Edits.Single(e => e.NewText.Contains("type NonNegativeAmount"));
+        Assert.True(aliasInsertion.StartLine <= 3,
+            $"alias should be inserted before the first use (line 3), got line {aliasInsertion.StartLine}");
+    }
+
+    [Fact]
+    public void ExtractType_NameConflictsWithExistingType_Refused()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///checks.trulic", ChecksModule);
+
+        // "Decimal" is a built-in type
+        var outcome = ExtractEngine.ExtractType(
+            workspace, "file:///checks.trulic", 4, 3, "Decimal");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        Assert.Contains("Decimal", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void ExtractType_InvalidTypeName_Refused()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///checks.trulic", ChecksModule);
+
+        var outcome = ExtractEngine.ExtractType(
+            workspace, "file:///checks.trulic", 4, 3, "lowercase");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameInvalidName, outcome.Refusal.Code);
+    }
+
+    private const string MultiParamCheck = """
+        module Ex.Multi
+
+        pure Pay(amount: Decimal, total: Decimal): Decimal
+          check amount == total rejects Mismatch("amounts differ")
+        {
+          return amount;
+        }
+        """;
+
+    [Fact]
+    public void ExtractType_CheckReferencingMultipleParameters_Refused()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///multi.trulic", MultiParamCheck);
+
+        // The check constrains two parameters — it's not a single-value
+        // refinement, so there's no type alias to extract
+        var outcome = ExtractEngine.ExtractType(
+            workspace, "file:///multi.trulic", 4, 3, "Constrained");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal.Code);
+    }
+
+    [Fact]
+    public void ExtractType_PositionNotOnCheckClause_NoOp()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///checks.trulic", ChecksModule);
+
+        // Line 6 is the function body, not a check clause
+        var outcome = ExtractEngine.ExtractType(
+            workspace, "file:///checks.trulic", 6, 3, "Whatever");
+
+        Assert.Null(outcome.Edits);
+        Assert.Null(outcome.Refusal);
+    }
+
+    // -------------------------------------------------------------------------
+    // Extract Function
+    // -------------------------------------------------------------------------
+
+    private const string BodyModule = """
+        module Ex.Body
+
+        pure Price(quantity: Integer, unitPrice: Decimal, taxRate: Decimal): Decimal
+        {
+          let subtotal = quantity * unitPrice;
+          return subtotal + subtotal * taxRate;
+        }
+        """;
+
+    [Fact]
+    public void ExtractFunction_Expression_CreatesPureFunctionAndReplacesSelection()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///body.trulic", BodyModule);
+
+        // Select "subtotal + subtotal * taxRate" on line 6 (cols 10-38)
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///body.trulic", 6, 10, 6, 39, "WithTax");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var combined = string.Join("\n", outcome.Edits.Select(e => e.NewText));
+
+        // A new pure function with the free variables as parameters
+        Assert.Contains("pure WithTax(", combined);
+        Assert.Contains("subtotal", combined);
+        Assert.Contains("taxRate", combined);
+        Assert.Contains("return subtotal + subtotal * taxRate;", combined);
+
+        // The selection is replaced with a call
+        Assert.Contains("WithTax(subtotal, taxRate)", combined);
+    }
+
+    [Fact]
+    public void ExtractFunction_FreeVariablesBecomeTypedParameters()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///body.trulic", BodyModule);
+
+        // Select "quantity * unitPrice" on line 5 (cols 18-37)
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///body.trulic", 5, 18, 5, 38, "Subtotal");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var combined = string.Join("\n", outcome.Edits.Select(e => e.NewText));
+
+        // Parameter types come from the enclosing function's parameter declarations
+        Assert.Contains("quantity: Integer", combined);
+        Assert.Contains("unitPrice: Decimal", combined);
+    }
+
+    private const string ContextualModule = """
+        module Ex.Ctx
+
+        entity Order {
+          Id: Uuid
+          UpdatedAt: Option<DateTime>
+        }
+
+        contextual Touch(order: Order): Order
+          using [Moment]
+        {
+          return order with { UpdatedAt: Some(Moment) };
+        }
+        """;
+
+    [Fact]
+    public void ExtractFunction_SelectionUsesCapability_CreatesContextualFunction()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///ctx.trulic", ContextualModule);
+
+        // Select "order with { UpdatedAt: Some(Moment) }" on line 11 (cols 10-48)
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///ctx.trulic", 11, 10, 11, 49, "Stamp");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var combined = string.Join("\n", outcome.Edits.Select(e => e.NewText));
+
+        // The selection touches the Moment capability -> contextual, carrying it
+        Assert.Contains("contextual Stamp(", combined);
+        Assert.Contains("using [Moment]", combined);
+        // The capability is not turned into a parameter
+        Assert.DoesNotContain("Moment:", combined);
+    }
+
+    [Fact]
+    public void ExtractFunction_NoCapabilityUse_StaysPure()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///ctx.trulic", ContextualModule);
+
+        // Select just "order" on line 11 (cols 10-15): no capability touched
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///ctx.trulic", 11, 10, 11, 15, "Identity");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var combined = string.Join("\n", outcome.Edits.Select(e => e.NewText));
+        Assert.Contains("pure Identity(", combined);
+        Assert.DoesNotContain("using [", combined);
+    }
+
+    [Fact]
+    public void ExtractFunction_NameConflict_Refused()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///body.trulic", BodyModule);
+
+        // "Price" already exists in the module
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///body.trulic", 6, 10, 6, 39, "Price");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        Assert.Contains("Price", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void ExtractFunction_SelectionIsNotAnExpression_Refused()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///body.trulic", BodyModule);
+
+        // Selecting the keyword "return" plus a fragment is not an expression
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///body.trulic", 6, 3, 6, 18, "Broken");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal.Code);
+    }
+
+    [Fact]
+    public void ExtractFunction_SelectionOutsideFunctionBody_Refused()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///body.trulic", BodyModule);
+
+        // Line 1 is the module declaration
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///body.trulic", 1, 1, 1, 10, "Nothing");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal.Code);
+    }
+}
