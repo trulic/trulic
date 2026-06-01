@@ -29,6 +29,14 @@ namespace Trulic.Benchmarks;
 [ExcludeFromCodeCoverage(Justification = "Dev/CI smoke harness, exercised via `Trulic.Benchmarks --smoke` in CI, not by unit tests.")]
 internal static class BenchmarkSmoke
 {
+    /// <summary>
+    /// Discovery casts the widest possible net (non-public members included) so
+    /// that declarations BenchmarkDotNet would reject are reported as failures
+    /// instead of being silently invisible to the gate.
+    /// </summary>
+    private const BindingFlags AllMethods =
+        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+
     public static async Task<int> RunAsync()
     {
         // Benchmarks resolve their corpus (examples/, stdlib/) relative to the
@@ -38,7 +46,8 @@ internal static class BenchmarkSmoke
         Environment.CurrentDirectory = AppContext.BaseDirectory;
 
         var benchmarkClasses = typeof(BenchmarkSmoke).Assembly.GetTypes()
-            .Where(t => t is { IsClass: true, IsAbstract: false } && BenchmarkMethodsOf(t).Count > 0)
+            .Where(t => t is { IsClass: true, IsAbstract: false } &&
+                        t.GetMethods(AllMethods).Any(m => m.GetCustomAttribute<BenchmarkAttribute>() is not null))
             .OrderBy(t => t.Name, StringComparer.Ordinal)
             .ToList();
 
@@ -69,6 +78,19 @@ internal static class BenchmarkSmoke
 
     private static async Task<int> RunClassAsync(Type benchmarkClass, List<string> failures)
     {
+        // BenchmarkDotNet refuses non-public benchmark classes and non-public
+        // attributed methods (InvalidBenchmarkDeclarationException: "... has
+        // incorrect access modifiers. Method must be public."). Mirror that
+        // validation: without it, a non-public [Benchmark] or hook would be
+        // invisible to the public-only discovery below — smoke green, real
+        // benchmark run broken.
+        var accessibilityErrors = AccessibilityErrorsFor(benchmarkClass);
+        if (accessibilityErrors.Count > 0)
+        {
+            failures.AddRange(accessibilityErrors);
+            return 0;
+        }
+
         var benchmarks = BenchmarkMethodsOf(benchmarkClass);
 
         // [Params]/[ParamsSource] members would need value injection before
@@ -127,7 +149,18 @@ internal static class BenchmarkSmoke
         {
             await TryRunHooksAsync(
                 instance, HooksOf<GlobalCleanupAttribute>(benchmarkClass), "GlobalCleanup", failures).ConfigureAwait(false);
-            if (instance is IDisposable disposable)
+            if (instance is IAsyncDisposable asyncDisposable)
+            {
+                try
+                {
+                    await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    failures.Add(Describe(benchmarkClass.Name, "DisposeAsync", ex));
+                }
+            }
+            else if (instance is IDisposable disposable)
             {
                 try
                 {
@@ -143,6 +176,43 @@ internal static class BenchmarkSmoke
         await Console.Out.WriteLineAsync(
             $"  {benchmarkClass.Name}: {ran}/{benchmarks.Count} [Benchmark] methods OK").ConfigureAwait(false);
         return ran;
+    }
+
+    /// <summary>
+    /// Declarations BenchmarkDotNet itself would reject with
+    /// <c>InvalidBenchmarkDeclarationException</c>: non-public benchmark
+    /// classes, and non-public methods carrying a benchmark/hook attribute.
+    /// </summary>
+    private static List<string> AccessibilityErrorsFor(Type benchmarkClass)
+    {
+        var errors = new List<string>();
+        if (!benchmarkClass.IsVisible)
+        {
+            errors.Add($"{benchmarkClass.Name}: benchmark class must be public — " +
+                "BenchmarkDotNet rejects non-public benchmark classes.");
+        }
+
+        foreach (var method in benchmarkClass.GetMethods(AllMethods))
+        {
+            if (method.IsPublic)
+                continue;
+            var attribute = BdnAttributeNamesOf(method).FirstOrDefault();
+            if (attribute is not null)
+            {
+                errors.Add($"{benchmarkClass.Name}.{method.Name}: [{attribute}] method must be public — " +
+                    "BenchmarkDotNet rejects non-public benchmark/hook methods.");
+            }
+        }
+        return errors;
+    }
+
+    private static IEnumerable<string> BdnAttributeNamesOf(MethodInfo method)
+    {
+        if (method.GetCustomAttribute<BenchmarkAttribute>() is not null) yield return "Benchmark";
+        if (method.GetCustomAttribute<GlobalSetupAttribute>() is not null) yield return "GlobalSetup";
+        if (method.GetCustomAttribute<GlobalCleanupAttribute>() is not null) yield return "GlobalCleanup";
+        if (method.GetCustomAttribute<IterationSetupAttribute>() is not null) yield return "IterationSetup";
+        if (method.GetCustomAttribute<IterationCleanupAttribute>() is not null) yield return "IterationCleanup";
     }
 
     private static List<MethodInfo> BenchmarkMethodsOf(Type benchmarkClass) =>
