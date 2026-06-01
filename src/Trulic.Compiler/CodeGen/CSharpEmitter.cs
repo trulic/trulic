@@ -93,9 +93,14 @@ public static class CSharpEmitter
 
         // Collect all declarations by type
         var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
-        // Collect traits from all visible modules so imported traits resolve for alias emission
+        // Collect traits from all visible modules so imported traits resolve for alias emission.
+        // Each trait keeps its declaring module: a trait emitted into a foreign module's
+        // namespace needs the declaring module's usings to resolve its field types (#255).
         var traitSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
-        var traits = traitSource.SelectMany(m => m.Declarations.OfType<TraitDecl>()).ToList();
+        var traitsWithDeclarer = traitSource
+            .SelectMany(m => m.Declarations.OfType<TraitDecl>().Select(t => (Trait: t, Declarer: m)))
+            .ToList();
+        var traits = traitsWithDeclarer.Select(t => t.Trait).ToList();
         var emitContext = EmitContext.Build(traitSource);
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
@@ -112,11 +117,26 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
-        // Emit traits as interfaces
-        foreach (var decl in traits)
+        // Emit traits as interfaces. A trait declared in another module is
+        // emitted into THIS module's namespace, so its field types must be
+        // resolved through the declaring module's view: its emit namespace
+        // plus its imports. Without these usings, a corpus where some module
+        // doesn't import the trait's type dependencies fails to compile
+        // (e.g. `Billable.Total: Money` emitted into a module that never
+        // imports the module declaring `Money`).
+        foreach (var (decl, declarer) in traitsWithDeclarer)
         {
             var body = TraitEmitter.Emit(decl);
-            yield return ($"{EmittedTypeNames.ForTrait(decl.Name)}.g.cs", Wrap(body));
+            var usings = string.Equals(declarer.Name, module.Name, StringComparison.Ordinal)
+                ? importNamespaces
+                : importNamespaces
+                    .Concat(DeclaringModuleNamespaces(declarer, lookupForNamespaces, config))
+                    .Where(u => !string.Equals(u, ns, StringComparison.Ordinal))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+            yield return (
+                $"{EmittedTypeNames.ForTrait(decl.Name)}.g.cs",
+                CommonEmitter.WrapInNamespace(ns, body, usings));
         }
 
         // Determine which unions are referenced from any `emit` statement
@@ -301,6 +321,23 @@ public static class CSharpEmitter
         return moduleLookup is not null && moduleLookup.TryGetValue(modulePath, out var imported)
             ? EmitNamespaceResolver.Resolve(imported, config)
             : modulePath;
+    }
+
+    /// <summary>
+    /// The namespaces a declaration from <paramref name="declarer"/> resolves
+    /// its type references through: the declaring module's own emit namespace
+    /// plus its imports. Used when emitting a foreign module's trait into the
+    /// current module's namespace, where the current module's usings may not
+    /// cover the trait's field types.
+    /// </summary>
+    private static IEnumerable<string> DeclaringModuleNamespaces(
+        ModuleDecl declarer,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        TrulicProjectConfig? config)
+    {
+        yield return EmitNamespaceResolver.Resolve(declarer, config);
+        foreach (var import in declarer.Imports)
+            yield return ResolveImportedNamespace(import.ModulePath, moduleLookup, config);
     }
 
     /// <summary>

@@ -920,6 +920,23 @@ public class CodeGenCompilationTests
         => AssertExampleSetCompiles(targetFile, "Shared.trulic");
 
     [Fact]
+    public void MultiModule_FullExamplesCorpus_EmittedCode_Compiles()
+    {
+        // The whole examples/ directory emitted as one compilation — what
+        // `compile verify --input examples` does. Pair-wise sets miss the
+        // case where a trait is emitted into the namespace of a module that
+        // never imports the trait's type dependencies (e.g. Billable.Total:
+        // Money emitted into PropertyVerification, which imports nothing).
+        var allFiles = Directory.GetFiles(ExamplesDir, "*.trulic", SearchOption.AllDirectories)
+            .Select(Path.GetFileName)
+            .Cast<string>()
+            .ToArray();
+        Assert.True(allFiles.Length >= 2, "examples/ corpus should contain multiple modules");
+
+        AssertExampleSetCompiles(allFiles[0], allFiles.Skip(1).ToArray());
+    }
+
+    [Fact]
     public void MultiModule_ExternReturningImportedErrorType_EmittedCode_Compiles()
     {
         // An extern in one module returning Result<_, SharedError> where

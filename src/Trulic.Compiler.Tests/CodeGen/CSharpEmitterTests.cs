@@ -637,6 +637,49 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void ForeignTrait_EmittedIntoNonImportingModule_CarriesDeclaringModuleUsings()
+    {
+        // Traits are emitted into every visible module's namespace. When the
+        // emitting module never imports the namespaces the trait's field types
+        // live in, the trait file must carry the *declaring* module's usings —
+        // otherwise the copy fails to compile (#255 bug class: Billable.Total:
+        // Money emitted into a module that doesn't import Money's module).
+        var typesModule = TrulicParser.Parse("""
+            module Lib.Types
+            type Money: Decimal
+            """);
+        var traitsModule = TrulicParser.Parse("""
+            module Lib.Traits
+            import Lib.Types
+            trait Billable {
+              Total: Money
+            }
+            """);
+        var standalone = TrulicParser.Parse("""
+            module App.Standalone
+            pure Identity(n: Integer): Integer {
+              return n;
+            }
+            """);
+        var allModules = new[] { typesModule, traitsModule, standalone };
+
+        var standaloneTraitFile = CSharpEmitter.Emit(standalone, allModules)
+            .Single(o => o.HintName == "IBillable.g.cs").SourceText;
+
+        // The foreign copy resolves Money through the declaring module's view.
+        Assert.Contains("namespace App.Standalone;", standaloneTraitFile);
+        Assert.Contains("using Lib.Traits;", standaloneTraitFile);
+        Assert.Contains("using Lib.Types;", standaloneTraitFile);
+
+        // The declaring module's own copy keeps its own imports and gains nothing.
+        var declaringTraitFile = CSharpEmitter.Emit(traitsModule, allModules)
+            .Single(o => o.HintName == "IBillable.g.cs").SourceText;
+        Assert.Contains("namespace Lib.Traits;", declaringTraitFile);
+        Assert.Contains("using Lib.Types;", declaringTraitFile);
+        Assert.DoesNotContain("using Lib.Traits;", declaringTraitFile);
+    }
+
+    [Fact]
     public void FunctionCheckClause_WithUfcsCall_LowersToStaticInvocation()
     {
         // Regression: UfcsRewriter only walked FunctionDecl.Body and

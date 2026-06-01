@@ -34,8 +34,17 @@ Any entity with a monetary total that can be priced.
 
 ### `OrderError`
 
+Rejections produced by the Order state machine.
+
 - **`InvalidStateTransition`(From: String, To: String)**
 - **`InvalidPayment`(Expected: Money, Received: Money)**
+
+### `ItemLimitError`
+
+Rejections produced by item-level operations. Kept separate from
+OrderError so each function declares exactly the rejections it can
+produce — whole-module verification checks this (rejection completeness).
+
 - **`TooManyItems`(Current: Integer, Max: Integer)**
 
 ## Shapes
@@ -163,11 +172,11 @@ stateDiagram-v2
 
 ### `pure AddItem(order: Order, item: LineItem): Order`
 
-**Rejects:** `OrderError`
+**Rejects:** `ItemLimitError`
 
 **Preconditions:**
 
-- `order.Items.length < 10` rejects `OrderError.TooManyItems(order.Items.length + 1, 10)`
+- `order.Items.length < 10` rejects `ItemLimitError.TooManyItems(order.Items.length + 1, 10)`
 
 **Verified behaviors:**
 

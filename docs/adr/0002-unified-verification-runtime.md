@@ -41,7 +41,7 @@ xUnit ceases to be part of the Trulic toolchain. The original Branch C kept xUni
 
 ### Project layout — `Trulic.Verification` (net10.0)
 
-A new project hosts the runtime: Roslyn host, the four-state `VerificationResult` record, the Z3 encoder, the cache. Referenced by `Trulic.Cli` (for `compile verify`) and `Trulic.Lsp` (for #276 live verification decorations). A peer test project `Trulic.Verification.Tests` houses the equivalence harness. The runtime cannot live in `Trulic.Compiler` or `Trulic.SourceGenerator` — both target netstandard2.0 and must remain native-dep-free, but the runtime needs Z3 native bindings and net10.0 to execute emitted user code. The runtime is distinct from `Trulic.Runtime` in purpose: `Trulic.Runtime` is the **ABI** generated code references at the adopter's host; `Trulic.Verification` is **tooling** that compiles, loads, invokes, and discharges that code at build / edit time.
+A new project hosts the runtime: Roslyn host, the four-state `VerificationResult` record, the Z3 encoder, the cache. Referenced by `Trulic.Cli` (for `compile verify`) and `Trulic.Lsp` (for #276 live verification decorations). A peer test project `Trulic.Verification.Tests` houses the runtime's test suite, including the examples-corpus regression gate (`compile verify` over `examples/` must stay green). The runtime cannot live in `Trulic.Compiler` or `Trulic.SourceGenerator` — both target netstandard2.0 and must remain native-dep-free, but the runtime needs Z3 native bindings and net10.0 to execute emitted user code. The runtime is distinct from `Trulic.Runtime` in purpose: `Trulic.Runtime` is the **ABI** generated code references at the adopter's host; `Trulic.Verification` is **tooling** that compiles, loads, invokes, and discharges that code at build / edit time.
 
 ### CLI surface
 
@@ -99,7 +99,7 @@ User-defined recursion in Trulic functions is rejected by semantic analysis. Ter
 
 ### Capability defaults — centralized
 
-Default values for `Moment` / `CauseId` / `Seed` during verification come from a single source in `Trulic.Verification`. The equivalence harness enforces that the in-process runtime and the xUnit-emitted code observe identical defaults. Specific values are documented in `language-reference.md`, not here.
+Default values for `Moment` / `CauseId` / `Seed` during verification come from a single source in `Trulic.Verification` (`CapabilityDefaults`), enforced by tests in `Trulic.Verification.Tests`. Specific values are documented in `language-reference.md`, not here.
 
 ### Source mapping — emitter responsibility
 
