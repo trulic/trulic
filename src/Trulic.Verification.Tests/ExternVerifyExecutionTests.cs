@@ -47,10 +47,11 @@ public class ExternVerifyExecutionTests : IDisposable
               }
             """);
         Write("M.impl.cs", """
+            using System;
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                public static partial byte[] Sha256(byte[] data) =>
+                private static partial byte[] Sha256__Impl(byte[] data) =>
                     System.Security.Cryptography.SHA256.HashData(data);
             }
             """);
@@ -75,10 +76,11 @@ public class ExternVerifyExecutionTests : IDisposable
               }
             """);
         Write("M.impl.cs", """
+            using System;
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                public static partial byte[] Sha256(byte[] data) =>
+                private static partial byte[] Sha256__Impl(byte[] data) =>
                     System.Security.Cryptography.SHA256.HashData(data);
             }
             """);
@@ -105,7 +107,7 @@ public class ExternVerifyExecutionTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                public static partial byte[] Sha256(byte[] data) => null!;
+                private static partial byte[] Sha256__Impl(byte[] data) => null!;
             }
             """);
 
@@ -135,7 +137,7 @@ public class ExternVerifyExecutionTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                public static partial Result<byte[], DecodeError> FromHex(string text) =>
+                private static partial Result<byte[], DecodeError> FromHex__Impl(string text) =>
                     Result.Ok<byte[], DecodeError>(System.Convert.FromHexString(text));
             }
             """);
@@ -144,5 +146,33 @@ public class ExternVerifyExecutionTests : IDisposable
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
         var result = Assert.Single(run.Results, r => r.TargetFunction == "Test.Ext.FromHex");
         Assert.Equal(VerificationState.Verified, result.State);
+    }
+
+    [Fact]
+    public void ThrowingExternImpl_ProducesFailedVector_NotUnverified()
+    {
+        Write("M.trulic", """
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Sha256(data: Bytes): Bytes
+              verify "impl throw" {
+                (Bytes.Empty) == Bytes.Empty
+              }
+            """);
+        Write("M.impl.cs", """
+            using System;
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial byte[] Sha256__Impl(byte[] data) =>
+                    throw new InvalidOperationException("boom");
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        var result = Assert.Single(run.Results, r => r.TargetFunction == "Test.Ext.Sha256");
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Contains("InvalidOperationException", result.Actual);
+        Assert.DoesNotContain(run.Results, r => r.State == VerificationState.Unverified);
     }
 }

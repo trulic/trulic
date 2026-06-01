@@ -48,7 +48,7 @@ public class PurityGateTests : IDisposable
 
             public static partial class ExtFunctions
             {
-                public static partial {{returnType switch { "Bytes" => "byte[]", "Integer" => "int", "String" => "string", _ => returnType }}} Run(byte[] data)
+                private static partial {{returnType switch { "Bytes" => "byte[]", "Integer" => "int", "String" => "string", _ => returnType }}} Run__Impl(byte[] data)
                 {
                     {{body}}
                 }
@@ -91,7 +91,7 @@ public class PurityGateTests : IDisposable
             public static partial class ExtFunctions
             {
                 private static readonly int[] Table = { 1, 2, 3 };
-                public static partial int Run(byte[] data) => Table[data.Length % 3];
+                private static partial int Run__Impl(byte[] data) => Table[data.Length % 3];
             }
             """);
 
@@ -152,7 +152,7 @@ public class PurityGateTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                public static partial byte[] Run(byte[] data) => F.ReadAllBytes("x");
+                private static partial byte[] Run__Impl(byte[] data) => F.ReadAllBytes("x");
             }
             """);
 
@@ -213,7 +213,7 @@ public class PurityGateTests : IDisposable
             public static partial class ExtFunctions
             {
                 private static int Counter { get; set; }
-                public static partial int Run(byte[] data) { Counter = data.Length; return Counter; }
+                private static partial int Run__Impl(byte[] data) { Counter = data.Length; return Counter; }
             }
             """);
 
@@ -239,7 +239,7 @@ public class PurityGateTests : IDisposable
             {
                 private static int Expr => 7;
                 private static int GetOnly { get; } = 9;
-                public static partial int Run(byte[] data) => Expr + GetOnly + data.Length;
+                private static partial int Run__Impl(byte[] data) => Expr + GetOnly + data.Length;
             }
             """);
 
@@ -263,7 +263,7 @@ public class PurityGateTests : IDisposable
             public static partial class ExtFunctions
             {
                 private static event EventHandler Evt { add { } remove { } }
-                public static partial int Run(byte[] data) { Evt += (_, _) => { }; return data.Length; }
+                private static partial int Run__Impl(byte[] data) { Evt += (_, _) => { }; return data.Length; }
             }
             """);
 
@@ -286,7 +286,7 @@ public class PurityGateTests : IDisposable
             public static partial class ExtFunctions
             {
                 private static event EventHandler? Changed;
-                public static partial int Run(byte[] data) { Changed?.Invoke(null, EventArgs.Empty); return data.Length; }
+                private static partial int Run__Impl(byte[] data) { Changed?.Invoke(null, EventArgs.Empty); return data.Length; }
             }
             """);
 
@@ -308,7 +308,7 @@ public class PurityGateTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                public static unsafe partial int Run(byte[] data) { return data.Length; }
+                private static unsafe partial int Run__Impl(byte[] data) { return data.Length; }
             }
             """);
 
@@ -330,7 +330,7 @@ public class PurityGateTests : IDisposable
             public static partial class ExtFunctions
             {
                 private static int _counter;
-                public static partial int Run(byte[] data) { _counter++; return _counter; }
+                private static partial int Run__Impl(byte[] data) { _counter++; return _counter; }
             }
             """);
 
@@ -351,7 +351,7 @@ public class PurityGateTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                public static partial int Run(byte[] data)
+                private static partial int Run__Impl(byte[] data)
                 {
                     unsafe { fixed (byte* p = data) { return *p; } }
                 }
@@ -376,7 +376,7 @@ public class PurityGateTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                public static partial byte[] Run(byte[] data)
+                private static partial byte[] Run__Impl(byte[] data)
                 {
                     System.Console.WriteLine("a");
                     var n = System.DateTime.Now;
@@ -491,7 +491,7 @@ public class PurityGateTests : IDisposable
         // An absolute path that *does* point inside the source tree still binds
         // to a machine-local checkout location; it must be rejected too.
         File.WriteAllText(Path.Combine(_tempDir, "Inside.impl.cs"),
-            "namespace Test.Ext; public static partial class ExtFunctions { public static partial byte[] Run(byte[] data) => data; }");
+            "namespace Test.Ext; public static partial class ExtFunctions { private static partial byte[] Run__Impl(byte[] data) => data; }");
         var absInside = Path.Combine(_tempDir, "Inside.impl.cs").Replace("\\", "/");
 
         Write("M.trulic", $"""
@@ -513,7 +513,7 @@ public class PurityGateTests : IDisposable
         // target escapes, and File.ReadAllText would otherwise follow the link.
         var outside = Path.Combine(Path.GetTempPath(), "outside-" + Guid.NewGuid().ToString("N") + ".cs");
         File.WriteAllText(outside,
-            "namespace Test.Ext; public static partial class ExtFunctions { public static partial byte[] Run(byte[] data) => data; }");
+            "namespace Test.Ext; public static partial class ExtFunctions { private static partial byte[] Run__Impl(byte[] data) => data; }");
         var link = Path.Combine(_tempDir, "Linked.impl.cs");
         try
         {

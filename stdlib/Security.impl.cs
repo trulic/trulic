@@ -17,23 +17,23 @@ namespace Standard.Security;
 
 public static partial class SecurityFunctions
 {
-    public static partial byte[] Sha256(byte[] data) => SHA256.HashData(data);
+    private static partial byte[] Sha256__Impl(byte[] data) => SHA256.HashData(data);
 
-    public static partial byte[] Sha512(byte[] data) => SHA512.HashData(data);
+    private static partial byte[] Sha512__Impl(byte[] data) => SHA512.HashData(data);
 
-    public static partial byte[] HmacSha256(byte[] key, byte[] data) =>
+    private static partial byte[] HmacSha256__Impl(byte[] key, byte[] data) =>
         HMACSHA256.HashData(key, data);
 
-    public static partial byte[] HmacSha512(byte[] key, byte[] data) =>
+    private static partial byte[] HmacSha512__Impl(byte[] key, byte[] data) =>
         HMACSHA512.HashData(key, data);
 
-    public static partial string Pbkdf2(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
-        Convert.ToBase64String(Pbkdf2Bytes(password, salt, iterations, hashAlgorithm));
+    private static partial string Pbkdf2__Impl(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
+        Convert.ToBase64String(Pbkdf2Bytes__Impl(password, salt, iterations, hashAlgorithm));
 
-    public static partial byte[] Pbkdf2Bytes(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
+    private static partial byte[] Pbkdf2Bytes__Impl(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
         Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashName(hashAlgorithm), KeyLength(hashAlgorithm));
 
-    public static partial bool VerifyPbkdf2Bytes(byte[] storedHash, string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm)
+    private static partial bool VerifyPbkdf2Bytes__Impl(byte[] storedHash, string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm)
     {
         // Derive the canonical key length, never `storedHash.Length`: an empty
         // or truncated stored hash would otherwise make FixedTimeEquals compare
@@ -42,7 +42,7 @@ public static partial class SecurityFunctions
         return CryptographicOperations.FixedTimeEquals(storedHash, expected);
     }
 
-    public static partial int Crc32(byte[] data)
+    private static partial int Crc32__Impl(byte[] data)
     {
         uint crc = 0xFFFFFFFFu;
         foreach (var b in data)
@@ -50,9 +50,9 @@ public static partial class SecurityFunctions
         return unchecked((int)(crc ^ 0xFFFFFFFFu));
     }
 
-    public static partial byte[] Md5(byte[] data) => MD5.HashData(data);
+    private static partial byte[] Md5__Impl(byte[] data) => MD5.HashData(data);
 
-    public static partial byte[] Sha1(byte[] data) => SHA1.HashData(data);
+    private static partial byte[] Sha1__Impl(byte[] data) => SHA1.HashData(data);
 
     private static HashAlgorithmName HashName(HashAlgorithm algorithm) => algorithm switch
     {

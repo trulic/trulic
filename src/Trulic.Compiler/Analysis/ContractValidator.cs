@@ -399,7 +399,20 @@ public sealed class ContractValidator
     {
         var entry = _symbols.ResolveType(errorTypeName);
         if (entry?.Declaration is ErrorDecl errorDecl)
-            return new HashSet<string>(errorDecl.Variants.Select(v => v.Name));
+            return ExternContracts.GetEffectiveErrorVariantNames(
+                errorTypeName,
+                errorDecl.Variants,
+                _symbols.AllFunctions
+                    .Where(f => f.Declaration is FunctionDecl)
+                    .Select(f => (FunctionDecl)f.Declaration));
+
+        if (string.Equals(errorTypeName, "ExternFault", StringComparison.Ordinal))
+            return ExternContracts.GetEffectiveErrorVariantNames(
+                errorTypeName,
+                [],
+                _symbols.AllFunctions
+                    .Where(f => f.Declaration is FunctionDecl)
+                    .Select(f => (FunctionDecl)f.Declaration));
 
         return null;
     }

@@ -16,10 +16,10 @@ namespace Standard.Encoding;
 
 public static partial class EncodingFunctions
 {
-    public static partial string ToHex(byte[] data) =>
+    private static partial string ToHex__Impl(byte[] data) =>
         Convert.ToHexString(data).ToLowerInvariant();
 
-    public static partial Result<byte[], EncodingError> FromHex(string text)
+    private static partial Result<byte[], EncodingError> FromHex__Impl(string text)
     {
         if (text.Length % 2 != 0)
             return Result.Error<byte[], EncodingError>(EncodingError.InvalidHexLength(text.Length));
@@ -37,13 +37,13 @@ public static partial class EncodingFunctions
     private static bool IsHexDigit(char c) =>
         (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 
-    public static partial string ToBase64(byte[] data) => Convert.ToBase64String(data);
+    private static partial string ToBase64__Impl(byte[] data) => Convert.ToBase64String(data);
 
     private static bool IsBase64Char(char c) =>
         (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
         (c >= '0' && c <= '9') || c == '+' || c == '/';
 
-    public static partial Result<byte[], EncodingError> FromBase64(string text)
+    private static partial Result<byte[], EncodingError> FromBase64__Impl(string text)
     {
         // Split off the trailing '=' run, then require the data portion to be
         // pure alphabet so the error payload's Position/Character point at the
@@ -90,7 +90,7 @@ public static partial class EncodingFunctions
 
     // Fully qualified: the enclosing namespace `Standard.Encoding` shadows the
     // unqualified `Encoding` type name.
-    public static partial byte[] ToUtf8(string text) => System.Text.Encoding.UTF8.GetBytes(text);
+    private static partial byte[] ToUtf8__Impl(string text) => System.Text.Encoding.UTF8.GetBytes(text);
 
     // Cached: UTF8Encoding is stateless and thread-safe, so a single strict
     // instance avoids per-call allocation. `static readonly` is permitted by the
@@ -98,7 +98,7 @@ public static partial class EncodingFunctions
     private static readonly UTF8Encoding StrictUtf8 =
         new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    public static partial Result<string, EncodingError> FromUtf8(byte[] data)
+    private static partial Result<string, EncodingError> FromUtf8__Impl(byte[] data)
     {
         try
         {

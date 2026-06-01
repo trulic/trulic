@@ -792,6 +792,47 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void CrossModuleExtern_InjectsUnexpectedIntoImportedErrorType()
+    {
+        // An extern in another module returning Result<_, SharedError> emits
+        // SharedError.Unexpected(...) in its wrapper, so the module declaring
+        // SharedError must inject the variant when emitted as part of the same
+        // set — otherwise the multi-module output fails C# compilation.
+        var errors = TrulicParser.Parse("""
+            module Lib.Errors
+
+            error SharedError {
+              Bad(Reason: String)
+            }
+
+            error UntouchedError {
+              Nope
+            }
+            """);
+        var ext = TrulicParser.Parse("""
+            extern module Lib.Ext impl "Ext.impl.cs"
+
+            import Lib.Errors
+
+            public extern Decode(text: String): Result<Bytes, SharedError>
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(errors, allModules: [errors, ext])
+                .Select(o => o.SourceText));
+
+        // SharedError gains the injected variant; an error no extern uses does not.
+        Assert.Contains("public static SharedError Unexpected(", output);
+        Assert.Contains("public sealed record Unexpected_(", output);
+        Assert.DoesNotContain("public static UntouchedError Unexpected(", output);
+
+        // Standalone emission (extern not visible) must not inject the variant.
+        var standalone = string.Join("\n",
+            CSharpEmitter.Emit(errors).Select(o => o.SourceText));
+        Assert.DoesNotContain("Unexpected", standalone);
+    }
+
+    [Fact]
     public void EmittedFiles_HaveUniqueHintNames()
     {
         // A projection and its state shape share a name by convention, so

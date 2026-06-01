@@ -437,8 +437,9 @@ public static class DocumentationMarkdownEmitter
             if (externTaint is not null && externTaint.ReachesExtern(moduleName + "." + f.Name))
                 sb.Append("_Reaches an `extern`: a `proof` on this function cannot be discharged symbolically (TRULIC3013); use `verify`/`conjecture`._\n\n");
 
-            if (f.Rejects is not null)
-                sb.Append("**Rejects:** `").Append(f.Rejects.Format()).Append("`\n\n");
+            var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
+            if (effectiveRejects is not null)
+                sb.Append("**Rejects:** `").Append(effectiveRejects.Format()).Append("`\n\n");
 
             if (f.Capabilities.Count > 0)
                 sb.Append("**Uses capabilities:** ")

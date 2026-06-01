@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class CodeGenExecutionTests
 {
-    private static Assembly CompileToAssembly(string trulicSource)
+    private static Assembly CompileToAssembly(string trulicSource, params string[] csharpSources)
     {
         var module = TrulicParser.Parse(trulicSource);
         var emitted = CSharpEmitter.Emit(module).ToList();
@@ -25,6 +25,9 @@ public class CodeGenExecutionTests
         var syntaxTrees = emitted
             .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
             .ToList();
+        syntaxTrees.AddRange(
+            csharpSources.Select((source, index) =>
+                CSharpSyntaxTree.ParseText(source, path: $"Impl{index}.cs")));
 
         var compilation = CSharpCompilation.Create(
             "TrulicExecTest_" + Guid.NewGuid().ToString("N"),
@@ -117,6 +120,67 @@ public class CodeGenExecutionTests
         var result = (TrulicList<int>)method.Invoke(null, [input])!;
 
         Assert.Equal(TrulicList.Of(0, 0, 0), result);
+    }
+
+    [Fact]
+    public void ThrowingExternImpl_ReturnsExternFaultError_InsteadOfThrowing()
+    {
+        var asm = CompileToAssembly("""
+            extern module Test.Ext impl "Ext.impl.cs"
+
+            public extern Sha256(data: Bytes): Bytes
+            """, """
+            using System;
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial byte[] Sha256__Impl(byte[] data) =>
+                    throw new InvalidOperationException("boom");
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Ext", "Sha256");
+        var result = method.Invoke(null, [Array.Empty<byte>()])!;
+
+        Assert.True((bool)PropertyOf(result, "IsError")!);
+        var error = PropertyOf(result, "Error")!;
+        Assert.Equal("Unexpected_", error.GetType().Name);
+        Assert.Equal("Test.Ext.Sha256", PropertyOf(error, "Extern"));
+        Assert.Contains("InvalidOperationException", (string)PropertyOf(error, "ExceptionType")!);
+        Assert.Equal("boom", PropertyOf(error, "Detail"));
+    }
+
+    [Fact]
+    public void ThrowingResultExternImpl_ReturnsInjectedUnexpectedVariant()
+    {
+        var asm = CompileToAssembly("""
+            extern module Test.Ext impl "Ext.impl.cs"
+
+            error DecodeError {
+              Bad(Position: Integer)
+            }
+
+            public extern FromHex(text: String): Result<Bytes, DecodeError>
+            """, """
+            using System;
+            using Trulic.Runtime;
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial Result<byte[], DecodeError> FromHex__Impl(string text) =>
+                    throw new FormatException("bad hex");
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Ext", "FromHex");
+        var result = method.Invoke(null, ["0g"])!;
+
+        Assert.True((bool)PropertyOf(result, "IsError")!);
+        var error = PropertyOf(result, "Error")!;
+        Assert.Equal("Unexpected_", error.GetType().Name);
+        Assert.Equal("Test.Ext.FromHex", PropertyOf(error, "Extern"));
+        Assert.Contains("FormatException", (string)PropertyOf(error, "ExceptionType")!);
+        Assert.Equal("bad hex", PropertyOf(error, "Detail"));
     }
 
     [Fact]

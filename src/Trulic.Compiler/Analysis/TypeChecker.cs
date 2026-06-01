@@ -500,22 +500,28 @@ public sealed class TypeChecker
                 else if (_symbols.ResolveFunction(calleeName)?.Declaration is FunctionDecl resolved)
                     callee = resolved;
 
-                if (callee?.Rejects is null)
+                // Unresolved call target (e.g. a typo) — leave it to undefined-
+                // symbol diagnostics rather than crashing on a null callee.
+                if (callee is null)
+                    continue;
+
+                var calleeRejects = ExternContracts.GetEffectiveRejects(callee);
+                if (calleeRejects is null)
                     continue;
 
                 if (func.Rejects is null)
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.UnhandledRejection,
-                        $"Function '{func.Name}' calls '{calleeName}' which rejects '{callee.Rejects.Name}', but '{func.Name}' does not declare a rejects clause",
+                        $"Function '{func.Name}' calls '{calleeName}' which rejects '{calleeRejects.Name}', but '{func.Name}' does not declare a rejects clause",
                         DiagnosticSeverity.Error,
                         func.Location));
                 }
-                else if (func.Rejects.Name != callee.Rejects.Name)
+                else if (func.Rejects.Name != calleeRejects.Name)
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IncompatibleRejection,
-                        $"Function '{func.Name}' rejects '{func.Rejects.Name}' but calls '{calleeName}' which rejects '{callee.Rejects.Name}'; use match to handle the rejection",
+                        $"Function '{func.Name}' rejects '{func.Rejects.Name}' but calls '{calleeName}' which rejects '{calleeRejects.Name}'; use match to handle the rejection",
                         DiagnosticSeverity.Error,
                         func.Location));
                 }

@@ -17,14 +17,15 @@ public sealed class SymbolTable
     {
         "Integer", "Decimal", "String", "Boolean", "Byte",
         "Date", "Time", "DateTime", "Uuid", "Duration",
-        "Money", "Quantity", "Sku", "Email", "Bytes",
+        "Money", "Quantity", "Sku", "Email", "Bytes", "ExternFault",
         "Weight", "Length", "Volume"
     };
 
     /// <summary>Error types recognised only in rejects clauses, not as general types.</summary>
     private static readonly HashSet<string> BuiltInErrorNames = new()
     {
-        "DivisionError"
+        "DivisionError",
+        "ExternFault"
     };
 
     // Generic container types recognised without explicit declaration.

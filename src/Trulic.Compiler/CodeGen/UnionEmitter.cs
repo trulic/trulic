@@ -68,9 +68,9 @@ public static class UnionEmitter
             if (variant.Fields.Count > 0)
             {
                 var paramList = string.Join(", ", variant.Fields.Select(f =>
-                    $"{CommonEmitter.ResolveType(f.Type)} {CommonEmitter.ToCamelCase(f.Name)}"));
+                    $"{CommonEmitter.ResolveType(f.Type)} {CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(f.Name))}"));
                 var argList = string.Join(", ", variant.Fields.Select(f =>
-                    CommonEmitter.ToCamelCase(f.Name)));
+                    CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(f.Name))));
                 sb.AppendLine($"    public static {name}{typeParamStr} {variant.Name}({paramList}) => new {variant.Name}_({argList});");
             }
             else

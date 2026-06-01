@@ -1,4 +1,7 @@
+using System;
+using System.Linq;
 using System.Text;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
@@ -11,7 +14,8 @@ public static class FunctionEmitter
     public static string Emit(FunctionDecl decl,
         IReadOnlyDictionary<string, string>? rejectingFunctions = null,
         IReadOnlyDictionary<string, string>? inferredEmits = null,
-        EmitContext? context = null)
+        EmitContext? context = null,
+        string? moduleName = null)
     {
         var sb = new StringBuilder();
         var returnType = BuildReturnType(decl, inferredEmits, context, out var emitsType);
@@ -19,15 +23,19 @@ public static class FunctionEmitter
 
         sb.Append(CommonEmitter.EmitFunctionXmlDoc(decl.Doc, decl.VerifyBlocks, indent: "    "));
 
-        // Extern functions emit a partial-method *declaration* only (ADR-0005):
-        // the library author supplies the body in a same-class partial bound via
-        // the extern module's `impl "…"` clause, and the C# compiler enforces the
-        // match (an unimplemented partial is a compile error). `public extern`
-        // exports a host-callable wrapper; bare `extern` stays library-internal.
+        // Extern functions emit a wrapper plus a renamed partial
+        // implementation so no exception can escape the boundary.
         if (decl.Kind == FunctionKind.Extern)
         {
             var access = decl.IsPublic ? "public" : "internal";
-            sb.AppendLine($"    {access} static partial {returnType} {decl.Name}({paramStr});");
+            var implReturnType = CommonEmitter.ResolveType(decl.ReturnType, context);
+            var implName = $"{decl.Name}__Impl";
+            sb.AppendLine($"    private static partial {implReturnType} {implName}({paramStr});");
+            sb.AppendLine();
+            sb.AppendLine($"    {access} static {returnType} {decl.Name}({paramStr})");
+            sb.AppendLine("    {");
+            EmitExternWrapperBody(sb, decl, implName, "        ", context, moduleName);
+            sb.AppendLine("    }");
             return sb.ToString();
         }
 
@@ -87,12 +95,51 @@ public static class FunctionEmitter
         out string? emitsType)
     {
         emitsType = inferredEmits is not null && inferredEmits.TryGetValue(decl.Name, out var et) ? et : null;
-        var t = CommonEmitter.ResolveType(decl.ReturnType, context);
+        var t = CommonEmitter.ResolveType(ExternContracts.GetSuccessType(decl), context);
         if (emitsType is not null)
             t = $"DomainOutcome<{t}>";
-        if (decl.Rejects is not null)
-            t = $"Result<{t}, {CommonEmitter.ResolveType(decl.Rejects, context)}>";
+        var rejectsType = ExternContracts.GetEffectiveRejects(decl);
+        if (rejectsType is not null)
+            t = $"Result<{t}, {CommonEmitter.ResolveType(rejectsType, context)}>";
         return t;
+    }
+
+    private static void EmitExternWrapperBody(
+        StringBuilder sb,
+        FunctionDecl decl,
+        string implName,
+        string indent,
+        EmitContext? context,
+        string? moduleName)
+    {
+        var args = string.Join(", ", decl.Params.Select(p => CommonEmitter.ToCamelCase(p.Name)));
+        var externName = CommonEmitter.EscapeStringLiteral(
+            string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}");
+
+        if (ExternContracts.TryGetExternResultErrorType(decl, out var errorType))
+        {
+            var successType = CommonEmitter.ResolveType(ExternContracts.GetSuccessType(decl), context);
+            var resolvedErrorType = CommonEmitter.ResolveType(errorType, context);
+            sb.AppendLine($"{indent}try");
+            sb.AppendLine($"{indent}{{");
+            sb.AppendLine($"{indent}    return {implName}({args});");
+            sb.AppendLine($"{indent}}}");
+            sb.AppendLine($"{indent}catch (Exception __ex)");
+            sb.AppendLine($"{indent}{{");
+            sb.AppendLine($"{indent}    return Result.Error<{successType}, {resolvedErrorType}>({resolvedErrorType}.Unexpected(\"{externName}\", __ex.GetType().FullName ?? __ex.GetType().Name, __ex.Message));");
+            sb.AppendLine($"{indent}}}");
+            return;
+        }
+
+        var bareSuccessType = CommonEmitter.ResolveType(decl.ReturnType, context);
+        sb.AppendLine($"{indent}try");
+        sb.AppendLine($"{indent}{{");
+        sb.AppendLine($"{indent}    return Result.Ok<{bareSuccessType}, ExternFault>({implName}({args}));");
+        sb.AppendLine($"{indent}}}");
+        sb.AppendLine($"{indent}catch (Exception __ex)");
+        sb.AppendLine($"{indent}{{");
+        sb.AppendLine($"{indent}    return Result.Error<{bareSuccessType}, ExternFault>(ExternFault.Unexpected(\"{externName}\", __ex.GetType().FullName ?? __ex.GetType().Name, __ex.Message));");
+        sb.AppendLine($"{indent}}}");
     }
 
     private static void EmitFunctionBody(StringBuilder sb, FunctionDecl decl,

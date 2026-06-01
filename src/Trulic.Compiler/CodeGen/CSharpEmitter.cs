@@ -123,10 +123,14 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
-        // Emit errors (same structure as unions)
+        // Emit errors (same structure as unions). The effective declaration
+        // scans externs across all visible modules — an extern in another
+        // module returning Result<_, ThisError> injects `Unexpected` here,
+        // matching the cross-module function set the analyzers use.
+        var visibleModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         foreach (var decl in errors)
         {
-            var body = UnionEmitter.EmitError(decl);
+            var body = UnionEmitter.EmitError(BuildEffectiveErrorDecl(visibleModules, decl));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -134,7 +138,6 @@ public static class CSharpEmitter
         // `rejects` clause references but no module declares. Emitted once —
         // by the first visible module that needs it — to avoid a duplicate
         // type across the compilation.
-        var visibleModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
         var declaredErrorNames = new HashSet<string>(
             visibleModules
                 .SelectMany(m => m.Declarations.OfType<ErrorDecl>())
@@ -209,8 +212,11 @@ public static class CSharpEmitter
                 : functions;
             var rejectingFunctions = new Dictionary<string, string>();
             foreach (var f in allFunctions)
-                if (f.Rejects is not null && !rejectingFunctions.ContainsKey(f.Name))
-                    rejectingFunctions[f.Name] = CommonEmitter.ResolveType(f.Rejects);
+            {
+                var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
+                if (effectiveRejects is not null && !rejectingFunctions.ContainsKey(f.Name))
+                    rejectingFunctions[f.Name] = CommonEmitter.ResolveType(effectiveRejects);
+            }
 
             // Infer emit types from function bodies and transitive calls
             var inferredEmits = IntentInferrer.InferEmits(module, allModules);
@@ -224,7 +230,7 @@ public static class CSharpEmitter
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
-                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext));
+                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name));
                 sb.AppendLine();
             }
             sb.AppendLine("}");
@@ -251,6 +257,21 @@ public static class CSharpEmitter
             var body = TagEmitter.Emit(decl);
             yield return ($"{decl.Name}Attribute.g.cs", Wrap(body));
         }
+    }
+
+    private static ErrorDecl BuildEffectiveErrorDecl(IReadOnlyList<ModuleDecl> visibleModules, ErrorDecl decl)
+    {
+        var functions = visibleModules
+            .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
+            .ToList();
+        if (!ExternContracts.HasUnexpectedVariant(decl.Name, functions))
+            return decl;
+
+        return new ErrorDecl(
+            decl.Name,
+            ExternContracts.GetEffectiveErrorVariants(decl.Name, decl.Variants, functions),
+            decl.Doc,
+            decl.Location);
     }
 
     /// <summary>

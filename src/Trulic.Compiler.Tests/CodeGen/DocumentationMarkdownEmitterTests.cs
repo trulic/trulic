@@ -59,6 +59,24 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void ExternFunctions_RenderImplicitRejects()
+    {
+        var md = EmitMarkdown("""
+            extern module Standard.Encoding impl "Encoding.impl.cs"
+
+            error EncodingError {
+              InvalidHexCharacter
+            }
+
+            public extern ToHex(data: Bytes): String
+            public extern FromHex(text: String): Result<Bytes, EncodingError>
+            """);
+
+        Assert.Contains("**Rejects:** `ExternFault`", md);
+        Assert.Contains("**Rejects:** `EncodingError`", md);
+    }
+
+    [Fact]
     public void Shape_DocComments_RenderAsFieldTableDescriptions()
     {
         var md = EmitMarkdown("""

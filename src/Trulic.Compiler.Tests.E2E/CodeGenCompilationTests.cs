@@ -920,6 +920,78 @@ public class CodeGenCompilationTests
         => AssertExampleSetCompiles(targetFile, "Shared.trulic");
 
     [Fact]
+    public void MultiModule_ExternReturningImportedErrorType_EmittedCode_Compiles()
+    {
+        // An extern in one module returning Result<_, SharedError> where
+        // SharedError is declared in another module: the extern wrapper emits
+        // SharedError.Unexpected(...), so the declaring module's generated
+        // class must gain the injected variant or the set fails to compile.
+        var errorsModule = TrulicParser.Parse("""
+            module Lib.Errors
+
+            error SharedError {
+              Bad(Reason: String)
+            }
+            """);
+        var externModule = TrulicParser.Parse("""
+            extern module Lib.Ext impl "Ext.impl.cs"
+
+            import Lib.Errors
+
+            public extern Decode(text: String): Result<Bytes, SharedError>
+            """);
+
+        var modules = new List<Trulic.Compiler.Ast.ModuleDecl> { errorsModule, externModule };
+
+        var analysisErrors = Analysis.SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
+        Assert.NotEmpty(emitted);
+
+        var trees = emitted
+            .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .ToList();
+
+        // Host implementation for the extern partial — required for the
+        // partial method declaration to compile.
+        trees.Add(CSharpSyntaxTree.ParseText("""
+            using System;
+            using Trulic.Runtime;
+            using Lib.Errors;
+            namespace Lib.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial Result<byte[], SharedError> Decode__Impl(string text) =>
+                    throw new FormatException("not implemented");
+            }
+            """, path: "Ext.impl.cs"));
+
+        var compilation = CSharpCompilation.Create(
+            "TestAssembly",
+            trees,
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var diagnostics = compilation.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        if (diagnostics.Count > 0)
+        {
+            var compileErrors = string.Join(Environment.NewLine,
+                diagnostics.Select(d => $"  {d.Location}: {d.GetMessage()}"));
+            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
+                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
+            Assert.Fail($"Emitted multi-module code has compilation errors:\n{compileErrors}\n\nGenerated sources:\n{sources}");
+        }
+    }
+
+    [Fact]
     public void FullPipeline_PropertyVerificationExample_Compiles()
     {
         // PropertyVerification.trulic is self-contained (no imports), but
