@@ -57,7 +57,12 @@ public static class TrulicLanguageServer
                     // so VS Code still picks up verify.maxParallelSmt and shares
                     // the proof cache under <root>/.trulic/proof-cache.
                     var rootPath = ResolveWorkspaceRoot(request);
-                    var maxParallelSmt = TryLoadMaxParallelSmt(rootPath);
+                    var projectConfig = TryLoadProjectConfig(rootPath);
+                    // Feed trulic.json into workspace analysis (#306) so
+                    // config-dependent diagnostics (namespace_prefix collisions,
+                    // TRULIC2045) appear in the editor, not just in CI.
+                    workspace.ProjectConfig = projectConfig;
+                    var maxParallelSmt = projectConfig?.Verify?.MaxParallelSmt;
                     LiveVerificationCoordinator created = null!;
                     created = new LiveVerificationCoordinator(
                         new LanguageServerLiveDecorationPublisher(server),
@@ -87,24 +92,25 @@ public static class TrulicLanguageServer
     }
 
     /// <summary>
-    /// Best-effort discovery of <c>trulic.json</c>'s
-    /// <c>verify.maxParallelSmt</c> from the LSP root. Failures are
-    /// swallowed — the coordinator falls back to the scheduler's default
-    /// pool size when the file is missing or malformed.
+    /// Best-effort discovery of <c>trulic.json</c> from the LSP root. The
+    /// config feeds both the live-verification scheduler
+    /// (<c>verify.maxParallelSmt</c>) and workspace semantic analysis
+    /// (<c>namespace_prefix</c>, #306). Failures are swallowed — everything
+    /// falls back to defaults when the file is missing or malformed.
     /// </summary>
-    private static int? TryLoadMaxParallelSmt(string? rootPath)
+    private static Trulic.Compiler.Config.TrulicProjectConfig? TryLoadProjectConfig(string? rootPath)
     {
         if (string.IsNullOrEmpty(rootPath)) return null;
         try
         {
             var (config, _) = TrulicProjectConfigLoader.Discover(rootPath);
-            return config.Verify?.MaxParallelSmt;
+            return config;
         }
         catch (Exception ex) when (
             ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
         {
-            // Missing or malformed trulic.json — fall back to the default
-            // pool size. Anything else is an unexpected defect and propagates.
+            // Missing or malformed trulic.json — fall back to defaults.
+            // Anything else is an unexpected defect and propagates.
             return null;
         }
     }

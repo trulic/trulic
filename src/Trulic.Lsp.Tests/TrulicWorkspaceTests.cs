@@ -274,6 +274,85 @@ public class TrulicWorkspaceTests
         Assert.Contains(allDiags, d => d.Code == DiagnosticCodes.UnresolvedImport);
     }
 
+    // --- #306: trulic.json config feeds workspace analysis ---
+
+    [Fact]
+    public void ProjectConfig_NamespacePrefixCollision_SurfacesInEditorDiagnostics()
+    {
+        // Editor/CI parity: a TRULIC2045 collision that only exists because of
+        // trulic.json's namespace_prefix must squiggle in the editor too. The
+        // config prefix moves 'Refunds.Core' into 'Acme.Refunds.Core'; the
+        // file-pinned 'Core' module also lands there; their union names collide.
+        var workspace = new TrulicWorkspace
+        {
+            ProjectConfig = new Trulic.Compiler.Config.TrulicProjectConfig(
+                new Dictionary<string, string>(),
+                new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>(),
+                NamespacePrefix: "Acme"),
+        };
+
+        workspace.OpenDocument("file:///moved.trulic", """
+            module Refunds.Core
+
+            union Status {
+              Open
+              Closed
+            }
+            """);
+        workspace.OpenDocument("file:///pinned.trulic", """
+            module Core
+            namespace Acme.Refunds
+
+            union Status {
+              Pending
+            }
+            """);
+
+        var allDiags = workspace.GetDiagnostics("file:///moved.trulic")
+            .Concat(workspace.GetDiagnostics("file:///pinned.trulic"))
+            .ToList();
+
+        Assert.Contains(allDiags, d => d.Code == DiagnosticCodes.CrossModuleTypeCollision);
+    }
+
+    [Fact]
+    public void ProjectConfig_SetAfterDocumentsOpen_Reanalyzes()
+    {
+        // The LSP discovers trulic.json at initialization, but documents may
+        // already be open (or the order may flip) — setting the config must
+        // re-run analysis over what's already open.
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///moved.trulic", """
+            module Refunds.Core
+
+            union Status {
+              Open
+            }
+            """);
+        workspace.OpenDocument("file:///pinned.trulic", """
+            module Core
+            namespace Acme.Refunds
+
+            union Status {
+              Pending
+            }
+            """);
+
+        // Without the config there is no shared namespace → no collision.
+        var before = workspace.GetDiagnostics("file:///moved.trulic")
+            .Concat(workspace.GetDiagnostics("file:///pinned.trulic"));
+        Assert.DoesNotContain(before, d => d.Code == DiagnosticCodes.CrossModuleTypeCollision);
+
+        workspace.ProjectConfig = new Trulic.Compiler.Config.TrulicProjectConfig(
+            new Dictionary<string, string>(),
+            new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>(),
+            NamespacePrefix: "Acme");
+
+        var after = workspace.GetDiagnostics("file:///moved.trulic")
+            .Concat(workspace.GetDiagnostics("file:///pinned.trulic"));
+        Assert.Contains(after, d => d.Code == DiagnosticCodes.CrossModuleTypeCollision);
+    }
+
     // --- Edge case: GetUriForModule ---
 
     [Fact]

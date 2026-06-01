@@ -22,7 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - New diagnostics: `TRULIC4008` (malformed `namespace_prefix`) and
     `TRULIC2045` (cross-module type-name collision within a shared resolved
     emit namespace, reported at every colliding declaration).
-  - The source generator now reads `trulic.json` passed as an `AdditionalFile`.
+  - The source generator now reads `trulic.json` passed as an `AdditionalFile`,
+    and the LSP feeds the discovered `trulic.json` into workspace analysis so
+    prefix-induced collisions squiggle in the editor, not just in CI.
   - Doc artifact schema `0.7` → `0.8`: optional `module.emitNamespace`,
     present iff the resolved namespace differs from the module name.
   - VS Code: `namespace` keyword highlighting + `namespace_prefix` in the
