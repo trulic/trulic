@@ -22,8 +22,23 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public sealed class CallGraph
 {
-    /// <summary>Adjacency: caller FQN → set of callee FQNs.</summary>
+    /// <summary>
+    /// Adjacency: caller FQN → set of callee FQNs, over <em>every</em>
+    /// expression context (body, check clauses, and verify-block assertions).
+    /// This is the graph recursion detection runs on — a self-call hidden in
+    /// a verify input still breaks the termination guarantee.
+    /// </summary>
     public IReadOnlyDictionary<string, HashSet<string>> Edges { get; }
+
+    /// <summary>
+    /// Adjacency restricted to a function's executable semantics: body and
+    /// check-clause edges only, <em>excluding</em> verify-block edges. Proof
+    /// discharge encodes only bodies and checks, so reachability questions
+    /// about what the SMT encoder can see (extern taint, <c>reachesExtern</c>)
+    /// must use this graph — a test fixture that calls an extern does not make
+    /// the function under test depend on it.
+    /// </summary>
+    public IReadOnlyDictionary<string, HashSet<string>> BodyEdges { get; }
 
     /// <summary>Declaration location per function FQN, for diagnostics.</summary>
     public IReadOnlyDictionary<string, SourceLocation> Locations { get; }
@@ -40,6 +55,7 @@ public sealed class CallGraph
 
     private CallGraph(
         Dictionary<string, HashSet<string>> edges,
+        Dictionary<string, HashSet<string>> bodyEdges,
         Dictionary<string, SourceLocation> locations,
         Dictionary<string, string> displayNames,
         HashSet<string> externNodes,
@@ -47,6 +63,7 @@ public sealed class CallGraph
         Dictionary<string, ModuleImports> importsByModule)
     {
         Edges = edges;
+        BodyEdges = bodyEdges;
         Locations = locations;
         DisplayNames = displayNames;
         _externNodes = externNodes;
@@ -86,6 +103,7 @@ public sealed class CallGraph
     public static CallGraph Build(IReadOnlyList<ModuleDecl> modules)
     {
         var graph = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var bodyGraph = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var locations = new Dictionary<string, SourceLocation>(StringComparer.Ordinal);
         var displayNames = new Dictionary<string, string>(StringComparer.Ordinal);
         var externNodes = new HashSet<string>(StringComparer.Ordinal);
@@ -101,6 +119,7 @@ public sealed class CallGraph
             {
                 var qualified = module.Name + "." + func.Name;
                 graph[qualified] = new HashSet<string>(StringComparer.Ordinal);
+                bodyGraph[qualified] = new HashSet<string>(StringComparer.Ordinal);
                 locations[qualified] = func.Location;
                 displayNames[qualified] = func.Name;
                 if (func.Kind == FunctionKind.Extern || func.Body is null)
@@ -144,17 +163,20 @@ public sealed class CallGraph
                 if (func.Kind == FunctionKind.Extern || func.Body is null) continue;
 
                 var qualified = module.Name + "." + func.Name;
-                CollectFromFunction(func, qualified, module.Name, importedModules, importAliases, byShortName, graph);
+                CollectFromFunction(func, qualified, module.Name, importedModules, importAliases, byShortName, graph, bodyGraph);
             }
         }
 
-        return new CallGraph(graph, locations, displayNames, externNodes, byShortName, importsByModule);
+        return new CallGraph(graph, bodyGraph, locations, displayNames, externNodes, byShortName, importsByModule);
     }
 
     /// <summary>
     /// Collect call edges from every expression context inside a function
     /// declaration — body, check-clause conditions and reject expressions,
     /// and verify-block assertions (both inputs and expectation values).
+    /// Body and check edges land in both <paramref name="graph"/> and
+    /// <paramref name="bodyGraph"/>; verify-block edges are test fixtures,
+    /// not executable semantics, so they land only in <paramref name="graph"/>.
     /// </summary>
     private static void CollectFromFunction(
         FunctionDecl func,
@@ -163,18 +185,22 @@ public sealed class CallGraph
         HashSet<string> importedModules,
         Dictionary<string, string> importAliases,
         Dictionary<string, List<string>> byShortName,
-        Dictionary<string, HashSet<string>> graph)
+        Dictionary<string, HashSet<string>> graph,
+        Dictionary<string, HashSet<string>> bodyGraph)
     {
-        void Walk(AstNode node) =>
-            CollectCallEdges(node, callerQualified, callerModule, importedModules, importAliases, byShortName, graph);
+        void WalkSemantic(AstNode node) =>
+            CollectCallEdges(node, callerQualified, callerModule, importedModules, importAliases, byShortName, graph, bodyGraph);
+
+        void WalkVerify(AstNode node) =>
+            CollectCallEdges(node, callerQualified, callerModule, importedModules, importAliases, byShortName, graph, alsoInto: null);
 
         if (func.Body is not null)
-            Walk(func.Body);
+            WalkSemantic(func.Body);
 
         foreach (var check in func.Checks)
         {
-            Walk(check.Condition);
-            Walk(check.RejectsExpr);
+            WalkSemantic(check.Condition);
+            WalkSemantic(check.RejectsExpr);
         }
 
         foreach (var verify in func.VerifyBlocks)
@@ -182,17 +208,17 @@ public sealed class CallGraph
             foreach (var assertion in verify.Assertions)
             {
                 foreach (var input in assertion.Inputs)
-                    Walk(input);
+                    WalkVerify(input);
 
                 var expected = assertion.Expected;
-                if (expected.EqualityValue is not null) Walk(expected.EqualityValue);
-                if (expected.RejectsValue is not null) Walk(expected.RejectsValue);
+                if (expected.EqualityValue is not null) WalkVerify(expected.EqualityValue);
+                if (expected.RejectsValue is not null) WalkVerify(expected.RejectsValue);
                 if (expected.PatternFields is not null)
                     foreach (var field in expected.PatternFields)
-                        Walk(field);
+                        WalkVerify(field);
                 if (expected.EmitsValues is not null)
                     foreach (var emit in expected.EmitsValues)
-                        Walk(emit);
+                        WalkVerify(emit);
             }
         }
     }
@@ -204,13 +230,17 @@ public sealed class CallGraph
         HashSet<string> importedModules,
         Dictionary<string, string> importAliases,
         Dictionary<string, List<string>> byShortName,
-        Dictionary<string, HashSet<string>> graph)
+        Dictionary<string, HashSet<string>> graph,
+        Dictionary<string, HashSet<string>>? alsoInto)
     {
         foreach (var (qualifier, calleeName) in CollectCalleeRefs(node))
         {
             var calleeQualified = ResolveCallee(qualifier, calleeName, callerModule, importedModules, importAliases, byShortName);
             if (calleeQualified is not null && graph.ContainsKey(calleeQualified))
+            {
                 graph[callerQualified].Add(calleeQualified);
+                alsoInto?[callerQualified].Add(calleeQualified);
+            }
         }
     }
 

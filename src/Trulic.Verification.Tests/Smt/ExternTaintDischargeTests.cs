@@ -79,6 +79,37 @@ public class ExternTaintDischargeTests
     }
 
     [Fact]
+    public void ProofCallingFunction_WhoseVerifyBlockUsesExtern_IsNotExternTainted()
+    {
+        // Verify blocks are test fixtures the SMT encoder never sees: a
+        // callee whose *verify block* calls an extern (but whose body is
+        // pure) must not flip its callers' proofs to ExternTaint — the
+        // encoder can still see through the callee's body.
+        var output = Run(CryptoLib, """
+            module App.Core
+            import Lib.Crypto
+            pure Inc(x: Integer): Integer
+              verify "fixture built by calling the extern" {
+                (Hash(Bytes.Empty)) == Hash(Bytes.Empty)
+              }
+            {
+              return x + 1;
+            }
+            pure Bump(x: Integer): Integer
+              proof "increments by one" forall (x) {
+                (x) == x + 1
+              }
+            {
+              return Inc(x);
+            }
+            """);
+
+        var result = Assert.Single(output.Results, r => r.TargetFunction == "App.Core.Bump");
+        Assert.NotEqual(VerificationFailureReason.ExternTaint, result.Reason);
+        Assert.DoesNotContain(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofTaintedByExtern);
+    }
+
+    [Fact]
     public void TransitiveReachToExtern_TaintsTheCallingProof()
     {
         var output = Run(CryptoLib, """

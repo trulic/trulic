@@ -85,6 +85,50 @@ public class ExternTaintAnalyzerTests
     }
 
     [Fact]
+    public void ExternCallOnlyInVerifyBlock_DoesNotTaintTheFunction()
+    {
+        // A verify block is a test fixture, not executable semantics: the SMT
+        // encoder never sees it, so an extern called only from a verify input
+        // or expectation must not taint the function under test.
+        var taint = Analyze(CryptoLib, """
+            module App.Core
+            import Lib.Crypto
+            pure Identity(d: Bytes): Bytes
+              verify "fixture built by calling the extern" {
+                (Hash(Bytes.Empty)) == Hash(Bytes.Empty)
+              }
+            {
+              return d;
+            }
+            """);
+
+        Assert.False(taint.ReachesExtern("App.Core.Identity"));
+        Assert.Null(taint.ReachedExtern("App.Core.Identity"));
+        Assert.Empty(taint.TaintedFunctions);
+    }
+
+    [Fact]
+    public void ExternCallInBody_StillTaints_WhenVerifyBlockAlsoPresent()
+    {
+        // The inverse control: the verify-edge exclusion must not eat
+        // genuine body edges of a function that also has verify blocks.
+        var taint = Analyze(CryptoLib, """
+            module App.Core
+            import Lib.Crypto
+            pure Digest(d: Bytes): Bytes
+              verify "fixture" {
+                (Bytes.Empty) == Bytes.Empty
+              }
+            {
+              return Hash(d);
+            }
+            """);
+
+        Assert.True(taint.ReachesExtern("App.Core.Digest"));
+        Assert.Equal("Lib.Crypto.Hash", taint.ReachedExtern("App.Core.Digest"));
+    }
+
+    [Fact]
     public void ExternNode_ItselfIsNotReportedAsTainted()
     {
         // The extern is the boundary, not a function that crosses it.
