@@ -100,7 +100,8 @@ public static class TrulicLanguageServer
                 .WithHandler<TrulicCustomReferencesHandler>()
                 .WithHandler<TrulicRenameHandler>()
                 .WithHandler<TrulicPrepareRenameHandler>()
-                .WithHandler<TrulicMoveCommandHandler>();
+                .WithHandler<TrulicRefactorCommandHandler>()
+                .WithHandler<TrulicCodeActionHandler>();
         }).ConfigureAwait(false);
 
         await server.WaitForExit.ConfigureAwait(false);
@@ -909,21 +910,28 @@ internal sealed class TrulicPrepareRenameHandler : PrepareRenameHandlerBase
 }
 
 /// <summary>
-/// workspace/executeCommand handler for <c>trulic.move</c>: moves a top-level
-/// declaration to another module. Arguments (JSON array):
-/// [sourceUri, line (0-based), character (0-based), targetModuleName, newModuleUri?].
-/// The resulting workspace edit is applied via workspace/applyEdit.
+/// workspace/executeCommand handler for the refactoring suite:
+/// <list type="bullet">
+/// <item><c>trulic.move</c> [sourceUri, line, character, targetModuleName, newModuleUri?]</item>
+/// <item><c>trulic.extractType</c> [uri, line, character, newTypeName]</item>
+/// <item><c>trulic.extractFunction</c> [uri, startLine, startCharacter, endLine, endCharacter, newFunctionName]</item>
+/// </list>
+/// Positions use LSP convention (0-based). Resulting edits are applied via
+/// workspace/applyEdit; refusals surface as window log errors with their
+/// TRULIC code.
 /// </summary>
-[ExcludeFromCodeCoverage(Justification = "LSP framework glue; MoveEngine is tested directly.")]
-internal sealed class TrulicMoveCommandHandler : ExecuteCommandHandlerBase
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; the engines are tested directly.")]
+internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
 {
-    public const string CommandName = "trulic.move";
+    public const string MoveCommand = "trulic.move";
+    public const string ExtractTypeCommand = "trulic.extractType";
+    public const string ExtractFunctionCommand = "trulic.extractFunction";
 
     private readonly TrulicWorkspace _workspace;
     private readonly LspCapabilityState _capabilities;
     private readonly ILanguageServerFacade _server;
 
-    public TrulicMoveCommandHandler(
+    public TrulicRefactorCommandHandler(
         TrulicWorkspace workspace, LspCapabilityState capabilities, ILanguageServerFacade server)
     {
         _workspace = workspace;
@@ -935,14 +943,119 @@ internal sealed class TrulicMoveCommandHandler : ExecuteCommandHandlerBase
     protected override ExecuteCommandRegistrationOptions CreateRegistrationOptions(
         ExecuteCommandCapability capability,
         ClientCapabilities clientCapabilities) =>
-        new() { Commands = new Container<string>(CommandName) };
+        new() { Commands = new Container<string>(MoveCommand, ExtractTypeCommand, ExtractFunctionCommand) };
 
     public override async Task<MediatR.Unit> Handle(
         ExecuteCommandParams request, CancellationToken cancellationToken)
     {
+        switch (request.Command)
+        {
+            case MoveCommand:
+                await HandleMoveAsync(request, cancellationToken).ConfigureAwait(false);
+                break;
+            case ExtractTypeCommand:
+                await HandleExtractTypeAsync(request, cancellationToken).ConfigureAwait(false);
+                break;
+            case ExtractFunctionCommand:
+                await HandleExtractFunctionAsync(request, cancellationToken).ConfigureAwait(false);
+                break;
+        }
+        return MediatR.Unit.Value;
+    }
+
+    private async Task HandleExtractTypeAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
+    {
         var args = request.Arguments;
         if (args is null || args.Count < 4)
-            return MediatR.Unit.Value;
+            return;
+
+        var uri = args[0]?.ToString() ?? "";
+        var (line, col) = LspPositionConverter.ToTrulic(
+            args[1]?.ToObject<int>() ?? 0, args[2]?.ToObject<int>() ?? 0);
+        var newName = args[3]?.ToString() ?? "";
+
+        var outcome = Refactoring.ExtractEngine.ExtractType(_workspace, uri, line, col, newName);
+        await ApplyExtractOutcomeAsync(outcome, $"Extract type {newName}", cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task HandleExtractFunctionAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
+    {
+        var args = request.Arguments;
+        if (args is null || args.Count < 6)
+            return;
+
+        var uri = args[0]?.ToString() ?? "";
+        var (startLine, startCol) = LspPositionConverter.ToTrulic(
+            args[1]?.ToObject<int>() ?? 0, args[2]?.ToObject<int>() ?? 0);
+        var (endLine, endCol) = LspPositionConverter.ToTrulic(
+            args[3]?.ToObject<int>() ?? 0, args[4]?.ToObject<int>() ?? 0);
+        var newName = args[5]?.ToString() ?? "";
+
+        var outcome = Refactoring.ExtractEngine.ExtractFunction(
+            _workspace, uri, startLine, startCol, endLine, endCol, newName);
+        await ApplyExtractOutcomeAsync(outcome, $"Extract function {newName}", cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task ApplyExtractOutcomeAsync(
+        Refactoring.ExtractOutcome outcome, string label, CancellationToken cancellationToken)
+    {
+        if (outcome.Refusal is { } refusal)
+        {
+            _server.Window.LogError($"[{refusal.Code}] {refusal.Message}");
+            return;
+        }
+
+        if (outcome.Edits is null || outcome.Edits.Count == 0)
+            return;
+
+        var documentChanges = BuildDocumentChanges(outcome.Edits);
+        await _server.Workspace.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams
+        {
+            Label = label,
+            Edit = new WorkspaceEdit
+            {
+                DocumentChanges = new Container<WorkspaceEditDocumentChange>(documentChanges),
+            },
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private List<WorkspaceEditDocumentChange> BuildDocumentChanges(
+        IReadOnlyList<Refactoring.RangeEdit> rangeEdits)
+    {
+        var documentChanges = new List<WorkspaceEditDocumentChange>();
+        foreach (var uriGroup in rangeEdits.GroupBy(e => e.Uri))
+        {
+            var edits = uriGroup.Select(e =>
+            {
+                var (startLine, startChar) = LspPositionConverter.ToLsp(e.StartLine, e.StartColumn);
+                var (endLine, endChar) = LspPositionConverter.ToLsp(e.EndLine, e.EndColumn);
+                return new TextEdit
+                {
+                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                        new Position(startLine, startChar),
+                        new Position(endLine, endChar)),
+                    NewText = e.NewText,
+                };
+            }).ToList();
+
+            documentChanges.Add(new WorkspaceEditDocumentChange(new TextDocumentEdit
+            {
+                TextDocument = new OptionalVersionedTextDocumentIdentifier
+                {
+                    Uri = DocumentUri.From(uriGroup.Key),
+                    Version = _workspace.GetDocumentVersion(uriGroup.Key),
+                },
+                Edits = new TextEditContainer(edits),
+            }));
+        }
+        return documentChanges;
+    }
+
+    private async Task HandleMoveAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
+    {
+        var args = request.Arguments;
+        if (args is null || args.Count < 4)
+            return;
 
         var sourceUri = args[0]?.ToString() ?? "";
         var lspLine = args[1]?.ToObject<int>() ?? 0;
@@ -956,7 +1069,7 @@ internal sealed class TrulicMoveCommandHandler : ExecuteCommandHandlerBase
             _server.Window.LogError(
                 $"[{Trulic.Compiler.Diagnostics.DiagnosticCodes.RefactorRequiresFileOperations}] " +
                 "Cannot move to a new module: the client does not support workspace file operations.");
-            return MediatR.Unit.Value;
+            return;
         }
 
         var (line, col) = LspPositionConverter.ToTrulic(lspLine, lspCharacter);
@@ -966,11 +1079,11 @@ internal sealed class TrulicMoveCommandHandler : ExecuteCommandHandlerBase
         if (outcome.Refusal is { } refusal)
         {
             _server.Window.LogError($"[{refusal.Code}] {refusal.Message}");
-            return MediatR.Unit.Value;
+            return;
         }
 
         if (outcome.Edits is null || outcome.Edits.Count == 0)
-            return MediatR.Unit.Value;
+            return;
 
         var documentChanges = new List<WorkspaceEditDocumentChange>();
 
@@ -1031,7 +1144,115 @@ internal sealed class TrulicMoveCommandHandler : ExecuteCommandHandlerBase
                 DocumentChanges = new Container<WorkspaceEditDocumentChange>(documentChanges),
             },
         }, cancellationToken).ConfigureAwait(false);
-
-        return MediatR.Unit.Value;
     }
+}
+
+/// <summary>
+/// textDocument/codeAction handler: offers the Extract Type, Extract Function,
+/// and Move refactors. Each action invokes a client-side command
+/// (trulic.*.prompt) that asks for the new name / target module and then calls
+/// the corresponding server executeCommand.
+/// </summary>
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; the engines are tested directly.")]
+internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
+{
+    private readonly TrulicWorkspace _workspace;
+
+    public TrulicCodeActionHandler(TrulicWorkspace workspace) => _workspace = workspace;
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override CodeActionRegistrationOptions CreateRegistrationOptions(
+        CodeActionCapability capability,
+        ClientCapabilities clientCapabilities) =>
+        new()
+        {
+            DocumentSelector = TextDocumentSelector.ForLanguage("trulic"),
+            CodeActionKinds = new Container<CodeActionKind>(
+                CodeActionKind.RefactorExtract, CodeActionKind.Refactor),
+            ResolveProvider = false,
+        };
+
+    public override Task<CommandOrCodeActionContainer?> Handle(
+        CodeActionParams request, CancellationToken cancellationToken)
+    {
+        var uri = request.TextDocument.Uri.ToString();
+        var module = _workspace.GetDocumentModule(uri);
+        if (module is null)
+            return Task.FromResult<CommandOrCodeActionContainer?>(new CommandOrCodeActionContainer());
+
+        var actions = new List<CommandOrCodeAction>();
+
+        var (startLine, _) = LspPositionConverter.ToTrulic(
+            (int)request.Range.Start.Line, (int)request.Range.Start.Character);
+
+        // Extract Type: the range starts on a function check clause
+        var hasCheckHere = module.Declarations.OfType<FunctionDecl>()
+            .Any(f => f.Checks.Any(c => c.Location.Line == startLine));
+        if (hasCheckHere)
+        {
+            actions.Add(new CommandOrCodeAction(new CodeAction
+            {
+                Title = "Extract type alias from check",
+                Kind = CodeActionKind.RefactorExtract,
+                Command = new Command
+                {
+                    Title = "Extract type alias from check",
+                    Name = "trulic.extractType.prompt",
+                    Arguments = new Newtonsoft.Json.Linq.JArray
+                    {
+                        uri, (int)request.Range.Start.Line, (int)request.Range.Start.Character,
+                    },
+                },
+            }));
+        }
+
+        // Extract Function: a non-empty selection inside a function body
+        var hasSelection = request.Range.Start != request.Range.End;
+        var insideFunctionBody = module.Declarations.OfType<FunctionDecl>()
+            .Any(f => f.Body is not null && startLine >= f.Body.Location.Line);
+        if (hasSelection && insideFunctionBody)
+        {
+            actions.Add(new CommandOrCodeAction(new CodeAction
+            {
+                Title = "Extract function from selection",
+                Kind = CodeActionKind.RefactorExtract,
+                Command = new Command
+                {
+                    Title = "Extract function from selection",
+                    Name = "trulic.extractFunction.prompt",
+                    Arguments = new Newtonsoft.Json.Linq.JArray
+                    {
+                        uri,
+                        (int)request.Range.Start.Line, (int)request.Range.Start.Character,
+                        (int)request.Range.End.Line, (int)request.Range.End.Character,
+                    },
+                },
+            }));
+        }
+
+        // Move: the range starts on a top-level declaration
+        var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
+        if (onDeclaration)
+        {
+            actions.Add(new CommandOrCodeAction(new CodeAction
+            {
+                Title = "Move declaration to another module",
+                Kind = CodeActionKind.Refactor,
+                Command = new Command
+                {
+                    Title = "Move declaration to another module",
+                    Name = "trulic.move.prompt",
+                    Arguments = new Newtonsoft.Json.Linq.JArray
+                    {
+                        uri, (int)request.Range.Start.Line, (int)request.Range.Start.Character,
+                    },
+                },
+            }));
+        }
+
+        return Task.FromResult<CommandOrCodeActionContainer?>(new CommandOrCodeActionContainer(actions));
+    }
+
+    public override Task<CodeAction> Handle(CodeAction request, CancellationToken cancellationToken) =>
+        Task.FromResult(request);
 }

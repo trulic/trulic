@@ -52,18 +52,22 @@ public class ExtractEngineTests
         Assert.Null(outcome.Refusal);
         Assert.NotNull(outcome.Edits);
 
-        var combined = string.Join("\n---\n", outcome.Edits.Select(e => e.NewText));
+        var result = ApplyEdits(ChecksModule, outcome.Edits);
 
         // A new type alias is declared with the check rewritten over `value`
-        Assert.Contains("type NonNegativeAmount: Decimal", combined);
-        Assert.Contains("check value >= 0.0 rejects InvalidAmount(\"negative\")", combined);
+        Assert.Contains("type NonNegativeAmount: Decimal", result);
+        Assert.Contains("check value >= 0.0 rejects InvalidAmount(\"negative\")", result);
 
         // The parameter is retyped to the new alias
-        Assert.Contains("amount: NonNegativeAmount", combined);
+        Assert.Contains("amount: NonNegativeAmount", result);
 
-        // The original check clause is removed (Withdraw's check line deleted)
-        Assert.Contains(outcome.Edits, e =>
-            e.StartLine == 4 && e.NewText.Length == 0);
+        // The original check clause is removed from Withdraw
+        Assert.DoesNotContain("check amount >= 0.0", result);
+
+        // The result still parses cleanly
+        var (module, diagnostics) = TrulicParser.TryParse(result);
+        Assert.NotNull(module);
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
     [Fact]
@@ -78,16 +82,16 @@ public class ExtractEngineTests
         Assert.Null(outcome.Refusal);
         Assert.NotNull(outcome.Edits);
 
-        var combined = string.Join("\n", outcome.Edits.Select(e => e.NewText));
+        var result = ApplyEdits(ChecksModule, outcome.Edits);
 
         // Deposit's check is alpha-equivalent (sum >= 0.0 over Decimal with the
         // same rejects) -> its parameter is retyped too and its check removed
-        Assert.Contains("sum: NonNegativeAmount", combined);
-        Assert.Contains(outcome.Edits, e => e.StartLine == 10 && e.NewText.Length == 0);
+        Assert.Contains("sum: NonNegativeAmount", result);
+        Assert.DoesNotContain("check sum >= 0.0", result);
 
         // Transfer's check has a different bound (>= 100.0) -> untouched
-        Assert.DoesNotContain("value: NonNegativeAmount", combined);
-        Assert.DoesNotContain(outcome.Edits, e => e.StartLine == 16);
+        Assert.Contains("value: Decimal", result);
+        Assert.Contains("check value >= 100.0 rejects InvalidAmount(\"too small\")", result);
     }
 
     [Fact]
@@ -257,9 +261,9 @@ public class ExtractEngineTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///ctx.trulic", ContextualModule);
 
-        // Select "order with { UpdatedAt: Some(Moment) }" on line 11 (cols 10-48)
+        // Select "order with { UpdatedAt: Some(Moment) }" on line 11 (cols 10-47)
         var outcome = ExtractEngine.ExtractFunction(
-            workspace, "file:///ctx.trulic", 11, 10, 11, 49, "Stamp");
+            workspace, "file:///ctx.trulic", 11, 10, 11, 48, "Stamp");
 
         Assert.Null(outcome.Refusal);
         Assert.NotNull(outcome.Edits);
@@ -335,5 +339,36 @@ public class ExtractEngineTests
         Assert.Null(outcome.Edits);
         Assert.NotNull(outcome.Refusal);
         Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal.Code);
+    }
+
+    /// <summary>
+    /// Applies range edits to source text (last edit first so positions stay
+    /// valid), mirroring how an LSP client applies a WorkspaceEdit.
+    /// </summary>
+    internal static string ApplyEdits(string source, IReadOnlyList<RangeEdit> edits)
+    {
+        var lines = source.Replace("\r\n", "\n").Split('\n').ToList();
+
+        foreach (var edit in edits
+            .OrderByDescending(e => e.StartLine)
+            .ThenByDescending(e => e.StartColumn))
+        {
+            var prefix = edit.StartLine - 1 < lines.Count
+                ? lines[edit.StartLine - 1][..Math.Min(edit.StartColumn - 1, lines[edit.StartLine - 1].Length)]
+                : "";
+            var suffixLineIndex = edit.EndLine - 1;
+            var suffix = suffixLineIndex < lines.Count
+                ? lines[suffixLineIndex][Math.Min(edit.EndColumn - 1, lines[suffixLineIndex].Length)..]
+                : "";
+
+            var replacementLines = (prefix + edit.NewText + suffix).Split('\n').ToList();
+
+            var removeFrom = edit.StartLine - 1;
+            var removeCount = Math.Min(edit.EndLine, lines.Count) - edit.StartLine + 1;
+            lines.RemoveRange(removeFrom, Math.Max(0, removeCount));
+            lines.InsertRange(removeFrom, replacementLines);
+        }
+
+        return string.Join("\n", lines);
     }
 }
