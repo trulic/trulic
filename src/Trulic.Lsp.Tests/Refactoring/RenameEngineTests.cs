@@ -1,0 +1,473 @@
+using Trulic.Lsp.Refactoring;
+
+namespace Trulic.Lsp.Tests.Refactoring;
+
+/// <summary>
+/// Tests for the Rename engine: prepareRename refusal vocabulary, workspace
+/// edit generation across modules, conflict detection, and name validation.
+/// Refusals never produce partial edits.
+/// </summary>
+public class RenameEngineTests
+{
+    private const string LibModule = """
+        module Rn.Lib
+
+        type Money: Decimal
+
+        shape Item {
+          Price: Money
+          Count: Integer
+        }
+
+        pure Discount(amount: Money, rate: Decimal): Money
+        {
+          return amount * rate;
+        }
+        """;
+
+    private const string AppModule = """
+        module Rn.App
+
+        import Rn.Lib { Money, Discount }
+
+        shape Cart {
+          Total: Money
+        }
+
+        pure Checkout(cart: Cart): Money
+        {
+          return Discount(cart.Total, 0.1);
+        }
+        """;
+
+    private const string StatesModule = """
+        module Rn.States
+
+        union Status {
+          Draft
+          Active
+        }
+
+        pure IsOpen(status: Status): Boolean
+        {
+          match status {
+            Draft => return true
+            Active => return false
+          };
+        }
+        """;
+
+    private const string SpecsModule = """
+        module Rn.Specs
+
+        pure Double(x: Integer): Integer
+          fulfills("SPEC-001")
+        {
+          return x * 2;
+        }
+        """;
+
+    private static TrulicWorkspace CreateWorkspace()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///lib.trulic", LibModule, version: 3);
+        workspace.OpenDocument("file:///app.trulic", AppModule, version: 5);
+        workspace.OpenDocument("file:///states.trulic", StatesModule);
+        workspace.OpenDocument("file:///specs.trulic", SpecsModule);
+        return workspace;
+    }
+
+    // -------------------------------------------------------------------------
+    // PrepareRename: happy path
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void PrepareRename_OnTypeDefinition_ReturnsRangeAndPlaceholder()
+    {
+        var workspace = CreateWorkspace();
+
+        // "Money" definition at lib.trulic line 3, col 6
+        var outcome = RenameEngine.PrepareRename(workspace, "file:///lib.trulic", 3, 8);
+
+        Assert.NotNull(outcome.Range);
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(3, outcome.Range.Line);
+        Assert.Equal(6, outcome.Range.Column);
+        Assert.Equal(5, outcome.Range.Length);
+        Assert.Equal("Money", outcome.Range.Placeholder);
+    }
+
+    [Fact]
+    public void PrepareRename_OnReference_ReturnsReferenceSpan()
+    {
+        var workspace = CreateWorkspace();
+
+        // "Money" reference in app.trulic line 6 ("  Total: Money"), col 10
+        var outcome = RenameEngine.PrepareRename(workspace, "file:///app.trulic", 6, 11);
+
+        Assert.NotNull(outcome.Range);
+        Assert.Equal(6, outcome.Range.Line);
+        Assert.Equal(10, outcome.Range.Column);
+        Assert.Equal("Money", outcome.Range.Placeholder);
+    }
+
+    // -------------------------------------------------------------------------
+    // PrepareRename: refusal vocabulary
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void PrepareRename_OnBuiltInType_RefusedWithCodeAndName()
+    {
+        var workspace = CreateWorkspace();
+
+        // "Decimal" in "type Money: Decimal" (line 3, col 13)
+        var outcome = RenameEngine.PrepareRename(workspace, "file:///lib.trulic", 3, 14);
+
+        Assert.Null(outcome.Range);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameBuiltInSymbol, outcome.Refusal.Code);
+        Assert.Contains("Decimal", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void PrepareRename_OnFulfillsId_RefusedAsInformational()
+    {
+        var workspace = CreateWorkspace();
+
+        // "SPEC-001" string on line 4 of specs.trulic
+        var outcome = RenameEngine.PrepareRename(workspace, "file:///specs.trulic", 4, 14);
+
+        Assert.Null(outcome.Range);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameInformationalSymbol, outcome.Refusal.Code);
+        Assert.Contains("SPEC-001", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void PrepareRename_SymbolDefinedOutsideWorkspaceRoot_Refused()
+    {
+        // Set up a real workspace root with one file inside it; the provider
+        // module lives outside the root and must be read-only.
+        var root = Path.Combine(Path.GetTempPath(), "trulic-rename-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var insidePath = Path.Combine(root, "App.trulic");
+            File.WriteAllText(insidePath, AppModule);
+
+            var outsidePath = Path.Combine(Path.GetTempPath(), "trulic-outside-" + Guid.NewGuid().ToString("N") + ".trulic");
+            File.WriteAllText(outsidePath, LibModule);
+
+            try
+            {
+                var workspace = new TrulicWorkspace();
+                workspace.InitializeRoot(root);
+                workspace.LoadDiskDocument(TrulicWorkspace.PathToUri(outsidePath), LibModule);
+
+                var insideUri = TrulicWorkspace.PathToUri(insidePath);
+
+                // Cursor on the "Money" reference inside the root file (line 6, col 10):
+                // the symbol's *definition* lives outside the root -> refuse
+                var outcome = RenameEngine.PrepareRename(workspace, insideUri, 6, 11);
+
+                Assert.Null(outcome.Range);
+                Assert.NotNull(outcome.Refusal);
+                Assert.Equal(DiagnosticCodes.RenameOutsideWorkspace, outcome.Refusal.Code);
+                Assert.Contains("Money", outcome.Refusal.Message);
+            }
+            finally
+            {
+                File.Delete(outsidePath);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void PrepareRename_OnKeyword_ReturnsNullWithoutRefusal()
+    {
+        var workspace = CreateWorkspace();
+
+        // "type" keyword: not a symbol at all — null result, no refusal diagnostic
+        var outcome = RenameEngine.PrepareRename(workspace, "file:///lib.trulic", 3, 2);
+
+        Assert.Null(outcome.Range);
+        Assert.Null(outcome.Refusal);
+    }
+
+    // -------------------------------------------------------------------------
+    // Rename: workspace edits
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Rename_Type_RewritesDefinitionAndAllReferencesAcrossModules()
+    {
+        var workspace = CreateWorkspace();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 3, 8, "Cash");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Definition + 2 lib refs (param, return) + 3 app refs (import, field, return) = 6
+        Assert.Equal(6, outcome.Edits.Count);
+        Assert.All(outcome.Edits, e => Assert.Equal("Cash", e.NewText));
+        Assert.All(outcome.Edits, e => Assert.Equal(5, e.Length)); // "Money".Length
+
+        Assert.Equal(3, outcome.Edits.Count(e => e.Uri == "file:///lib.trulic"));
+        Assert.Equal(3, outcome.Edits.Count(e => e.Uri == "file:///app.trulic"));
+
+        // The definition edit
+        Assert.Contains(outcome.Edits, e =>
+            e.Uri == "file:///lib.trulic" && e.Line == 3 && e.Column == 6);
+    }
+
+    [Fact]
+    public void Rename_Function_RewritesCallAndImport()
+    {
+        var workspace = CreateWorkspace();
+
+        // "Discount" definition at lib line 10, col 6
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 10, 8, "ApplyRate");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Definition + import entry + call site = 3
+        Assert.Equal(3, outcome.Edits.Count);
+        Assert.Contains(outcome.Edits, e => e.Uri == "file:///app.trulic" && e.Line == 3);  // import
+        Assert.Contains(outcome.Edits, e => e.Uri == "file:///app.trulic" && e.Line == 11); // call
+    }
+
+    [Fact]
+    public void Rename_Field_RewritesMemberAccess()
+    {
+        var workspace = CreateWorkspace();
+
+        // "Total" field definition in app.trulic line 6, col 3
+        var outcome = RenameEngine.Rename(workspace, "file:///app.trulic", 6, 4, "GrandTotal");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Definition + cart.Total member access = 2
+        Assert.Equal(2, outcome.Edits.Count);
+        Assert.Contains(outcome.Edits, e => e.Line == 11 && e.Column == 24); // cart.Total
+    }
+
+    [Fact]
+    public void Rename_Variant_RewritesPatterns()
+    {
+        var workspace = CreateWorkspace();
+
+        // "Draft" variant definition in states.trulic line 4, col 3
+        var outcome = RenameEngine.Rename(workspace, "file:///states.trulic", 4, 4, "Pending");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Definition + match pattern = 2
+        Assert.Equal(2, outcome.Edits.Count);
+        Assert.Contains(outcome.Edits, e => e.Line == 12); // match pattern
+    }
+
+    [Fact]
+    public void Rename_Local_RewritesOnlyWithinFunction()
+    {
+        var workspace = CreateWorkspace();
+
+        // "amount" parameter of Discount (lib line 10, col 15)
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 10, 16, "value");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Param definition + body reference = 2, all in lib
+        Assert.Equal(2, outcome.Edits.Count);
+        Assert.All(outcome.Edits, e => Assert.Equal("file:///lib.trulic", e.Uri));
+    }
+
+    [Fact]
+    public void Rename_EditsCarryDocumentVersions()
+    {
+        var workspace = CreateWorkspace();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 3, 8, "Cash");
+
+        Assert.NotNull(outcome.Edits);
+        // lib was opened with version 3, app with version 5
+        Assert.Equal(3, outcome.DocumentVersions["file:///lib.trulic"]);
+        Assert.Equal(5, outcome.DocumentVersions["file:///app.trulic"]);
+    }
+
+    // -------------------------------------------------------------------------
+    // Rename: conflict detection — refuse, never partial-apply
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Rename_ToExistingTypeNameInSameModule_RefusedWithConflictLocation()
+    {
+        var workspace = CreateWorkspace();
+
+        // Rename Money -> Item: Item already exists in Rn.Lib (line 5)
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 3, 8, "Item");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        Assert.Contains("Item", outcome.Refusal.Message);
+        // The message points at the conflicting declaration's location
+        Assert.Contains("5", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void Rename_ToNameConflictingInImportingModule_Refused()
+    {
+        var workspace = CreateWorkspace();
+
+        // Rename Rn.Lib's Money -> Cart: Cart exists in Rn.App, which imports Money
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 3, 8, "Cart");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        Assert.Contains("Cart", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void Rename_ToBuiltInTypeName_Refused()
+    {
+        var workspace = CreateWorkspace();
+
+        // Renaming Money -> String would shadow the built-in
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 3, 8, "String");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        Assert.Contains("String", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void Rename_FieldToExistingFieldName_Refused()
+    {
+        var workspace = CreateWorkspace();
+
+        // Item.Price -> Count: Count already exists on Item
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 6, 4, "Count");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        Assert.Contains("Count", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void Rename_VariantToExistingVariantName_Refused()
+    {
+        var workspace = CreateWorkspace();
+
+        // Status.Draft -> Active: Active already exists on Status
+        var outcome = RenameEngine.Rename(workspace, "file:///states.trulic", 4, 4, "Active");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+    }
+
+    // -------------------------------------------------------------------------
+    // Rename: name validation
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Rename_TypeToLowercaseName_RefusedAsInvalid()
+    {
+        var workspace = CreateWorkspace();
+
+        // Types must start uppercase in Trulic
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 3, 8, "cash");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameInvalidName, outcome.Refusal.Code);
+    }
+
+    [Fact]
+    public void Rename_LocalToUppercaseName_RefusedAsInvalid()
+    {
+        var workspace = CreateWorkspace();
+
+        // Locals must start lowercase
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 10, 16, "Value");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameInvalidName, outcome.Refusal.Code);
+    }
+
+    [Fact]
+    public void Rename_ToNameWithInvalidCharacters_Refused()
+    {
+        var workspace = CreateWorkspace();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 3, 8, "My Money");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameInvalidName, outcome.Refusal.Code);
+    }
+
+    [Fact]
+    public void Rename_ToSameName_ProducesNoEdits()
+    {
+        var workspace = CreateWorkspace();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 3, 8, "Money");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.Empty(outcome.Edits);
+    }
+
+    // -------------------------------------------------------------------------
+    // Rename: refusal targets carried over from prepareRename
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Rename_OnBuiltIn_RefusedNotPartiallyApplied()
+    {
+        var workspace = CreateWorkspace();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 3, 14, "MyDecimal");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameBuiltInSymbol, outcome.Refusal.Code);
+    }
+
+    [Fact]
+    public void Rename_OnFulfillsId_Refused()
+    {
+        var workspace = CreateWorkspace();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///specs.trulic", 4, 14, "SPEC-002");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameInformationalSymbol, outcome.Refusal.Code);
+    }
+
+    [Fact]
+    public void Rename_OnNonSymbol_ReturnsNoEditsAndNoRefusal()
+    {
+        var workspace = CreateWorkspace();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 2, 1, "Anything");
+
+        Assert.Null(outcome.Edits);
+        Assert.Null(outcome.Refusal);
+    }
+}
