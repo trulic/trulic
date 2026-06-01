@@ -8,14 +8,44 @@ public sealed class TrulicWorkspace
 {
     private readonly Dictionary<string, DocumentState> _documents = new();
 
-    public void OpenDocument(string uri, string content)
+    /// <summary>The workspace root directory, set by <see cref="InitializeRoot"/>.</summary>
+    public string? RootPath => throw new NotImplementedException();
+
+    /// <summary>
+    /// Scans <paramref name="rootPath"/> recursively for .trulic files and loads
+    /// them as disk documents so workspace-wide refactoring sees unopened files.
+    /// </summary>
+    public void InitializeRoot(string rootPath) => throw new NotImplementedException();
+
+    /// <summary>Loads a document that is not open in the editor (disk-backed).</summary>
+    public void LoadDiskDocument(string uri, string content) => throw new NotImplementedException();
+
+    /// <summary>True when the document is open in the editor (vs. loaded from disk).</summary>
+    public bool IsOpenDocument(string uri) => throw new NotImplementedException();
+
+    /// <summary>True when the URI's filesystem path lies under the workspace root.</summary>
+    public bool IsInWorkspaceRoot(string uri) => throw new NotImplementedException();
+
+    /// <summary>The last known editor version of an open document, if any.</summary>
+    public int? GetDocumentVersion(string uri) => throw new NotImplementedException();
+
+    /// <summary>All tracked document URIs (open and disk-loaded).</summary>
+    public IReadOnlyList<string> GetAllDocumentUris() => throw new NotImplementedException();
+
+    /// <summary>Converts a file URI to a local filesystem path, or null for non-file URIs.</summary>
+    public static string? UriToPath(string uri) => throw new NotImplementedException();
+
+    /// <summary>Converts a local filesystem path to a file URI.</summary>
+    public static string PathToUri(string path) => throw new NotImplementedException();
+
+    public void OpenDocument(string uri, string content, int? version = null)
     {
         var state = ParseAndAnalyze(content);
         _documents[uri] = state;
         ReanalyzeAll();
     }
 
-    public void UpdateDocument(string uri, string content)
+    public void UpdateDocument(string uri, string content, int? version = null)
     {
         var state = ParseAndAnalyze(content);
         _documents[uri] = state;
