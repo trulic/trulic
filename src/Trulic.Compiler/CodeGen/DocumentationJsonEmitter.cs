@@ -737,8 +737,9 @@ public static class DocumentationJsonEmitter
         w.WriteEndArray();
 
         // Rejection target (for functions that can reject domain errors)
-        if (func.Rejects is not null)
-            w.WriteString("rejects", func.Rejects.Format());
+        var effectiveRejects = ExternContracts.GetEffectiveRejects(func);
+        if (effectiveRejects is not null)
+            w.WriteString("rejects", effectiveRejects.Format());
 
         // Ambient capabilities required by contextual functions
         if (func.Capabilities.Count > 0)

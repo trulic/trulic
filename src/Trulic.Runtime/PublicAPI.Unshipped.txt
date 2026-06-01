@@ -1,4 +1,14 @@
 #nullable enable
+Trulic.Runtime.ExternFault
+static Trulic.Runtime.ExternFault.Unexpected(string! externName, string! exceptionType, string! detail) -> Trulic.Runtime.ExternFault!
+Trulic.Runtime.ExternFault.Unexpected_
+Trulic.Runtime.ExternFault.Unexpected_.Detail.get -> string!
+Trulic.Runtime.ExternFault.Unexpected_.Detail.init -> void
+Trulic.Runtime.ExternFault.Unexpected_.ExceptionType.get -> string!
+Trulic.Runtime.ExternFault.Unexpected_.ExceptionType.init -> void
+Trulic.Runtime.ExternFault.Unexpected_.Extern.get -> string!
+Trulic.Runtime.ExternFault.Unexpected_.Extern.init -> void
+Trulic.Runtime.ExternFault.Unexpected_.Unexpected_(string! Extern, string! ExceptionType, string! Detail) -> void
 Trulic.Runtime.Verification.IVerificationRunContext
 Trulic.Runtime.Verification.IVerificationRunContext.CancellationToken.get -> System.Threading.CancellationToken
 Trulic.Runtime.Verification.IVerificationRunContext.CauseId.get -> System.Guid

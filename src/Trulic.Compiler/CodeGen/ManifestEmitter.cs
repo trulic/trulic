@@ -618,10 +618,8 @@ public static class ManifestEmitter
     /// </summary>
     private static (bool ReturnsResult, TypeRef SuccessType) ResolveResultShape(FunctionDecl func)
     {
-        if (func.Rejects is not null)
-            return (true, func.ReturnType);
-        if (func.ReturnType is { Name: "Result", TypeArgs: { Count: 2 } args })
-            return (true, args[0]);
+        if (ExternContracts.ReturnsResult(func))
+            return (true, ExternContracts.GetSuccessType(func));
         return (false, func.ReturnType);
     }
 

@@ -297,8 +297,8 @@ public static class TransitionAnalyzer
         if (match.Arms.Any(a => a.Pattern is IdentifierExpr { Name: "_" } && a.Guard is null))
             return;
 
-        var unionDecl = ResolveMatchSubjectUnion(match, paramTypes, symbols);
-        if (unionDecl is null) return;
+        var subject = ResolveMatchSubject(match, paramTypes, symbols);
+        if (subject is null) return;
 
         // A variant is structurally covered only when at least one arm
         // names it AND that arm is unguarded. A guarded arm `Active when c`
@@ -318,13 +318,13 @@ public static class TransitionAnalyzer
                 coveredVariants.Add(name);
         }
 
-        foreach (var variant in unionDecl.Variants)
+        foreach (var variant in subject.Variants)
         {
             if (!coveredVariants.Contains(variant.Name))
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.NonExhaustiveMatch,
-                    $"Match on '{unionDecl.Name}' does not cover variant '{variant.Name}'",
+                    $"Match on '{subject.Name}' does not cover variant '{variant.Name}'",
                     DiagnosticSeverity.Warning,
                     match.Location));
             }
@@ -337,17 +337,45 @@ public static class TransitionAnalyzer
     /// 2. Arm patterns are qualified identifiers (e.g. <c>Status.Draft</c>).
     /// 3. Arm patterns are bare identifiers that are all variants of the same known union.
     /// </summary>
-    private static UnionDecl? ResolveMatchSubjectUnion(
+    private sealed record MatchSubject(string Name, IReadOnlyList<UnionVariant> Variants);
+
+    private static MatchSubject? ResolveMatchSubject(
         MatchExpr match,
         Dictionary<string, string> paramTypes,
         SymbolTable symbols)
     {
+        static MatchSubject? FromTypeEntry(SymbolEntry? entry, SymbolTable symbols)
+        {
+            return entry?.Declaration switch
+            {
+                UnionDecl unionDecl => new MatchSubject(unionDecl.Name, unionDecl.Variants),
+                ErrorDecl errorDecl => new MatchSubject(
+                    errorDecl.Name,
+                    ExternContracts.GetEffectiveErrorVariants(
+                        errorDecl.Name,
+                        errorDecl.Variants,
+                        symbols.AllFunctions
+                            .Where(f => f.Declaration is FunctionDecl)
+                            .Select(f => (FunctionDecl)f.Declaration))),
+                BuiltInMarker when string.Equals(entry.Name, "ExternFault", StringComparison.Ordinal) => new MatchSubject(
+                    entry.Name,
+                    ExternContracts.GetEffectiveErrorVariants(
+                        entry.Name,
+                        [],
+                        symbols.AllFunctions
+                            .Where(f => f.Declaration is FunctionDecl)
+                            .Select(f => (FunctionDecl)f.Declaration))),
+                _ => null
+            };
+        }
+
         // Strategy 1: subject is a bare identifier — resolve via parameter types
         if (match.Subject is IdentifierExpr subjectId &&
             paramTypes.TryGetValue(subjectId.Name, out var typeName))
         {
             var entry = symbols.ResolveType(typeName);
-            if (entry?.Declaration is UnionDecl u) return u;
+            var subject = FromTypeEntry(entry, symbols);
+            if (subject is not null) return subject;
             // Known non-union parameter type — skip strategies 2/3 to avoid false positives
             if (entry is not null) return null;
         }
@@ -360,10 +388,11 @@ public static class TransitionAnalyzer
         if (qualifier is not null)
         {
             var entry = symbols.ResolveType(qualifier);
-            if (entry?.Declaration is UnionDecl u) return u;
+            var subject = FromTypeEntry(entry, symbols);
+            if (subject is not null) return subject;
         }
 
-        // Strategy 3: bare/call patterns — find a union whose variants are a superset
+        // Strategy 3: bare/call patterns — find a union/error whose variants are a superset
         var bareNames = new HashSet<string>(
             match.Arms
                 .Select(a => ExtractPatternVariantName(a.Pattern))
@@ -373,10 +402,11 @@ public static class TransitionAnalyzer
 
         if (bareNames.Count > 0)
         {
-            UnionDecl? best = null;
+            MatchSubject? best = null;
             foreach (var entry in symbols.AllTypes)
             {
-                if (entry.Declaration is UnionDecl candidate)
+                var candidate = FromTypeEntry(entry, symbols);
+                if (candidate is not null)
                 {
                     var variantNames = new HashSet<string>(
                         candidate.Variants.Select(v => v.Name), StringComparer.Ordinal);

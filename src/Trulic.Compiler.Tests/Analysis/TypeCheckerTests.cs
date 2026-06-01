@@ -492,6 +492,39 @@ public class TypeCheckerTests
     }
 
     [Fact]
+    public void Function_CallsBareExtern_WithoutRejects_ProducesTRULIC2027_ForExternFault()
+    {
+        var child = new FunctionDecl(
+            FunctionKind.Extern, "Sha256",
+            [MakeParam("data", "Bytes")],
+            TypeRef.Simple("Bytes"),
+            null,
+            [], [], [], null, null, [], Loc);
+
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "Digest",
+            [MakeParam("data", "Bytes")],
+            TypeRef.Simple("Bytes"),
+            null,
+            [], [], [],
+            new Block([
+                new LetStatement("hashed", null,
+                    new CallExpr(
+                        new IdentifierExpr("Sha256", Loc),
+                        [new IdentifierExpr("data", Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(child, parent);
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection
+            && d.Message.Contains("Sha256")
+            && d.Message.Contains("ExternFault"));
+    }
+
+    [Fact]
     public void Function_CallsRejecter_WithSameRejectsType_NoErrors()
     {
         var error = MakeError("OrderError",

@@ -28,6 +28,8 @@ Hash algorithm for password derivation functions.
 Computes SHA-256 hash of the input data.
 Used for data integrity, checksums, and PII masking.
 
+**Rejects:** `ExternFault`
+
 **Verified behaviors:**
 
 - **NIST known-answer vectors**
@@ -38,6 +40,8 @@ Used for data integrity, checksums, and PII masking.
 
 Computes SHA-512 hash of the input data.
 Used for enhanced security requirements.
+
+**Rejects:** `ExternFault`
 
 **Verified behaviors:**
 
@@ -50,6 +54,8 @@ Used for enhanced security requirements.
 Computes HMAC-SHA256 using the provided key and data.
 Used for message authentication and API key generation.
 
+**Rejects:** `ExternFault`
+
 **Verified behaviors:**
 
 - **RFC 4231 test case 1**
@@ -59,6 +65,8 @@ Used for message authentication and API key generation.
 
 Computes HMAC-SHA512 using the provided key and data.
 Used for enhanced message authentication.
+
+**Rejects:** `ExternFault`
 
 **Verified behaviors:**
 
@@ -72,6 +80,8 @@ Returns the derived key as a Base64 string.
 Salt must be at least 8 bytes (16 bytes recommended).
 Iterations are provided by the caller for determinism.
 
+**Rejects:** `ExternFault`
+
 **Verified behaviors:**
 
 - **PBKDF2-HMAC-SHA256, 1 iteration**
@@ -82,6 +92,8 @@ Iterations are provided by the caller for determinism.
 Derives a password hash using PBKDF2 returning raw bytes.
 For applications that need the raw hash bytes for custom encoding.
 
+**Rejects:** `ExternFault`
+
 **Verified behaviors:**
 
 - **PBKDF2-HMAC-SHA256, 1 iteration**
@@ -90,6 +102,8 @@ For applications that need the raw hash bytes for custom encoding.
 ### `public extern VerifyPbkdf2Bytes(storedHash: Bytes, password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Boolean`
 
 Verifies a PBKDF2-derived key against stored bytes in constant time.
+
+**Rejects:** `ExternFault`
 
 **Verified behaviors:**
 
@@ -102,6 +116,8 @@ Verifies a PBKDF2-derived key against stored bytes in constant time.
 Computes CRC32 checksum for data integrity checks.
 Not cryptographically secure - use for error detection only.
 
+**Rejects:** `ExternFault`
+
 **Verified behaviors:**
 
 - **canonical check value (0xCBF43926)**
@@ -111,6 +127,8 @@ Not cryptographically secure - use for error detection only.
 
 Computes MD5 hash (INSECURE - legacy systems only).
 DO NOT use for new systems. Retained only for legacy integration.
+
+**Rejects:** `ExternFault`
 
 **Verified behaviors:**
 
@@ -122,6 +140,8 @@ DO NOT use for new systems. Retained only for legacy integration.
 
 Computes SHA-1 hash (INSECURE - legacy systems only).
 DO NOT use for new systems. Retained only for legacy integration.
+
+**Rejects:** `ExternFault`
 
 **Verified behaviors:**
 

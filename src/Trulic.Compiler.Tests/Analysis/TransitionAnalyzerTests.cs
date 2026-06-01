@@ -132,6 +132,33 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void Match_OnExternResultError_MustCoverInjectedUnexpected()
+    {
+        var module = TrulicParser.Parse("""
+            extern module Test.Ext impl "M.impl.cs"
+
+            error DecodeError {
+              Bad(Position: Integer)
+            }
+
+            public extern FromHex(text: String): Result<Bytes, DecodeError>
+
+            pure Describe(err: DecodeError): String {
+              return match err {
+                DecodeError.Bad(_) => "bad"
+              };
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == DiagnosticCodes.NonExhaustiveMatch
+            && d.Message.Contains("DecodeError")
+            && d.Message.Contains("Unexpected"));
+    }
+
+    [Fact]
     public void Table_ShadowedRow_ProducesTRULIC2013()
     {
         var module = TrulicParser.Parse("""

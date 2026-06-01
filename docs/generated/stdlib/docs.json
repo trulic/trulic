@@ -84,6 +84,7 @@
               "type": "Bytes"
             }
           ],
+          "rejects": "ExternFault",
           "verifications": [
             {
               "name": "RFC 4648 hex encoding",
@@ -122,6 +123,7 @@
               "type": "String"
             }
           ],
+          "rejects": "EncodingError",
           "verifications": [
             {
               "name": "decodes valid hex, rejects invalid",
@@ -160,6 +162,7 @@
               "type": "Bytes"
             }
           ],
+          "rejects": "ExternFault",
           "verifications": [
             {
               "name": "RFC 4648 base64 encoding",
@@ -198,6 +201,7 @@
               "type": "String"
             }
           ],
+          "rejects": "EncodingError",
           "verifications": [
             {
               "name": "decodes valid base64, rejects invalid",
@@ -236,6 +240,7 @@
               "type": "String"
             }
           ],
+          "rejects": "ExternFault",
           "verifications": [
             {
               "name": "UTF-8 encoding",
@@ -274,6 +279,7 @@
               "type": "Bytes"
             }
           ],
+          "rejects": "EncodingError",
           "verifications": [
             {
               "name": "decodes valid UTF-8, rejects invalid bytes",
@@ -598,6 +604,7 @@
               "type": "Bytes"
             }
           ],
+          "rejects": "ExternFault",
           "verifications": [
             {
               "name": "NIST known-answer vectors",
@@ -636,6 +643,7 @@
               "type": "Bytes"
             }
           ],
+          "rejects": "ExternFault",
           "verifications": [
             {
               "name": "NIST known-answer vectors",
@@ -678,6 +686,7 @@
               "type": "Bytes"
             }
           ],
+          "rejects": "ExternFault",
           "verifications": [
             {
               "name": "RFC 4231 test case 1",
@@ -712,6 +721,7 @@
               "type": "Bytes"
             }
           ],
+          "rejects": "ExternFault",
           "verifications": [
             {
               "name": "RFC 4231 test case 1",
@@ -754,6 +764,7 @@
               "type": "HashAlgorithm"
             }
           ],
+          "rejects": "ExternFault",
           "verifications": [
             {
               "name": "PBKDF2-HMAC-SHA256, 1 iteration",
@@ -798,6 +809,7 @@
               "type": "HashAlgorithm"
             }
           ],
+          "rejects": "ExternFault",
           "verifications": [
             {
               "name": "PBKDF2-HMAC-SHA256, 1 iteration",
@@ -846,6 +858,7 @@
               "type": "HashAlgorithm"
             }
           ],
+          "rejects": "ExternFault",
           "verifications": [
             {
               "name": "matching hash accepts, mismatching hash rejects",
@@ -892,6 +905,7 @@
               "type": "Bytes"
             }
           ],
+          "rejects": "ExternFault",
           "verifications": [
             {
               "name": "canonical check value (0xCBF43926)",
@@ -921,6 +935,7 @@
               "type": "Bytes"
             }
           ],
+          "rejects": "ExternFault",
           "verifications": [
             {
               "name": "RFC 1321 known-answer vectors",
@@ -959,6 +974,7 @@
               "type": "Bytes"
             }
           ],
+          "rejects": "ExternFault",
           "verifications": [
             {
               "name": "known-answer vectors",

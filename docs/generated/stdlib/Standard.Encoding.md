@@ -27,6 +27,8 @@ Errors that can occur during encoding/decoding operations.
 Converts bytes to hexadecimal string (lowercase).
 Used for checksums, binary data display, and debugging.
 
+**Rejects:** `ExternFault`
+
 **Verified behaviors:**
 
 - **RFC 4648 hex encoding**
@@ -39,6 +41,8 @@ Converts hexadecimal string to bytes.
 Accepts both lowercase and uppercase hex.
 Returns error for invalid hex characters or odd-length strings.
 
+**Rejects:** `EncodingError`
+
 **Verified behaviors:**
 
 - **decodes valid hex, rejects invalid**
@@ -49,6 +53,8 @@ Returns error for invalid hex characters or odd-length strings.
 
 Converts bytes to Base64 string.
 Uses standard Base64 alphabet with padding.
+
+**Rejects:** `ExternFault`
 
 **Verified behaviors:**
 
@@ -62,6 +68,8 @@ Converts Base64 string to bytes.
 Accepts standard Base64 with or without padding.
 Returns error for invalid Base64 characters.
 
+**Rejects:** `EncodingError`
+
 **Verified behaviors:**
 
 - **decodes valid base64, rejects invalid**
@@ -73,6 +81,8 @@ Returns error for invalid Base64 characters.
 Converts string to UTF-8 bytes.
 All valid Unicode strings can be encoded.
 
+**Rejects:** `ExternFault`
+
 **Verified behaviors:**
 
 - **UTF-8 encoding**
@@ -83,6 +93,8 @@ All valid Unicode strings can be encoded.
 
 Converts UTF-8 bytes to string.
 Returns error for invalid UTF-8 byte sequences.
+
+**Rejects:** `EncodingError`
 
 **Verified behaviors:**
 

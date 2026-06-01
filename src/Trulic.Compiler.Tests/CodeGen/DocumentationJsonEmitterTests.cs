@@ -85,6 +85,26 @@ public class DocumentationJsonEmitterTests
         Assert.False(add.TryGetProperty("visibility", out _));
     }
 
+    [Fact]
+    public void ExternFunctions_SurfaceImplicitRejects()
+    {
+        var json = EmitJson("""
+            extern module Standard.Encoding impl "Encoding.impl.cs"
+
+            error EncodingError {
+              InvalidHexCharacter
+            }
+
+            public extern ToHex(data: Bytes): String
+            public extern FromHex(text: String): Result<Bytes, EncodingError>
+            """);
+        var functions = ParseJson(json).RootElement.GetProperty("modules")[0].GetProperty("functions");
+        var byName = functions.EnumerateArray().ToDictionary(f => f.GetProperty("name").GetString()!);
+
+        Assert.Equal("ExternFault", byName["ToHex"].GetProperty("rejects").GetString());
+        Assert.Equal("EncodingError", byName["FromHex"].GetProperty("rejects").GetString());
+    }
+
     // =========================================================================
     // Basic structure
     // =========================================================================

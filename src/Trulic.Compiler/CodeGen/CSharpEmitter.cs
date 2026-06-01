@@ -126,7 +126,7 @@ public static class CSharpEmitter
         // Emit errors (same structure as unions)
         foreach (var decl in errors)
         {
-            var body = UnionEmitter.EmitError(decl);
+            var body = UnionEmitter.EmitError(BuildEffectiveErrorDecl(module, decl));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -209,8 +209,11 @@ public static class CSharpEmitter
                 : functions;
             var rejectingFunctions = new Dictionary<string, string>();
             foreach (var f in allFunctions)
-                if (f.Rejects is not null && !rejectingFunctions.ContainsKey(f.Name))
-                    rejectingFunctions[f.Name] = CommonEmitter.ResolveType(f.Rejects);
+            {
+                var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
+                if (effectiveRejects is not null && !rejectingFunctions.ContainsKey(f.Name))
+                    rejectingFunctions[f.Name] = CommonEmitter.ResolveType(effectiveRejects);
+            }
 
             // Infer emit types from function bodies and transitive calls
             var inferredEmits = IntentInferrer.InferEmits(module, allModules);
@@ -224,7 +227,7 @@ public static class CSharpEmitter
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
-                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext));
+                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name));
                 sb.AppendLine();
             }
             sb.AppendLine("}");
@@ -251,6 +254,19 @@ public static class CSharpEmitter
             var body = TagEmitter.Emit(decl);
             yield return ($"{decl.Name}Attribute.g.cs", Wrap(body));
         }
+    }
+
+    private static ErrorDecl BuildEffectiveErrorDecl(ModuleDecl module, ErrorDecl decl)
+    {
+        var functions = module.Declarations.OfType<FunctionDecl>().ToList();
+        if (!ExternContracts.HasUnexpectedVariant(decl.Name, functions))
+            return decl;
+
+        return new ErrorDecl(
+            decl.Name,
+            ExternContracts.GetEffectiveErrorVariants(decl.Name, decl.Variants, functions),
+            decl.Doc,
+            decl.Location);
     }
 
     /// <summary>

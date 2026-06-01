@@ -497,9 +497,9 @@ public class FunctionEmitterTests
             """);
 
         // Declaration only — partial method, no body, terminated by ';'.
-        Assert.Contains("public static partial byte[] Sha256(byte[] data);", code);
-        Assert.DoesNotContain("NotImplementedException", code);
-        Assert.DoesNotContain("{", code);
+        Assert.Contains("private static partial byte[] Sha256__Impl(byte[] data);", code);
+        Assert.Contains("public static Result<byte[], ExternFault> Sha256(byte[] data)", code);
+        Assert.Contains("return Result.Ok<byte[], ExternFault>(Sha256__Impl(data));", code);
     }
 
     [Fact]
@@ -510,8 +510,9 @@ public class FunctionEmitterTests
             extern Helper(x: Integer): Integer
             """);
 
-        Assert.Contains("internal static partial int Helper(int x);", code);
-        Assert.DoesNotContain("public static partial int Helper", code);
+        Assert.Contains("private static partial int Helper__Impl(int x);", code);
+        Assert.Contains("internal static Result<int, ExternFault> Helper(int x)", code);
+        Assert.DoesNotContain("public static Result<int, ExternFault> Helper", code);
     }
 
     [Fact]

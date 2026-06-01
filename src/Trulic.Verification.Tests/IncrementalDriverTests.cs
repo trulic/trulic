@@ -487,9 +487,9 @@ public class IncrementalDriverTests : IDisposable
             "extern module Test.Ext impl \"M.impl.cs\"\n\npublic extern Run(data: Bytes): Bytes\n");
 
         const string pureImpl =
-            "namespace Test.Ext; public static partial class ExtFunctions { public static partial byte[] Run(byte[] data) => data; }";
+            "namespace Test.Ext; public static partial class ExtFunctions { private static partial byte[] Run__Impl(byte[] data) => data; }";
         const string impureImpl =
-            "using System; namespace Test.Ext; public static partial class ExtFunctions { public static partial byte[] Run(byte[] data) => BitConverter.GetBytes(DateTime.Now.Ticks); }";
+            "using System; namespace Test.Ext; public static partial class ExtFunctions { private static partial byte[] Run__Impl(byte[] data) => BitConverter.GetBytes(DateTime.Now.Ticks); }";
 
         File.WriteAllText(implPath, pureImpl);
         var module = Parse(File.ReadAllText(trulicPath));
@@ -518,7 +518,7 @@ public class IncrementalDriverTests : IDisposable
         File.WriteAllText(trulicPath,
             "extern module Test.Ext impl \"D.impl.cs\"\n\npublic extern Run(data: Bytes): Bytes\n");
         File.WriteAllText(implPath,
-            "namespace Test.Ext; public static partial class ExtFunctions { public static partial byte[] Run(byte[] data) => data; }");
+            "namespace Test.Ext; public static partial class ExtFunctions { private static partial byte[] Run__Impl(byte[] data) => data; }");
         var module = Parse(File.ReadAllText(trulicPath));
         using var driver = IncrementalDriver.Create(new[] { (trulicPath, module) });
 
