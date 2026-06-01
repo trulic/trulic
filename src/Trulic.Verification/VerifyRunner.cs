@@ -95,7 +95,7 @@ public static class VerifyRunner
         if (HasErrors(diagnostics)) return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());
 
         // Phase 2: Analyze
-        var analysis = SemanticAnalyzer.Analyze(parsedModules);
+        var analysis = SemanticAnalyzer.Analyze(parsedModules, config);
         diagnostics.AddRange(analysis.Diagnostics);
         if (HasErrors(diagnostics)) return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());
 

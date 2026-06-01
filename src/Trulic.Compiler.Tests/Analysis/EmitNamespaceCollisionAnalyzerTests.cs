@@ -22,7 +22,7 @@ public class EmitNamespaceCollisionAnalyzerTests
         new Dictionary<string, ConfigSeverityOverride>(),
         NamespacePrefix: prefix);
 
-    private static IReadOnlyList<Diagnostic> Collisions(
+    private static List<Diagnostic> Collisions(
         IReadOnlyList<Diagnostic> diagnostics) =>
         diagnostics.Where(d => d.Code == DiagnosticCodes.CrossModuleTypeCollision).ToList();
 
@@ -113,25 +113,28 @@ public class EmitNamespaceCollisionAnalyzerTests
     [Fact]
     public void ConfigPrefix_InducedCollision_Reported()
     {
-        // Config prefix 'Acme' moves module 'Refunds' into 'Acme.Refunds',
-        // colliding with the module literally named 'Acme.Refunds'.
-        var direct = Parse("""
-            module Acme.Refunds
+        // The config prefix moves 'Refunds.Core' into 'Acme.Refunds.Core';
+        // module 'Core' pins itself to 'Acme.Refunds' with a file-level
+        // clause (file wins over config, no stacking) and so also lands in
+        // 'Acme.Refunds.Core'. Their union names collide.
+        var configMoved = Parse("""
+            module Refunds.Core
 
             union Status {
               Open
               Closed
             }
             """);
-        var moved = Parse("""
-            module Refunds
+        var filePinned = Parse("""
+            module Core
+            namespace Acme.Refunds
 
             union Status {
               Pending
             }
             """);
 
-        var result = SemanticAnalyzer.Analyze([direct, moved], ConfigWithPrefix("Acme"));
+        var result = SemanticAnalyzer.Analyze([configMoved, filePinned], ConfigWithPrefix("Acme"));
         var collisions = Collisions(result.Diagnostics);
 
         Assert.Equal(2, collisions.Count);

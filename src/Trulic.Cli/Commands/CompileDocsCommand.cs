@@ -126,7 +126,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         }
 
         // Phase 2 — Analyze (whole-project, so cross-module references resolve)
-        var result = SemanticAnalyzer.Analyze(parsedModules);
+        var result = SemanticAnalyzer.Analyze(parsedModules, config);
         var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.Diagnostics, config);
         foreach (var diag in effectiveDiagnostics)
         {
