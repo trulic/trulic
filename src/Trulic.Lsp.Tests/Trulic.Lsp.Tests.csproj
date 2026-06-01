@@ -18,6 +18,9 @@
   <ItemGroup>
     <!-- Refactor fixture corpus: copied to output so snapshot tests can read it -->
     <Content Include="..\..\samples\refactors\**\*" LinkBase="samples\refactors" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Real-world corpus for symbol-graph walker tests: every language construct -->
+    <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\stdlib\**\*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Lsp\Trulic.Lsp.csproj" />

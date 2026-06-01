@@ -646,6 +646,21 @@ internal sealed class DocumentSymbolWalker
                 break;
 
             case TableExpr table:
+                // Table input variables reference function locals; the parser
+                // assigns every input the table's own location, so exact spans
+                // are token-recovered (rename must rewrite them precisely)
+                foreach (var input in table.InputVars)
+                {
+                    if (input is IdentifierExpr inputId && _locals.ContainsKey(inputId.Name))
+                    {
+                        var inputSpan = FindNameSpan(table.Location, inputId.Name);
+                        if (inputSpan is not null)
+                        {
+                            var inputKey = new SymbolKey(SymbolKind.Local, _module.Name, _containerFunction, inputId.Name);
+                            _references.Add(new SymbolReference(inputKey, inputSpan, Effective(UsageKind.ValuePosition)));
+                        }
+                    }
+                }
                 foreach (var row in table.Rows)
                 {
                     foreach (var pattern in row.Patterns)
@@ -898,7 +913,13 @@ internal sealed class DocumentSymbolWalker
                                 if (key is not null)
                                     _references.Add(new SymbolReference(key, span, UsageKind.InWith));
                             }
-                            currentType = FieldTypeOf(currentType, segment.FieldName);
+
+                            // Indexed segments (Items[0]) step into the collection's
+                            // element type, not the collection type itself
+                            var fieldType = FieldTypeRefOf(currentType, segment.FieldName);
+                            currentType = segment.Index is not null
+                                ? (fieldType?.TypeArgs.Count > 0 ? fieldType.TypeArgs[0].Name : null)
+                                : fieldType?.Name;
                         }
                         if (segment.Index is not null)
                         {
@@ -946,17 +967,18 @@ internal sealed class DocumentSymbolWalker
         switch (pattern)
         {
             case IdentifierExpr id when id.Name != "_":
-                var variantKey = subjectTypeName is not null
-                    ? VariantKeyOf(subjectTypeName, id.Name)
-                    : FindUniqueVariant(id.Name);
+                // Resolve against the subject's type when it's a known union;
+                // otherwise (unknown/unresolvable subject) fall back to a
+                // workspace-unique variant name search
+                var variantKey = (subjectTypeName is not null ? VariantKeyOf(subjectTypeName, id.Name) : null)
+                    ?? FindUniqueVariant(id.Name);
                 if (variantKey is not null)
                     AddRefAt(variantKey, id.Location, id.Name, UsageKind.InPattern);
                 break;
 
             case CallExpr { Target: IdentifierExpr targetId } call:
-                var ctorKey = subjectTypeName is not null
-                    ? VariantKeyOf(subjectTypeName, targetId.Name)
-                    : FindUniqueVariant(targetId.Name);
+                var ctorKey = (subjectTypeName is not null ? VariantKeyOf(subjectTypeName, targetId.Name) : null)
+                    ?? FindUniqueVariant(targetId.Name);
                 if (ctorKey is not null)
                     AddRefAt(ctorKey, targetId.Location, targetId.Name, UsageKind.InPattern);
                 // Pattern args are bindings, not references — handled by CollectPatternLocals
@@ -1181,7 +1203,10 @@ internal sealed class DocumentSymbolWalker
         _ => null,
     };
 
-    private string? FieldTypeOf(string? typeName, string fieldName)
+    private string? FieldTypeOf(string? typeName, string fieldName) =>
+        FieldTypeRefOf(typeName, fieldName)?.Name;
+
+    private TypeRef? FieldTypeRefOf(string? typeName, string fieldName)
     {
         if (typeName is null)
             return null;
@@ -1189,10 +1214,10 @@ internal sealed class DocumentSymbolWalker
         var entry = _table.ResolveType(typeName, includeErrorTypes: true);
         return entry?.Declaration switch
         {
-            ShapeDecl shape => shape.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type.Name,
-            EntityDecl entity => entity.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type.Name,
-            TraitDecl trait => trait.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type.Name,
-            TypeAliasDecl alias => FieldTypeOf(alias.BaseType.Name, fieldName),
+            ShapeDecl shape => shape.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
+            EntityDecl entity => entity.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
+            TraitDecl trait => trait.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
+            TypeAliasDecl alias => FieldTypeRefOf(alias.BaseType.Name, fieldName),
             _ => null,
         };
     }
