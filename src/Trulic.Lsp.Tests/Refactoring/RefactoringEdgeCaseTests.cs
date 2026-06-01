@@ -320,20 +320,30 @@ public class RefactoringEdgeCaseTests
     private const string MoveKindsSource = """
         module Edge.MvKinds
 
+        /// Power state of a device.
         union Status {
           On
           Off
         }
 
+        /// Things that can go wrong.
         error Failure {
           Broken(Why: String)
         }
 
+        /// Anything with a display name.
         trait Named {
           Name: String
         }
 
+        /// A documented alias.
         type Alias: String
+
+        /// A documented function.
+        pure Snap(input: Alias): Alias
+        {
+          return input;
+        }
         """;
 
     private const string MoveTarget = """
@@ -343,10 +353,11 @@ public class RefactoringEdgeCaseTests
         """;
 
     [Theory]
-    [InlineData(3, 7, "Status", "union Status {")]
-    [InlineData(8, 7, "Failure", "error Failure {")]
-    [InlineData(12, 7, "Named", "trait Named {")]
-    [InlineData(16, 6, "Alias", "type Alias: String")]
+    [InlineData(4, 7, "Status", "union Status {")]
+    [InlineData(10, 7, "Failure", "error Failure {")]
+    [InlineData(15, 7, "Named", "trait Named {")]
+    [InlineData(20, 6, "Alias", "type Alias: String")]
+    [InlineData(23, 6, "Snap", "pure Snap(input: Alias): Alias")]
     public void Move_UnionErrorTraitAlias_AllMovable(int line, int column, string name, string expectedText)
     {
         var workspace = Workspace(
@@ -358,9 +369,11 @@ public class RefactoringEdgeCaseTests
         Assert.Null(outcome.Refusal);
         Assert.NotNull(outcome.Edits);
 
-        var insertion = outcome.Edits.Single(e => e.Uri == "file:///target.trulic");
-        Assert.Contains(expectedText, insertion.NewText);
+        var insertion = outcome.Edits.Single(e =>
+            e.Uri == "file:///target.trulic" && e.NewText.Contains(expectedText));
         Assert.Contains(name, insertion.NewText);
+        // The /// doc comment travels with the declaration
+        Assert.Contains("///", insertion.NewText);
     }
 
     [Fact]
@@ -370,14 +383,14 @@ public class RefactoringEdgeCaseTests
             ("file:///kinds.trulic", MoveKindsSource),
             ("file:///target.trulic", MoveTarget));
 
-        // `type Alias: String` is the last declaration (line 16)
-        var outcome = MoveEngine.Move(workspace, "file:///kinds.trulic", 16, 6, "Edge.MvTarget");
+        // `pure Snap` is the last declaration (doc comment starts line 22)
+        var outcome = MoveEngine.Move(workspace, "file:///kinds.trulic", 23, 6, "Edge.MvTarget");
 
         Assert.Null(outcome.Refusal);
         Assert.NotNull(outcome.Edits);
 
         var deletion = outcome.Edits.Single(e => e.Uri == "file:///kinds.trulic" && e.NewText.Length == 0);
-        Assert.Equal(16, deletion.StartLine);
+        Assert.Equal(22, deletion.StartLine);
     }
 
     [Fact]
@@ -842,6 +855,113 @@ public class RefactoringEdgeCaseTests
     // -------------------------------------------------------------------------
     // Workspace: disk-document precedence
     // -------------------------------------------------------------------------
+
+    // -------------------------------------------------------------------------
+    // Walker: type inference over complex expressions (match/with subjects)
+    // -------------------------------------------------------------------------
+
+    private const string InferenceFormsModule = """
+        module Edge.Infer
+
+        union Stage {
+          Open
+          Sealed
+        }
+
+        shape Box {
+          Lid: Stage
+          Label: String
+        }
+
+        shape Crate {
+          Inner: Box
+
+          example Standard {
+            Inner: Box.Empty
+          }
+        }
+
+        pure Make(label: String): Box
+        {
+          return Box { Lid: Stage.Open, Label: label };
+        }
+
+        pure Inspect(crate: Crate): String
+        {
+          let viaCall = Make("x") with { Label: "made" };
+          let viaMember = crate.Inner with { Label: "nested" };
+          let viaConstruct = Box { Lid: Stage.Sealed, Label: "c" } with { Label: "built" };
+          let chained = viaCall with { Label: "again" };
+          match Make("y").Lid {
+            Open => return "open"
+            Sealed => return "sealed"
+          };
+        }
+        """;
+
+    [Fact]
+    public void Walker_TypeInference_FlowsThroughCallMemberConstructAndWithExpressions()
+    {
+        var workspace = Workspace(("file:///infer.trulic", InferenceFormsModule));
+        var graph = workspace.GetSymbolGraph();
+
+        // with on a call result: Make(...) -> Box -> Label binds
+        // with on a member access: crate.Inner -> Box -> Label binds
+        // with on a construct: Box { ... } -> Label binds
+        // with on another with: chained -> Box -> Label binds
+        var labelRefs = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Edge.Infer", "Box", "Label"));
+        var inWithCount = labelRefs.Count(r => r.Usage == UsageKind.InWith);
+        Assert.True(inWithCount >= 4,
+            $"Label should be referenced through call/member/construct/with inference, got {inWithCount} InWith refs");
+
+        // Box.Lid referenced through the construct expressions
+        var lidRefs = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Edge.Infer", "Box", "Lid"));
+        Assert.NotEmpty(lidRefs);
+
+        // Crate.Inner referenced through the member access
+        var innerRefs = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Edge.Infer", "Crate", "Inner"));
+        Assert.NotEmpty(innerRefs);
+    }
+
+    // -------------------------------------------------------------------------
+    // Walker: qualified patterns in match arms
+    // -------------------------------------------------------------------------
+
+    private const string QualifiedPatternsModule = """
+        module Edge.QualPat
+
+        union Signal {
+          Go
+          Stop(Reason: String)
+        }
+
+        pure Decode(anything: Unknown): String
+        {
+          match anything {
+            Signal.Go => return "go"
+            Signal.Stop(why) => return why
+            _ => return "?"
+          };
+        }
+        """;
+
+    [Fact]
+    public void Walker_QualifiedMatchPatterns_BindVariantsAndTheirQualifier()
+    {
+        var workspace = Workspace(("file:///qualpat.trulic", QualifiedPatternsModule));
+        var graph = workspace.GetSymbolGraph();
+
+        // Signal.Go and Signal.Stop(why) patterns: both variants referenced
+        var goRefs = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Edge.QualPat", "Signal", "Go"));
+        var stopRefs = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Edge.QualPat", "Signal", "Stop"));
+        Assert.NotEmpty(goRefs);
+        Assert.NotEmpty(stopRefs);
+
+        // The qualifier (Signal) is referenced in both patterns too
+        var signalRefs = graph.GetReferences(new SymbolKey(SymbolKind.Type, "Edge.QualPat", "", "Signal"));
+        Assert.True(signalRefs.Count >= 2,
+            $"Signal should be referenced as the qualifier of both patterns, got {signalRefs.Count}");
+    }
 
     // -------------------------------------------------------------------------
     // Let bindings, lambda parameters, and pattern bindings are renameable

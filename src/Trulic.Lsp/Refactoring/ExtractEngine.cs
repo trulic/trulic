@@ -362,8 +362,12 @@ public static class ExtractEngine
         return right;
     }
 
-    private static bool IsBooleanOperator(string op) =>
-        op is "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" or "and" or "or";
+    private static readonly HashSet<string> BooleanOperators = new(StringComparer.Ordinal)
+    {
+        "==", "!=", "<", "<=", ">", ">=", "&&", "||", "and", "or",
+    };
+
+    private static bool IsBooleanOperator(string op) => BooleanOperators.Contains(op);
 
     /// <summary>
     /// Parses text as a standalone expression by wrapping it in a synthetic

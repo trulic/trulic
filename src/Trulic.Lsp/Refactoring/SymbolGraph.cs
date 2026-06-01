@@ -1503,9 +1503,17 @@ internal sealed class DocumentSymbolWalker
         return low;
     }
 
-    private static bool IsNameToken(Token token) =>
-        token.Kind is TokenKind.Identifier or TokenKind.TypeIdentifier
-            // Names that collide with soft keywords still need to be findable
-            or TokenKind.Option or TokenKind.Result or TokenKind.List or TokenKind.Map
-            or TokenKind.Some or TokenKind.None;
+    /// <summary>
+    /// Token kinds that can carry a symbol name. Includes the soft keywords
+    /// (Option, Result, List, Map, Some, None) so names that collide with them
+    /// are still findable.
+    /// </summary>
+    private static readonly HashSet<TokenKind> NameTokenKinds = new()
+    {
+        TokenKind.Identifier, TokenKind.TypeIdentifier,
+        TokenKind.Option, TokenKind.Result, TokenKind.List, TokenKind.Map,
+        TokenKind.Some, TokenKind.None,
+    };
+
+    private static bool IsNameToken(Token token) => NameTokenKinds.Contains(token.Kind);
 }

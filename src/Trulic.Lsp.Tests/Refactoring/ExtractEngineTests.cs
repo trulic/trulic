@@ -341,6 +341,63 @@ public class ExtractEngineTests
         Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal.Code);
     }
 
+    [Theory]
+    [InlineData("subtotal / taxRate", 16, 34, "Decimal")]   // division is always Decimal
+    [InlineData("quantity + quantity", 16, 35, "Integer")]  // same-type arithmetic keeps the type
+    [InlineData("taxRate - unitPrice", 16, 35, "Decimal")]  // Decimal operands stay Decimal
+    public void ExtractFunction_ArithmeticInference_FullMapping(
+        string expression, int startColumn, int endColumn, string expectedType)
+    {
+        // A scratch module whose body contains exactly the expression under test
+        var source = "module Ex.Arith\n\n" +
+            "pure Calc(quantity: Integer, unitPrice: Decimal, taxRate: Decimal, subtotal: Decimal): Decimal\n" +
+            "{\n" +
+            $"  let outcome = {expression};\n" +
+            "  return outcome;\n" +
+            "}\n";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///arith.trulic", source);
+
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///arith.trulic", 5, startColumn, 5, endColumn, "Helper");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var combined = string.Join("\n", outcome.Edits.Select(e => e.NewText));
+        Assert.Contains($"): {expectedType}", combined);
+    }
+
+    [Fact]
+    public void ExtractFunction_OutOfBoundsSelectionColumns_ClampedNotCrash()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///body.trulic", BodyModule);
+
+        // End column far past the line end: clamped to the line's end, so the
+        // selection covers "subtotal + subtotal * taxRate;" including the
+        // semicolon -> not a valid expression -> clean refusal, no exception
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///body.trulic", 6, 10, 6, 999, "Clamped");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal.Code);
+    }
+
+    [Fact]
+    public void ExtractFunction_SelectionLinesOutsideDocument_RefusedNotCrash()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///body.trulic", BodyModule);
+
+        var outcome = ExtractEngine.ExtractFunction(
+            workspace, "file:///body.trulic", 999, 1, 999, 10, "Outside");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+    }
+
     [Fact]
     public void ExtractFunction_MixedNumericArithmetic_WidensToDecimal()
     {
