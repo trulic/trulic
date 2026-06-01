@@ -141,6 +141,133 @@ public class BytesConstructorAnalyzerTests
     }
 
     [Fact]
+    public void InvalidHexLiteral_InAliasCheckClause_IsRejected()
+    {
+        // Type aliases carry check clauses (`type Digest: Bytes check ...`);
+        // a Bytes constructor inside one is validated like any other.
+        var diags = Analyze("""
+            module Test.App
+
+            type Digest: Bytes
+              check value != Bytes.FromHex("zz") rejects InvalidDigest("malformed digest")
+            """);
+        var d = Assert.Single(diags);
+        Assert.Contains("zz", d.Message);
+    }
+
+    [Fact]
+    public void InvalidHexLiteral_InTransitionArrowCheck_IsRejected()
+    {
+        // Transition arrows carry check clauses with full expressions.
+        var diags = Analyze("""
+            module Test.App
+
+            union OrderStatus {
+              Draft
+              Paid
+            }
+
+            entity Order {
+              Id: Uuid
+              Status: OrderStatus
+              Sig: Bytes
+
+              transitions on Status {
+                Pay(sig: Bytes) {
+                  Draft => Paid
+                    check sig == Bytes.FromHex("zz") rejects OrderError.BadSignature(sig)
+                }
+              }
+            }
+            """);
+        var d = Assert.Single(diags);
+        Assert.Contains("zz", d.Message);
+    }
+
+    [Fact]
+    public void InvalidHexLiteral_InProjectionHandler_IsRejected()
+    {
+        // Projection init blocks and when-handlers are executable bodies.
+        var diags = Analyze("""
+            module Test.App
+
+            union PacketEvent {
+              PacketReceived(OrderId: Uuid)
+            }
+
+            shape Dashboard {
+              Marker: Bytes
+            }
+
+            projection Dashboard handles PacketEvent {
+              init {
+                Marker: Bytes.Empty,
+              }
+
+              when PacketReceived(evt) {
+                return state with { Marker: Bytes.FromHex("zz") };
+              }
+            }
+            """);
+        var d = Assert.Single(diags);
+        Assert.Contains("zz", d.Message);
+    }
+
+    [Fact]
+    public void InvalidHexLiteral_InShapeExampleBlock_IsRejected()
+    {
+        var diags = Analyze("""
+            module Test.App
+
+            shape Packet {
+              Header: Bytes
+
+              example Sample {
+                Header: Bytes.FromHex("zz")
+              }
+            }
+            """);
+        var d = Assert.Single(diags);
+        Assert.Contains("zz", d.Message);
+    }
+
+    [Fact]
+    public void ValidConstructors_OutsideFunctionDecls_ProduceNoDiagnostic()
+    {
+        // Happy path across the non-function surfaces: alias check, shape
+        // example block, and projection handler with valid constructors.
+        var diags = Analyze("""
+            module Test.App
+
+            type Digest: Bytes
+              check value != Bytes.FromHex("00") rejects InvalidDigest("zero digest")
+
+            shape Packet {
+              Header: Bytes
+
+              example Sample {
+                Header: Bytes.FromHex("cafe")
+              }
+            }
+
+            union PacketEvent {
+              PacketReceived(OrderId: Uuid)
+            }
+
+            projection Packet handles PacketEvent {
+              init {
+                Header: Bytes.Empty,
+              }
+
+              when PacketReceived(evt) {
+                return state with { Header: Bytes.FromString("ok") };
+              }
+            }
+            """);
+        Assert.Empty(diags);
+    }
+
+    [Fact]
     public void ConstructorsNestedInListAndIndex_AreReached()
     {
         // Exercises the walker's descent through list and index nodes: the one
