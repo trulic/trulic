@@ -40,6 +40,18 @@ export function validateModuleName(name: string): string | undefined {
 }
 
 /**
+ * Extracts the module name from Trulic source for use as a move target, or
+ * null when the file declares an extern module — extern modules are
+ * host-implemented and the server refuses moves into them (TRULIC5007), so
+ * they are excluded from the picker rather than offered and then refused.
+ */
+export function moveTargetModuleName(source: string): string | null {
+  const match = /^\s*(extern\s+)?module\s+([A-Za-z0-9_.]+)/m.exec(source);
+  if (!match || match[1]) return null;
+  return match[2];
+}
+
+/**
  * The file URI for a new module created next to an existing file:
  * the new module's last segment + ".trulic" in the same directory.
  */

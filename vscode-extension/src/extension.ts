@@ -42,6 +42,7 @@ import {
   EXTRACT_TYPE_PROMPT_COMMAND,
   MOVE_COMMAND,
   MOVE_PROMPT_COMMAND,
+  moveTargetModuleName,
   NEW_MODULE_PICK,
   newModuleUriNextTo,
   validateModuleName,
@@ -415,8 +416,9 @@ async function promptMove(uri: string, line: number, character: number): Promise
     files.map(async (file) => {
       try {
         const bytes = await vscode.workspace.fs.readFile(file);
-        const match = /^\s*(?:extern\s+)?module\s+([A-Za-z0-9_.]+)/m.exec(decoder.decode(bytes));
-        if (match) moduleNames.add(match[1]);
+        // Extern modules are excluded: the server refuses moves into them
+        const name = moveTargetModuleName(decoder.decode(bytes));
+        if (name) moduleNames.add(name);
       } catch {
         // Unreadable files just don't contribute a module name
       }

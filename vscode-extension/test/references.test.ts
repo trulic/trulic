@@ -12,6 +12,7 @@ import {
   buildExtractFunctionArgs,
   buildExtractTypeArgs,
   buildMoveArgs,
+  moveTargetModuleName,
   newModuleUriNextTo,
   validateModuleName,
   validateUpperIdentifier,
@@ -149,6 +150,13 @@ describe("refactor command arguments", () => {
     expect(validateModuleName("Acme.Orders")).toBeUndefined();
     expect(validateModuleName("Acme.orders")).toBeTruthy();
     expect(validateModuleName("")).toBeTruthy();
+  });
+
+  it("extracts module names as move targets but excludes extern modules", () => {
+    expect(moveTargetModuleName("module Acme.Orders\n\nshape X {}")).toBe("Acme.Orders");
+    expect(moveTargetModuleName('extern module Acme.Native impl "N.cs"\n')).toBeNull();
+    expect(moveTargetModuleName("// just a comment\n")).toBeNull();
+    expect(moveTargetModuleName("")).toBeNull();
   });
 
   it("places a new module file next to the source file", () => {
