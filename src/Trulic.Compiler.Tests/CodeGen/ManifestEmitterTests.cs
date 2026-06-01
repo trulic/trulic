@@ -122,6 +122,45 @@ public class ManifestEmitterTests
     }
 
     [Fact]
+    public void Bytes_Equality_Verify_Emits_NullGuarded_Structural_Comparison()
+    {
+        var code = EmitManifest("""
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Sha256(data: Bytes): Bytes
+              verify "vector" {
+                (Bytes.Empty) == Bytes.FromHex("00ff")
+              }
+            """);
+
+        // Bytes (byte[]) has no value equality: the row must compare
+        // structurally, and a null from a buggy impl must render as a failed
+        // comparison ("null" vs expected hex) rather than throw inside the
+        // generated entry and degrade the row to Unverified.
+        Assert.Contains("System.Linq.Enumerable.SequenceEqual(__actual, __expected)", code);
+        Assert.Contains("__actual != null && __expected != null", code);
+        Assert.Contains("__actual == null ? \"null\"", code);
+    }
+
+    [Fact]
+    public void Bytes_Ordering_Verify_FailsFast_AtEmitTime()
+    {
+        // Ordering operators are meaningless on Bytes; the emitter must fail
+        // fast (matching EmitComparisonOrEqualityCheck's unknown-operator
+        // behavior) instead of silently emitting an equality check.
+        var module = TrulicParser.Parse("""
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Sha256(data: Bytes): Bytes
+              verify "bad ordering" {
+                (Bytes.Empty) <= Bytes.FromHex("00ff")
+              }
+            """);
+
+        Assert.Throws<InvalidOperationException>(() => ManifestEmitter.Emit(module).ToList());
+    }
+
+    [Fact]
     public void Manifest_Entry_Carries_Source_Span()
     {
         var code = EmitManifest("""

@@ -652,15 +652,24 @@ public static class ManifestEmitter
     }
 
     /// <summary>Structural <c>byte[]</c> comparison for a verify row, rendering
-    /// mismatches as hex. Only <c>==</c> / <c>!=</c> are meaningful on Bytes.</summary>
+    /// mismatches as hex. Only <c>==</c> / <c>!=</c> are meaningful on Bytes;
+    /// any ordering operator fails fast at emit time (matching
+    /// <see cref="EmitComparisonOrEqualityCheck"/>) instead of silently
+    /// degrading to equality. A <c>null</c> from a buggy impl renders as a
+    /// failed comparison (<c>"null"</c> vs the expected hex) rather than
+    /// throwing inside the generated entry and degrading the row to
+    /// Unverified.</summary>
     private static void EmitBytesComparison(StringBuilder sb, string comparisonOp)
     {
-        var equal = "System.Linq.Enumerable.SequenceEqual(__actual, __expected)";
-        var cond = comparisonOp == "!=" ? $"!{equal}" : equal;
+        if (comparisonOp is not ("==" or "!="))
+            throw new InvalidOperationException($"unsupported comparison operator `{comparisonOp}` on Bytes");
+
+        var equal = "(__actual == null && __expected == null) || (__actual != null && __expected != null && System.Linq.Enumerable.SequenceEqual(__actual, __expected))";
+        var cond = comparisonOp == "!=" ? $"!({equal})" : equal;
         sb.AppendLine($"                    if ({cond})");
         sb.AppendLine("                        ctx.Pass();");
         sb.AppendLine("                    else");
-        sb.AppendLine("                        ctx.Fail(System.Convert.ToHexString(__actual).ToLowerInvariant(), System.Convert.ToHexString(__expected).ToLowerInvariant());");
+        sb.AppendLine("                        ctx.Fail(__actual == null ? \"null\" : System.Convert.ToHexString(__actual).ToLowerInvariant(), __expected == null ? \"null\" : System.Convert.ToHexString(__expected).ToLowerInvariant());");
     }
 
     /// <summary>

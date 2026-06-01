@@ -88,6 +88,35 @@ public class ExternVerifyExecutionTests : IDisposable
     }
 
     [Fact]
+    public void NullReturningImpl_BytesVector_IsAFailure_NotUnverified()
+    {
+        // A buggy impl returning null must fail the vector cleanly (actual
+        // rendered as "null"), not surface as Unverified via a caught
+        // ArgumentNullException from SequenceEqual.
+        Write("M.trulic", """
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Sha256(data: Bytes): Bytes
+              verify "wrong" {
+                (Bytes.Empty) == Bytes.FromHex("00ff")
+              }
+            """);
+        Write("M.impl.cs", """
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                public static partial byte[] Sha256(byte[] data) => null!;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        var result = Assert.Single(run.Results, r => r.TargetFunction == "Test.Ext.Sha256");
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Equal("null", result.Actual);
+        Assert.Equal("00ff", result.Expected);
+    }
+
+    [Fact]
     public void ResultReturningExtern_UnwrapsSuccessValue_ForEqualityVector()
     {
         // FromHex round-trips: decoding "616263" yields the bytes of "abc".
