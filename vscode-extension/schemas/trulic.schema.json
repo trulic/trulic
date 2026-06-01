@@ -49,6 +49,12 @@
       "description": "The Trulic language version this package was authored and tested against. Informational pre-1.0 — the compiler reads but does not gate on it. Post-1.0 this becomes the anchor for cross-version compatibility tooling.",
       "examples": ["0.1", "0.2"]
     },
+    "namespace_prefix": {
+      "type": "string",
+      "description": "Project-wide emit-namespace prefix prepended to every module name when generating C# (e.g. module Refunds emits into Acme.Billing.Domain.Refunds). A module's own file-level 'namespace' clause overrides this. Always a prefix — never a replacement for the module name (ADR-0006).",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+      "examples": ["Acme.Billing.Domain"]
+    },
     "verify": {
       "type": "object",
       "description": "Knobs governing the in-process verification runtime and the LSP scheduler (ADR-0004).",

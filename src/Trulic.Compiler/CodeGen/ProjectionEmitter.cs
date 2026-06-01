@@ -16,7 +16,7 @@ public static class ProjectionEmitter
     {
         var sb = new StringBuilder();
         var stateType = decl.Name;
-        var className = decl.Name + "Projection";
+        var className = EmittedTypeNames.ForProjection(decl.Name);
         var eventType = CommonEmitter.ResolveType(decl.EventUnion);
 
         sb.AppendLine($"public static class {className}");

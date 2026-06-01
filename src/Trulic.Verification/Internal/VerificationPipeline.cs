@@ -30,10 +30,14 @@ internal static class VerificationPipeline
     /// <summary>
     /// Emit C# domain + manifest source for every module. The pairs returned
     /// are <c>(hintName, sourceText)</c> tuples ready to feed into Roslyn.
+    /// <paramref name="config"/> carries the project's <c>namespace_prefix</c>
+    /// (#306) so domain code, manifests, and any bundled extern impls agree
+    /// on emit namespaces.
     /// </summary>
     public static List<(string HintName, string SourceText)> EmitAll(
         IReadOnlyList<ModuleDecl> modules,
-        IReadOnlyList<string> modulePaths)
+        IReadOnlyList<string> modulePaths,
+        Trulic.Compiler.Config.TrulicProjectConfig? config = null)
     {
         var sources = new List<(string, string)>();
         var moduleLookup = CSharpEmitter.BuildModuleLookup(modules);
@@ -43,9 +47,9 @@ internal static class VerificationPipeline
         {
             var module = modules[i];
             var sourceFile = modulePaths[i];
-            foreach (var emit in CSharpEmitter.Emit(module, modules, moduleLookup, eventUnionNames))
+            foreach (var emit in CSharpEmitter.Emit(module, modules, moduleLookup, eventUnionNames, config))
                 sources.Add(emit);
-            foreach (var emit in ManifestEmitter.Emit(module, modules, sourceFile))
+            foreach (var emit in ManifestEmitter.Emit(module, modules, sourceFile, config))
                 sources.Add(emit);
         }
         return sources;

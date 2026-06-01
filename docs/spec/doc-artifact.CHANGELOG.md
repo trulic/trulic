@@ -14,7 +14,22 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.7 — 2026-05 (current)
+## 0.8 — 2026-06 (current)
+
+### 2026-06 — emit namespace surfacing (ADR-0006, #306)
+
+- `module` gains an optional `emitNamespace` string: the C# namespace
+  generated code lands in when a namespace prefix (file-level `namespace`
+  clause or trulic.json `namespace_prefix`) moves it away from the module
+  name. Present **only** when it differs from `name`. The module `name`
+  remains the identity used by imports, `fulfills`, and the
+  `referenceIndex` — `emitNamespace` is purely a host-binding annotation.
+- The schema pins `version` with `const` and the module object sets
+  `additionalProperties: false`, so a validator using the `0.7` schema will
+  reject a `0.8` artifact carrying `emitNamespace`. Consumers must update to
+  the `0.8` schema; the `version` bump signals exactly that.
+
+## 0.7 — 2026-05
 
 ### 2026-05 — extern visibility + impl binding (ADR-0005, #307)
 

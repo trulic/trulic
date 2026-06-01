@@ -69,6 +69,7 @@ public enum TokenKind
     Where,
     ImplKeyword,
     Public,
+    Namespace,
 
     // Rounding modes
     Ceiling,
@@ -205,6 +206,7 @@ public sealed record Token(TokenKind Kind, string Value, int Line, int Column)
         ["where"] = TokenKind.Where,
         ["impl"] = TokenKind.ImplKeyword,
         ["public"] = TokenKind.Public,
+        ["namespace"] = TokenKind.Namespace,
 
         // Uppercase keywords
         ["Some"] = TokenKind.Some,

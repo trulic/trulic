@@ -110,6 +110,72 @@ extern Sha256(data: Bytes): Bytes
         Assert.Equal("Sha256", fn.Name);
     }
 
+    // -----------------------------------------------------------------------
+    // #306: optional `namespace` clause after the module header
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Module_WithoutNamespaceClause_NamespacePrefixIsNull()
+    {
+        var module = Parse("module Examples.Core");
+        Assert.Null(module.NamespacePrefix);
+    }
+
+    [Fact]
+    public void NamespaceClause_ParsesSingleSegmentPrefix()
+    {
+        var module = Parse(@"
+module Refunds
+namespace Acme
+");
+        Assert.Equal("Refunds", module.Name);
+        Assert.Equal("Acme", module.NamespacePrefix);
+    }
+
+    [Fact]
+    public void NamespaceClause_ParsesDottedPrefix()
+    {
+        var module = Parse(@"
+module Refunds
+namespace Acme.Billing.Domain
+");
+        Assert.Equal("Refunds", module.Name);
+        Assert.Equal("Acme.Billing.Domain", module.NamespacePrefix);
+    }
+
+    [Fact]
+    public void NamespaceClause_BeforeImportsAndDeclarations_Parses()
+    {
+        var module = Parse(@"
+module Test.Orders
+namespace Acme.Sales
+
+import Test.Shared
+
+shape Order {
+  Id: String
+}
+");
+        Assert.Equal("Acme.Sales", module.NamespacePrefix);
+        Assert.Single(module.Imports);
+        Assert.Equal("Test.Shared", module.Imports[0].ModulePath);
+        Assert.Single(module.Declarations);
+    }
+
+    [Fact]
+    public void NamespaceClause_OnExternModule_Parses()
+    {
+        var module = Parse(@"
+extern module Standard.Security impl ""Security.impl.cs""
+namespace Acme.Crypto
+
+extern Sha256(data: Bytes): Bytes
+");
+        Assert.True(module.IsExtern);
+        Assert.Equal("Acme.Crypto", module.NamespacePrefix);
+        Assert.Equal(new[] { "Security.impl.cs" }, module.ImplPaths);
+    }
+
     [Fact]
     public void ExternFunction_IsInternalByDefault()
     {

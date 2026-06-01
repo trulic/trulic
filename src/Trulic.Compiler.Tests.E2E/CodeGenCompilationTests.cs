@@ -1001,4 +1001,97 @@ public class CodeGenCompilationTests
             Path.Combine(AppContext.BaseDirectory, "examples", "PropertyVerification.trulic"));
         AssertEmittedCodeCompiles(source);
     }
+
+    [Fact]
+    public void MultiModule_NamespacePrefixes_EmittedCode_Compiles()
+    {
+        // #306: a library module pinned with a file-level `namespace` clause,
+        // a consumer picking up a project-wide `namespace_prefix`, and a
+        // cross-module call between them. The emitted set must compile —
+        // namespace lines, `using` directives, and qualified Functions
+        // references all have to agree on the resolved emit namespaces.
+        var shared = TrulicParser.Parse("""
+            module Lib.Shared
+            namespace Acme.Platform
+
+            shape Money {
+              Amount: Decimal
+              Currency: String
+            }
+
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer
+              verify "passes through in-range values" {
+                (5, 0, 100) == 5
+              }
+            {
+              if (value < min) { return min; }
+              return value;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module App.Orders
+
+            import Lib.Shared as Shared { Money, Clamp }
+
+            shape Order {
+              Id: String
+              Total: Money
+            }
+
+            pure Normalize(raw: Integer): Integer
+              verify "clamps below minimum" {
+                (-5) == 0
+              }
+            {
+              return Shared.Clamp(raw, 0, 100);
+            }
+            """);
+
+        var modules = new List<Trulic.Compiler.Ast.ModuleDecl> { shared, consumer };
+
+        var analysisErrors = Analysis.SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        // The consumer module gets its prefix from trulic.json.
+        var config = new Trulic.Compiler.Config.TrulicProjectConfig(
+            new Dictionary<string, string>(),
+            new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>(),
+            NamespacePrefix: "Acme.Apps");
+
+        var emitted = modules
+            .SelectMany(m => CSharpEmitter.Emit(m, modules, config: config))
+            .ToList();
+        Assert.NotEmpty(emitted);
+
+        var combined = string.Join("\n", emitted.Select(e => e.SourceText));
+        Assert.Contains("namespace Acme.Platform.Lib.Shared;", combined);
+        Assert.Contains("namespace Acme.Apps.App.Orders;", combined);
+
+        var syntaxTrees = emitted
+            .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .ToList();
+
+        var compilation = CSharpCompilation.Create(
+            "TestAssembly",
+            syntaxTrees,
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var diagnostics = compilation.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        if (diagnostics.Count > 0)
+        {
+            var errors = string.Join(Environment.NewLine,
+                diagnostics.Select(d => $"  {d.Location}: {d.GetMessage()}"));
+            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
+                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
+            Assert.Fail($"Emitted multi-module code has compilation errors:\n{errors}\n\nGenerated sources:\n{sources}");
+        }
+    }
 }

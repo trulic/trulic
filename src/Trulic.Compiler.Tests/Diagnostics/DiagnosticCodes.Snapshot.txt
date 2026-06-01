@@ -48,6 +48,7 @@ TRULIC2041	ImplClauseOnNonExternModule
 TRULIC2042	InvalidBytesLiteral
 TRULIC2043	ProofClauseOnExtern
 TRULIC2044	ResultReturnOnNonExtern
+TRULIC2045	CrossModuleTypeCollision
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
@@ -69,6 +70,7 @@ TRULIC4004	ConfigInvalidSeverityValue
 TRULIC4005	ConfigUnknownDiagnosticCode
 TRULIC4006	ConfigNonOverridableDiagnosticCode
 TRULIC4007	FulfillsUnknownTracker
+TRULIC4008	ConfigInvalidNamespacePrefix
 TRULIC5001	RenameBuiltInSymbol
 TRULIC5002	RenameOutsideWorkspace
 TRULIC5003	RenameInformationalSymbol

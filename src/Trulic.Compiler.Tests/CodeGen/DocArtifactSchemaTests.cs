@@ -139,6 +139,27 @@ public class DocArtifactSchemaTests
     }
 
     [Fact]
+    public void NamespacePrefixedArtifact_ConformsToSchema()
+    {
+        // #306: a module with a file-level `namespace` clause carries the
+        // optional `emitNamespace` field — the schema must accept it
+        // (additionalProperties is false, so a missing schema entry rejects
+        // the artifact outright).
+        var module = TrulicParser.Parse("""
+            module Test.Prefixed
+            namespace Acme.Billing
+
+            shape Item {
+              Id: String
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var json = DocumentationJsonEmitter.Emit([module], result);
+
+        AssertConformsToSchema(json);
+    }
+
+    [Fact]
     public void SchemaVersion_MatchesEmitterVersion()
     {
         // Force a test failure when the version constant in the emitter is
@@ -151,6 +172,6 @@ public class DocArtifactSchemaTests
         var version = parsed.RootElement
             .GetProperty("properties")
             .GetProperty("version");
-        Assert.Equal("0.7", version.GetProperty("const").GetString());
+        Assert.Equal("0.8", version.GetProperty("const").GetString());
     }
 }

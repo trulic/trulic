@@ -17,8 +17,13 @@ public sealed class SemanticAnalyzer
     /// <summary>
     /// Run semantic analysis over one or more modules.
     /// Returns the combined symbol table and diagnostics.
+    /// <paramref name="config"/> supplies project-wide settings the analysis
+    /// depends on — today only the <c>namespace_prefix</c> (#306) feeding the
+    /// emit-namespace collision check.
     /// </summary>
-    public static AnalysisResult Analyze(IReadOnlyList<ModuleDecl> modules)
+    public static AnalysisResult Analyze(
+        IReadOnlyList<ModuleDecl> modules,
+        Config.TrulicProjectConfig? config = null)
     {
         var diagnostics = new List<Diagnostic>();
 
@@ -75,6 +80,11 @@ public sealed class SemanticAnalyzer
         // targets are still bare IdentifierExpr / QualifiedIdentifierExpr
         // before UFCS rewrites them into static method calls.
         diagnostics.AddRange(RecursionAnalyzer.Analyze(modules));
+
+        // Phase 2.6: cross-module type-name collisions within a shared
+        // resolved emit namespace (#306, TRULIC2045). Runs on the original
+        // AST — collision identity is declaration-level, not body-level.
+        diagnostics.AddRange(EmitNamespaceCollisionAnalyzer.Analyze(modules, config));
 
         var rewrittenModules = modules
             .Select(m => UfcsRewriter.RewriteModule(m, tables[m.Name]))

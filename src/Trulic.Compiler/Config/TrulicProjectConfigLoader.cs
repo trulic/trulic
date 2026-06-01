@@ -52,22 +52,37 @@ public static class TrulicProjectConfigLoader
     public static (TrulicProjectConfig Config, IReadOnlyList<Diagnostic> Diagnostics)
         Load(string configPath)
     {
-        var diagnostics = new List<Diagnostic>();
-
         string json;
         try
         {
             json = File.ReadAllText(configPath);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.ConfigJsonParseError,
-                $"Cannot read '{configPath}': {ex.Message}",
-                DiagnosticSeverity.Error,
-                FileLocation));
-            return (TrulicProjectConfig.Empty, diagnostics);
+            return (TrulicProjectConfig.Empty, new[]
+            {
+                new Diagnostic(
+                    DiagnosticCodes.ConfigJsonParseError,
+                    $"Cannot read '{configPath}': {ex.Message}",
+                    DiagnosticSeverity.Error,
+                    FileLocation),
+            });
         }
+
+        return Parse(json, configPath);
+    }
+
+    /// <summary>
+    /// Parse <c>trulic.json</c> content already in memory.
+    /// <paramref name="sourceName"/> names the origin (a file path or hint
+    /// name) in diagnostics. This is the entry point for hosts that cannot
+    /// touch the filesystem — chiefly the source generator, which receives
+    /// the file through Roslyn's <c>AdditionalFiles</c>.
+    /// </summary>
+    public static (TrulicProjectConfig Config, IReadOnlyList<Diagnostic> Diagnostics)
+        Parse(string json, string sourceName)
+    {
+        var diagnostics = new List<Diagnostic>();
 
         JsonDocument doc;
         try
@@ -86,7 +101,7 @@ public static class TrulicProjectConfigLoader
 
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ConfigJsonParseError,
-                $"JSON parse error in '{configPath}': {ex.Message}",
+                $"JSON parse error in '{sourceName}': {ex.Message}",
                 DiagnosticSeverity.Error,
                 loc));
             return (TrulicProjectConfig.Empty, diagnostics);
@@ -94,7 +109,7 @@ public static class TrulicProjectConfigLoader
 
         using (doc)
         {
-            var config = ParseRoot(doc.RootElement, configPath, diagnostics);
+            var config = ParseRoot(doc.RootElement, sourceName, diagnostics);
             return (config, diagnostics);
         }
     }
@@ -120,6 +135,7 @@ public static class TrulicProjectConfigLoader
         var severityMap = new Dictionary<string, ConfigSeverityOverride>(StringComparer.Ordinal);
         string? trulicLang = null;
         VerifyConfig? verify = null;
+        string? namespacePrefix = null;
 
         foreach (var prop in root.EnumerateObject())
         {
@@ -144,6 +160,10 @@ public static class TrulicProjectConfigLoader
                     verify = ParseVerify(prop.Value, configPath, diagnostics);
                     break;
 
+                case "namespace_prefix":
+                    namespacePrefix = ParseNamespacePrefix(prop.Value, configPath, diagnostics);
+                    break;
+
                 default:
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ConfigUnknownField,
@@ -154,8 +174,76 @@ public static class TrulicProjectConfigLoader
             }
         }
 
-        return new TrulicProjectConfig(trackerMap, severityMap, trulicLang, verify);
+        return new TrulicProjectConfig(trackerMap, severityMap, trulicLang, verify, namespacePrefix);
     }
+
+    /// <summary>
+    /// Parses and validates <c>namespace_prefix</c> (#306, ADR-0006): a dotted
+    /// identifier whose segments each match <c>[A-Za-z_][A-Za-z0-9_]*</c>.
+    /// A malformed prefix is dropped (returns null) with a
+    /// <see cref="DiagnosticCodes.ConfigInvalidNamespacePrefix"/> error so the
+    /// rest of the config still loads.
+    /// </summary>
+    private static string? ParseNamespacePrefix(
+        JsonElement element,
+        string configPath,
+        List<Diagnostic> diagnostics)
+    {
+        if (element.ValueKind != JsonValueKind.String)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigInvalidNamespacePrefix,
+                $"'namespace_prefix' in '{configPath}' must be a string.",
+                DiagnosticSeverity.Error,
+                FileLocation));
+            return null;
+        }
+
+        var prefix = element.GetString()!;
+        if (!IsValidNamespacePrefix(prefix))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigInvalidNamespacePrefix,
+                $"Invalid namespace_prefix '{prefix}' in '{configPath}'. Expected dot-separated " +
+                "identifier segments matching [A-Za-z_][A-Za-z0-9_]* (e.g. \"Acme.Billing.Domain\").",
+                DiagnosticSeverity.Error,
+                FileLocation));
+            return null;
+        }
+
+        return prefix;
+    }
+
+    /// <summary>
+    /// True when <paramref name="prefix"/> is one or more identifier segments
+    /// (<c>[A-Za-z_][A-Za-z0-9_]*</c>) joined by single dots.
+    /// </summary>
+    private static bool IsValidNamespacePrefix(string prefix)
+    {
+        if (string.IsNullOrEmpty(prefix))
+            return false;
+
+        foreach (var segment in prefix.Split('.'))
+        {
+            if (segment.Length == 0)
+                return false;
+            if (!IsAsciiIdentifierStart(segment[0]))
+                return false;
+            for (var i = 1; i < segment.Length; i++)
+            {
+                if (!IsAsciiIdentifierPart(segment[i]))
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsAsciiIdentifierStart(char c) =>
+        c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or '_';
+
+    private static bool IsAsciiIdentifierPart(char c) =>
+        IsAsciiIdentifierStart(c) || c is >= '0' and <= '9';
 
     private static VerifyConfig? ParseVerify(
         JsonElement element,

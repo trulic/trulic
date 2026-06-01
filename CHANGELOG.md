@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Configurable emit namespaces: `namespace` clause + `namespace_prefix`** (#306, ADR-0006).
+  - New optional file-level `namespace Acme.Billing.Domain` clause after the
+    `module` header, and a project-wide `namespace_prefix` field in
+    `trulic.json` — both supply a *prefix* prepended to the module name to
+    form the C# emit namespace (`module Refunds` → `Acme.Billing.Domain.Refunds`).
+    The prefix never replaces the module name; file-level wins over json and
+    they never stack. Imports, `fulfills`, doc-artifact identity, and
+    verification grouping keep using the Trulic module name.
+  - Extern modules ignore the json prefix — their bundled `impl "…"` C#
+    pins the namespace; only their own file-level clause moves them.
+  - New diagnostics: `TRULIC4008` (malformed `namespace_prefix`) and
+    `TRULIC2045` (cross-module type-name collision within a shared resolved
+    emit namespace, reported at every colliding declaration).
+  - The source generator now reads `trulic.json` passed as an `AdditionalFile`,
+    and the LSP feeds the discovered `trulic.json` into workspace analysis so
+    prefix-induced collisions squiggle in the editor, not just in CI.
+  - Doc artifact schema `0.7` → `0.8`: optional `module.emitNamespace`,
+    present iff the resolved namespace differs from the module name.
+  - VS Code: `namespace` keyword highlighting + `namespace_prefix` in the
+    `trulic.json` schema.
+
 - **LSP refactoring suite: References, Rename, Move, Extract** (#267).
   - Workspace-wide symbol graph: every definition and reference with usage
     kinds (type position, value position, in pattern, in with-expression, in

@@ -224,6 +224,19 @@ public static class DiagnosticCodes
     // wraps in Result automatically.
     public const string ResultReturnOnNonExtern = "TRULIC2044";
 
+    /// <summary>
+    /// Two (or more) modules share a resolved emit namespace (#306, ADR-0006)
+    /// and emit identically-named C# types into it — shapes, entities,
+    /// unions, errors, traits, projections, tags, or the synthesized
+    /// <c>&lt;ShortName&gt;Functions</c> class. Co-locating modules in one
+    /// namespace is allowed; colliding type names are not, because the
+    /// failure would otherwise surface as CS0101 in generated code with no
+    /// back-reference to the responsible <c>.trulic</c> sources. One
+    /// diagnostic is emitted per colliding declaration so every involved
+    /// source location is pointed at.
+    /// </summary>
+    public const string CrossModuleTypeCollision = "TRULIC2045";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
@@ -232,6 +245,15 @@ public static class DiagnosticCodes
     public const string ConfigUnknownDiagnosticCode = "TRULIC4005";
     public const string ConfigNonOverridableDiagnosticCode = "TRULIC4006";
     public const string FulfillsUnknownTracker = "TRULIC4007";
+
+    /// <summary>
+    /// The <c>namespace_prefix</c> field in <c>trulic.json</c> is not a valid
+    /// dotted identifier: every segment must match
+    /// <c>[A-Za-z_][A-Za-z0-9_]*</c> and segments are joined by single dots
+    /// (no leading, trailing, or doubled dots). The prefix is prepended to
+    /// each module name to form the emit namespace (#306, ADR-0006).
+    /// </summary>
+    public const string ConfigInvalidNamespacePrefix = "TRULIC4008";
 
     // LSP refactoring refusals (TRULIC5xxx) — emitted by the rename / move /
     // extract engines when an edit cannot be applied safely. A refusal never

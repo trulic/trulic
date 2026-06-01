@@ -77,8 +77,12 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
 
         var sw = Stopwatch.StartNew();
         // Caching folds transparently into compile verify (#207): the cache
-        // root is the input tree unless --no-cache is set.
-        var run = VerifyRunner.Run(settings.InputDir, cacheRoot: settings.NoCache ? null : settings.InputDir);
+        // root is the input tree unless --no-cache is set. The config carries
+        // namespace_prefix (#306) into emission.
+        var run = VerifyRunner.Run(
+            settings.InputDir,
+            cacheRoot: settings.NoCache ? null : settings.InputDir,
+            config: config);
         sw.Stop();
 
         var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config);

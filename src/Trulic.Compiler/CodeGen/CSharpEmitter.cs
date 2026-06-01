@@ -1,6 +1,7 @@
 using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Config;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -54,25 +55,37 @@ public static class CSharpEmitter
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules = null,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
-        HashSet<string>? eventUnionNames = null)
+        HashSet<string>? eventUnionNames = null,
+        TrulicProjectConfig? config = null)
     {
+        var lookupForNamespaces = moduleLookup
+            ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
         var (importedFunctionClasses, aliasQualifiedFunctionClasses) =
-            BuildCrossModuleFunctionContext(module, allModules, moduleLookup);
+            BuildCrossModuleFunctionContext(module, allModules, lookupForNamespaces, config);
         module = UfcsRewriter.RewriteModule(
             module,
             allModules: allModules,
-            moduleLookup: moduleLookup,
+            moduleLookup: lookupForNamespaces,
             importedFunctionClasses: importedFunctionClasses,
             aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses);
-        var ns = module.Name;
+        // The emit namespace (#306, ADR-0006): file-level `namespace` clause,
+        // else trulic.json namespace_prefix, else the module name unchanged.
+        var ns = EmitNamespaceResolver.Resolve(module, config);
 
         // Imported modules become C# namespaces; emit a `using` for each so
         // imported types (and the `<Module>Functions` classes that imported
         // functions resolve through) are visible in this module's files.
+        // Each directive targets the imported module's *resolved* emit
+        // namespace; an import whose module isn't in the compilation falls
+        // back to the module path (today's behavior for unresolved imports).
+        // An import that co-locates into this module's own emit namespace
+        // needs no using at all.
         var importNamespaces = module.Imports
             .Select(i => i.ModulePath)
-            .Distinct(StringComparer.Ordinal)
             .Where(p => !string.Equals(p, module.Name, StringComparison.Ordinal))
+            .Select(p => ResolveImportedNamespace(p, lookupForNamespaces, config))
+            .Where(resolved => !string.Equals(resolved, ns, StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
             .ToList();
 
         string Wrap(string body) =>
@@ -103,7 +116,7 @@ public static class CSharpEmitter
         foreach (var decl in traits)
         {
             var body = TraitEmitter.Emit(decl);
-            yield return ($"I{decl.Name}.g.cs", Wrap(body));
+            yield return ($"{EmittedTypeNames.ForTrait(decl.Name)}.g.cs", Wrap(body));
         }
 
         // Determine which unions are referenced from any `emit` statement
@@ -172,7 +185,7 @@ public static class CSharpEmitter
             if (decl.Transitions is not null)
             {
                 sb.AppendLine();
-                sb.AppendLine($"public static class {decl.Name}Transitions");
+                sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
                 sb.Append(TransitionEmitter.Emit(decl));
                 sb.AppendLine("}");
@@ -194,7 +207,7 @@ public static class CSharpEmitter
             if (decl.Transitions is not null)
             {
                 sb.AppendLine();
-                sb.AppendLine($"public static class {decl.Name}Transitions");
+                sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
                 sb.Append(TransitionEmitter.Emit(decl));
                 sb.AppendLine("}");
@@ -222,7 +235,7 @@ public static class CSharpEmitter
             var inferredEmits = IntentInferrer.InferEmits(module, allModules);
 
             var sb = new StringBuilder();
-            var className = module.Name.Split('.').Last() + "Functions";
+            var className = EmittedTypeNames.FunctionsClass(module.Name);
             // Extern modules emit a `partial` wrapper so the library author can
             // supply the extern bodies in a same-class partial (ADR-0005).
             var classModifiers = module.IsExtern ? "static partial" : "static";
@@ -239,7 +252,7 @@ public static class CSharpEmitter
             // Emit input binding facade if any functions have typed-alias parameters
             var facadeBody = FacadeEmitter.Emit(functions, types, className, emitContext);
             if (facadeBody is not null)
-                yield return ($"{className}Facade.g.cs", Wrap(facadeBody));
+                yield return ($"{EmittedTypeNames.FacadeClass(className)}.g.cs", Wrap(facadeBody));
         }
 
         // Emit projections. The hint name carries the `Projection` suffix so
@@ -248,14 +261,14 @@ public static class CSharpEmitter
         foreach (var decl in projections)
         {
             var body = ProjectionEmitter.Emit(decl);
-            yield return ($"{decl.Name}Projection.g.cs", Wrap(body));
+            yield return ($"{EmittedTypeNames.ForProjection(decl.Name)}.g.cs", Wrap(body));
         }
 
         // Emit tags as attribute classes
         foreach (var decl in tags)
         {
             var body = TagEmitter.Emit(decl);
-            yield return ($"{decl.Name}Attribute.g.cs", Wrap(body));
+            yield return ($"{EmittedTypeNames.ForTag(decl.Name)}.g.cs", Wrap(body));
         }
     }
 
@@ -275,9 +288,25 @@ public static class CSharpEmitter
     }
 
     /// <summary>
+    /// Resolves the C# namespace a <c>using</c> directive (or qualified
+    /// reference) for the imported module path must target: the imported
+    /// module's resolved emit namespace when the module is part of the
+    /// compilation, else the module path verbatim.
+    /// </summary>
+    private static string ResolveImportedNamespace(
+        string modulePath,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        TrulicProjectConfig? config)
+    {
+        return moduleLookup is not null && moduleLookup.TryGetValue(modulePath, out var imported)
+            ? EmitNamespaceResolver.Resolve(imported, config)
+            : modulePath;
+    }
+
+    /// <summary>
     /// Builds the cross-module call-qualification context for <paramref name="module"/>.
     /// The class is the namespace-qualified
-    /// <c><![CDATA[<ModulePath>.<ShortName>Functions]]></c> so the reference
+    /// <c><![CDATA[<EmitNamespace>.<ShortName>Functions]]></c> so the reference
     /// stays unambiguous even when two imported modules share a last path
     /// segment. The first map keys imported function names to that class, for
     /// bare calls; functions declared locally are excluded because a local
@@ -295,7 +324,8 @@ public static class CSharpEmitter
         BuildCrossModuleFunctionContext(
             ModuleDecl module,
             IReadOnlyList<ModuleDecl>? allModules,
-            IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+            IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+            TrulicProjectConfig? config)
     {
         if (allModules is null || module.Imports.Count == 0)
             return (null, null);
@@ -315,10 +345,12 @@ public static class CSharpEmitter
                 continue;
 
             var shortName = import.ModulePath.Split('.')[^1];
-            // Namespace-qualified so the reference is unambiguous even when
-            // two imported modules share a last path segment (and therefore
-            // emit a `<ShortName>Functions` class of the same simple name).
-            var functionsClass = $"{import.ModulePath}.{shortName}Functions";
+            // Qualified with the imported module's resolved emit namespace so
+            // the reference is unambiguous even when two imported modules
+            // share a last path segment (and therefore emit a
+            // `<ShortName>Functions` class of the same simple name) — and
+            // still correct when a namespace prefix moves the module (#306).
+            var functionsClass = $"{EmitNamespaceResolver.Resolve(source, config)}.{EmittedTypeNames.FunctionsClass(import.ModulePath)}";
             var alias = import.Alias ?? shortName;
 
             // An import with an explicit `{ ... }` list only brings in the

@@ -27,6 +27,55 @@ public class DocumentationJsonEmitterTests
         JsonDocument.Parse(json);
 
     // =========================================================================
+    // #306: emitNamespace on the module def
+    // =========================================================================
+
+    [Fact]
+    public void EmitNamespace_FileLevelClause_Surfaced()
+    {
+        var json = EmitJson("""
+            module Refunds
+            namespace Acme.Billing
+
+            shape Refund {
+              Id: String
+            }
+            """);
+        var module = ParseJson(json).RootElement.GetProperty("modules")[0];
+
+        Assert.Equal("Acme.Billing.Refunds", module.GetProperty("emitNamespace").GetString());
+        // Doc-artifact identity stays the Trulic module name.
+        Assert.Equal("Refunds", module.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public void EmitNamespace_NoPrefix_Omitted()
+    {
+        var json = EmitJson("module Test.Plain");
+        var module = ParseJson(json).RootElement.GetProperty("modules")[0];
+
+        Assert.False(module.TryGetProperty("emitNamespace", out _),
+            "emitNamespace must be absent when the resolved namespace equals the module name");
+    }
+
+    [Fact]
+    public void EmitNamespace_ConfigPrefix_Surfaced()
+    {
+        var module = TrulicParser.Parse("module Test.Plain");
+        var result = SemanticAnalyzer.Analyze([module]);
+        var config = new Trulic.Compiler.Config.TrulicProjectConfig(
+            new Dictionary<string, string>(),
+            new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>(),
+            NamespacePrefix: "Acme");
+
+        var json = DocumentationJsonEmitter.Emit([module], result, config: config);
+        var moduleJson = ParseJson(json).RootElement.GetProperty("modules")[0];
+
+        Assert.Equal("Acme.Test.Plain", moduleJson.GetProperty("emitNamespace").GetString());
+        Assert.Equal("Test.Plain", moduleJson.GetProperty("name").GetString());
+    }
+
+    // =========================================================================
     // ADR-0005: extern visibility + impl binding in the doc artifact
     // =========================================================================
 
@@ -114,7 +163,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.7", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.8", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -601,7 +650,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.7", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.8", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]

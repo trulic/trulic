@@ -105,7 +105,7 @@ public static class SemanticTokensEncoder
         TokenKind.Exists or TokenKind.Implement or TokenKind.Forbidden or
         TokenKind.Ceiling or TokenKind.Floor or TokenKind.HalfUp or
         TokenKind.HalfDown or TokenKind.HalfEven or TokenKind.Truncate or
-        TokenKind.Away
+        TokenKind.Away or TokenKind.Namespace
             => TrulicSemanticTokenTypes.Keyword,
 
         // Type identifiers

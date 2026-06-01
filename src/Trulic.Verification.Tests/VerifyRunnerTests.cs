@@ -589,6 +589,85 @@ public class VerifyRunnerTests : IDisposable
         return weak;
     }
 
+    // -----------------------------------------------------------------------
+    // #306: emit-namespace prefixes flow through the verification pipeline
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void FileNamespaceClause_Verifies_EndToEnd()
+    {
+        // The domain code and the manifest must agree on the resolved emit
+        // namespace, or the manifest's `using` fails to compile in-memory.
+        WriteSource("test.trulic", """
+            module Test.Ns
+            namespace Acme.Domain
+
+            pure Double(n: Integer): Integer
+              verify "Double value" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures);
+        Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Verified, run.Results[0].State);
+    }
+
+    [Fact]
+    public void ConfigNamespacePrefix_Verifies_EndToEnd_AcrossModules()
+    {
+        // Cross-module call under a project-wide namespace_prefix: the
+        // emitted using directives, qualified Functions references, and the
+        // manifest namespace must all resolve consistently.
+        WriteSource("shared.trulic", """
+            module Lib.Shared
+
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer
+              verify "passes through in-range values" {
+                (5, 0, 100) == 5
+              }
+            {
+              if (value < min) { return min; }
+              return value;
+            }
+            """);
+        WriteSource("app.trulic", """
+            module App.Orders
+
+            import Lib.Shared as Shared { Clamp }
+
+            pure Normalize(raw: Integer): Integer
+              verify "clamps below minimum" {
+                (-5) == 0
+              }
+            {
+              return Shared.Clamp(raw, 0, 100);
+            }
+            """);
+
+        var config = new Trulic.Compiler.Config.TrulicProjectConfig(
+            new System.Collections.Generic.Dictionary<string, string>(),
+            new System.Collections.Generic.Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>(),
+            NamespacePrefix: "Acme.Apps");
+
+        var run = VerifyRunner.Run(_tempDir, config: config);
+
+        Assert.False(run.HasFailures, DescribeRun(run));
+        // One entry per verify row: Lib.Shared.Clamp and App.Orders.Normalize.
+        Assert.Equal(2, run.Results.Count);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    private static string DescribeRun(VerifyRun run) =>
+        "Diagnostics:\n" + string.Join("\n", run.Diagnostics.Select(d => $"  {d}")) +
+        "\nResults:\n" + string.Join("\n", run.Results.Select(r =>
+            $"  {r.EntryName}: {r.State} {r.Message} (actual: {r.Actual}, expected: {r.Expected})"));
+
     private void WriteSource(string fileName, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 }

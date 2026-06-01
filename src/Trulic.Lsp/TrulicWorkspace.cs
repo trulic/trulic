@@ -28,6 +28,35 @@ public sealed class TrulicWorkspace
     /// <summary>The workspace root directory, set by <see cref="InitializeRoot"/>.</summary>
     public string? RootPath { get; private set; }
 
+    private Trulic.Compiler.Config.TrulicProjectConfig? _projectConfig;
+
+    /// <summary>
+    /// The workspace's <c>trulic.json</c> settings (#306). Discovered once at
+    /// LSP initialization and fed into semantic analysis so config-dependent
+    /// diagnostics — chiefly TRULIC2045 collisions caused by
+    /// <c>namespace_prefix</c> — surface in the editor exactly as they would
+    /// in <c>compile check</c>/CI. Setting it re-analyzes loaded documents.
+    /// </summary>
+    public Trulic.Compiler.Config.TrulicProjectConfig? ProjectConfig
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _projectConfig;
+            }
+        }
+        set
+        {
+            lock (_gate)
+            {
+                _projectConfig = value;
+                if (_documents.Count > 0)
+                    ReanalyzeAll();
+            }
+        }
+    }
+
     /// <summary>
     /// Scans <paramref name="rootPath"/> recursively for .trulic files and loads
     /// them as disk documents so workspace-wide refactoring sees unopened files.
@@ -367,8 +396,11 @@ public sealed class TrulicWorkspace
             }
         }
 
-        // Run full analysis to get diagnostics across all modules
-        var analysisResult = SemanticAnalyzer.Analyze(modules);
+        // Run full analysis to get diagnostics across all modules. The
+        // project config carries namespace_prefix (#306) so prefix-induced
+        // emit-namespace collisions (TRULIC2045) squiggle in the editor, not
+        // just in CI.
+        var analysisResult = SemanticAnalyzer.Analyze(modules, _projectConfig);
 
         // Attribute diagnostics to the module they originate from by matching
         // the diagnostic's SourceLocation against each module's declaration range

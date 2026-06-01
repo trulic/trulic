@@ -87,7 +87,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
         }
 
         // Analyze
-        var result = SemanticAnalyzer.Analyze(parsedModules);
+        var result = SemanticAnalyzer.Analyze(parsedModules, config);
         var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.Diagnostics, config);
 
         foreach (var diag in effectiveDiagnostics)

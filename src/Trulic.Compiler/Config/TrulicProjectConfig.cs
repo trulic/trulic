@@ -4,11 +4,17 @@ namespace Trulic.Compiler.Config;
 /// Parsed contents of a <c>trulic.json</c> project configuration file.
 /// All fields are optional; an empty file is valid and produces the <see cref="Empty"/> config.
 /// </summary>
+/// <param name="NamespacePrefix">
+/// Project-wide emit-namespace prefix (#306, ADR-0006). Every module that does
+/// not declare its own file-level <c>namespace</c> clause emits into
+/// <c>{NamespacePrefix}.{ModuleName}</c>. Null when not configured.
+/// </param>
 public sealed record TrulicProjectConfig(
     IReadOnlyDictionary<string, string> Trackers,
     IReadOnlyDictionary<string, ConfigSeverityOverride> Diagnostics,
     string? TrulicLang = null,
-    VerifyConfig? Verify = null)
+    VerifyConfig? Verify = null,
+    string? NamespacePrefix = null)
 {
     /// <summary>Default config used when no <c>trulic.json</c> is found.</summary>
     public static readonly TrulicProjectConfig Empty = new(

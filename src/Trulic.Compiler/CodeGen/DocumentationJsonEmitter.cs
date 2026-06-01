@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.7";
+    internal const string ArtifactVersion = "0.8";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -33,11 +33,17 @@ public static class DocumentationJsonEmitter
     /// commit the artifact to source control (e.g., <c>docs/generated/</c>) should set this
     /// so regeneration produces byte-identical output.
     /// </param>
+    /// <param name="config">
+    /// Project config supplying the <c>namespace_prefix</c> (#306) so the
+    /// per-module <c>emitNamespace</c> field reflects the namespace generated
+    /// C# actually lands in. Null when no <c>trulic.json</c> applies.
+    /// </param>
     public static string Emit(
         IReadOnlyList<ModuleDecl> modules,
         AnalysisResult result,
         DateTimeOffset? timestamp = null,
-        bool omitTimestamp = false)
+        bool omitTimestamp = false,
+        Config.TrulicProjectConfig? config = null)
     {
         _ = result;
         var ts = timestamp ?? DateTimeOffset.UtcNow;
@@ -57,7 +63,7 @@ public static class DocumentationJsonEmitter
 
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module, externTaint);
+                WriteModule(w, module, externTaint, config);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -185,11 +191,20 @@ public static class DocumentationJsonEmitter
         w.WriteEndArray();
     }
 
-    private static void WriteModule(Utf8JsonWriter w, ModuleDecl module, ExternTaintAnalyzer externTaint)
+    private static void WriteModule(
+        Utf8JsonWriter w, ModuleDecl module, ExternTaintAnalyzer externTaint,
+        Config.TrulicProjectConfig? config)
     {
         w.WriteStartObject();
         w.WriteString("name", module.Name);
         w.WriteBoolean("isExtern", module.IsExtern);
+
+        // #306: the C# namespace generated code lands in, present only when a
+        // namespace prefix moves it away from the module name. The module
+        // `name` above stays the doc-artifact identity either way.
+        var emitNamespace = EmitNamespaceResolver.Resolve(module, config);
+        if (!string.Equals(emitNamespace, module.Name, StringComparison.Ordinal))
+            w.WriteString("emitNamespace", emitNamespace);
 
         // ADR-0005: the host C# implementation file(s) bound to an extern
         // module. Surfaced so doc readers can locate the implementation of a

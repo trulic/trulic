@@ -37,16 +37,19 @@ public static class VerifyRunner
     /// <summary>
     /// Runs the full verification pipeline over every <c>.trulic</c>
     /// file recursively found under <paramref name="inputDir"/>.
+    /// <paramref name="config"/> carries the project's <c>trulic.json</c>
+    /// settings (e.g. <c>namespace_prefix</c>, #306) into emission.
     /// </summary>
     public static VerifyRun Run(
         string inputDir,
         string? cacheRoot = null,
+        Trulic.Compiler.Config.TrulicProjectConfig? config = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(inputDir);
 
         var files = Directory.GetFiles(inputDir, "*.trulic", SearchOption.AllDirectories);
-        return RunFiles(files, cacheRoot, cancellationToken);
+        return RunFiles(files, cacheRoot, config, cancellationToken);
     }
 
     /// <summary>
@@ -63,6 +66,7 @@ public static class VerifyRunner
     public static VerifyRun RunFiles(
         IReadOnlyList<string> filePaths,
         string? cacheRoot = null,
+        Trulic.Compiler.Config.TrulicProjectConfig? config = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filePaths);
@@ -91,14 +95,14 @@ public static class VerifyRunner
         if (HasErrors(diagnostics)) return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());
 
         // Phase 2: Analyze
-        var analysis = SemanticAnalyzer.Analyze(parsedModules);
+        var analysis = SemanticAnalyzer.Analyze(parsedModules, config);
         diagnostics.AddRange(analysis.Diagnostics);
         if (HasErrors(diagnostics)) return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());
 
         // Phase 3: Emit C# (domain + manifests), then ingest the host C#
         // implementations bound to any extern module (ADR-0005) so the bodies
         // compile alongside the emitted partial declarations.
-        var sources = VerificationPipeline.EmitAll(parsedModules, modulePaths);
+        var sources = VerificationPipeline.EmitAll(parsedModules, modulePaths, config);
         var implSources = VerificationPipeline.CollectExternImplSources(
             parsedModules, modulePaths, out var implDiagnostics, out var implHintNames);
         sources.AddRange(implSources);

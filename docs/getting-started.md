@@ -94,13 +94,16 @@ The primary way to use Trulic is as a **.NET Source Generator**. Add it to your 
 </ItemGroup>
 ```
 
-2. Add your `.trulic` files as `AdditionalFiles`:
+2. Add your `.trulic` files — and your `trulic.json`, if you have one — as `AdditionalFiles`:
 
 ```xml
 <ItemGroup>
   <AdditionalFiles Include="domain/**/*.trulic" />
+  <AdditionalFiles Include="trulic.json" />
 </ItemGroup>
 ```
+
+The source generator cannot read the filesystem, so `trulic.json` only reaches it through this item — without it, project-wide settings like `namespace_prefix` apply to `compile verify`/`compile docs` but not to source-generated code.
 
 3. Build your project — the generator parses each `.trulic` file, runs semantic analysis, and emits:
    - **Domain code** — C# classes implementing your types, shapes, and functions
@@ -197,7 +200,7 @@ Notes:
 
 ### Where `trulic.json` fits
 
-`trulic.json` (per-repo configuration) is auto-discovered by walking up from `--input`. Use it to declare issue-tracker URL templates (so `fulfills` IDs in `///` comments render as clickable links in the generated docs) and to adjust diagnostic severities. The `trulic_lang` field declares which Trulic toolchain version the source was authored against — informational pre-1.0, but it's the natural anchor for future compatibility tooling.
+`trulic.json` (per-repo configuration) is auto-discovered by walking up from `--input`. Use it to declare issue-tracker URL templates (so `fulfills` IDs in `///` comments render as clickable links in the generated docs), to adjust diagnostic severities, and to set a project-wide `namespace_prefix` that prepends your org's namespace to every module's generated C# (e.g. `"namespace_prefix": "Acme.Billing"` makes module `Refunds` emit into `Acme.Billing.Refunds`). The `trulic_lang` field declares which Trulic toolchain version the source was authored against — informational pre-1.0, but it's the natural anchor for future compatibility tooling.
 
 ## Curated Examples
 
