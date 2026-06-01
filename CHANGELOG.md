@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **LSP refactoring suite: References, Rename, Move, Extract** (#267).
+  - Workspace-wide symbol graph: every definition and reference with usage
+    kinds (type position, value position, in pattern, in with-expression, in
+    verify, import, tag application, fulfills). The LSP loads all `.trulic`
+    files under the workspace root, so refactors see unopened files.
+  - `textDocument/references` plus a custom `trulic/references` request that
+    returns usage kinds; the VS Code extension ships a "Trulic References"
+    tree view grouped by kind. `fulfills` spec IDs are findable (grouped per
+    spec) but never renameable.
+  - `textDocument/rename` / `prepareRename` across all modules with conflict
+    detection and a refusal vocabulary in the new `TRULIC5xxx` range
+    (built-ins, outside-workspace-root definitions, fulfills IDs, conflicts,
+    invalid names). Module renames also rename the `.trulic` file
+    (capability-gated). Applied renames append to `.trulic/renames.json`
+    (schema: `docs/spec/rename-manifest.schema.json`); `trulic init` now
+    gitignores `.trulic/`.
+  - `trulic.move` executeCommand: moves a top-level declaration (with docs,
+    tags, nested examples/verifies) to another or a new module, adjusting
+    imports across the workspace; refuses extern targets and import cycles.
+  - Extract Type (function check clause -> named type alias with module-wide
+    structural matching) and Extract Function (selection -> pure/contextual
+    function inferred from capability footprint) via code actions.
+  - Snapshot fixture corpus at `samples/refactors/`; 200-module refactoring
+    benchmark; usage-guide section "Authoring & Refactoring".
+
 - **Externs are host-implemented, not host-callable — and verified pure** (#307, ADR-0005).
   - `extern module` gains an `impl "…"` clause binding it to its host C#
     implementation file(s), relative to the declaring `.trulic`. The compiler
