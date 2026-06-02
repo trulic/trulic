@@ -256,6 +256,25 @@ public class EndToEndTests
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
     }
 
+    [Fact]
+    public void Governance_Example_IsTaintWarningFree()
+    {
+        // Policy: the shipped governance example demonstrates the *correct*
+        // boundary pattern — PII reaches untagged fields only through checked
+        // declassifiers — so it must produce zero propagation warnings.
+        var modules = new[]
+        {
+            TrulicParser.Parse(LoadExample("Shared.trulic")),
+            TrulicParser.Parse(LoadExample("Governance.trulic")),
+        };
+        var result = SemanticAnalyzer.Analyze(modules);
+
+        Assert.DoesNotContain(result.Diagnostics, d =>
+            d.Code == Diagnostics.DiagnosticCodes.TagPropagationViolation);
+        Assert.DoesNotContain(result.Diagnostics, d =>
+            d.Code == Diagnostics.DiagnosticCodes.TagAssertionImpossible);
+    }
+
     // =========================================================================
     // Cross-module (skipped — depends on parsing all files)
     // =========================================================================
