@@ -256,6 +256,15 @@ public static class DiagnosticCodes
     /// </summary>
     public const string UnknownTagReference = "TRULIC2047";
 
+    /// <summary>
+    /// A positive <c>tagged [@X]</c> verify assertion that can never hold
+    /// (#117): <c>@X</c> is a propagating tag that cannot flow to the
+    /// function's output under the taint analysis. Negative
+    /// <c>not tagged [...]</c> assertions are never flagged — the analysis
+    /// over-approximates (proves absence, not presence).
+    /// </summary>
+    public const string TagAssertionImpossible = "TRULIC2048";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

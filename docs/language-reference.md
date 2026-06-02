@@ -3212,7 +3212,7 @@ pure Anonymize(input: @PII String): @Public String
 }
 ```
 
-Tooling performs flow analysis and compares inferred tags against assertions. Build fails if they don't match.
+The compiler checks positive assertions against the flow analysis: a `tagged [@X]` claim where `@X` can never flow to the function's output is rejected as `TRULIC2048`. Negative `not tagged [...]` assertions are documentation of intent — the analysis over-approximates, so it can prove absence but never presence.
 
 ## 9.5 Implementation
 

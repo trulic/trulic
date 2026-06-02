@@ -241,6 +241,10 @@ public static class TaintAnalyzer
         // Check blocking: if any input tag blocks a capability used by the function
         CheckBlockingViolations(func, inputTags, ctx, diagnostics);
 
+        // Verify tag assertions (TRULIC2048): a positive `tagged [@X]` claim is
+        // impossible when @X can never flow to the function's output.
+        CheckTagAssertions(func, ctx, diagnostics);
+
         if (func.Body is null)
             return;
 
@@ -276,6 +280,54 @@ public static class TaintAnalyzer
                         $"Tag '@{tagName}' blocks capability '{blockedCap}' but function '{func.Name}' uses it",
                         DiagnosticSeverity.Error,
                         func.Location));
+                }
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Verify tag-assertion enforcement (TRULIC2048)
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// A positive <c>tagged [@X]</c> assertion claims the function's output
+    /// carries <c>@X</c>. The taint analysis computes an over-approximating
+    /// may-set of output tags, so <c>@X</c> missing from it proves the claim
+    /// can never hold. Negative <c>not tagged</c> assertions are not checked:
+    /// proving presence would need a must-analysis.
+    /// </summary>
+    private static void CheckTagAssertions(
+        FunctionDecl func,
+        TaintContext ctx,
+        List<Diagnostic> diagnostics)
+    {
+        HashSet<string>? outputTags = null;
+
+        foreach (var verify in func.VerifyBlocks)
+        {
+            foreach (var assertion in verify.Assertions)
+            {
+                var expected = assertion.Expected;
+                if (expected.TaggedWith is null || expected.NotTagged)
+                    continue;
+
+                foreach (var tag in expected.TaggedWith)
+                {
+                    // Only propagating tags participate in the flow model;
+                    // marker/structured tags (e.g. @Owner) are declarative.
+                    if (!ctx.IsPropagating(tag.Name))
+                        continue;
+
+                    outputTags ??= InferCalleeOutputTags(func, ctx);
+                    if (outputTags.Contains(tag.Name))
+                        continue;
+
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.TagAssertionImpossible,
+                        $"Verify '{verify.Name}' asserts the output of '{func.Name}' is " +
+                            $"tagged '@{tag.Name}', but '@{tag.Name}' can never flow to its output",
+                        DiagnosticSeverity.Error,
+                        tag.Location));
                 }
             }
         }
