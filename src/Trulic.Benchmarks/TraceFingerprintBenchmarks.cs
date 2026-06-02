@@ -1,4 +1,5 @@
 using BenchmarkDotNet.Attributes;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -13,7 +14,11 @@ namespace Trulic.Benchmarks;
 /// branch-trace sequences, and enforces the TCC-scaled distinct-trace
 /// requirement (TRULIC3005).
 ///
-/// <para>Setup runs the real pipeline once per corpus so the results carry
+/// <para>The corpus uses deep-branching functions (TCC = 5, so
+/// <c>RequiredDistinctTraces = 2</c>): functions below that threshold are
+/// skipped by the checker (<c>required &lt;= 1</c>), and a benchmark over
+/// them would measure only the grouping preamble, not the fingerprinting
+/// work. Setup runs the real pipeline once per corpus so the results carry
 /// genuine recorded trace hashes; the benchmarks measure the checker pass
 /// itself, which runs after every <c>compile verify</c> and on every live
 /// verification cycle (#276).</para>
@@ -34,23 +39,20 @@ public class TraceFingerprintBenchmarks
         _tempDir = Path.Combine(Path.GetTempPath(), "trulic-bench-trace-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDir);
 
-        // Shared generator: each function branches and its two verify rows
-        // exercise both branches, so executed results carry distinct trace
-        // hashes the way TCC-compliant real code does.
         (_smallModules, _smallResults) = ExecuteCorpus("small.trulic",
-            BenchmarkHelpers.GenerateModule("Bench.TraceSmall", functions: 10, withVerify: true));
+            BenchmarkHelpers.GenerateModule("Bench.TraceSmall", functions: 10, withVerify: true, deepBranching: true));
         (_largeModules, _largeResults) = ExecuteCorpus("large.trulic",
-            BenchmarkHelpers.GenerateModule("Bench.TraceLarge", functions: 100, withVerify: true));
+            BenchmarkHelpers.GenerateModule("Bench.TraceLarge", functions: 100, withVerify: true, deepBranching: true));
     }
 
     [GlobalCleanup]
     public void Cleanup() => BenchmarkHelpers.DeleteDirectoryBestEffort(_tempDir);
 
-    /// <summary>10 branching functions × 2 executed rows.</summary>
+    /// <summary>10 deep-branching functions × 2 executed rows.</summary>
     [Benchmark(Baseline = true, Description = "Trace coverage check: 10 functions")]
     public object Check_10Functions() => TraceCoverageChecker.Check(_smallModules, _smallResults);
 
-    /// <summary>100 branching functions × 2 executed rows.</summary>
+    /// <summary>100 deep-branching functions × 2 executed rows.</summary>
     [Benchmark(Description = "Trace coverage check: 100 functions")]
     public object Check_100Functions() => TraceCoverageChecker.Check(_largeModules, _largeResults);
 
@@ -76,6 +78,21 @@ public class TraceFingerprintBenchmarks
                 $"Trace benchmark corpus '{fileName}' produced no trace hashes; the checker would have nothing to fingerprint.");
 
         var (module, _) = TrulicParser.TryParse(source);
-        return ([module!], run.Results);
+
+        // Guard the benchmark's claim: every generated function must clear the
+        // checker's `required <= 1` skip so the measured region performs real
+        // fingerprinting. Without this, a generator change (or a TCC-formula
+        // change) could silently turn this back into a benchmark of nothing.
+        var belowThreshold = module!.Declarations.OfType<FunctionDecl>()
+            .Where(f => ComplexityAnalyzer.RequiredDistinctTraces(f) < 2)
+            .Select(f => f.Name)
+            .ToList();
+        if (belowThreshold.Count > 0)
+            throw new InvalidOperationException(
+                $"Trace benchmark corpus '{fileName}' has {belowThreshold.Count} function(s) below the " +
+                $"distinct-trace threshold (e.g. '{belowThreshold[0]}'); the checker would skip them and " +
+                "the benchmark would not measure fingerprinting work.");
+
+        return ([module], run.Results);
     }
 }

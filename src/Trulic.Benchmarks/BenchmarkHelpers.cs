@@ -30,7 +30,8 @@ internal static class BenchmarkHelpers
         int traits = 0,
         int tags = 0,
         int functions = 0,
-        bool withVerify = false)
+        bool withVerify = false,
+        bool deepBranching = false)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"module {name}");
@@ -102,6 +103,41 @@ internal static class BenchmarkHelpers
 
         for (int i = 0; i < functions; i++)
         {
+            if (withVerify && deepBranching)
+            {
+                // TCC = 5 (four nested decisions) → RequiredDistinctTraces = 2,
+                // so TraceCoverageChecker actually performs its fingerprinting
+                // work (grouping, trace-sequence hashing, distinct counting)
+                // instead of skipping the function at `required <= 1`. The two
+                // rows exercise two distinct traces, so the check also passes.
+                sb.AppendLine($"pure Compute{i}(a: Integer, b: Integer): Integer");
+                sb.AppendLine($"  verify \"two distinct traces\" {{");
+                sb.AppendLine($"    (50, 1) == 51");
+                sb.AppendLine($"    (1, 2) == 2");
+                sb.AppendLine("  }");
+                sb.AppendLine("{");
+                sb.AppendLine("  if (a > 40) {");
+                sb.AppendLine("    return a + b;");
+                sb.AppendLine("  } else {");
+                sb.AppendLine("    if (a > 30) {");
+                sb.AppendLine("      return a - b;");
+                sb.AppendLine("    } else {");
+                sb.AppendLine("      if (a > 20) {");
+                sb.AppendLine("        return a * b + 1;");
+                sb.AppendLine("      } else {");
+                sb.AppendLine("        if (a > 10) {");
+                sb.AppendLine("          return a + b + 2;");
+                sb.AppendLine("        } else {");
+                sb.AppendLine("          return a * b;");
+                sb.AppendLine("        }");
+                sb.AppendLine("      }");
+                sb.AppendLine("    }");
+                sb.AppendLine("  }");
+                sb.AppendLine("}");
+                sb.AppendLine();
+                continue;
+            }
+
             if (withVerify)
             {
                 // The rows pass when actually executed ((3,1) hits the a>b
