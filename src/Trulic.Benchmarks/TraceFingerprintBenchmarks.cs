@@ -39,12 +39,7 @@ public class TraceFingerprintBenchmarks
     }
 
     [GlobalCleanup]
-    public void Cleanup()
-    {
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch (IOException) { /* best-effort */ }
-        catch (UnauthorizedAccessException) { /* best-effort */ }
-    }
+    public void Cleanup() => BenchmarkHelpers.DeleteDirectoryBestEffort(_tempDir);
 
     /// <summary>10 branching functions × 3 executed rows.</summary>
     [Benchmark(Baseline = true, Description = "Trace coverage check: 10 functions")]

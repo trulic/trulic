@@ -55,12 +55,7 @@ public class VerificationRuntimeBenchmarks
     }
 
     [GlobalCleanup]
-    public void Cleanup()
-    {
-        try { Directory.Delete(_tempDir, recursive: true); }
-        catch (IOException) { /* best-effort */ }
-        catch (UnauthorizedAccessException) { /* best-effort */ }
-    }
+    public void Cleanup() => BenchmarkHelpers.DeleteDirectoryBestEffort(_tempDir);
 
     /// <summary>Pipeline floor: one function, one verify row.</summary>
     [Benchmark(Baseline = true, Description = "VerifyRunner: 1 function verify")]

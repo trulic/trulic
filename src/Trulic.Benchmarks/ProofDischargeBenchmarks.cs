@@ -73,9 +73,7 @@ public class ProofDischargeBenchmarks : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        try { Directory.Delete(_cacheParentDir, recursive: true); }
-        catch (IOException) { /* best-effort */ }
-        catch (UnauthorizedAccessException) { /* best-effort */ }
+        BenchmarkHelpers.DeleteDirectoryBestEffort(_cacheParentDir);
         GC.SuppressFinalize(this);
     }
 
@@ -136,11 +134,7 @@ public class ProofDischargeBenchmarks : IDisposable
     }
 
     [IterationCleanup(Target = nameof(Dispatcher_ColdCache))]
-    public void DeleteColdCacheDir()
-    {
-        try { Directory.Delete(_coldCacheDir, recursive: true); }
-        catch (IOException) { /* best-effort */ }
-    }
+    public void DeleteColdCacheDir() => BenchmarkHelpers.DeleteDirectoryBestEffort(_coldCacheDir);
 
     // ----- Helpers
 

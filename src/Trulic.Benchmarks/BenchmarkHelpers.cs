@@ -8,6 +8,19 @@ namespace Trulic.Benchmarks;
 /// </summary>
 internal static class BenchmarkHelpers
 {
+    /// <summary>
+    /// Best-effort recursive delete for benchmark temp directories. Tolerates
+    /// a null/empty path (setup failed before creating it) and transient
+    /// IO / access errors, so cleanup never masks the original failure.
+    /// </summary>
+    internal static void DeleteDirectoryBestEffort(string? dir)
+    {
+        if (string.IsNullOrEmpty(dir)) return;
+        try { Directory.Delete(dir, recursive: true); }
+        catch (IOException) { /* best-effort */ }
+        catch (UnauthorizedAccessException) { /* best-effort */ }
+    }
+
     internal static string GenerateModule(
         string name,
         int types = 0,
