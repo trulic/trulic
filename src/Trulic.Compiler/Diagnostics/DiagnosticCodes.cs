@@ -247,6 +247,15 @@ public static class DiagnosticCodes
     /// </summary>
     public const string TagDeclassificationViolation = "TRULIC2046";
 
+    /// <summary>
+    /// A <c>@Tag</c> application — on a parameter, field, return type,
+    /// shape/entity declaration, or verify <c>tagged [...]</c> list — names no
+    /// declared or imported tag (#117). Without this warning a typo'd tag
+    /// silently disables taint tracking, which would let the TRULIC2046
+    /// contract be defeated by a misspelling.
+    /// </summary>
+    public const string UnknownTagReference = "TRULIC2047";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

@@ -32,6 +32,10 @@ public static class TaintAnalyzer
         var diagnostics = new List<Diagnostic>();
         var ctx = new TaintContext(module, symbols);
 
+        // A tag application naming no declared/imported tag silently disables
+        // tracking, so every reference is validated first (TRULIC2047).
+        CheckUnknownTagReferences(module, ctx, diagnostics);
+
         // Analyze each of the module's own functions. Imported declarations
         // participate in inference (via the context) but never produce
         // diagnostics here — those belong to their own module's analysis.
@@ -41,6 +45,62 @@ public static class TaintAnalyzer
         }
 
         return diagnostics;
+    }
+
+    // -------------------------------------------------------------------------
+    // Unknown tag references (TRULIC2047)
+    // -------------------------------------------------------------------------
+
+    private static void CheckUnknownTagReferences(
+        ModuleDecl module,
+        TaintContext ctx,
+        List<Diagnostic> diagnostics)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case ShapeDecl shape:
+                    CheckTagList(shape.Tags, ctx, diagnostics);
+                    foreach (var field in shape.Fields)
+                        CheckTagList(field.Tags, ctx, diagnostics);
+                    break;
+
+                case EntityDecl entity:
+                    CheckTagList(entity.Tags, ctx, diagnostics);
+                    foreach (var field in entity.Fields)
+                        CheckTagList(field.Tags, ctx, diagnostics);
+                    break;
+
+                case FunctionDecl func:
+                    foreach (var param in func.Params)
+                        CheckTagList(param.Tags, ctx, diagnostics);
+                    CheckTagList(func.ReturnTags, ctx, diagnostics);
+                    foreach (var verify in func.VerifyBlocks)
+                        foreach (var assertion in verify.Assertions)
+                            if (assertion.Expected.TaggedWith is { } taggedWith)
+                                CheckTagList(taggedWith, ctx, diagnostics);
+                    break;
+            }
+        }
+    }
+
+    private static void CheckTagList(
+        IReadOnlyList<TagApplication> tags,
+        TaintContext ctx,
+        List<Diagnostic> diagnostics)
+    {
+        foreach (var tag in tags)
+        {
+            if (ctx.TryGetTag(tag.Name, out _))
+                continue;
+
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnknownTagReference,
+                $"Unknown tag '@{tag.Name}': no tag named '{tag.Name}' is declared in this module or imported",
+                DiagnosticSeverity.Warning,
+                tag.Location));
+        }
     }
 
     // -------------------------------------------------------------------------
