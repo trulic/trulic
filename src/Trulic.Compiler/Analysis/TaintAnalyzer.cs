@@ -72,6 +72,18 @@ public static class TaintAnalyzer
                         CheckTagList(field.Tags, ctx, diagnostics);
                     break;
 
+                case UnionDecl union:
+                    foreach (var variant in union.Variants)
+                        foreach (var field in variant.Fields)
+                            CheckTagList(field.Tags, ctx, diagnostics);
+                    break;
+
+                case ErrorDecl error:
+                    foreach (var variant in error.Variants)
+                        foreach (var field in variant.Fields)
+                            CheckTagList(field.Tags, ctx, diagnostics);
+                    break;
+
                 case FunctionDecl func:
                     foreach (var param in func.Params)
                         CheckTagList(param.Tags, ctx, diagnostics);
@@ -182,6 +194,23 @@ public static class TaintAnalyzer
             };
             _fieldTagsCache[typeName] = fieldTags;
             return fieldTags.Count > 0 ? fieldTags : null;
+        }
+
+        /// <summary>
+        /// The field list of a union/error variant referenced as
+        /// <c>typeName.variantName</c>, or null when the type or variant is
+        /// unknown. Resolution goes through the symbol table so imported and
+        /// alias-qualified unions/errors participate.
+        /// </summary>
+        public IReadOnlyList<FieldDecl>? GetVariantFields(string typeName, string variantName)
+        {
+            var variants = _symbols.ResolveType(typeName, includeErrorTypes: true)?.Declaration switch
+            {
+                UnionDecl union => union.Variants,
+                ErrorDecl error => error.Variants,
+                _ => null,
+            };
+            return variants?.FirstOrDefault(v => v.Name == variantName)?.Fields;
         }
 
         private static Dictionary<string, HashSet<string>> CollectFieldTags(
@@ -314,8 +343,21 @@ public static class TaintAnalyzer
                         new Dictionary<string, HashSet<string>>(locals), declaredReturnTags, diagnostics);
                 break;
 
-            // TODO(#117): RejectStatement, EmitStatement, and ExprStatement are
-            // handled in the statement-propagation slice.
+            // Reject, emit, and bare-expression statements push data out of the
+            // function boundary — their payloads get the same construct and
+            // variant-field checks as returned values.
+            case RejectStatement rejectStmt:
+                WalkExpression(rejectStmt.Error, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case EmitStatement emitStmt:
+                WalkExpression(emitStmt.Event, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case ExprStatement exprStmt:
+                WalkExpression(exprStmt.Expression, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
             default:
                 break;
         }
@@ -337,9 +379,18 @@ public static class TaintAnalyzer
         switch (expr)
         {
             // Match arm bodies (and other expression-statement positions) wrap
-            // the expression in an ExprStatement node — unwrap transparently.
+            // the expression in statement nodes — unwrap transparently. Reject
+            // and emit also appear as match-arm bodies.
             case ExprStatement exprStmt:
                 WalkExpression(exprStmt.Expression, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case RejectStatement rejectStmt:
+                WalkExpression(rejectStmt.Error, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case EmitStatement emitStmt:
+                WalkExpression(emitStmt.Event, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
             case ConstructExpr construct:
@@ -358,6 +409,9 @@ public static class TaintAnalyzer
                 break;
 
             case CallExpr call:
+                // Union/error variant constructions (Type.Variant(args)) check
+                // each argument against the variant field's declared tags.
+                CheckVariantConstructionArgs(call, func, ctx, locals, diagnostics);
                 WalkExpression(call.Target, func, ctx, locals, declaredReturnTags, diagnostics);
                 foreach (var arg in call.Arguments)
                     WalkExpression(arg, func, ctx, locals, declaredReturnTags, diagnostics);
@@ -501,6 +555,79 @@ public static class TaintAnalyzer
                             $"of '{targetTypeName}' which is not tagged with '@{tag}'",
                         DiagnosticSeverity.Warning,
                         assignment.Location));
+                }
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Variant construction propagation (TRULIC2023 for events and errors)
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Check a union/error variant construction (<c>Type.Variant(args)</c> or
+    /// <c>Alias.Type.Variant(args)</c>): each argument's propagating tags must
+    /// appear on the corresponding variant field, otherwise the emit/reject
+    /// leaks tagged data out of the function boundary.
+    /// </summary>
+    private static void CheckVariantConstructionArgs(
+        CallExpr call,
+        FunctionDecl func,
+        TaintContext ctx,
+        Dictionary<string, HashSet<string>> locals,
+        List<Diagnostic> diagnostics)
+    {
+        if (call.Target is not QualifiedIdentifierExpr qid || qid.Parts.Count < 2)
+            return;
+
+        // Type.Variant(...) or Alias.Type.Variant(...)
+        var typeName = string.Join(".", qid.Parts.Take(qid.Parts.Count - 1));
+        var variantName = qid.Parts[qid.Parts.Count - 1];
+
+        var variantFields = ctx.GetVariantFields(typeName, variantName);
+        if (variantFields is null)
+            return;
+
+        var displayName = $"{typeName}.{variantName}";
+        for (var i = 0; i < call.Arguments.Count; i++)
+        {
+            var arg = call.Arguments[i];
+
+            // Named-argument form matches by field name; positional by index.
+            string? fieldName;
+            AstNode value;
+            if (arg is FieldAssignment named)
+            {
+                fieldName = named.Path.Count > 0 ? named.Path[0] : null;
+                value = named.Value;
+            }
+            else
+            {
+                fieldName = i < variantFields.Count ? variantFields[i].Name : null;
+                value = arg;
+            }
+            if (fieldName is null)
+                continue;
+
+            var valueTags = InferExpressionTags(value, func, ctx, locals);
+            if (valueTags.Count == 0)
+                continue;
+
+            var field = variantFields.FirstOrDefault(f => f.Name == fieldName);
+            var fieldTags = field is not null
+                ? new HashSet<string>(field.Tags.Select(t => t.Name))
+                : new HashSet<string>();
+
+            foreach (var tag in valueTags.OrderBy(t => t, StringComparer.Ordinal))
+            {
+                if (!fieldTags.Contains(tag))
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.TagPropagationViolation,
+                        $"Propagating tag '@{tag}' on data flows into field '{fieldName}' " +
+                            $"of '{displayName}' which is not tagged with '@{tag}'",
+                        DiagnosticSeverity.Warning,
+                        value.Location));
                 }
             }
         }

@@ -700,12 +700,21 @@ public sealed partial class Parser
 
     private FieldDecl ParseVariantField()
     {
+        // Variant fields accept tag annotations (`UserSeen(@PII Email: String)`)
+        // so events and errors can declare which fields legitimately carry
+        // tagged data — the taint analyzer checks emit/reject payloads against
+        // these (#117).
+        var tags = new List<TagApplication>();
+        while (Kind == TokenKind.At)
+            tags.Add(ParseTagApplication());
+
         var loc = Loc;
         var name = Expect(TokenKind.TypeIdentifier, "for the variant field name");
         Expect(TokenKind.Colon, $"after the variant field name `{name.Value}`",
             help: "variant fields are written `Name: Type`");
         var type = ParseTypeRefInternal();
-        return new FieldDecl(name.Value, type, Array.Empty<TagApplication>(), null, null, loc);
+        return new FieldDecl(name.Value, type,
+            tags.Count > 0 ? tags : Array.Empty<TagApplication>(), null, null, loc);
     }
 
     // -------------------------------------------------------------------------
