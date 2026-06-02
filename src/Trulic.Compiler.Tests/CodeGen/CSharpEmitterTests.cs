@@ -637,6 +637,63 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void Trait_EmittedOnceInDeclaringModule_AndResolvedViaUsingsByImplementers()
+    {
+        // A trait interface is emitted exactly once — by its declaring module,
+        // into that module's namespace. Modules that implement or reference the
+        // trait get it through their import usings, so one trait is one CLR
+        // type across the whole compilation (#255: the previous per-namespace
+        // duplication broke compilation for modules that didn't import the
+        // trait's type dependencies, and made cross-module trait polymorphism
+        // inexpressible).
+        var typesModule = TrulicParser.Parse("""
+            module Lib.Types
+            type Money: Decimal
+            """);
+        var traitsModule = TrulicParser.Parse("""
+            module Lib.Traits
+            import Lib.Types
+            trait Billable {
+              Total: Money
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module App.Orders
+            import Lib.Traits
+            import Lib.Types
+            shape Invoice : Billable {
+              Total: Money
+            }
+            """);
+        var standalone = TrulicParser.Parse("""
+            module App.Standalone
+            pure Identity(n: Integer): Integer {
+              return n;
+            }
+            """);
+        var allModules = new[] { typesModule, traitsModule, consumer, standalone };
+
+        // Only the declaring module emits the interface, with its own imports.
+        var declaringTraitFile = CSharpEmitter.Emit(traitsModule, allModules)
+            .Single(o => o.HintName == "IBillable.g.cs").SourceText;
+        Assert.Contains("namespace Lib.Traits;", declaringTraitFile);
+        Assert.Contains("using Lib.Types;", declaringTraitFile);
+
+        // No other module emits a copy — including modules that implement the
+        // trait and modules that never reference it.
+        Assert.DoesNotContain(CSharpEmitter.Emit(typesModule, allModules), o => o.HintName == "IBillable.g.cs");
+        Assert.DoesNotContain(CSharpEmitter.Emit(consumer, allModules), o => o.HintName == "IBillable.g.cs");
+        Assert.DoesNotContain(CSharpEmitter.Emit(standalone, allModules), o => o.HintName == "IBillable.g.cs");
+
+        // The implementing module references the single interface and carries
+        // the using that resolves it.
+        var invoiceFile = CSharpEmitter.Emit(consumer, allModules)
+            .Single(o => o.HintName == "Invoice.g.cs").SourceText;
+        Assert.Contains(": IBillable", invoiceFile);
+        Assert.Contains("using Lib.Traits;", invoiceFile);
+    }
+
+    [Fact]
     public void FunctionCheckClause_WithUfcsCall_LowersToStaticInvocation()
     {
         // Regression: UfcsRewriter only walked FunctionDecl.Body and

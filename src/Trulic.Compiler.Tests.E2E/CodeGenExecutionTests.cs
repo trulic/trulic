@@ -364,6 +364,129 @@ public class CodeGenExecutionTests
     }
 
     // -----------------------------------------------------------------
+    // Cross-module traits — a trait declared in one module, implemented in
+    // another, and consumed polymorphically. Expressible in emitted C# only
+    // because the trait interface is emitted exactly once, in its declaring
+    // module's namespace (#255): per-namespace copies would make the
+    // implementing shape and the trait-typed parameter incompatible CLR types.
+    // -----------------------------------------------------------------
+
+    private static Assembly CompileModulesToAssembly(params string[] trulicSources)
+    {
+        var modules = trulicSources.Select(TrulicParser.Parse).ToList();
+
+        // The analyzer is the gate that admits cross-module trait usage;
+        // run it so the test exercises the same path `compile verify` does.
+        var analysis = Analysis.SemanticAnalyzer.Analyze(modules);
+        var analysisErrors = analysis.Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
+        Assert.NotEmpty(emitted);
+
+        var syntaxTrees = emitted
+            .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .ToList();
+
+        var compilation = CSharpCompilation.Create(
+            "TrulicExecTest_" + Guid.NewGuid().ToString("N"),
+            syntaxTrees,
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var peStream = new MemoryStream();
+        var emitResult = compilation.Emit(peStream);
+        if (!emitResult.Success)
+        {
+            var errors = string.Join(Environment.NewLine,
+                emitResult.Diagnostics
+                    .Where(d => d.Severity == DiagnosticSeverity.Error)
+                    .Select(d => $"  {d.Location}: {d.GetMessage()}"));
+            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
+                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
+            Assert.Fail($"Emit failed:\n{errors}\n\nGenerated sources:\n{sources}");
+        }
+
+        peStream.Seek(0, SeekOrigin.Begin);
+        return Assembly.Load(peStream.ToArray());
+    }
+
+    [Fact]
+    public void CrossModuleTrait_ShapeFromImportingModule_FlowsThroughTraitTypedFunction()
+    {
+        var asm = CompileModulesToAssembly(
+            """
+            module Lib.Billing
+
+            trait Billable {
+              Total: Decimal
+            }
+
+            shape Subscription : Billable {
+              Plan: String
+              Total: Decimal
+
+              example Basic {
+                Plan: "basic"
+                Total: 10.00
+              }
+            }
+
+            pure ApplyDiscount(item: Billable, rate: Decimal): Decimal
+              verify "10% off a subscription" {
+                (Subscription.Basic, 0.10) == 9.00
+              }
+            {
+              return item.Total * (1.0 - rate);
+            }
+            """,
+            """
+            module App.Invoicing
+
+            import Lib.Billing
+
+            shape Invoice : Billable {
+              Number: String
+              Total: Decimal
+
+              example Sample {
+                Number: "INV-1"
+                Total: 100.00
+              }
+            }
+
+            pure DiscountedTotal(invoice: Invoice, rate: Decimal): Decimal
+              verify "10% off an invoice" {
+                (Invoice.Sample, 0.10) == 90.00
+              }
+            {
+              return ApplyDiscount(invoice, rate);
+            }
+            """);
+
+        // Both modules see one IBillable: the implementing shape's interface
+        // is the same CLR type as the trait-typed parameter.
+        var billable = EmittedType(asm, "Lib.Billing.IBillable");
+        var invoiceType = EmittedType(asm, "App.Invoicing.Invoice");
+        Assert.True(billable.IsAssignableFrom(invoiceType));
+
+        var invoice = Activator.CreateInstance(invoiceType, "INV-1", 100.00m);
+
+        // Cross-module call: App.Invoicing's function passes its own shape to
+        // Lib.Billing's trait-typed function.
+        var viaConsumer = GetFunction(asm, "App.Invoicing", "DiscountedTotal").Invoke(null, [invoice, 0.10m]);
+        Assert.Equal(90.00m, viaConsumer);
+
+        // Direct polymorphic call into the declaring module.
+        var direct = GetFunction(asm, "Lib.Billing", "ApplyDiscount").Invoke(null, [invoice, 0.50m]);
+        Assert.Equal(50.00m, direct);
+    }
+
+    // -----------------------------------------------------------------
     // Projections — the emitter produces a `<Name>Projection` reducer with
     // `Initial` and `Apply`. These execute the fold so a handler that
     // mis-accumulates is caught, not merely a non-compiling reducer.

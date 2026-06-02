@@ -423,7 +423,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     TargetFunction: fqn,
                     Kind: EntryKind.Verify,
                     Tier: VcTier.Instant,
-                    LogicHash: hash));
+                    // Combine the target's transitive Logic Hash with the
+                    // assertion's own content hash. The function hash alone
+                    // (which deliberately excludes spec blocks) makes an edit
+                    // to the assertion text itself invisible to the
+                    // scheduler's dirty detection — a stale "Verified"
+                    // decoration for a row the user just changed.
+                    LogicHash: LogicHasher.Combine(hash, LogicHasher.NodeHash(assertion))));
             }
         }
     }
@@ -438,6 +444,10 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var fqn = $"{moduleName}.{fn.Name}";
         targetHashes.TryGetValue(fqn, out var hash);
 
+        // Claim descriptors hash the claim's own content alongside the target
+        // function's Logic Hash (mirroring ProofClaimKeys' cache-key formula):
+        // editing only the claim text must register as a change, or the live
+        // path keeps showing the previous claim's outcome.
         foreach (var proof in fn.ProofBlocks)
         {
             entries.Add(new EntryDescriptor(
@@ -448,7 +458,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 TargetFunction: fqn,
                 Kind: EntryKind.Proof,
                 Tier: VcTier.Fast,
-                LogicHash: hash));
+                LogicHash: LogicHasher.Combine(hash, LogicHasher.NodeHash(proof))));
         }
 
         foreach (var conjecture in fn.ConjectureBlocks)
@@ -461,7 +471,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 TargetFunction: fqn,
                 Kind: EntryKind.Conjecture,
                 Tier: VcTier.Fast,
-                LogicHash: hash));
+                LogicHash: LogicHasher.Combine(hash, LogicHasher.NodeHash(conjecture))));
         }
     }
 

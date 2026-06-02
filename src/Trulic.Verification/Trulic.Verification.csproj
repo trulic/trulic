@@ -21,5 +21,8 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Trulic.Verification.Tests" />
+    <!-- Phase-isolation benchmarks (emit / Roslyn compile / execute) measure
+         VerificationPipeline stages directly. -->
+    <InternalsVisibleTo Include="Trulic.Benchmarks" />
   </ItemGroup>
 </Project>

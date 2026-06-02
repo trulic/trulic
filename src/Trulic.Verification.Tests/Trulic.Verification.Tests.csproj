@@ -20,7 +20,7 @@
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="..\..\examples\PropertyVerification.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.impl.cs" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

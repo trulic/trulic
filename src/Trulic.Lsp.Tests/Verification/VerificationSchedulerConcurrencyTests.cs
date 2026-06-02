@@ -97,6 +97,166 @@ public class VerificationSchedulerConcurrencyTests
     }
 
     [Fact]
+    public async Task SpecBlockEdit_WhileDischargeInFlight_DispatchesTheEntryExactlyOnce()
+    {
+        // A Fast-tier proof discharge is in flight (gated). The user then edits
+        // only that proof's claim: the target function's hash is unchanged
+        // (spec blocks are excluded from function hashes by design) but the
+        // entry's own descriptor hash changes. The edit must (a) preempt the
+        // now-stale in-flight discharge and (b) dispatch the re-hashed entry
+        // exactly once — the per-entry dirty diff and the preempted-salvage
+        // path must not both add it to the new cycle.
+        var fake = new GatedFakeDriver();
+        var entryV1 = Entry("F_proof_doubles", "a.trulic", "M.F", VcTier.Fast) with { LogicHash = 1UL };
+        fake.SetEntries(entryV1);
+        fake.SetAffected("M.F");
+
+        using var scheduler = VerificationScheduler.Create(fake);
+
+        var firstEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.F"));
+        Assert.True(await fake.WaitForExecuteEnteredAsync(), "First discharge never started.");
+
+        // Spec-block-only edit: same entry name, new content hash, no
+        // target-level change.
+        fake.SetEntries(entryV1 with { LogicHash = 2UL });
+        fake.SetAffected();
+        var secondEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.F"));
+
+        // Let the preempted first cycle unwind and the second cycle run.
+        fake.ReleaseGate();
+        await secondEdit;
+        await firstEdit;
+        fake.ReleaseGate();
+
+        await WaitUntilAsync(() => fake.AsyncBatches.Count >= 2);
+
+        // The second edit's cycle carries the entry exactly once. Without the
+        // salvage exclusion it appears twice (once from the per-entry diff,
+        // once re-salvaged from the preempted first cycle).
+        var redispatch = fake.AsyncBatches[^1];
+        Assert.Equal(1, redispatch.Count(e => e.Name == "F_proof_doubles"));
+    }
+
+    [Fact]
+    public async Task RenamedEntry_WhileDischargeInFlight_IsNotSalvagedIntoTheNextCycle()
+    {
+        // A Fast-tier discharge for "F_proof_old" is in flight (gated). The
+        // user renames the proof block: the target function's hash is
+        // unchanged, but the entry list now carries "F_proof_new" instead.
+        // The preempted "F_proof_old" descriptor must NOT be salvaged into the
+        // next cycle — its entry no longer exists and re-executing it wastes a
+        // discharge (#326). The renamed entry itself is dispatched once via
+        // the per-entry dirty diff (a new key is dirty by definition).
+        var fake = new GatedFakeDriver();
+        fake.SetEntries(Entry("F_proof_old", "a.trulic", "M.F", VcTier.Fast) with { LogicHash = 1UL });
+        fake.SetAffected("M.F");
+
+        using var scheduler = VerificationScheduler.Create(fake);
+
+        var firstEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.F"));
+        Assert.True(await fake.WaitForExecuteEnteredAsync(), "First discharge never started.");
+
+        // Rename: same target, same content hash, different entry name; no
+        // target-level change.
+        fake.SetEntries(Entry("F_proof_new", "a.trulic", "M.F", VcTier.Fast) with { LogicHash = 1UL });
+        fake.SetAffected();
+        var secondEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.F"));
+
+        fake.ReleaseGate();
+        await secondEdit;
+        await firstEdit;
+        fake.ReleaseGate();
+
+        await WaitUntilAsync(() => fake.AsyncBatches.Count >= 2);
+
+        // The next cycle carries the renamed entry exactly once and the
+        // orphaned old descriptor never; across the whole test the old key is
+        // dispatched only once (its original, preempted cycle).
+        var redispatch = fake.AsyncBatches[^1];
+        Assert.Equal(1, redispatch.Count(e => e.Name == "F_proof_new"));
+        Assert.Equal(0, redispatch.Count(e => e.Name == "F_proof_old"));
+        Assert.Equal(1, fake.AsyncBatches.Sum(b => b.Count(e => e.Name == "F_proof_old")));
+    }
+
+    [Fact]
+    public async Task DeletedEntry_WhileDischargeInFlight_IsNotSalvagedIntoTheNextCycle()
+    {
+        // A Fast-tier discharge for "F_proof_doomed" is in flight (gated). The
+        // user deletes the proof block: the entry list is now empty, no
+        // target-level change. The edit must not dispatch any new cycle — the
+        // preempted descriptor's entry no longer exists (#326).
+        var fake = new GatedFakeDriver();
+        fake.SetEntries(Entry("F_proof_doomed", "a.trulic", "M.F", VcTier.Fast) with { LogicHash = 1UL });
+        fake.SetAffected("M.F");
+
+        using var scheduler = VerificationScheduler.Create(fake);
+
+        var firstEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.F"));
+        Assert.True(await fake.WaitForExecuteEnteredAsync(), "First discharge never started.");
+
+        // The edit deletes the proof block.
+        fake.SetEntries();
+        fake.SetAffected();
+        var secondEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.F"));
+
+        fake.ReleaseGate();
+        await secondEdit;
+        await firstEdit;
+
+        // A buggy salvage would dispatch a new cycle whose ExecuteEntries
+        // signals within this window; a correct scheduler dispatches nothing.
+        var salvageDispatched = await fake.WaitForExecuteEnteredAsync(TimeSpan.FromMilliseconds(750));
+        Assert.False(salvageDispatched,
+            "Deleted entry's preempted descriptor was salvaged into a new discharge cycle.");
+        Assert.Equal(1, fake.AsyncBatches.Sum(b => b.Count(e => e.Name == "F_proof_doomed")));
+    }
+
+    [Fact]
+    public async Task PreemptedEntryUntouchedByEdit_IsSalvagedExactlyOnce()
+    {
+        // Two Fast-tier entries share one in-flight cycle. The edit then
+        // changes only A's claim. B was cancelled solely to free the driver
+        // lock: it must be salvaged into the next cycle exactly once,
+        // alongside the re-hashed A — preemption must not lose valid
+        // in-flight work, and the orphan-drop fix (#326) must not drop
+        // entries that still exist.
+        var fake = new GatedFakeDriver();
+        var entryA = Entry("A_proof", "a.trulic", "M.A", VcTier.Fast) with { LogicHash = 1UL };
+        var entryB = Entry("B_proof", "a.trulic", "M.B", VcTier.Fast) with { LogicHash = 1UL };
+        fake.SetEntries(entryA, entryB);
+        fake.SetAffected("M.A", "M.B");
+
+        using var scheduler = VerificationScheduler.Create(fake);
+
+        var firstEdit = scheduler.ApplyEditAsync("a.trulic", Module("M"));
+        Assert.True(await fake.WaitForExecuteEnteredAsync(), "First discharge never started.");
+
+        // Spec-block edit on A only; B's entry and target are untouched.
+        fake.SetEntries(entryA with { LogicHash = 2UL }, entryB);
+        fake.SetAffected();
+        var secondEdit = scheduler.ApplyEditAsync("a.trulic", Module("M"));
+
+        fake.ReleaseGate();
+        await secondEdit;
+        await firstEdit;
+        fake.ReleaseGate();
+
+        await WaitUntilAsync(() => fake.AsyncBatches.Count >= 2);
+
+        var redispatch = fake.AsyncBatches[^1];
+        Assert.Equal(1, redispatch.Count(e => e.Name == "A_proof"));
+        Assert.Equal(1, redispatch.Count(e => e.Name == "B_proof"));
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!condition() && DateTime.UtcNow < deadline)
+            await Task.Delay(25);
+        Assert.True(condition(), "condition not met before timeout");
+    }
+
+    [Fact]
     public async Task SharedWorkerPool_CapsConcurrentDischarges_AcrossSchedulers()
     {
         // Two schedulers (as DriverPool builds one per import closure) share a
@@ -165,12 +325,17 @@ public class VerificationSchedulerConcurrencyTests
         // sitting at the gate). Lets a test assert a discharge has NOT started
         // because it's blocked acquiring a shared worker-pool slot.
         public volatile bool ExecuteEntered;
+        // Every Fast/Background batch handed to ExecuteEntries, in dispatch
+        // order. Lets tests assert what a cycle contained (e.g. no duplicate
+        // dispatch of the same entry).
+        public List<IReadOnlyList<EntryDescriptor>> AsyncBatches { get; } = new();
 
         public void SetEntries(params EntryDescriptor[] entries) => _entries = entries.ToList();
         public void SetAffected(params string[] targets) =>
             _affected = new HashSet<string>(targets, StringComparer.Ordinal);
 
         public Task<bool> WaitForExecuteEnteredAsync() => _executeEntered.WaitAsync(TimeSpan.FromSeconds(5));
+        public Task<bool> WaitForExecuteEnteredAsync(TimeSpan timeout) => _executeEntered.WaitAsync(timeout);
         public void ReleaseGate() => _gate.Release();
 
         public void ApplyEdit(string filePath, ModuleDecl newModule)
@@ -203,6 +368,7 @@ public class VerificationSchedulerConcurrencyTests
             if (list.All(d => d.Tier == VcTier.Instant))
                 return new DriverRun(System.Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>(), Results(list));
 
+            lock (AsyncBatches) AsyncBatches.Add(list);
             ExecuteEntered = true;
             _executeEntered.Release();
             // Wait for the test to release the gate OR for cancellation.

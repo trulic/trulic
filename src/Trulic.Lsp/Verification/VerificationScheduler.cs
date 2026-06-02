@@ -200,10 +200,31 @@ public sealed class VerificationScheduler : IDisposable
             var affected = DiffAffectedTargets(_lastTargetHashes, newHashes);
             _lastTargetHashes = new Dictionary<string, ulong>(newHashes);
 
+            // Capture the previous entry snapshot before overwriting it: the
+            // per-entry diff below is what detects spec-block-only edits.
+            var previousEntries = _lastEntries;
             var entries = _driver.ListEntries();
             _lastEntries = entries;
+
+            // An entry is dirty when its target function's logic changed
+            // (body / dependency edit, caught by the target-hash diff) OR its
+            // own descriptor hash changed (the verify row / proof / conjecture
+            // text itself was edited). Function-level hashes deliberately
+            // exclude spec blocks, so without the per-entry diff a claim edit
+            // would keep rendering the previous claim's outcome.
+            //
+            // Last-wins on duplicate keys: un-analyzed source can carry two
+            // same-named verify blocks on one function (e.g. a copy-pasted
+            // block mid-edit), which produces duplicate entry names. The
+            // decoration map downstream is last-wins for the same reason;
+            // a throwing ToDictionary here would crash the edit lane.
+            var previousEntryHashes = new Dictionary<string, ulong>(previousEntries.Count, StringComparer.Ordinal);
+            foreach (var previous in previousEntries)
+                previousEntryHashes[EntryKeyOf(previous)] = previous.LogicHash;
             var dirty = entries
-                .Where(e => affected.Contains(e.TargetFunction))
+                .Where(e => affected.Contains(e.TargetFunction)
+                    || !previousEntryHashes.TryGetValue(EntryKeyOf(e), out var priorHash)
+                    || priorHash != e.LogicHash)
                 .ToList();
 
             // Cancel-by-Logic-Hash-diff: cancel the remaining in-flight cycles
@@ -215,9 +236,28 @@ public sealed class VerificationScheduler : IDisposable
 
             // Re-dispatch the pre-lock-cancelled descriptors whose target the
             // edit did NOT change — they were valid in-flight work cancelled
-            // only to free the lock. Affected ones are already covered by
-            // `dirty` from the freshly recomputed entry list.
-            var preemptedSalvage = preempted.Where(d => !affected.Contains(d.TargetFunction));
+            // only to free the lock. Entries already in `dirty` (by target
+            // diff or per-entry diff) are excluded so a claim edit doesn't
+            // dispatch the same entry twice in one cycle. Salvage resolves
+            // through the CURRENT entry list (#326): a descriptor whose entry
+            // the edit renamed or deleted no longer resolves and is dropped —
+            // re-executing it would waste a discharge on an entry the driver
+            // can no longer find — and a surviving entry is re-dispatched as
+            // its current descriptor so its position and hash are fresh.
+            // Last-wins on duplicate keys, same as the per-entry diff above.
+            var dirtyKeys = dirty.Select(EntryKeyOf).ToHashSet(StringComparer.Ordinal);
+            var currentByKey = new Dictionary<string, EntryDescriptor>(entries.Count, StringComparer.Ordinal);
+            foreach (var entry in entries)
+                currentByKey[EntryKeyOf(entry)] = entry;
+            var preemptedSalvage = new List<EntryDescriptor>();
+            foreach (var descriptor in preempted)
+            {
+                var key = EntryKeyOf(descriptor);
+                if (affected.Contains(descriptor.TargetFunction) || dirtyKeys.Contains(key))
+                    continue;
+                if (currentByKey.TryGetValue(key, out var current))
+                    preemptedSalvage.Add(current);
+            }
 
             var instant = dirty.Where(e => e.Tier == VcTier.Instant).ToList();
             var async = dirty.Where(e => e.Tier != VcTier.Instant)
@@ -541,6 +581,16 @@ public sealed class VerificationScheduler : IDisposable
         }
         return changed;
     }
+
+    /// <summary>
+    /// Identity key for the per-entry dirty diff: file-qualified entry name.
+    /// Names are unique per file for well-formed source, but un-analyzed
+    /// source can produce duplicates (two same-named verify blocks on one
+    /// function); consumers of this key must treat collisions as last-wins,
+    /// never as an error.
+    /// </summary>
+    private static string EntryKeyOf(EntryDescriptor entry) =>
+        entry.SourceFile + "|" + entry.Name;
 
     /// <inheritdoc/>
     public void Dispose()

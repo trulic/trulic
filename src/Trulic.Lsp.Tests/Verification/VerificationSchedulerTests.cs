@@ -149,6 +149,157 @@ public class VerificationSchedulerTests
     }
 
     [Fact]
+    public async Task ApplyEditAsync_ProofClaimOnlyEdit_RedispatchesTheProof_NotTheVerify()
+    {
+        // Editing only a proof's claim leaves the function's Logic Hash
+        // unchanged (spec blocks are excluded from it by design), so the
+        // target-level diff sees nothing. The per-entry diff must catch it:
+        // the edited proof re-discharges; the untouched verify does not
+        // re-run. Without this, the user keeps seeing the previous claim's
+        // outcome on a claim they just rewrote.
+        var v1 = Parse("""
+            module Sched.ClaimEdit
+
+            pure Double(n: Integer): Integer
+              verify "basic" {
+                (2) == 4
+              }
+              proof "doubles" forall (n) {
+                (n) == n + n
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var v2 = Parse("""
+            module Sched.ClaimEdit
+
+            pure Double(n: Integer): Integer
+              verify "basic" {
+                (2) == 4
+              }
+              proof "doubles" forall (n) where n >= 0 {
+                (n) >= n
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var results = new ConcurrentQueue<VerificationResult>();
+        var driver = IncrementalDriver.Create(new[] { ("claim.trulic", v1) });
+        using var scheduler = VerificationScheduler.Create(
+            driver,
+            publishResult: r => results.Enqueue(r));
+
+        var verifyName = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify).Name;
+        var proofName = driver.ListEntries().Single(e => e.Kind == EntryKind.Proof).Name;
+
+        // Settle the workspace: full run, wait for the async proof discharge.
+        await scheduler.ExecuteAllAsync();
+        await WaitUntilAsync(() => results.Any(r => r.EntryName == proofName));
+        var verifyRunsBefore = results.Count(r => r.EntryName == verifyName);
+        var proofRunsBefore = results.Count(r => r.EntryName == proofName);
+
+        // Edit ONLY the proof claim.
+        await scheduler.ApplyEditAsync("claim.trulic", v2);
+
+        // The edited proof re-discharges (a second proof result lands)…
+        await WaitUntilAsync(() => results.Count(r => r.EntryName == proofName) > proofRunsBefore);
+
+        // …and the untouched verify did not re-run.
+        Assert.Equal(verifyRunsBefore, results.Count(r => r.EntryName == verifyName));
+    }
+
+    [Fact]
+    public async Task ApplyEditAsync_DuplicateVerifyBlockNames_DoesNotCrashTheEditLane()
+    {
+        // Two same-named verify blocks on one function produce duplicate
+        // entry names (VerifyEntryNaming has no cross-block disambiguator).
+        // That's a routine editing intermediate state — copy-paste a block to
+        // write a new one — and the LSP path runs on un-analyzed parses, so
+        // the scheduler must tolerate it. The crash site is the second edit:
+        // the per-entry dirty diff indexes the previous (duplicate-keyed)
+        // entry list.
+        var withDuplicates = Parse("""
+            module Sched.Dup
+
+            pure F(n: Integer): Integer
+              verify "basic" {
+                (2) == 4
+              }
+              verify "basic" {
+                (3) == 6
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var driver = IncrementalDriver.Create(new[] { ("dup.trulic", withDuplicates) });
+        using var scheduler = VerificationScheduler.Create(driver);
+
+        // First edit stores the duplicate-keyed snapshot; the second diffs
+        // against it.
+        await scheduler.ApplyEditAsync("dup.trulic", withDuplicates);
+        var results = await scheduler.ApplyEditAsync("dup.trulic", withDuplicates);
+
+        // Reaching here without ArgumentException is the contract; the
+        // duplicate-named rows both exist in the driver's entry list.
+        Assert.NotNull(results);
+        Assert.Equal(2, driver.ListEntries().Count(e => e.Name == "F_basic"));
+    }
+
+    [Fact]
+    public async Task ApplyEditAsync_VerifyRowOnlyEdit_ReexecutesThatRow_WithTheNewExpectation()
+    {
+        // Editing a verify row's expected value (body unchanged) must
+        // re-execute that row against the new expectation — here turning a
+        // passing row into a failing one. Before the per-entry diff, this
+        // edit dispatched nothing and the stale Verified state survived.
+        var passing = Parse("""
+            module Sched.RowEdit
+
+            pure Double(n: Integer): Integer
+              verify "basic" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var failingExpectation = Parse("""
+            module Sched.RowEdit
+
+            pure Double(n: Integer): Integer
+              verify "basic" {
+                (2) == 5
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var results = new ConcurrentQueue<VerificationResult>();
+        var driver = IncrementalDriver.Create(new[] { ("row.trulic", passing) });
+        using var scheduler = VerificationScheduler.Create(
+            driver,
+            publishResult: r => results.Enqueue(r));
+
+        var verifyName = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify).Name;
+
+        await scheduler.ExecuteAllAsync();
+        var first = Assert.Single(results, r => r.EntryName == verifyName);
+        Assert.Equal(VerificationState.Verified, first.State);
+
+        // Edit ONLY the row's expectation; the Instant tier resolves synchronously.
+        var returned = await scheduler.ApplyEditAsync("row.trulic", failingExpectation);
+
+        var rerun = Assert.Single(returned, r => r.EntryName == verifyName);
+        Assert.Equal(VerificationState.Failed, rerun.State);
+    }
+
+    [Fact]
     public async Task ExecuteAllAsync_ReturnsInstantTierOnly_FastTierPublishesAsynchronously()
     {
         // The verify row is Instant-tier; the conjecture is Fast-tier. The

@@ -1,11 +1,16 @@
 module Examples.EventsAndProjections
 
 import Examples.Shared
+import Examples.Core { Billable, ApplyDiscount }
 
 rationale {
   This file groups event emission and projection patterns in one compact,
   end-to-end example. It demonstrates write-side events and read-side
   aggregation without attempting exhaustive coverage.
+
+  It also demonstrates cross-module trait polymorphism: Order implements
+  Examples.Core's Billable trait, so Core's trait-typed functions accept
+  it directly.
 }
 
 union OrderStatus {
@@ -14,7 +19,7 @@ union OrderStatus {
   Paid
 }
 
-shape Order {
+shape Order : Billable {
   Id: Uuid
   CustomerId: Uuid
   Status: OrderStatus
@@ -26,6 +31,16 @@ shape Order {
     Status: OrderStatus.Draft
     Total: 120.00
   }
+}
+
+/// Cross-module trait polymorphism: Order satisfies Billable (declared in
+/// Examples.Core), so Core's ApplyDiscount accepts it as-is.
+pure DiscountedTotal(order: Order, rate: Rate): Money
+  verify "10% off a draft order" {
+    (Order.Draft, 0.10) == 108.00
+  }
+{
+  return ApplyDiscount(order, rate);
 }
 
 // -----------------------------------------------------------------------------

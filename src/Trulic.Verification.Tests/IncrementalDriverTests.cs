@@ -194,8 +194,13 @@ public class IncrementalDriverTests : IDisposable
     }
 
     [Fact]
-    public void EntryDescriptor_CarriesTransitiveLogicHash_OfTargetFunction()
+    public void EntryDescriptor_CombinesTargetLogicHash_WithSpecContentHash()
     {
+        // The descriptor hash is Combine(function Logic Hash, spec content
+        // hash) — not the bare function hash. Function hashes deliberately
+        // exclude spec blocks, so a descriptor carrying only the function
+        // hash would make spec-block edits invisible to the scheduler's
+        // dirty detection (stale decorations for edited claims).
         var module = Parse("""
             module Test.Hash
 
@@ -211,9 +216,157 @@ public class IncrementalDriverTests : IDisposable
         using var driver = IncrementalDriver.Create(
             new[] { ("hash.trulic", module) });
         var entry = driver.ListEntries()[0];
+        var functionHash = driver.CurrentTargetHashes()["Test.Hash.Increment"];
 
         Assert.NotEqual(0UL, entry.LogicHash);
-        Assert.Equal(driver.CurrentTargetHashes()["Test.Hash.Increment"], entry.LogicHash);
+        // Derived from the function hash but not equal to it.
+        Assert.NotEqual(functionHash, entry.LogicHash);
+    }
+
+    [Fact]
+    public void ApplyEdit_VerifyRowOnlyEdit_ChangesThatEntryHash_AndNothingElse()
+    {
+        // Editing only a verify row's expectation must change that row's
+        // descriptor hash (so the scheduler re-runs it) while leaving the
+        // sibling row's hash AND the function's target hash unchanged (so
+        // nothing else re-runs and execution caching stays intact).
+        var before = Parse("""
+            module Test.SpecEdit
+
+            pure F(n: Integer): Integer
+              verify "rows" {
+                (1) == 2
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var after = Parse("""
+            module Test.SpecEdit
+
+            pure F(n: Integer): Integer
+              verify "rows" {
+                (1) == 2
+                (2) == 5
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("spec.trulic", before) });
+        var targetHashBefore = driver.CurrentTargetHashes()["Test.SpecEdit.F"];
+        var entriesBefore = driver.ListEntries().ToDictionary(e => e.Name, e => e.LogicHash);
+
+        driver.ApplyEdit("spec.trulic", after);
+
+        var targetHashAfter = driver.CurrentTargetHashes()["Test.SpecEdit.F"];
+        var entriesAfter = driver.ListEntries().ToDictionary(e => e.Name, e => e.LogicHash);
+
+        // Function logic unchanged → target hash unchanged (execution caching intact).
+        Assert.Equal(targetHashBefore, targetHashAfter);
+
+        // Exactly one entry (the edited row) changed hash; the sibling did not.
+        Assert.Equal(entriesBefore.Keys.ToHashSet(), entriesAfter.Keys.ToHashSet());
+        Assert.Equal(2, entriesAfter.Count);
+        var changed = entriesBefore.Keys.Where(k => entriesBefore[k] != entriesAfter[k]).ToList();
+        Assert.Single(changed);
+    }
+
+    [Fact]
+    public void ApplyEdit_ProofClaimOnlyEdit_ChangesProofEntryHash_NotVerifyOrTarget()
+    {
+        // Editing only a proof's claim must change the proof descriptor's
+        // hash while the function target hash and the verify entry's hash
+        // stay identical — the scheduler then re-discharges exactly the
+        // edited claim.
+        var before = Parse("""
+            module Test.ProofEdit
+
+            pure Double(n: Integer): Integer
+              verify "basic" {
+                (2) == 4
+              }
+              proof "doubles" forall (n) {
+                (n) == n + n
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var after = Parse("""
+            module Test.ProofEdit
+
+            pure Double(n: Integer): Integer
+              verify "basic" {
+                (2) == 4
+              }
+              proof "doubles" forall (n) where n >= 0 {
+                (n) >= n
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("proof.trulic", before) });
+        var targetHashBefore = driver.CurrentTargetHashes()["Test.ProofEdit.Double"];
+        ulong VerifyHash() => driver.ListEntries().Single(e => e.Kind == EntryKind.Verify).LogicHash;
+        ulong ProofHash() => driver.ListEntries().Single(e => e.Kind == EntryKind.Proof).LogicHash;
+        var verifyBefore = VerifyHash();
+        var proofBefore = ProofHash();
+
+        driver.ApplyEdit("proof.trulic", after);
+
+        Assert.Equal(targetHashBefore, driver.CurrentTargetHashes()["Test.ProofEdit.Double"]);
+        Assert.Equal(verifyBefore, VerifyHash());
+        Assert.NotEqual(proofBefore, ProofHash());
+    }
+
+    [Fact]
+    public void ApplyEdit_CommentOnlyEdit_LeavesEveryEntryHashUnchanged()
+    {
+        // Spec-content hashing must not regress the cache-hit guarantee:
+        // comments and source positions are stripped before hashing, so a
+        // comment edit (which shifts every location) changes no entry hash.
+        var before = Parse("""
+            module Test.CommentEdit
+
+            pure F(n: Integer): Integer
+              verify "rows" {
+                (1) == 2
+              }
+              proof "identity bound" forall (n) where n >= 0 {
+                (n) >= n
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var after = Parse("""
+            module Test.CommentEdit
+
+            // a comment that shifts every location below it
+            pure F(n: Integer): Integer
+              verify "rows" {
+                (1) == 2
+              }
+              proof "identity bound" forall (n) where n >= 0 {
+                (n) >= n
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("comment.trulic", before) });
+        var entriesBefore = driver.ListEntries().ToDictionary(e => e.Name, e => e.LogicHash);
+
+        driver.ApplyEdit("comment.trulic", after);
+
+        var entriesAfter = driver.ListEntries().ToDictionary(e => e.Name, e => e.LogicHash);
+        Assert.Equal(entriesBefore, entriesAfter);
     }
 
     [Fact]
