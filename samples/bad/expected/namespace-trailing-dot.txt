@@ -1,6 +1,7 @@
-error[TRULIC1001]: Parse error: expected Identifier or TypeIdentifier near '
-' (Newline) at line 2:16
+error[TRULIC1001]: expected a name after `.`, found end of line
   --> namespace-trailing-dot.trulic:2:16
   |
 2 | namespace Acme.
   |                ^
+  |
+help: remove the trailing `.` or complete the dotted name

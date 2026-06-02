@@ -4,7 +4,8 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Syntax;
 
 /// <summary>
-/// Top-level parser facade. Tokenizes and parses a Trulic source file into a ModuleDecl.
+/// Top-level parser facade. Tokenizes and parses a Trulic source file into a
+/// ModuleDecl using the hand-written recursive-descent parser (#263).
 /// </summary>
 public static class TrulicParser
 {
@@ -14,15 +15,15 @@ public static class TrulicParser
     /// </summary>
     public static ModuleDecl Parse(string source)
     {
-        var result = Lexer.Tokenize(source);
+        var (module, diagnostics) = TryParse(source);
+        if (module is not null)
+            return module;
 
-        if (result.Diagnostics.Count > 0)
-        {
-            var d = result.Diagnostics[0];
-            throw new ParseException(d.Message, d.Location.Line, d.Location.Column);
-        }
+        var error = diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
+        if (error is not null)
+            throw new ParseException(error.Message, error.Location.Line, error.Location.Column);
 
-        return TokenParser.Parse(Parsers.ModuleParser.Module, result.Tokens);
+        throw new ParseException("Parse error.");
     }
 
     /// <summary>
@@ -33,29 +34,78 @@ public static class TrulicParser
 
     /// <summary>
     /// Tries to parse a Trulic source file. Returns the module and any diagnostics.
+    /// The module is null when any error diagnostic was produced; with error
+    /// recovery a single parse can report several independent errors.
     /// </summary>
     public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics) TryParse(string source)
     {
-        var diagnostics = new List<Diagnostic>();
         var lexResult = Lexer.Tokenize(source);
-        diagnostics.AddRange(lexResult.Diagnostics);
-
         if (lexResult.Diagnostics.Count > 0)
-            return (null, diagnostics);
+            return (null, lexResult.Diagnostics);
 
-        try
+        var (module, diagnostics) = Parsing.Parser.ParseModule(lexResult.Tokens);
+
+        var hasErrors = false;
+        foreach (var diagnostic in diagnostics)
         {
-            var module = TokenParser.Parse(Parsers.ModuleParser.Module, lexResult.Tokens);
-            return (module, diagnostics);
+            if (diagnostic.Severity == DiagnosticSeverity.Error)
+            {
+                hasErrors = true;
+                break;
+            }
         }
-        catch (ParseException ex)
+
+        return (hasErrors ? null : module, diagnostics);
+    }
+
+    // -------------------------------------------------------------------------
+    // Single-construct entry points (tests, tooling)
+    // -------------------------------------------------------------------------
+
+    /// <summary>Parses a single expression. Throws <see cref="ParseException"/> on failure.</summary>
+    public static AstNode ParseExpression(string source) =>
+        Parsing.Parser.ParseExpression(Tokenize(source));
+
+    /// <summary>Parses a single statement. Throws <see cref="ParseException"/> on failure.</summary>
+    public static AstNode ParseStatement(string source) =>
+        Parsing.Parser.ParseStatement(Tokenize(source));
+
+    /// <summary>Parses a braced statement block. Throws <see cref="ParseException"/> on failure.</summary>
+    public static Block ParseBlock(string source) =>
+        Parsing.Parser.ParseBlock(Tokenize(source));
+
+    /// <summary>Parses a type reference. Throws <see cref="ParseException"/> on failure.</summary>
+    public static TypeRef ParseTypeRef(string source) =>
+        Parsing.Parser.ParseTypeRef(Tokenize(source));
+
+    /// <summary>Parses a dotted qualified name. Throws <see cref="ParseException"/> on failure.</summary>
+    public static IReadOnlyList<string> ParseQualifiedName(string source) =>
+        Parsing.Parser.ParseQualifiedName(Tokenize(source));
+
+    /// <summary>Parses a field declaration (<c>Name: Type</c>). Throws <see cref="ParseException"/> on failure.</summary>
+    public static FieldDecl ParseFieldDecl(string source) =>
+        Parsing.Parser.ParseFieldDecl(Tokenize(source));
+
+    /// <summary>Parses a function parameter (<c>name: Type</c>). Throws <see cref="ParseException"/> on failure.</summary>
+    public static ParamDecl ParseParamDecl(string source) =>
+        Parsing.Parser.ParseParamDecl(Tokenize(source));
+
+    /// <summary>Parses a parenthesized parameter list. Throws <see cref="ParseException"/> on failure.</summary>
+    public static IReadOnlyList<ParamDecl> ParseParamList(string source) =>
+        Parsing.Parser.ParseParamList(Tokenize(source));
+
+    /// <summary>Parses a field assignment (<c>Name: expr</c>). Throws <see cref="ParseException"/> on failure.</summary>
+    public static FieldAssignment ParseFieldAssignment(string source) =>
+        Parsing.Parser.ParseFieldAssignment(Tokenize(source));
+
+    private static IReadOnlyList<Token> Tokenize(string source)
+    {
+        var lexResult = Lexer.Tokenize(source);
+        if (lexResult.Diagnostics.Count > 0)
         {
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.UnexpectedToken,
-                ex.Message,
-                DiagnosticSeverity.Error,
-                new SourceLocation(ex.Line, ex.Column)));
-            return (null, diagnostics);
+            var d = lexResult.Diagnostics[0];
+            throw new ParseException(d.Message, d.Location.Line, d.Location.Column);
         }
+        return lexResult.Tokens;
     }
 }

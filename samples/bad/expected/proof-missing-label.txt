@@ -1,5 +1,7 @@
-error[TRULIC1001]: Parse error: expected Eof near 'pure' (Pure) at line 3:1
-  --> proof-missing-label.trulic:3:1
+error[TRULIC1001]: expected a string after `proof` to label it, found `forall`
+  --> proof-missing-label.trulic:4:9
   |
-3 | pure Identity(n: Integer): Integer
-  | ^
+4 |   proof forall (n) {
+  |         ^^^^^^ expected a string here
+  |
+help: proof blocks are labelled with a string: `proof "description" forall (x: Type) { ... }`

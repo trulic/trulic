@@ -1,5 +1,13 @@
-error[TRULIC1001]: Parse error: expected Eof near 'shape' (Shape) at line 5:1
-  --> trans-forbidden-empty-block.trulic:5:1
+error[TRULIC1001]: a `forbidden` block must contain at least one transition
+  --> trans-forbidden-empty-block.trulic:8:17
   |
-5 | shape Order {
-  | ^
+8 |     forbidden { }
+  |                 ^
+  |
+help: list the forbidden transitions inside the braces: `forbidden { Shipped => Draft }`
+
+error[TRULIC1004]: expected a declaration, found `}`
+  --> trans-forbidden-empty-block.trulic:9:3
+  |
+9 |   }
+  |   ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)

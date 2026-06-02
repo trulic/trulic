@@ -1,5 +1,13 @@
-error[TRULIC1001]: Parse error: expected Eof near 'shape' (Shape) at line 3:1
-  --> implement-empty-body.trulic:3:1
+error[TRULIC1001]: the implement block for `Taxable` must contain at least one field mapping
+  --> implement-empty-body.trulic:6:23
   |
-3 | shape Order : Taxable {
-  | ^
+6 |   implement Taxable { }
+  |                       ^
+  |
+help: map each trait field to a shape field: `TraitField = ShapeField`
+
+error[TRULIC1004]: expected a declaration, found `}`
+  --> implement-empty-body.trulic:7:1
+  |
+7 | }
+  | ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)

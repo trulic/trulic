@@ -1,5 +1,7 @@
-error[TRULIC1001]: Parse error: expected Eof near 'pure' (Pure) at line 3:1
-  --> expr-if-missing-else.trulic:3:1
+error[TRULIC1001]: expected `else` after the `if` branch, found `;`
+  --> expr-if-missing-else.trulic:5:26
   |
-3 | pure Max(a: Integer, b: Integer): Integer
-  | ^
+5 |   return if (a > b) { a };
+  |                          ^ expected `else` here
+  |
+help: `if` expressions must have an `else` branch so they always produce a value

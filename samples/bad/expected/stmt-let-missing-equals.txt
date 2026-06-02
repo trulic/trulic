@@ -1,5 +1,7 @@
-error[TRULIC1001]: Parse error: expected Eof near 'pure' (Pure) at line 3:1
-  --> stmt-let-missing-equals.trulic:3:1
+error[TRULIC1001]: expected `=` to bind a value to `y`, found `x`
+  --> stmt-let-missing-equals.trulic:5:9
   |
-3 | pure Fn(x: Integer): Integer
-  | ^
+5 |   let y x + 1;
+  |         ^ expected `=` here
+  |
+help: bindings are written `let name = value;`

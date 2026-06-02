@@ -1,5 +1,13 @@
-error[TRULIC1001]: Parse error: expected Eof near 'shape' (Shape) at line 5:1
-  --> verify-transition-missing-name.trulic:5:1
+error[TRULIC1001]: expected a string after `verify` to name the case, found `{`
+  --> verify-transition-missing-name.trulic:9:12
   |
-5 | shape Order {
-  | ^
+9 |     verify {
+  |            ^ expected a string here
+  |
+help: verify blocks are named with a string: `verify "description" { ... }`
+
+error[TRULIC1004]: expected a declaration, found `}`
+  --> verify-transition-missing-name.trulic:13:1
+   |
+13 | }
+   | ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)

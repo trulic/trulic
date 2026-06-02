@@ -1,5 +1,13 @@
-error[TRULIC1001]: Parse error: expected Eof near 'shape' (Shape) at line 5:1
-  --> trans-forbidden-missing-target.trulic:5:1
+error[TRULIC1001]: expected a name for the forbidden transition target, found end of line
+  --> trans-forbidden-missing-target.trulic:8:23
   |
-5 | shape Order {
-  | ^
+8 |     forbidden Draft =>
+  |                       ^ expected a name here
+  |
+help: name the state this transition must never reach
+
+error[TRULIC1004]: expected a declaration, found `}`
+  --> trans-forbidden-missing-target.trulic:10:1
+   |
+10 | }
+   | ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)

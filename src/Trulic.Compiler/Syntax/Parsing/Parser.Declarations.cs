@@ -1,0 +1,1737 @@
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Syntax.Parsing;
+
+/// <summary>
+/// Declaration productions: module header, namespace, imports, rationale,
+/// type aliases, traits, unions, errors, shapes, entities, functions, tags,
+/// projections, transitions, and verify/proof/conjecture blocks.
+/// </summary>
+public sealed partial class Parser
+{
+    // -------------------------------------------------------------------------
+    // Module root
+    // -------------------------------------------------------------------------
+
+    private ModuleDecl ParseModuleRoot()
+    {
+        SkipNewlines();
+        var loc = Loc;
+
+        var (name, isExtern, implPaths) = ParseModuleHeader();
+        SkipNewlines();
+
+        // Optional namespace clause (#306, ADR-0006), at most one, directly
+        // after the module header.
+        string? namespacePrefix = null;
+        if (Kind == TokenKind.Namespace)
+        {
+            Advance();
+            namespacePrefix = string.Join(".", ParseQualifiedNameParts(
+                "after `namespace` for the emit-namespace prefix"));
+            SkipNewlines();
+        }
+
+        // Import section.
+        var imports = new List<ImportDecl>();
+        while (Kind == TokenKind.Import)
+        {
+            imports.Add(ParseImportDecl());
+            SkipNewlines();
+        }
+
+        // Optional rationale block. Doc comments scanned past here belong to
+        // the first declaration, so restore the position when no rationale
+        // actually follows.
+        RationaleBlock? rationale = null;
+        {
+            var saved = _pos;
+            SkipNonCode();
+            if (Kind == TokenKind.Rationale)
+            {
+                rationale = ParseRationaleBlock();
+                SkipNewlines();
+            }
+            else
+            {
+                _pos = saved;
+            }
+        }
+
+        var declarations = ParseDeclarations();
+
+        return new ModuleDecl(name, imports, declarations, rationale, loc, isExtern)
+        {
+            ImplPaths = implPaths,
+            NamespacePrefix = namespacePrefix,
+        };
+    }
+
+    private (string Name, bool IsExtern, IReadOnlyList<string> ImplPaths) ParseModuleHeader()
+    {
+        var isExtern = Match(TokenKind.Extern);
+
+        if (Kind != TokenKind.Module)
+        {
+            var help = Kind switch
+            {
+                TokenKind.Namespace =>
+                    "the `namespace` clause goes on the line after the module header",
+                _ when IsAnyName(Kind) && Suggestions.DamerauLevenshtein(Current.Value, "module") <= 2 =>
+                    "did you mean `module`?",
+                _ => "every Trulic file starts with a module header: `module <Name>`",
+            };
+
+            throw Error(
+                $"expected `module` at the top of the file, found {DescribeActual(Current)}",
+                Current,
+                label: "expected `module <Name>` here",
+                help: help,
+                expected: ["Module"]);
+        }
+        Advance();
+
+        var name = string.Join(".", ParseQualifiedNameParts("to name the module"));
+
+        // ADR-0005: extern modules bind their host C# implementation file(s).
+        var implPaths = new List<string>();
+        if (Kind == TokenKind.ImplKeyword)
+        {
+            Advance();
+            implPaths.Add(ExpectImplPath());
+            while (Match(TokenKind.Comma))
+                implPaths.Add(ExpectImplPath());
+        }
+
+        return (name, isExtern, implPaths);
+
+        string ExpectImplPath() => Expect(
+            TokenKind.StringLiteral,
+            "after `impl` for the host implementation file",
+            help: "impl clauses take quoted paths: `impl \"Security.impl.cs\"`").Value;
+    }
+
+    private ImportDecl ParseImportDecl()
+    {
+        var loc = Loc;
+        Advance(); // import
+
+        var path = string.Join(".", ParseQualifiedNameParts("after `import` for the module path"));
+
+        string? alias = null;
+        if (Kind == TokenKind.As)
+        {
+            Advance();
+            alias = Expect(TokenKind.TypeIdentifier, "after `as` for the import alias").Value;
+        }
+
+        IReadOnlyList<string> typeList = Array.Empty<string>();
+        if (Kind == TokenKind.LBrace)
+        {
+            Advance();
+            SkipNewlines();
+            var types = new List<string>
+            {
+                Expect(TokenKind.TypeIdentifier,
+                    "inside the import list",
+                    help: "import lists name at least one type: `import Examples.Shared { Money, Quantity }`").Value,
+            };
+            while (TryConsumeListComma())
+            {
+                types.Add(Expect(TokenKind.TypeIdentifier, "after `,` in the import list").Value);
+            }
+            SkipNewlines();
+            Expect(TokenKind.RBrace, "to close the import list");
+            typeList = types;
+        }
+
+        return new ImportDecl(path, alias, typeList, loc);
+    }
+
+    private RationaleBlock ParseRationaleBlock()
+    {
+        var loc = Loc;
+        Advance(); // rationale
+        Expect(TokenKind.LBrace, "to open the rationale block");
+        var content = Expect(TokenKind.RationaleText, "inside the rationale block").Value;
+        Expect(TokenKind.RBrace, "to close the rationale block");
+        return new RationaleBlock(NormalizeRationale(content), loc);
+    }
+
+    /// <summary>
+    /// Normalizes a raw rationale body captured verbatim by the lexer:
+    /// converts CRLF to LF, strips the common leading-whitespace prefix of
+    /// non-blank lines, and trims outer whitespace (#172).
+    /// </summary>
+    private static string NormalizeRationale(string text)
+    {
+        var lines = text.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
+
+        int? commonIndent = null;
+        foreach (var line in lines)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            var indent = 0;
+            while (indent < line.Length && (line[indent] == ' ' || line[indent] == '\t'))
+                indent++;
+            commonIndent = commonIndent.HasValue ? Math.Min(commonIndent.Value, indent) : indent;
+        }
+
+        var strip = commonIndent ?? 0;
+        var joined = string.Join(
+            "\n",
+            lines.Select(l => l.Length >= strip ? l.Substring(strip) : l));
+        return joined.Trim();
+    }
+
+    // -------------------------------------------------------------------------
+    // Declarations loop (primary recovery point)
+    // -------------------------------------------------------------------------
+
+    private List<AstNode> ParseDeclarations()
+    {
+        var declarations = new List<AstNode>();
+        SkipNewlines();
+        while (Kind != TokenKind.Eof)
+        {
+            var before = _pos;
+            try
+            {
+                declarations.Add(ParseDeclaration());
+            }
+            catch (ParseFailureException)
+            {
+                SyncToDeclaration();
+                if (_pos == before)
+                    Advance(); // guarantee progress
+            }
+            SkipNewlines();
+        }
+        return declarations;
+    }
+
+    private AstNode ParseDeclaration()
+    {
+        var doc = ParseDocComments();
+
+        var tags = new List<TagApplication>();
+        while (Kind == TokenKind.At)
+        {
+            tags.Add(ParseTagApplication());
+            SkipNewlines();
+        }
+
+        switch (Kind)
+        {
+            case TokenKind.Type:
+                RequireNoTags(tags, "type alias");
+                return ParseTypeAliasDecl(doc);
+            case TokenKind.Trait:
+                RequireNoTags(tags, "trait");
+                return ParseTraitDecl(doc);
+            case TokenKind.Union:
+                RequireNoTags(tags, "union");
+                return ParseUnionDecl(doc);
+            case TokenKind.Error:
+                RequireNoTags(tags, "error");
+                return ParseErrorDecl(doc);
+            case TokenKind.Shape:
+                return ParseShapeDecl(doc, tags);
+            case TokenKind.Entity:
+                return ParseEntityDecl(doc, tags);
+            case TokenKind.Pure:
+            case TokenKind.Contextual:
+                RequireNoTags(tags, "function");
+                return ParseBodyFunction(doc);
+            case TokenKind.Extern:
+            case TokenKind.Public:
+                RequireNoTags(tags, "function");
+                return ParseExternFunction(doc);
+            case TokenKind.Tag:
+                RequireNoDoc(doc, "tag");
+                RequireNoTags(tags, "tag");
+                return ParseTagDecl();
+            case TokenKind.Projection:
+                RequireNoDoc(doc, "projection");
+                RequireNoTags(tags, "projection");
+                return ParseProjectionDecl();
+            default:
+                throw ExpectedDeclarationError();
+        }
+    }
+
+    private ParseFailureException ExpectedDeclarationError()
+    {
+        var help = Kind switch
+        {
+            _ when IsAnyName(Kind) =>
+                Suggestions.ClosestKeyword(Current.Value, Suggestions.DeclarationKeywords) is { } keyword
+                    ? $"did you mean `{keyword}`?"
+                    : null,
+            TokenKind.Namespace =>
+                "a module declares at most one `namespace` clause, directly after the module header",
+            TokenKind.LBrace =>
+                "a stray block here usually means the preceding declaration cannot have a body (extern functions are host-implemented)",
+            TokenKind.Rejects =>
+                "extern functions cannot declare `rejects` — failure paths are expressed in the Result return type",
+            TokenKind.Implement =>
+                "`implement` blocks live inside the shape or entity that implements the trait",
+            TokenKind.Module =>
+                "a file contains exactly one `module` header, on its first line",
+            _ => null,
+        };
+
+        return Error(
+            $"expected a declaration, found {DescribeActual(Current)}",
+            Current,
+            label: "expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)",
+            help: help,
+            code: DiagnosticCodes.ExpectedDeclaration);
+    }
+
+    private void RequireNoTags(List<TagApplication> tags, string declarationKind)
+    {
+        if (tags.Count == 0)
+            return;
+
+        throw Error(
+            $"tags cannot be applied to a {declarationKind} declaration",
+            Current,
+            help: "`@Tag` annotations are only valid on shapes, entities, and fields");
+    }
+
+    private void RequireNoDoc(DocComment? doc, string declarationKind)
+    {
+        if (doc is null)
+            return;
+
+        throw Error(
+            $"a doc comment cannot be attached to a `{declarationKind}` declaration",
+            Current,
+            help: "remove the `///` comment or convert it to a regular `//` comment");
+    }
+
+    // -------------------------------------------------------------------------
+    // Doc comments and tag applications
+    // -------------------------------------------------------------------------
+
+    private DocComment? ParseDocComments()
+    {
+        if (Kind != TokenKind.DocComment)
+            return null;
+
+        var first = Current;
+        var texts = new List<string>();
+        while (Kind == TokenKind.DocComment)
+        {
+            texts.Add(Advance().Value);
+            SkipNewlines();
+        }
+
+        return new DocComment(
+            string.Join("\n", texts),
+            new SourceLocation(first.Line, first.Column));
+    }
+
+    private TagApplication ParseTagApplication()
+    {
+        var loc = Loc;
+        Advance(); // @
+        var name = Expect(TokenKind.TypeIdentifier, "after `@` to name the tag");
+
+        IReadOnlyList<FieldAssignment> args = Array.Empty<FieldAssignment>();
+        if (Kind == TokenKind.LParen)
+        {
+            Advance();
+            args = ParseCommaSep(ParseFieldAssignmentInternal, TokenKind.RParen);
+            Expect(TokenKind.RParen, "to close the tag arguments");
+        }
+
+        return new TagApplication(name.Value, args, loc);
+    }
+
+    // -------------------------------------------------------------------------
+    // Names and type references
+    // -------------------------------------------------------------------------
+
+    internal IReadOnlyList<string> ParseQualifiedNameParts(string context = "for the qualified name")
+    {
+        var parts = new List<string>();
+
+        if (!IsAnyName(Kind))
+        {
+            throw Error(
+                $"expected a name {context}, found {DescribeActual(Current)}",
+                Current,
+                label: "expected a dotted name here",
+                expected: ["Identifier"]);
+        }
+        parts.Add(Advance().Value);
+
+        while (Kind == TokenKind.Dot)
+        {
+            Advance();
+            if (!IsAnyName(Kind))
+            {
+                throw Error(
+                    $"expected a name after `.`, found {DescribeActual(Current)}",
+                    Current,
+                    help: "remove the trailing `.` or complete the dotted name",
+                    expected: ["Identifier"]);
+            }
+            parts.Add(Advance().Value);
+        }
+
+        return parts;
+    }
+
+    internal TypeRef ParseTypeRefInternal()
+    {
+        var loc = Loc;
+
+        if (!IsTypeNameStart(Kind))
+        {
+            throw Error(
+                $"expected a type, found {DescribeActual(Current)}",
+                Current,
+                label: "expected a type here",
+                help: Kind == TokenKind.Identifier
+                    ? "type names start with an uppercase letter (e.g. `String`, `Integer`, `Money`)"
+                    : null,
+                expected: ["TypeIdentifier"]);
+        }
+        var name = Advance().Value;
+
+        IReadOnlyList<TypeRef> typeArgs = Array.Empty<TypeRef>();
+        if (Kind == TokenKind.LessThan)
+        {
+            Advance();
+            typeArgs = ParseCommaSep(ParseTypeRefInternal, TokenKind.GreaterThan);
+            Expect(TokenKind.GreaterThan, "to close the generic type arguments",
+                help: "generic types are written `List<Item>`, `Result<Value, Error>`");
+        }
+
+        return new TypeRef(name, typeArgs, loc);
+    }
+
+    private List<string> ParseTypeParamList()
+    {
+        Advance(); // <
+        var names = ParseCommaSep(
+            () => Expect(TokenKind.TypeIdentifier, "for the type parameter name").Value,
+            TokenKind.GreaterThan);
+        Expect(TokenKind.GreaterThan, "to close the type parameter list",
+            help: "type parameters are written `shape Page<T> { ... }`");
+        return names;
+    }
+
+    // -------------------------------------------------------------------------
+    // Fields and parameters
+    // -------------------------------------------------------------------------
+
+    internal FieldDecl ParseFieldDeclInternal()
+    {
+        var doc = ParseDocComments();
+
+        var tags = new List<TagApplication>();
+        while (Kind == TokenKind.At)
+        {
+            tags.Add(ParseTagApplication());
+            SkipNewlines();
+        }
+
+        var loc = Loc;
+        var name = Expect(TokenKind.TypeIdentifier, "for the field name",
+            help: "fields are written `Name: Type` (field names start with an uppercase letter)");
+        Expect(TokenKind.Colon, $"after the field name `{name.Value}`",
+            help: "fields are written `Name: Type`");
+        var type = ParseTypeRefInternal();
+
+        return new FieldDecl(name.Value, type, tags, doc, null, loc);
+    }
+
+    internal ParamDecl ParseParamDeclInternal()
+    {
+        var loc = Loc;
+
+        if (!IsAnyName(Kind))
+        {
+            throw Error(
+                $"expected a parameter name, found {DescribeActual(Current)}",
+                Current,
+                help: "parameters are written `name: Type`");
+        }
+        var name = Advance().Value;
+
+        Expect(TokenKind.Colon, $"after the parameter name `{name}`",
+            help: "parameters are written `name: Type`");
+
+        var tags = new List<TagApplication>();
+        while (Kind == TokenKind.At)
+            tags.Add(ParseTagApplication());
+
+        var type = ParseTypeRefInternal();
+        return new ParamDecl(name, type, tags, loc);
+    }
+
+    internal IReadOnlyList<ParamDecl> ParseParamListOrEmpty()
+    {
+        Expect(TokenKind.LParen, "to open the parameter list");
+        SkipNewlines();
+
+        if (Kind == TokenKind.RParen)
+        {
+            Advance();
+            return Array.Empty<ParamDecl>();
+        }
+
+        var parameters = new List<ParamDecl> { ParseParamDeclInternal() };
+        while (TryConsumeListComma())
+            parameters.Add(ParseParamDeclInternal());
+
+        SkipNewlines();
+        Expect(TokenKind.RParen, "to close the parameter list");
+        return parameters;
+    }
+
+    private List<string> ParseUsingCapabilities()
+    {
+        Advance(); // using
+        Expect(TokenKind.LBracket, "after `using` to list capabilities",
+            help: "capabilities are listed in brackets: `using [Moment, CauseId]`");
+        var capabilities = ParseCommaSep(
+            () => Expect(TokenKind.TypeIdentifier, "for the capability name").Value,
+            TokenKind.RBracket);
+        Expect(TokenKind.RBracket, "to close the capability list");
+        return capabilities;
+    }
+
+    private List<string> ParseFulfillsClause()
+    {
+        Advance(); // fulfills
+        Expect(TokenKind.LParen, "after `fulfills`",
+            help: "fulfills clauses reference tracker IDs: `fulfills(\"JIRA-42\")`");
+        var refs = new List<string>
+        {
+            Expect(TokenKind.StringLiteral, "for the tracker reference").Value,
+        };
+        while (Match(TokenKind.Comma))
+            refs.Add(Expect(TokenKind.StringLiteral, "for the tracker reference").Value);
+        Expect(TokenKind.RParen, "to close the `fulfills` clause");
+        return refs;
+    }
+
+    // -------------------------------------------------------------------------
+    // Type alias and check clauses
+    // -------------------------------------------------------------------------
+
+    private TypeAliasDecl ParseTypeAliasDecl(DocComment? doc)
+    {
+        var loc = Loc;
+        Advance(); // type
+
+        var name = Expect(TokenKind.TypeIdentifier, "after `type` to name the alias",
+            help: "type aliases are written `type Name: BaseType`");
+        Expect(TokenKind.Colon, $"after the type alias name `{name.Value}`",
+            help: "type aliases are written `type Name: BaseType`");
+        var baseType = ParseTypeRefInternal();
+
+        SkipNewlines();
+        var checks = new List<CheckClause>();
+        while (Kind == TokenKind.Check)
+        {
+            checks.Add(ParseCheckClause());
+            SkipNewlines();
+        }
+
+        return new TypeAliasDecl(name.Value, baseType, checks, null, doc, loc);
+    }
+
+    private CheckClause ParseCheckClause()
+    {
+        var loc = Loc;
+        Advance(); // check
+
+        var condition = ParseExpr();
+        SkipNewlines();
+
+        Expect(TokenKind.Rejects, "after the check condition",
+            help: "check clauses are written `check <condition> rejects <error> [because \"reason\"]`");
+        var error = ParseExpr();
+
+        // The optional `because` may sit on the next line; restore the
+        // newlines when it doesn't follow so they remain available as
+        // member/clause separators.
+        string? because = null;
+        var saved = _pos;
+        SkipNewlines();
+        if (Kind == TokenKind.Because)
+        {
+            Advance();
+            because = Expect(TokenKind.StringLiteral, "after `because` to state the reason",
+                help: "the reason is a quoted string: `because \"total must be positive\"`").Value;
+        }
+        else
+        {
+            _pos = saved;
+        }
+
+        return new CheckClause(condition, error, because, loc);
+    }
+
+    // -------------------------------------------------------------------------
+    // Trait
+    // -------------------------------------------------------------------------
+
+    private TraitDecl ParseTraitDecl(DocComment? doc)
+    {
+        var loc = Loc;
+        Advance(); // trait
+
+        var name = Expect(TokenKind.TypeIdentifier, "after `trait` to name it");
+        Expect(TokenKind.LBrace, $"to open the body of trait `{name.Value}`");
+        SkipNewlines();
+
+        var fields = new List<FieldDecl>();
+        while (CanStartFieldDecl())
+        {
+            fields.Add(ParseFieldDeclInternal());
+            if (!ConsumeMemberSep())
+                break;
+        }
+
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, $"to close trait `{name.Value}`");
+        return new TraitDecl(name.Value, fields, doc, loc);
+    }
+
+    private bool CanStartFieldDecl() =>
+        Kind is TokenKind.DocComment or TokenKind.At or TokenKind.TypeIdentifier;
+
+    // -------------------------------------------------------------------------
+    // Union and error declarations
+    // -------------------------------------------------------------------------
+
+    private UnionDecl ParseUnionDecl(DocComment? doc)
+    {
+        var loc = Loc;
+        Advance(); // union
+
+        var name = Expect(TokenKind.TypeIdentifier, "after `union` to name it");
+
+        IReadOnlyList<string> typeParams = Array.Empty<string>();
+        if (Kind == TokenKind.LessThan)
+            typeParams = ParseTypeParamList();
+
+        var variants = ParseVariantBody("union", name.Value);
+        return new UnionDecl(name.Value, typeParams, variants, doc, loc);
+    }
+
+    private ErrorDecl ParseErrorDecl(DocComment? doc)
+    {
+        var loc = Loc;
+        Advance(); // error
+
+        var name = Expect(TokenKind.TypeIdentifier, "after `error` to name it");
+        var variants = ParseVariantBody("error", name.Value);
+        return new ErrorDecl(name.Value, variants, doc, loc);
+    }
+
+    private List<UnionVariant> ParseVariantBody(string kind, string name)
+    {
+        Expect(TokenKind.LBrace, $"to open the body of {kind} `{name}`",
+            help: $"{kind} declarations list their variants in braces: `{kind} {name} {{ VariantA, VariantB }}`");
+        SkipNewlines();
+
+        if (Kind == TokenKind.RBrace)
+        {
+            throw Error(
+                $"{kind} `{name}` must declare at least one variant",
+                Current,
+                help: $"add variant names inside the braces: `{kind} {name} {{ NotFound, Invalid }}`");
+        }
+
+        var variants = new List<UnionVariant> { ParseUnionVariant() };
+        while (true)
+        {
+            if (!ConsumeMemberSep())
+                break;
+            if (!VariantFollows())
+                break;
+            variants.Add(ParseUnionVariant());
+        }
+
+        SkipNonCode();
+        ExpectTerminator(TokenKind.RBrace, $"to close {kind} `{name}`");
+        return variants;
+    }
+
+    /// <summary>
+    /// Lookahead: a variant follows when, past any doc comments and newlines,
+    /// the next token is a variant name. Stray doc comments before the closing
+    /// brace are skipped, not treated as a variant.
+    /// </summary>
+    private bool VariantFollows()
+    {
+        var i = _pos;
+        while (TokenAt(i).Kind is TokenKind.DocComment or TokenKind.Newline)
+            i++;
+        return TokenAt(i).Kind == TokenKind.TypeIdentifier;
+    }
+
+    private UnionVariant ParseUnionVariant()
+    {
+        var doc = ParseDocComments();
+        var loc = Loc;
+        var name = Expect(TokenKind.TypeIdentifier, "for the variant name",
+            help: "variant names start with an uppercase letter");
+
+        IReadOnlyList<FieldDecl> fields = Array.Empty<FieldDecl>();
+        if (Kind == TokenKind.LParen)
+        {
+            Advance();
+            fields = ParseCommaSep(ParseVariantField, TokenKind.RParen);
+            Expect(TokenKind.RParen, $"to close the fields of variant `{name.Value}`");
+        }
+
+        return new UnionVariant(name.Value, fields, doc, loc);
+    }
+
+    private FieldDecl ParseVariantField()
+    {
+        var loc = Loc;
+        var name = Expect(TokenKind.TypeIdentifier, "for the variant field name");
+        Expect(TokenKind.Colon, $"after the variant field name `{name.Value}`",
+            help: "variant fields are written `Name: Type`");
+        var type = ParseTypeRefInternal();
+        return new FieldDecl(name.Value, type, Array.Empty<TagApplication>(), null, null, loc);
+    }
+
+    // -------------------------------------------------------------------------
+    // Shape and entity declarations
+    // -------------------------------------------------------------------------
+
+    private ShapeDecl ParseShapeDecl(DocComment? doc, IReadOnlyList<TagApplication> tags)
+    {
+        var loc = Loc;
+        Advance(); // shape
+
+        var name = Expect(TokenKind.TypeIdentifier, "after `shape` to name it");
+
+        IReadOnlyList<string> typeParams = Array.Empty<string>();
+        if (Kind == TokenKind.LessThan)
+            typeParams = ParseTypeParamList();
+
+        IReadOnlyList<TypeRef> traits = Kind == TokenKind.Colon
+            ? ParseTraitImplList()
+            : Array.Empty<TypeRef>();
+
+        var members = ParseShapeBody("shape", name.Value);
+
+        return new ShapeDecl(
+            name.Value,
+            typeParams,
+            traits,
+            members.OfType<FieldDecl>().ToList(),
+            members.OfType<CheckClause>().ToList(),
+            members.OfType<TransitionsBlock>().FirstOrDefault(),
+            members.OfType<ExampleBlock>().ToList(),
+            tags,
+            members.OfType<ImplementBlock>().ToList(),
+            doc,
+            loc);
+    }
+
+    private EntityDecl ParseEntityDecl(DocComment? doc, IReadOnlyList<TagApplication> tags)
+    {
+        var loc = Loc;
+        Advance(); // entity
+
+        var name = Expect(TokenKind.TypeIdentifier, "after `entity` to name it");
+
+        IReadOnlyList<string> typeParams = Array.Empty<string>();
+        if (Kind == TokenKind.LessThan)
+            typeParams = ParseTypeParamList();
+
+        // Optional explicit identity clause: entity Order(Id, Region) { ... }
+        IReadOnlyList<string>? identity = null;
+        if (Kind == TokenKind.LParen)
+        {
+            Advance();
+            var fields = new List<string>
+            {
+                Expect(TokenKind.TypeIdentifier, "for the identity field name",
+                    help: "identity clauses list one or more fields: `entity Order(Id) { ... }`").Value,
+            };
+            while (Match(TokenKind.Comma))
+                fields.Add(Expect(TokenKind.TypeIdentifier, "for the identity field name").Value);
+            Expect(TokenKind.RParen, "to close the identity clause");
+            identity = fields;
+        }
+
+        IReadOnlyList<TypeRef> traits = Kind == TokenKind.Colon
+            ? ParseTraitImplList()
+            : Array.Empty<TypeRef>();
+
+        var members = ParseShapeBody("entity", name.Value);
+
+        return new EntityDecl(
+            name.Value,
+            typeParams,
+            traits,
+            members.OfType<FieldDecl>().ToList(),
+            members.OfType<CheckClause>().ToList(),
+            members.OfType<TransitionsBlock>().FirstOrDefault(),
+            members.OfType<ExampleBlock>().ToList(),
+            tags,
+            members.OfType<ImplementBlock>().ToList(),
+            identity,
+            doc,
+            loc);
+    }
+
+    private List<TypeRef> ParseTraitImplList()
+    {
+        Advance(); // colon
+        var traits = new List<TypeRef> { ParseTypeRefInternal() };
+        while (Match(TokenKind.Comma))
+            traits.Add(ParseTypeRefInternal());
+        return traits;
+    }
+
+    /// <summary>
+    /// Parses a shape/entity body: braces around members (fields, checks,
+    /// transitions, examples, implement blocks) separated by newlines or
+    /// commas. Recovers at member boundaries so one broken field doesn't hide
+    /// errors in the rest of the body.
+    /// </summary>
+    private List<AstNode> ParseShapeBody(string kind, string name)
+    {
+        Expect(TokenKind.LBrace, $"to open the body of {kind} `{name}`");
+        SkipNewlines();
+
+        var members = new List<AstNode>();
+        while (Kind != TokenKind.RBrace && Kind != TokenKind.Eof)
+        {
+            var before = _pos;
+            try
+            {
+                members.Add(ParseShapeMember());
+            }
+            catch (ParseFailureException)
+            {
+                SyncToMember();
+                if (_pos == before)
+                    Advance(); // guarantee progress
+            }
+
+            if (!ConsumeMemberSep())
+                break;
+        }
+
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, $"to close {kind} `{name}`");
+        return members;
+    }
+
+    private AstNode ParseShapeMember() => Kind switch
+    {
+        TokenKind.Transitions => ParseTransitionsBlock(),
+        TokenKind.Example => ParseExampleBlock(),
+        TokenKind.Implement => ParseImplementBlock(),
+        TokenKind.Check => ParseCheckClause(),
+        _ => ParseFieldDeclInternal(),
+    };
+
+    // -------------------------------------------------------------------------
+    // Example blocks
+    // -------------------------------------------------------------------------
+
+    private ExampleBlock ParseExampleBlock()
+    {
+        var loc = Loc;
+        Advance(); // example
+
+        var name = Expect(TokenKind.TypeIdentifier, "after `example` to name it",
+            help: "examples are named values: `example Standard { Sku: \"WIDGET-001\" }`");
+        Expect(TokenKind.LBrace, $"to open example `{name.Value}`");
+        SkipNewlines();
+
+        var fields = new List<FieldAssignment>();
+        while (IsAnyName(Kind))
+        {
+            fields.Add(ParseFieldAssignmentInternal());
+            if (!ConsumeMemberSep())
+                break;
+        }
+
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, $"to close example `{name.Value}`");
+        return new ExampleBlock(name.Value, fields, null, loc);
+    }
+
+    // -------------------------------------------------------------------------
+    // Implement blocks
+    // -------------------------------------------------------------------------
+
+    private ImplementBlock ParseImplementBlock()
+    {
+        var loc = Loc;
+        Advance(); // implement
+
+        var traitName = Expect(TokenKind.TypeIdentifier, "after `implement` to name the trait",
+            help: "implement blocks map shape fields to trait fields: `implement Taxable { Total = OrderTotal }`");
+        Expect(TokenKind.LBrace, $"to open the implement block for `{traitName.Value}`");
+        SkipNewlines();
+
+        if (Kind == TokenKind.RBrace)
+        {
+            throw Error(
+                $"the implement block for `{traitName.Value}` must contain at least one field mapping",
+                Current,
+                help: "map each trait field to a shape field: `TraitField = ShapeField`");
+        }
+
+        var mappings = new List<FieldAliasMapping> { ParseFieldAliasMapping() };
+        while (true)
+        {
+            if (!ConsumeMemberSep())
+                break;
+            if (Kind == TokenKind.RBrace)
+                break;
+            mappings.Add(ParseFieldAliasMapping());
+        }
+
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, $"to close the implement block for `{traitName.Value}`");
+        return new ImplementBlock(traitName.Value, mappings, loc);
+    }
+
+    private FieldAliasMapping ParseFieldAliasMapping()
+    {
+        var loc = Loc;
+        var traitField = Expect(TokenKind.TypeIdentifier, "for the trait field name");
+        Expect(TokenKind.Equals, $"after the trait field `{traitField.Value}`",
+            help: "mappings are written `TraitField = ShapeField.Path`");
+        var sourcePath = ParseDottedNamePath();
+        return new FieldAliasMapping(traitField.Value, sourcePath, loc);
+    }
+
+    // -------------------------------------------------------------------------
+    // Tag declarations
+    // -------------------------------------------------------------------------
+
+    private TagDecl ParseTagDecl()
+    {
+        var loc = Loc;
+        Advance(); // tag
+
+        var name = Expect(TokenKind.TypeIdentifier, "after `tag` to name it",
+            help: "tags are declared `tag Name`, `tag Name propagates`, or `tag Name { Field: Type }`");
+
+        if (Kind == TokenKind.Propagates)
+        {
+            Advance();
+            if (Kind == TokenKind.Blocks)
+            {
+                Advance();
+                Expect(TokenKind.LBracket, "after `blocks` to list the blocked capabilities",
+                    help: "blocked capabilities are listed in brackets: `tag PII propagates blocks [Export]`");
+                var capabilities = ParseCommaSep(
+                    () => Expect(TokenKind.TypeIdentifier, "for the capability name").Value,
+                    TokenKind.RBracket);
+                Expect(TokenKind.RBracket, "to close the capability list");
+                return new TagDecl(name.Value, true, capabilities, Array.Empty<FieldDecl>(), loc);
+            }
+
+            return new TagDecl(
+                name.Value, true, Array.Empty<string>(), Array.Empty<FieldDecl>(), loc);
+        }
+
+        if (Kind == TokenKind.LBrace)
+        {
+            Advance();
+            SkipNewlines();
+            var fields = new List<FieldDecl>();
+            while (CanStartFieldDecl())
+            {
+                fields.Add(ParseFieldDeclInternal());
+                if (!ConsumeMemberSep())
+                    break;
+            }
+            SkipNewlines();
+            ExpectTerminator(TokenKind.RBrace, $"to close tag `{name.Value}`");
+            return new TagDecl(name.Value, false, Array.Empty<string>(), fields, loc);
+        }
+
+        return new TagDecl(
+            name.Value, false, Array.Empty<string>(), Array.Empty<FieldDecl>(), loc);
+    }
+
+    // -------------------------------------------------------------------------
+    // Projections
+    // -------------------------------------------------------------------------
+
+    private ProjectionDecl ParseProjectionDecl()
+    {
+        var loc = Loc;
+        Advance(); // projection
+
+        var name = Expect(TokenKind.TypeIdentifier, "after `projection` to name it");
+        Expect(TokenKind.Handles, $"after the projection name `{name.Value}`",
+            help: "projections declare the event union they fold: `projection Dashboard handles OrderEvent { ... }`");
+        var eventType = ParseTypeRefInternal();
+
+        Expect(TokenKind.LBrace, $"to open projection `{name.Value}`");
+        SkipNewlines();
+
+        // Required init block.
+        var initLoc = Loc;
+        Expect(TokenKind.Init, $"to open the initial state of projection `{name.Value}`",
+            help: "every projection starts with an `init { Field: value, ... }` block");
+        Expect(TokenKind.LBrace, "after `init`");
+        SkipNewlines();
+        var initFields = new List<FieldAssignment>();
+        while (IsAnyName(Kind))
+        {
+            initFields.Add(ParseFieldAssignmentInternal());
+            if (!ConsumeMemberSep())
+                break;
+        }
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, "to close the `init` block");
+        var initBlock = new Block(
+            Array.Empty<AstNode>(),
+            new ConstructExpr(TypeRef.Simple("_Init"), initFields, initLoc),
+            initLoc);
+
+        SkipNewlines();
+
+        // When handlers.
+        var handlers = new List<WhenHandler>();
+        while (Kind == TokenKind.When)
+        {
+            handlers.Add(ParseWhenHandler());
+            if (!ConsumeMemberSep())
+                break;
+        }
+
+        SkipNewlines();
+
+        // Verify blocks.
+        var verifies = new List<VerifyBlock>();
+        while (Kind == TokenKind.Verify)
+        {
+            verifies.Add(ParseProjectionVerifyBlock());
+            SkipNewlines();
+        }
+
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, $"to close projection `{name.Value}`");
+        return new ProjectionDecl(name.Value, eventType, initBlock, handlers, verifies, loc);
+    }
+
+    private WhenHandler ParseWhenHandler()
+    {
+        var loc = Loc;
+        Advance(); // when
+
+        var variant = Expect(TokenKind.TypeIdentifier, "after `when` to name the event variant",
+            help: "handlers are written `when VariantName(binding) { ... }`");
+        Expect(TokenKind.LParen, $"after the variant name `{variant.Value}` to bind the event");
+        var binding = Expect(TokenKind.Identifier, "for the event binding name",
+            help: "the binding is a lowercase name: `when OrderSubmitted(evt) { ... }`");
+        Expect(TokenKind.RParen, "to close the event binding");
+
+        var body = ParseBlockInternal();
+        return new WhenHandler(variant.Value, binding.Value, body, loc);
+    }
+
+    // -------------------------------------------------------------------------
+    // Functions
+    // -------------------------------------------------------------------------
+
+    private FunctionDecl ParseBodyFunction(DocComment? doc)
+    {
+        var loc = Loc;
+        var kindToken = Advance(); // pure | contextual
+        var kind = kindToken.Kind == TokenKind.Pure ? FunctionKind.Pure : FunctionKind.Contextual;
+
+        var name = Expect(TokenKind.TypeIdentifier, $"after `{kindToken.Value}` to name the function",
+            help: "function names start with an uppercase letter: `pure CalculateTotal(...)`");
+        var parameters = ParseParamListOrEmpty();
+        Expect(TokenKind.Colon, $"after the parameters of `{name.Value}` for its return type",
+            help: "function signatures are written `Name(params): ReturnType`");
+        var returnType = ParseTypeRefInternal();
+        SkipNewlines();
+
+        // Signature clauses, in any order: rejects / using / fulfills / check /
+        // verify / proof / conjecture.
+        TypeRef? rejects = null;
+        IReadOnlyList<string> capabilities = Array.Empty<string>();
+        IReadOnlyList<string> fulfills = Array.Empty<string>();
+        var checks = new List<CheckClause>();
+        var verifies = new List<VerifyBlock>();
+        var proofs = new List<ProofBlock>();
+        var conjectures = new List<ConjectureBlock>();
+
+        while (true)
+        {
+            if (Kind == TokenKind.Rejects)
+            {
+                Advance();
+                var rejectsType = ParseTypeRefInternal();
+                rejects ??= rejectsType;
+            }
+            else if (Kind == TokenKind.Using)
+            {
+                var caps = ParseUsingCapabilities();
+                if (capabilities.Count == 0)
+                    capabilities = caps;
+            }
+            else if (Kind == TokenKind.Fulfills)
+            {
+                var refs = ParseFulfillsClause();
+                if (fulfills.Count == 0)
+                    fulfills = refs;
+            }
+            else if (Kind == TokenKind.Check)
+            {
+                checks.Add(ParseCheckClause());
+            }
+            else if (Kind == TokenKind.Verify)
+            {
+                verifies.Add(ParseFunctionVerifyBlock());
+            }
+            else if (Kind == TokenKind.Proof)
+            {
+                proofs.Add(ParseProofBlock());
+            }
+            else if (Kind == TokenKind.Conjecture)
+            {
+                conjectures.Add(ParseConjectureBlock());
+            }
+            else
+            {
+                break;
+            }
+            SkipNewlines();
+        }
+
+        if (Kind != TokenKind.LBrace)
+        {
+            throw Error(
+                $"expected `{{` to start the body of `{name.Value}`, found {DescribeActual(Current)}",
+                Current,
+                label: "expected the function body here",
+                help: $"`{kindToken.Value}` functions require a body; declare the function `extern` if it is implemented by the host");
+        }
+        var body = ParseBlockInternal();
+
+        return new FunctionDecl(
+            kind, name.Value, parameters, returnType, rejects, capabilities,
+            checks, verifies, body, doc, fulfills, loc)
+        {
+            ProofBlocks = proofs,
+            ConjectureBlocks = conjectures,
+        };
+    }
+
+    private FunctionDecl ParseExternFunction(DocComment? doc)
+    {
+        var loc = Loc;
+        var isPublic = Match(TokenKind.Public);
+
+        if (Kind != TokenKind.Extern)
+        {
+            throw Error(
+                $"expected `extern` after `public`, found {DescribeActual(Current)}",
+                Current,
+                help: "`public` is only valid on extern functions (ADR-0005): `public extern Sha256(...): String`");
+        }
+        Advance();
+
+        var name = Expect(TokenKind.TypeIdentifier, "after `extern` to name the function");
+        var parameters = ParseParamListOrEmpty();
+        Expect(TokenKind.Colon, $"after the parameters of `{name.Value}` for its return type",
+            help: "function signatures are written `Name(params): ReturnType`");
+        var returnType = ParseTypeRefInternal();
+        SkipNewlines();
+
+        // Externs carry verification clauses but never a body.
+        var verifies = new List<VerifyBlock>();
+        var proofs = new List<ProofBlock>();
+        var conjectures = new List<ConjectureBlock>();
+        while (true)
+        {
+            if (Kind == TokenKind.Verify)
+                verifies.Add(ParseFunctionVerifyBlock());
+            else if (Kind == TokenKind.Proof)
+                proofs.Add(ParseProofBlock());
+            else if (Kind == TokenKind.Conjecture)
+                conjectures.Add(ParseConjectureBlock());
+            else
+                break;
+            SkipNewlines();
+        }
+
+        return new FunctionDecl(
+            FunctionKind.Extern, name.Value, parameters, returnType, null,
+            Array.Empty<string>(), Array.Empty<CheckClause>(), verifies,
+            null, doc, Array.Empty<string>(), loc)
+        {
+            IsPublic = isPublic,
+            ProofBlocks = proofs,
+            ConjectureBlocks = conjectures,
+        };
+    }
+
+    // -------------------------------------------------------------------------
+    // Verify blocks
+    // -------------------------------------------------------------------------
+
+    /// <summary>The expectation forms each verify context supports.</summary>
+    private enum VerifyExpectationSet
+    {
+        /// <summary>Function verifies: equality (+emits), pattern, tagged, rejects, comparison.</summary>
+        Full,
+
+        /// <summary>Transition verifies: pattern, equality, rejects.</summary>
+        Transition,
+
+        /// <summary>Projection verifies: pattern, equality.</summary>
+        Projection,
+    }
+
+    private VerifyBlock ParseFunctionVerifyBlock()
+    {
+        var loc = Loc;
+        Advance(); // verify
+
+        var name = ExpectVerifyName();
+        Expect(TokenKind.LBrace, "to open the verify block");
+        SkipNewlines();
+
+        var assertions = new List<VerifyAssertion>();
+        while (Kind == TokenKind.LParen)
+        {
+            assertions.Add(ParseFunctionVerifyAssertion());
+            if (Kind != TokenKind.Newline)
+                break;
+            SkipNewlines();
+        }
+
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, "to close the verify block");
+        return new VerifyBlock(name, assertions, Array.Empty<string>(), loc);
+    }
+
+    private string ExpectVerifyName() =>
+        Expect(TokenKind.StringLiteral, "after `verify` to name the case",
+            help: "verify blocks are named with a string: `verify \"description\" { ... }`").Value;
+
+    private VerifyAssertion ParseFunctionVerifyAssertion()
+    {
+        var loc = Loc;
+        Advance(); // (
+        var inputs = ParseCommaSep(ParseVerifyInput, TokenKind.RParen);
+        Expect(TokenKind.RParen, "to close the verify inputs");
+        SkipNewlines();
+        var expectation = ParseVerifyExpectation(VerifyExpectationSet.Full);
+        return new VerifyAssertion(inputs, expectation, loc);
+    }
+
+    /// <summary>A verify input: a named input (<c>moment: "..."</c>) or an expression.</summary>
+    private AstNode ParseVerifyInput()
+    {
+        if (IsAnyName(Kind) && Peek().Kind == TokenKind.Colon)
+        {
+            var loc = Loc;
+            var name = Advance().Value;
+            Advance(); // colon
+            var value = ParseExpr();
+            return new FieldAssignment([name], value, loc);
+        }
+
+        return ParseExpr();
+    }
+
+    private VerifyExpectation ParseVerifyExpectation(VerifyExpectationSet set)
+    {
+        var loc = Loc;
+        switch (Kind)
+        {
+            case TokenKind.Is:
+                return ParseIsExpectation(set, loc);
+
+            case TokenKind.EqualEqual:
+                return ParseEqualityExpectation(set, loc);
+
+            case TokenKind.Rejects when set != VerifyExpectationSet.Projection:
+                {
+                    Advance();
+                    var error = ParseExpr();
+                    return new VerifyExpectation(null, null, error, null, null, loc);
+                }
+
+            case TokenKind.Rejects:
+                throw Error(
+                    "projection verifies cannot use `rejects` — folding events over a projection is total and never rejects",
+                    Current,
+                    help: "assert the folded state instead: `[events...] is { Field: value }` or `== value`");
+
+            case TokenKind.LessEqual:
+            case TokenKind.GreaterEqual:
+            case TokenKind.LessThan:
+            case TokenKind.GreaterThan:
+            case TokenKind.NotEqual:
+                if (set == VerifyExpectationSet.Full)
+                {
+                    var op = Advance();
+                    var value = ParseExpr();
+                    return new VerifyExpectation(value, null, null, null, null, loc)
+                    {
+                        ComparisonOp = op.Value,
+                    };
+                }
+                goto default;
+
+            default:
+                throw Error(
+                    $"expected a verify expectation, found {DescribeActual(Current)}",
+                    Current,
+                    label: "expected `== value`, `is {{ ... }}`, or `rejects Error` here",
+                    help: "every verify case states its expected outcome, e.g. `(inputs) == expected`");
+        }
+    }
+
+    private VerifyExpectation ParseIsExpectation(VerifyExpectationSet set, SourceLocation loc)
+    {
+        Advance(); // is
+
+        // is { Field: value, ... }
+        if (Kind == TokenKind.LBrace)
+        {
+            Advance();
+            SkipNewlines();
+            var fields = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace);
+            SkipNewlines();
+            Expect(TokenKind.RBrace, "to close the `is` pattern");
+            return new VerifyExpectation(null, fields, null, null, null, loc);
+        }
+
+        // is value tagged [@Tag, ...] — function verifies only.
+        if (set != VerifyExpectationSet.Full)
+        {
+            throw Error(
+                $"expected `{{` after `is` to write a structural pattern, found {DescribeActual(Current)}",
+                Current,
+                help: "tagged-value expectations (`is value tagged [...]`) are only supported in function verifies");
+        }
+
+        var value = ParseExpr();
+        Expect(TokenKind.Tagged, "after the expected value",
+            help: "value expectations with tags are written `is <value> tagged [@Tag]`");
+        Expect(TokenKind.LBracket, "after `tagged` to list the expected tags");
+        SkipNewlines();
+        var tags = ParseCommaSep(ParseTagApplication, TokenKind.RBracket);
+        SkipNewlines();
+        Expect(TokenKind.RBracket, "to close the expected tag list");
+        return new VerifyExpectation(value, null, null, null, tags, loc);
+    }
+
+    private VerifyExpectation ParseEqualityExpectation(VerifyExpectationSet set, SourceLocation loc)
+    {
+        Advance(); // ==
+        var value = ParseExpr();
+
+        // Optional `emits [...]` suffix — function verifies only. It may sit on
+        // the next line, so the newlines are restored when no emits follows.
+        if (set == VerifyExpectationSet.Full)
+        {
+            var saved = _pos;
+            SkipNewlines();
+            if (Kind == TokenKind.Emits)
+            {
+                Advance();
+                Expect(TokenKind.LBracket, "after `emits` to list the expected events");
+                SkipNewlines();
+                var events = ParseCommaSepTrailing(ParseExpr, TokenKind.RBracket);
+                SkipNewlines();
+                Expect(TokenKind.RBracket, "to close the expected event list");
+                return new VerifyExpectation(value, null, null, events, null, loc);
+            }
+            _pos = saved;
+        }
+
+        return new VerifyExpectation(value, null, null, null, null, loc);
+    }
+
+    // -------------------------------------------------------------------------
+    // Proof and conjecture blocks (#200)
+    // -------------------------------------------------------------------------
+
+    private ProofBlock ParseProofBlock()
+    {
+        var loc = Loc;
+        Advance(); // proof
+        var (name, bindings, where, assertions, fulfills) = ParseQuantifiedBlock("proof");
+        return new ProofBlock(name, bindings, where, assertions, fulfills, loc);
+    }
+
+    private ConjectureBlock ParseConjectureBlock()
+    {
+        var loc = Loc;
+        Advance(); // conjecture
+        var (name, bindings, where, assertions, fulfills) = ParseQuantifiedBlock("conjecture");
+        return new ConjectureBlock(name, bindings, where, assertions, fulfills, loc);
+    }
+
+    private (string Name, IReadOnlyList<ForallBinding> Bindings, AstNode? Where,
+        IReadOnlyList<VerifyAssertion> Assertions, IReadOnlyList<string> Fulfills)
+        ParseQuantifiedBlock(string keyword)
+    {
+        var name = Expect(TokenKind.StringLiteral, $"after `{keyword}` to label it",
+            help: $"{keyword} blocks are labelled with a string: `{keyword} \"description\" forall (x: Type) {{ ... }}`").Value;
+
+        var fulfills = Kind == TokenKind.Fulfills
+            ? ParseFulfillsClause()
+            : (IReadOnlyList<string>)Array.Empty<string>();
+
+        Expect(TokenKind.Forall, $"to quantify the {keyword}",
+            help: $"{keyword} blocks are universally quantified: `{keyword} \"...\" forall (x: Type) {{ ... }}`");
+        Expect(TokenKind.LParen, "after `forall` to list the bindings");
+        var bindings = ParseCommaSep(ParseForallBinding, TokenKind.RParen);
+        Expect(TokenKind.RParen, "to close the `forall` bindings");
+        SkipNewlines();
+
+        AstNode? where = null;
+        if (Kind == TokenKind.Where)
+        {
+            Advance();
+            where = ParseExpr();
+            SkipNewlines();
+        }
+
+        Expect(TokenKind.LBrace, $"to open the {keyword} body");
+        SkipNewlines();
+
+        var assertions = new List<VerifyAssertion>();
+        while (Kind == TokenKind.LParen)
+        {
+            assertions.Add(ParseFunctionVerifyAssertion());
+            if (Kind != TokenKind.Newline)
+                break;
+            SkipNewlines();
+        }
+
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, $"to close the {keyword} body");
+
+        return (name, bindings, where, assertions, fulfills);
+    }
+
+    private ForallBinding ParseForallBinding()
+    {
+        var loc = Loc;
+
+        if (!IsAnyName(Kind))
+        {
+            throw Error(
+                $"expected a binding name inside `forall (...)`, found {DescribeActual(Current)}",
+                Current,
+                help: "bindings name function parameters or fresh variables: `forall (n: Integer)`");
+        }
+        var name = Advance().Value;
+
+        TypeRef? type = null;
+        if (Kind == TokenKind.Colon)
+        {
+            Advance();
+            type = ParseTypeRefInternal();
+        }
+
+        return new ForallBinding(name, type, loc);
+    }
+
+    // -------------------------------------------------------------------------
+    // Transitions
+    // -------------------------------------------------------------------------
+
+    private TransitionsBlock ParseTransitionsBlock()
+    {
+        var loc = Loc;
+        Advance(); // transitions
+
+        Expect(TokenKind.On, "after `transitions` to name the state field",
+            help: "transitions blocks are written `transitions on <FieldName> { ... }`");
+        var fieldName = Expect(TokenKind.TypeIdentifier, "for the state field name");
+        Expect(TokenKind.LBrace, "to open the `transitions` block");
+        SkipNewlines();
+
+        // Optional capability list.
+        IReadOnlyList<string> capabilities = Array.Empty<string>();
+        if (Kind == TokenKind.Using)
+        {
+            capabilities = ParseUsingCapabilities();
+            SkipNewlines();
+        }
+
+        var entries = new List<TransitionEntry>();
+        var forbidden = new List<ForbiddenTransitionEntry>();
+        var verifies = new List<VerifyBlock>();
+
+        while (true)
+        {
+            if (Kind == TokenKind.Forbidden)
+            {
+                ParseForbiddenMember(forbidden);
+            }
+            else if (Kind == TokenKind.Verify)
+            {
+                verifies.Add(ParseTransitionVerifyBlock());
+            }
+            else if (Kind == TokenKind.TypeIdentifier)
+            {
+                entries.Add(ParseTransitionEntry());
+            }
+            else
+            {
+                break;
+            }
+
+            if (!ConsumeMemberSep())
+                break;
+        }
+
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, "to close the `transitions` block");
+        return new TransitionsBlock(
+            fieldName.Value, capabilities, entries, forbidden, verifies, loc);
+    }
+
+    private void ParseForbiddenMember(List<ForbiddenTransitionEntry> forbidden)
+    {
+        // Flat-form entries are located at the `forbidden` keyword; block-form
+        // entries at their own source state.
+        var keywordLoc = Loc;
+        Advance(); // forbidden
+
+        // Block form: forbidden { A => B \n C => D }
+        if (Kind == TokenKind.LBrace)
+        {
+            Advance();
+            SkipNewlines();
+
+            if (Kind == TokenKind.RBrace)
+            {
+                throw Error(
+                    "a `forbidden` block must contain at least one transition",
+                    Current,
+                    help: "list the forbidden transitions inside the braces: `forbidden { Shipped => Draft }`");
+            }
+
+            forbidden.Add(ParseForbiddenEntry());
+            while (true)
+            {
+                if (!ConsumeMemberSep())
+                    break;
+                if (Kind == TokenKind.RBrace)
+                    break;
+                forbidden.Add(ParseForbiddenEntry());
+            }
+
+            SkipNewlines();
+            ExpectTerminator(TokenKind.RBrace, "to close the `forbidden` block");
+            return;
+        }
+
+        // Flat form: forbidden A => B [because "..."]
+        forbidden.Add(ParseForbiddenEntry(keywordLoc));
+    }
+
+    private ForbiddenTransitionEntry ParseForbiddenEntry(SourceLocation? entryLoc = null)
+    {
+        var loc = entryLoc ?? Loc;
+        var sources = ParseTransitionSources();
+
+        Expect(TokenKind.Arrow, "in the forbidden transition",
+            help: "forbidden transitions are written `forbidden Source => Target [because \"reason\"]`");
+        var target = Expect(TokenKind.TypeIdentifier, "for the forbidden transition target",
+            help: "name the state this transition must never reach");
+
+        string? because = null;
+        if (Kind == TokenKind.Because)
+        {
+            Advance();
+            because = Expect(TokenKind.StringLiteral, "after `because` to state the reason").Value;
+        }
+
+        return new ForbiddenTransitionEntry(sources, target.Value, because, loc);
+    }
+
+    private List<string> ParseTransitionSources()
+    {
+        if (Kind == TokenKind.LBracket)
+        {
+            Advance();
+            var names = ParseCommaSep(
+                () => Expect(TokenKind.TypeIdentifier, "for the source state name").Value,
+                TokenKind.RBracket);
+            Expect(TokenKind.RBracket, "to close the source state list");
+            return names;
+        }
+
+        var name = Expect(TokenKind.TypeIdentifier, "for the source state",
+            help: "transitions start from a state name or a bracketed list: `Draft => ...` or `[Draft, Confirmed] => ...`");
+        return [name.Value];
+    }
+
+    private TransitionEntry ParseTransitionEntry()
+    {
+        var loc = Loc;
+        var name = Advance(); // TypeIdentifier (dispatched by caller)
+
+        var parameters = ParseParamListOrEmpty();
+        Expect(TokenKind.LBrace, $"to open the transition `{name.Value}`");
+        SkipNewlines();
+
+        var arrows = new List<TransitionArrow>();
+        while (Kind is TokenKind.TypeIdentifier or TokenKind.LBracket)
+        {
+            arrows.Add(ParseTransitionArrow());
+            ConsumeMemberSep();
+        }
+
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, $"to close the transition `{name.Value}`");
+        return new TransitionEntry(name.Value, parameters, arrows, loc);
+    }
+
+    private TransitionArrow ParseTransitionArrow()
+    {
+        var loc = Loc;
+        var sources = ParseTransitionSources();
+
+        Expect(TokenKind.Arrow, "in the transition",
+            help: "transition arrows are written `Source => Target`");
+        var target = ParseExpr();
+        SkipNewlines();
+
+        var checks = new List<CheckClause>();
+        while (Kind == TokenKind.Check)
+        {
+            checks.Add(ParseCheckClause());
+            SkipNewlines();
+        }
+
+        IReadOnlyList<FieldAssignment> withUpdates = Array.Empty<FieldAssignment>();
+        if (Kind == TokenKind.With)
+        {
+            Advance();
+            Expect(TokenKind.LBrace, "after `with` to open the field updates");
+            SkipNewlines();
+            withUpdates = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace);
+            SkipNewlines();
+            Expect(TokenKind.RBrace, "to close the `with` updates");
+        }
+
+        // The fulfills clause may sit on its own line; the newlines are
+        // restored when it doesn't follow.
+        IReadOnlyList<string> fulfills = Array.Empty<string>();
+        var saved = _pos;
+        SkipNewlines();
+        if (Kind == TokenKind.Fulfills)
+        {
+            fulfills = ParseFulfillsClause();
+        }
+        else
+        {
+            _pos = saved;
+        }
+
+        return new TransitionArrow(sources, target, checks, withUpdates, fulfills, loc);
+    }
+
+    private VerifyBlock ParseTransitionVerifyBlock()
+    {
+        var loc = Loc;
+        Advance(); // verify
+
+        var name = ExpectVerifyName();
+        Expect(TokenKind.LBrace, "to open the verify block");
+        SkipNewlines();
+
+        var assertions = new List<VerifyAssertion>();
+        while (Kind == TokenKind.TypeIdentifier)
+        {
+            assertions.Add(ParseTransitionVerifyAssertion());
+            if (Kind != TokenKind.Newline)
+                break;
+            SkipNewlines();
+        }
+
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, "to close the verify block");
+        return new VerifyBlock(name, assertions, Array.Empty<string>(), loc);
+    }
+
+    private VerifyAssertion ParseTransitionVerifyAssertion()
+    {
+        var loc = Loc;
+        var name = Advance(); // TypeIdentifier (dispatched by caller)
+
+        Expect(TokenKind.LParen, $"after the transition name `{name.Value}`",
+            help: "transition verify cases call the transition: `Activate(Order.Pending) == ...`");
+        var args = ParseCommaSep(ParseVerifyInput, TokenKind.RParen);
+        Expect(TokenKind.RParen, "to close the transition call");
+
+        var call = new CallExpr(
+            new IdentifierExpr(name.Value, loc),
+            args,
+            loc);
+
+        SkipNewlines();
+        var expectation = ParseVerifyExpectation(VerifyExpectationSet.Transition);
+        return new VerifyAssertion([call], expectation, loc);
+    }
+
+    private VerifyBlock ParseProjectionVerifyBlock()
+    {
+        var loc = Loc;
+        Advance(); // verify
+
+        var name = ExpectVerifyName();
+        Expect(TokenKind.LBrace, "to open the verify block");
+        SkipNewlines();
+
+        var assertions = new List<VerifyAssertion>();
+        while (Kind == TokenKind.LBracket)
+        {
+            assertions.Add(ParseProjectionVerifyAssertion());
+            if (Kind != TokenKind.Newline)
+                break;
+            SkipNewlines();
+        }
+
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, "to close the verify block");
+        return new VerifyBlock(name, assertions, Array.Empty<string>(), loc);
+    }
+
+    private VerifyAssertion ParseProjectionVerifyAssertion()
+    {
+        var loc = Loc;
+        Advance(); // [
+        SkipNewlines();
+        var events = ParseCommaSepTrailing(ParseExpr, TokenKind.RBracket);
+        SkipNewlines();
+        Expect(TokenKind.RBracket, "to close the event list");
+        var eventList = new ListExpr(events, loc);
+
+        SkipNewlines();
+        var expectation = ParseVerifyExpectation(VerifyExpectationSet.Projection);
+        return new VerifyAssertion([eventList], expectation, loc);
+    }
+}

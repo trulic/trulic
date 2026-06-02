@@ -1,5 +1,13 @@
-error[TRULIC1001]: Parse error: expected Eof near 'pure' (Pure) at line 3:1
-  --> expr-match-missing-arrow.trulic:3:1
+error[TRULIC1001]: expected `=>` between the match pattern and its result, found `1`
+  --> expr-match-missing-arrow.trulic:6:9
   |
-3 | pure Fn(x: String): Integer
-  | ^
+6 |     "a" 1
+  |         ^ expected `=>` here
+  |
+help: match arms are written `pattern => result`
+
+error[TRULIC1004]: expected a declaration, found `;`
+  --> expr-match-missing-arrow.trulic:7:4
+  |
+7 |   };
+  |    ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)

@@ -1,5 +1,7 @@
-error[TRULIC1001]: Parse error: expected Eof near 'shape' (Shape) at line 3:1
-  --> shape-generic-unclosed-angle.trulic:3:1
+error[TRULIC1001]: expected `>` to close the type parameter list, found `{`
+  --> shape-generic-unclosed-angle.trulic:3:14
   |
 3 | shape Page<T {
-  | ^
+  |              ^ expected `>` here
+  |
+help: type parameters are written `shape Page<T> { ... }`

@@ -1,5 +1,7 @@
-error[TRULIC1001]: Parse error: expected Eof near 'pure' (Pure) at line 3:1
-  --> stmt-let-missing-name.trulic:3:1
+error[TRULIC1001]: expected an identifier after `let` to name the binding, found `=`
+  --> stmt-let-missing-name.trulic:5:7
   |
-3 | pure Fn(x: Integer): Integer
-  | ^
+5 |   let = x + 1;
+  |       ^ expected an identifier here
+  |
+help: bindings are written `let name = value;`

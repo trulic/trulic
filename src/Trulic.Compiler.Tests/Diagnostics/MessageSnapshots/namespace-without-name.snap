@@ -1,5 +1,5 @@
-error[TRULIC1001]: Parse error: expected Identifier or TypeIdentifier near '' (Eof) at line 2:10
+error[TRULIC1001]: expected a name after `namespace` for the emit-namespace prefix, found end of file
   --> namespace-without-name.trulic:2:10
   |
 2 | namespace
-  |          ^
+  |          ^ expected a dotted name here

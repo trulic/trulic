@@ -1,6 +1,5 @@
-error[TRULIC1001]: Parse error: expected Identifier or TypeIdentifier near '
-' (Newline) at line 1:7
+error[TRULIC1001]: expected a name to name the module, found end of line
   --> module-without-name.trulic:1:7
   |
 1 | module
-  |       ^
+  |       ^ expected a dotted name here

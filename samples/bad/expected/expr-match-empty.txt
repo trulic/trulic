@@ -1,5 +1,13 @@
-error[TRULIC1001]: Parse error: expected Eof near 'pure' (Pure) at line 3:1
-  --> expr-match-empty.trulic:3:1
+error[TRULIC1001]: a `match` expression must have at least one arm
+  --> expr-match-empty.trulic:5:20
   |
-3 | pure Fn(x: String): Integer
-  | ^
+5 |   return match x { };
+  |                    ^
+  |
+help: add arms of the form `pattern => result`, ending with a wildcard arm `_ => ...`
+
+error[TRULIC1004]: expected a declaration, found `;`
+  --> expr-match-empty.trulic:5:21
+  |
+5 |   return match x { };
+  |                     ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)

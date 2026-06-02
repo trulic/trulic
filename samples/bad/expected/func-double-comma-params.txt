@@ -1,5 +1,7 @@
-error[TRULIC1001]: Parse error: expected Eof near 'pure' (Pure) at line 3:1
-  --> func-double-comma-params.trulic:3:1
+error[TRULIC1001]: expected a parameter name, found `,`
+  --> func-double-comma-params.trulic:3:24
   |
 3 | pure Process(a: String,, b: Integer): String
-  | ^
+  |                        ^
+  |
+help: parameters are written `name: Type`

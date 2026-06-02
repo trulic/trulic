@@ -1,0 +1,862 @@
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Syntax.Parsing;
+
+/// <summary>
+/// Expression productions: literals, identifiers, operators with precedence,
+/// calls, member access, indexing, constructors, match, table, if, with,
+/// lambdas, and rounded division.
+/// </summary>
+public sealed partial class Parser
+{
+    // Precedence (lowest to highest):
+    // with-suffix -> || -> && -> ==, != -> <, >, <=, >= -> +, - -> *, / (rounded) -> unary -> postfix -> atom
+
+    /// <summary>Top-level expression entry point.</summary>
+    internal AstNode ParseExpr()
+    {
+        var expr = ParseLogicalOr();
+
+        // with-suffix: expr with { Field: value, ... }
+        if (Kind == TokenKind.With)
+        {
+            Advance();
+            var assignments = ParseWithBlock();
+            return new WithExpr(expr, assignments, expr.Location);
+        }
+
+        return expr;
+    }
+
+    private List<AstNode> ParseWithBlock()
+    {
+        Expect(TokenKind.LBrace, "to open the `with` update block");
+        SkipNewlines();
+        var fields = ParseCommaSepTrailing(ParseFieldAssignmentOrIndexed, TokenKind.RBrace);
+        SkipNewlines();
+        Expect(TokenKind.RBrace, "to close the `with` update block");
+        return fields;
+    }
+
+    // -------------------------------------------------------------------------
+    // Binary operator levels
+    // -------------------------------------------------------------------------
+
+    private AstNode ParseLogicalOr()
+    {
+        var left = ParseLogicalAnd();
+        while (Kind == TokenKind.OrOr)
+        {
+            var op = Advance();
+            var right = ParseLogicalAnd();
+            left = new BinaryExpr(left, op.Value, right, left.Location);
+        }
+        return left;
+    }
+
+    private AstNode ParseLogicalAnd()
+    {
+        var left = ParseEquality();
+        while (Kind == TokenKind.AndAnd)
+        {
+            var op = Advance();
+            var right = ParseEquality();
+            left = new BinaryExpr(left, op.Value, right, left.Location);
+        }
+        return left;
+    }
+
+    private AstNode ParseEquality()
+    {
+        var left = ParseComparison();
+        while (Kind is TokenKind.EqualEqual or TokenKind.NotEqual)
+        {
+            var op = Advance();
+            var right = ParseComparison();
+            left = new BinaryExpr(left, op.Value, right, left.Location);
+        }
+        return left;
+    }
+
+    private AstNode ParseComparison()
+    {
+        var left = ParseAddSub();
+        while (Kind is TokenKind.LessEqual or TokenKind.GreaterEqual
+               or TokenKind.LessThan or TokenKind.GreaterThan)
+        {
+            var op = Advance();
+            var right = ParseAddSub();
+            left = new BinaryExpr(left, op.Value, right, left.Location);
+        }
+        return left;
+    }
+
+    private AstNode ParseAddSub()
+    {
+        var left = ParseMulDivRounded();
+        while (Kind is TokenKind.Plus or TokenKind.Minus)
+        {
+            var op = Advance();
+            var right = ParseMulDivRounded();
+            left = new BinaryExpr(left, op.Value, right, left.Location);
+        }
+        return left;
+    }
+
+    private AstNode ParseMulDivRounded()
+    {
+        var expr = ParseMulDiv();
+
+        // rounded-division suffix: a / b rounded HalfUp to 2
+        if (Kind == TokenKind.Rounded)
+        {
+            Advance();
+            var mode = ParseRoundingMode();
+            Expect(TokenKind.To, "after the rounding mode (`rounded <Mode> to <places>`)");
+            var places = Expect(TokenKind.IntegerLiteral, "for the number of decimal places");
+
+            // The suffix only applies to a division; on anything else it is
+            // consumed and dropped (matches the previous parser's behavior).
+            if (expr is BinaryExpr { Operator: "/" } division)
+            {
+                return new RoundedDivisionExpr(
+                    division.Left, division.Right, mode,
+                    int.Parse(places.Value), expr.Location);
+            }
+        }
+
+        return expr;
+    }
+
+    private string ParseRoundingMode()
+    {
+        if (Kind is TokenKind.Ceiling or TokenKind.Floor or TokenKind.HalfUp
+            or TokenKind.HalfDown or TokenKind.HalfEven or TokenKind.Truncate
+            or TokenKind.Away)
+        {
+            return Advance().Value;
+        }
+
+        throw Error(
+            $"expected a rounding mode after `rounded`, found {DescribeActual(Current)}",
+            Current,
+            help: "valid modes are Ceiling, Floor, HalfUp, HalfDown, HalfEven, Truncate, and Away");
+    }
+
+    private AstNode ParseMulDiv()
+    {
+        var left = ParseUnaryOrPostfix();
+        while (Kind is TokenKind.Star or TokenKind.Slash)
+        {
+            var op = Advance();
+            var right = ParseUnaryOrPostfix();
+            left = new BinaryExpr(left, op.Value, right, left.Location);
+        }
+        return left;
+    }
+
+    // -------------------------------------------------------------------------
+    // Unary and postfix
+    // -------------------------------------------------------------------------
+
+    private AstNode ParseUnaryOrPostfix()
+    {
+        if (Kind is TokenKind.Bang or TokenKind.Minus)
+        {
+            var loc = Loc;
+            var op = Advance();
+            var operand = ParsePostfixExpr();
+            return new UnaryExpr(op.Value, operand, loc);
+        }
+
+        return ParsePostfixExpr();
+    }
+
+    private AstNode ParsePostfixExpr()
+    {
+        var expr = ParseAtom();
+
+        while (true)
+        {
+            if (Kind == TokenKind.Dot)
+            {
+                Advance();
+                var member = ParseMemberName();
+                expr = new MemberAccessExpr(expr, member, expr.Location);
+            }
+            else if (Kind == TokenKind.LBracket)
+            {
+                Advance();
+                var index = ParseExpr();
+                Expect(TokenKind.RBracket, "to close the index expression");
+                expr = new IndexExpr(expr, index, expr.Location);
+            }
+            else if (Kind == TokenKind.LParen)
+            {
+                Advance();
+                var args = ParseCommaSep(ParseCallArg, TokenKind.RParen);
+                Expect(TokenKind.RParen, "to close the argument list");
+                expr = new CallExpr(expr, args, expr.Location);
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return expr;
+    }
+
+    /// <summary>
+    /// Keyword tokens that may appear as intrinsic method names after a dot
+    /// (<c>.map()</c>, <c>.some()</c>, <c>.exists()</c>, <c>.forall()</c>) —
+    /// accepted only with a lowercase lexeme.
+    /// </summary>
+    private string ParseMemberName()
+    {
+        if (IsAnyName(Kind))
+            return Advance().Value;
+
+        if (Kind is TokenKind.Map or TokenKind.Some or TokenKind.Exists or TokenKind.Forall
+            && Current.Value.Length > 0 && char.IsLower(Current.Value[0]))
+        {
+            return Advance().Value;
+        }
+
+        throw Error(
+            $"expected a member name after `.`, found {DescribeActual(Current)}",
+            Current,
+            expected: ["Identifier"]);
+    }
+
+    // -------------------------------------------------------------------------
+    // Call arguments and lambdas
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// A call argument: lambda (<c>x =&gt; expr</c>) when the next two tokens are a
+    /// name (or <c>_</c>) followed by <c>=&gt;</c>, otherwise a regular expression.
+    /// </summary>
+    private AstNode ParseCallArg()
+    {
+        if ((IsAnyName(Kind) || Kind == TokenKind.Underscore) && Peek().Kind == TokenKind.Arrow)
+        {
+            var loc = Loc;
+            var param = Advance().Value;
+            Advance(); // =>
+            var body = ParseCallArg();
+            return new LambdaExpr(param, body, loc);
+        }
+
+        return ParseExpr();
+    }
+
+    // -------------------------------------------------------------------------
+    // Atoms
+    // -------------------------------------------------------------------------
+
+    private AstNode ParseAtom()
+    {
+        var loc = Loc;
+        switch (Kind)
+        {
+            case TokenKind.StringLiteral:
+                return new LiteralExpr(LiteralKind.String, Advance().Value, loc);
+            case TokenKind.IntegerLiteral:
+                return new LiteralExpr(LiteralKind.Integer, Advance().Value, loc);
+            case TokenKind.DecimalLiteral:
+                return new LiteralExpr(LiteralKind.Decimal, Advance().Value, loc);
+            case TokenKind.HexLiteral:
+                return new LiteralExpr(LiteralKind.HexByte, Advance().Value, loc);
+            case TokenKind.True:
+                Advance();
+                return new LiteralExpr(LiteralKind.Boolean, "true", loc);
+            case TokenKind.False:
+                Advance();
+                return new LiteralExpr(LiteralKind.Boolean, "false", loc);
+
+            case TokenKind.None:
+                Advance();
+                return new NoneExpr(loc);
+
+            case TokenKind.Some:
+                return ParseSomeExpr();
+
+            case TokenKind.Underscore:
+                Advance();
+                return new IdentifierExpr("_", loc);
+
+            case TokenKind.If:
+                return ParseIfExpr();
+
+            case TokenKind.Match:
+                return ParseMatchExpr();
+
+            case TokenKind.Table:
+                return ParseTableExpr();
+
+            case TokenKind.GreaterEqual:
+            case TokenKind.LessEqual:
+            case TokenKind.GreaterThan:
+            case TokenKind.LessThan:
+                return ParseComparisonPattern();
+
+            case TokenKind.LBracket:
+                return ParseListLiteral();
+
+            case TokenKind.LParen:
+                Advance();
+                {
+                    var inner = ParseExpr();
+                    Expect(TokenKind.RParen, "to close the parenthesized expression");
+                    return inner;
+                }
+
+            case TokenKind.Identifier:
+                return new IdentifierExpr(Advance().Value, loc);
+
+            default:
+                if (IsTypeNameStart(Kind))
+                    return ParseTypeIdentExpr();
+
+                throw Error(
+                    $"expected an expression, found {DescribeActual(Current)}",
+                    Current,
+                    help: ExpressionHelpFor(Current));
+        }
+    }
+
+    /// <summary>Targeted help for tokens commonly misplaced in expression position.</summary>
+    private static string? ExpressionHelpFor(Token found) => found.Kind switch
+    {
+        TokenKind.Check =>
+            "`check` clauses appear after the function signature, before the body — they are not statements",
+        TokenKind.Rejects =>
+            "`rejects` is declared on the function signature, not inside the body",
+        TokenKind.RBrace =>
+            "this block may be missing its final expression or statement",
+        _ => null,
+    };
+
+    private SomeExpr ParseSomeExpr()
+    {
+        var loc = Loc;
+        Advance(); // Some
+        Expect(TokenKind.LParen, "after `Some` (option values are written `Some(value)`)");
+        var value = ParseExpr();
+        Expect(TokenKind.RParen, "to close `Some(...)`");
+        return new SomeExpr(value, loc);
+    }
+
+    private BinaryExpr ParseComparisonPattern()
+    {
+        var loc = Loc;
+        var op = Advance();
+        var value = ParsePrimaryAtom();
+        return new BinaryExpr(new IdentifierExpr("_", loc), op.Value, value, loc);
+    }
+
+    /// <summary>
+    /// A primary atom (no compound expressions): used as the operand of a
+    /// comparison pattern like <c>&gt;= 100.00</c>.
+    /// </summary>
+    private AstNode ParsePrimaryAtom()
+    {
+        var loc = Loc;
+        switch (Kind)
+        {
+            case TokenKind.StringLiteral:
+                return new LiteralExpr(LiteralKind.String, Advance().Value, loc);
+            case TokenKind.DecimalLiteral:
+                return new LiteralExpr(LiteralKind.Decimal, Advance().Value, loc);
+            case TokenKind.IntegerLiteral:
+                return new LiteralExpr(LiteralKind.Integer, Advance().Value, loc);
+            case TokenKind.HexLiteral:
+                return new LiteralExpr(LiteralKind.HexByte, Advance().Value, loc);
+            case TokenKind.True:
+                Advance();
+                return new LiteralExpr(LiteralKind.Boolean, "true", loc);
+            case TokenKind.False:
+                Advance();
+                return new LiteralExpr(LiteralKind.Boolean, "false", loc);
+            case TokenKind.LParen:
+                Advance();
+                {
+                    var inner = ParseExpr();
+                    Expect(TokenKind.RParen, "to close the parenthesized expression");
+                    return inner;
+                }
+            case TokenKind.Identifier:
+                return new IdentifierExpr(Advance().Value, loc);
+            default:
+                if (IsTypeNameStart(Kind))
+                    return ParseTypeIdentExpr();
+
+                throw Error(
+                    $"expected a value after the comparison operator, found {DescribeActual(Current)}",
+                    Current);
+        }
+    }
+
+    private ListExpr ParseListLiteral()
+    {
+        var loc = Loc;
+        Advance(); // [
+        var elements = ParseCommaSep(ParseExpr, TokenKind.RBracket);
+        Expect(TokenKind.RBracket, "to close the list literal");
+        return new ListExpr(elements, loc);
+    }
+
+    // -------------------------------------------------------------------------
+    // Type-identifier expressions: qualified names, constructors, calls
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Parses an expression starting with a type name: a (possibly dotted)
+    /// qualified identifier, optionally with generic arguments, optionally
+    /// followed by a constructor block <c>{ Field: value }</c> or a call
+    /// <c>(args)</c>.
+    /// </summary>
+    private AstNode ParseTypeIdentExpr()
+    {
+        var loc = Loc;
+        var parts = new List<string> { ParseTypeNameToken() };
+
+        // Dotted segments — only consume the dot when a plain name follows, so
+        // intrinsic member calls (`.map(...)`) are left for the postfix chain.
+        while (Kind == TokenKind.Dot && IsAnyName(Peek().Kind))
+        {
+            Advance();
+            parts.Add(Advance().Value);
+        }
+
+        // Generic arguments are ambiguous with less-than; resolved speculatively.
+        IReadOnlyList<TypeRef> typeArgs = Array.Empty<TypeRef>();
+        if (Kind == TokenKind.LessThan)
+        {
+            var speculated = Speculate(ParseGenericArgList);
+            if (speculated is not null)
+                typeArgs = speculated;
+        }
+
+        // Constructor suffix: [newlines] { [newlines] Field: value, ... }
+        if (LooksLikeConstructorBlock())
+        {
+            SkipNewlines();
+            Advance(); // {
+            SkipNewlines();
+            var fields = ParseConstructFields();
+            SkipNewlines();
+            Expect(TokenKind.RBrace, "to close the constructor");
+            return new ConstructExpr(
+                new TypeRef(string.Join(".", parts), typeArgs, loc),
+                fields,
+                loc);
+        }
+
+        // Call suffix: QualifiedName(args)
+        if (Kind == TokenKind.LParen)
+        {
+            Advance();
+            var args = ParseCommaSep(ParseCallArg, TokenKind.RParen);
+            Expect(TokenKind.RParen, "to close the argument list");
+            return new CallExpr(MakeQualifiedOrIdent(parts, loc), args, loc);
+        }
+
+        return MakeQualifiedOrIdent(parts, loc);
+    }
+
+    private string ParseTypeNameToken()
+    {
+        if (IsTypeNameStart(Kind))
+            return Advance().Value;
+
+        throw Error(
+            $"expected a type name, found {DescribeActual(Current)}",
+            Current,
+            expected: ["TypeIdentifier"]);
+    }
+
+    private List<FieldAssignment> ParseConstructFields()
+    {
+        var fields = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace);
+        return fields;
+    }
+
+    /// <summary>
+    /// Lookahead deciding whether a <c>{</c> (possibly after newlines) opens a
+    /// constructor block: the brace must be followed by <c>}</c> (empty
+    /// constructor) or a dotted field path ending in <c>:</c>.
+    /// </summary>
+    private bool LooksLikeConstructorBlock()
+    {
+        var i = _pos;
+        while (TokenAt(i).Kind == TokenKind.Newline) i++;
+        if (TokenAt(i).Kind != TokenKind.LBrace)
+            return false;
+        i++;
+        while (TokenAt(i).Kind == TokenKind.Newline) i++;
+
+        if (TokenAt(i).Kind == TokenKind.RBrace)
+            return true; // empty constructor
+
+        // Field path: AnyName (.AnyName)* :
+        if (!IsAnyName(TokenAt(i).Kind))
+            return false;
+        i++;
+        while (TokenAt(i).Kind == TokenKind.Dot && IsAnyName(TokenAt(i + 1).Kind))
+            i += 2;
+        return TokenAt(i).Kind == TokenKind.Colon;
+    }
+
+    private Token TokenAt(int index) =>
+        index < _tokens.Count ? _tokens[index] : _tokens[_tokens.Count - 1];
+
+    private static AstNode MakeQualifiedOrIdent(List<string> parts, SourceLocation loc) =>
+        parts.Count == 1
+            ? new IdentifierExpr(parts[0], loc)
+            : new QualifiedIdentifierExpr(parts, loc);
+
+    /// <summary>Speculative production for generic args in expression position.</summary>
+    private IReadOnlyList<TypeRef> ParseGenericArgList()
+    {
+        Expect(TokenKind.LessThan, "to open the generic argument list");
+        var args = ParseCommaSep(ParseTypeRefInternal, TokenKind.GreaterThan);
+        Expect(TokenKind.GreaterThan, "to close the generic argument list");
+        return args;
+    }
+
+    // -------------------------------------------------------------------------
+    // If expression: if (cond) { expr } else { expr }
+    // -------------------------------------------------------------------------
+
+    private IfExpr ParseIfExpr()
+    {
+        var loc = Loc;
+        Advance(); // if
+        Expect(TokenKind.LParen, "after `if` (conditions are parenthesized)",
+            help: "write the condition in parentheses: `if (condition)`");
+        var condition = ParseExpr();
+        Expect(TokenKind.RParen, "to close the `if` condition");
+
+        Expect(TokenKind.LBrace, "to open the `if` branch");
+        SkipNewlines();
+        var thenBody = ParseExpr();
+        SkipNewlines();
+        Expect(TokenKind.RBrace, "to close the `if` branch");
+
+        SkipNewlines();
+        Expect(TokenKind.Else, "after the `if` branch",
+            help: "`if` expressions must have an `else` branch so they always produce a value");
+        Expect(TokenKind.LBrace, "to open the `else` branch");
+        SkipNewlines();
+        var elseBody = ParseExpr();
+        SkipNewlines();
+        Expect(TokenKind.RBrace, "to close the `else` branch");
+
+        return new IfExpr(condition, thenBody, elseBody, loc);
+    }
+
+    // -------------------------------------------------------------------------
+    // Match expression
+    // -------------------------------------------------------------------------
+
+    private MatchExpr ParseMatchExpr()
+    {
+        var loc = Loc;
+        Advance(); // match
+        var subject = ParseExpr();
+        Expect(TokenKind.LBrace, "to open the `match` body");
+
+        SkipNewlines();
+        if (Kind == TokenKind.RBrace)
+        {
+            throw Error(
+                "a `match` expression must have at least one arm",
+                Current,
+                help: "add arms of the form `pattern => result`, ending with a wildcard arm `_ => ...`");
+        }
+
+        var arms = new List<MatchArm> { ParseMatchArm() };
+        while (true)
+        {
+            if (!ConsumeMemberSep())
+                break;
+            SkipNewlines();
+            if (Kind == TokenKind.RBrace)
+                break; // trailing separator
+            arms.Add(ParseMatchArm());
+        }
+
+        SkipNewlines();
+        Expect(TokenKind.RBrace, "to close the `match` body");
+        return new MatchExpr(subject, arms, loc);
+    }
+
+    private MatchArm ParseMatchArm()
+    {
+        SkipNewlines();
+        var loc = Loc;
+        var pattern = ParseExpr();
+
+        AstNode? guard = null;
+        if (Kind == TokenKind.When)
+        {
+            Advance();
+            guard = ParseExpr();
+        }
+
+        Expect(TokenKind.Arrow, "between the match pattern and its result",
+            help: "match arms are written `pattern => result`");
+
+        var body = ParseMatchArmBody();
+        return new MatchArm(pattern, guard, body, loc);
+    }
+
+    /// <summary>
+    /// A match arm body: a block, or a statement (let/return/reject/emit/if),
+    /// or a plain expression wrapped as an expression statement.
+    /// </summary>
+    private AstNode ParseMatchArmBody()
+    {
+        if (Kind == TokenKind.LBrace)
+            return ParseBlockInternal();
+
+        return ParseStandaloneStatement();
+    }
+
+    // -------------------------------------------------------------------------
+    // Table expression
+    // -------------------------------------------------------------------------
+
+    private TableExpr ParseTableExpr()
+    {
+        var loc = Loc;
+        Advance(); // table
+        Expect(TokenKind.LParen, "after `table` to list its input columns",
+            help: "decision tables name their inputs: `table (input1, input2) { ... }`");
+
+        var inputs = new List<AstNode>();
+        if (Kind == TokenKind.Identifier)
+        {
+            inputs.Add(new IdentifierExpr(Advance().Value, loc));
+            while (Kind == TokenKind.Comma)
+            {
+                Advance();
+                var name = Expect(TokenKind.Identifier, "for the table input column");
+                inputs.Add(new IdentifierExpr(name.Value, loc));
+            }
+        }
+        Expect(TokenKind.RParen, "to close the table input list");
+
+        Expect(TokenKind.LBrace, "to open the table body");
+
+        SkipNewlines();
+        if (Kind == TokenKind.RBrace)
+        {
+            throw Error(
+                "a decision table must have at least one row",
+                Current,
+                help: "add rows of the form `(pattern, ...) => result`");
+        }
+
+        var rows = new List<TableRow> { ParseTableRow() };
+        while (true)
+        {
+            if (!ConsumeMemberSep())
+                break;
+            SkipNewlines();
+            if (Kind == TokenKind.RBrace)
+                break;
+            rows.Add(ParseTableRow());
+        }
+
+        SkipNewlines();
+        Expect(TokenKind.RBrace, "to close the table body");
+        return new TableExpr(inputs, rows, loc);
+    }
+
+    private TableRow ParseTableRow()
+    {
+        SkipNewlines();
+        var loc = Loc;
+        Expect(TokenKind.LParen, "to open the table row patterns");
+        var patterns = ParseCommaSep(ParseExpr, TokenKind.RParen);
+        Expect(TokenKind.RParen, "to close the table row patterns");
+        Expect(TokenKind.Arrow, "between the table row patterns and its result",
+            help: "table rows are written `(pattern, ...) => result`");
+        var result = ParseExpr();
+        return new TableRow(patterns, result, loc);
+    }
+
+    // -------------------------------------------------------------------------
+    // Field assignments
+    // -------------------------------------------------------------------------
+
+    /// <summary>Parses <c>Path.To.Field: expr</c>.</summary>
+    internal FieldAssignment ParseFieldAssignmentInternal()
+    {
+        var loc = Loc;
+        var path = ParseDottedNamePath();
+        Expect(TokenKind.Colon, "between the field name and its value");
+        var value = ParseExpr();
+        return new FieldAssignment(path, value, loc);
+    }
+
+    /// <summary>
+    /// Parses a with-block entry: either an indexed field assignment
+    /// (<c>Items[0].Qty: expr</c>) or a regular field assignment.
+    /// </summary>
+    private AstNode ParseFieldAssignmentOrIndexed()
+    {
+        // Indexed form: the first segment must carry an index.
+        if (IsAnyName(Kind) && Peek().Kind == TokenKind.LBracket)
+            return ParseIndexedFieldAssignment();
+
+        return ParseFieldAssignmentInternal();
+    }
+
+    private IndexedFieldAssignment ParseIndexedFieldAssignment()
+    {
+        var loc = Loc;
+        var segments = new List<PathSegment> { ParsePathSegment(requireIndex: true) };
+
+        while (Kind == TokenKind.Dot)
+        {
+            Advance();
+            segments.Add(ParsePathSegment(requireIndex: false));
+        }
+
+        Expect(TokenKind.Colon, "between the field path and its value");
+        var value = ParseExpr();
+        return new IndexedFieldAssignment(segments, value, loc);
+    }
+
+    private PathSegment ParsePathSegment(bool requireIndex)
+    {
+        var loc = Loc;
+        if (!IsAnyName(Kind))
+        {
+            throw Error(
+                $"expected a field name, found {DescribeActual(Current)}",
+                Current);
+        }
+        var name = Advance().Value;
+
+        AstNode? index = null;
+        if (Kind == TokenKind.LBracket)
+        {
+            Advance();
+            index = ParseExpr();
+            Expect(TokenKind.RBracket, "to close the index");
+        }
+        else if (requireIndex)
+        {
+            throw Error(
+                $"expected `[` for an indexed path segment, found {DescribeActual(Current)}",
+                Current);
+        }
+
+        return new PathSegment(name, index, loc);
+    }
+
+    private List<string> ParseDottedNamePath()
+    {
+        var parts = new List<string>();
+        if (!IsAnyName(Kind))
+        {
+            throw Error(
+                $"expected a field name, found {DescribeActual(Current)}",
+                Current,
+                expected: ["Identifier"]);
+        }
+        parts.Add(Advance().Value);
+
+        while (Kind == TokenKind.Dot)
+        {
+            Advance();
+            if (!IsAnyName(Kind))
+            {
+                throw Error(
+                    $"expected a field name after `.`, found {DescribeActual(Current)}",
+                    Current);
+            }
+            parts.Add(Advance().Value);
+        }
+
+        return parts;
+    }
+
+    // -------------------------------------------------------------------------
+    // Comma-separated lists
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Parses a comma-separated list (zero or more items) up to the closing
+    /// token. Commas may have newlines around them. No trailing comma.
+    /// </summary>
+    private List<T> ParseCommaSep<T>(Func<T> parseItem, TokenKind closing)
+    {
+        var items = new List<T>();
+        if (Kind == closing)
+            return items;
+
+        items.Add(parseItem());
+        while (TryConsumeListComma())
+        {
+            items.Add(parseItem());
+        }
+        return items;
+    }
+
+    /// <summary>
+    /// Parses a comma-separated list (zero or more items) allowing a trailing
+    /// comma before the closing token.
+    /// </summary>
+    private List<T> ParseCommaSepTrailing<T>(Func<T> parseItem, TokenKind closing)
+    {
+        var items = new List<T>();
+        SkipNewlines();
+        if (Kind == closing)
+            return items;
+
+        items.Add(parseItem());
+        while (TryConsumeListComma())
+        {
+            SkipNewlines();
+            if (Kind == closing)
+                return items; // trailing comma
+            items.Add(parseItem());
+        }
+        return items;
+    }
+
+    /// <summary>
+    /// Consumes a list separator comma, with optional newlines on either side.
+    /// Restores the position (leaving newlines unconsumed) when no comma follows.
+    /// </summary>
+    private bool TryConsumeListComma()
+    {
+        if (Kind == TokenKind.Comma)
+        {
+            Advance();
+            SkipNewlines();
+            return true;
+        }
+
+        if (Kind == TokenKind.Newline)
+        {
+            var saved = _pos;
+            SkipNewlines();
+            if (Kind == TokenKind.Comma)
+            {
+                Advance();
+                SkipNewlines();
+                return true;
+            }
+            _pos = saved;
+        }
+
+        return false;
+    }
+}

@@ -1,5 +1,7 @@
-error[TRULIC1001]: Parse error: expected Eof near 'pure' (Pure) at line 3:1
-  --> stmt-if-without-parens.trulic:3:1
+error[TRULIC1001]: expected `(` after `if` (conditions are parenthesized), found `a`
+  --> stmt-if-without-parens.trulic:5:6
   |
-3 | pure Max(a: Integer, b: Integer): Integer
-  | ^
+5 |   if a > b {
+  |      ^ expected `(` here
+  |
+help: write the condition in parentheses: `if (condition)`

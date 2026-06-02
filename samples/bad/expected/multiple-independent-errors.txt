@@ -1,5 +1,23 @@
-error[TRULIC1001]: Parse error: expected Eof near 'shape' (Shape) at line 3:1
-  --> multiple-independent-errors.trulic:3:1
+error[TRULIC1001]: expected `:` after the field name `Id`, found `String`
+  --> multiple-independent-errors.trulic:4:6
   |
-3 | shape Order {
-  | ^
+4 |   Id String
+  |      ^^^^^^ expected `:` here
+  |
+help: fields are written `Name: Type`
+
+error[TRULIC1001]: expected `;` after the `return` statement, found end of line
+  --> multiple-independent-errors.trulic:9:15
+  |
+9 |   return a + b
+  |               ^ expected `;` here
+  |
+help: add a semicolon
+
+error[TRULIC1001]: union `Status` must declare at least one variant
+  --> multiple-independent-errors.trulic:13:1
+   |
+13 | }
+   | ^
+   |
+help: add variant names inside the braces: `union Status { NotFound, Invalid }`

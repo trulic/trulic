@@ -1,5 +1,7 @@
-error[TRULIC1001]: Parse error: expected Eof near 'pure' (Pure) at line 3:1
-  --> expr-table-missing-inputs.trulic:3:1
+error[TRULIC1001]: expected `(` after `table` to list its input columns, found `{`
+  --> expr-table-missing-inputs.trulic:5:16
   |
-3 | pure Fn(x: String): Decimal
-  | ^
+5 |   return table {
+  |                ^ expected `(` here
+  |
+help: decision tables name their inputs: `table (input1, input2) { ... }`

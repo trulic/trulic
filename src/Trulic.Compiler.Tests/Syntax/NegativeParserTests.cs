@@ -97,7 +97,8 @@ namespace
         var error = diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
         Assert.Equal(3, error.Location.Line);
-        Assert.Contains("Identifier", error.Message, StringComparison.Ordinal);
+        Assert.Contains("namespace", error.Message, StringComparison.Ordinal);
+        Assert.Contains("name", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -143,7 +144,8 @@ namespace Acme.
         var error = diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
         Assert.Equal(3, error.Location.Line);
-        Assert.Contains("Identifier", error.Message, StringComparison.Ordinal);
+        // The error names what was expected (a name after the trailing dot).
+        Assert.Contains("expected a name", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -472,7 +474,9 @@ namespace Acme.
             """);
         var error = diags.First(d => d.Code == DiagnosticCodes.UnexpectedToken);
         Assert.True(error.Location.Line > 0, "Error should have a valid line number");
-        Assert.Contains("Parse error", error.Message);
+        // The message points at the cause: the missing `;`, naming the construct.
+        Assert.Contains("expected `;`", error.Message, StringComparison.Ordinal);
+        Assert.Contains("return", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

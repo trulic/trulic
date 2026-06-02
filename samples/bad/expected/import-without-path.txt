@@ -1,6 +1,5 @@
-error[TRULIC1001]: Parse error: expected Identifier or TypeIdentifier near '
-' (Newline) at line 3:7
+error[TRULIC1001]: expected a name after `import` for the module path, found end of line
   --> import-without-path.trulic:3:7
   |
 3 | import
-  |       ^
+  |       ^ expected a dotted name here

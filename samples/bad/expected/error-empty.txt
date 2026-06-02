@@ -1,5 +1,7 @@
-error[TRULIC1001]: Parse error: expected Eof near 'error' (Error) at line 3:1
-  --> error-empty.trulic:3:1
+error[TRULIC1001]: error `PaymentError` must declare at least one variant
+  --> error-empty.trulic:3:22
   |
 3 | error PaymentError { }
-  | ^
+  |                      ^
+  |
+help: add variant names inside the braces: `error PaymentError { NotFound, Invalid }`

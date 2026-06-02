@@ -1,5 +1,7 @@
-error[TRULIC1001]: Parse error: expected Eof near 'pure' (Pure) at line 3:1
-  --> func-missing-return-type.trulic:3:1
+error[TRULIC1001]: expected `:` after the parameters of `Process` for its return type, found end of line
+  --> func-missing-return-type.trulic:3:28
   |
 3 | pure Process(input: String)
-  | ^
+  |                            ^ expected `:` here
+  |
+help: function signatures are written `Name(params): ReturnType`

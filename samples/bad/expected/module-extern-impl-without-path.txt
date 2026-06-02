@@ -1,6 +1,7 @@
-error[TRULIC1001]: Parse error: expected StringLiteral near '
-' (Newline) at line 1:37
+error[TRULIC1001]: expected a string after `impl` for the host implementation file, found end of line
   --> module-extern-impl-without-path.trulic:1:37
   |
 1 | extern module Standard.Security impl
-  |                                     ^
+  |                                     ^ expected a string here
+  |
+help: impl clauses take quoted paths: `impl "Security.impl.cs"`

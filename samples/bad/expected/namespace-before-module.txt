@@ -1,5 +1,7 @@
-error[TRULIC1001]: Parse error: expected Module near 'namespace' (Namespace) at line 1:1
+error[TRULIC1001]: expected `module` at the top of the file, found `namespace`
   --> namespace-before-module.trulic:1:1
   |
 1 | namespace Acme
-  | ^
+  | ^^^^^^^^^ expected `module <Name>` here
+  |
+help: the `namespace` clause goes on the line after the module header

@@ -1,5 +1,7 @@
-error[TRULIC1001]: Parse error: expected Eof near 'shape' (Shape) at line 3:1
-  --> implement-missing-trait-name.trulic:3:1
+error[TRULIC1001]: expected a name after `implement` to name the trait, found `{`
+  --> implement-missing-trait-name.trulic:6:13
   |
-3 | shape Order : Taxable {
-  | ^
+6 |   implement {
+  |             ^ expected a name here
+  |
+help: implement blocks map shape fields to trait fields: `implement Taxable { Total = OrderTotal }`
