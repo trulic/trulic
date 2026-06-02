@@ -349,6 +349,82 @@ public class TaintAnalyzerTests
     }
 
     [Fact]
+    public void Declassification_ReturningWholeTaggedShapeParam_Produces_TRULIC2046()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape User {
+              @PII
+              Email: String
+            }
+
+            pure Leak(user: User): @Public User
+            {
+              return user;
+            }
+            """);
+        // A User value contains PII (its Email field) — returning the whole
+        // value under a @Public contract moves the tagged data, exactly like
+        // returning a freshly constructed User would.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void Declassification_ReboundTaggedShapeParam_Produces_TRULIC2046()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape User {
+              @PII
+              Email: String
+            }
+
+            pure Leak(user: User): @Public User
+            {
+              let copy = user;
+              return copy;
+            }
+            """);
+        // Rebinding the shape-typed parameter must not launder its containment taint.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void MemberAccess_UntaggedField_OfTaggedShape_IsClean()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape User {
+              Id: String
+
+              @PII
+              Email: String
+            }
+
+            pure GetId(user: User): @Public String
+            {
+              return user.Id;
+            }
+            """);
+        // Accessing an untagged field extracts clean data: the shape's
+        // containment taint (@PII on Email) must not project onto Id.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
     public void Declassification_TaggedFieldAccess_Violation_Produces_TRULIC2046()
     {
         var diags = AnalyzeModule("""

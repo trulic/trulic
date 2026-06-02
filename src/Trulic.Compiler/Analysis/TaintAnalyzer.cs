@@ -683,6 +683,19 @@ public static class TaintAnalyzer
                     foreach (var tag in param.Tags)
                         if (ctx.IsPropagating(tag.Name))
                             tags.Add(tag.Name);
+
+                    // Containment: a parameter whose type declares propagating
+                    // tagged fields carries that data — returning or passing
+                    // the whole value moves the tagged data with it, exactly
+                    // like a freshly constructed value of the same type.
+                    var containedTags = ctx.GetFieldTags(param.Type.Name);
+                    if (containedTags is not null)
+                    {
+                        foreach (var fieldTagSet in containedTags.Values)
+                            foreach (var tag in fieldTagSet)
+                                if (ctx.IsPropagating(tag))
+                                    tags.Add(tag);
+                    }
                 }
                 // Let-bound local carrying inferred tags
                 if (locals.TryGetValue(id.Name, out var localTags))
@@ -690,25 +703,34 @@ public static class TaintAnalyzer
                 break;
 
             case MemberAccessExpr member:
-                // Accessing a tagged field of a shape-typed parameter,
-                // e.g. user.Email where Email is @PII
-                if (member.Object is IdentifierExpr targetId)
+                // Accessing a field of a shape-typed parameter: the field's own
+                // tags plus the parameter's direct taint. The shape's containment
+                // taint (tags on *other* fields) does not project onto this field —
+                // accessing an untagged field of a PII-carrying shape extracts
+                // clean data.
+                if (member.Object is IdentifierExpr targetId &&
+                    func.Params.FirstOrDefault(p => p.Name == targetId.Name) is { } targetParam &&
+                    ctx.GetFieldTags(targetParam.Type.Name) is { } fieldTags)
                 {
-                    var targetParam = func.Params.FirstOrDefault(p => p.Name == targetId.Name);
-                    if (targetParam is not null)
+                    if (fieldTags.TryGetValue(member.MemberName, out var fieldTagSet))
                     {
-                        var fieldTags = ctx.GetFieldTags(targetParam.Type.Name);
-                        if (fieldTags is not null &&
-                            fieldTags.TryGetValue(member.MemberName, out var fieldTagSet))
-                        {
-                            foreach (var tag in fieldTagSet)
-                                if (ctx.IsPropagating(tag))
-                                    tags.Add(tag);
-                        }
+                        foreach (var tag in fieldTagSet)
+                            if (ctx.IsPropagating(tag))
+                                tags.Add(tag);
                     }
+                    // Direct taint on the parameter itself, plus any rebinding.
+                    foreach (var tag in targetParam.Tags)
+                        if (ctx.IsPropagating(tag.Name))
+                            tags.Add(tag.Name);
+                    if (locals.TryGetValue(targetId.Name, out var objectLocalTags))
+                        tags.UnionWith(objectLocalTags);
                 }
-                // Also inherit the object's own taint
-                tags.UnionWith(InferExpressionTags(member.Object, func, ctx, locals));
+                else
+                {
+                    // Unknown object type or field map: conservative — inherit
+                    // the object's full taint (direct + containment).
+                    tags.UnionWith(InferExpressionTags(member.Object, func, ctx, locals));
+                }
                 break;
 
             case CallExpr call:
