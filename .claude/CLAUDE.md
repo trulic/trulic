@@ -38,7 +38,7 @@ Trulic generates always up to date documentation from the source.
 - Error handling: `Expect(...)` records a construct-aware diagnostic (message names the construct and the offending token; `Label`/`Help`/`Expected`/`Found` enrichment) and throws the shared `ParseFailureException`, which unwinds to the nearest recovery loop — declaration, shape-member, or statement level — where the parser synchronizes and continues, so one parse reports every independent error
 - Speculation (`Speculate(...)`: position save/restore with diagnostics suppressed) is used only where the grammar is genuinely ambiguous: generic args vs less-than, constructor braces vs block braces, if-statement vs if-expression
 - Rendered parser messages are snapshot-locked (`src/Trulic.Compiler.Tests/Diagnostics/MessageSnapshots/` and `samples/bad/expected/`); intentional message changes are accepted by re-running tests with `UPDATE_GOLDENS=1`
-- Parser is the performance bottleneck of the compile pipeline; if optimization is needed, target the parser first
+- Parsing is no longer the pipeline bottleneck (the recursive-descent parser is 15-35x faster than the previous combinator parser; ~17% of end-to-end compile time on `examples/Shared.trulic`); profile before optimizing — analysis and codegen now dominate
 
 ## Testing guidelines
 
