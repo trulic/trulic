@@ -212,6 +212,45 @@ public class VerificationSchedulerTests
     }
 
     [Fact]
+    public async Task ApplyEditAsync_DuplicateVerifyBlockNames_DoesNotCrashTheEditLane()
+    {
+        // Two same-named verify blocks on one function produce duplicate
+        // entry names (VerifyEntryNaming has no cross-block disambiguator).
+        // That's a routine editing intermediate state — copy-paste a block to
+        // write a new one — and the LSP path runs on un-analyzed parses, so
+        // the scheduler must tolerate it. The crash site is the second edit:
+        // the per-entry dirty diff indexes the previous (duplicate-keyed)
+        // entry list.
+        var withDuplicates = Parse("""
+            module Sched.Dup
+
+            pure F(n: Integer): Integer
+              verify "basic" {
+                (2) == 4
+              }
+              verify "basic" {
+                (3) == 6
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var driver = IncrementalDriver.Create(new[] { ("dup.trulic", withDuplicates) });
+        using var scheduler = VerificationScheduler.Create(driver);
+
+        // First edit stores the duplicate-keyed snapshot; the second diffs
+        // against it.
+        await scheduler.ApplyEditAsync("dup.trulic", withDuplicates);
+        var results = await scheduler.ApplyEditAsync("dup.trulic", withDuplicates);
+
+        // Reaching here without ArgumentException is the contract; the
+        // duplicate-named rows both exist in the driver's entry list.
+        Assert.NotNull(results);
+        Assert.Equal(2, driver.ListEntries().Count(e => e.Name == "F_basic"));
+    }
+
+    [Fact]
     public async Task ApplyEditAsync_VerifyRowOnlyEdit_ReexecutesThatRow_WithTheNewExpectation()
     {
         // Editing a verify row's expected value (body unchanged) must

@@ -97,6 +97,55 @@ public class VerificationSchedulerConcurrencyTests
     }
 
     [Fact]
+    public async Task SpecBlockEdit_WhileDischargeInFlight_DispatchesTheEntryExactlyOnce()
+    {
+        // A Fast-tier proof discharge is in flight (gated). The user then edits
+        // only that proof's claim: the target function's hash is unchanged
+        // (spec blocks are excluded from function hashes by design) but the
+        // entry's own descriptor hash changes. The edit must (a) preempt the
+        // now-stale in-flight discharge and (b) dispatch the re-hashed entry
+        // exactly once — the per-entry dirty diff and the preempted-salvage
+        // path must not both add it to the new cycle.
+        var fake = new GatedFakeDriver();
+        var entryV1 = Entry("F_proof_doubles", "a.trulic", "M.F", VcTier.Fast) with { LogicHash = 1UL };
+        fake.SetEntries(entryV1);
+        fake.SetAffected("M.F");
+
+        using var scheduler = VerificationScheduler.Create(fake);
+
+        var firstEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.F"));
+        Assert.True(await fake.WaitForExecuteEnteredAsync(), "First discharge never started.");
+
+        // Spec-block-only edit: same entry name, new content hash, no
+        // target-level change.
+        fake.SetEntries(entryV1 with { LogicHash = 2UL });
+        fake.SetAffected();
+        var secondEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.F"));
+
+        // Let the preempted first cycle unwind and the second cycle run.
+        fake.ReleaseGate();
+        await secondEdit;
+        await firstEdit;
+        fake.ReleaseGate();
+
+        await WaitUntilAsync(() => fake.AsyncBatches.Count >= 2);
+
+        // The second edit's cycle carries the entry exactly once. Without the
+        // salvage exclusion it appears twice (once from the per-entry diff,
+        // once re-salvaged from the preempted first cycle).
+        var redispatch = fake.AsyncBatches[^1];
+        Assert.Equal(1, redispatch.Count(e => e.Name == "F_proof_doubles"));
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!condition() && DateTime.UtcNow < deadline)
+            await Task.Delay(25);
+        Assert.True(condition(), "condition not met before timeout");
+    }
+
+    [Fact]
     public async Task SharedWorkerPool_CapsConcurrentDischarges_AcrossSchedulers()
     {
         // Two schedulers (as DriverPool builds one per import closure) share a
@@ -165,6 +214,10 @@ public class VerificationSchedulerConcurrencyTests
         // sitting at the gate). Lets a test assert a discharge has NOT started
         // because it's blocked acquiring a shared worker-pool slot.
         public volatile bool ExecuteEntered;
+        // Every Fast/Background batch handed to ExecuteEntries, in dispatch
+        // order. Lets tests assert what a cycle contained (e.g. no duplicate
+        // dispatch of the same entry).
+        public List<IReadOnlyList<EntryDescriptor>> AsyncBatches { get; } = new();
 
         public void SetEntries(params EntryDescriptor[] entries) => _entries = entries.ToList();
         public void SetAffected(params string[] targets) =>
@@ -203,6 +256,7 @@ public class VerificationSchedulerConcurrencyTests
             if (list.All(d => d.Tier == VcTier.Instant))
                 return new DriverRun(System.Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>(), Results(list));
 
+            lock (AsyncBatches) AsyncBatches.Add(list);
             ExecuteEntered = true;
             _executeEntered.Release();
             // Wait for the test to release the gate OR for cancellation.

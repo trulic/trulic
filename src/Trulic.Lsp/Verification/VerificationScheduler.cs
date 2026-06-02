@@ -212,8 +212,15 @@ public sealed class VerificationScheduler : IDisposable
             // text itself was edited). Function-level hashes deliberately
             // exclude spec blocks, so without the per-entry diff a claim edit
             // would keep rendering the previous claim's outcome.
-            var previousEntryHashes = previousEntries.ToDictionary(
-                e => EntryKeyOf(e), e => e.LogicHash, StringComparer.Ordinal);
+            //
+            // Last-wins on duplicate keys: un-analyzed source can carry two
+            // same-named verify blocks on one function (e.g. a copy-pasted
+            // block mid-edit), which produces duplicate entry names. The
+            // decoration map downstream is last-wins for the same reason;
+            // a throwing ToDictionary here would crash the edit lane.
+            var previousEntryHashes = new Dictionary<string, ulong>(previousEntries.Count, StringComparer.Ordinal);
+            foreach (var previous in previousEntries)
+                previousEntryHashes[EntryKeyOf(previous)] = previous.LogicHash;
             var dirty = entries
                 .Where(e => affected.Contains(e.TargetFunction)
                     || !previousEntryHashes.TryGetValue(EntryKeyOf(e), out var priorHash)
@@ -560,9 +567,11 @@ public sealed class VerificationScheduler : IDisposable
     }
 
     /// <summary>
-    /// Identity key for the per-entry dirty diff: entry names are unique
-    /// within a file (VerifyEntryNaming / claim-name sanitisation), so
-    /// qualifying with the source file makes the key workspace-unique.
+    /// Identity key for the per-entry dirty diff: file-qualified entry name.
+    /// Names are unique per file for well-formed source, but un-analyzed
+    /// source can produce duplicates (two same-named verify blocks on one
+    /// function); consumers of this key must treat collisions as last-wins,
+    /// never as an error.
     /// </summary>
     private static string EntryKeyOf(EntryDescriptor entry) =>
         entry.SourceFile + "|" + entry.Name;
