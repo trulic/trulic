@@ -785,6 +785,44 @@ public extern Redact(input: @PII String): @Public String
     }
 
     [Fact]
+    public void UnionVariant_TaggedField_Parses()
+    {
+        var module = Parse(@"
+module Test.Tags
+
+tag PII propagates
+
+union AuditEvent {
+  UserSeen(Id: String, @PII Email: String)
+}
+");
+        var union = module.Declarations.OfType<UnionDecl>().Single();
+        var variant = Assert.Single(union.Variants);
+        Assert.Equal(2, variant.Fields.Count);
+        Assert.Empty(variant.Fields[0].Tags);
+        var tag = Assert.Single(variant.Fields[1].Tags);
+        Assert.Equal("PII", tag.Name);
+    }
+
+    [Fact]
+    public void ErrorVariant_TaggedField_Parses()
+    {
+        var module = Parse(@"
+module Test.Tags
+
+tag PII propagates
+
+error ValidationError {
+  BadEmail(@PII Address: String)
+}
+");
+        var error = module.Declarations.OfType<ErrorDecl>().Single();
+        var variant = Assert.Single(error.Variants);
+        var field = Assert.Single(variant.Fields);
+        Assert.Equal("PII", Assert.Single(field.Tags).Name);
+    }
+
+    [Fact]
     public void ReturnTypeTag_Location_IsPopulated()
     {
         var module = Parse(@"

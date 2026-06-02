@@ -922,6 +922,196 @@ public class TaintAnalyzerTests
     }
 
     // =========================================================================
+    // Statement-level taint propagation — reject / emit / expression statements
+    // push data out of the function boundary
+    // =========================================================================
+
+    [Fact]
+    public void RejectStatement_TaintedValue_IntoUntaggedErrorField_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape User {
+              @PII
+              Email: String
+            }
+
+            error ValidationError {
+              BadEmail(Address: String)
+            }
+
+            pure Validate(user: User): String
+              rejects ValidationError
+            {
+              if (true) {
+                reject ValidationError.BadEmail(user.Email);
+              }
+              return "ok";
+            }
+            """);
+        // user.Email is @PII; ValidationError.BadEmail.Address is untagged —
+        // the rejection leaks PII out of the function boundary.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Address", diag.Message);
+    }
+
+    [Fact]
+    public void RejectStatement_TaintedValue_IntoTaggedErrorField_NoWarning()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape User {
+              @PII
+              Email: String
+            }
+
+            error ValidationError {
+              BadEmail(@PII Address: String)
+            }
+
+            pure Validate(user: User): String
+              rejects ValidationError
+            {
+              if (true) {
+                reject ValidationError.BadEmail(user.Email);
+              }
+              return "ok";
+            }
+            """);
+        // The error field is tagged @PII itself — the taint is preserved, not leaked.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void EmitStatement_TaintedValue_IntoUntaggedEventField_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape User {
+              @PII
+              Email: String
+            }
+
+            union AuditEvent {
+              UserSeen(Email: String)
+            }
+
+            contextual Track(user: User): String
+              using [Moment]
+            {
+              emit AuditEvent.UserSeen(user.Email);
+              return "ok";
+            }
+            """);
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Email", diag.Message);
+    }
+
+    [Fact]
+    public void EmitStatement_TaintedValue_IntoTaggedEventField_NoWarning()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape User {
+              @PII
+              Email: String
+            }
+
+            union AuditEvent {
+              UserSeen(@PII Email: String)
+            }
+
+            contextual Track(user: User): String
+              using [Moment]
+            {
+              emit AuditEvent.UserSeen(user.Email);
+              return "ok";
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void ExprStatement_TaintedValue_IntoUntaggedConstructField_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape User {
+              @PII
+              Email: String
+            }
+
+            shape AuditRecord {
+              Detail: String
+            }
+
+            pure Process(user: User): String
+            {
+              Log(AuditRecord { Detail: user.Email });
+              return "ok";
+            }
+            """);
+        // The construct lives inside a bare expression statement; the @PII
+        // value flows into AuditRecord.Detail which is untagged.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void EmitStatement_UntaintedValue_NoWarning()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            union AuditEvent {
+              Ping(At: String)
+            }
+
+            contextual Track(moment: String): String
+              using [Moment]
+            {
+              emit AuditEvent.Ping(moment);
+              return "ok";
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void UnknownTag_OnVariantField_Produces_TRULIC2047()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            union AuditEvent {
+              UserSeen(@Pii Email: String)
+            }
+            """);
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
+        Assert.Contains("Pii", diag.Message);
+    }
+
+    // =========================================================================
     // Unknown tag references (TRULIC2047) — a typo'd tag must not silently
     // disable tracking
     // =========================================================================
