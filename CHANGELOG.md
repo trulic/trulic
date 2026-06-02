@@ -19,6 +19,12 @@ verification conditions, and live verification in the editor.
 
 ### Added
 
+- **Single-source versioning from git tags.** MinVer derives every .NET
+  assembly/package version from the release tag; the CLI's `--version` and the
+  proof-cache `trulicVersion` key read it from assembly metadata, and the
+  release workflow stamps the VS Code extension and attaches its `.vsix` to
+  the GitHub Release. No hand-maintained version numbers remain.
+
 - **Verification benchmark suite** (#324). BenchmarkDotNet coverage for the
   in-process runtime, Z3 proof discharge (cold / warm cache), decimal
   encoding, trace fingerprinting, and the live-verification inner loop —

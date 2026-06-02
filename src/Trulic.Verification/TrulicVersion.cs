@@ -6,9 +6,9 @@ namespace Trulic.Verification;
 /// <summary>
 /// The Trulic toolchain version that forms one axis of the proof-cache key
 /// <c>{logicHash, trulicVersion}</c> (ADR-0002). Read from the assembly's
-/// informational version, which <c>Directory.Build.props</c> stamps from the
-/// single <c>&lt;Version&gt;</c> source of truth (overridden from the git tag
-/// at release). Every release — even a patch that does not touch the encoder —
+/// informational version, which MinVer stamps from the latest reachable
+/// release git tag (the single source of truth for every version number).
+/// Every release — even a patch that does not touch the encoder —
 /// changes this and so clears the cache; the simplicity of a single version
 /// axis is bought at the cost of one re-discharge per release (ADR-0002).
 /// </summary>

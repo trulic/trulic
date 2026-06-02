@@ -155,21 +155,26 @@ npm install
 
 Releases are cut by [`.github/workflows/release.yml`](.github/workflows/release.yml),
 triggered when a `v*` tag is pushed. The workflow builds, tests, packs the
-NuGet packages (`Trulic.Cli`, `Trulic.Runtime`, `Trulic.SourceGenerator`),
-drafts a GitHub Release with them attached, and publishes to NuGet.org. The
-package version is derived from the tag — `v0.1.0` produces version `0.1.0`.
+NuGet packages (`Trulic.Cli`, `Trulic.Runtime`, `Trulic.SourceGenerator`) and
+the VS Code extension `.vsix`, drafts a GitHub Release with them attached, and
+publishes to NuGet.org.
+
+**The git tag is the single source of truth for every version number.**
+[MinVer](https://github.com/adamralph/minver) stamps the .NET assemblies and
+packages from the latest reachable `v*` tag at build time, and the release
+workflow stamps `vscode-extension/package.json` (committed as a `0.0.0`
+placeholder) from the same tag before packaging. There are no version numbers
+to bump in any file.
 
 To publish a release:
 
 1. Update [`CHANGELOG.md`](CHANGELOG.md) — move `Unreleased` entries into a new
    versioned section.
-2. Bump the version to match the release in both places it lives: `<Version>`
-   in [`src/Directory.Build.props`](src/Directory.Build.props) (the .NET
-   assemblies and packages) and `version` in
-   [`vscode-extension/package.json`](vscode-extension/package.json) (the VS
-   Code extension).
-3. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
-4. The workflow drafts the GitHub Release; review and publish it.
+2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+3. The workflow drafts the GitHub Release; review and publish it.
+
+Untagged builds (CI on `main`, local dev) version as the next patch with an
+`-alpha.0.<height>` pre-release suffix, e.g. `0.2.1-alpha.0.5`.
 
 ### `NUGET_API_KEY` secret
 

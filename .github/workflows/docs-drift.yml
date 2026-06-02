@@ -28,6 +28,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # MinVer derives the version from git tags; a shallow clone hides
+          # them and produces a warning + a default 0.0.0 version.
+          fetch-depth: 0
 
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
