@@ -50,7 +50,7 @@ PasswordHash: "hash-123"
 
 ## Functions
 
-### `pure ExtractEmailDomain(email: Email): String`
+### `pure ExtractEmailDomain(email: @PII Email): String`
 
 **Verified behaviors:**
 
@@ -63,4 +63,11 @@ PasswordHash: "hash-123"
 
 - **Sanitize profile**
   - `User.Standard` is { DisplayName: "Alice Smith", EmailDomain: "example.com" }
+
+### `pure RedactEmail(email: @PII Email): @Public String`
+
+**Verified behaviors:**
+
+- **Redaction declassifies**
+  - `"alice@example.com"` is "***" not tagged [@PII]
 

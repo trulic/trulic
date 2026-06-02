@@ -1,5 +1,5 @@
 {
-  "version": "0.8",
+  "version": "0.9",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -1652,6 +1652,43 @@
               ]
             }
           ]
+        },
+        {
+          "name": "RedactEmail",
+          "kind": "pure",
+          "returns": "String",
+          "returnTags": [
+            "Public"
+          ],
+          "params": [
+            {
+              "name": "email",
+              "type": "Email",
+              "tags": [
+                "PII"
+              ]
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Redaction declassifies",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"alice@example.com\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"***\"",
+                    "taggedWith": [
+                      "@PII"
+                    ],
+                    "notTagged": true
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "projections": []
@@ -2187,6 +2224,12 @@
         },
         {
           "module": "Examples.Governance",
+          "target": "assertion",
+          "owner": "RedactEmail",
+          "field": "Redaction declassifies"
+        },
+        {
+          "module": "Examples.Governance",
           "target": "field",
           "owner": "User",
           "field": "Email"
@@ -2202,10 +2245,17 @@
           "target": "param",
           "owner": "ExtractEmailDomain",
           "field": "email"
+        },
+        {
+          "module": "Examples.Governance",
+          "target": "param",
+          "owner": "RedactEmail",
+          "field": "email"
         }
       ],
       "propagatesThrough": [
-        "Examples.Governance.ExtractEmailDomain"
+        "Examples.Governance.ExtractEmailDomain",
+        "Examples.Governance.RedactEmail"
       ]
     },
     {
@@ -2229,6 +2279,11 @@
           "target": "field",
           "owner": "PublicProfile",
           "field": "EmailDomain"
+        },
+        {
+          "module": "Examples.Governance",
+          "target": "return",
+          "owner": "RedactEmail"
         }
       ],
       "propagatesThrough": []

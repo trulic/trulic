@@ -221,6 +221,41 @@ public class EndToEndTests
         Assert.Contains(user.Tags, t => t.Name == "DataOwner");
     }
 
+    [Fact]
+    public void Governance_RedactEmail_ParsesReturnTagsAndNotTaggedVerify()
+    {
+        // #117: return-type tag annotations and negated tag expectations
+        // survive the full parse of a real example file.
+        var module = TrulicParser.Parse(LoadExample("Governance.trulic"));
+        var redact = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "RedactEmail");
+
+        var returnTag = Assert.Single(redact.ReturnTags);
+        Assert.Equal("Public", returnTag.Name);
+
+        var expectation = redact.VerifyBlocks.Single().Assertions.Single().Expected;
+        Assert.True(expectation.NotTagged);
+        Assert.Equal("PII", Assert.Single(expectation.TaggedWith!).Name);
+    }
+
+    [Fact]
+    public void Governance_Declassification_ProducesNoTaintErrors()
+    {
+        // The example's declassification contract holds (the only return path
+        // is a clean literal), so the checked contract must not fire.
+        var modules = new[]
+        {
+            TrulicParser.Parse(LoadExample("Shared.trulic")),
+            TrulicParser.Parse(LoadExample("Governance.trulic")),
+        };
+        var result = SemanticAnalyzer.Analyze(modules);
+
+        Assert.DoesNotContain(result.Diagnostics, d =>
+            d.Code == Diagnostics.DiagnosticCodes.TagDeclassificationViolation);
+        Assert.DoesNotContain(result.Diagnostics, d =>
+            d.Code == Diagnostics.DiagnosticCodes.UnknownTagReference);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+    }
+
     // =========================================================================
     // Cross-module (skipped — depends on parsing all files)
     // =========================================================================

@@ -85,3 +85,16 @@ pure SanitizeForPublic(user: User): PublicProfile
     EmailDomain: ExtractEmailDomain(user.Email),
   };
 }
+
+// -----------------------------------------------------------------------------
+// Declassification — return-type tags are a checked contract (TRULIC2046):
+// every return path must actually be clean of the undeclared tags.
+// -----------------------------------------------------------------------------
+
+pure RedactEmail(email: @PII Email): @Public String
+  verify "Redaction declassifies" {
+    ("alice@example.com") is "***" not tagged [@PII]
+  }
+{
+  return "***";
+}
