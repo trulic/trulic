@@ -1,22 +1,15 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.Syntax.Parsers;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
 public class StatementParserTests
 {
-    private static AstNode ParseStatement(string source)
-    {
-        var tokens = Lexer.Tokenize(source).Tokens;
-        return TokenParser.Parse(StatementParser.Statement, tokens);
-    }
+    private static AstNode ParseStatement(string source) =>
+        TrulicParser.ParseStatement(source);
 
-    private static Block ParseBlock(string source)
-    {
-        var tokens = Lexer.Tokenize("{ " + source + " }").Tokens;
-        return TokenParser.Parse(StatementParser.Block, tokens);
-    }
+    private static Block ParseBlock(string source) =>
+        TrulicParser.ParseBlock("{ " + source + " }");
 
     // -----------------------------------------------------------------------
     // Let statement
@@ -220,8 +213,7 @@ public class StatementParserTests
     [Fact]
     public void Block_TrailingNewlineBeforeClosingBrace()
     {
-        var tokens = Lexer.Tokenize("{ return x;\n}").Tokens;
-        var block = TokenParser.Parse(StatementParser.Block, tokens);
+        var block = TrulicParser.ParseBlock("{ return x;\n}");
         Assert.Single(block.Statements);
         Assert.IsType<ReturnStatement>(block.Statements[0]);
     }

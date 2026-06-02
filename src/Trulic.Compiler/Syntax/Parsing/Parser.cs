@@ -24,10 +24,9 @@ internal sealed class ParseFailureException : Exception
 }
 
 /// <summary>
-/// Hand-written recursive-descent parser for Trulic (#263). Replaces the
-/// Superpower combinator parser with explicit error productions, recovery
-/// points for multi-error reporting, and a suggestion catalog for fix-it
-/// hints. Produces the exact same AST as the previous parser.
+/// Hand-written recursive-descent parser for Trulic (#263): explicit error
+/// productions, recovery points for multi-error reporting, and a suggestion
+/// catalog for fix-it hints.
 /// </summary>
 public sealed partial class Parser
 {
