@@ -238,10 +238,26 @@ public sealed class VerificationScheduler : IDisposable
             // edit did NOT change — they were valid in-flight work cancelled
             // only to free the lock. Entries already in `dirty` (by target
             // diff or per-entry diff) are excluded so a claim edit doesn't
-            // dispatch the same entry twice in one cycle.
+            // dispatch the same entry twice in one cycle. Salvage resolves
+            // through the CURRENT entry list (#326): a descriptor whose entry
+            // the edit renamed or deleted no longer resolves and is dropped —
+            // re-executing it would waste a discharge on an entry the driver
+            // can no longer find — and a surviving entry is re-dispatched as
+            // its current descriptor so its position and hash are fresh.
+            // Last-wins on duplicate keys, same as the per-entry diff above.
             var dirtyKeys = dirty.Select(EntryKeyOf).ToHashSet(StringComparer.Ordinal);
-            var preemptedSalvage = preempted.Where(d =>
-                !affected.Contains(d.TargetFunction) && !dirtyKeys.Contains(EntryKeyOf(d)));
+            var currentByKey = new Dictionary<string, EntryDescriptor>(entries.Count, StringComparer.Ordinal);
+            foreach (var entry in entries)
+                currentByKey[EntryKeyOf(entry)] = entry;
+            var preemptedSalvage = new List<EntryDescriptor>();
+            foreach (var descriptor in preempted)
+            {
+                var key = EntryKeyOf(descriptor);
+                if (affected.Contains(descriptor.TargetFunction) || dirtyKeys.Contains(key))
+                    continue;
+                if (currentByKey.TryGetValue(key, out var current))
+                    preemptedSalvage.Add(current);
+            }
 
             var instant = dirty.Where(e => e.Tier == VcTier.Instant).ToList();
             var async = dirty.Where(e => e.Tier != VcTier.Instant)
