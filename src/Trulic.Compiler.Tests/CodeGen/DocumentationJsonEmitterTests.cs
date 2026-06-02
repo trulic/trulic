@@ -1532,6 +1532,43 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
+    public void TagGovernance_VariantFieldSite_HasVariantFieldKind()
+    {
+        var json = EmitJson("""
+            module Test.GovVariant
+
+            tag PII propagates
+
+            union AuditEvent {
+              UserSeen(OrderId: String, @PII Email: String)
+            }
+            """);
+        var doc = ParseJson(json);
+        var governance = doc.RootElement.GetProperty("tagGovernance");
+
+        JsonElement? piiEntry = null;
+        for (var i = 0; i < governance.GetArrayLength(); i++)
+        {
+            if (governance[i].GetProperty("name").GetString() == "PII")
+                piiEntry = governance[i];
+        }
+        Assert.NotNull(piiEntry);
+
+        var sites = piiEntry.Value.GetProperty("appliedTo");
+        var foundVariantFieldSite = false;
+        for (var i = 0; i < sites.GetArrayLength(); i++)
+        {
+            // Variant fields get their own target kind (distinct from shape/
+            // entity `field` sites) with the field located as Variant.Field.
+            if (sites[i].GetProperty("target").GetString() == "variantField" &&
+                sites[i].GetProperty("owner").GetString() == "AuditEvent" &&
+                sites[i].GetProperty("field").GetString() == "UserSeen.Email")
+                foundVariantFieldSite = true;
+        }
+        Assert.True(foundVariantFieldSite, "expected a 'variantField' application site for AuditEvent UserSeen.Email");
+    }
+
+    [Fact]
     public void Verifications_NotTaggedExpectation_EmitsNotTaggedFlag()
     {
         // `is value not tagged [@Tag]` asserts the absence of a tag. The JSON
