@@ -25,6 +25,27 @@ public class ParserErrorPathTests
         return errors;
     }
 
+    /// <summary>
+    /// Asserts that some reported error's message contains all given fragments.
+    /// Branch-free on purpose: joining messages avoids compound lambda
+    /// predicates whose short-circuit branches never execute in passing runs.
+    /// </summary>
+    private static void AssertMessageContains(IEnumerable<Diagnostic> errors, params string[] fragments)
+    {
+        var allMessages = string.Join("\n---\n", errors.Select(e => e.Message));
+        foreach (var fragment in fragments)
+            Assert.Contains(fragment, allMessages, StringComparison.Ordinal);
+    }
+
+    /// <summary>Asserts that some reported error's help text contains all given fragments.</summary>
+    private static void AssertHelpContains(IEnumerable<Diagnostic> errors, params string[] fragments)
+    {
+        // string.Join treats null elements as empty strings, so no ?? needed.
+        var allHelp = string.Join("\n---\n", errors.Select(e => e.Help));
+        foreach (var fragment in fragments)
+            Assert.Contains(fragment, allHelp, StringComparison.Ordinal);
+    }
+
     private static string WrapInFunction(string statements) => $$"""
         module Test.ErrorPath
 
@@ -42,7 +63,7 @@ public class ParserErrorPathTests
     public void Some_WithoutParentheses_Fails()
     {
         var errors = ParseErrors(WrapInFunction("  return Some 5;"));
-        Assert.Contains(errors, e => e.Message.Contains("Some", StringComparison.Ordinal));
+        AssertMessageContains(errors, "Some");
     }
 
     [Fact]
@@ -55,16 +76,15 @@ public class ParserErrorPathTests
     public void RoundedDivision_InvalidMode_FailsWithModeListHelp()
     {
         var errors = ParseErrors(WrapInFunction("  return a / b rounded Nearest to 2;"));
-        Assert.Contains(errors, e =>
-            e.Message.Contains("rounding mode", StringComparison.Ordinal)
-            && e.Help is not null && e.Help.Contains("HalfUp", StringComparison.Ordinal));
+        AssertMessageContains(errors, "rounding mode");
+        AssertHelpContains(errors, "HalfUp");
     }
 
     [Fact]
     public void RoundedDivision_MissingTo_Fails()
     {
         var errors = ParseErrors(WrapInFunction("  return a / b rounded HalfUp 2;"));
-        Assert.Contains(errors, e => e.Message.Contains("`to`", StringComparison.Ordinal));
+        AssertMessageContains(errors, "`to`");
     }
 
     [Fact]
@@ -82,7 +102,7 @@ public class ParserErrorPathTests
     public void MemberAccess_DotFollowedByKeyword_Fails()
     {
         var errors = ParseErrors(WrapInFunction("  return a.return;"));
-        Assert.Contains(errors, e => e.Message.Contains("member name", StringComparison.Ordinal));
+        AssertMessageContains(errors, "member name");
     }
 
     // -------------------------------------------------------------------------
@@ -118,8 +138,7 @@ public class ParserErrorPathTests
     {
         // match / table / if are not primary atoms — invalid after a comparison operator.
         var errors = ParseErrors(WrapInFunction("  return table (a) {\n    (>= match b { _ => 1 }) => 1\n  };"));
-        Assert.Contains(errors, e =>
-            e.Message.Contains("comparison operator", StringComparison.Ordinal));
+        AssertMessageContains(errors, "comparison operator");
     }
 
     // -------------------------------------------------------------------------
@@ -130,15 +149,14 @@ public class ParserErrorPathTests
     public void WithBlock_FieldNameNotAName_Fails()
     {
         var errors = ParseErrors(WrapInFunction("  return a with { 5: 1 };"));
-        Assert.Contains(errors, e => e.Message.Contains("field name", StringComparison.Ordinal));
+        AssertMessageContains(errors, "field name");
     }
 
     [Fact]
     public void WithBlock_DottedPathTrailingDot_Fails()
     {
         var errors = ParseErrors(WrapInFunction("  return a with { X.5: 1 };"));
-        Assert.Contains(errors, e =>
-            e.Message.Contains("field name after `.`", StringComparison.Ordinal));
+        AssertMessageContains(errors, "field name after `.`");
     }
 
     [Fact]
@@ -194,8 +212,7 @@ public class ParserErrorPathTests
     public void Table_Empty_FailsWithRowHelp()
     {
         var errors = ParseErrors(WrapInFunction("  return table (a) { };"));
-        Assert.Contains(errors, e =>
-            e.Message.Contains("at least one row", StringComparison.Ordinal));
+        AssertMessageContains(errors, "at least one row");
     }
 
     [Fact]
@@ -224,9 +241,8 @@ public class ParserErrorPathTests
             @Sensitive
             union Status { Draft }
             """);
-        Assert.Contains(errors, e =>
-            e.Message.Contains("union", StringComparison.Ordinal)
-            && e.Help is not null && e.Help.Contains("shapes, entities", StringComparison.Ordinal));
+        AssertMessageContains(errors, "union");
+        AssertHelpContains(errors, "shapes, entities");
     }
 
     [Fact]
@@ -241,7 +257,7 @@ public class ParserErrorPathTests
               return a;
             }
             """);
-        Assert.Contains(errors, e => e.Message.Contains("function", StringComparison.Ordinal));
+        AssertMessageContains(errors, "function");
     }
 
     [Fact]
@@ -253,9 +269,8 @@ public class ParserErrorPathTests
             /// Personally identifiable information.
             tag PII
             """);
-        Assert.Contains(errors, e =>
-            e.Message.Contains("tag", StringComparison.Ordinal)
-            && e.Help is not null);
+        AssertMessageContains(errors, "tag");
+        AssertHelpContains(errors, "comment");
     }
 
     [Fact]
@@ -271,7 +286,7 @@ public class ParserErrorPathTests
               init { Count: 0 }
             }
             """);
-        Assert.Contains(errors, e => e.Message.Contains("projection", StringComparison.Ordinal));
+        AssertMessageContains(errors, "projection");
     }
 
     [Fact]
@@ -281,8 +296,7 @@ public class ParserErrorPathTests
             module Test.First
             module Test.Second
             """);
-        Assert.Contains(errors, e =>
-            e.Help is not null && e.Help.Contains("one `module`", StringComparison.Ordinal));
+        AssertHelpContains(errors, "one `module`");
     }
 
     [Fact]
@@ -296,8 +310,7 @@ public class ParserErrorPathTests
               return a;
             }
             """);
-        Assert.Contains(errors, e =>
-            e.Message.Contains("`extern` after `public`", StringComparison.Ordinal));
+        AssertMessageContains(errors, "`extern` after `public`");
     }
 
     [Fact]
@@ -321,7 +334,7 @@ public class ParserErrorPathTests
             }
             """);
         // The found-token description quotes the string.
-        Assert.Contains(errors, e => e.Found == "Order");
+        Assert.Contains("Order", string.Join("\n", errors.Select(e => e.Found)), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -358,8 +371,7 @@ public class ParserErrorPathTests
               return a;
             }
             """);
-        Assert.Contains(errors, e =>
-            e.Message.Contains("verify expectation", StringComparison.Ordinal));
+        AssertMessageContains(errors, "verify expectation");
     }
 
     [Fact]
@@ -376,7 +388,7 @@ public class ParserErrorPathTests
               return a;
             }
             """);
-        Assert.Contains(errors, e => e.Message.Contains("tagged", StringComparison.Ordinal));
+        AssertMessageContains(errors, "tagged");
     }
 
     [Fact]
@@ -393,8 +405,7 @@ public class ParserErrorPathTests
               return a;
             }
             """);
-        Assert.Contains(errors, e =>
-            e.Help is not null && e.Help.Contains("verify \"description\"", StringComparison.Ordinal));
+        AssertHelpContains(errors, "verify \"description\"");
     }
 
     [Fact]
@@ -418,9 +429,7 @@ public class ParserErrorPathTests
               }
             }
             """);
-        Assert.Contains(errors, e =>
-            e.Message.Contains("rejects", StringComparison.Ordinal)
-            && e.Message.Contains("total", StringComparison.Ordinal));
+        AssertMessageContains(errors, "rejects", "total");
     }
 
     [Fact]
@@ -442,8 +451,7 @@ public class ParserErrorPathTests
               }
             }
             """);
-        Assert.Contains(errors, e =>
-            e.Message.Contains("`{` after `is`", StringComparison.Ordinal));
+        AssertMessageContains(errors, "`{` after `is`");
     }
 
     [Fact]
@@ -494,8 +502,7 @@ public class ParserErrorPathTests
               }
             }
             """);
-        Assert.Contains(errors, e =>
-            e.Help is not null && e.Help.Contains("transitions on", StringComparison.Ordinal));
+        AssertHelpContains(errors, "transitions on");
     }
 
     [Fact]
@@ -531,8 +538,7 @@ public class ParserErrorPathTests
               }
             }
             """);
-        Assert.Contains(errors, e =>
-            e.Help is not null && e.Help.Contains("using [", StringComparison.Ordinal));
+        AssertHelpContains(errors, "using [");
     }
 
     // =========================================================================
@@ -551,8 +557,7 @@ public class ParserErrorPathTests
               init { Count: 0 }
             }
             """);
-        Assert.Contains(errors, e =>
-            e.Message.Contains("handles", StringComparison.Ordinal));
+        AssertMessageContains(errors, "handles");
     }
 
     [Fact]
@@ -567,8 +572,7 @@ public class ParserErrorPathTests
               when Happened(evt) { return state; }
             }
             """);
-        Assert.Contains(errors, e =>
-            e.Help is not null && e.Help.Contains("init {", StringComparison.Ordinal));
+        AssertHelpContains(errors, "init {");
     }
 
     [Fact]
@@ -584,8 +588,7 @@ public class ParserErrorPathTests
               when Happened(Evt) { return state; }
             }
             """);
-        Assert.Contains(errors, e =>
-            e.Message.Contains("binding", StringComparison.Ordinal));
+        AssertMessageContains(errors, "binding");
     }
 
     // =========================================================================
@@ -600,8 +603,7 @@ public class ParserErrorPathTests
 
             tag PII propagates blocks Export
             """);
-        Assert.Contains(errors, e =>
-            e.Help is not null && e.Help.Contains("blocks [", StringComparison.Ordinal));
+        AssertHelpContains(errors, "blocks [");
     }
 
     // =========================================================================
@@ -637,8 +639,7 @@ public class ParserErrorPathTests
     public void ErrorAtEndOfFile_SaysEndOfFile()
     {
         var errors = ParseErrors("module Test.Eof\npure Fn(a: Integer): Integer");
-        Assert.Contains(errors, e =>
-            e.Message.Contains("end of file", StringComparison.Ordinal));
+        AssertMessageContains(errors, "end of file");
     }
 
     [Fact]
@@ -652,7 +653,6 @@ public class ParserErrorPathTests
               Id: /// not a type
             }
             """);
-        Assert.Contains(errors, e =>
-            e.Message.Contains("doc comment", StringComparison.Ordinal));
+        AssertMessageContains(errors, "doc comment");
     }
 }

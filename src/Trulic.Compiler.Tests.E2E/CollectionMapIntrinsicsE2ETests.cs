@@ -33,18 +33,7 @@ public class CollectionMapIntrinsicsE2ETests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var emitResult = compilation.Emit(peStream);
-
-        if (!emitResult.Success)
-        {
-            var errors = string.Join(Environment.NewLine,
-                emitResult.Diagnostics
-                    .Where(d => d.Severity == DiagnosticSeverity.Error)
-                    .Select(d => $"  {d.Location}: {d.GetMessage()}"));
-            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
-                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
-            Assert.Fail($"Emit failed:\n{errors}\n\nGenerated sources:\n{sources}");
-        }
+        RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, "Emit failed");
 
         peStream.Seek(0, SeekOrigin.Begin);
         return Assembly.Load(peStream.ToArray());

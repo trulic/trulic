@@ -169,4 +169,20 @@ public class TrulicMapTests
         foreach (var _ in enumerable) count++;
         Assert.Equal(2, count);
     }
+
+    [Fact]
+    public void Equals_BoxedMap_SameEntries_True()
+    {
+        var a = TrulicMap.Of(("x", 1));
+        var b = TrulicMap.Of(("x", 1));
+        Assert.True(a.Equals((object)b));
+    }
+
+    [Fact]
+    public void GetHashCode_WithNullValues_DoesNotThrow()
+    {
+        var a = TrulicMap.Of(("x", (string?)null));
+        var b = TrulicMap.Of(("x", (string?)null));
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+    }
 }

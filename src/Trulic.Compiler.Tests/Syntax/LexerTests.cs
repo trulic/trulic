@@ -795,21 +795,24 @@ public class LexerTests
     {
         var tokens = Lex("rationale // note\n{ body text }");
         Assert.Equal(TokenKind.Rationale, tokens[0].Kind);
-        Assert.Contains(tokens, t => t.Kind == TokenKind.RationaleText && t.Value.Contains("body text"));
+        var text = tokens.Single(t => t.Kind == TokenKind.RationaleText);
+        Assert.Contains("body text", text.Value);
     }
 
     [Fact]
     public void Rationale_BlockCommentBeforeBrace_StillCapturesBody()
     {
         var tokens = Lex("rationale /* note */ { body text }");
-        Assert.Contains(tokens, t => t.Kind == TokenKind.RationaleText && t.Value.Contains("body text"));
+        var text = tokens.Single(t => t.Kind == TokenKind.RationaleText);
+        Assert.Contains("body text", text.Value);
     }
 
     [Fact]
     public void Rationale_MultiLineBlockCommentBeforeBrace_StillCapturesBody()
     {
         var tokens = Lex("rationale /* line1\r\nline2\rline3 */ { body }");
-        Assert.Contains(tokens, t => t.Kind == TokenKind.RationaleText && t.Value.Contains("body"));
+        var text = tokens.Single(t => t.Kind == TokenKind.RationaleText);
+        Assert.Contains("body", text.Value);
     }
 
     [Fact]

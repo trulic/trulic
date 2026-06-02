@@ -18,6 +18,24 @@ public class ParserRecoveryTests
         return diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
     }
 
+    /// <summary>
+    /// Asserts that some reported error's help text contains the fragment.
+    /// Branch-free on purpose: joining help texts avoids compound lambda
+    /// predicates whose short-circuit branches never execute in passing runs.
+    /// </summary>
+    private static void AssertHelpContains(IEnumerable<Diagnostic> errors, string fragment)
+    {
+        // string.Join treats null elements as empty strings, so no ?? needed.
+        var allHelp = string.Join("\n---\n", errors.Select(e => e.Help));
+        Assert.Contains(fragment, allHelp, StringComparison.Ordinal);
+    }
+
+    private static void AssertNoHelpContains(IEnumerable<Diagnostic> errors, string fragment)
+    {
+        var allHelp = string.Join("\n---\n", errors.Select(e => e.Help));
+        Assert.DoesNotContain(fragment, allHelp, StringComparison.Ordinal);
+    }
+
     // =========================================================================
     // Multi-error reporting (acceptance criterion: 3 independent errors → 3
     // diagnostics, not one followed by parser collapse)
@@ -257,8 +275,7 @@ public class ParserRecoveryTests
             }
             """);
 
-        Assert.Contains(errors, e =>
-            e.Help is not null && e.Help.Contains("if (condition)", StringComparison.Ordinal));
+        AssertHelpContains(errors, "if (condition)");
     }
 
     [Fact]
@@ -293,8 +310,7 @@ public class ParserRecoveryTests
             }
             """);
 
-        Assert.Contains(errors, e =>
-            e.Help is not null && e.Help.Contains("check", StringComparison.Ordinal));
+        AssertHelpContains(errors, "check");
     }
 
     [Fact]
@@ -340,8 +356,7 @@ public class ParserRecoveryTests
             }
             """);
 
-        Assert.Contains(errors, e =>
-            e.Help is not null && e.Help.Contains("did you mean `shape`?", StringComparison.Ordinal));
+        AssertHelpContains(errors, "did you mean `shape`?");
     }
 
     [Fact]
@@ -353,8 +368,7 @@ public class ParserRecoveryTests
             unoin Status { Draft }
             """);
 
-        Assert.Contains(errors, e =>
-            e.Help is not null && e.Help.Contains("did you mean `union`?", StringComparison.Ordinal));
+        AssertHelpContains(errors, "did you mean `union`?");
     }
 
     [Fact]
@@ -362,8 +376,7 @@ public class ParserRecoveryTests
     {
         var errors = ParseErrors("modle Test.Orders");
 
-        Assert.Contains(errors, e =>
-            e.Help is not null && e.Help.Contains("did you mean `module`?", StringComparison.Ordinal));
+        AssertHelpContains(errors, "did you mean `module`?");
     }
 
     [Fact]
@@ -377,8 +390,7 @@ public class ParserRecoveryTests
             }
             """);
 
-        Assert.DoesNotContain(errors, e =>
-            e.Help is not null && e.Help.Contains("did you mean", StringComparison.Ordinal));
+        AssertNoHelpContains(errors, "did you mean");
     }
 
     // =========================================================================

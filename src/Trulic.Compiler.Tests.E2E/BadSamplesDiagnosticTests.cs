@@ -53,9 +53,8 @@ public class BadSamplesDiagnosticTests
         var source = ReadSample(name);
         var (module, diagnostics) = TrulicParser.TryParse(source);
 
-        Assert.True(
-            module is null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error),
-            $"samples/bad/{name}.trulic parsed cleanly — a 'bad' sample must fail to parse.");
+        // TryParse contract: any error diagnostic means a null module.
+        Assert.Null(module);
         Assert.NotEmpty(diagnostics);
     }
 
@@ -98,21 +97,16 @@ public class BadSamplesDiagnosticTests
     [Fact]
     public void NoOrphanedGoldens()
     {
-        if (!Directory.Exists(ExpectedDir))
-            return;
-
         var samples = Directory.GetFiles(BadSamplesDir, "*.trulic")
             .Select(Path.GetFileNameWithoutExtension)
             .ToHashSet(StringComparer.Ordinal);
 
         var orphans = Directory.GetFiles(ExpectedDir, "*.txt")
             .Select(Path.GetFileNameWithoutExtension)
-            .Where(g => !samples.Contains(g))
-            .ToList();
+            .ToHashSet(StringComparer.Ordinal);
+        orphans.ExceptWith(samples);
 
-        Assert.True(orphans.Count == 0,
-            "Goldens without a matching sample (delete them or restore the sample): " +
-            string.Join(", ", orphans));
+        Assert.Empty(orphans);
     }
 
     private static string ReadSample(string name) =>

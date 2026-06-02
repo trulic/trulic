@@ -101,6 +101,29 @@ public class VerificationContextFlowTests
         Assert.Equal(new[] { 1 }, calls);
     }
 
+    [Fact]
+    public void WithBranch_NoActiveContext_ReturnsValueWithoutRecording()
+    {
+        VerificationContext.SetCurrent(null);
+        Assert.Equal(42, VerificationContext.WithBranch(1, 0, 42));
+    }
+
+    [Fact]
+    public void WithBranch_ActiveContext_RecordsAndReturnsValue()
+    {
+        var calls = new List<(int BranchId, int OutcomeId)>();
+        VerificationContext.SetCurrent(new StubRunContext((b, o) => calls.Add((b, o))));
+        try
+        {
+            Assert.Equal("value", VerificationContext.WithBranch(7, 1, "value"));
+            Assert.Equal(new[] { (7, 1) }, calls);
+        }
+        finally
+        {
+            VerificationContext.SetCurrent(null);
+        }
+    }
+
     private sealed class StubRunContext : IVerificationRunContext
     {
         private readonly Action<int, int> _onRecord;

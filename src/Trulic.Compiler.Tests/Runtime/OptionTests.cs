@@ -162,4 +162,23 @@ public class OptionTests
     [Fact]
     public void Equals_Null_ReturnsFalse() =>
         Assert.False(Option.Some(42).Equals(null));
+
+    [Fact]
+    public void Equals_BoxedOption_SameValue_True() =>
+        Assert.True(Option.Some(42).Equals((object)Option.Some(42)));
+
+    [Fact]
+    public void Equals_BoxedOption_DifferentValue_False() =>
+        Assert.False(Option.Some(42).Equals((object)Option.Some(7)));
+
+    [Fact]
+    public void Some_DifferentValues_DifferentHashCodes() =>
+        Assert.NotEqual(Option.Some(1).GetHashCode(), Option.Some(2).GetHashCode());
+
+    [Fact]
+    public void InequalityOperator_Works()
+    {
+        Assert.True(Option.Some(1) != Option.Some(2));
+        Assert.False(Option.Some(1) != Option.Some(1));
+    }
 }
