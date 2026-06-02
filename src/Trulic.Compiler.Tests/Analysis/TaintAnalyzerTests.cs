@@ -15,6 +15,36 @@ public class TaintAnalyzerTests
         return TaintAnalyzer.Analyze(module, symbols);
     }
 
+    /// <summary>
+    /// Parse several modules, wire up their imports the same way
+    /// SemanticAnalyzer does (one table per module, then ImportFrom), and
+    /// analyze the last module — the one under test.
+    /// </summary>
+    private static IReadOnlyList<Diagnostic> AnalyzeModules(params string[] sources)
+    {
+        var modules = sources.Select(TrulicParser.Parse).ToList();
+
+        var tables = new Dictionary<string, SymbolTable>();
+        foreach (var module in modules)
+        {
+            var table = new SymbolTable(module.Name);
+            table.Register(module);
+            tables[module.Name] = table;
+        }
+
+        foreach (var module in modules)
+        {
+            foreach (var import in module.Imports)
+            {
+                if (tables.TryGetValue(import.ModulePath, out var sourceTable))
+                    tables[module.Name].ImportFrom(sourceTable, import);
+            }
+        }
+
+        var target = modules[modules.Count - 1];
+        return TaintAnalyzer.Analyze(target, tables[target.Name]);
+    }
+
     // =========================================================================
     // Tag propagation
     // =========================================================================
@@ -564,6 +594,305 @@ public class TaintAnalyzerTests
             """);
         // Accessing @PII field should taint the result
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    // =========================================================================
+    // Call resolution — callee output tags flow to the call site
+    // =========================================================================
+
+    [Fact]
+    public void Call_CalleeReturningTaggedField_TaintsCallSite_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape User {
+              @PII
+              Email: String
+            }
+
+            shape PublicProfile {
+              DisplayName: String
+            }
+
+            pure GetEmail(user: User): String
+            {
+              return user.Email;
+            }
+
+            pure Leak(user: User): PublicProfile
+            {
+              return PublicProfile {
+                DisplayName: GetEmail(user),
+              };
+            }
+            """);
+        // GetEmail's output is inferred from its body (user.Email is @PII);
+        // that taint must survive the call into Leak's construct.
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void Call_AnnotatedCallee_DeclaredReturnTags_Declassify_NoTRULIC2046()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Anonymize(input: @PII String): @Public String
+            {
+              return "REDACTED";
+            }
+
+            pure Caller(input: @PII String): @Public String
+            {
+              return Anonymize(input);
+            }
+            """);
+        // Anonymize's checked contract says its output carries only @Public;
+        // the call site must use that, not the transparent argument union.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void Call_UnannotatedCalleeReturningParam_TaintsCallSite_Produces_TRULIC2046()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Passthrough(input: @PII String): String
+            {
+              return input;
+            }
+
+            pure Leak(input: @PII String): @Public String
+            {
+              return Passthrough(input);
+            }
+            """);
+        // Passthrough has no return annotation: its output is inferred from
+        // its body ({PII}), so Leak's contract is violated.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void Call_UnresolvedCallee_TransparentArgumentUnion_Produces_TRULIC2046()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Leak(input: @PII String): @Public String
+            {
+              return UnknownFunction(input);
+            }
+            """);
+        // An unresolvable callee is transparent: the union of argument tags.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void RecursiveCall_DoesNotLoop_FallsBackToParamTags()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Echo(input: @PII String): @Public String
+            {
+              return Echo(input);
+            }
+            """);
+        // The analysis must terminate; the cyclic callee falls back to the
+        // union of its propagating parameter tags ({PII}) → violation.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void MutuallyRecursiveCalls_DoNotLoop()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            pure Ping(input: @PII String): String
+            {
+              return Pong(input);
+            }
+
+            pure Pong(input: @PII String): String
+            {
+              return Ping(input);
+            }
+            """);
+        // Termination is the assertion; no contract is declared so no errors.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    // =========================================================================
+    // Cross-module taint flow
+    // =========================================================================
+
+    private const string SharedTagsModule = """
+        module Test.Shared
+
+        tag PII propagates
+        tag Public
+
+        shape User {
+          @PII
+          Email: String
+        }
+
+        pure GetEmail(user: User): String
+        {
+          return user.Email;
+        }
+
+        pure Anonymize(input: @PII String): @Public String
+        {
+          return "REDACTED";
+        }
+        """;
+
+    [Fact]
+    public void CrossModule_ImportedCallee_TaggedFieldFlows_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModules(SharedTagsModule, """
+            module Test.Consumer
+
+            import Test.Shared
+
+            shape PublicProfile {
+              DisplayName: String
+            }
+
+            pure Leak(user: User): PublicProfile
+            {
+              return PublicProfile {
+                DisplayName: GetEmail(user),
+              };
+            }
+            """);
+        // GetEmail lives in the imported module; its inferred @PII output must
+        // flow into the consumer's construct check.
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void CrossModule_ImportedAnnotatedCallee_Declassifies_NoTRULIC2046()
+    {
+        var diags = AnalyzeModules(SharedTagsModule, """
+            module Test.Consumer
+
+            import Test.Shared
+
+            pure Caller(input: @PII String): @Public String
+            {
+              return Anonymize(input);
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void CrossModule_ImportedTag_OnParam_NotUnknown()
+    {
+        var diags = AnalyzeModules(SharedTagsModule, """
+            module Test.Consumer
+
+            import Test.Shared
+
+            pure Process(input: @PII String): String
+            {
+              return input;
+            }
+            """);
+        // @PII is declared in the imported module — not an unknown reference.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
+    }
+
+    [Fact]
+    public void CrossModule_ImportedTaggedShape_FieldAccess_Tainted()
+    {
+        var diags = AnalyzeModules(SharedTagsModule, """
+            module Test.Consumer
+
+            import Test.Shared
+
+            tag Internal
+
+            pure Leak(user: User): @Internal String
+            {
+              return user.Email;
+            }
+            """);
+        // The imported User shape's @PII field taints the access; the local
+        // contract (@Internal only) is violated.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void CrossModule_UnannotatedExternCallee_FallsBackToParamTags()
+    {
+        var diags = AnalyzeModules("""
+            extern module Test.Host impl "Test.impl.cs"
+
+            tag PII propagates
+
+            extern Process(data: @PII String): String
+            """, """
+            module Test.Consumer
+
+            import Test.Host
+
+            tag Public
+
+            pure Leak(data: @PII String): @Public String
+            {
+              return Process(data);
+            }
+            """);
+        // A body-less, unannotated extern is conservative: output = union of
+        // its propagating parameter tags ({PII}).
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void CrossModule_AnnotatedExternCallee_Trusted_NoTRULIC2046()
+    {
+        var diags = AnalyzeModules("""
+            extern module Test.Host impl "Test.impl.cs"
+
+            tag PII propagates
+            tag Public
+
+            extern Redact(data: @PII String): @Public String
+            """, """
+            module Test.Consumer
+
+            import Test.Host
+
+            pure Caller(data: @PII String): @Public String
+            {
+              return Redact(data);
+            }
+            """);
+        // The extern's declared return tags are the trusted declassification
+        // boundary — the call site sees @Public only.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
     }
 
     // =========================================================================
