@@ -205,6 +205,18 @@ public class MessageSnapshotTests
                   Id: String
                 }
                 """,
+
+            ["semantic-tag-declassification-violation"] = """
+                module Test.Sem
+
+                tag PII propagates
+                tag Public
+
+                pure Leak(input: @PII String): @Public String
+                {
+                  return input;
+                }
+                """,
         };
 
     public static TheoryData<string> SemanticCaseNames()
