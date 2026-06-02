@@ -1,0 +1,5 @@
+error[TRULIC1001]: Parse error: expected Eof near 'shape' (Shape) at line 5:1
+  --> trans-forbidden-missing-arrow.trulic:5:1
+  |
+5 | shape Order {
+  | ^

@@ -1,0 +1,6 @@
+error[TRULIC1001]: Parse error: expected Identifier or TypeIdentifier near '
+' (Newline) at line 2:16
+  --> namespace-trailing-dot.trulic:2:16
+  |
+2 | namespace Acme.
+  |                ^

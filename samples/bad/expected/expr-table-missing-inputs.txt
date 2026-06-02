@@ -1,0 +1,5 @@
+error[TRULIC1001]: Parse error: expected Eof near 'pure' (Pure) at line 3:1
+  --> expr-table-missing-inputs.trulic:3:1
+  |
+3 | pure Fn(x: String): Decimal
+  | ^

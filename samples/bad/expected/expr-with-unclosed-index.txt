@@ -1,0 +1,5 @@
+error[TRULIC1001]: Parse error: expected Eof near 'pure' (Pure) at line 6:1
+  --> expr-with-unclosed-index.trulic:6:1
+  |
+6 | pure Bad(order: Order): Order {
+  | ^

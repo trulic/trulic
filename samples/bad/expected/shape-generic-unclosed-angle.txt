@@ -1,0 +1,5 @@
+error[TRULIC1001]: Parse error: expected Eof near 'shape' (Shape) at line 3:1
+  --> shape-generic-unclosed-angle.trulic:3:1
+  |
+3 | shape Page<T {
+  | ^

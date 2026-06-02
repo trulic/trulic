@@ -1,0 +1,5 @@
+error[TRULIC1001]: Parse error: expected Eof near 'projection' (Projection) at line 6:1
+  --> proj-verify-rejects-unsupported.trulic:6:1
+  |
+6 | projection Dashboard handles OrderEvent {
+  | ^

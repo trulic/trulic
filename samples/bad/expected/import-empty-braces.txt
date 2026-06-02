@@ -1,0 +1,5 @@
+error[TRULIC1001]: Parse error: expected TypeIdentifier near '}' (RBrace) at line 3:26
+  --> import-empty-braces.trulic:3:26
+  |
+3 | import Examples.Shared { }
+  |                          ^

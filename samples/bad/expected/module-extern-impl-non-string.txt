@@ -1,0 +1,5 @@
+error[TRULIC1001]: Parse error: expected StringLiteral near 'Security' (TypeIdentifier) at line 1:38
+  --> module-extern-impl-non-string.trulic:1:38
+  |
+1 | extern module Standard.Security impl Security
+  |                                      ^

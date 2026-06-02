@@ -1,0 +1,6 @@
+error[TRULIC1001]: Parse error: expected Identifier or TypeIdentifier near '
+' (Newline) at line 3:7
+  --> import-without-path.trulic:3:7
+  |
+3 | import
+  |       ^

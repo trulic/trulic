@@ -1,0 +1,5 @@
+error[TRULIC1001]: Parse error: expected Eof near '{' (LBrace) at line 4:1
+  --> func-extern-with-body.trulic:4:1
+  |
+4 | {
+  | ^

@@ -1,0 +1,6 @@
+error[TRULIC1001]: Parse error: expected StringLiteral near '
+' (Newline) at line 1:37
+  --> module-extern-impl-without-path.trulic:1:37
+  |
+1 | extern module Standard.Security impl
+  |                                     ^
