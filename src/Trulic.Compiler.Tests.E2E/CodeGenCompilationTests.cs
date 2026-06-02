@@ -929,9 +929,10 @@ public class CodeGenCompilationTests
         // case where a trait is emitted into the namespace of a module that
         // never imports the trait's type dependencies (e.g. Billable.Total:
         // Money emitted into PropertyVerification, which imports nothing).
+        // Relative paths (not bare file names) so the test stays correct if
+        // the examples corpus ever gains subdirectories.
         var allFiles = Directory.GetFiles(ExamplesDir, "*.trulic", SearchOption.AllDirectories)
-            .Select(Path.GetFileName)
-            .Cast<string>()
+            .Select(p => Path.GetRelativePath(ExamplesDir, p))
             .ToArray();
         Assert.True(allFiles.Length >= 2, "examples/ corpus should contain multiple modules");
 
