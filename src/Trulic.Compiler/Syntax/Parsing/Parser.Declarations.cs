@@ -1063,6 +1063,7 @@ public sealed partial class Parser
         var parameters = ParseParamListOrEmpty();
         Expect(TokenKind.Colon, $"after the parameters of `{name.Value}` for its return type",
             help: "function signatures are written `Name(params): ReturnType`");
+        var returnTags = ParseReturnTags();
         var returnType = ParseTypeRefInternal();
         SkipNewlines();
 
@@ -1135,6 +1136,7 @@ public sealed partial class Parser
         {
             ProofBlocks = proofs,
             ConjectureBlocks = conjectures,
+            ReturnTags = returnTags,
         };
     }
 
@@ -1156,6 +1158,7 @@ public sealed partial class Parser
         var parameters = ParseParamListOrEmpty();
         Expect(TokenKind.Colon, $"after the parameters of `{name.Value}` for its return type",
             help: "function signatures are written `Name(params): ReturnType`");
+        var returnTags = ParseReturnTags();
         var returnType = ParseTypeRefInternal();
         SkipNewlines();
 
@@ -1184,7 +1187,23 @@ public sealed partial class Parser
             IsPublic = isPublic,
             ProofBlocks = proofs,
             ConjectureBlocks = conjectures,
+            ReturnTags = returnTags,
         };
+    }
+
+    /// <summary>
+    /// Tag annotations preceding a function's return type:
+    /// <c>): @Tag* TypeRef</c>, symmetric with parameter syntax.
+    /// </summary>
+    private IReadOnlyList<TagApplication> ParseReturnTags()
+    {
+        if (Kind != TokenKind.At)
+            return Array.Empty<TagApplication>();
+
+        var tags = new List<TagApplication>();
+        while (Kind == TokenKind.At)
+            tags.Add(ParseTagApplication());
+        return tags;
     }
 
     // -------------------------------------------------------------------------

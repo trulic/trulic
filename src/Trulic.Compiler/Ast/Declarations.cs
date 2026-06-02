@@ -185,6 +185,15 @@ public record FunctionDecl(
     public IReadOnlyList<ConjectureBlock> ConjectureBlocks { get; init; } = Array.Empty<ConjectureBlock>();
 
     /// <summary>
+    /// Tag annotations on the return type (`): @Tag* TypeRef`), kept separate
+    /// from <see cref="ReturnType"/> the same way <see cref="ParamDecl"/> keeps
+    /// its tags separate from its type. For bodied functions these are a
+    /// checked declassification contract (TRULIC2046); for extern functions
+    /// they are the trusted output tags of the host implementation.
+    /// </summary>
+    public IReadOnlyList<TagApplication> ReturnTags { get; init; } = Array.Empty<TagApplication>();
+
+    /// <summary>
     /// Visibility of an <c>extern</c> function's emitted C# wrapper (ADR-0005):
     /// <c>public extern …</c> maps to a host-callable <c>public</c> partial,
     /// a bare <c>extern …</c> to <c>internal</c> (library-internal). Default
