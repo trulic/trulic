@@ -1350,14 +1350,22 @@ public sealed partial class Parser
         }
 
         var value = ParseExpr();
-        Expect(TokenKind.Tagged, "after the expected value",
-            help: "value expectations with tags are written `is <value> tagged [@Tag]`");
+        // `not tagged [...]` negates the expectation: the value must NOT carry
+        // the listed tags (declassification assertion).
+        var notTagged = Match(TokenKind.Not);
+        Expect(TokenKind.Tagged, notTagged ? "after `not`" : "after the expected value",
+            help: notTagged
+                ? "negated tag expectations are written `is <value> not tagged [@Tag]`"
+                : "value expectations with tags are written `is <value> tagged [@Tag]`");
         Expect(TokenKind.LBracket, "after `tagged` to list the expected tags");
         SkipNewlines();
         var tags = ParseCommaSep(ParseTagApplication, TokenKind.RBracket);
         SkipNewlines();
         Expect(TokenKind.RBracket, "to close the expected tag list");
-        return new VerifyExpectation(value, null, null, null, tags, loc);
+        return new VerifyExpectation(value, null, null, null, tags, loc)
+        {
+            NotTagged = notTagged,
+        };
     }
 
     private VerifyExpectation ParseEqualityExpectation(VerifyExpectationSet set, SourceLocation loc)

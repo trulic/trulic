@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.8";
+    internal const string ArtifactVersion = "0.9";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -958,6 +958,10 @@ public static class DocumentationJsonEmitter
             foreach (var t in expected.TaggedWith)
                 w.WriteStringValue(TrulicExpressionFormatter.FormatTag(t));
             w.WriteEndArray();
+            // `not tagged [...]` asserts absence; the key is omitted for the
+            // positive form so existing artifacts are unchanged.
+            if (expected.NotTagged)
+                w.WriteBoolean("notTagged", true);
         }
         w.WriteEndObject();
 

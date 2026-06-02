@@ -306,6 +306,14 @@ public record VerifyExpectation(
 ) : AstNode(Location)
 {
     public string ComparisonOp { get; init; } = "==";
+
+    /// <summary>
+    /// True when the tag expectation is negated: <c>is value not tagged [@Tag]</c>
+    /// asserts the absence of the listed tags (declassification), as opposed to
+    /// the positive <c>is value tagged [@Tag]</c> propagation form. Only
+    /// meaningful when <see cref="TaggedWith"/> is non-null.
+    /// </summary>
+    public bool NotTagged { get; init; }
 }
 
 // ---------------------------------------------------------------------------
