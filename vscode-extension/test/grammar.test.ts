@@ -1,0 +1,147 @@
+// TextMate grammar snapshot tests: tokenize representative .trulic snippets
+// and assert that tag applications get the tag scope in every position the
+// language allows them — shape fields, parameter lists, return types, and
+// union/error variant fields. A grammar context that forgets to include
+// #annotations regresses here instead of shipping silently (#117).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import * as oniguruma from "vscode-oniguruma";
+import * as textmate from "vscode-textmate";
+
+const GRAMMAR_PATH = join(__dirname, "..", "syntaxes", "trulic.tmLanguage.json");
+const WASM_PATH = join(
+  __dirname,
+  "..",
+  "node_modules",
+  "vscode-oniguruma",
+  "release",
+  "onig.wasm",
+);
+
+const TAG_SCOPE = "entity.name.tag.trulic";
+
+interface Token {
+  text: string;
+  scopes: string[];
+}
+
+let grammar: textmate.IGrammar;
+
+beforeAll(async () => {
+  const wasmBin = readFileSync(WASM_PATH);
+  const onigLib = oniguruma.loadWASM(wasmBin.buffer as ArrayBuffer).then(() => ({
+    createOnigScanner: (patterns: string[]) => new oniguruma.OnigScanner(patterns),
+    createOnigString: (s: string) => new oniguruma.OnigString(s),
+  }));
+
+  const registry = new textmate.Registry({
+    onigLib,
+    loadGrammar: async (scopeName) => {
+      if (scopeName === "source.trulic") {
+        return textmate.parseRawGrammar(readFileSync(GRAMMAR_PATH, "utf-8"), GRAMMAR_PATH);
+      }
+      return null;
+    },
+  });
+
+  const loaded = await registry.loadGrammar("source.trulic");
+  if (!loaded) throw new Error("failed to load the trulic grammar");
+  grammar = loaded;
+});
+
+/** Tokenize lines, threading the rule stack so multi-line contexts work. */
+function tokenize(source: string): Token[][] {
+  let ruleStack = textmate.INITIAL;
+  return source.split("\n").map((line) => {
+    const result = grammar.tokenizeLine(line, ruleStack);
+    ruleStack = result.ruleStack;
+    return result.tokens.map((t) => ({
+      text: line.substring(t.startIndex, t.endIndex),
+      scopes: t.scopes,
+    }));
+  });
+}
+
+/** The texts of all tokens (across all lines) carrying the tag-name scope. */
+function tagNames(lines: Token[][]): string[] {
+  return lines
+    .flat()
+    .filter((t) => t.scopes.includes(TAG_SCOPE))
+    .map((t) => t.text.trim())
+    .filter((text) => text.length > 0);
+}
+
+describe("tag application highlighting", () => {
+  it("highlights tags on shape fields", () => {
+    const lines = tokenize(
+      ["shape User {", "  @PII", "  Email: String", "}"].join("\n"),
+    );
+    expect(tagNames(lines)).toContain("PII");
+  });
+
+  it("highlights tags inside pure function parameter lists", () => {
+    const lines = tokenize("pure Anonymize(input: @PII String): String");
+    expect(tagNames(lines)).toContain("PII");
+  });
+
+  it("highlights tags inside contextual function parameter lists", () => {
+    const lines = tokenize("contextual Track(data: @Secret String): String");
+    expect(tagNames(lines)).toContain("Secret");
+  });
+
+  it("highlights tags inside extern function parameter lists", () => {
+    const lines = tokenize("public extern Redact(input: @PII String): String");
+    expect(tagNames(lines)).toContain("PII");
+  });
+
+  it("highlights tags in the return-type position", () => {
+    const lines = tokenize("pure Anonymize(input: @PII String): @Public String");
+    const tags = tagNames(lines);
+    expect(tags).toContain("PII");
+    expect(tags).toContain("Public");
+  });
+
+  it("highlights tags on union variant fields", () => {
+    const lines = tokenize(
+      ["union AuditEvent {", "  UserSeen(OrderId: String, @PII Email: String)", "}"].join("\n"),
+    );
+    expect(tagNames(lines)).toContain("PII");
+  });
+
+  it("highlights tags on error variant fields", () => {
+    const lines = tokenize(
+      ["error ValidationError {", "  BadEmail(@PII Address: String)", "}"].join("\n"),
+    );
+    expect(tagNames(lines)).toContain("PII");
+  });
+
+  it("highlights tags in verify tagged lists", () => {
+    const lines = tokenize(
+      [
+        "pure ExtractDomain(email: @PII String): String",
+        '  verify "PII propagates" {',
+        '    ("alice@example.com") is "example.com" tagged [@PII]',
+        "  }",
+        "{",
+        "  return email;",
+        "}",
+      ].join("\n"),
+    );
+    // The param application and the assertion application both highlight.
+    const tags = tagNames(lines);
+    expect(tags.filter((t) => t === "PII").length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("keyword highlighting", () => {
+  it("treats 'not' and 'tagged' as keywords in negated tag expectations", () => {
+    const lines = tokenize('    ("x") is "REDACTED" not tagged [@PII]');
+    const keywordTexts = lines
+      .flat()
+      .filter((t) => t.scopes.some((s) => s.startsWith("keyword.")))
+      .map((t) => t.text.trim());
+    expect(keywordTexts).toContain("not");
+    expect(keywordTexts).toContain("tagged");
+  });
+});

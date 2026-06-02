@@ -439,6 +439,9 @@
           "include": "#constants"
         },
         {
+          "include": "#annotations"
+        },
+        {
           "include": "#identTypes"
         }
       ]
@@ -492,6 +495,9 @@
         },
         {
           "include": "#constants"
+        },
+        {
+          "include": "#annotations"
         },
         {
           "include": "#identTypes"
