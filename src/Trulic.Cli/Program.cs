@@ -1,12 +1,15 @@
 using Spectre.Console.Cli;
 using Trulic.Cli.Commands;
+using Trulic.Verification;
 
 var app = new CommandApp();
 
 app.Configure(config =>
 {
     config.SetApplicationName("trulic");
-    config.SetApplicationVersion("0.1.0");
+    // Derived from the assembly's informational version (stamped by MinVer
+    // from the release git tag), so `trulic --version` can never drift.
+    config.SetApplicationVersion(TrulicVersion.Current);
 
     config.AddBranch("compile", compile =>
     {

@@ -3,11 +3,11 @@
 <img src="logo.svg" alt="Trulic logo" width="96" align="left" />
 
 > [!IMPORTANT]
-> **v0.1 is an early preview.** The generated C# ABI, the `Trulic.Runtime` ABI,
-> the `trulic.json` schema, and `.trulic` source compatibility may change before
-> v0.2 without a migration path. Pin a single Trulic toolchain version across
-> producers and consumers of `.trulic` packages; expect breaking changes
-> between preview releases.
+> **Trulic 0.x is an early preview.** The generated C# ABI, the `Trulic.Runtime`
+> ABI, the `trulic.json` schema, and `.trulic` source compatibility may change
+> between 0.x releases without a migration path. Pin a single Trulic toolchain
+> version across producers and consumers of `.trulic` packages; expect breaking
+> changes between preview releases.
 
 **Trulic** (from _Truth + Logic_) is a **domain-focused specification language** for expressing business rules and invariants as executable, verifiable logic.
 

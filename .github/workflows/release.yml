@@ -1,12 +1,14 @@
 name: Release
 
 # Cuts a release when a v* tag is pushed: builds, tests, packs the NuGet
-# packages, drafts a GitHub Release with them attached, and publishes to
-# NuGet.org. The package version is derived from the tag (v0.1.0 -> 0.1.0).
+# packages and the VS Code extension, and drafts a GitHub Release with them
+# attached. Every version number is derived from the pushed tag
+# (v0.2.0 -> 0.2.0): MinVer stamps the .NET assemblies and packages, and the
+# extension's package.json is stamped before packaging.
 #
-# Requires the NUGET_API_KEY repository secret (see CONTRIBUTING.md). If the
-# secret is absent the NuGet push step is skipped — the draft Release is still
-# created so the release can be finished manually.
+# This workflow does NOT publish anywhere external. Publishing the draft
+# Release (a human action, after review) triggers publish.yml, which pushes
+# the attached artifacts to NuGet.org and the VS Code Marketplace.
 
 on:
   push:
@@ -23,16 +25,21 @@ jobs:
     permissions:
       contents: write
 
-    env:
-      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-
     steps:
       - uses: actions/checkout@v4
+        with:
+          # MinVer derives the version from git tags; a shallow clone hides them.
+          fetch-depth: 0
 
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - name: Derive version from tag
         id: version
@@ -42,9 +49,7 @@ jobs:
         run: dotnet restore src/Trulic.sln
 
       - name: Build
-        run: >
-          dotnet build src/Trulic.sln --no-restore -c Release
-          -p:Version=${{ steps.version.outputs.version }}
+        run: dotnet build src/Trulic.sln --no-restore -c Release
 
       - name: Test
         run: |
@@ -52,12 +57,31 @@ jobs:
           dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release
 
-      - name: Pack
+      - name: Pack NuGet packages
         run: |
           for proj in Trulic.Cli Trulic.Runtime Trulic.SourceGenerator; do
-            dotnet pack "src/$proj/$proj.csproj" --no-build -c Release \
-              -p:Version=${{ steps.version.outputs.version }} -o artifacts
+            dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts
           done
+
+      - name: Verify packed version matches tag
+        # MinVer reads the tag on HEAD, so this can only diverge if the tag
+        # was moved or the checkout is wrong — fail loudly instead of
+        # publishing a mislabelled package.
+        run: |
+          expected="${{ steps.version.outputs.version }}"
+          if ! ls "artifacts/Trulic.Cli.${expected}.nupkg" >/dev/null 2>&1; then
+            echo "::error::Packed version does not match tag v${expected}:"
+            ls artifacts/
+            exit 1
+          fi
+
+      - name: Package VS Code extension
+        working-directory: vscode-extension
+        run: |
+          npm install --no-audit --no-fund
+          npm version --no-git-tag-version "${{ steps.version.outputs.version }}"
+          npm run package
+          mv trulic-*.vsix ../artifacts/
 
       - name: Draft GitHub Release
         env:
@@ -66,19 +90,11 @@ jobs:
         # assets instead of failing on `gh release create`.
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" artifacts/*.nupkg --clobber
+            gh release upload "$GITHUB_REF_NAME" artifacts/*.nupkg artifacts/*.vsix --clobber
           else
             gh release create "$GITHUB_REF_NAME" \
               --draft \
               --generate-notes \
               --title "$GITHUB_REF_NAME" \
-              artifacts/*.nupkg
+              artifacts/*.nupkg artifacts/*.vsix
           fi
-
-      - name: Push to NuGet
-        if: ${{ env.NUGET_API_KEY != '' }}
-        run: >
-          dotnet nuget push "artifacts/*.nupkg"
-          --api-key "$NUGET_API_KEY"
-          --source https://api.nuget.org/v3/index.json
-          --skip-duplicate

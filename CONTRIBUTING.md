@@ -153,31 +153,48 @@ npm install
 
 ## Releasing
 
-Releases are cut by [`.github/workflows/release.yml`](.github/workflows/release.yml),
-triggered when a `v*` tag is pushed. The workflow builds, tests, packs the
-NuGet packages (`Trulic.Cli`, `Trulic.Runtime`, `Trulic.SourceGenerator`),
-drafts a GitHub Release with them attached, and publishes to NuGet.org. The
-package version is derived from the tag — `v0.1.0` produces version `0.1.0`.
+Releasing is a two-stage pipeline — build/draft, then publish:
 
-To publish a release:
+1. [`.github/workflows/release.yml`](.github/workflows/release.yml) — triggered
+   by pushing a `v*` tag. Builds, tests, packs the NuGet packages
+   (`Trulic.Cli`, `Trulic.Runtime`, `Trulic.SourceGenerator`) and the VS Code
+   extension `.vsix`, and drafts a GitHub Release with them attached. Nothing
+   is published externally.
+2. [`.github/workflows/publish.yml`](.github/workflows/publish.yml) — triggered
+   by **publishing** that draft Release (a human action, after review). Pushes
+   the attached `.nupkg`s to NuGet.org and the `.vsix` to the VS Code
+   Marketplace. Nothing is rebuilt — what was reviewed is exactly what ships.
+
+**The git tag is the single source of truth for every built version number.**
+[MinVer](https://github.com/adamralph/minver) stamps the .NET assemblies and
+packages from the latest reachable `v*` tag at build time, and the release
+workflow stamps `vscode-extension/package.json` (committed as a `0.0.0`
+placeholder) from the same tag before packaging. No file that feeds a build
+carries a version to bump; concrete versions appearing in docs are
+illustrative examples only.
+
+To publish a release (substituting the version being released for `X.Y.Z`):
 
 1. Update [`CHANGELOG.md`](CHANGELOG.md) — move `Unreleased` entries into a new
    versioned section.
-2. Bump the version to match the release in both places it lives: `<Version>`
-   in [`src/Directory.Build.props`](src/Directory.Build.props) (the .NET
-   assemblies and packages) and `version` in
-   [`vscode-extension/package.json`](vscode-extension/package.json) (the VS
-   Code extension).
-3. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
-4. The workflow drafts the GitHub Release; review and publish it.
+2. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. Review the draft GitHub Release the workflow creates, then publish it —
+   that triggers the external publishing.
 
-### `NUGET_API_KEY` secret
+Untagged builds (CI on `main`, local dev) version as the next patch with an
+`-alpha.0.<height>` pre-release suffix, e.g. `0.2.1-alpha.0.5`.
 
-The NuGet push step needs a `NUGET_API_KEY` repository secret. Create a key at
-<https://www.nuget.org/account/apikeys> scoped to the `Trulic.*` package glob,
-then add it under **Settings → Secrets and variables → Actions → New repository
-secret**. If the secret is absent the push step is skipped — the draft GitHub
-Release is still created so the release can be finished manually.
+### Publishing secrets
+
+Each publishing target needs a repository secret under **Settings → Secrets and
+variables → Actions**. If a secret is absent, that target is skipped with a
+notice — the rest of the pipeline is unaffected, and `publish.yml` can be re-run
+manually for the same tag after the secret is added.
+
+| Secret | Target | How to create |
+|--------|--------|---------------|
+| `NUGET_API_KEY` | NuGet.org | Key at <https://www.nuget.org/account/apikeys> scoped to the `Trulic.*` package glob |
+| `VSCE_PAT` | VS Code Marketplace | Azure DevOps personal access token with the **Marketplace → Manage** scope (see [vsce docs](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#get-a-personal-access-token)) |
 
 ## Analyzer Suppressions
 

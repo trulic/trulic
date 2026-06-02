@@ -1,0 +1,80 @@
+name: Publish
+
+# Publishes release artifacts to external registries when a GitHub Release is
+# published — i.e. a human reviewed the draft created by release.yml and
+# clicked "Publish release". The assets attached to the Release are downloaded
+# and pushed as-is; nothing is rebuilt, so what was reviewed is exactly what
+# ships.
+#
+#   *.nupkg -> NuGet.org             (requires NUGET_API_KEY; skipped if absent)
+#   *.vsix  -> VS Code Marketplace   (requires VSCE_PAT;      skipped if absent)
+#
+# See CONTRIBUTING.md "Releasing" for how to create the secrets. The workflow
+# can also be re-run manually for a given tag (Actions -> Publish -> Run
+# workflow), e.g. to retry after adding a missing secret.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v0.2.0)'
+        required: true
+        type: string
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    env:
+      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+
+    steps:
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p artifacts
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir artifacts
+          ls -l artifacts/
+
+      - name: Setup .NET 10
+        if: ${{ env.NUGET_API_KEY != '' }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Push NuGet packages to NuGet.org
+        if: ${{ env.NUGET_API_KEY != '' }}
+        run: >
+          dotnet nuget push "artifacts/*.nupkg"
+          --api-key "$NUGET_API_KEY"
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate
+
+      - name: NuGet publish skipped
+        if: ${{ env.NUGET_API_KEY == '' }}
+        run: echo "::notice::NUGET_API_KEY is not set — skipping NuGet.org publish. Add the secret and re-run this workflow for tag $TAG."
+
+      - name: Setup Node.js
+        if: ${{ env.VSCE_PAT != '' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Publish VS Code extension to Marketplace
+        if: ${{ env.VSCE_PAT != '' }}
+        run: npx --yes @vscode/vsce publish --packagePath artifacts/*.vsix --pat "$VSCE_PAT"
+
+      - name: Marketplace publish skipped
+        if: ${{ env.VSCE_PAT == '' }}
+        run: echo "::notice::VSCE_PAT is not set — skipping VS Code Marketplace publish. Add the secret and re-run this workflow for tag $TAG."

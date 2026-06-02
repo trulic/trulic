@@ -15,15 +15,22 @@
     <EnableCodeCoverage>true</EnableCodeCoverage>
   </PropertyGroup>
 
-  <!-- Shared NuGet package metadata. Applied to every project; only the
-       projects that opt in to packing (IsPackable not set to false) use it.
-       <Version> is the single source of truth for every .NET assembly and
-       package — the release workflow overrides it from the pushed git tag.
-       The VS Code extension is versioned independently in
-       vscode-extension/package.json; bump both together when cutting a
-       release (see CONTRIBUTING.md "Releasing"). -->
+  <!-- Versioning: the git tag is the single source of truth. MinVer derives
+       every assembly/package version from the latest reachable v* tag —
+       tagged commits build as that exact version, untagged commits as the
+       next patch with an -alpha.0.<height> pre-release suffix. Nothing is
+       hand-maintained: the VS Code extension is stamped from the same tag by
+       the release workflow (see CONTRIBUTING.md "Releasing"). -->
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MinVer" Version="7.0.0" PrivateAssets="All" />
+  </ItemGroup>
+
+  <!-- Shared NuGet package metadata. Applied to every project; only the
+       projects that opt in to packing (IsPackable not set to false) use it. -->
+  <PropertyGroup>
     <Authors>trulic</Authors>
     <Company>trulic</Company>
     <Product>Trulic</Product>

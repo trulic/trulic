@@ -162,7 +162,7 @@ Cross-module merge behaviour — requirements coverage, governance views, transi
 
 ### Pin the CLI version with `dotnet-tools.json`
 
-Commit `.config/dotnet-tools.json` to the repo so the CLI version is reproducible across local machines and CI:
+Commit `.config/dotnet-tools.json` to the repo so the CLI version is reproducible across local machines and CI (substitute the release you want to pin):
 
 ```json
 {
@@ -170,7 +170,7 @@ Commit `.config/dotnet-tools.json` to the repo so the CLI version is reproducibl
   "isRoot": true,
   "tools": {
     "trulic.cli": {
-      "version": "0.1.0",
+      "version": "<release-to-pin>",
       "commands": ["trulic"]
     }
   }

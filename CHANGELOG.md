@@ -7,7 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-06-02
+
+Verification-depth release: the unified in-process verification runtime,
+property-based proof / conjecture, decimal SMT encoding, whole-module
+verification conditions, and live verification in the editor.
+
+> **Preview status:** the 0.x line still permits breaking changes to the
+> generated C# ABI, the `Trulic.Runtime` ABI, and the `trulic.json` schema
+> without a migration path.
+
 ### Added
+
+- **Single-source versioning from git tags.** MinVer derives every .NET
+  assembly/package version from the release tag; the CLI's `--version` and the
+  proof-cache `trulicVersion` key read it from assembly metadata, and the
+  release workflow stamps the VS Code extension and attaches its `.vsix` to
+  the GitHub Release. No hand-maintained version numbers remain. Publishing to
+  NuGet.org and the VS Code Marketplace is a separate, human-gated stage:
+  it runs only when the drafted GitHub Release is published.
+
+- **Verification benchmark suite** (#324). BenchmarkDotNet coverage for the
+  in-process runtime, Z3 proof discharge (cold / warm cache), decimal
+  encoding, trace fingerprinting, and the live-verification inner loop —
+  all gated by the `--smoke` CI check (#319), which now discovers every
+  `[Benchmark]` class automatically. Adds `ExamplesCorpusTests` as the
+  permanent `compile verify` gate over `examples/`.
 
 - **Configurable emit namespaces: `namespace` clause + `namespace_prefix`** (#306, ADR-0006).
   - New optional file-level `namespace Acme.Billing.Domain` clause after the
@@ -54,6 +79,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     function inferred from capability footprint) via code actions.
   - Snapshot fixture corpus at `samples/refactors/`; 200-module refactoring
     benchmark; usage-guide section "Authoring & Refactoring".
+
+- **Externs are exception-safe via implicit `ExternFault` rejection** (#318).
+  Every extern wrapper catches host-side exceptions and rejects with an
+  injected `Unexpected` variant instead of propagating, so a faulty host
+  implementation cannot crash domain logic.
+
+- **Extern verification boundary** (#315, #280, ADR-0001 appendix).
+  - Proofs whose call graph transitively reaches an extern are refused as
+    permanently undischargeable: `Unverified` / `ExternTaint` with
+    `TRULIC3013`. Doc artifacts surface a per-function `reachesExtern` flag.
+  - `verify` and `conjecture` are now legal on externs (test vectors executed
+    against the bundled impl); `proof` on an extern is rejected (`TRULIC2043`).
+    A public extern with no verify vectors warns with `TRULIC3014`; every
+    stdlib `Security` / `Encoding` extern now carries known-answer vectors.
+  - `Bytes.Empty` / `Bytes.FromHex` / `Bytes.FromString` compile-time
+    constructors (`TRULIC2042` on invalid literals). Declared `Result<T, E>`
+    returns are extern-only (`TRULIC2044` elsewhere).
 
 - **Externs are host-implemented, not host-callable — and verified pure** (#307, ADR-0005).
   - `extern module` gains an `impl "…"` clause binding it to its host C#
@@ -136,6 +178,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `ConsumedSymbols` for safe per-VC keying (ADR-0003); module VCs
     re-discharge each run. The interactive `proof apply` / `@from-proof`
     counter-example workflow is also deferred to a follow-up.
+- **Whole-module verification conditions** (#201, ADR-0003). `compile verify`
+  discharges module-level contracts via Z3: rejection completeness, invariant
+  preservation, check satisfiability, and match exhaustiveness under guards.
+  Verified proofs are admitted as axioms; encoder failures report under the
+  tool-internal `TRULIC8xxx` range.
+- **Property-based verification: `proof` and `conjecture` blocks** (#200).
+  Quantified claims over a function's input domain — `proof` discharged
+  symbolically via Z3, `conjecture` sampled by the in-process interpreter.
+- **SMT encoding for `Decimal`** (#268). Decimals encode as `Real` with a
+  refusal predicate: operations without an exact Real model (e.g. banker's
+  rounding division) refuse discharge (`Refused` / `TRULIC3006`) instead of
+  pretending.
 - **Unified verification runtime** (`Trulic.Verification`, net10.0) — in-process
   executor for verify blocks. Parses, semantic-analyzes, emits C#, compiles
   with Roslyn, loads the resulting assembly, walks each module's
@@ -154,8 +208,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ComplexityAnalyzer` (for distinct-trace counting) and the emitter (for
   branch instrumentation in future commits). Aligns with `ComputeTCC` by
   construction so the analyzer's required count is always satisfiable.
+- **`verify` blocks inside projections** (#262). A projection may carry
+  verify cases that fold an event list from `init` state through the
+  handlers and assert the resulting state. Every non-trivial `when` handler
+  must be exercised by at least one verify case; trivial passthrough
+  handlers are exempt.
+- **`verify` blocks inside transitions** (#261, #296). A `transitions` block
+  may carry verify cases calling a transition (start state first) with
+  equality, pattern, or rejection expectations. Non-trivial entries (any
+  check clause or with-update) require a happy-path verify per entry and one
+  per declared rejection; pure arrows carry no obligation.
+- **Happy-path verification obligation** (#252). Every function must carry at
+  least one happy-path verify row (`TRULIC3001`); rejection variants named in
+  `rejects` must each be exercised (`TRULIC3002`).
 
 ### Changed (breaking)
+
+- **`extern` restricted to dedicated `extern module`** (#284, ADR-0001).
+  Extern functions can no longer be declared inside regular modules; they
+  live in `extern module` declarations, which cannot contain non-extern
+  declarations. Migration: move extern declarations into a dedicated
+  `extern module` and import it.
 
 - **TRULIC3005 semantic shift**: `InsufficientHappyPathVerification` →
   `InsufficientHappyPathDistinctTraces`. The obligation moved from "count
@@ -171,6 +244,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   See the [2026-05-27 amendment to ADR-0002](docs/adr/0002-unified-verification-runtime.md).
 - **`compile run` removed.** The command now prints a friendly redirect
   pointing at `compile verify` and exits with code 2.
+
+### Fixed
+
+- Cross-module trait emission: a trait is now emitted exactly once, by its
+  declaring module, making it one CLR type across the compilation and
+  enabling cross-module trait polymorphism in emitted C# (#324).
+- Live verification re-dispatches on spec-block-only edits (verify row,
+  proof claim, conjecture); previously decorations silently kept the
+  previous outcome (#324).
+- Multi-module codegen defects: cross-module qualification, projection
+  codegen, and the example corpus compiling end-to-end (#255, #257, #258).
+- `.fold` / `.reduce` codegen: lambda un-curried for `Aggregate` (#288).
 
 ### Removed
 
@@ -206,5 +291,6 @@ First public preview.
 - VS Code extension: syntax highlighting and language-server integration.
 - Generated, always-current documentation emitted from source.
 
-[Unreleased]: https://github.com/trulic/trulic/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/trulic/trulic/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/trulic/trulic/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/trulic/trulic/releases/tag/v0.1.0
