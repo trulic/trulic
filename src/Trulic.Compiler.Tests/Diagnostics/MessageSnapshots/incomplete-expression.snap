@@ -1,0 +1,5 @@
+error[TRULIC1001]: expected an expression, found `;`
+  --> incomplete-expression.trulic:5:13
+  |
+5 |   return a +;
+  |             ^

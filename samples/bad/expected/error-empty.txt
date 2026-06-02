@@ -1,0 +1,7 @@
+error[TRULIC1001]: error `PaymentError` must declare at least one variant
+  --> error-empty.trulic:3:22
+  |
+3 | error PaymentError { }
+  |                      ^
+  |
+help: add variant names inside the braces: `error PaymentError { NotFound, Invalid }`

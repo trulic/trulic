@@ -1,0 +1,7 @@
+module Test.Proofs
+
+pure Identity(n: Integer): Integer
+  proof "bad-type" forall (raw:) {
+    (raw) == raw
+  }
+{ return n; }

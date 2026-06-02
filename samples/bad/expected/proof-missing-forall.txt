@@ -1,0 +1,7 @@
+error[TRULIC1001]: expected `forall` to quantify the proof, found `{`
+  --> proof-missing-forall.trulic:4:26
+  |
+4 |   proof "missing-forall" {
+  |                          ^ expected `forall` here
+  |
+help: proof blocks are universally quantified: `proof "..." forall (x: Type) { ... }`

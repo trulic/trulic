@@ -1,0 +1,5 @@
+error[TRULIC1002]: Unterminated string literal
+  --> expr-unterminated-string.trulic:5:10
+  |
+5 |   return "hello;
+  |          ^

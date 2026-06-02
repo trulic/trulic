@@ -1,0 +1,3 @@
+module Test.Errors
+
+error PaymentError { }

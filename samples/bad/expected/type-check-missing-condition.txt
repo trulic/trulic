@@ -1,0 +1,5 @@
+error[TRULIC1001]: expected an expression, found end of line
+  --> type-check-missing-condition.trulic:4:8
+  |
+4 |   check
+  |        ^

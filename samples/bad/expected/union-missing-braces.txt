@@ -1,0 +1,7 @@
+error[TRULIC1001]: expected `{` to open the body of union `Status`, found `Draft`
+  --> union-missing-braces.trulic:3:14
+  |
+3 | union Status Draft, Submitted
+  |              ^^^^^ expected `{` here
+  |
+help: union declarations list their variants in braces: `union Status { VariantA, VariantB }`

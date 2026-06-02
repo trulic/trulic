@@ -1,0 +1,6 @@
+module Test.Exprs
+
+pure Greet(name: String): String
+{
+  return "hello;
+}

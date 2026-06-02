@@ -1,0 +1,7 @@
+error[TRULIC1001]: expected a parameter name, found `,`
+  --> func-double-comma-params.trulic:3:24
+  |
+3 | pure Process(a: String,, b: Integer): String
+  |                        ^
+  |
+help: parameters are written `name: Type`

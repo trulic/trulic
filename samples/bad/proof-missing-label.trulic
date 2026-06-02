@@ -1,0 +1,7 @@
+module Test.Proofs
+
+pure Identity(n: Integer): Integer
+  proof forall (n) {
+    (n) == n
+  }
+{ return n; }

@@ -1,0 +1,5 @@
+error[TRULIC1001]: expected a name after `namespace` for the emit-namespace prefix, found end of file
+  --> namespace-without-name.trulic:2:10
+  |
+2 | namespace
+  |          ^ expected a dotted name here

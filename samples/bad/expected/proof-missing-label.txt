@@ -1,0 +1,7 @@
+error[TRULIC1001]: expected a string after `proof` to label it, found `forall`
+  --> proof-missing-label.trulic:4:9
+  |
+4 |   proof forall (n) {
+  |         ^^^^^^ expected a string here
+  |
+help: proof blocks are labelled with a string: `proof "description" forall (x: Type) { ... }`

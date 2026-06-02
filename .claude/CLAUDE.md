@@ -18,7 +18,7 @@ Trulic generates always up to date documentation from the source.
 
 - The compiler lives in `src/` with these projects:
   - `Trulic.Runtime` — Option, Result, TrulicList, TrulicMap (used by generated code)
-  - `Trulic.Compiler` — Lexer, Parser (Superpower), AST, Analysis, Code Gen, Test Gen
+  - `Trulic.Compiler` — Lexer, Parser (recursive descent), AST, Analysis, Code Gen, Test Gen
   - `Trulic.SourceGenerator` — IIncrementalGenerator wrapper (must target netstandard2.0)
   - `Trulic.Cli` — Spectre.Console CLI (`compile run/check/docs`, `init`, `lsp`)
   - `Trulic.Lsp` — Language server (definition, hover, completion, document symbols, diagnostics)
@@ -33,11 +33,12 @@ Trulic generates always up to date documentation from the source.
 
 ## Parser
 
-- Uses Superpower combinators operating on `Token` streams produced by the Lexer (not raw chars)
-- A bridge in `TokenStream.cs` converts Lexer output (`IReadOnlyList<Token>`) to Superpower's `TokenList<TokenKind>` via `ParseContext` thread-local for original token access
-- All `static readonly` parser fields **must** use `Parse.Ref(() => ...)` for lazy initialization — static constructor ordering causes NullReferenceException otherwise
-- `ParserExtensions.cs` provides Pidgin-equivalent combinators missing from Superpower: `Before()`, `IgnoreMany()`, `SeparatedAndOptionallyTerminated()`, `Optional()` returning `Maybe<T>`
-- Parser is the performance bottleneck (~93% of pipeline time); if optimization is needed, target the parser first
+- Hand-written recursive-descent parser in `src/Trulic.Compiler/Syntax/Parsing/`: `Parser.cs` (core: cursor, errors, recovery, speculation) plus `Parser.Expressions.cs`, `Parser.Statements.cs`, `Parser.Declarations.cs` partials and `Suggestions.cs` (keyword typo suggestions); operates on `Token` streams produced by the Lexer (not raw chars)
+- `TrulicParser` is the public facade: `Parse`/`TryParse`/`ParseModule`, plus single-construct entry points used by tests and tooling (`ParseExpression`, `ParseBlock`, `ParseTypeRef`, `ParseFieldDecl`, ...)
+- Error handling: `Expect(...)` records a construct-aware diagnostic (message names the construct and the offending token; `Label`/`Help`/`Expected`/`Found` enrichment) and throws the shared `ParseFailureException`, which unwinds to the nearest recovery loop — declaration, shape-member, or statement level — where the parser synchronizes and continues, so one parse reports every independent error
+- Speculation (`Speculate(...)`: position save/restore with diagnostics suppressed) is used only where the grammar is genuinely ambiguous: generic args vs less-than, constructor braces vs block braces, if-statement vs if-expression
+- Rendered parser messages are snapshot-locked (`src/Trulic.Compiler.Tests/Diagnostics/MessageSnapshots/` and `samples/bad/expected/`); intentional message changes are accepted by re-running tests with `UPDATE_GOLDENS=1`
+- Parsing is no longer the pipeline bottleneck (the recursive-descent parser is 15-35x faster than the previous combinator parser; ~17% of end-to-end compile time on `examples/Shared.trulic`); profile before optimizing — analysis and codegen now dominate
 
 ## Testing guidelines
 

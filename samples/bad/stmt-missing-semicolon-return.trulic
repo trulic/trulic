@@ -1,0 +1,6 @@
+module Test.Stmts
+
+pure Add(a: Integer, b: Integer): Integer
+{
+  return a + b
+}

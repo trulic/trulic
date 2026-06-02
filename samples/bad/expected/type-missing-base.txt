@@ -1,0 +1,5 @@
+error[TRULIC1001]: expected a type, found end of line
+  --> type-missing-base.trulic:3:12
+  |
+3 | type Money:
+  |            ^ expected a type here

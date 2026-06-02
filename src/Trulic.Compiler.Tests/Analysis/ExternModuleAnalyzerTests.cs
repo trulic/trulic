@@ -115,9 +115,8 @@ public class ExternModuleAnalyzerTests
             extern FromHex(text: String): Result<Bytes, EncodingError>
             """);
 
-        Assert.DoesNotContain(diagnostics, d =>
-            d.Code == DiagnosticCodes.ExternOutsideExternModule ||
-            d.Code == DiagnosticCodes.ExternModuleHasNonExternMember);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ExternOutsideExternModule);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ExternModuleHasNonExternMember);
     }
 
     [Fact]
@@ -159,9 +158,8 @@ public class ExternModuleAnalyzerTests
             shape Order { Id: String }
             """);
 
-        Assert.DoesNotContain(diagnostics, d =>
-            d.Code == DiagnosticCodes.ExternOutsideExternModule ||
-            d.Code == DiagnosticCodes.ExternModuleHasNonExternMember);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ExternOutsideExternModule);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ExternModuleHasNonExternMember);
     }
 
     // =========================================================================

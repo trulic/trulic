@@ -1,0 +1,4 @@
+module Test.Types
+
+type Money: Decimal
+  check

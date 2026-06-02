@@ -1,0 +1,5 @@
+error[TRULIC1001]: expected a type, found `)`
+  --> proof-binding-missing-type.trulic:4:32
+  |
+4 |   proof "bad-type" forall (raw:) {
+  |                                ^ expected a type here

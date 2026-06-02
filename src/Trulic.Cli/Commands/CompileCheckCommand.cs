@@ -74,9 +74,8 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             else
             {
                 errorCount++;
-                AnsiConsole.MarkupLine($"  [red]\u2717[/] {fileName}");
-                foreach (var diag in diagnostics)
-                    AnsiConsole.MarkupLine($"    [red]ERR {diag.Code}[/] ({diag.Location.Line},{diag.Location.Column}): {Markup.Escape(diag.Message)}");
+                AnsiConsole.MarkupLine($"  [red]\u2717[/] {Markup.Escape(fileName)}");
+                DiagnosticOutput.WriteParseDiagnostics(diagnostics, source, fileName);
             }
         }
 

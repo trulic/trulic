@@ -646,6 +646,118 @@ public class TrulicProjectConfigLoaderTests
         return new TempDirectory(path);
     }
 
+    // -------------------------------------------------------------------------
+    // Config error paths: malformed sections (TRULIC4xxx diagnostics, #263)
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Load_RootIsArray_EmitsParseError()
+    {
+        using var tmp = TempJson("[1, 2, 3]");
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diag = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diag.Code);
+        Assert.Contains("must be a JSON object", diag.Message);
+        Assert.Empty(config.Trackers);
+    }
+
+    [Fact]
+    public void Load_TrackersIsArray_EmitsParseError()
+    {
+        using var tmp = TempJson("""{ "trackers": [] }""");
+        var (_, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diag = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diag.Code);
+        Assert.Contains("trackers", diag.Message);
+        Assert.Contains("must be an object", diag.Message);
+    }
+
+    [Fact]
+    public void Load_TrackerValueNotString_EmitsParseError()
+    {
+        using var tmp = TempJson("""{ "trackers": { "GH": 42 } }""");
+        var (_, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diag = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diag.Code);
+        Assert.Contains("GH", diag.Message);
+        Assert.Contains("must be a string", diag.Message);
+    }
+
+    [Fact]
+    public void Load_DiagnosticsIsNumber_EmitsParseError()
+    {
+        using var tmp = TempJson("""{ "diagnostics": 5 }""");
+        var (_, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diag = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diag.Code);
+        Assert.Contains("diagnostics", diag.Message);
+        Assert.Contains("must be an object", diag.Message);
+    }
+
+    [Fact]
+    public void Load_SeverityValueNotString_EmitsInvalidSeverity()
+    {
+        using var tmp = TempJson("""{ "diagnostics": { "TRULIC2011": 5 } }""");
+        var (_, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diag = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigInvalidSeverityValue, diag.Code);
+        Assert.Contains("TRULIC2011", diag.Message);
+        Assert.Contains("must be a string", diag.Message);
+    }
+
+    [Theory]
+    [InlineData("info", DiagnosticSeverity.Info)]
+    [InlineData("warning", DiagnosticSeverity.Warning)]
+    [InlineData("error", DiagnosticSeverity.Error)]
+    public void ApplyOverrides_EverySeverityValue_MapsToCorrespondingSeverity(
+        string configured, DiagnosticSeverity expected)
+    {
+        // TRULIC3006 (proof refusal) is overridable per #194; locked codes are
+        // covered by the NonOverridableCode tests above.
+        using var tmp = TempJson($$"""{ "diagnostics": { "TRULIC3006": "{{configured}}" } }""");
+        var (config, loadDiags) = TrulicProjectConfigLoader.Load(tmp.Path);
+        Assert.Empty(loadDiags);
+
+        var original = new Diagnostic(
+            "TRULIC3006", "Proof refused: non-exact operation",
+            DiagnosticSeverity.Warning, new Trulic.Compiler.Ast.SourceLocation(1, 1));
+        var overridden = TrulicProjectConfigLoader.ApplyOverrides(new[] { original }, config);
+
+        var result = Assert.Single(overridden);
+        Assert.Equal(expected, result.Severity);
+    }
+
+    [Fact]
+    public void Load_JsonErrorWithPosition_LocationPointsAtOffendingLine()
+    {
+        // The trailing comma syntax error is on line 3 of the file.
+        using var tmp = TempJson("{\n  \"trackers\": {},\n  ,\n}");
+        var (_, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diag = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diag.Code);
+        Assert.True(diag.Location.Line > 1, "location should point at the offending line, not the file start");
+    }
+
+    [Fact]
+    public void Discover_StartPathIsAFile_DiscoversConfigInItsDirectory()
+    {
+        using var dir = TempDir();
+        File.WriteAllText(Path.Combine(dir.Path, "trulic.json"), """{ "trackers": {} }""");
+        var filePath = Path.Combine(dir.Path, "Some.trulic");
+        File.WriteAllText(filePath, "module Test.M");
+
+        var (config, diags) = TrulicProjectConfigLoader.Discover(filePath);
+
+        Assert.Empty(diags);
+        Assert.NotNull(config);
+    }
+
     private sealed class TempFile(string path) : IDisposable
     {
         public string Path { get; } = path;

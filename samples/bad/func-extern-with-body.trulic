@@ -1,0 +1,6 @@
+module Test.Funcs
+
+extern Process(input: String): String
+{
+  return input;
+}

@@ -1,0 +1,7 @@
+error[TRULIC1001]: expected `>` to close the type parameter list, found `{`
+  --> shape-generic-unclosed-angle.trulic:3:14
+  |
+3 | shape Page<T {
+  |              ^ expected `>` here
+  |
+help: type parameters are written `shape Page<T> { ... }`

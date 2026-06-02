@@ -56,3 +56,61 @@ These rules are enforced by
    review the one-line diff.
 
 The authoritative list of live codes is `DiagnosticCodes.cs` itself.
+
+## Message quality rules
+
+Codes are contract; messages are product. Every diagnostic the compiler emits
+follows these rules — they are the sibling of the stability rules above, and
+they are what makes hitting an error feel like guidance instead of rejection.
+
+1. **Point at the cause, not the symptom.** A missing `;` is reported one
+   column past the expression it should terminate — not at whatever
+   declaration happened to follow. Error recovery continues the parse, so
+   every independent mistake gets its own diagnostic.
+2. **Name the construct.** Messages say what the parser was building
+   (`expected ':' after the field name 'Id'`), never just what token failed.
+   When a name is available (field, function, shape, union), the message
+   includes it so users can locate the issue without the snippet.
+3. **Suggest the fix when it is mechanically derivable.** Diagnostics carry an
+   optional `Help` ("add a semicolon", "did you mean `shape`?",
+   "write the condition in parentheses: `if (condition)`") rendered as a
+   trailing `help:` line. Keyword typos get Damerau-Levenshtein suggestions.
+4. **Carry structured data.** Diagnostics expose `Expected` (token/construct
+   names), `Found` (offending text), `Label` (caret annotation), and `Length`
+   (caret width) separately from the rendered English message — the hook for
+   structured/localized payloads (#69) and for tooling.
+
+### Rendering
+
+`DiagnosticRenderer` renders diagnostics rustc-style:
+
+```
+error[TRULIC1001]: expected `;` after the `return` statement, found end of line
+  --> Pay.trulic:5:15
+  |
+5 |   return a + b
+  |               ^ expected `;` here
+  |
+help: add a semicolon
+```
+
+- **Color**: ANSI color when stdout is a terminal, plain when piped or
+  redirected, always plain when `NO_COLOR` is set.
+- **Width**: snippets are pinned to 80 visible columns; longer lines are
+  windowed around the caret with `...` markers.
+- **Tabs**: rendered as 4 spaces; the caret column accounts for the expansion.
+
+### Snapshot discipline
+
+Rendered messages are locked by golden files:
+
+- `src/Trulic.Compiler.Tests/Diagnostics/MessageSnapshots/` — unit-level
+  snapshots per representative diagnostic. **Any new diagnostic added to
+  `DiagnosticCodes.cs` ships with a snapshot case here.**
+- `samples/bad/expected/` — full rendered output for every file in the
+  `samples/bad/` corpus of deliberately broken sources (≥30 files spanning
+  the grammar), exercised by `BadSamplesDiagnosticTests` (E2E).
+
+Intentional message changes are accepted by re-running tests with
+`UPDATE_GOLDENS=1` and reviewing the diff. Message drift without a reviewed
+golden diff fails CI.

@@ -1,0 +1,6 @@
+module Test.Exprs
+
+pure Max(a: Integer, b: Integer): Integer
+{
+  return if (a > b) { a };
+}

@@ -14,7 +14,7 @@ The compiler lives in `src/` with these projects:
 | Project | Target | Description |
 |---------|--------|-------------|
 | `Trulic.Runtime` | netstandard2.0 | `Option`, `Result`, `TrulicList`, `TrulicMap` — used by generated code |
-| `Trulic.Compiler` | netstandard2.0 | Lexer, Parser (Superpower), AST, Analysis, Code Gen, Test Gen |
+| `Trulic.Compiler` | netstandard2.0 | Lexer, Parser (recursive descent), AST, Analysis, Code Gen, Test Gen |
 | `Trulic.SourceGenerator` | netstandard2.0 | `IIncrementalGenerator` wrapper — the primary integration point |
 | `Trulic.Cli` | net10.0 | Spectre.Console CLI (`compile run/check`, `init`, `lsp`) |
 | `Trulic.Compiler.Tests` | net10.0 | Fast unit tests (no file I/O) |
@@ -133,11 +133,10 @@ Reviewers: reject PRs whose language-reference changes are not backed by tests (
 
 ## Parser Notes
 
-- Uses Superpower combinators operating on `Token` streams produced by the Lexer (not raw chars)
-- `TokenStream.cs` bridges Lexer output to Superpower's `TokenList<TokenKind>` via `ParseContext` thread-local
-- Parser fields that reference other static parser fields **must** use `Parse.Ref(() => ...)` for lazy initialization — static constructor ordering causes `NullReferenceException` otherwise. Self-contained parsers (e.g., `CurrentPos`, `SkipNewlines`) don't need this.
-- `ParserExtensions.cs` provides combinators missing from Superpower: `Before()`, `IgnoreMany()`, `SeparatedAndOptionallyTerminated()`, `Optional()` returning `Maybe<T>`
-- Parser is the performance bottleneck (~93% of pipeline time); target the parser first when optimizing
+- Hand-written recursive-descent parser in `src/Trulic.Compiler/Syntax/Parsing/` (core + expression/statement/declaration partials); `TrulicParser` is the public facade
+- Error productions name the construct and carry `Label`/`Help`/`Expected`/`Found` enrichment; recovery points at declaration, shape-member, and statement level give multi-error reporting
+- Rendered messages are snapshot-locked under `src/Trulic.Compiler.Tests/Diagnostics/MessageSnapshots/` and `samples/bad/expected/`; regenerate intentional changes with `UPDATE_GOLDENS=1`
+- Parsing is no longer the pipeline bottleneck (~17% of end-to-end compile time); profile before optimizing — analysis and codegen now dominate
 
 ## VS Code Extension
 

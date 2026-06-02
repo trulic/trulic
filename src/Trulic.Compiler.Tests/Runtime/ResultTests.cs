@@ -163,4 +163,34 @@ public class ResultTests
     [Fact]
     public void Equals_Null_ReturnsFalse() =>
         Assert.False(Result.Ok<int, string>(1).Equals(null));
+
+    [Fact]
+    public void Equals_BoxedResult_SameOkValue_True() =>
+        Assert.True(Result.Ok<int, string>(42).Equals((object)Result.Ok<int, string>(42)));
+
+    [Fact]
+    public void Equals_BoxedResult_NonResultObject_False() =>
+        Assert.False(Result.Ok<int, string>(42).Equals("not a result"));
+
+    [Fact]
+    public void GetHashCode_OkAndError_Differ()
+    {
+        var ok = Result.Ok<int, string>(1);
+        var error = Result.Error<int, string>("boom");
+        Assert.NotEqual(ok.GetHashCode(), error.GetHashCode());
+    }
+
+    [Fact]
+    public void InequalityOperator_Works()
+    {
+        Assert.True(Result.Ok<int, string>(1) != Result.Ok<int, string>(2));
+        Assert.False(Result.Ok<int, string>(1) != Result.Ok<int, string>(1));
+    }
+
+    [Fact]
+    public void GetHashCode_DefaultStruct_IsZero()
+    {
+        // default(Result<,>) carries a null error payload; hashing must not throw.
+        Assert.Equal(0, default(Result<int, string>).GetHashCode());
+    }
 }

@@ -70,19 +70,7 @@ public class CodegenSnapshotCompilationTests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        var errors = compilation.GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .ToList();
-
-        if (errors.Count > 0)
-        {
-            var detail = string.Join(Environment.NewLine,
-                errors.Select(d => $"  {d.Location}: {d.GetMessage()}"));
-            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
-                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
-            Assert.Fail(
-                $"Emitted C# for snapshot '{fixture}' has compilation errors:\n{detail}\n\n" +
-                $"Generated sources:\n{sources}");
-        }
+        RoslynCompilationAssert.NoErrors(
+            compilation, emitted, $"Emitted C# for snapshot '{fixture}' has compilation errors");
     }
 }

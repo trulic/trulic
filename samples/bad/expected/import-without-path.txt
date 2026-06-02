@@ -1,0 +1,5 @@
+error[TRULIC1001]: expected a name after `import` for the module path, found end of line
+  --> import-without-path.trulic:3:7
+  |
+3 | import
+  |       ^ expected a dotted name here

@@ -1,0 +1,7 @@
+module Test.Exprs
+
+pure Fn(x: String): Integer
+{
+  return match x {
+    "a" => 1
+}

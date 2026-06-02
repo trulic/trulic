@@ -1,0 +1,7 @@
+error[TRULIC1001]: expected a name inside the import list, found `}`
+  --> import-empty-braces.trulic:3:26
+  |
+3 | import Examples.Shared { }
+  |                          ^ expected a name here
+  |
+help: import lists name at least one type: `import Examples.Shared { Money, Quantity }`

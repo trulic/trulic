@@ -86,4 +86,25 @@ public class TrulicTagsTests
     {
         Assert.Throws<ArgumentNullException>(() => TrulicTags.GetTags(null!, "Email"));
     }
+
+    [Fact]
+    public void Has_ThrowsForNullPropertyName()
+    {
+        var person = new PersonRecord("a@b.com", "secret", "Alice");
+        Assert.Throws<ArgumentNullException>(() => TrulicTags.Has(person, null!, "PII"));
+    }
+
+    [Fact]
+    public void Has_ThrowsForNullTagName()
+    {
+        var person = new PersonRecord("a@b.com", "secret", "Alice");
+        Assert.Throws<ArgumentNullException>(() => TrulicTags.Has(person, "Email", null!));
+    }
+
+    [Fact]
+    public void GetTags_ThrowsForNullPropertyName()
+    {
+        var person = new PersonRecord("a@b.com", "secret", "Alice");
+        Assert.Throws<ArgumentNullException>(() => TrulicTags.GetTags(person, null!));
+    }
 }

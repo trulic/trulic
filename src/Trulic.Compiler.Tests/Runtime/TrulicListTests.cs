@@ -170,4 +170,19 @@ public class TrulicListTests
         foreach (var _ in enumerable) count++;
         Assert.Equal(2, count);
     }
+
+    [Fact]
+    public void GetHashCode_WithNullItems_DoesNotThrow()
+    {
+        var list = TrulicList.Of<string?>("a", null, "b");
+        var other = TrulicList.Of<string?>("a", null, "b");
+        Assert.Equal(list.GetHashCode(), other.GetHashCode());
+    }
+
+    [Fact]
+    public void InequalityOperator_Works()
+    {
+        Assert.True(TrulicList.Of(1, 2) != TrulicList.Of(1, 3));
+        Assert.False(TrulicList.Of(1, 2) != TrulicList.Of(1, 2));
+    }
 }

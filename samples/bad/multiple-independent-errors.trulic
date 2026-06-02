@@ -1,0 +1,13 @@
+module Test.Multi
+
+shape Order {
+  Id String
+}
+
+pure Add(a: Integer, b: Integer): Integer
+{
+  return a + b
+}
+
+union Status {
+}

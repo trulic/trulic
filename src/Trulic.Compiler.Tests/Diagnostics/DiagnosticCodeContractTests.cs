@@ -26,10 +26,6 @@ public class DiagnosticCodeContractTests
     /// </summary>
     private static readonly int[] AllocatedRanges = [1, 2, 3, 4, 5, 8];
 
-    private static bool UpdateGoldens =>
-        Environment.GetEnvironmentVariable("UPDATE_GOLDENS") is { } v
-        && (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
-
     // Reflection over DiagnosticCodes is deterministic; compute once and reuse.
     private static readonly List<(string Name, string Code)> AllCodes =
         typeof(DiagnosticCodes)
@@ -69,29 +65,14 @@ public class DiagnosticCodeContractTests
     [Fact]
     public void CodeSnapshot_MatchesCommittedList()
     {
-        var actual = BuildSnapshot();
         var snapshotPath = Path.Combine(
-            RepoRoot(), "src", "Trulic.Compiler.Tests", "Diagnostics",
+            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Diagnostics",
             "DiagnosticCodes.Snapshot.txt");
 
-        if (UpdateGoldens)
-        {
-            File.WriteAllText(snapshotPath, actual);
-            return;
-        }
-
-        Assert.True(File.Exists(snapshotPath),
-            $"Snapshot missing: {snapshotPath}. Run with UPDATE_GOLDENS=1 to create it.");
-
-        var expected = File.ReadAllText(snapshotPath).Replace("\r\n", "\n");
-        if (expected != actual)
-        {
-            Assert.Fail(
-                "Diagnostic-code snapshot drift: a code was added, renamed, or " +
-                "renumbered. If intentional, re-run with UPDATE_GOLDENS=1 and review " +
-                "the diff. Codes are append-only and never renumbered — see " +
-                "docs/diagnostics.md.");
-        }
+        GoldenFile.AssertMatches(
+            snapshotPath, BuildSnapshot(),
+            "Diagnostic-code snapshot drift: a code was added, renamed, or renumbered. " +
+            "Codes are append-only and never renumbered — see docs/diagnostics.md.");
     }
 
     private static string BuildSnapshot()
@@ -107,20 +88,4 @@ public class DiagnosticCodeContractTests
         return sb.ToString();
     }
 
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            if (Directory.Exists(Path.Combine(dir.FullName, "src"))
-                && Directory.Exists(Path.Combine(dir.FullName, "docs")))
-            {
-                return dir.FullName;
-            }
-            dir = dir.Parent;
-        }
-
-        throw new InvalidOperationException(
-            "Could not locate repo root (a directory containing both 'src' and 'docs').");
-    }
 }

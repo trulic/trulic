@@ -38,18 +38,7 @@ public class CodeGenCompilationTests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        var diagnostics = compilation.GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .ToList();
-
-        if (diagnostics.Count > 0)
-        {
-            var errors = string.Join(Environment.NewLine,
-                diagnostics.Select(d => $"  {d.Location}: {d.GetMessage()}"));
-            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
-                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
-            Assert.Fail($"Emitted code has compilation errors:\n{errors}\n\nGenerated sources:\n{sources}");
-        }
+        RoslynCompilationAssert.NoErrors(compilation, emitted, "Emitted code has compilation errors");
     }
 
     [Fact]
@@ -393,18 +382,7 @@ public class CodeGenCompilationTests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        var diagnostics = compilation.GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .ToList();
-
-        if (diagnostics.Count > 0)
-        {
-            var errors = string.Join(Environment.NewLine,
-                diagnostics.Select(d => $"  {d.Location}: {d.GetMessage()}"));
-            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
-                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
-            Assert.Fail($"Extern module + impl has compilation errors:\n{errors}\n\nGenerated sources:\n{sources}");
-        }
+        RoslynCompilationAssert.NoErrors(compilation, emitted, "Extern module + impl has compilation errors");
     }
 
     [Fact]
@@ -606,18 +584,7 @@ public class CodeGenCompilationTests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.ConsoleApplication));
 
-        var diagnostics = compilation.GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .ToList();
-
-        if (diagnostics.Count > 0)
-        {
-            var errors = string.Join(Environment.NewLine,
-                diagnostics.Select(d => $"  {d.Location}: {d.GetMessage()}"));
-            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
-                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
-            Assert.Fail($"Dual-callable extension method test failed:\n{errors}\n\nGenerated sources:\n{sources}");
-        }
+        RoslynCompilationAssert.NoErrors(compilation, emitted, "Dual-callable extension method test failed");
     }
 
     [Fact]
@@ -681,18 +648,7 @@ public class CodeGenCompilationTests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.ConsoleApplication));
 
-        var diagnostics = compilation.GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .ToList();
-
-        if (diagnostics.Count > 0)
-        {
-            var errors = string.Join(Environment.NewLine,
-                diagnostics.Select(d => $"  {d.Location}: {d.GetMessage()}"));
-            var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
-                emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
-            Assert.Fail($"Contextual dual-callable test failed:\n{errors}\n\nGenerated sources:\n{sources}");
-        }
+        RoslynCompilationAssert.NoErrors(compilation, emitted, "Contextual dual-callable test failed");
     }
 
     // =========================================================================

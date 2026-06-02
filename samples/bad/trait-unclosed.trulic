@@ -1,0 +1,4 @@
+module Test.Traits
+
+trait Auditable {
+  CreatedAt: DateTime

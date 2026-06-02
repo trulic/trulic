@@ -114,8 +114,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             {
                 hasErrors = true;
                 AnsiConsole.MarkupLine($"  [red]\u2717[/] {Markup.Escape(fileName)}");
-                foreach (var diag in diagnostics)
-                    RenderDiagnostic(diag, fileName);
+                DiagnosticOutput.WriteParseDiagnostics(diagnostics, source, fileName);
             }
         }
 

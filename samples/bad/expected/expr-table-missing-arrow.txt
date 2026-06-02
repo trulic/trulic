@@ -1,0 +1,13 @@
+error[TRULIC1001]: expected `=>` between the table row patterns and its result, found `1.00`
+  --> expr-table-missing-arrow.trulic:6:11
+  |
+6 |     ("a") 1.00
+  |           ^^^^ expected `=>` here
+  |
+help: table rows are written `(pattern, ...) => result`
+
+error[TRULIC1004]: expected a declaration, found `;`
+  --> expr-table-missing-arrow.trulic:7:4
+  |
+7 |   };
+  |    ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)

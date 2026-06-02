@@ -1,0 +1,3 @@
+module Test.Funcs
+
+pure Process(input: String): String

@@ -1,0 +1,181 @@
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.CodeGen;
+
+/// <summary>
+/// Tests for the expression-to-source formatter used by the documentation
+/// emitters. ASTs are built through the parser so the formatter is exercised
+/// against exactly the shapes the parser produces.
+/// </summary>
+public class TrulicExpressionFormatterTests
+{
+    private static string Roundtrip(string expression) =>
+        TrulicExpressionFormatter.Format(TrulicParser.ParseExpression(expression));
+
+    // -----------------------------------------------------------------------
+    // Atoms
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("42", "42")]
+    [InlineData("1.50", "1.50")]
+    [InlineData("true", "true")]
+    [InlineData("false", "false")]
+    [InlineData("0x1F", "0x1F")]
+    [InlineData("name", "name")]
+    [InlineData("None", "None")]
+    [InlineData("OrderStatus.Draft", "OrderStatus.Draft")]
+    public void Atoms_RoundtripUnchanged(string source, string expected) =>
+        Assert.Equal(expected, Roundtrip(source));
+
+    [Fact]
+    public void StringLiteral_RewrapsInQuotes() =>
+        Assert.Equal("\"hello\"", Roundtrip("\"hello\""));
+
+    [Fact]
+    public void StringLiteral_ReescapesEmbeddedQuotes() =>
+        Assert.Equal("\"a\\\"b\"", Roundtrip("\"a\\\"b\""));
+
+    [Fact]
+    public void Null_FormatsAsEmpty() =>
+        Assert.Equal("", TrulicExpressionFormatter.Format(null));
+
+    // -----------------------------------------------------------------------
+    // Operators and precedence-driven parenthesization
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("a + b", "a + b")]
+    [InlineData("a + b * c", "a + b * c")]
+    [InlineData("a == b && c == d", "a == b && c == d")]
+    [InlineData("a && b || c", "a && b || c")]
+    [InlineData("a > b == c", "a > b == c")]
+    public void Binary_NaturalPrecedence_NoParens(string source, string expected) =>
+        Assert.Equal(expected, Roundtrip(source));
+
+    [Theory]
+    [InlineData("(a + b) * c", "(a + b) * c")]
+    [InlineData("a * (b + c)", "a * (b + c)")]
+    [InlineData("(a || b) && c", "(a || b) && c")]
+    [InlineData("a - (b - c)", "a - (b - c)")]
+    public void Binary_SourceParensThatChangeMeaning_AreReconstructed(string source, string expected) =>
+        Assert.Equal(expected, Roundtrip(source));
+
+    [Fact]
+    public void Unary_OnIdentifier_NoParens() =>
+        Assert.Equal("!flag", Roundtrip("!flag"));
+
+    [Fact]
+    public void Unary_OnBinaryOperand_GetsParens() =>
+        Assert.Equal("!(a && b)", Roundtrip("!(a && b)"));
+
+    [Fact]
+    public void UnaryMinus_OnIdentifier() =>
+        Assert.Equal("-amount", Roundtrip("-amount"));
+
+    // -----------------------------------------------------------------------
+    // Calls, member access, indexing
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Calculate(a, b)", "Calculate(a, b)")]
+    [InlineData("order.Total", "order.Total")]
+    [InlineData("items[0]", "items[0]")]
+    [InlineData("order.Items[idx]", "order.Items[idx]")]
+    [InlineData("OrderError.Invalid(reason)", "OrderError.Invalid(reason)")]
+    [InlineData("value.length", "value.length")]
+    public void CallsAndAccess_Roundtrip(string source, string expected) =>
+        Assert.Equal(expected, Roundtrip(source));
+
+    // -----------------------------------------------------------------------
+    // Construction, options, lists, with-updates
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Some(42)", "Some(42)")]
+    [InlineData("[1, 2, 3]", "[1, 2, 3]")]
+    [InlineData("[]", "[]")]
+    public void OptionsAndLists_Roundtrip(string source, string expected) =>
+        Assert.Equal(expected, Roundtrip(source));
+
+    [Fact]
+    public void Construct_WithFields() =>
+        Assert.Equal("Point { X: 1, Y: 2 }", Roundtrip("Point { X: 1, Y: 2 }"));
+
+    [Fact]
+    public void Construct_Empty() =>
+        Assert.Equal("Point {}", Roundtrip("Point { }"));
+
+    [Fact]
+    public void Construct_DottedFieldPath() =>
+        Assert.Equal(
+            "Order { Audit.UpdatedAt: now }",
+            Roundtrip("Order { Audit.UpdatedAt: now }"));
+
+    [Fact]
+    public void With_SimpleAssignment() =>
+        Assert.Equal(
+            "order with { Status: OrderStatus.Paid }",
+            Roundtrip("order with { Status: OrderStatus.Paid }"));
+
+    [Fact]
+    public void With_IndexedPathAssignment() =>
+        Assert.Equal(
+            "order with { Items[0].Qty: 5 }",
+            Roundtrip("order with { Items[0].Qty: 5 }"));
+
+    [Fact]
+    public void With_IndexedPathWithoutTrailingIndex()
+    {
+        // Mixed segments: first indexed, second plain.
+        Assert.Equal(
+            "order with { Items[i].Audit.Notes: text }",
+            Roundtrip("order with { Items[i].Audit.Notes: text }"));
+    }
+
+    // -----------------------------------------------------------------------
+    // Fallback placeholder for compound nodes
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void MatchExpression_FallsBackToPlaceholder()
+    {
+        var formatted = Roundtrip("match x { _ => 1 }");
+        Assert.Equal("<MatchExpr>", formatted);
+    }
+
+    [Fact]
+    public void IfExpression_FallsBackToPlaceholder()
+    {
+        var formatted = Roundtrip("if (a > b) { a } else { b }");
+        Assert.Equal("<IfExpr>", formatted);
+    }
+
+    // -----------------------------------------------------------------------
+    // Tags
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void FormatTag_PlainTag()
+    {
+        var tag = new TagApplication("PII", Array.Empty<FieldAssignment>(), new SourceLocation(1, 1));
+        Assert.Equal("@PII", TrulicExpressionFormatter.FormatTag(tag));
+    }
+
+    [Fact]
+    public void FormatTag_WithArguments()
+    {
+        var location = new SourceLocation(1, 1);
+        var args = new[]
+        {
+            new FieldAssignment(
+                new[] { "Level" },
+                new LiteralExpr(LiteralKind.Integer, "3", location),
+                location),
+        };
+        var tag = new TagApplication("Sensitive", args, location);
+        Assert.Equal("@Sensitive(Level: 3)", TrulicExpressionFormatter.FormatTag(tag));
+    }
+}

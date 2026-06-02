@@ -17,8 +17,7 @@
     <!-- Ship as an analyzer. The generator and its dependency assemblies are
          bundled into the analyzer folder by the _BundleAnalyzerAssemblies
          target below; CopyLocalLockFileAssemblies brings the transitive
-         package assemblies (e.g. Superpower) into the output directory so they
-         can be bundled. Trulic.Runtime is the exception — it is a published
+         package assemblies into the output directory so they can be bundled. Trulic.Runtime is the exception — it is a published
          package and is declared as a real dependency (see the ProjectReference
          below) so the generated code's runtime types are restored
          automatically for consumers. -->

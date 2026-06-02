@@ -1,0 +1,5 @@
+error[TRULIC1001]: expected a type, found end of line
+  --> shape-missing-field-type.trulic:4:6
+  |
+4 |   Id:
+  |      ^ expected a type here

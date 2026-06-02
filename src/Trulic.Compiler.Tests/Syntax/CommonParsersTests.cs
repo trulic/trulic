@@ -1,6 +1,5 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.Syntax.Parsers;
 
 namespace Trulic.Compiler.Tests.Syntax;
 
@@ -10,11 +9,8 @@ public class CommonParsersTests
     // TypeRef
     // -----------------------------------------------------------------------
 
-    private static TypeRef ParseTypeRef(string source)
-    {
-        var tokens = Lexer.Tokenize(source).Tokens;
-        return TokenParser.Parse(CommonParsers.TypeRef, tokens);
-    }
+    private static TypeRef ParseTypeRef(string source) =>
+        TrulicParser.ParseTypeRef(source);
 
     [Fact]
     public void TypeRef_Simple()
@@ -77,11 +73,8 @@ public class CommonParsersTests
     // QualifiedName
     // -----------------------------------------------------------------------
 
-    private static IReadOnlyList<string> ParseQualifiedName(string source)
-    {
-        var tokens = Lexer.Tokenize(source).Tokens;
-        return TokenParser.Parse(CommonParsers.QualifiedName, tokens);
-    }
+    private static IReadOnlyList<string> ParseQualifiedName(string source) =>
+        TrulicParser.ParseQualifiedName(source);
 
     [Fact]
     public void QualifiedName_SingleSegment()
@@ -112,11 +105,8 @@ public class CommonParsersTests
     // FieldDecl
     // -----------------------------------------------------------------------
 
-    private static FieldDecl ParseFieldDecl(string source)
-    {
-        var tokens = Lexer.Tokenize(source).Tokens;
-        return TokenParser.Parse(CommonParsers.FieldDecl, tokens);
-    }
+    private static FieldDecl ParseFieldDecl(string source) =>
+        TrulicParser.ParseFieldDecl(source);
 
     [Fact]
     public void FieldDecl_SimpleType()
@@ -150,11 +140,8 @@ public class CommonParsersTests
     // ParamDecl
     // -----------------------------------------------------------------------
 
-    private static ParamDecl ParseParamDecl(string source)
-    {
-        var tokens = Lexer.Tokenize(source).Tokens;
-        return TokenParser.Parse(CommonParsers.ParamDecl, tokens);
-    }
+    private static ParamDecl ParseParamDecl(string source) =>
+        TrulicParser.ParseParamDecl(source);
 
     [Fact]
     public void ParamDecl_Simple()
@@ -177,11 +164,8 @@ public class CommonParsersTests
     // ParamList
     // -----------------------------------------------------------------------
 
-    private static IReadOnlyList<ParamDecl> ParseParamList(string source)
-    {
-        var tokens = Lexer.Tokenize(source).Tokens;
-        return TokenParser.Parse(CommonParsers.ParamList, tokens);
-    }
+    private static IReadOnlyList<ParamDecl> ParseParamList(string source) =>
+        TrulicParser.ParseParamList(source);
 
     [Fact]
     public void ParamList_TwoParams()
@@ -206,8 +190,7 @@ public class CommonParsersTests
     [Fact]
     public void ParamListOrEmpty_Empty()
     {
-        var tokens = Lexer.Tokenize("()").Tokens;
-        var pars = TokenParser.Parse(CommonParsers.ParamListOrEmpty, tokens);
+        var pars = TrulicParser.ParseParamList("()");
         Assert.Empty(pars);
     }
 
@@ -215,11 +198,8 @@ public class CommonParsersTests
     // FieldAssignment
     // -----------------------------------------------------------------------
 
-    private static FieldAssignment ParseFieldAssignment(string source)
-    {
-        var tokens = Lexer.Tokenize(source).Tokens;
-        return TokenParser.Parse(CommonParsers.FieldAssignment, tokens);
-    }
+    private static FieldAssignment ParseFieldAssignment(string source) =>
+        TrulicParser.ParseFieldAssignment(source);
 
     [Fact]
     public void FieldAssignment_SimplePath()

@@ -1,0 +1,7 @@
+error[TRULIC1001]: expected a string after `impl` for the host implementation file, found `Security`
+  --> module-extern-impl-non-string.trulic:1:38
+  |
+1 | extern module Standard.Security impl Security
+  |                                      ^^^^^^^^ expected a string here
+  |
+help: impl clauses take quoted paths: `impl "Security.impl.cs"`

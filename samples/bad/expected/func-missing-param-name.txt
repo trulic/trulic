@@ -1,0 +1,7 @@
+error[TRULIC1001]: expected a parameter name, found `:`
+  --> func-missing-param-name.trulic:3:9
+  |
+3 | pure Fn(: Integer): Integer
+  |         ^
+  |
+help: parameters are written `name: Type`
