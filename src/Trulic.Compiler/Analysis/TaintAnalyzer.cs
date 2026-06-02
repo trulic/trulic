@@ -28,9 +28,20 @@ public static class TaintAnalyzer
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols)
+        => Analyze(module, symbols, allModuleTables: null);
+
+    /// <summary>
+    /// Overload taking every module's symbol table so imported callees can be
+    /// inferred against their <em>defining</em> module's visibility — a callee
+    /// imported selectively (without the tags/shapes its body references) is
+    /// otherwise under-inferred.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, SymbolTable symbols,
+        IReadOnlyDictionary<string, SymbolTable>? allModuleTables)
     {
         var diagnostics = new List<Diagnostic>();
-        var ctx = new TaintContext(module, symbols);
+        var ctx = new TaintContext(module, symbols, allModuleTables);
 
         // A tag application naming no declared/imported tag silently disables
         // tracking, so every reference is validated first (TRULIC2047).
@@ -130,15 +141,26 @@ public static class TaintAnalyzer
         private readonly Dictionary<string, TagDecl> _tagDecls = new();
         private readonly Dictionary<string, Dictionary<string, HashSet<string>>> _fieldTagsCache = new();
 
+        // Session state, shared by every per-module context in one analysis run
+        // so memoization and cycle detection work across module boundaries.
+        private readonly IReadOnlyDictionary<string, SymbolTable>? _allTables;
+        private readonly Dictionary<string, TaintContext> _moduleContexts;
+
         /// <summary>Memoized callee output tags, per analysis run.</summary>
-        public Dictionary<FunctionDecl, HashSet<string>> OutputTagsCache { get; } = new();
+        public Dictionary<FunctionDecl, HashSet<string>> OutputTagsCache { get; }
 
         /// <summary>Callees currently being inferred — breaks recursion/cycles.</summary>
-        public HashSet<FunctionDecl> InProgress { get; } = new();
+        public HashSet<FunctionDecl> InProgress { get; }
 
-        public TaintContext(ModuleDecl module, SymbolTable symbols)
+        public TaintContext(
+            ModuleDecl module, SymbolTable symbols,
+            IReadOnlyDictionary<string, SymbolTable>? allModuleTables)
         {
             _symbols = symbols;
+            _allTables = allModuleTables;
+            _moduleContexts = new Dictionary<string, TaintContext> { [module.Name] = this };
+            OutputTagsCache = new Dictionary<FunctionDecl, HashSet<string>>();
+            InProgress = new HashSet<FunctionDecl>();
 
             // Imported tags first, then the module's own declarations so they
             // take precedence (and cover callers passing an unregistered table).
@@ -165,6 +187,43 @@ public static class TaintAnalyzer
                         break;
                 }
             }
+        }
+
+        /// <summary>
+        /// Per-module context for a callee's defining module, sharing this
+        /// run's memoization and cycle state. The table contains the module's
+        /// own declarations (Register puts them there), so AllTypes-seeding
+        /// covers tags and lazy resolution covers shapes/entities.
+        /// </summary>
+        private TaintContext(SymbolTable symbols, TaintContext sessionRoot)
+        {
+            _symbols = symbols;
+            _allTables = sessionRoot._allTables;
+            _moduleContexts = sessionRoot._moduleContexts;
+            OutputTagsCache = sessionRoot.OutputTagsCache;
+            InProgress = sessionRoot.InProgress;
+
+            foreach (var entry in symbols.AllTypes)
+            {
+                if (entry.Declaration is TagDecl tag)
+                    _tagDecls[tag.Name] = tag;
+            }
+        }
+
+        /// <summary>
+        /// The context for the named module, or this context when no table for
+        /// it is available (single-module analysis, builtins, unresolved).
+        /// </summary>
+        public TaintContext ContextForModule(string moduleName)
+        {
+            if (_moduleContexts.TryGetValue(moduleName, out var cached))
+                return cached;
+            if (_allTables is null || !_allTables.TryGetValue(moduleName, out var table))
+                return this;
+
+            var ctx = new TaintContext(table, this);
+            _moduleContexts[moduleName] = ctx;
+            return ctx;
         }
 
         public SymbolTable Symbols => _symbols;
@@ -803,11 +862,13 @@ public static class TaintAnalyzer
                 // A resolvable callee contributes its output tags: the declared
                 // ReturnTags when annotated (checked contract for bodied
                 // functions, trusted for externs), or the tags inferred from
-                // its actual return expressions when unannotated.
-                var callee = ResolveCallee(call.Target, ctx);
-                if (callee is not null)
+                // its actual return expressions when unannotated. Inference
+                // runs against the callee's defining module so selective
+                // imports can't hide its tags/shapes.
+                var calleeEntry = ResolveCallee(call.Target, ctx);
+                if (calleeEntry?.Declaration is FunctionDecl callee)
                 {
-                    tags.UnionWith(InferCalleeOutputTags(callee, ctx));
+                    tags.UnionWith(InferCalleeOutputTags(callee, ctx.ContextForModule(calleeEntry.ModuleName)));
                 }
                 else
                 {
@@ -917,13 +978,13 @@ public static class TaintAnalyzer
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// Resolve a call target to a function declaration through the symbol
-    /// table: bare names (<c>Anonymize</c>) and qualified names
-    /// (<c>Shared.Anonymize</c>). Method-style receivers (UFCS, pre-rewrite)
-    /// and anything else stay unresolved → the caller falls back to the
-    /// transparent argument union.
+    /// Resolve a call target to its symbol entry (declaration + defining
+    /// module) through the symbol table: bare names (<c>Anonymize</c>) and
+    /// qualified names (<c>Shared.Anonymize</c>). Method-style receivers
+    /// (UFCS, pre-rewrite) and anything else stay unresolved → the caller
+    /// falls back to the transparent argument union.
     /// </summary>
-    private static FunctionDecl? ResolveCallee(AstNode target, TaintContext ctx)
+    private static SymbolEntry? ResolveCallee(AstNode target, TaintContext ctx)
     {
         var name = target switch
         {
@@ -934,7 +995,7 @@ public static class TaintAnalyzer
         if (name is null)
             return null;
 
-        return ctx.Symbols.ResolveFunction(name)?.Declaration as FunctionDecl;
+        return ctx.Symbols.ResolveFunction(name);
     }
 
     /// <summary>

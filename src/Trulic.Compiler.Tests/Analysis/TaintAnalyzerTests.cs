@@ -42,7 +42,7 @@ public class TaintAnalyzerTests
         }
 
         var target = modules[modules.Count - 1];
-        return TaintAnalyzer.Analyze(target, tables[target.Name]);
+        return TaintAnalyzer.Analyze(target, tables[target.Name], tables);
     }
 
     // =========================================================================
