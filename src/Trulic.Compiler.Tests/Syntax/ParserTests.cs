@@ -1001,6 +1001,77 @@ pure SafeDiv(a: Integer, b: Integer): Integer
     }
 
     [Fact]
+    public void VerifyBlock_TaggedAssertion_Parses_NotTaggedIsFalse()
+    {
+        var module = Parse(@"
+module Test.Verify
+
+tag PII propagates
+
+pure ExtractDomain(email: @PII String): String
+  verify ""PII propagates"" {
+    (""alice@example.com"") is ""example.com"" tagged [@PII]
+  }
+{
+  return email;
+}
+");
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var expected = func.VerifyBlocks[0].Assertions[0].Expected;
+        Assert.NotNull(expected.TaggedWith);
+        Assert.Equal("PII", Assert.Single(expected.TaggedWith!).Name);
+        Assert.False(expected.NotTagged);
+    }
+
+    [Fact]
+    public void VerifyBlock_NotTaggedAssertion_Parses()
+    {
+        var module = Parse(@"
+module Test.Verify
+
+tag PII propagates
+tag Public
+
+pure Anonymize(input: @PII String): @Public String
+  verify ""Declassification"" {
+    (""sensitive"") is ""REDACTED"" not tagged [@PII]
+  }
+{
+  return ""REDACTED"";
+}
+");
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var expected = func.VerifyBlocks[0].Assertions[0].Expected;
+        Assert.NotNull(expected.EqualityValue);
+        Assert.NotNull(expected.TaggedWith);
+        Assert.Equal("PII", Assert.Single(expected.TaggedWith!).Name);
+        Assert.True(expected.NotTagged);
+    }
+
+    [Fact]
+    public void VerifyBlock_NotTaggedAssertion_MultipleTags_Parse()
+    {
+        var module = Parse(@"
+module Test.Verify
+
+tag PII propagates
+tag Secret propagates
+
+pure Scrub(input: @PII String): String
+  verify ""Scrubbed"" {
+    (""x"") is ""clean"" not tagged [@PII, @Secret]
+  }
+{
+  return ""clean"";
+}
+");
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var expected = func.VerifyBlocks[0].Assertions[0].Expected;
+        Assert.True(expected.NotTagged);
+        Assert.Equal(2, expected.TaggedWith!.Count);
+    }
+
+    [Fact]
     public void VerifyBlock_RejectsAssertion_WithArguments_Parses()
     {
         var module = Parse(@"

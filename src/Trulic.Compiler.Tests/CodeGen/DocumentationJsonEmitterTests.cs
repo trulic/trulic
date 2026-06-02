@@ -1452,6 +1452,42 @@ public class DocumentationJsonEmitterTests
         Assert.True(expectation.TryGetProperty("taggedWith", out var taggedWith));
         Assert.Equal(1, taggedWith.GetArrayLength());
         Assert.Equal("@Owner", taggedWith[0].GetString());
+        // Positive `tagged [...]` keeps the artifact unchanged: no notTagged key.
+        Assert.False(expectation.TryGetProperty("notTagged", out _));
+    }
+
+    [Fact]
+    public void Verifications_NotTaggedExpectation_EmitsNotTaggedFlag()
+    {
+        // `is value not tagged [@Tag]` asserts the absence of a tag. The JSON
+        // artifact must distinguish it from the positive form or consumers
+        // would read a declassification assertion as a propagation assertion.
+        var json = EmitJson("""
+            module Test.NotTagged
+
+            tag PII propagates
+            tag Public
+
+            pure Anonymize(input: @PII String): @Public String
+              verify "Declassification" {
+                ("sensitive") is "REDACTED" not tagged [@PII]
+              }
+            {
+              return "REDACTED";
+            }
+            """);
+        var doc = ParseJson(json);
+        var expectation = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0]
+            .GetProperty("verifications")[0]
+            .GetProperty("assertions")[0]
+            .GetProperty("expected");
+
+        Assert.True(expectation.TryGetProperty("taggedWith", out var taggedWith));
+        Assert.Equal(1, taggedWith.GetArrayLength());
+        Assert.Equal("@PII", taggedWith[0].GetString());
+        Assert.True(expectation.TryGetProperty("notTagged", out var notTagged));
+        Assert.True(notTagged.GetBoolean());
     }
 
     [Fact]

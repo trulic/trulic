@@ -275,6 +275,47 @@ namespace Acme.
     }
 
     // =========================================================================
+    // Negated tag expectation errors (#117)
+    // =========================================================================
+
+    [Fact]
+    public void VerifyExpectation_NotWithoutTagged_Fails()
+    {
+        // `not` in an expectation must be followed by `tagged [...]`.
+        AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+
+            tag PII propagates
+
+            pure Anonymize(input: @PII String): String
+              verify "Declassification" {
+                ("sensitive") is "REDACTED" not [@PII]
+              }
+            {
+              return "REDACTED";
+            }
+            """);
+    }
+
+    [Fact]
+    public void VerifyExpectation_NotTaggedWithoutTagList_Fails()
+    {
+        AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+
+            tag PII propagates
+
+            pure Anonymize(input: @PII String): String
+              verify "Declassification" {
+                ("sensitive") is "REDACTED" not tagged
+              }
+            {
+              return "REDACTED";
+            }
+            """);
+    }
+
+    // =========================================================================
     // Union errors
     // =========================================================================
 
