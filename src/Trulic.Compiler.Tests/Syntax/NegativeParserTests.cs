@@ -229,6 +229,52 @@ namespace Acme.
     }
 
     // =========================================================================
+    // Return-type tag annotation errors (#117)
+    // =========================================================================
+
+    [Fact]
+    public void ReturnTypeTag_AtWithoutTagName_Fails()
+    {
+        // `@` immediately followed by `{` — no tag name, no type.
+        AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+
+            pure Anonymize(input: String): @
+            {
+              return input;
+            }
+            """);
+    }
+
+    [Fact]
+    public void ReturnTypeTag_TagWithoutFollowingType_Fails()
+    {
+        // Tag present but the return type itself is missing.
+        AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+
+            pure Anonymize(input: String): @Public
+            {
+              return input;
+            }
+            """);
+    }
+
+    [Fact]
+    public void ReturnTypeTag_LowercaseTagName_Fails()
+    {
+        // Tag names are TypeIdentifiers; a lowercase name must be rejected.
+        AssertParseFailure("""
+            module Test.Bad
+
+            pure Anonymize(input: String): @public String
+            {
+              return input;
+            }
+            """);
+    }
+
+    // =========================================================================
     // Union errors
     // =========================================================================
 

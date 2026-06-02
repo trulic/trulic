@@ -681,6 +681,127 @@ contextual Submit(order: Order): Order
     }
 
     // -----------------------------------------------------------------------
+    // Return-type tag annotations (#117)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void PureFunction_ReturnTypeTag_Parses()
+    {
+        var module = Parse(@"
+module Test.Functions
+
+pure Anonymize(input: @PII String): @Public String
+{
+  return ""REDACTED"";
+}
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal("String", decl.ReturnType.Name);
+        var tag = Assert.Single(decl.ReturnTags);
+        Assert.Equal("Public", tag.Name);
+    }
+
+    [Fact]
+    public void PureFunction_MultipleReturnTypeTags_Parse()
+    {
+        var module = Parse(@"
+module Test.Functions
+
+pure Merge(a: @PII String, b: @Secret String): @PII @Secret String
+{
+  return a;
+}
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal("String", decl.ReturnType.Name);
+        Assert.Equal(2, decl.ReturnTags.Count);
+        Assert.Equal("PII", decl.ReturnTags[0].Name);
+        Assert.Equal("Secret", decl.ReturnTags[1].Name);
+    }
+
+    [Fact]
+    public void PureFunction_NoReturnTypeTags_EmptyList()
+    {
+        var module = Parse(@"
+module Test.Functions
+
+pure Identity(a: Integer): Integer
+{
+  return a;
+}
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Empty(decl.ReturnTags);
+    }
+
+    [Fact]
+    public void PureFunction_ReturnTypeTag_OnGenericReturn_Parses()
+    {
+        var module = Parse(@"
+module Test.Functions
+
+pure Wrap(input: @PII String): @PII List<String>
+{
+  return [input];
+}
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal("List", decl.ReturnType.Name);
+        Assert.Single(decl.ReturnType.TypeArgs);
+        var tag = Assert.Single(decl.ReturnTags);
+        Assert.Equal("PII", tag.Name);
+    }
+
+    [Fact]
+    public void ContextualFunction_ReturnTypeTag_Parses()
+    {
+        var module = Parse(@"
+module Test.Functions
+
+contextual Load(id: String): @PII String
+  using [Moment]
+{
+  return id;
+}
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        var tag = Assert.Single(decl.ReturnTags);
+        Assert.Equal("PII", tag.Name);
+    }
+
+    [Fact]
+    public void ExternFunction_ReturnTypeTag_Parses()
+    {
+        var module = Parse(@"
+extern module Test.Externs impl ""Test.impl.cs""
+
+public extern Redact(input: @PII String): @Public String
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal(FunctionKind.Extern, decl.Kind);
+        Assert.Equal("String", decl.ReturnType.Name);
+        var tag = Assert.Single(decl.ReturnTags);
+        Assert.Equal("Public", tag.Name);
+    }
+
+    [Fact]
+    public void ReturnTypeTag_Location_IsPopulated()
+    {
+        var module = Parse(@"
+module Test.Functions
+
+pure Anonymize(input: @PII String): @Public String
+{
+  return ""REDACTED"";
+}
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        var tag = Assert.Single(decl.ReturnTags);
+        Assert.Equal(4, tag.Location.Line);
+        Assert.True(tag.Location.Column > 0);
+    }
+
+    // -----------------------------------------------------------------------
     // Tag
     // -----------------------------------------------------------------------
 
