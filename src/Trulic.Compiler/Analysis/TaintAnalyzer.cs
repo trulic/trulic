@@ -6,6 +6,19 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>
 /// Tracks tag propagation through function calls and enforces blocking rules.
 /// v0.4: taint analysis, tag flow, declassification, blocking.
+/// <para>
+/// Three checks run per function (#117):
+/// <list type="bullet">
+/// <item>Blocking (TRULIC2024): a propagating input tag that blocks a
+/// capability the function uses.</item>
+/// <item>Propagation (TRULIC2023, warning): a tainted value flowing into an
+/// untagged field of a constructed shape/entity.</item>
+/// <item>Declassification (TRULIC2046, error): a bodied function with
+/// return-type tag annotations must keep every return path's inferred
+/// propagating tags inside the declared set. Extern return tags are trusted —
+/// the host implements the declassification.</item>
+/// </list>
+/// </para>
 /// </summary>
 public static class TaintAnalyzer
 {
@@ -16,117 +29,154 @@ public static class TaintAnalyzer
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols)
     {
-        // TODO: Use symbols for cross-module call resolution in taint tracking.
-        _ = symbols;
         var diagnostics = new List<Diagnostic>();
+        var ctx = new TaintContext(module, symbols);
 
-        // Collect tag declarations from the module
-        var tagDecls = new Dictionary<string, TagDecl>();
-        foreach (var decl in module.Declarations.OfType<TagDecl>())
-            tagDecls[decl.Name] = decl;
-
-        // Collect field tags for both shapes and entities. The tag/field structure
-        // is identical between the two, so we walk them through a single helper.
-        var declFieldTags = new Dictionary<string, Dictionary<string, HashSet<string>>>();
-        foreach (var shape in module.Declarations.OfType<ShapeDecl>())
-            CollectFieldTags(shape.Name, shape.Fields, declFieldTags);
-        foreach (var entity in module.Declarations.OfType<EntityDecl>())
-            CollectFieldTags(entity.Name, entity.Fields, declFieldTags);
-
-        // Analyze each function
+        // Analyze each of the module's own functions. Imported declarations
+        // participate in inference (via the context) but never produce
+        // diagnostics here — those belong to their own module's analysis.
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
-            AnalyzeFunction(func, tagDecls, declFieldTags, symbols, diagnostics);
+            AnalyzeFunction(func, ctx, diagnostics);
         }
 
         return diagnostics;
     }
 
+    // -------------------------------------------------------------------------
+    // Module-level inference context
+    // -------------------------------------------------------------------------
+
     /// <summary>
-    /// Collect tagged fields from a shape or entity into the shared field-tag map.
-    /// Extracted to avoid duplicating the collection logic between ShapeDecl and EntityDecl.
+    /// Tag declarations and tagged-field maps visible to inference: the
+    /// module's own declarations plus everything imported through the symbol
+    /// table, so cross-module shapes and tags participate in taint tracking.
     /// </summary>
-    private static void CollectFieldTags(
-        string declName,
-        IReadOnlyList<FieldDecl> fields,
-        Dictionary<string, Dictionary<string, HashSet<string>>> destination)
+    private sealed class TaintContext
     {
-        var fieldTags = new Dictionary<string, HashSet<string>>();
-        foreach (var field in fields)
+        private readonly SymbolTable _symbols;
+        private readonly Dictionary<string, TagDecl> _tagDecls = new();
+        private readonly Dictionary<string, Dictionary<string, HashSet<string>>> _fieldTagsCache = new();
+
+        public TaintContext(ModuleDecl module, SymbolTable symbols)
         {
-            if (field.Tags.Count > 0)
-                fieldTags[field.Name] = new HashSet<string>(field.Tags.Select(t => t.Name));
+            _symbols = symbols;
+
+            // Imported tags first, then the module's own declarations so they
+            // take precedence (and cover callers passing an unregistered table).
+            foreach (var entry in symbols.AllTypes)
+            {
+                if (entry.Declaration is TagDecl importedTag)
+                    _tagDecls[importedTag.Name] = importedTag;
+            }
+            foreach (var decl in module.Declarations.OfType<TagDecl>())
+                _tagDecls[decl.Name] = decl;
+
+            // The module's own shapes/entities seed the field-tag cache; types
+            // referenced by other names (imports, alias-qualified) are resolved
+            // lazily through the symbol table.
+            foreach (var decl in module.Declarations)
+            {
+                switch (decl)
+                {
+                    case ShapeDecl shape:
+                        _fieldTagsCache[shape.Name] = CollectFieldTags(shape.Fields);
+                        break;
+                    case EntityDecl entity:
+                        _fieldTagsCache[entity.Name] = CollectFieldTags(entity.Fields);
+                        break;
+                }
+            }
         }
-        if (fieldTags.Count > 0)
-            destination[declName] = fieldTags;
+
+        public SymbolTable Symbols => _symbols;
+
+        public bool IsPropagating(string tagName) =>
+            _tagDecls.TryGetValue(tagName, out var decl) && decl.Propagates;
+
+        public bool TryGetTag(string tagName, out TagDecl decl) =>
+            _tagDecls.TryGetValue(tagName, out decl!);
+
+        /// <summary>
+        /// The tagged fields of the type referenced as <paramref name="typeName"/>
+        /// (unqualified or alias-qualified), or null when the type is unknown or
+        /// has no tagged fields. Results are cached per reference name.
+        /// </summary>
+        public Dictionary<string, HashSet<string>>? GetFieldTags(string typeName)
+        {
+            if (_fieldTagsCache.TryGetValue(typeName, out var cached))
+                return cached.Count > 0 ? cached : null;
+
+            var resolved = _symbols.ResolveType(typeName);
+            var fieldTags = resolved?.Declaration switch
+            {
+                ShapeDecl shape => CollectFieldTags(shape.Fields),
+                EntityDecl entity => CollectFieldTags(entity.Fields),
+                _ => new Dictionary<string, HashSet<string>>(),
+            };
+            _fieldTagsCache[typeName] = fieldTags;
+            return fieldTags.Count > 0 ? fieldTags : null;
+        }
+
+        private static Dictionary<string, HashSet<string>> CollectFieldTags(
+            IReadOnlyList<FieldDecl> fields)
+        {
+            var fieldTags = new Dictionary<string, HashSet<string>>();
+            foreach (var field in fields)
+            {
+                if (field.Tags.Count > 0)
+                    fieldTags[field.Name] = new HashSet<string>(field.Tags.Select(t => t.Name));
+            }
+            return fieldTags;
+        }
     }
+
+    // -------------------------------------------------------------------------
+    // Per-function analysis
+    // -------------------------------------------------------------------------
 
     private static void AnalyzeFunction(
         FunctionDecl func,
-        Dictionary<string, TagDecl> tagDecls,
-        Dictionary<string, Dictionary<string, HashSet<string>>> declFieldTags,
-        SymbolTable symbols,
+        TaintContext ctx,
         List<Diagnostic> diagnostics)
     {
-        // TODO: Use symbols for cross-module call resolution in taint tracking.
-        _ = symbols;
         // Collect propagating tags from parameters
         var inputTags = new HashSet<string>();
         foreach (var param in func.Params)
         {
             foreach (var tag in param.Tags)
             {
-                if (tagDecls.TryGetValue(tag.Name, out var tagDecl) && tagDecl.Propagates)
+                if (ctx.IsPropagating(tag.Name))
                     inputTags.Add(tag.Name);
             }
         }
 
-        // TODO: Use output tags for declassification checks once return-type tag
-        // annotations are supported in the parser. Currently a no-op placeholder.
-        _ = InferOutputTags(func, inputTags, tagDecls, declFieldTags);
-
         // Check blocking: if any input tag blocks a capability used by the function
-        CheckBlockingViolations(func, inputTags, tagDecls, diagnostics);
+        CheckBlockingViolations(func, inputTags, ctx, diagnostics);
 
-        // Check tag propagation in construct expressions
-        if (func.Body is not null)
-        {
-            CheckConstructPropagation(func.Body, inputTags, tagDecls, declFieldTags, func, diagnostics);
-        }
-    }
+        if (func.Body is null)
+            return;
 
-    private static HashSet<string> InferOutputTags(
-        FunctionDecl func,
-        HashSet<string> inputTags,
-        Dictionary<string, TagDecl> tagDecls,
-        Dictionary<string, Dictionary<string, HashSet<string>>> declFieldTags)
-    {
-        // Currently only inputTags are used; others are kept for future return-type analysis.
-        _ = func;
-        _ = tagDecls;
-        _ = declFieldTags;
+        // Return-type tags on a bodied function are a checked contract; extern
+        // functions never reach this point (no body) so their tags stay trusted.
+        var declaredReturnTags = func.ReturnTags.Count > 0
+            ? new HashSet<string>(func.ReturnTags.Select(t => t.Name))
+            : null;
 
-        // Output tags = propagating input tags, minus any explicitly declassified
-        // Declassification happens when the return type has explicit tag annotations
-        // that don't include the propagating tag
-        var outputTags = new HashSet<string>(inputTags);
-
-        // Check if return type has explicit annotations (would be on the function signature)
-        // For now, we don't have return-type tag annotations in the AST
-        // This will be expanded in later iterations
-
-        return outputTags;
+        // Let-bound locals carry inferred tags so rebinding can't launder taint.
+        var locals = new Dictionary<string, HashSet<string>>();
+        WalkBlock(func.Body, isReturnPosition: true, func, ctx, locals, declaredReturnTags, diagnostics);
     }
 
     private static void CheckBlockingViolations(
         FunctionDecl func,
         HashSet<string> inputTags,
-        Dictionary<string, TagDecl> tagDecls,
+        TaintContext ctx,
         List<Diagnostic> diagnostics)
     {
         foreach (var tagName in inputTags)
         {
-            if (!tagDecls.TryGetValue(tagName, out var tagDecl))
+            if (!ctx.TryGetTag(tagName, out var tagDecl))
                 continue;
 
             // Check if any blocked capability is used by this function
@@ -144,62 +194,230 @@ public static class TaintAnalyzer
         }
     }
 
-    private static void CheckConstructPropagation(
-        AstNode node,
-        HashSet<string> taintedTags,
-        Dictionary<string, TagDecl> tagDecls,
-        Dictionary<string, Dictionary<string, HashSet<string>>> declFieldTags,
+    // -------------------------------------------------------------------------
+    // Body walk: statement sequencing, let-binding taint, return-path contract
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Walk a statement block in order. <paramref name="isReturnPosition"/> is
+    /// true for blocks whose trailing expression is a function return path
+    /// (the function body and if-statement branches); match-arm blocks in
+    /// expression position pass false because their trailing expression is the
+    /// match's value, already covered when the enclosing expression is checked.
+    /// </summary>
+    private static void WalkBlock(
+        Block block,
+        bool isReturnPosition,
         FunctionDecl func,
+        TaintContext ctx,
+        Dictionary<string, HashSet<string>> locals,
+        HashSet<string>? declaredReturnTags,
         List<Diagnostic> diagnostics)
     {
-        // Walk the AST looking for construct expressions that assign tainted values
-        // to non-tainted fields (propagation violation)
-        switch (node)
+        foreach (var stmt in block.Statements)
+            WalkStatement(stmt, func, ctx, locals, declaredReturnTags, diagnostics);
+
+        if (block.TrailingExpr is not null)
         {
-            case Block block:
-                foreach (var stmt in block.Statements)
-                    CheckConstructPropagation(stmt, taintedTags, tagDecls, declFieldTags, func, diagnostics);
-                if (block.TrailingExpr is not null)
-                    CheckConstructPropagation(block.TrailingExpr, taintedTags, tagDecls, declFieldTags, func, diagnostics);
-                break;
-
-            case ReturnStatement ret:
-                CheckConstructPropagation(ret.Value, taintedTags, tagDecls, declFieldTags, func, diagnostics);
-                break;
-
-            case LetStatement let:
-                CheckConstructPropagation(let.Value, taintedTags, tagDecls, declFieldTags, func, diagnostics);
-                break;
-
-            case IfStatement ifs:
-                CheckConstructPropagation(ifs.ThenBlock, taintedTags, tagDecls, declFieldTags, func, diagnostics);
-                if (ifs.ElseBlock is not null)
-                    CheckConstructPropagation(ifs.ElseBlock, taintedTags, tagDecls, declFieldTags, func, diagnostics);
-                break;
-
-            case ConstructExpr construct:
-                // Check if we're constructing a type and assigning tainted values to non-tainted fields
-                CheckConstructAssignments(construct, taintedTags, tagDecls, declFieldTags, func, diagnostics);
-                break;
-
-            // TODO: RejectStatement, EmitStatement, and ExprStatement are intentionally
-            // not handled yet. These push data out of the function boundary and should
-            // be checked for taint propagation in a future iteration.
+            WalkExpression(block.TrailingExpr, func, ctx, locals, declaredReturnTags, diagnostics);
+            if (isReturnPosition && declaredReturnTags is not null)
+                CheckReturnPath(block.TrailingExpr, func, ctx, locals, declaredReturnTags, diagnostics);
         }
     }
 
+    private static void WalkStatement(
+        AstNode stmt,
+        FunctionDecl func,
+        TaintContext ctx,
+        Dictionary<string, HashSet<string>> locals,
+        HashSet<string>? declaredReturnTags,
+        List<Diagnostic> diagnostics)
+    {
+        switch (stmt)
+        {
+            case LetStatement let:
+                WalkExpression(let.Value, func, ctx, locals, declaredReturnTags, diagnostics);
+                locals[let.Name] = InferExpressionTags(let.Value, func, ctx, locals);
+                break;
+
+            case ReturnStatement ret:
+                WalkExpression(ret.Value, func, ctx, locals, declaredReturnTags, diagnostics);
+                if (declaredReturnTags is not null)
+                    CheckReturnPath(ret.Value, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case IfStatement ifs:
+                WalkExpression(ifs.Condition, func, ctx, locals, declaredReturnTags, diagnostics);
+                // Branch-local lets must not leak out: each branch walks a copy.
+                WalkBlock(ifs.ThenBlock, isReturnPosition: true, func, ctx,
+                    new Dictionary<string, HashSet<string>>(locals), declaredReturnTags, diagnostics);
+                if (ifs.ElseBlock is not null)
+                    WalkBlock(ifs.ElseBlock, isReturnPosition: true, func, ctx,
+                        new Dictionary<string, HashSet<string>>(locals), declaredReturnTags, diagnostics);
+                break;
+
+            // TODO(#117): RejectStatement, EmitStatement, and ExprStatement are
+            // handled in the statement-propagation slice.
+            default:
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Recursively walk an expression: run the construct-propagation check on
+    /// every <see cref="ConstructExpr"/> found, and walk block-bodied match
+    /// arms (whose return statements are function return paths).
+    /// </summary>
+    private static void WalkExpression(
+        AstNode expr,
+        FunctionDecl func,
+        TaintContext ctx,
+        Dictionary<string, HashSet<string>> locals,
+        HashSet<string>? declaredReturnTags,
+        List<Diagnostic> diagnostics)
+    {
+        switch (expr)
+        {
+            // Match arm bodies (and other expression-statement positions) wrap
+            // the expression in an ExprStatement node — unwrap transparently.
+            case ExprStatement exprStmt:
+                WalkExpression(exprStmt.Expression, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case ConstructExpr construct:
+                CheckConstructAssignments(construct, func, ctx, locals, diagnostics);
+                foreach (var assignment in construct.Assignments)
+                    WalkExpression(assignment.Value, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case BinaryExpr bin:
+                WalkExpression(bin.Left, func, ctx, locals, declaredReturnTags, diagnostics);
+                WalkExpression(bin.Right, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case UnaryExpr un:
+                WalkExpression(un.Operand, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case CallExpr call:
+                WalkExpression(call.Target, func, ctx, locals, declaredReturnTags, diagnostics);
+                foreach (var arg in call.Arguments)
+                    WalkExpression(arg, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case MemberAccessExpr member:
+                WalkExpression(member.Object, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case IndexExpr index:
+                WalkExpression(index.Collection, func, ctx, locals, declaredReturnTags, diagnostics);
+                WalkExpression(index.Index, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case WithExpr with:
+                WalkExpression(with.Base, func, ctx, locals, declaredReturnTags, diagnostics);
+                foreach (var assignment in with.Assignments)
+                {
+                    var value = assignment switch
+                    {
+                        FieldAssignment fa => fa.Value,
+                        IndexedFieldAssignment ifa => ifa.Value,
+                        _ => null,
+                    };
+                    if (value is not null)
+                        WalkExpression(value, func, ctx, locals, declaredReturnTags, diagnostics);
+                }
+                break;
+
+            case SomeExpr some:
+                WalkExpression(some.Value, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case IfExpr ife:
+                WalkExpression(ife.Condition, func, ctx, locals, declaredReturnTags, diagnostics);
+                WalkExpression(ife.ThenBranch, func, ctx, locals, declaredReturnTags, diagnostics);
+                WalkExpression(ife.ElseBranch, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case MatchExpr match:
+                WalkExpression(match.Subject, func, ctx, locals, declaredReturnTags, diagnostics);
+                foreach (var arm in match.Arms)
+                {
+                    // Block-bodied arms contain statements; their return
+                    // statements are function return paths, but their trailing
+                    // expression is the match's value, not a return path.
+                    if (arm.Body is Block armBlock)
+                        WalkBlock(armBlock, isReturnPosition: false, func, ctx,
+                            new Dictionary<string, HashSet<string>>(locals), declaredReturnTags, diagnostics);
+                    else
+                        WalkExpression(arm.Body, func, ctx, locals, declaredReturnTags, diagnostics);
+                }
+                break;
+
+            case ListExpr list:
+                foreach (var element in list.Elements)
+                    WalkExpression(element, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case TableExpr table:
+                foreach (var row in table.Rows)
+                    WalkExpression(row.Result, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            case RoundedDivisionExpr div:
+                WalkExpression(div.Left, func, ctx, locals, declaredReturnTags, diagnostics);
+                WalkExpression(div.Right, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Declassification contract (TRULIC2046)
+    // -------------------------------------------------------------------------
+
+    private static void CheckReturnPath(
+        AstNode returned,
+        FunctionDecl func,
+        TaintContext ctx,
+        Dictionary<string, HashSet<string>> locals,
+        HashSet<string> declaredReturnTags,
+        List<Diagnostic> diagnostics)
+    {
+        var inferred = InferExpressionTags(returned, func, ctx, locals);
+
+        foreach (var tag in inferred.OrderBy(t => t, StringComparer.Ordinal))
+        {
+            if (declaredReturnTags.Contains(tag))
+                continue;
+
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.TagDeclassificationViolation,
+                $"Propagating tag '@{tag}' on the returned value violates the " +
+                    $"declassification contract of function '{func.Name}': " +
+                    $"its return type is not annotated with '@{tag}'",
+                DiagnosticSeverity.Error,
+                returned.Location));
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Construct propagation (TRULIC2023)
+    // -------------------------------------------------------------------------
+
     private static void CheckConstructAssignments(
         ConstructExpr construct,
-        HashSet<string> paramTaintedTags,
-        Dictionary<string, TagDecl> tagDecls,
-        Dictionary<string, Dictionary<string, HashSet<string>>> declFieldTags,
         FunctionDecl func,
+        TaintContext ctx,
+        Dictionary<string, HashSet<string>> locals,
         List<Diagnostic> diagnostics)
     {
         var targetTypeName = construct.Type.Name;
 
         // Check if the target shape has field-level tag annotations
-        declFieldTags.TryGetValue(targetTypeName, out var targetFieldTags);
+        var targetFieldTags = ctx.GetFieldTags(targetTypeName);
 
         foreach (var assignment in construct.Assignments)
         {
@@ -207,8 +425,7 @@ public static class TaintAnalyzer
             if (fieldName is null) continue;
 
             // Infer tags on the value being assigned
-            var valueTags = InferExpressionTags(
-                assignment.Value, paramTaintedTags, tagDecls, declFieldTags, func);
+            var valueTags = InferExpressionTags(assignment.Value, func, ctx, locals);
             if (valueTags.Count == 0) continue;
 
             // If the target field doesn't have the same propagating tags, this is a violation
@@ -216,10 +433,9 @@ public static class TaintAnalyzer
                              targetFieldTags.TryGetValue(fieldName, out var existing)
                 ? existing : new HashSet<string>();
 
-            foreach (var tag in valueTags)
+            foreach (var tag in valueTags.OrderBy(t => t, StringComparer.Ordinal))
             {
-                if (tagDecls.TryGetValue(tag, out var td) && td.Propagates &&
-                    !targetTags.Contains(tag))
+                if (!targetTags.Contains(tag))
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.TagPropagationViolation,
@@ -232,57 +448,157 @@ public static class TaintAnalyzer
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Expression tag inference
+    // -------------------------------------------------------------------------
+
     /// <summary>
-    /// Infer which propagating tags an expression carries.
+    /// Infer which propagating tags an expression carries. Expressions that
+    /// structurally combine values (binary operators, branches, collections,
+    /// updates) union the tags of their constituents — the union rule.
     /// </summary>
     private static HashSet<string> InferExpressionTags(
         AstNode expr,
-        HashSet<string> paramTaintedTags,
-        Dictionary<string, TagDecl> tagDecls,
-        Dictionary<string, Dictionary<string, HashSet<string>>> declFieldTags,
-        FunctionDecl func)
+        FunctionDecl func,
+        TaintContext ctx,
+        Dictionary<string, HashSet<string>> locals)
     {
         var tags = new HashSet<string>();
 
         switch (expr)
         {
+            // Expression-statement wrappers (match arm bodies) are transparent.
+            case ExprStatement exprStmt:
+                tags.UnionWith(InferExpressionTags(exprStmt.Expression, func, ctx, locals));
+                break;
+
             case IdentifierExpr id:
-                // Check if this refers to a parameter with tags
+                // Parameter with propagating tags
                 var param = func.Params.FirstOrDefault(p => p.Name == id.Name);
                 if (param is not null)
                 {
                     foreach (var tag in param.Tags)
-                        if (tagDecls.TryGetValue(tag.Name, out var td) && td.Propagates)
+                        if (ctx.IsPropagating(tag.Name))
                             tags.Add(tag.Name);
                 }
+                // Let-bound local carrying inferred tags
+                if (locals.TryGetValue(id.Name, out var localTags))
+                    tags.UnionWith(localTags);
                 break;
 
             case MemberAccessExpr member:
-                // Check if we're accessing a tagged field of a shape-typed variable
-                // e.g., user.Email where Email is @PII
+                // Accessing a tagged field of a shape-typed parameter,
+                // e.g. user.Email where Email is @PII
                 if (member.Object is IdentifierExpr targetId)
                 {
                     var targetParam = func.Params.FirstOrDefault(p => p.Name == targetId.Name);
                     if (targetParam is not null)
                     {
-                        var typeName = targetParam.Type.Name;
-                        if (declFieldTags.TryGetValue(typeName, out var fieldTags) &&
+                        var fieldTags = ctx.GetFieldTags(targetParam.Type.Name);
+                        if (fieldTags is not null &&
                             fieldTags.TryGetValue(member.MemberName, out var fieldTagSet))
                         {
                             foreach (var tag in fieldTagSet)
-                                if (tagDecls.TryGetValue(tag, out var td) && td.Propagates)
+                                if (ctx.IsPropagating(tag))
                                     tags.Add(tag);
                         }
                     }
                 }
-                // Also inherit parameter-level taint
-                tags.UnionWith(InferExpressionTags(member.Object, paramTaintedTags, tagDecls, declFieldTags, func));
+                // Also inherit the object's own taint
+                tags.UnionWith(InferExpressionTags(member.Object, func, ctx, locals));
                 break;
 
             case CallExpr call:
-                // Calls propagate taint from their arguments
+                // Calls propagate taint from their arguments and their receiver
+                // (method-style calls like email.split("@") keep the receiver's
+                // taint on the result).
+                tags.UnionWith(InferExpressionTags(call.Target, func, ctx, locals));
                 foreach (var arg in call.Arguments)
-                    tags.UnionWith(InferExpressionTags(arg, paramTaintedTags, tagDecls, declFieldTags, func));
+                    tags.UnionWith(InferExpressionTags(arg, func, ctx, locals));
+                break;
+
+            case BinaryExpr bin:
+                // The union rule: `a + b` carries the tags of both operands.
+                tags.UnionWith(InferExpressionTags(bin.Left, func, ctx, locals));
+                tags.UnionWith(InferExpressionTags(bin.Right, func, ctx, locals));
+                break;
+
+            case UnaryExpr un:
+                tags.UnionWith(InferExpressionTags(un.Operand, func, ctx, locals));
+                break;
+
+            case IfExpr ife:
+                // Explicit flows only: the value comes from a branch, not the condition.
+                tags.UnionWith(InferExpressionTags(ife.ThenBranch, func, ctx, locals));
+                tags.UnionWith(InferExpressionTags(ife.ElseBranch, func, ctx, locals));
+                break;
+
+            case MatchExpr match:
+                foreach (var arm in match.Arms)
+                {
+                    // A block-bodied arm's value is its trailing expression.
+                    if (arm.Body is Block armBlock)
+                    {
+                        if (armBlock.TrailingExpr is not null)
+                            tags.UnionWith(InferExpressionTags(armBlock.TrailingExpr, func, ctx, locals));
+                    }
+                    else
+                    {
+                        tags.UnionWith(InferExpressionTags(arm.Body, func, ctx, locals));
+                    }
+                }
+                break;
+
+            case WithExpr with:
+                tags.UnionWith(InferExpressionTags(with.Base, func, ctx, locals));
+                foreach (var assignment in with.Assignments)
+                {
+                    var value = assignment switch
+                    {
+                        FieldAssignment fa => fa.Value,
+                        IndexedFieldAssignment ifa => ifa.Value,
+                        _ => null,
+                    };
+                    if (value is not null)
+                        tags.UnionWith(InferExpressionTags(value, func, ctx, locals));
+                }
+                break;
+
+            case SomeExpr some:
+                tags.UnionWith(InferExpressionTags(some.Value, func, ctx, locals));
+                break;
+
+            case IndexExpr index:
+                tags.UnionWith(InferExpressionTags(index.Collection, func, ctx, locals));
+                break;
+
+            case ListExpr list:
+                foreach (var element in list.Elements)
+                    tags.UnionWith(InferExpressionTags(element, func, ctx, locals));
+                break;
+
+            case TableExpr table:
+                foreach (var row in table.Rows)
+                    tags.UnionWith(InferExpressionTags(row.Result, func, ctx, locals));
+                break;
+
+            case RoundedDivisionExpr div:
+                tags.UnionWith(InferExpressionTags(div.Left, func, ctx, locals));
+                tags.UnionWith(InferExpressionTags(div.Right, func, ctx, locals));
+                break;
+
+            case ConstructExpr construct:
+                // A constructed value carries the propagating tags its type
+                // declares on fields: holding a User with a @PII Email field is
+                // holding PII. (Leaks into untagged fields are TRULIC2023.)
+                var constructFieldTags = ctx.GetFieldTags(construct.Type.Name);
+                if (constructFieldTags is not null)
+                {
+                    foreach (var fieldTagSet in constructFieldTags.Values)
+                        foreach (var tag in fieldTagSet)
+                            if (ctx.IsPropagating(tag))
+                                tags.Add(tag);
+                }
                 break;
 
             default:

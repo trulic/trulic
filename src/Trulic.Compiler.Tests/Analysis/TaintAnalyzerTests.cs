@@ -216,7 +216,7 @@ public class TaintAnalyzerTests
 
             pure Leak(input: @PII String): @Public String
             {
-              input
+              input;
             }
             """);
         Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
@@ -387,7 +387,7 @@ public class TaintAnalyzerTests
 
             pure Leak(input: @PII String, flag: Boolean): @Public String
             {
-              return if (flag) input else "clean";
+              return if (flag) { input } else { "clean" };
             }
             """);
         Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
@@ -404,7 +404,7 @@ public class TaintAnalyzerTests
 
             pure Choose(input: @PII String, flag: Boolean): @Public String
             {
-              return if (flag) "a" else "b";
+              return if (flag) { "a" } else { "b" };
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
@@ -422,7 +422,7 @@ public class TaintAnalyzerTests
             pure Leak(input: @PII String, kind: String): @Public String
             {
               return match kind {
-                "raw" => input,
+                "raw" => input
                 _ => "clean"
               };
             }
@@ -498,7 +498,7 @@ public class TaintAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Severity == DiagnosticSeverity.Error);
     }
 
-    [Fact(Skip = "Requires #117: return-type tag annotations in parser")]
+    [Fact]
     public void Verify_NotTagged_Assertion_Passes_After_Declassification()
     {
         var diags = AnalyzeModule("""

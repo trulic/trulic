@@ -237,6 +237,16 @@ public static class DiagnosticCodes
     /// </summary>
     public const string CrossModuleTypeCollision = "TRULIC2045";
 
+    /// <summary>
+    /// A bodied function's return-type tag annotations (#117) are a checked
+    /// declassification contract: on every return path, the inferred
+    /// propagating tags of the returned expression must be a subset of the
+    /// declared tags. One diagnostic per offending return path. Extern
+    /// functions are exempt — their declared return tags are the trusted
+    /// output of the host implementation.
+    /// </summary>
+    public const string TagDeclassificationViolation = "TRULIC2046";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
