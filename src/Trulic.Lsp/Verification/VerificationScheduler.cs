@@ -200,10 +200,24 @@ public sealed class VerificationScheduler : IDisposable
             var affected = DiffAffectedTargets(_lastTargetHashes, newHashes);
             _lastTargetHashes = new Dictionary<string, ulong>(newHashes);
 
+            // Capture the previous entry snapshot before overwriting it: the
+            // per-entry diff below is what detects spec-block-only edits.
+            var previousEntries = _lastEntries;
             var entries = _driver.ListEntries();
             _lastEntries = entries;
+
+            // An entry is dirty when its target function's logic changed
+            // (body / dependency edit, caught by the target-hash diff) OR its
+            // own descriptor hash changed (the verify row / proof / conjecture
+            // text itself was edited). Function-level hashes deliberately
+            // exclude spec blocks, so without the per-entry diff a claim edit
+            // would keep rendering the previous claim's outcome.
+            var previousEntryHashes = previousEntries.ToDictionary(
+                e => EntryKeyOf(e), e => e.LogicHash, StringComparer.Ordinal);
             var dirty = entries
-                .Where(e => affected.Contains(e.TargetFunction))
+                .Where(e => affected.Contains(e.TargetFunction)
+                    || !previousEntryHashes.TryGetValue(EntryKeyOf(e), out var priorHash)
+                    || priorHash != e.LogicHash)
                 .ToList();
 
             // Cancel-by-Logic-Hash-diff: cancel the remaining in-flight cycles
@@ -215,9 +229,12 @@ public sealed class VerificationScheduler : IDisposable
 
             // Re-dispatch the pre-lock-cancelled descriptors whose target the
             // edit did NOT change — they were valid in-flight work cancelled
-            // only to free the lock. Affected ones are already covered by
-            // `dirty` from the freshly recomputed entry list.
-            var preemptedSalvage = preempted.Where(d => !affected.Contains(d.TargetFunction));
+            // only to free the lock. Entries already in `dirty` (by target
+            // diff or per-entry diff) are excluded so a claim edit doesn't
+            // dispatch the same entry twice in one cycle.
+            var dirtyKeys = dirty.Select(EntryKeyOf).ToHashSet(StringComparer.Ordinal);
+            var preemptedSalvage = preempted.Where(d =>
+                !affected.Contains(d.TargetFunction) && !dirtyKeys.Contains(EntryKeyOf(d)));
 
             var instant = dirty.Where(e => e.Tier == VcTier.Instant).ToList();
             var async = dirty.Where(e => e.Tier != VcTier.Instant)
@@ -541,6 +558,14 @@ public sealed class VerificationScheduler : IDisposable
         }
         return changed;
     }
+
+    /// <summary>
+    /// Identity key for the per-entry dirty diff: entry names are unique
+    /// within a file (VerifyEntryNaming / claim-name sanitisation), so
+    /// qualifying with the source file makes the key workspace-unique.
+    /// </summary>
+    private static string EntryKeyOf(EntryDescriptor entry) =>
+        entry.SourceFile + "|" + entry.Name;
 
     /// <inheritdoc/>
     public void Dispose()

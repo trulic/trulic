@@ -102,12 +102,19 @@ internal static class BenchmarkHelpers
 
         for (int i = 0; i < functions; i++)
         {
-            if (withVerify && errors > 0)
+            if (withVerify)
             {
+                // The rows pass when actually executed ((3,1) hits the a>b
+                // branch → 4; (1,2) hits the else branch → 2) and exercise
+                // both branches, satisfying the TCC distinct-trace check —
+                // so execution benchmarks (VerifyRunner, trace fingerprinting)
+                // can reuse this corpus, not just parse/emit benchmarks.
+                // No `rejects` clause: a declared-but-never-produced variant
+                // fails the rejection-completeness module VC.
                 sb.AppendLine($"pure Compute{i}(a: Integer, b: Integer): Integer");
-                sb.AppendLine($"  rejects Err{i % errors}");
-                sb.AppendLine($"  verify \"happy path\" {{");
-                sb.AppendLine($"    (1, 2) == 3");
+                sb.AppendLine($"  verify \"both branches\" {{");
+                sb.AppendLine($"    (3, 1) == 4");
+                sb.AppendLine($"    (1, 2) == 2");
                 sb.AppendLine("  }");
                 sb.AppendLine("{");
             }

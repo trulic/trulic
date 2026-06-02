@@ -34,18 +34,23 @@ public class TraceFingerprintBenchmarks
         _tempDir = Path.Combine(Path.GetTempPath(), "trulic-bench-trace-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDir);
 
-        (_smallModules, _smallResults) = ExecuteCorpus("small.trulic", BuildBranchingModule("Bench.TraceSmall", functions: 10));
-        (_largeModules, _largeResults) = ExecuteCorpus("large.trulic", BuildBranchingModule("Bench.TraceLarge", functions: 100));
+        // Shared generator: each function branches and its two verify rows
+        // exercise both branches, so executed results carry distinct trace
+        // hashes the way TCC-compliant real code does.
+        (_smallModules, _smallResults) = ExecuteCorpus("small.trulic",
+            BenchmarkHelpers.GenerateModule("Bench.TraceSmall", functions: 10, withVerify: true));
+        (_largeModules, _largeResults) = ExecuteCorpus("large.trulic",
+            BenchmarkHelpers.GenerateModule("Bench.TraceLarge", functions: 100, withVerify: true));
     }
 
     [GlobalCleanup]
     public void Cleanup() => BenchmarkHelpers.DeleteDirectoryBestEffort(_tempDir);
 
-    /// <summary>10 branching functions × 3 executed rows.</summary>
+    /// <summary>10 branching functions × 2 executed rows.</summary>
     [Benchmark(Baseline = true, Description = "Trace coverage check: 10 functions")]
     public object Check_10Functions() => TraceCoverageChecker.Check(_smallModules, _smallResults);
 
-    /// <summary>100 branching functions × 3 executed rows.</summary>
+    /// <summary>100 branching functions × 2 executed rows.</summary>
     [Benchmark(Description = "Trace coverage check: 100 functions")]
     public object Check_100Functions() => TraceCoverageChecker.Check(_largeModules, _largeResults);
 
@@ -72,35 +77,5 @@ public class TraceFingerprintBenchmarks
 
         var (module, _) = TrulicParser.TryParse(source);
         return ([module!], run.Results);
-    }
-
-    /// <summary>
-    /// <paramref name="functions"/> branching functions whose three verify
-    /// rows exercise both branches, so every function records distinct traces
-    /// the way TCC-compliant real code does.
-    /// </summary>
-    private static string BuildBranchingModule(string moduleName, int functions)
-    {
-        var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"module {moduleName}");
-        sb.AppendLine();
-        for (int i = 0; i < functions; i++)
-        {
-            sb.AppendLine($"pure Classify{i}(a: Integer, b: Integer): Integer");
-            sb.AppendLine("  verify \"both branches\" {");
-            sb.AppendLine("    (3, 1) == 4");
-            sb.AppendLine("    (1, 3) == 3");
-            sb.AppendLine("    (0, 0) == 0");
-            sb.AppendLine("  }");
-            sb.AppendLine("{");
-            sb.AppendLine("  if (a > b) {");
-            sb.AppendLine("    return a + b;");
-            sb.AppendLine("  } else {");
-            sb.AppendLine("    return a * b;");
-            sb.AppendLine("  }");
-            sb.AppendLine("}");
-            sb.AppendLine();
-        }
-        return sb.ToString();
     }
 }

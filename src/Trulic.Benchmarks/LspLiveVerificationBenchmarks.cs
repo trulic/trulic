@@ -42,6 +42,9 @@ public class LspLiveVerificationBenchmarks : IDisposable
     private (string Path, ModuleDecl Comment) _commentPair;
     private ModuleDecl _proofEditModule = null!;
     private string _proofEditPath = null!;
+    private string _proofFeedbackPath = null!;
+    private ModuleDecl _proofFeedbackSeed = null!;
+    private int _proofFeedbackCounter;
     // The edited document's source text, kept in memory so the parse-phase
     // benchmark measures parse cost without touching disk (the canonical edit
     // modules are never written to a file).
@@ -58,6 +61,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
         _editPair = BuildBodyEditPair();
         _commentPair = BuildCommentOnlyEdit();
         (_proofEditPath, _proofEditModule) = BuildProofEdit();
+        (_proofFeedbackPath, _proofFeedbackSeed) = BuildProofFeedbackSeed();
 
         // Seed the corpus AND the canonical edit/comment/proof modules so
         // every benchmark measures a steady-state edit against an already-warm
@@ -68,6 +72,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
         seed.Add((_editPair.Path, _editPair.ModuleA));
         seed.Add((_commentPair.Path, _commentPair.Comment));
         seed.Add((_proofEditPath, _proofEditModule));
+        seed.Add((_proofFeedbackPath, _proofFeedbackSeed));
         _coordinator.Initialize(seed);
 
         // Warm the proof-discharge cache by running each once.
@@ -123,11 +128,62 @@ public class LspLiveVerificationBenchmarks : IDisposable
     /// AC: cold SMT dispatched to async pool. Editing a body so that an
     /// attached proof becomes non-trivial exercises the SMT discharge path.
     /// Fast-tier execution; should clear P95 budget.
+    /// <para>This measures the edit lane only — the inline tier plus the
+    /// async dispatch. The discharge itself completes later; its
+    /// user-perceived latency is measured by
+    /// <see cref="ProofFeedback_EditToSettledDecorationAsync"/>.</para>
     /// </summary>
     [Benchmark(Description = "AddProofBlock (triggers cold SMT)")]
     public async Task AddProofBlock_TriggersColdSmtAsync()
     {
         await _coordinator.OnDocumentChangedAsync(_proofEditPath, _proofEditModule).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Async proof-feedback latency: edit a proof → the settled (non-Running)
+    /// proof decoration is published, including the Fast-tier SMT discharge
+    /// that runs off the edit lane. This is the "I added a proof — when does
+    /// the checkmark appear?" number a user experiences. No SLO is attached
+    /// (ADR-0004's SLOs cover the inline tier only); this is a baseline.
+    /// <para>Each invocation uses a fresh claim (the <c>where</c> bound
+    /// changes) so the Logic Hash never repeats and the discharge can't be
+    /// served from cache. The in-region parse costs ~70 µs against a
+    /// multi-ms discharge.</para>
+    /// </summary>
+    [Benchmark(Description = "EditProof → settled decoration (incl. Fast-tier SMT)")]
+    public async Task ProofFeedback_EditToSettledDecorationAsync()
+    {
+        _proofFeedbackCounter++;
+        var source = $$"""
+            module Bench.ProofFeedback
+
+            pure Scale(n: Integer): Integer
+              verify "basic" {
+                (3) == 9
+              }
+              proof "scaling dominates doubling" forall (n) where n >= {{_proofFeedbackCounter}} {
+                (n) >= n + n
+              }
+            {
+              return n * 3;
+            }
+            """;
+        var module = TrulicParser.TryParse(source).Module!;
+
+        _publisher.Clear();
+        await _coordinator.OnDocumentChangedAsync(_proofFeedbackPath, module).ConfigureAwait(false);
+
+        // The inline tier has returned; wait for the Fast-tier discharge to
+        // publish the proof's settled decoration. The deadline turns a wiring
+        // regression (decoration never published) into a failure instead of a
+        // hang.
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        while (!_publisher.HasSettledProofDecoration("bench-proof-feedback"))
+        {
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException("Fast-tier proof decoration was not published within 60s.");
+            await Task.Yield();
+        }
     }
 
     // ----- Diagnostic per-phase benchmarks (not part of the SLO surface)
@@ -248,6 +304,31 @@ public class LspLiveVerificationBenchmarks : IDisposable
             TrulicParser.TryParse(source).Module!);
     }
 
+    /// <summary>
+    /// Seed module for the proof-feedback benchmark; the benchmark itself
+    /// replaces the proof claim per invocation (counter starts past the seed).
+    /// </summary>
+    private static (string Path, ModuleDecl Module) BuildProofFeedbackSeed()
+    {
+        const string source = """
+            module Bench.ProofFeedback
+
+            pure Scale(n: Integer): Integer
+              verify "basic" {
+                (3) == 9
+              }
+              proof "scaling dominates doubling" forall (n) where n >= 0 {
+                (n) >= n + n
+              }
+            {
+              return n * 3;
+            }
+            """;
+        return (
+            Path.Combine(AppContext.BaseDirectory, "bench-proof-feedback.trulic"),
+            TrulicParser.TryParse(source).Module!);
+    }
+
     private sealed class RecordingPublisher : ILiveDecorationPublisher
     {
         // The coordinator publishes from Fast/Background worker threads as
@@ -258,6 +339,28 @@ public class LspLiveVerificationBenchmarks : IDisposable
         public void Publish(LiveDecorationsParams payload) => _notifications.Enqueue(payload);
 
         public void Clear() => _notifications.Clear();
+
+        /// <summary>
+        /// True once a notification for a URI containing
+        /// <paramref name="uriFragment"/> carries a proof decoration in a
+        /// settled (non-Running, non-Unknown) state — i.e. the Fast-tier
+        /// discharge for that file has published its outcome.
+        /// </summary>
+        public bool HasSettledProofDecoration(string uriFragment)
+        {
+            foreach (var notification in _notifications)
+            {
+                if (!notification.Uri.Contains(uriFragment, StringComparison.Ordinal))
+                    continue;
+                foreach (var decoration in notification.Decorations)
+                {
+                    if (decoration.EntryName.StartsWith("proof_", StringComparison.Ordinal) &&
+                        decoration.State is not (LiveDecorationState.Running or LiveDecorationState.Unknown))
+                        return true;
+                }
+            }
+            return false;
+        }
     }
 
     /// <summary>
