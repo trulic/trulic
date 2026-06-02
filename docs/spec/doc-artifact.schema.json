@@ -545,9 +545,9 @@
       "additionalProperties": false,
       "properties": {
         "module": { "type": "string", "description": "Module containing the application site." },
-        "target": { "type": "string", "enum": ["field", "param", "return", "shape", "entity", "assertion"], "description": "Which AST node carried the `@<tag>` application. `field` covers shape/entity fields and union/error variant fields; `return` is a function's return-type annotation." },
+        "target": { "type": "string", "enum": ["field", "param", "return", "shape", "entity", "assertion", "variantField"], "description": "Which AST node carried the `@<tag>` application. `field` is a shape/entity field; `variantField` is a union/error variant field; `return` is a function's return-type annotation." },
         "owner": { "type": "string", "description": "Shape/entity/union/error/function name the target lives on." },
-        "field": { "type": "string", "description": "Field name (when `target` is `field`; `Variant.Field` for union/error variant fields), parameter name (when `target` is `param`), or verify-block name (when `target` is `assertion`). Absent when `target` is `shape`, `entity`, or `return`." }
+        "field": { "type": "string", "description": "Field name (when `target` is `field`), `Variant.Field` (when `target` is `variantField`), parameter name (when `target` is `param`), or verify-block name (when `target` is `assertion`). Absent when `target` is `shape`, `entity`, or `return`." }
       }
     }
   }

@@ -50,14 +50,14 @@ internal static class GovernanceViews
         IReadOnlyList<string> Blocks);
 
     /// <summary>A single tag application. <see cref="Target"/> is
-    /// <c>field</c>, <c>param</c>, <c>shape</c>, <c>entity</c>, or
-    /// <c>assertion</c> — matching the AST node that carried the
-    /// <see cref="Ast.TagApplication"/>.</summary>
+    /// <c>field</c>, <c>variantField</c>, <c>param</c>, <c>return</c>,
+    /// <c>shape</c>, <c>entity</c>, or <c>assertion</c> — matching the AST
+    /// node that carried the <see cref="Ast.TagApplication"/>.</summary>
     internal sealed record TagApplicationSite(
         string Module,
         string Target,
-        string Owner,           // shape/entity/function name the target belongs to
-        string? Field);         // field name for field, param name for param, verify-block name for assertion; null for shape/entity
+        string Owner,           // shape/entity/union/error/function name the target belongs to
+        string? Field);         // field name for field, Variant.Field for variantField, param name for param, verify-block name for assertion; null for shape/entity/return
 
     /// <summary>
     /// Build the requirements coverage view. Every <c>fulfills</c>
@@ -281,7 +281,7 @@ internal static class GovernanceViews
             foreach (var field in variant.Fields)
                 foreach (var ta in field.Tags)
                     applications.GetOrAdd(ta.Name).Add(
-                        new TagApplicationSite(module, "field", owner, $"{variant.Name}.{field.Name}"));
+                        new TagApplicationSite(module, "variantField", owner, $"{variant.Name}.{field.Name}"));
     }
 
     private static void Add(Dictionary<string, List<Anchor>> byId, string req, Anchor anchor)

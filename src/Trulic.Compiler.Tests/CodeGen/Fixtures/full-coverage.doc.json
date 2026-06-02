@@ -465,15 +465,15 @@
         },
         {
           "module": "Test.FullCoverage",
-          "target": "field",
-          "owner": "AuditEvent",
-          "field": "CustomerContacted.Email"
-        },
-        {
-          "module": "Test.FullCoverage",
           "target": "param",
           "owner": "AnonymizeEmail",
           "field": "email"
+        },
+        {
+          "module": "Test.FullCoverage",
+          "target": "variantField",
+          "owner": "AuditEvent",
+          "field": "CustomerContacted.Email"
         }
       ],
       "propagatesThrough": [
