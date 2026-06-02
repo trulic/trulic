@@ -23,7 +23,9 @@ verification conditions, and live verification in the editor.
   assembly/package version from the release tag; the CLI's `--version` and the
   proof-cache `trulicVersion` key read it from assembly metadata, and the
   release workflow stamps the VS Code extension and attaches its `.vsix` to
-  the GitHub Release. No hand-maintained version numbers remain.
+  the GitHub Release. No hand-maintained version numbers remain. Publishing to
+  NuGet.org and the VS Code Marketplace is a separate, human-gated stage:
+  it runs only when the drafted GitHub Release is published.
 
 - **Verification benchmark suite** (#324). BenchmarkDotNet coverage for the
   in-process runtime, Z3 proof discharge (cold / warm cache), decimal

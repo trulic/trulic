@@ -1,14 +1,14 @@
 name: Release
 
 # Cuts a release when a v* tag is pushed: builds, tests, packs the NuGet
-# packages and the VS Code extension, drafts a GitHub Release with them
-# attached, and publishes to NuGet.org. Every version number is derived from
-# the pushed tag (v0.2.0 -> 0.2.0): MinVer stamps the .NET assemblies and
-# packages, and the extension's package.json is stamped before packaging.
+# packages and the VS Code extension, and drafts a GitHub Release with them
+# attached. Every version number is derived from the pushed tag
+# (v0.2.0 -> 0.2.0): MinVer stamps the .NET assemblies and packages, and the
+# extension's package.json is stamped before packaging.
 #
-# Requires the NUGET_API_KEY repository secret (see CONTRIBUTING.md). If the
-# secret is absent the NuGet push step is skipped — the draft Release is still
-# created so the release can be finished manually.
+# This workflow does NOT publish anywhere external. Publishing the draft
+# Release (a human action, after review) triggers publish.yml, which pushes
+# the attached artifacts to NuGet.org and the VS Code Marketplace.
 
 on:
   push:
@@ -24,9 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-
-    env:
-      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
 
     steps:
       - uses: actions/checkout@v4
@@ -101,11 +98,3 @@ jobs:
               --title "$GITHUB_REF_NAME" \
               artifacts/*.nupkg artifacts/*.vsix
           fi
-
-      - name: Push to NuGet
-        if: ${{ env.NUGET_API_KEY != '' }}
-        run: >
-          dotnet nuget push "artifacts/*.nupkg"
-          --api-key "$NUGET_API_KEY"
-          --source https://api.nuget.org/v3/index.json
-          --skip-duplicate
