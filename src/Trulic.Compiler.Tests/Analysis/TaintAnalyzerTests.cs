@@ -272,6 +272,83 @@ public class TaintAnalyzerTests
     }
 
     [Fact]
+    public void MatchStatement_TaintedArmBlockTrailingExpr_IsReturnPath_Produces_TRULIC2046()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Leak(input: @PII String, kind: String): @Public String
+            {
+              match kind {
+                "raw" => {
+                  input;
+                }
+                _ => {
+                  "clean";
+                }
+              };
+              return "fallback";
+            }
+            """);
+        // A statement-position match lowers to a switch whose arm-block
+        // trailing expressions emit as returns (EmitArmBody → EmitBlock) —
+        // the tainted arm is a real return path even though the match is
+        // followed by another statement.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void NonTailIfStatement_TaintedBranchTrailingExpr_IsReturnPath_Produces_TRULIC2046()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Leak(input: @PII String, flag: Boolean): @Public String
+            {
+              if (flag) {
+                input;
+              }
+              return "clean";
+            }
+            """);
+        // If-branch trailing expressions emit as returns regardless of the
+        // if-statement's position (EmitBlock wraps every trailing expression
+        // in `return ...`), so this is a true positive, not a false one.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void ReturnedMatch_TaintedBlockArmTrailingExpr_ReportedExactlyOnce()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Leak(input: @PII String, kind: String): @Public String
+            {
+              return match kind {
+                "raw" => {
+                  input;
+                }
+                _ => "clean"
+              };
+            }
+            """);
+        // The tainted arm is one return path — it must produce exactly one
+        // diagnostic, not one from the match-value union and another from
+        // walking the arm block.
+        Assert.Equal(1, diags.Count(d => d.Code == DiagnosticCodes.TagDeclassificationViolation));
+    }
+
+    [Fact]
     public void Declassification_TaggedFieldAccess_Violation_Produces_TRULIC2046()
     {
         var diags = AnalyzeModule("""

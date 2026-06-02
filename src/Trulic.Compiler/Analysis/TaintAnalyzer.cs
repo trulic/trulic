@@ -287,10 +287,13 @@ public static class TaintAnalyzer
 
     /// <summary>
     /// Walk a statement block in order. <paramref name="isReturnPosition"/> is
-    /// true for blocks whose trailing expression is a function return path
-    /// (the function body and if-statement branches); match-arm blocks in
-    /// expression position pass false because their trailing expression is the
-    /// match's value, already covered when the enclosing expression is checked.
+    /// true for blocks whose trailing expression is a function return path.
+    /// Per the emitter (EmitBlock wraps every block trailing expression in
+    /// <c>return ...</c>), that is: the function body, if-statement branches
+    /// (regardless of the if's position), and arm blocks of statement-position
+    /// matches. Arm blocks of value-position matches pass false — their
+    /// trailing expression is the match's value, already covered when the
+    /// consuming expression (return / let / construct) is checked.
     /// </summary>
     private static void WalkBlock(
         Block block,
@@ -352,6 +355,21 @@ public static class TaintAnalyzer
 
             case EmitStatement emitStmt:
                 WalkExpression(emitStmt.Event, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            // A statement-position match lowers to a switch whose arm-block
+            // trailing expressions are emitted as returns (EmitArmBody →
+            // EmitBlock) — those blocks are walked in return position.
+            case ExprStatement { Expression: MatchExpr stmtMatch }:
+                WalkExpression(stmtMatch.Subject, func, ctx, locals, declaredReturnTags, diagnostics);
+                foreach (var arm in stmtMatch.Arms)
+                {
+                    if (arm.Body is Block armBlock)
+                        WalkBlock(armBlock, isReturnPosition: true, func, ctx,
+                            new Dictionary<string, HashSet<string>>(locals), declaredReturnTags, diagnostics);
+                    else
+                        WalkExpression(arm.Body, func, ctx, locals, declaredReturnTags, diagnostics);
+                }
                 break;
 
             case ExprStatement exprStmt:
@@ -916,11 +934,13 @@ public static class TaintAnalyzer
                     break;
 
                 case ExprStatement { Expression: MatchExpr match }:
-                    // Return statements inside block-bodied match arms return
-                    // from the function.
+                    // A statement-position match's arm blocks return from the
+                    // function: both their return statements and their trailing
+                    // expressions (EmitArmBody → EmitBlock emits the latter as
+                    // returns).
                     foreach (var arm in match.Arms)
                         if (arm.Body is Block armBlock)
-                            CollectReturnPathTags(armBlock, isReturnPosition: false, func, ctx,
+                            CollectReturnPathTags(armBlock, isReturnPosition: true, func, ctx,
                                 new Dictionary<string, HashSet<string>>(locals), output);
                     break;
 
