@@ -733,6 +733,17 @@ public static class DocumentationJsonEmitter
             w.WriteBoolean("reachesExtern", true);
         w.WriteString("returns", func.ReturnType.Format());
 
+        // Return-type tag annotations (#117): the checked declassification
+        // contract for bodied functions, the trusted output tags for externs.
+        // Omitted when the function declares none.
+        if (func.ReturnTags.Count > 0)
+        {
+            w.WriteStartArray("returnTags");
+            foreach (var t in func.ReturnTags)
+                w.WriteStringValue(t.Name);
+            w.WriteEndArray();
+        }
+
         // Parameters
         w.WriteStartArray("params");
         foreach (var p in func.Params)

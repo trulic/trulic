@@ -27,6 +27,9 @@ When the shape changes:
   present (true) when the expectation is the negated `is x not tagged [@T]`
   form, which asserts the absence of the listed tags. Omitted for the
   positive `tagged [...]` form, so existing artifacts are unchanged.
+- Tag-governance application sites gain a `return` target kind for
+  return-type annotations; `field` sites now also cover union/error
+  variant fields (rendered as `Variant.Field`), which can carry tags.
 
 ## 0.8 — 2026-06
 

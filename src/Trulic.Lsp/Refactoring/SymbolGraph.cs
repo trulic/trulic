@@ -315,6 +315,8 @@ internal sealed class DocumentSymbolWalker
             {
                 AddDefinition(SymbolKind.Field, variant.Name, field.Name, field, field.Location);
                 WalkTypeRef(field.Type);
+                // Variant fields carry tag annotations (#117).
+                WalkTags(field.Tags);
             }
         }
     }
@@ -353,6 +355,9 @@ internal sealed class DocumentSymbolWalker
         }
 
         WalkTypeRef(function.ReturnType);
+        // Return-type tag annotations (#117): rename/references must include
+        // them, or renaming a tag would skip the declassification contracts.
+        WalkTags(function.ReturnTags);
         if (function.Rejects is not null)
             WalkTypeRef(function.Rejects);
 

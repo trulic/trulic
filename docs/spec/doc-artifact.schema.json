@@ -272,6 +272,11 @@
           "description": "True when this function's call graph transitively reaches an `extern` declaration. A `proof` on such a function cannot be discharged symbolically (TRULIC3013) — the SMT encoder cannot see through any C# body; `verify`/`conjecture` remain its executable obligations. Omitted when false."
         },
         "returns": { "type": "string" },
+        "returnTags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Tag names applied to the return type (`): @Tag Type`). For bodied functions these are the checked declassification contract (TRULIC2046); for extern functions they are the trusted output tags of the host implementation. Omitted when the function declares none."
+        },
         "params": {
           "type": "array",
           "items": {
@@ -540,9 +545,9 @@
       "additionalProperties": false,
       "properties": {
         "module": { "type": "string", "description": "Module containing the application site." },
-        "target": { "type": "string", "enum": ["field", "param", "shape", "entity", "assertion"], "description": "Which AST node carried the `@<tag>` application." },
-        "owner": { "type": "string", "description": "Shape/entity/function name the target lives on." },
-        "field": { "type": "string", "description": "Field name (when `target` is `field`), parameter name (when `target` is `param`), or verify-block name (when `target` is `assertion`). Absent when `target` is `shape` or `entity`." }
+        "target": { "type": "string", "enum": ["field", "param", "return", "shape", "entity", "assertion"], "description": "Which AST node carried the `@<tag>` application. `field` covers shape/entity fields and union/error variant fields; `return` is a function's return-type annotation." },
+        "owner": { "type": "string", "description": "Shape/entity/union/error/function name the target lives on." },
+        "field": { "type": "string", "description": "Field name (when `target` is `field`; `Variant.Field` for union/error variant fields), parameter name (when `target` is `param`), or verify-block name (when `target` is `assertion`). Absent when `target` is `shape`, `entity`, or `return`." }
       }
     }
   }

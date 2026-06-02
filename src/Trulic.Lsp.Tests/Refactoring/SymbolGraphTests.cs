@@ -485,8 +485,8 @@ public class SymbolGraphTests
         var publicRefs = graph.GetReferences(new SymbolKey(SymbolKind.Tag, "Refs.Declass", "", "Public"));
         var publicRef = Assert.Single(publicRefs);
         Assert.Equal(UsageKind.TagUse, publicRef.Usage);
-        // `): @Public String` on line 11.
-        Assert.Equal(11, publicRef.Span.Line);
+        // `): @Public String` on the function signature line.
+        Assert.Equal(10, publicRef.Span.Line);
 
         var piiRefs = graph.GetReferences(new SymbolKey(SymbolKind.Tag, "Refs.Declass", "", "PII"));
         // Param application + variant-field application.

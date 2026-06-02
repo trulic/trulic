@@ -423,17 +423,29 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
+    /// <summary>
+    /// Renders a tag-application list as a signature prefix: <c>@PII @Secret </c>
+    /// (trailing space included), or the empty string when there are no tags.
+    /// </summary>
+    private static string FormatTagPrefix(IReadOnlyList<TagApplication> tags) =>
+        tags.Count == 0
+            ? string.Empty
+            : string.Concat(tags.Select(t => TrulicExpressionFormatter.FormatTag(t) + " "));
+
     private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics)
     {
         sb.Append("## Functions\n\n");
         foreach (var f in functions)
         {
-            var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {p.Type.Format()}"));
+            // Signatures render tag annotations exactly as written in source:
+            // `name: @Tag Type` for parameters, `): @Tag Type` for the return.
+            var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {FormatTagPrefix(p.Tags)}{p.Type.Format()}"));
+            var returnPart = $"{FormatTagPrefix(f.ReturnTags)}{f.ReturnType.Format()}";
             // ADR-0005: render the `public` modifier for host-callable externs,
             // matching the source form; bare externs are library-internal.
             var visibilityPrefix = f.Kind == FunctionKind.Extern && f.IsPublic ? "public " : "";
             sb.Append("### `").Append(visibilityPrefix).Append(f.Kind.ToString().ToLowerInvariant()).Append(' ')
-              .Append(f.Name).Append('(').Append(paramList).Append("): ").Append(f.ReturnType.Format()).Append("`\n\n");
+              .Append(f.Name).Append('(').Append(paramList).Append("): ").Append(returnPart).Append("`\n\n");
 
             if (f.Kind == FunctionKind.Extern && !f.IsPublic)
                 sb.Append("_(internal — not host-callable)_\n\n");
@@ -690,7 +702,9 @@ public static class DocumentationMarkdownEmitter
             sb.Append("- **`").Append(v.Name).Append('`');
             if (v.Fields.Count > 0)
             {
-                sb.Append('(').Append(string.Join(", ", v.Fields.Select(f => $"{f.Name}: {f.Type.Format()}"))).Append(')');
+                // Variant fields render their tag annotations (`@PII Email: String`),
+                // matching the source form.
+                sb.Append('(').Append(string.Join(", ", v.Fields.Select(f => $"{FormatTagPrefix(f.Tags)}{f.Name}: {f.Type.Format()}"))).Append(')');
             }
             sb.Append("**");
             if (v.Doc is not null)

@@ -3078,6 +3078,8 @@ tag DataOwner {
 
 ## 9.2 Applying Tags
 
+Tags apply to shape/entity declarations and fields, function parameters and return types, and union/error variant fields:
+
 ```trulic
 @DataOwner(Team: "Compliance", Contact: "dpo@example.com")
 shape User {
@@ -3087,7 +3089,17 @@ shape User {
     PasswordHash: String
     Name: String
 }
+
+// Parameters and return types
+pure Anonymize(input: @PII String): @Public String
+
+// Event/error variant fields — declares which fields legitimately carry tagged data
+union AuditEvent {
+    CustomerContacted(OrderId: Uuid, @PII Email: String)
+}
 ```
+
+An `@Tag` application that names no declared or imported tag is reported as `TRULIC2047` — a typo'd tag would otherwise silently disable tracking.
 
 ## 9.3 Enforcement Mechanisms
 
@@ -3102,6 +3114,21 @@ pure ExtractDomain(email: @PII Email): String {
 
 pure Combine(a: @PII String, b: @Secret String): String {
     return a + b;  // Return is @PII @Secret String (union rule)
+}
+```
+
+Propagation is structural: binary operators, branches of `if`/`match` expressions, list literals, `with` updates, and local `let` bindings all carry the union of their constituents' tags. A call site carries the callee's output tags — declared return tags when the callee is annotated, the tags inferred from its return expressions when it isn't.
+
+Data flowing into a field not tagged for it — a shape construct, or an event/error variant in an `emit`/`reject` — is reported as `TRULIC2023`:
+
+```trulic
+union AuditEvent {
+    UserSeen(Email: String)            // field not tagged @PII
+}
+
+contextual Track(user: User): String using [Moment] {
+    emit AuditEvent.UserSeen(user.Email);  // ⚠️ TRULIC2023: @PII leaks into untagged field
+    return "ok";
 }
 ```
 
@@ -3131,15 +3158,32 @@ pure HandleEUData(data: @EU_Data String): String {
 
 ##### Declassification
 
-Explicitly declare output type to remove tags:
+Return-type tags are a **checked contract**: on every return path, the inferred tags of the returned value must be a subset of the declared tags. Declaring a clean return type does not remove tags by itself — the return paths must actually be clean, or the compiler reports `TRULIC2046`:
 
 ```trulic
 pure Anonymize(input: @PII String): @Public String {
-    return "REDACTED";
+    return "REDACTED";       // ✅ a literal carries no tags — contract holds
 }
 
-pure RemovePII(input: @PII @Secret String): @Secret String {
-    return ExtractCredential(input);  // Removes @PII, keeps @Secret
+pure Leak(input: @PII String): @Public String {
+    return input;            // ❌ TRULIC2046: @PII violates the declared contract
+}
+```
+
+Genuine declassification — turning tagged data into clean data — happens at the `extern` boundary. An extern function's declared return tags are trusted: the host implements the redaction, hashing, or anonymization:
+
+```trulic
+extern module Standard.Privacy impl "Privacy.impl.cs"
+
+// The host implementation is the trusted declassifier.
+extern Redact(input: @PII String): @Public String
+```
+
+A bodied function can then build on it; its own contract is checked against the extern's declared output:
+
+```trulic
+pure Caller(input: @PII String): @Public String {
+    return Redact(input);    // ✅ Redact's output is @Public by contract
 }
 ```
 

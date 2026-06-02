@@ -146,6 +146,13 @@ internal static class GovernanceViews
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
                 CollectShapeOrEntityTagApplications(applications, module.Name, entity.Name, "entity", entity.Tags, entity.Fields);
 
+            // Union/error variant fields carry tags (#117): events and errors
+            // declare which fields legitimately hold tagged data.
+            foreach (var union in module.Declarations.OfType<UnionDecl>())
+                CollectVariantTagApplications(applications, module.Name, union.Name, union.Variants);
+            foreach (var error in module.Declarations.OfType<ErrorDecl>())
+                CollectVariantTagApplications(applications, module.Name, error.Name, error.Variants);
+
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
             {
                 // `Module.Function` is loop-invariant w.r.t. the
@@ -168,6 +175,23 @@ internal static class GovernanceViews
                             }
                             set.Add(qualifiedName);
                         }
+                    }
+                }
+
+                // Return-type tag annotations (#117): the function's declared
+                // output contract is an application site of its own kind.
+                foreach (var ta in func.ReturnTags)
+                {
+                    applications.GetOrAdd(ta.Name).Add(
+                        new TagApplicationSite(module.Name, "return", func.Name, null));
+                    if (propagates.Contains(ta.Name))
+                    {
+                        if (!propagatesThrough.TryGetValue(ta.Name, out var set))
+                        {
+                            set = new SortedSet<string>(StringComparer.Ordinal);
+                            propagatesThrough[ta.Name] = set;
+                        }
+                        set.Add(qualifiedName);
                     }
                 }
 
@@ -240,6 +264,24 @@ internal static class GovernanceViews
         foreach (var field in fields)
             foreach (var ta in field.Tags)
                 applications.GetOrAdd(ta.Name).Add(new TagApplicationSite(module, "field", owner, field.Name));
+    }
+
+    /// <summary>
+    /// Collects tag applications on union/error variant fields (#117). The
+    /// owner is the union/error name; the field entry is <c>Variant.Field</c>
+    /// so a reader can locate the exact variant.
+    /// </summary>
+    private static void CollectVariantTagApplications(
+        Dictionary<string, List<TagApplicationSite>> applications,
+        string module,
+        string owner,
+        IReadOnlyList<UnionVariant> variants)
+    {
+        foreach (var variant in variants)
+            foreach (var field in variant.Fields)
+                foreach (var ta in field.Tags)
+                    applications.GetOrAdd(ta.Name).Add(
+                        new TagApplicationSite(module, "field", owner, $"{variant.Name}.{field.Name}"));
     }
 
     private static void Add(Dictionary<string, List<Anchor>> byId, string req, Anchor anchor)
