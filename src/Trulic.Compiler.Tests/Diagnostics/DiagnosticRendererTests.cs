@@ -424,6 +424,35 @@ public class DiagnosticRendererTests
         Assert.DoesNotContain("\r |", output);
     }
 
+    [Fact]
+    public void Render_LoneCrSource_SnippetShowsCorrectLine()
+    {
+        // The lexer treats a lone \r as a newline; line numbers in diagnostics
+        // must map to the same lines here.
+        var source = "module Test.M\r  return a + b\r";
+        var diag = new Diagnostic(
+            DiagnosticCodes.UnexpectedToken, "msg",
+            DiagnosticSeverity.Error, new SourceLocation(2, 15));
+
+        var output = DiagnosticRenderer.Render(diag, source);
+
+        Assert.Contains("2 |   return a + b", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("module Test.M  return", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_LoneCrSource_LastLineWithoutTerminator()
+    {
+        var source = "module Test.M\r  return a + b";
+        var diag = new Diagnostic(
+            DiagnosticCodes.UnexpectedToken, "msg",
+            DiagnosticSeverity.Error, new SourceLocation(2, 3));
+
+        var output = DiagnosticRenderer.Render(diag, source);
+
+        Assert.Contains("2 |   return a + b", output, StringComparison.Ordinal);
+    }
+
     // -----------------------------------------------------------------------
     // RenderAll
     // -----------------------------------------------------------------------

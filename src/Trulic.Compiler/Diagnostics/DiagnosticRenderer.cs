@@ -170,14 +170,19 @@ public static class DiagnosticRenderer
         for (int i = 0; ; i++)
         {
             var atEnd = i == source.Length;
-            if (!atEnd && source[i] != '\n')
+            // A line ends at LF, at a lone CR (the lexer counts both as
+            // newlines), or at the end of the source.
+            var atLf = !atEnd && source[i] == '\n';
+            var atLoneCr = !atEnd && source[i] == '\r'
+                && (i + 1 == source.Length || source[i + 1] != '\n');
+            if (!atEnd && !atLf && !atLoneCr)
                 continue;
 
             if (current == line)
             {
                 var end = i;
-                // Strip a trailing \r from CRLF sources.
-                if (end > start && source[end - 1] == '\r')
+                // Strip the CR of a CRLF terminator.
+                if (atLf && end > start && source[end - 1] == '\r')
                     end--;
                 return source.Substring(start, end - start);
             }
