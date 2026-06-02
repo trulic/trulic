@@ -1618,42 +1618,6 @@
           ]
         },
         {
-          "name": "SanitizeForPublic",
-          "kind": "pure",
-          "returns": "PublicProfile",
-          "params": [
-            {
-              "name": "user",
-              "type": "User"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "Sanitize profile",
-              "assertions": [
-                {
-                  "inputs": [
-                    "User.Standard"
-                  ],
-                  "expected": {
-                    "kind": "pattern",
-                    "fields": [
-                      {
-                        "path": "DisplayName",
-                        "value": "\"Alice Smith\""
-                      },
-                      {
-                        "path": "EmailDomain",
-                        "value": "\"example.com\""
-                      }
-                    ]
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
           "name": "RedactEmail",
           "kind": "pure",
           "returns": "String",
@@ -1684,6 +1648,79 @@
                       "@PII"
                     ],
                     "notTagged": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "RedactName",
+          "kind": "pure",
+          "returns": "String",
+          "returnTags": [
+            "Public"
+          ],
+          "params": [
+            {
+              "name": "name",
+              "type": "String",
+              "tags": [
+                "PII"
+              ]
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Name redaction declassifies",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Alice Smith\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Member\"",
+                    "taggedWith": [
+                      "@PII"
+                    ],
+                    "notTagged": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "SanitizeForPublic",
+          "kind": "pure",
+          "returns": "PublicProfile",
+          "params": [
+            {
+              "name": "user",
+              "type": "User"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Sanitize profile",
+              "assertions": [
+                {
+                  "inputs": [
+                    "User.Standard"
+                  ],
+                  "expected": {
+                    "kind": "pattern",
+                    "fields": [
+                      {
+                        "path": "DisplayName",
+                        "value": "\"Member\""
+                      },
+                      {
+                        "path": "EmailDomain",
+                        "value": "\"***\""
+                      }
+                    ]
                   }
                 }
               ]
@@ -2230,6 +2267,12 @@
         },
         {
           "module": "Examples.Governance",
+          "target": "assertion",
+          "owner": "RedactName",
+          "field": "Name redaction declassifies"
+        },
+        {
+          "module": "Examples.Governance",
           "target": "field",
           "owner": "User",
           "field": "Email"
@@ -2251,11 +2294,18 @@
           "target": "param",
           "owner": "RedactEmail",
           "field": "email"
+        },
+        {
+          "module": "Examples.Governance",
+          "target": "param",
+          "owner": "RedactName",
+          "field": "name"
         }
       ],
       "propagatesThrough": [
         "Examples.Governance.ExtractEmailDomain",
-        "Examples.Governance.RedactEmail"
+        "Examples.Governance.RedactEmail",
+        "Examples.Governance.RedactName"
       ]
     },
     {
@@ -2284,6 +2334,11 @@
           "module": "Examples.Governance",
           "target": "return",
           "owner": "RedactEmail"
+        },
+        {
+          "module": "Examples.Governance",
+          "target": "return",
+          "owner": "RedactName"
         }
       ],
       "propagatesThrough": []

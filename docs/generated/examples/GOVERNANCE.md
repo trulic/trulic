@@ -20,14 +20,17 @@ Every tag mentioned by the repo, with its declaration(s), application sites, and
 **Applied to:**
 - `Examples.Governance` — assertion `ExtractEmailDomain` (`Extract domain keeps PII tag`)
 - `Examples.Governance` — assertion `RedactEmail` (`Redaction declassifies`)
+- `Examples.Governance` — assertion `RedactName` (`Name redaction declassifies`)
 - `Examples.Governance` — field `User` (`Email`)
 - `Examples.Governance` — field `User` (`FullName`)
 - `Examples.Governance` — param `ExtractEmailDomain` (`email`)
 - `Examples.Governance` — param `RedactEmail` (`email`)
+- `Examples.Governance` — param `RedactName` (`name`)
 
 **Propagates through:**
 - `Examples.Governance.ExtractEmailDomain`
 - `Examples.Governance.RedactEmail`
+- `Examples.Governance.RedactName`
 
 ## @Public
 
@@ -38,6 +41,7 @@ Every tag mentioned by the repo, with its declaration(s), application sites, and
 - `Examples.Governance` — field `PublicProfile` (`DisplayName`)
 - `Examples.Governance` — field `PublicProfile` (`EmailDomain`)
 - `Examples.Governance` — return `RedactEmail`
+- `Examples.Governance` — return `RedactName`
 
 **Propagates through:** _none_
 
