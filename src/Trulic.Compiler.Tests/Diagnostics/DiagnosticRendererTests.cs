@@ -332,7 +332,7 @@ public class DiagnosticRendererTests
 
         var output = DiagnosticRenderer.Render(diag, Source, filePath: null, color: true);
 
-        Assert.Contains("[", output);
+        Assert.Contains("\u001b[", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -348,7 +348,7 @@ public class DiagnosticRendererTests
 
         var output = DiagnosticRenderer.Render(diag, Source);
 
-        Assert.DoesNotContain("[", output);
+        Assert.DoesNotContain("\u001b[", output, StringComparison.Ordinal);
     }
 
     // -----------------------------------------------------------------------

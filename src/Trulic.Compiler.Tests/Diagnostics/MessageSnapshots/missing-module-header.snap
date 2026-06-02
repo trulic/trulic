@@ -1,0 +1,5 @@
+error[TRULIC1001]: Parse error: expected Module near 'shape' (Shape) at line 1:1
+  --> missing-module-header.trulic:1:1
+  |
+1 | shape Order {
+  | ^

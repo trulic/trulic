@@ -1,0 +1,5 @@
+error[TRULIC1001]: Parse error: expected Identifier or TypeIdentifier near '' (Eof) at line 2:10
+  --> namespace-without-name.trulic:2:10
+  |
+2 | namespace
+  |          ^
