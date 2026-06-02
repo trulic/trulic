@@ -167,26 +167,25 @@ public static class DiagnosticRenderer
 
         int current = 1;
         int start = 0;
-        for (int i = 0; i <= source.Length; i++)
+        for (int i = 0; ; i++)
         {
             var atEnd = i == source.Length;
-            if (atEnd || source[i] == '\n')
+            if (!atEnd && source[i] != '\n')
+                continue;
+
+            if (current == line)
             {
-                if (current == line)
-                {
-                    var end = i;
-                    // Strip a trailing \r from CRLF sources.
-                    if (end > start && source[end - 1] == '\r')
-                        end--;
-                    return source.Substring(start, end - start);
-                }
-                if (atEnd)
-                    return null;
-                current++;
-                start = i + 1;
+                var end = i;
+                // Strip a trailing \r from CRLF sources.
+                if (end > start && source[end - 1] == '\r')
+                    end--;
+                return source.Substring(start, end - start);
             }
+            if (atEnd)
+                return null;
+            current++;
+            start = i + 1;
         }
-        return null;
     }
 
     /// <summary>

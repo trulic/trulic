@@ -351,6 +351,61 @@ public class DiagnosticRendererTests
         Assert.DoesNotContain("\u001b[", output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Render_WithColorAndHelp_HelpLineIsColored()
+    {
+        var diag = new Diagnostic(
+            DiagnosticCodes.UnexpectedToken, "msg",
+            DiagnosticSeverity.Error, new SourceLocation(5, 15))
+        {
+            Label = "here",
+            Help = "do the fix",
+        };
+
+        var output = DiagnosticRenderer.Render(diag, Source, filePath: null, color: true);
+
+        Assert.Contains("help", output, StringComparison.Ordinal);
+        Assert.Contains("\u001b[36m", output, StringComparison.Ordinal); // cyan help
+        Assert.Contains("\u001b[31m", output, StringComparison.Ordinal); // red caret/header
+    }
+
+    [Fact]
+    public void Render_LongLine_CaretAtLineStart_WindowAnchoredLeft()
+    {
+        var longLine = "offending " + new string('b', 300);
+        var source = "module Test.M\n" + longLine + "\n";
+        var diag = new Diagnostic(
+            DiagnosticCodes.UnexpectedToken, "msg",
+            DiagnosticSeverity.Error, new SourceLocation(2, 1));
+
+        var output = DiagnosticRenderer.Render(diag, source);
+        var lines = output.Replace("\r\n", "\n").Split('\n');
+
+        var snippetIndex = Array.FindIndex(lines, l => l.Contains("offending", StringComparison.Ordinal));
+        Assert.True(snippetIndex >= 0);
+        var caretLine = lines[snippetIndex + 1];
+        var snippetLine = lines[snippetIndex];
+
+        // Caret points at the first character of "offending".
+        Assert.Equal('^', caretLine[snippetLine.IndexOf("offending", StringComparison.Ordinal)]);
+    }
+
+    [Fact]
+    public void Render_LongLine_CaretAtLineEnd_WindowAnchoredRight()
+    {
+        var longLine = new string('b', 300) + " offending";
+        var source = "module Test.M\n" + longLine + "\n";
+        var diag = new Diagnostic(
+            DiagnosticCodes.UnexpectedToken, "msg",
+            DiagnosticSeverity.Error, new SourceLocation(2, longLine.Length + 1));
+
+        var output = DiagnosticRenderer.Render(diag, source);
+
+        // The window reaches the end of the line and renders without throwing.
+        Assert.Contains("offending", output, StringComparison.Ordinal);
+        Assert.Contains("^", output, StringComparison.Ordinal);
+    }
+
     // -----------------------------------------------------------------------
     // CRLF sources
     // -----------------------------------------------------------------------

@@ -419,8 +419,10 @@ public sealed partial class Parser
     /// </summary>
     private AstNode ParseTypeIdentExpr()
     {
+        // Callers dispatch on IsTypeNameStart, so the leading token is always
+        // a valid type name.
         var loc = Loc;
-        var parts = new List<string> { ParseTypeNameToken() };
+        var parts = new List<string> { Advance().Value };
 
         // Dotted segments — only consume the dot when a plain name follows, so
         // intrinsic member calls (`.map(...)`) are left for the postfix chain.
@@ -464,17 +466,6 @@ public sealed partial class Parser
         }
 
         return MakeQualifiedOrIdent(parts, loc);
-    }
-
-    private string ParseTypeNameToken()
-    {
-        if (IsTypeNameStart(Kind))
-            return Advance().Value;
-
-        throw Error(
-            $"expected a type name, found {DescribeActual(Current)}",
-            Current,
-            expected: ["TypeIdentifier"]);
     }
 
     private List<FieldAssignment> ParseConstructFields()
@@ -719,12 +710,12 @@ public sealed partial class Parser
     private IndexedFieldAssignment ParseIndexedFieldAssignment()
     {
         var loc = Loc;
-        var segments = new List<PathSegment> { ParsePathSegment(requireIndex: true) };
+        var segments = new List<PathSegment> { ParsePathSegment() };
 
         while (Kind == TokenKind.Dot)
         {
             Advance();
-            segments.Add(ParsePathSegment(requireIndex: false));
+            segments.Add(ParsePathSegment());
         }
 
         Expect(TokenKind.Colon, "between the field path and its value");
@@ -732,8 +723,10 @@ public sealed partial class Parser
         return new IndexedFieldAssignment(segments, value, loc);
     }
 
-    private PathSegment ParsePathSegment(bool requireIndex)
+    private PathSegment ParsePathSegment()
     {
+        // The dispatch in ParseFieldAssignmentOrIndexed guarantees the first
+        // segment's name and `[`; later segments dispatch on the dot.
         var loc = Loc;
         if (!IsAnyName(Kind))
         {
@@ -749,12 +742,6 @@ public sealed partial class Parser
             Advance();
             index = ParseExpr();
             Expect(TokenKind.RBracket, "to close the index");
-        }
-        else if (requireIndex)
-        {
-            throw Error(
-                $"expected `[` for an indexed path segment, found {DescribeActual(Current)}",
-                Current);
         }
 
         return new PathSegment(name, index, loc);

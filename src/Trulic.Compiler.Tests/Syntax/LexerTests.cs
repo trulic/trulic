@@ -747,4 +747,115 @@ public class LexerTests
             dir = Directory.GetParent(dir)?.FullName;
         return dir ?? throw new InvalidOperationException("Cannot find repo root");
     }
+
+    // -----------------------------------------------------------------------
+    // String escape edge cases
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void StringWithUnknownEscape_PreservesBackslashAndCharacter()
+    {
+        var tokens = Lex("\"a\\qb\"");
+        Assert.Equal(TokenKind.StringLiteral, tokens[0].Kind);
+        Assert.Equal("a\\qb", tokens[0].Value);
+    }
+
+    // -----------------------------------------------------------------------
+    // Carriage-return line endings
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void LoneCarriageReturn_TreatedAsNewline()
+    {
+        var tokens = Lex("module\rshape");
+        Assert.Equal(TokenKind.Module, tokens[0].Kind);
+        Assert.Equal(TokenKind.Newline, tokens[1].Kind);
+        Assert.Equal(TokenKind.Shape, tokens[2].Kind);
+        Assert.Equal(2, tokens[2].Line);
+    }
+
+    [Fact]
+    public void BlockComment_WithCrlfAndLoneCr_TracksLines()
+    {
+        var trivia = Lexer.Tokenize("/* a\r\nb\rc */ module").Trivia;
+        var comment = Assert.Single(trivia);
+        Assert.Equal(TriviaKind.BlockComment, comment.Kind);
+
+        var tokens = Lex("/* a\r\nb\rc */ module");
+        Assert.Equal(TokenKind.Module, tokens[0].Kind);
+        Assert.Equal(3, tokens[0].Line);
+    }
+
+    // -----------------------------------------------------------------------
+    // Rationale body pre-scan edge cases (#172)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Rationale_LineCommentBeforeBrace_StillCapturesBody()
+    {
+        var tokens = Lex("rationale // note\n{ body text }");
+        Assert.Equal(TokenKind.Rationale, tokens[0].Kind);
+        Assert.Contains(tokens, t => t.Kind == TokenKind.RationaleText && t.Value.Contains("body text"));
+    }
+
+    [Fact]
+    public void Rationale_BlockCommentBeforeBrace_StillCapturesBody()
+    {
+        var tokens = Lex("rationale /* note */ { body text }");
+        Assert.Contains(tokens, t => t.Kind == TokenKind.RationaleText && t.Value.Contains("body text"));
+    }
+
+    [Fact]
+    public void Rationale_MultiLineBlockCommentBeforeBrace_StillCapturesBody()
+    {
+        var tokens = Lex("rationale /* line1\r\nline2\rline3 */ { body }");
+        Assert.Contains(tokens, t => t.Kind == TokenKind.RationaleText && t.Value.Contains("body"));
+    }
+
+    [Fact]
+    public void Rationale_UnterminatedBlockCommentBeforeBrace_FallsBackToNormalLexing()
+    {
+        // The pre-scan bails out; the body is lexed as ordinary tokens and no
+        // RationaleText token is produced.
+        var tokens = Lex("rationale /* never closed { body }");
+        Assert.Equal(TokenKind.Rationale, tokens[0].Kind);
+        Assert.DoesNotContain(tokens, t => t.Kind == TokenKind.RationaleText);
+    }
+
+    [Fact]
+    public void Rationale_WithoutBrace_FallsBackToNormalLexing()
+    {
+        var tokens = Lex("rationale shape");
+        Assert.Equal(TokenKind.Rationale, tokens[0].Kind);
+        Assert.Equal(TokenKind.Shape, tokens[1].Kind);
+        Assert.DoesNotContain(tokens, t => t.Kind == TokenKind.RationaleText);
+    }
+
+    [Fact]
+    public void Rationale_UnbalancedBraces_FallsBackToNormalLexing()
+    {
+        var tokens = Lex("rationale { never closed");
+        Assert.Equal(TokenKind.Rationale, tokens[0].Kind);
+        Assert.DoesNotContain(tokens, t => t.Kind == TokenKind.RationaleText);
+    }
+
+    [Fact]
+    public void Rationale_NestedBraces_CapturedVerbatim()
+    {
+        var tokens = Lex("rationale { outer { inner } tail }");
+        var text = tokens.Single(t => t.Kind == TokenKind.RationaleText);
+        Assert.Equal(" outer { inner } tail ", text.Value);
+    }
+
+    [Fact]
+    public void Rationale_BodyWithCrlfAndLoneCr_TracksLines()
+    {
+        var tokens = Lex("rationale {\r\nline one\rline two\r\n}\nmodule");
+        var text = tokens.Single(t => t.Kind == TokenKind.RationaleText);
+        Assert.Contains("line one", text.Value);
+        Assert.Contains("line two", text.Value);
+        // The module keyword after the rationale lands on the correct line.
+        var moduleToken = tokens.Single(t => t.Kind == TokenKind.Module);
+        Assert.Equal(5, moduleToken.Line);
+    }
 }

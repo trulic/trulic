@@ -164,8 +164,6 @@ public sealed partial class Parser
         return token;
     }
 
-    private bool Check(TokenKind kind) => Kind == kind;
-
     private bool Match(TokenKind kind)
     {
         if (Kind != kind)

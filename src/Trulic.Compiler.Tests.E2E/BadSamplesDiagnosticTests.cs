@@ -1,4 +1,3 @@
-using System.Text;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -21,12 +20,8 @@ public class BadSamplesDiagnosticTests
     /// </summary>
     private const int MinimumCorpusSize = 30;
 
-    private static bool UpdateGoldens =>
-        Environment.GetEnvironmentVariable("UPDATE_GOLDENS") is { } v
-        && (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
-
     private static string BadSamplesDir =>
-        Path.Combine(RepoRoot(), "samples", "bad");
+        Path.Combine(GoldenFile.RepoRoot(), "samples", "bad");
 
     private static string ExpectedDir =>
         Path.Combine(BadSamplesDir, "expected");
@@ -90,33 +85,10 @@ public class BadSamplesDiagnosticTests
 
         var rendered = DiagnosticRenderer.RenderAll(
             diagnostics, source, $"{name}.trulic");
-        var actual = rendered.Replace("\r\n", "\n").TrimEnd('\n') + "\n";
 
-        var snapshotPath = Path.Combine(ExpectedDir, name + ".txt");
-
-        if (UpdateGoldens)
-        {
-            Directory.CreateDirectory(ExpectedDir);
-            File.WriteAllText(snapshotPath, actual);
-            return;
-        }
-
-        Assert.True(File.Exists(snapshotPath),
-            $"Golden missing: {snapshotPath}. Run with UPDATE_GOLDENS=1 to create it.\n" +
-            $"Rendered output was:\n{actual}");
-
-        var expected = File.ReadAllText(snapshotPath).Replace("\r\n", "\n");
-        if (expected != actual)
-        {
-            var sb = new StringBuilder();
-            sb.AppendLine($"Rendered diagnostic drift for samples/bad/{name}.trulic.");
-            sb.AppendLine("If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.");
-            sb.AppendLine("--- expected ---");
-            sb.AppendLine(expected);
-            sb.AppendLine("--- actual ---");
-            sb.AppendLine(actual);
-            Assert.Fail(sb.ToString());
-        }
+        GoldenFile.AssertMatches(
+            Path.Combine(ExpectedDir, name + ".txt"), rendered,
+            $"Rendered diagnostic drift for samples/bad/{name}.trulic.");
     }
 
     /// <summary>
@@ -145,21 +117,4 @@ public class BadSamplesDiagnosticTests
 
     private static string ReadSample(string name) =>
         File.ReadAllText(Path.Combine(BadSamplesDir, name + ".trulic"));
-
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            if (Directory.Exists(Path.Combine(dir.FullName, "src"))
-                && Directory.Exists(Path.Combine(dir.FullName, "samples")))
-            {
-                return dir.FullName;
-            }
-            dir = dir.Parent;
-        }
-
-        throw new InvalidOperationException(
-            "Could not locate repo root (a directory containing both 'src' and 'samples').");
-    }
 }

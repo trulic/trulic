@@ -16,6 +16,7 @@ public class ParserBenchmarks
     private string _mixedLarge = null!;
     private string _manyShapes = null!;
     private string _invalidSource = null!;
+    private string _multiErrorSource = null!;
     private string _v03Features = null!;
 
     [GlobalSetup]
@@ -71,6 +72,24 @@ public class ParserBenchmarks
         _manyShapes = BenchmarkHelpers.GenerateModule("Bench.ManyShapes",
             shapes: 30);
         _invalidSource = "module Bench.Bad\nshape { missing name }";
+
+        _multiErrorSource = """
+            module Bench.MultiError
+
+            shape Order {
+              Id String
+              Total Decimal
+            }
+
+            pure Add(a: Integer, b: Integer): Integer
+            {
+              let x = a + 1
+              return x + b
+            }
+
+            union Status {
+            }
+            """;
     }
 
     [Benchmark(Baseline = true)]
@@ -102,6 +121,16 @@ public class ParserBenchmarks
     public object TryParse_InvalidInput()
     {
         var (module, diagnostics) = TrulicParser.TryParse(_invalidSource);
+        return (module, diagnostics);
+    }
+
+    // Error recovery path (#263): a file with several independent errors —
+    // exercises declaration/member/statement-level synchronization and
+    // multi-error reporting.
+    [Benchmark]
+    public object TryParse_MultipleErrors()
+    {
+        var (module, diagnostics) = TrulicParser.TryParse(_multiErrorSource);
         return (module, diagnostics);
     }
 

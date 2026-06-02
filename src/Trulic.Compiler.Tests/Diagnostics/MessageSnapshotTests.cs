@@ -1,4 +1,3 @@
-using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -19,10 +18,6 @@ namespace Trulic.Compiler.Tests.Diagnostics;
 /// </summary>
 public class MessageSnapshotTests
 {
-    private static bool UpdateGoldens =>
-        Environment.GetEnvironmentVariable("UPDATE_GOLDENS") is { } v
-        && (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
-
     /// <summary>
     /// Named syntax-error cases. Each produces at least one parser or lexer
     /// diagnostic whose rendered form is locked by a golden file.
@@ -240,58 +235,17 @@ public class MessageSnapshotTests
     }
 
     // -----------------------------------------------------------------------
-    // Golden-file plumbing (same pattern as DiagnosticCodeContractTests)
+    // Golden-file plumbing
     // -----------------------------------------------------------------------
 
     private static void AssertMatchesSnapshot(string caseName, string rendered)
     {
-        // Normalize to LF and ensure a single trailing newline so goldens are
-        // stable across platforms and editors.
-        var actual = rendered.Replace("\r\n", "\n").TrimEnd('\n') + "\n";
+        var snapshotPath = Path.Combine(
+            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Diagnostics",
+            "MessageSnapshots", caseName + ".snap");
 
-        var snapshotDir = Path.Combine(
-            RepoRoot(), "src", "Trulic.Compiler.Tests", "Diagnostics", "MessageSnapshots");
-        var snapshotPath = Path.Combine(snapshotDir, caseName + ".snap");
-
-        if (UpdateGoldens)
-        {
-            Directory.CreateDirectory(snapshotDir);
-            File.WriteAllText(snapshotPath, actual);
-            return;
-        }
-
-        Assert.True(File.Exists(snapshotPath),
-            $"Snapshot missing: {snapshotPath}. Run with UPDATE_GOLDENS=1 to create it.\n" +
-            $"Rendered output was:\n{actual}");
-
-        var expected = File.ReadAllText(snapshotPath).Replace("\r\n", "\n");
-        if (expected != actual)
-        {
-            var sb = new StringBuilder();
-            sb.AppendLine($"Rendered diagnostic drift for case '{caseName}'.");
-            sb.AppendLine("If the new message is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.");
-            sb.AppendLine("--- expected ---");
-            sb.AppendLine(expected);
-            sb.AppendLine("--- actual ---");
-            sb.AppendLine(actual);
-            Assert.Fail(sb.ToString());
-        }
-    }
-
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            if (Directory.Exists(Path.Combine(dir.FullName, "src"))
-                && Directory.Exists(Path.Combine(dir.FullName, "docs")))
-            {
-                return dir.FullName;
-            }
-            dir = dir.Parent;
-        }
-
-        throw new InvalidOperationException(
-            "Could not locate repo root (a directory containing both 'src' and 'docs').");
+        GoldenFile.AssertMatches(
+            snapshotPath, rendered,
+            $"Rendered diagnostic drift for case '{caseName}'.");
     }
 }
