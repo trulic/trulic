@@ -115,13 +115,23 @@ public sealed partial class Parser
             Expect(TokenKind.To, "after the rounding mode (`rounded <Mode> to <places>`)");
             var places = Expect(TokenKind.IntegerLiteral, "for the number of decimal places");
 
+            // Decimal supports at most 28 fractional digits; this also rejects
+            // literals too large for Int32 instead of crashing on overflow.
+            if (!int.TryParse(places.Value, out var placesValue) || placesValue > 28)
+            {
+                throw Error(
+                    $"the number of decimal places must be between 0 and 28, found `{places.Value}`",
+                    places,
+                    help: "use at most 28 decimal places, e.g. `rounded HalfUp to 2`");
+            }
+
             // The suffix only applies to a division; on anything else it is
             // consumed and dropped (matches the previous parser's behavior).
             if (expr is BinaryExpr { Operator: "/" } division)
             {
                 return new RoundedDivisionExpr(
                     division.Left, division.Right, mode,
-                    int.Parse(places.Value), expr.Location);
+                    placesValue, expr.Location);
             }
         }
 

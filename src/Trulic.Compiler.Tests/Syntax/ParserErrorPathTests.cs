@@ -88,6 +88,33 @@ public class ParserErrorPathTests
     }
 
     [Fact]
+    public void RoundedDivision_PlacesOverflowsInt32_FailsWithRangeDiagnostic()
+    {
+        // int.Parse would crash with OverflowException here; the parser must
+        // report a located diagnostic instead.
+        var errors = ParseErrors(WrapInFunction("  return a / b rounded HalfUp to 99999999999999;"));
+        AssertMessageContains(errors, "decimal places", "`99999999999999`");
+        AssertHelpContains(errors, "28");
+    }
+
+    [Fact]
+    public void RoundedDivision_PlacesAboveDecimalScale_Fails()
+    {
+        var errors = ParseErrors(WrapInFunction("  return a / b rounded HalfUp to 29;"));
+        AssertMessageContains(errors, "between 0 and 28", "`29`");
+    }
+
+    [Fact]
+    public void RoundedDivision_PlacesAtDecimalScaleLimit_Parses()
+    {
+        var module = TrulicParser.Parse(WrapInFunction("  return a / b rounded HalfUp to 28;"));
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var ret = Assert.IsType<ReturnStatement>(fn.Body!.Statements[0]);
+        var div = Assert.IsType<RoundedDivisionExpr>(ret.Value);
+        Assert.Equal(28, div.DecimalPlaces);
+    }
+
+    [Fact]
     public void RoundedSuffix_OnNonDivision_IsConsumedAndDropped()
     {
         // Matches the previous parser: the suffix only rewrites divisions.
