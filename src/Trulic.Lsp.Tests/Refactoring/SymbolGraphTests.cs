@@ -460,6 +460,40 @@ public class SymbolGraphTests
         Assert.Equal(6, auditedRefs[0].Span.Line);
     }
 
+    [Fact]
+    public void References_Tag_OnReturnTypeAndVariantField_Found()
+    {
+        // #117: tags applied on a function's return type and on union/error
+        // variant fields must participate in find-references (and therefore
+        // rename) — a missed reference produces broken code on rename.
+        var graph = BuildGraph(("file:///declass.trulic", """
+            module Refs.Declass
+
+            tag PII propagates
+            tag Public
+
+            union AuditEvent {
+              UserSeen(@PII Email: String)
+            }
+
+            pure Anonymize(input: @PII String): @Public String
+            {
+              return "REDACTED";
+            }
+            """));
+
+        var publicRefs = graph.GetReferences(new SymbolKey(SymbolKind.Tag, "Refs.Declass", "", "Public"));
+        var publicRef = Assert.Single(publicRefs);
+        Assert.Equal(UsageKind.TagUse, publicRef.Usage);
+        // `): @Public String` on line 11.
+        Assert.Equal(11, publicRef.Span.Line);
+
+        var piiRefs = graph.GetReferences(new SymbolKey(SymbolKind.Tag, "Refs.Declass", "", "PII"));
+        // Param application + variant-field application.
+        Assert.Equal(2, piiRefs.Count);
+        Assert.All(piiRefs, r => Assert.Equal(UsageKind.TagUse, r.Usage));
+    }
+
     // -------------------------------------------------------------------------
     // References: fulfills IDs (informational, definition-less)
     // -------------------------------------------------------------------------

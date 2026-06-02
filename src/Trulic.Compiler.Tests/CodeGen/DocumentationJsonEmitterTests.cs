@@ -1457,6 +1457,81 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
+    public void Function_ReturnTags_EmittedInArtifact()
+    {
+        var json = EmitJson("""
+            module Test.ReturnTags
+
+            tag PII propagates
+            tag Public
+
+            pure Anonymize(input: @PII String): @Public String
+            {
+              return "REDACTED";
+            }
+            """);
+        var doc = ParseJson(json);
+        var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+
+        Assert.True(func.TryGetProperty("returnTags", out var returnTags));
+        Assert.Equal(1, returnTags.GetArrayLength());
+        Assert.Equal("Public", returnTags[0].GetString());
+    }
+
+    [Fact]
+    public void Function_NoReturnTags_OmitsReturnTagsKey()
+    {
+        var json = EmitJson("""
+            module Test.NoReturnTags
+
+            pure Identity(x: String): String
+            {
+              return x;
+            }
+            """);
+        var doc = ParseJson(json);
+        var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+
+        Assert.False(func.TryGetProperty("returnTags", out _));
+    }
+
+    [Fact]
+    public void TagGovernance_ReturnTagApplicationSite_Appears()
+    {
+        var json = EmitJson("""
+            module Test.GovReturn
+
+            tag PII propagates
+            tag Public
+
+            pure Anonymize(input: @PII String): @Public String
+            {
+              return "REDACTED";
+            }
+            """);
+        var doc = ParseJson(json);
+        var governance = doc.RootElement.GetProperty("tagGovernance");
+
+        JsonElement? publicEntry = null;
+        for (var i = 0; i < governance.GetArrayLength(); i++)
+        {
+            if (governance[i].GetProperty("name").GetString() == "Public")
+                publicEntry = governance[i];
+        }
+        Assert.NotNull(publicEntry);
+
+        var sites = publicEntry.Value.GetProperty("appliedTo");
+        var foundReturnSite = false;
+        for (var i = 0; i < sites.GetArrayLength(); i++)
+        {
+            if (sites[i].GetProperty("target").GetString() == "return" &&
+                sites[i].GetProperty("owner").GetString() == "Anonymize")
+                foundReturnSite = true;
+        }
+        Assert.True(foundReturnSite, "expected a 'return' application site owned by 'Anonymize'");
+    }
+
+    [Fact]
     public void Verifications_NotTaggedExpectation_EmitsNotTaggedFlag()
     {
         // `is value not tagged [@Tag]` asserts the absence of a tag. The JSON

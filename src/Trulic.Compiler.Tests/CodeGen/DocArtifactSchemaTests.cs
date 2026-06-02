@@ -160,6 +160,37 @@ public class DocArtifactSchemaTests
     }
 
     [Fact]
+    public void DeclassificationArtifact_ConformsToSchema()
+    {
+        // #117: return-type tags, negated tag expectations, and tagged variant
+        // fields are new artifact surfaces. The schema sets
+        // additionalProperties: false, so a missing schema entry for any of
+        // them rejects the artifact outright.
+        var module = TrulicParser.Parse("""
+            module Test.Declassification
+
+            tag PII propagates
+            tag Public
+
+            union AuditEvent {
+              UserSeen(@PII Email: String)
+            }
+
+            pure Anonymize(input: @PII String): @Public String
+              verify "Declassification" {
+                ("sensitive") is "REDACTED" not tagged [@PII]
+              }
+            {
+              return "REDACTED";
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var json = DocumentationJsonEmitter.Emit([module], result);
+
+        AssertConformsToSchema(json);
+    }
+
+    [Fact]
     public void SchemaVersion_MatchesEmitterVersion()
     {
         // Force a test failure when the version constant in the emitter is

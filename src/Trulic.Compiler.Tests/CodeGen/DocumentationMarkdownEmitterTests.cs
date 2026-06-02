@@ -357,6 +357,39 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void Function_ParamAndReturnTags_RenderedInSignature()
+    {
+        var md = EmitMarkdown("""
+            module Test.ReturnTags
+
+            tag PII propagates
+            tag Public
+
+            pure Anonymize(input: @PII String): @Public String
+            {
+              return "REDACTED";
+            }
+            """);
+        // The signature line shows both the parameter's and the return type's
+        // tag annotations, matching the source form.
+        Assert.Contains("`pure Anonymize(input: @PII String): @Public String`", md);
+    }
+
+    [Fact]
+    public void Function_NoTags_SignatureUnchanged()
+    {
+        var md = EmitMarkdown("""
+            module Test.Plain
+
+            pure Identity(x: String): String
+            {
+              return x;
+            }
+            """);
+        Assert.Contains("`pure Identity(x: String): String`", md);
+    }
+
+    [Fact]
     public void Function_WithCheckClauses_RendersPreconditionsSection()
     {
         var md = EmitMarkdown("""
