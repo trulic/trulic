@@ -1,0 +1,8 @@
+module Test.Exprs
+
+shape Item { Qty: Integer }
+shape Order { Items: List<Item> }
+
+pure Bad(order: Order): Order {
+  return order with { Items[0.Qty: 5 };
+}

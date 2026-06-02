@@ -1,0 +1,10 @@
+module Test.Stmts
+
+pure Max(a: Integer, b: Integer): Integer
+{
+  if a > b {
+    return a;
+  } else {
+    return b;
+  }
+}

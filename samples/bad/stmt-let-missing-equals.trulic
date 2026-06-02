@@ -1,0 +1,7 @@
+module Test.Stmts
+
+pure Fn(x: Integer): Integer
+{
+  let y x + 1;
+  return y;
+}

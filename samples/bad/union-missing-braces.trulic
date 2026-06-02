@@ -1,0 +1,3 @@
+module Test.Unions
+
+union Status Draft, Submitted

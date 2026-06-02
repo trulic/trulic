@@ -1,0 +1,6 @@
+module Test.Funcs
+
+pure Fn(: Integer): Integer
+{
+  return 1;
+}

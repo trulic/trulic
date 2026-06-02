@@ -1,0 +1,12 @@
+module Test.Projections
+
+union OrderEvent { Submitted }
+error E { Bad }
+
+projection Dashboard handles OrderEvent {
+  init { Count: 0 }
+  when Submitted(evt) { return state with { Count: state.Count + 1 }; }
+  verify "rejects not supported" {
+    [ OrderEvent.Submitted ] rejects E.Bad
+  }
+}

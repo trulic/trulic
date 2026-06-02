@@ -1,0 +1,7 @@
+module Test.Implements
+
+shape Order : Taxable {
+  OrderTotal: Decimal
+
+  implement Taxable { }
+}

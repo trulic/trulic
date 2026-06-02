@@ -1,0 +1,10 @@
+module Test.Trans
+
+union Status { Draft, Active }
+
+shape Order {
+  Status: Status
+  transitions on Status {
+    forbidden Draft Active
+  }
+}
