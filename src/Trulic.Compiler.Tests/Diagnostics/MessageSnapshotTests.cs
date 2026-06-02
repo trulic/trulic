@@ -217,6 +217,17 @@ public class MessageSnapshotTests
                   return input;
                 }
                 """,
+
+            ["semantic-unknown-tag-reference"] = """
+                module Test.Sem
+
+                tag PII propagates
+
+                pure Store(email: @PI String): String
+                {
+                  return email;
+                }
+                """,
         };
 
     public static TheoryData<string> SemanticCaseNames()

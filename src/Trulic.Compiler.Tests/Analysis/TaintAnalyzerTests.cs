@@ -565,4 +565,146 @@ public class TaintAnalyzerTests
         // Accessing @PII field should taint the result
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
     }
+
+    // =========================================================================
+    // Unknown tag references (TRULIC2047) — a typo'd tag must not silently
+    // disable tracking
+    // =========================================================================
+
+    [Fact]
+    public void UnknownTag_OnParameter_Produces_TRULIC2047()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            pure Store(email: @PI String): String
+            {
+              return email;
+            }
+            """);
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+        // Message names the unknown tag so users can locate the typo.
+        Assert.Contains("PI", diag.Message);
+        // Location points at the tag application.
+        Assert.Equal(5, diag.Location.Line);
+        Assert.True(diag.Location.Column > 0);
+    }
+
+    [Fact]
+    public void UnknownTag_OnReturnType_Produces_TRULIC2047()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            pure Anonymize(input: @PII String): @Publik String
+            {
+              return "REDACTED";
+            }
+            """);
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
+        Assert.Contains("Publik", diag.Message);
+    }
+
+    [Fact]
+    public void UnknownTag_OnShapeField_Produces_TRULIC2047()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape User {
+              @Secrt
+              Password: String
+            }
+            """);
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
+        Assert.Contains("Secrt", diag.Message);
+    }
+
+    [Fact]
+    public void UnknownTag_OnEntityField_Produces_TRULIC2047()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            entity Account {
+              Id: String
+
+              @Pii
+              Email: String
+            }
+            """);
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
+        Assert.Contains("Pii", diag.Message);
+    }
+
+    [Fact]
+    public void UnknownTag_InVerifyTaggedList_Produces_TRULIC2047()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            pure ExtractDomain(email: @PII String): String
+              verify "PII propagates" {
+                ("alice@example.com") is "example.com" tagged [@PII, @Secrets]
+              }
+            {
+              return email;
+            }
+            """);
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
+        Assert.Contains("Secrets", diag.Message);
+    }
+
+    [Fact]
+    public void UnknownTags_EveryOccurrence_GetsItsOwnDiagnostic()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            pure Combine(a: @PI String, b: @Secrt String): String
+            {
+              return a + b;
+            }
+            """);
+        // Both typos are reported, not just the first.
+        Assert.Equal(2, diags.Count(d => d.Code == DiagnosticCodes.UnknownTagReference));
+    }
+
+    [Fact]
+    public void DeclaredTags_Everywhere_NoTRULIC2047()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape User {
+              @PII
+              Email: String
+            }
+
+            pure Anonymize(input: @PII String): @Public String
+              verify "Declassification" {
+                ("x") is "REDACTED" not tagged [@PII]
+              }
+            {
+              return "REDACTED";
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
+    }
 }
