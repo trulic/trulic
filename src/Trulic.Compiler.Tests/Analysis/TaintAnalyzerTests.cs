@@ -810,6 +810,140 @@ public class TaintAnalyzerTests
     }
 
     // =========================================================================
+    // Verify tag-assertion enforcement (TRULIC2048) — a positive `tagged [@X]`
+    // claim that can never hold is a contradiction in the spec
+    // =========================================================================
+
+    [Fact]
+    public void TaggedAssertion_TagCanNeverFlow_Produces_TRULIC2048()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            pure Constant(count: Integer): String
+              verify "impossible claim" {
+                (1) is "x" tagged [@PII]
+              }
+            {
+              return "x";
+            }
+            """);
+        // No input, field, or callee can ever put @PII on Constant's output —
+        // the assertion is impossible.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagAssertionImpossible);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Constant", diag.Message);
+        Assert.True(diag.Location.Line > 0);
+    }
+
+    [Fact]
+    public void TaggedAssertion_ContradictsDeclaredContract_Produces_TRULIC2048()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Anonymize(input: @PII String): @Public String
+              verify "contradiction" {
+                ("x") is "REDACTED" tagged [@PII]
+              }
+            {
+              return "REDACTED";
+            }
+            """);
+        // The declared contract says the output carries only @Public; asserting
+        // a @PII-tagged output contradicts it.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagAssertionImpossible);
+    }
+
+    [Fact]
+    public void TaggedAssertion_TagFlows_NoDiagnostic()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            pure ExtractDomain(email: @PII String): String
+              verify "PII propagates" {
+                ("alice@example.com") is "example.com" tagged [@PII]
+              }
+            {
+              return email;
+            }
+            """);
+        // @PII flows from the parameter to the output — the assertion is consistent.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagAssertionImpossible);
+    }
+
+    [Fact]
+    public void TaggedAssertion_NonPropagatingTag_NotChecked()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag Owner
+
+            pure Classify(input: String): String
+              verify "ownership claim" {
+                ("x") is "x" tagged [@Owner]
+              }
+            {
+              return input;
+            }
+            """);
+        // Non-propagating tags are outside the flow model — never flagged.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagAssertionImpossible);
+    }
+
+    [Fact]
+    public void NotTaggedAssertion_NeverProducesTRULIC2048()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            pure Echo(input: @PII String): String
+              verify "absence claim" {
+                ("x") is "x" not tagged [@PII]
+              }
+            {
+              return input;
+            }
+            """);
+        // The flow analysis over-approximates (may-set): it can prove a tag is
+        // absent, never that it is present — so negative assertions are not
+        // statically checkable and must never be flagged.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagAssertionImpossible);
+    }
+
+    [Fact]
+    public void TaggedAssertions_EveryImpossibleTag_GetsItsOwnDiagnostic()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Secret propagates
+
+            pure Constant(count: Integer): String
+              verify "impossible claims" {
+                (1) is "x" tagged [@PII, @Secret]
+              }
+            {
+              return "x";
+            }
+            """);
+        Assert.Equal(2, diags.Count(d => d.Code == DiagnosticCodes.TagAssertionImpossible));
+    }
+
+    // =========================================================================
     // Transitive propagation
     // =========================================================================
 

@@ -228,6 +228,20 @@ public class MessageSnapshotTests
                   return email;
                 }
                 """,
+
+            ["semantic-tag-assertion-impossible"] = """
+                module Test.Sem
+
+                tag PII propagates
+
+                pure Constant(count: Integer): String
+                  verify "impossible claim" {
+                    (1) is "x" tagged [@PII]
+                  }
+                {
+                  return "x";
+                }
+                """,
         };
 
     public static TheoryData<string> SemanticCaseNames()
