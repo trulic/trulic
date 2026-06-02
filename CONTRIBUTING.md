@@ -165,18 +165,19 @@ Releasing is a two-stage pipeline — build/draft, then publish:
    the attached `.nupkg`s to NuGet.org and the `.vsix` to the VS Code
    Marketplace. Nothing is rebuilt — what was reviewed is exactly what ships.
 
-**The git tag is the single source of truth for every version number.**
+**The git tag is the single source of truth for every built version number.**
 [MinVer](https://github.com/adamralph/minver) stamps the .NET assemblies and
 packages from the latest reachable `v*` tag at build time, and the release
 workflow stamps `vscode-extension/package.json` (committed as a `0.0.0`
-placeholder) from the same tag before packaging. There are no version numbers
-to bump in any file.
+placeholder) from the same tag before packaging. No file that feeds a build
+carries a version to bump; concrete versions appearing in docs are
+illustrative examples only.
 
-To publish a release:
+To publish a release (substituting the version being released for `X.Y.Z`):
 
 1. Update [`CHANGELOG.md`](CHANGELOG.md) — move `Unreleased` entries into a new
    versioned section.
-2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+2. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 3. Review the draft GitHub Release the workflow creates, then publish it —
    that triggers the external publishing.
 
