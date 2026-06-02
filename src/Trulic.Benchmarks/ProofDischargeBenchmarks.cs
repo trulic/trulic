@@ -46,7 +46,12 @@ public class ProofDischargeBenchmarks : IDisposable
             throw new InvalidOperationException(
                 $"Benchmark proof module failed to parse: {string.Join("; ", diagnostics.Select(d => d.Message))}");
         _proofModule = module;
-        _modulePaths = [Path.Combine(_cacheParentDir, "proofs.trulic")];
+        // Write the source the module path points at: the dispatcher only
+        // reads ASTs today, but a path that resolves to a real file keeps the
+        // benchmark environment consistent with an actual `compile verify` run.
+        var proofsPath = Path.Combine(_cacheParentDir, "proofs.trulic");
+        File.WriteAllText(proofsPath, ProofModuleSource);
+        _modulePaths = [proofsPath];
         _targetHashes = LogicHasher.ComputeTargetHashes([_proofModule]);
 
         _integerProof = FindProof("Double");
