@@ -2,7 +2,7 @@
   "name": "trulic",
   "displayName": "Trulic",
   "description": "Language support for Trulic — syntax highlighting, diagnostics, go-to-definition, hover, completions, document symbols, live verification with inline / gutter decorations, and a refactoring suite: find-all-references (grouped by usage kind), rename across modules, move declarations between modules, and extract type / extract function.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "trulic",
   "license": "MIT",
   "engines": {

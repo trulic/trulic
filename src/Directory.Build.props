@@ -23,7 +23,7 @@
        vscode-extension/package.json; bump both together when cutting a
        release (see CONTRIBUTING.md "Releasing"). -->
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>trulic</Authors>
     <Company>trulic</Company>
     <Product>Trulic</Product>

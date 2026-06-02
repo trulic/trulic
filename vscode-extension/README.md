@@ -110,4 +110,4 @@ Use the **Extension + LSP Debug** compound launch configuration to debug both th
 npm run package
 ```
 
-This produces a `.vsix` file that can be installed via `code --install-extension trulic-0.1.0.vsix`.
+This produces a `.vsix` file that can be installed via `code --install-extension trulic-0.2.0.vsix`.

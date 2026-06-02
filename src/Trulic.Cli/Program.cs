@@ -1,12 +1,21 @@
+using System.Reflection;
 using Spectre.Console.Cli;
 using Trulic.Cli.Commands;
 
 var app = new CommandApp();
 
+// The displayed version comes from <Version> in src/Directory.Build.props
+// (overridden from the git tag by the release workflow), so `trulic --version`
+// can never drift from the packaged version. The "+<commit>" informational
+// suffix, when present, is stripped.
+var informationalVersion = typeof(Program).Assembly
+    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+var applicationVersion = informationalVersion?.Split('+')[0] ?? "0.0.0";
+
 app.Configure(config =>
 {
     config.SetApplicationName("trulic");
-    config.SetApplicationVersion("0.1.0");
+    config.SetApplicationVersion(applicationVersion);
 
     config.AddBranch("compile", compile =>
     {
