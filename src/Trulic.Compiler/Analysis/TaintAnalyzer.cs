@@ -118,6 +118,12 @@ public static class TaintAnalyzer
         private readonly Dictionary<string, TagDecl> _tagDecls = new();
         private readonly Dictionary<string, Dictionary<string, HashSet<string>>> _fieldTagsCache = new();
 
+        /// <summary>Memoized callee output tags, per analysis run.</summary>
+        public Dictionary<FunctionDecl, HashSet<string>> OutputTagsCache { get; } = new();
+
+        /// <summary>Callees currently being inferred — breaks recursion/cycles.</summary>
+        public HashSet<FunctionDecl> InProgress { get; } = new();
+
         public TaintContext(ModuleDecl module, SymbolTable symbols)
         {
             _symbols = symbols;
@@ -201,15 +207,7 @@ public static class TaintAnalyzer
         List<Diagnostic> diagnostics)
     {
         // Collect propagating tags from parameters
-        var inputTags = new HashSet<string>();
-        foreach (var param in func.Params)
-        {
-            foreach (var tag in param.Tags)
-            {
-                if (ctx.IsPropagating(tag.Name))
-                    inputTags.Add(tag.Name);
-            }
-        }
+        var inputTags = PropagatingParamTags(func, ctx);
 
         // Check blocking: if any input tag blocks a capability used by the function
         CheckBlockingViolations(func, inputTags, ctx, diagnostics);
@@ -569,12 +567,25 @@ public static class TaintAnalyzer
                 break;
 
             case CallExpr call:
-                // Calls propagate taint from their arguments and their receiver
-                // (method-style calls like email.split("@") keep the receiver's
-                // taint on the result).
-                tags.UnionWith(InferExpressionTags(call.Target, func, ctx, locals));
-                foreach (var arg in call.Arguments)
-                    tags.UnionWith(InferExpressionTags(arg, func, ctx, locals));
+                // A resolvable callee contributes its output tags: the declared
+                // ReturnTags when annotated (checked contract for bodied
+                // functions, trusted for externs), or the tags inferred from
+                // its actual return expressions when unannotated.
+                var callee = ResolveCallee(call.Target, ctx);
+                if (callee is not null)
+                {
+                    tags.UnionWith(InferCalleeOutputTags(callee, ctx));
+                }
+                else
+                {
+                    // Unresolved or non-function callee: transparent — the
+                    // union of the receiver's and the arguments' tags (so
+                    // method-style calls like email.split("@") keep the
+                    // receiver's taint on the result).
+                    tags.UnionWith(InferExpressionTags(call.Target, func, ctx, locals));
+                    foreach (var arg in call.Arguments)
+                        tags.UnionWith(InferExpressionTags(arg, func, ctx, locals));
+                }
                 break;
 
             case BinaryExpr bin:
@@ -665,6 +676,147 @@ public static class TaintAnalyzer
                 break;
         }
 
+        return tags;
+    }
+
+    // -------------------------------------------------------------------------
+    // Callee resolution and output-tag inference
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Resolve a call target to a function declaration through the symbol
+    /// table: bare names (<c>Anonymize</c>) and qualified names
+    /// (<c>Shared.Anonymize</c>). Method-style receivers (UFCS, pre-rewrite)
+    /// and anything else stay unresolved → the caller falls back to the
+    /// transparent argument union.
+    /// </summary>
+    private static FunctionDecl? ResolveCallee(AstNode target, TaintContext ctx)
+    {
+        var name = target switch
+        {
+            IdentifierExpr id => id.Name,
+            QualifiedIdentifierExpr q => string.Join(".", q.Parts),
+            _ => null,
+        };
+        if (name is null)
+            return null;
+
+        return ctx.Symbols.ResolveFunction(name)?.Declaration as FunctionDecl;
+    }
+
+    /// <summary>
+    /// The propagating tags a callee's result carries. Memoized per analysis
+    /// run; a visited-set breaks recursion. Conservative fallbacks:
+    /// annotated → declared ReturnTags; unannotated bodied → inferred from its
+    /// return paths; body-less or cyclic → union of propagating parameter tags.
+    /// </summary>
+    private static HashSet<string> InferCalleeOutputTags(FunctionDecl callee, TaintContext ctx)
+    {
+        if (ctx.OutputTagsCache.TryGetValue(callee, out var cached))
+            return cached;
+
+        // Cycle: fall back to the parameter union without caching, so the
+        // outermost (non-cyclic) query still computes and caches the real set.
+        if (!ctx.InProgress.Add(callee))
+            return PropagatingParamTags(callee, ctx);
+
+        try
+        {
+            HashSet<string> output;
+            if (callee.ReturnTags.Count > 0)
+            {
+                // The declared annotation is the callee's interface: checked
+                // for bodied functions (TRULIC2046), trusted for externs.
+                output = new HashSet<string>();
+                foreach (var tag in callee.ReturnTags)
+                    if (ctx.IsPropagating(tag.Name))
+                        output.Add(tag.Name);
+            }
+            else if (callee.Body is not null)
+            {
+                // Unannotated: infer from the callee's actual return paths.
+                output = new HashSet<string>();
+                var locals = new Dictionary<string, HashSet<string>>();
+                CollectReturnPathTags(callee.Body, isReturnPosition: true, callee, ctx, locals, output);
+            }
+            else
+            {
+                // Unannotated and body-less (extern): conservative union of
+                // its propagating parameter tags — never silently clean.
+                output = PropagatingParamTags(callee, ctx);
+            }
+
+            ctx.OutputTagsCache[callee] = output;
+            return output;
+        }
+        finally
+        {
+            ctx.InProgress.Remove(callee);
+        }
+    }
+
+    /// <summary>
+    /// Accumulate the tags of every return path in a block: return statements
+    /// (including those inside nested if-blocks and match-arm blocks) and the
+    /// trailing expression of blocks in return position.
+    /// </summary>
+    private static void CollectReturnPathTags(
+        Block block,
+        bool isReturnPosition,
+        FunctionDecl func,
+        TaintContext ctx,
+        Dictionary<string, HashSet<string>> locals,
+        HashSet<string> output)
+    {
+        foreach (var stmt in block.Statements)
+        {
+            switch (stmt)
+            {
+                case LetStatement let:
+                    locals[let.Name] = InferExpressionTags(let.Value, func, ctx, locals);
+                    break;
+
+                case ReturnStatement ret:
+                    output.UnionWith(InferExpressionTags(ret.Value, func, ctx, locals));
+                    break;
+
+                case IfStatement ifs:
+                    CollectReturnPathTags(ifs.ThenBlock, isReturnPosition, func, ctx,
+                        new Dictionary<string, HashSet<string>>(locals), output);
+                    if (ifs.ElseBlock is not null)
+                        CollectReturnPathTags(ifs.ElseBlock, isReturnPosition, func, ctx,
+                            new Dictionary<string, HashSet<string>>(locals), output);
+                    break;
+
+                case ExprStatement { Expression: MatchExpr match }:
+                    // Return statements inside block-bodied match arms return
+                    // from the function.
+                    foreach (var arm in match.Arms)
+                        if (arm.Body is Block armBlock)
+                            CollectReturnPathTags(armBlock, isReturnPosition: false, func, ctx,
+                                new Dictionary<string, HashSet<string>>(locals), output);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        if (isReturnPosition && block.TrailingExpr is not null)
+            output.UnionWith(InferExpressionTags(block.TrailingExpr, func, ctx, locals));
+    }
+
+    private static HashSet<string> PropagatingParamTags(FunctionDecl func, TaintContext ctx)
+    {
+        var tags = new HashSet<string>();
+        foreach (var param in func.Params)
+        {
+            foreach (var tag in param.Tags)
+            {
+                if (ctx.IsPropagating(tag.Name))
+                    tags.Add(tag.Name);
+            }
+        }
         return tags;
     }
 }

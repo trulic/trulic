@@ -701,7 +701,7 @@ public class TaintAnalyzerTests
     }
 
     [Fact]
-    public void RecursiveCall_DoesNotLoop_FallsBackToParamTags()
+    public void RecursiveCall_AnnotatedCallee_ContractHoldsInductively()
     {
         var diags = AnalyzeModule("""
             module Test.Taint
@@ -714,8 +714,34 @@ public class TaintAnalyzerTests
               return Echo(input);
             }
             """);
-        // The analysis must terminate; the cyclic callee falls back to the
-        // union of its propagating parameter tags ({PII}) → violation.
+        // The analysis must terminate. The recursive call site uses Echo's own
+        // declared contract (@Public → no propagating tags), so the body is
+        // consistent with the contract it assumes — standard inductive reasoning.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void RecursiveCall_UnannotatedCallee_FallsBackToParamTags()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Echo(input: @PII String): String
+            {
+              return Echo(input);
+            }
+
+            pure Leak(input: @PII String): @Public String
+            {
+              return Echo(input);
+            }
+            """);
+        // Echo is unannotated and cyclic: inferring its output hits the cycle
+        // and falls back to the union of its propagating parameter tags
+        // ({PII}), which violates Leak's contract.
         Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
     }
 
