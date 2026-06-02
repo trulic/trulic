@@ -251,7 +251,7 @@ public static class TaintAnalyzer
             : null;
 
         // Let-bound locals carry inferred tags so rebinding can't launder taint.
-        var locals = new Dictionary<string, HashSet<string>>();
+        var locals = new LocalScope();
         WalkBlock(func.Body, isReturnPosition: true, func, ctx, locals, declaredReturnTags, diagnostics);
     }
 
@@ -300,7 +300,7 @@ public static class TaintAnalyzer
         bool isReturnPosition,
         FunctionDecl func,
         TaintContext ctx,
-        Dictionary<string, HashSet<string>> locals,
+        LocalScope locals,
         HashSet<string>? declaredReturnTags,
         List<Diagnostic> diagnostics)
     {
@@ -319,7 +319,7 @@ public static class TaintAnalyzer
         AstNode stmt,
         FunctionDecl func,
         TaintContext ctx,
-        Dictionary<string, HashSet<string>> locals,
+        LocalScope locals,
         HashSet<string>? declaredReturnTags,
         List<Diagnostic> diagnostics)
     {
@@ -327,7 +327,9 @@ public static class TaintAnalyzer
         {
             case LetStatement let:
                 WalkExpression(let.Value, func, ctx, locals, declaredReturnTags, diagnostics);
-                locals[let.Name] = InferExpressionTags(let.Value, func, ctx, locals);
+                locals.Bind(let.Name,
+                    InferExpressionTags(let.Value, func, ctx, locals),
+                    let.TypeAnnotation?.Name);
                 break;
 
             case ReturnStatement ret:
@@ -340,10 +342,10 @@ public static class TaintAnalyzer
                 WalkExpression(ifs.Condition, func, ctx, locals, declaredReturnTags, diagnostics);
                 // Branch-local lets must not leak out: each branch walks a copy.
                 WalkBlock(ifs.ThenBlock, isReturnPosition: true, func, ctx,
-                    new Dictionary<string, HashSet<string>>(locals), declaredReturnTags, diagnostics);
+                    new LocalScope(locals), declaredReturnTags, diagnostics);
                 if (ifs.ElseBlock is not null)
                     WalkBlock(ifs.ElseBlock, isReturnPosition: true, func, ctx,
-                        new Dictionary<string, HashSet<string>>(locals), declaredReturnTags, diagnostics);
+                        new LocalScope(locals), declaredReturnTags, diagnostics);
                 break;
 
             // Reject, emit, and bare-expression statements push data out of the
@@ -366,7 +368,7 @@ public static class TaintAnalyzer
                 {
                     if (arm.Body is Block armBlock)
                         WalkBlock(armBlock, isReturnPosition: true, func, ctx,
-                            new Dictionary<string, HashSet<string>>(locals), declaredReturnTags, diagnostics);
+                            new LocalScope(locals), declaredReturnTags, diagnostics);
                     else
                         WalkExpression(arm.Body, func, ctx, locals, declaredReturnTags, diagnostics);
                 }
@@ -390,7 +392,7 @@ public static class TaintAnalyzer
         AstNode expr,
         FunctionDecl func,
         TaintContext ctx,
-        Dictionary<string, HashSet<string>> locals,
+        LocalScope locals,
         HashSet<string>? declaredReturnTags,
         List<Diagnostic> diagnostics)
     {
@@ -478,7 +480,7 @@ public static class TaintAnalyzer
                     // expression is the match's value, not a return path.
                     if (arm.Body is Block armBlock)
                         WalkBlock(armBlock, isReturnPosition: false, func, ctx,
-                            new Dictionary<string, HashSet<string>>(locals), declaredReturnTags, diagnostics);
+                            new LocalScope(locals), declaredReturnTags, diagnostics);
                     else
                         WalkExpression(arm.Body, func, ctx, locals, declaredReturnTags, diagnostics);
                 }
@@ -512,7 +514,7 @@ public static class TaintAnalyzer
         AstNode returned,
         FunctionDecl func,
         TaintContext ctx,
-        Dictionary<string, HashSet<string>> locals,
+        LocalScope locals,
         HashSet<string> declaredReturnTags,
         List<Diagnostic> diagnostics)
     {
@@ -541,7 +543,7 @@ public static class TaintAnalyzer
         ConstructExpr construct,
         FunctionDecl func,
         TaintContext ctx,
-        Dictionary<string, HashSet<string>> locals,
+        LocalScope locals,
         List<Diagnostic> diagnostics)
     {
         var targetTypeName = construct.Type.Name;
@@ -592,7 +594,7 @@ public static class TaintAnalyzer
         CallExpr call,
         FunctionDecl func,
         TaintContext ctx,
-        Dictionary<string, HashSet<string>> locals,
+        LocalScope locals,
         List<Diagnostic> diagnostics)
     {
         if (call.Target is not QualifiedIdentifierExpr qid || qid.Parts.Count < 2)
@@ -609,21 +611,10 @@ public static class TaintAnalyzer
         var displayName = $"{typeName}.{variantName}";
         for (var i = 0; i < call.Arguments.Count; i++)
         {
-            var arg = call.Arguments[i];
-
-            // Named-argument form matches by field name; positional by index.
-            string? fieldName;
-            AstNode value;
-            if (arg is FieldAssignment named)
-            {
-                fieldName = named.Path.Count > 0 ? named.Path[0] : null;
-                value = named.Value;
-            }
-            else
-            {
-                fieldName = i < variantFields.Count ? variantFields[i].Name : null;
-                value = arg;
-            }
+            // Variant constructions are positional — ParseCallArg never
+            // produces named arguments.
+            var value = call.Arguments[i];
+            var fieldName = i < variantFields.Count ? variantFields[i].Name : null;
             if (fieldName is null)
                 continue;
 
@@ -664,7 +655,7 @@ public static class TaintAnalyzer
         AstNode expr,
         FunctionDecl func,
         TaintContext ctx,
-        Dictionary<string, HashSet<string>> locals)
+        LocalScope locals)
     {
         var tags = new HashSet<string>();
 
@@ -688,29 +679,23 @@ public static class TaintAnalyzer
                     // tagged fields carries that data — returning or passing
                     // the whole value moves the tagged data with it, exactly
                     // like a freshly constructed value of the same type.
-                    var containedTags = ctx.GetFieldTags(param.Type.Name);
-                    if (containedTags is not null)
-                    {
-                        foreach (var fieldTagSet in containedTags.Values)
-                            foreach (var tag in fieldTagSet)
-                                if (ctx.IsPropagating(tag))
-                                    tags.Add(tag);
-                    }
+                    tags.UnionWith(ContainmentTags(param.Type.Name, ctx));
                 }
                 // Let-bound local carrying inferred tags
-                if (locals.TryGetValue(id.Name, out var localTags))
+                if (locals.TryGetTags(id.Name, out var localTags))
                     tags.UnionWith(localTags);
                 break;
 
             case MemberAccessExpr member:
-                // Accessing a field of a shape-typed parameter: the field's own
-                // tags plus the parameter's direct taint. The shape's containment
-                // taint (tags on *other* fields) does not project onto this field —
+                // Accessing a field of an object with a known declared type
+                // (parameter or type-annotated let): the field's own tags plus
+                // the object's *direct* taint. The type's containment taint
+                // (tags on *other* fields) does not project onto this field —
                 // accessing an untagged field of a PII-carrying shape extracts
                 // clean data.
                 if (member.Object is IdentifierExpr targetId &&
-                    func.Params.FirstOrDefault(p => p.Name == targetId.Name) is { } targetParam &&
-                    ctx.GetFieldTags(targetParam.Type.Name) is { } fieldTags)
+                    ResolveDeclaredTypeName(targetId.Name, func, locals) is { } objectTypeName &&
+                    ctx.GetFieldTags(objectTypeName) is { } fieldTags)
                 {
                     if (fieldTags.TryGetValue(member.MemberName, out var fieldTagSet))
                     {
@@ -718,12 +703,11 @@ public static class TaintAnalyzer
                             if (ctx.IsPropagating(tag))
                                 tags.Add(tag);
                     }
-                    // Direct taint on the parameter itself, plus any rebinding.
-                    foreach (var tag in targetParam.Tags)
-                        if (ctx.IsPropagating(tag.Name))
-                            tags.Add(tag.Name);
-                    if (locals.TryGetValue(targetId.Name, out var objectLocalTags))
-                        tags.UnionWith(objectLocalTags);
+                    // Direct taint = the object's full taint minus its type's
+                    // containment tags.
+                    var objectTags = InferExpressionTags(member.Object, func, ctx, locals);
+                    objectTags.ExceptWith(ContainmentTags(objectTypeName, ctx));
+                    tags.UnionWith(objectTags);
                 }
                 else
                 {
@@ -903,7 +887,7 @@ public static class TaintAnalyzer
             {
                 // Unannotated: infer from the callee's actual return paths.
                 output = new HashSet<string>();
-                var locals = new Dictionary<string, HashSet<string>>();
+                var locals = new LocalScope();
                 CollectReturnPathTags(callee.Body, isReturnPosition: true, callee, ctx, locals, output);
             }
             else
@@ -932,7 +916,7 @@ public static class TaintAnalyzer
         bool isReturnPosition,
         FunctionDecl func,
         TaintContext ctx,
-        Dictionary<string, HashSet<string>> locals,
+        LocalScope locals,
         HashSet<string> output)
     {
         foreach (var stmt in block.Statements)
@@ -940,7 +924,9 @@ public static class TaintAnalyzer
             switch (stmt)
             {
                 case LetStatement let:
-                    locals[let.Name] = InferExpressionTags(let.Value, func, ctx, locals);
+                    locals.Bind(let.Name,
+                        InferExpressionTags(let.Value, func, ctx, locals),
+                        let.TypeAnnotation?.Name);
                     break;
 
                 case ReturnStatement ret:
@@ -949,10 +935,10 @@ public static class TaintAnalyzer
 
                 case IfStatement ifs:
                     CollectReturnPathTags(ifs.ThenBlock, isReturnPosition, func, ctx,
-                        new Dictionary<string, HashSet<string>>(locals), output);
+                        new LocalScope(locals), output);
                     if (ifs.ElseBlock is not null)
                         CollectReturnPathTags(ifs.ElseBlock, isReturnPosition, func, ctx,
-                            new Dictionary<string, HashSet<string>>(locals), output);
+                            new LocalScope(locals), output);
                     break;
 
                 case ExprStatement { Expression: MatchExpr match }:
@@ -963,7 +949,7 @@ public static class TaintAnalyzer
                     foreach (var arm in match.Arms)
                         if (arm.Body is Block armBlock)
                             CollectReturnPathTags(armBlock, isReturnPosition: true, func, ctx,
-                                new Dictionary<string, HashSet<string>>(locals), output);
+                                new LocalScope(locals), output);
                     break;
 
                 default:
@@ -985,6 +971,76 @@ public static class TaintAnalyzer
                 if (ctx.IsPropagating(tag.Name))
                     tags.Add(tag.Name);
             }
+        }
+        return tags;
+    }
+
+    // -------------------------------------------------------------------------
+    // Local bindings
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Let-bound locals in scope: each binding carries its inferred tags (so
+    /// rebinding can't launder taint) and, when the let is type-annotated, its
+    /// declared type name (so member access gets precise field-tag lookup).
+    /// </summary>
+    private sealed class LocalScope
+    {
+        private readonly Dictionary<string, HashSet<string>> _tags;
+        private readonly Dictionary<string, string> _types;
+
+        public LocalScope()
+        {
+            _tags = new Dictionary<string, HashSet<string>>();
+            _types = new Dictionary<string, string>();
+        }
+
+        /// <summary>Branch-local copy: bindings added inside don't leak out.</summary>
+        public LocalScope(LocalScope parent)
+        {
+            _tags = new Dictionary<string, HashSet<string>>(parent._tags);
+            _types = new Dictionary<string, string>(parent._types);
+        }
+
+        public void Bind(string name, HashSet<string> tags, string? declaredTypeName)
+        {
+            _tags[name] = tags;
+            if (declaredTypeName is not null)
+                _types[name] = declaredTypeName;
+            else
+                _types.Remove(name);
+        }
+
+        public bool TryGetTags(string name, out HashSet<string> tags) =>
+            _tags.TryGetValue(name, out tags!);
+
+        public string? GetDeclaredTypeName(string name) =>
+            _types.TryGetValue(name, out var type) ? type : null;
+    }
+
+    /// <summary>
+    /// The declared type of an identifier, when known: a parameter's type or a
+    /// type-annotated let binding. Null for unannotated lets and unknown names.
+    /// </summary>
+    private static string? ResolveDeclaredTypeName(string name, FunctionDecl func, LocalScope locals) =>
+        func.Params.FirstOrDefault(p => p.Name == name)?.Type.Name
+            ?? locals.GetDeclaredTypeName(name);
+
+    /// <summary>
+    /// The containment tags of a type: the union of propagating tags declared
+    /// on its fields. A whole value of the type carries these; a projection of
+    /// a single field does not.
+    /// </summary>
+    private static HashSet<string> ContainmentTags(string typeName, TaintContext ctx)
+    {
+        var tags = new HashSet<string>();
+        var fieldTags = ctx.GetFieldTags(typeName);
+        if (fieldTags is not null)
+        {
+            foreach (var fieldTagSet in fieldTags.Values)
+                foreach (var tag in fieldTagSet)
+                    if (ctx.IsPropagating(tag))
+                        tags.Add(tag);
         }
         return tags;
     }

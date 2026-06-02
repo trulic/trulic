@@ -425,6 +425,87 @@ public class TaintAnalyzerTests
     }
 
     [Fact]
+    public void AnnotatedLet_UntaggedFieldAccess_IsClean()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape User {
+              Id: String
+
+              @PII
+              Email: String
+            }
+
+            pure GetId(user: User): @Public String
+            {
+              let u: User = user;
+              return u.Id;
+            }
+            """);
+        // A type-annotated let binding gets precise field-tag lookup: accessing
+        // the untagged Id through the rebinding stays clean, same as accessing
+        // it through the parameter directly.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void AnnotatedLet_TaggedFieldAccess_Produces_TRULIC2046()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape User {
+              Id: String
+
+              @PII
+              Email: String
+            }
+
+            pure Leak(user: User): @Public String
+            {
+              let u: User = user;
+              return u.Email;
+            }
+            """);
+        // The precise lookup still catches the tagged field through the rebinding.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void UnannotatedLet_FieldAccess_StaysConservative()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape User {
+              Id: String
+
+              @PII
+              Email: String
+            }
+
+            pure GetId(user: User): @Public String
+            {
+              let u = user;
+              return u.Id;
+            }
+            """);
+        // Without a type annotation the local's type is unknown — member access
+        // falls back to the full containment taint (over-taints, never under-taints).
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
     public void Declassification_TaggedFieldAccess_Violation_Produces_TRULIC2046()
     {
         var diags = AnalyzeModule("""
