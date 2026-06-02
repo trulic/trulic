@@ -324,6 +324,33 @@ public class TaintAnalyzerTests
     }
 
     [Fact]
+    public void TrailingStatementShapedMatch_TaintedArmBlock_ReportedExactlyOnce()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Leak(input: @PII String, kind: String): @Public String
+            {
+              match kind {
+                "raw" => {
+                  input;
+                }
+                _ => {
+                  "clean";
+                }
+              };
+            }
+            """);
+        // A statement-shaped match as the body's trailing expression lowers to
+        // a switch (BlockReturnSemantics.IsStatementShaped): its arm blocks are
+        // the return paths. Exactly one violation, located at the tainted arm.
+        Assert.Equal(1, diags.Count(d => d.Code == DiagnosticCodes.TagDeclassificationViolation));
+    }
+
+    [Fact]
     public void ReturnedMatch_TaintedBlockArmTrailingExpr_ReportedExactlyOnce()
     {
         var diags = AnalyzeModule("""

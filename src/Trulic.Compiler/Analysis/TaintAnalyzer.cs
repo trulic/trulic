@@ -307,11 +307,49 @@ public static class TaintAnalyzer
         foreach (var stmt in block.Statements)
             WalkStatement(stmt, func, ctx, locals, declaredReturnTags, diagnostics);
 
-        if (block.TrailingExpr is not null)
+        if (block.TrailingExpr is null)
+            return;
+
+        // A statement-shaped trailing match lowers to a switch: its arm blocks
+        // are the return paths (checked with precise per-arm locations), not
+        // the match value itself. Everything else returns the trailing value.
+        if (block.TrailingExpr is MatchExpr trailingMatch &&
+            BlockReturnSemantics.IsStatementShaped(trailingMatch))
         {
-            WalkExpression(block.TrailingExpr, func, ctx, locals, declaredReturnTags, diagnostics);
-            if (isReturnPosition && declaredReturnTags is not null)
-                CheckReturnPath(block.TrailingExpr, func, ctx, locals, declaredReturnTags, diagnostics);
+            WalkMatchStatement(trailingMatch, isReturnPosition, func, ctx, locals, declaredReturnTags, diagnostics);
+            return;
+        }
+
+        WalkExpression(block.TrailingExpr, func, ctx, locals, declaredReturnTags, diagnostics);
+        if (isReturnPosition && declaredReturnTags is not null &&
+            BlockReturnSemantics.TrailingExpressionReturns(block))
+        {
+            CheckReturnPath(block.TrailingExpr, func, ctx, locals, declaredReturnTags, diagnostics);
+        }
+    }
+
+    /// <summary>
+    /// Walk a statement-position (or statement-shaped trailing) match: its arm
+    /// blocks are emitted through EmitBlock, so they are walked in the same
+    /// return position as the enclosing block.
+    /// </summary>
+    private static void WalkMatchStatement(
+        MatchExpr match,
+        bool isReturnPosition,
+        FunctionDecl func,
+        TaintContext ctx,
+        LocalScope locals,
+        HashSet<string>? declaredReturnTags,
+        List<Diagnostic> diagnostics)
+    {
+        WalkExpression(match.Subject, func, ctx, locals, declaredReturnTags, diagnostics);
+        foreach (var arm in match.Arms)
+        {
+            if (arm.Body is Block armBlock)
+                WalkBlock(armBlock, isReturnPosition, func, ctx,
+                    new LocalScope(locals), declaredReturnTags, diagnostics);
+            else
+                WalkExpression(arm.Body, func, ctx, locals, declaredReturnTags, diagnostics);
         }
     }
 
@@ -363,15 +401,7 @@ public static class TaintAnalyzer
             // trailing expressions are emitted as returns (EmitArmBody →
             // EmitBlock) — those blocks are walked in return position.
             case ExprStatement { Expression: MatchExpr stmtMatch }:
-                WalkExpression(stmtMatch.Subject, func, ctx, locals, declaredReturnTags, diagnostics);
-                foreach (var arm in stmtMatch.Arms)
-                {
-                    if (arm.Body is Block armBlock)
-                        WalkBlock(armBlock, isReturnPosition: true, func, ctx,
-                            new LocalScope(locals), declaredReturnTags, diagnostics);
-                    else
-                        WalkExpression(arm.Body, func, ctx, locals, declaredReturnTags, diagnostics);
-                }
+                WalkMatchStatement(stmtMatch, isReturnPosition: true, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
             case ExprStatement exprStmt:
