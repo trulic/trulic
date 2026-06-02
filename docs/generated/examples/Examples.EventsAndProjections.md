@@ -5,6 +5,10 @@
 > This file groups event emission and projection patterns in one compact,
 > end-to-end example. It demonstrates write-side events and read-side
 > aggregation without attempting exhaustive coverage.
+> 
+> It also demonstrates cross-module trait polymorphism: Order implements
+> Examples.Core's Billable trait, so Core's trait-typed functions accept
+> it directly.
 
 ## Unions
 
@@ -29,6 +33,8 @@
 ## Shapes
 
 ### `Order`
+
+**Implements:** `Billable`
 
 | Field | Type | Tags | Description |
 |-------|------|------|-------------|
@@ -56,6 +62,16 @@ Total: 120.00
 | `LastActivityAt` | `Option<DateTime>` | — | — |
 
 ## Functions
+
+### `pure DiscountedTotal(order: Order, rate: Rate): Money`
+
+Cross-module trait polymorphism: Order satisfies Billable (declared in
+Examples.Core), so Core's ApplyDiscount accepts it as-is.
+
+**Verified behaviors:**
+
+- **10% off a draft order**
+  - `(Order.Draft, 0.10)` == 108.00
 
 ### `contextual SubmitOrder(order: Order): Order`
 

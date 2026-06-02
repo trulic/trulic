@@ -995,10 +995,17 @@
     {
       "name": "Examples.EventsAndProjections",
       "isExtern": false,
-      "rationale": "This file groups event emission and projection patterns in one compact,\nend-to-end example. It demonstrates write-side events and read-side\naggregation without attempting exhaustive coverage.",
+      "rationale": "This file groups event emission and projection patterns in one compact,\nend-to-end example. It demonstrates write-side events and read-side\naggregation without attempting exhaustive coverage.\n\nIt also demonstrates cross-module trait polymorphism: Order implements\nExamples.Core's Billable trait, so Core's trait-typed functions accept\nit directly.",
       "imports": [
         {
           "module": "Examples.Shared"
+        },
+        {
+          "module": "Examples.Core",
+          "symbols": [
+            "Billable",
+            "ApplyDiscount"
+          ]
         }
       ],
       "tags": [],
@@ -1095,6 +1102,9 @@
       "shapes": [
         {
           "name": "Order",
+          "traits": [
+            "Billable"
+          ],
           "fields": [
             {
               "name": "Id",
@@ -1164,6 +1174,39 @@
       ],
       "entities": [],
       "functions": [
+        {
+          "name": "DiscountedTotal",
+          "docs": "Cross-module trait polymorphism: Order satisfies Billable (declared in\nExamples.Core), so Core's ApplyDiscount accepts it as-is.",
+          "kind": "pure",
+          "returns": "Money",
+          "params": [
+            {
+              "name": "order",
+              "type": "Order"
+            },
+            {
+              "name": "rate",
+              "type": "Rate"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "10% off a draft order",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Order.Draft",
+                    "0.10"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "108.00"
+                  }
+                }
+              ]
+            }
+          ]
+        },
         {
           "name": "SubmitOrder",
           "kind": "contextual",
@@ -2038,6 +2081,13 @@
   ],
   "referenceIndex": [
     {
+      "module": "Examples.Core",
+      "name": "Billable",
+      "referencedBy": [
+        "Examples.EventsAndProjections"
+      ]
+    },
+    {
       "module": "Examples.EventsAndProjections",
       "name": "Order",
       "referencedBy": [
@@ -2080,7 +2130,8 @@
       "module": "Examples.Shared",
       "name": "Rate",
       "referencedBy": [
-        "Examples.Core"
+        "Examples.Core",
+        "Examples.EventsAndProjections"
       ]
     },
     {

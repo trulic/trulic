@@ -637,13 +637,15 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void ForeignTrait_EmittedIntoNonImportingModule_CarriesDeclaringModuleUsings()
+    public void Trait_EmittedOnceInDeclaringModule_AndResolvedViaUsingsByImplementers()
     {
-        // Traits are emitted into every visible module's namespace. When the
-        // emitting module never imports the namespaces the trait's field types
-        // live in, the trait file must carry the *declaring* module's usings —
-        // otherwise the copy fails to compile (#255 bug class: Billable.Total:
-        // Money emitted into a module that doesn't import Money's module).
+        // A trait interface is emitted exactly once — by its declaring module,
+        // into that module's namespace. Modules that implement or reference the
+        // trait get it through their import usings, so one trait is one CLR
+        // type across the whole compilation (#255: the previous per-namespace
+        // duplication broke compilation for modules that didn't import the
+        // trait's type dependencies, and made cross-module trait polymorphism
+        // inexpressible).
         var typesModule = TrulicParser.Parse("""
             module Lib.Types
             type Money: Decimal
@@ -655,28 +657,40 @@ public class CSharpEmitterTests
               Total: Money
             }
             """);
+        var consumer = TrulicParser.Parse("""
+            module App.Orders
+            import Lib.Traits
+            import Lib.Types
+            shape Invoice : Billable {
+              Total: Money
+            }
+            """);
         var standalone = TrulicParser.Parse("""
             module App.Standalone
             pure Identity(n: Integer): Integer {
               return n;
             }
             """);
-        var allModules = new[] { typesModule, traitsModule, standalone };
+        var allModules = new[] { typesModule, traitsModule, consumer, standalone };
 
-        var standaloneTraitFile = CSharpEmitter.Emit(standalone, allModules)
-            .Single(o => o.HintName == "IBillable.g.cs").SourceText;
-
-        // The foreign copy resolves Money through the declaring module's view.
-        Assert.Contains("namespace App.Standalone;", standaloneTraitFile);
-        Assert.Contains("using Lib.Traits;", standaloneTraitFile);
-        Assert.Contains("using Lib.Types;", standaloneTraitFile);
-
-        // The declaring module's own copy keeps its own imports and gains nothing.
+        // Only the declaring module emits the interface, with its own imports.
         var declaringTraitFile = CSharpEmitter.Emit(traitsModule, allModules)
             .Single(o => o.HintName == "IBillable.g.cs").SourceText;
         Assert.Contains("namespace Lib.Traits;", declaringTraitFile);
         Assert.Contains("using Lib.Types;", declaringTraitFile);
-        Assert.DoesNotContain("using Lib.Traits;", declaringTraitFile);
+
+        // No other module emits a copy — including modules that implement the
+        // trait and modules that never reference it.
+        Assert.DoesNotContain(CSharpEmitter.Emit(typesModule, allModules), o => o.HintName == "IBillable.g.cs");
+        Assert.DoesNotContain(CSharpEmitter.Emit(consumer, allModules), o => o.HintName == "IBillable.g.cs");
+        Assert.DoesNotContain(CSharpEmitter.Emit(standalone, allModules), o => o.HintName == "IBillable.g.cs");
+
+        // The implementing module references the single interface and carries
+        // the using that resolves it.
+        var invoiceFile = CSharpEmitter.Emit(consumer, allModules)
+            .Single(o => o.HintName == "Invoice.g.cs").SourceText;
+        Assert.Contains(": IBillable", invoiceFile);
+        Assert.Contains("using Lib.Traits;", invoiceFile);
     }
 
     [Fact]

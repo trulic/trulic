@@ -906,18 +906,20 @@ public class CodeGenCompilationTests
         AssertExampleSetCompiles("FunctionImports.trulic", "Shared.trulic");
     }
 
-    public static IEnumerable<object[]> BlockedMultiModuleExampleSets()
+    public static IEnumerable<object[]> MultiModuleExampleSets()
     {
-        yield return ["Core.trulic"];
-        yield return ["EventsAndProjections.trulic"];
-        yield return ["Governance.trulic"];
-        yield return ["AdvancedPatterns.trulic"];
+        yield return ["Core.trulic", new[] { "Shared.trulic" }];
+        // EventsAndProjections implements Examples.Core's Billable trait, so
+        // its minimal compilation set includes Core.
+        yield return ["EventsAndProjections.trulic", new[] { "Shared.trulic", "Core.trulic" }];
+        yield return ["Governance.trulic", new[] { "Shared.trulic" }];
+        yield return ["AdvancedPatterns.trulic", new[] { "Shared.trulic" }];
     }
 
     [Theory]
-    [MemberData(nameof(BlockedMultiModuleExampleSets))]
-    public void MultiModule_ExampleSet_EmittedCode_Compiles(string targetFile)
-        => AssertExampleSetCompiles(targetFile, "Shared.trulic");
+    [MemberData(nameof(MultiModuleExampleSets))]
+    public void MultiModule_ExampleSet_EmittedCode_Compiles(string targetFile, string[] dependencyFiles)
+        => AssertExampleSetCompiles(targetFile, dependencyFiles);
 
     [Fact]
     public void MultiModule_FullExamplesCorpus_EmittedCode_Compiles()
