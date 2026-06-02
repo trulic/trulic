@@ -1229,6 +1229,66 @@ public class TaintAnalyzerTests
     }
 
     [Fact]
+    public void CrossModule_SelectiveImport_CalleeInferredAgainstDefiningModule()
+    {
+        var diags = AnalyzeModules(SharedTagsModule, """
+            module Test.Consumer
+
+            import Test.Shared { GetEmail, User }
+
+            shape Profile {
+              DisplayName: String
+            }
+
+            pure Leak(user: User): Profile
+            {
+              return Profile {
+                DisplayName: GetEmail(user),
+              };
+            }
+            """);
+        // The consumer imports only GetEmail and User — not the @PII tag.
+        // GetEmail's body must be inferred against ITS module's visibility
+        // (where @PII is declared and User.Email is tagged), so the leak into
+        // the consumer's untagged Profile.DisplayName is still caught.
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void CrossModule_SelectiveImport_AnnotatedCalleeContract_ResolvedInDefiningModule()
+    {
+        var diags = AnalyzeModules("""
+            module Test.Vault
+
+            tag PII propagates
+
+            pure Passthrough(input: @PII String): @PII String
+            {
+              return input;
+            }
+            """, """
+            module Test.Consumer
+
+            import Test.Vault { Passthrough }
+
+            shape Profile {
+              DisplayName: String
+            }
+
+            pure Leak(input: String): Profile
+            {
+              return Profile {
+                DisplayName: Passthrough(input),
+              };
+            }
+            """);
+        // Passthrough's declared @PII output contract must resolve as
+        // *propagating* via its defining module — the consumer never imported
+        // the tag, but the leak into the untagged field is still real.
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
     public void CrossModule_ImportedTag_OnParam_NotUnknown()
     {
         var diags = AnalyzeModules(SharedTagsModule, """
