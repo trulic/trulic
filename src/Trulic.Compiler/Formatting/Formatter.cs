@@ -34,6 +34,26 @@ public static class Formatter
         if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
             return new FormatResult(null, parseDiagnostics);
 
+        return Render(source, lex, module, parseDiagnostics, options);
+    }
+
+    /// <summary>
+    /// Formats a module that has already been lexed and parsed, reusing the
+    /// supplied <see cref="LexResult"/> (for its comment trivia) and
+    /// <see cref="ModuleDecl"/> rather than repeating the lex+parse. Callers
+    /// pass a successfully parsed, error-free module; <paramref name="source"/>
+    /// is still needed to preserve its original line ending.
+    /// </summary>
+    public static FormatResult FormatParsed(string source, LexResult lex, Ast.ModuleDecl module, FormattingOptions? options = null)
+    {
+        options ??= FormattingOptions.Default;
+        return Render(source, lex, module, System.Array.Empty<Diagnostic>(), options);
+    }
+
+    private static FormatResult Render(
+        string source, LexResult lex, Ast.ModuleDecl module,
+        IReadOnlyList<Diagnostic> parseDiagnostics, FormattingOptions options)
+    {
         var cursor = new TriviaCursor(lex.Trivia, lex.Tokens);
         var doc = new DocBuilder(cursor).BuildModule(module);
         var printed = DocPrinter.Print(doc, options);

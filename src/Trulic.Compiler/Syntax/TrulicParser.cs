@@ -39,9 +39,21 @@ public static class TrulicParser
     /// </summary>
     public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics) TryParse(string source)
     {
+        var (module, diagnostics, _) = TryParseWithLex(source);
+        return (module, diagnostics);
+    }
+
+    /// <summary>
+    /// Like <see cref="TryParse"/> but also returns the <see cref="LexResult"/>,
+    /// so a caller that also needs the token stream or comment trivia (e.g. the
+    /// formatter via <see cref="Formatting.Formatter.FormatParsed"/>) can reuse a
+    /// single lex+parse instead of repeating it.
+    /// </summary>
+    public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics, LexResult Lex) TryParseWithLex(string source)
+    {
         var lexResult = Lexer.Tokenize(source);
         if (lexResult.Diagnostics.Count > 0)
-            return (null, lexResult.Diagnostics);
+            return (null, lexResult.Diagnostics, lexResult);
 
         var (module, diagnostics) = Parsing.Parser.ParseModule(lexResult.Tokens);
 
@@ -55,7 +67,7 @@ public static class TrulicParser
             }
         }
 
-        return (hasErrors ? null : module, diagnostics);
+        return (hasErrors ? null : module, diagnostics, lexResult);
     }
 
     // -------------------------------------------------------------------------

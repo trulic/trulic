@@ -65,7 +65,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             cancellationToken.ThrowIfCancellationRequested();
             var fileName = Path.GetFileName(filePath);
             var source = File.ReadAllText(filePath);
-            var (module, diagnostics) = TrulicParser.TryParse(source);
+            var (module, diagnostics, lex) = TrulicParser.TryParseWithLex(source);
 
             if (module is not null)
             {
@@ -76,16 +76,28 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
                     AnsiConsole.MarkupLine($"  [green]\u2713[/] {fileName} ({declCount} declarations)");
                 }
 
-                // Canonical-formatting check (#217): one TRULIC9001 per file
-                // whose content differs from the formatter's output.
-                var formatted = Formatter.Format(source, formattingOptions);
-                if (formatted.Output is not null && formatted.Output != source)
+                // Canonical-formatting check (#217). Reuse the lex+parse above
+                // rather than re-parsing inside the formatter.
+                var formatted = Formatter.FormatParsed(source, lex, module, formattingOptions);
+                if (formatted.Output is not null)
                 {
-                    formatDiagnostics.Add((fileName, new Diagnostic(
-                        DiagnosticCodes.FileNotFormatted,
-                        $"File is not formatted. Run `compile format --input {settings.InputDir}`.",
-                        DiagnosticSeverity.Warning,
-                        new SourceLocation(1, 1))));
+                    // One TRULIC9001 per file whose content differs from canonical.
+                    if (formatted.Output != source)
+                    {
+                        formatDiagnostics.Add((fileName, new Diagnostic(
+                            DiagnosticCodes.FileNotFormatted,
+                            $"File is not formatted. Run `compile format --input {settings.InputDir}`.",
+                            DiagnosticSeverity.Warning,
+                            new SourceLocation(1, 1))));
+                    }
+                }
+                else
+                {
+                    // The formatter refused (e.g. TRULIC9002 dropped-comment
+                    // backstop). Surface it so the file is not silently reported
+                    // as clean when `compile format` cannot canonicalize it.
+                    foreach (var d in formatted.Diagnostics)
+                        formatDiagnostics.Add((fileName, d));
                 }
             }
             else
