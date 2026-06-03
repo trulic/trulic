@@ -8,10 +8,10 @@ namespace Trulic.Cli.Output;
 /// Spectre.Console (≥ 0.55) already disables color and ANSI escape sequences
 /// on its own when stdout is redirected. What it still can't recover is a
 /// terminal width: with none detected it falls back to a narrow profile and
-/// collapses tables and help grids to the overflow ellipsis (<c>…</c>) — see
-/// the still-open spectreconsole/spectre.console#1782. So all we do here is
-/// pin a wide profile for the redirected case; an interactive terminal keeps
-/// its real width.
+/// collapses tables and help grids to the overflow ellipsis (<c>…</c>) — a
+/// still-open upstream gap: https://github.com/spectreconsole/spectre.console/issues/1782.
+/// So all we do here is pin a wide profile for the redirected case; an
+/// interactive terminal keeps its real width.
 /// </para>
 /// </summary>
 internal static class CliOutput
