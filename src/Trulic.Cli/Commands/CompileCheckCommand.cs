@@ -83,7 +83,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
                 {
                     formatDiagnostics.Add((fileName, new Diagnostic(
                         DiagnosticCodes.FileNotFormatted,
-                        $"File is not formatted. Run `compile format {fileName}`.",
+                        $"File is not formatted. Run `compile format --input {settings.InputDir}`.",
                         DiagnosticSeverity.Warning,
                         new SourceLocation(1, 1))));
                 }
