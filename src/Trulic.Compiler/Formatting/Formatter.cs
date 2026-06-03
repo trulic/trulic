@@ -38,8 +38,13 @@ public static class Formatter
         var doc = new DocBuilder(cursor).BuildModule(module);
         var printed = DocPrinter.Print(doc, options);
 
-        // Normalize to LF with exactly one trailing newline at EOF.
-        var output = printed.Replace("\r\n", "\n").TrimEnd('\n') + "\n";
+        // Collapse to LF with exactly one trailing newline at EOF, then restore
+        // the source's own line ending (#216 mandates the trailing newline but
+        // not LF; rewriting CRLF→LF would be a churn beyond formatting). Files
+        // with no newline at all default to LF.
+        var newline = DetectNewline(source);
+        var body = printed.Replace("\r\n", "\n").TrimEnd('\n');
+        var output = (newline == "\n" ? body : body.Replace("\n", newline)) + newline;
 
         // A formatter must never silently drop a comment (#216). If the
         // re-lexed output is missing any comment the input carried, refuse
@@ -66,6 +71,18 @@ public static class Formatter
         return result.Output;
     }
 
+    /// <summary>
+    /// The line ending to emit: the source's first line terminator (<c>\r\n</c>
+    /// or <c>\n</c>), defaulting to <c>\n</c> for a file with no newline.
+    /// </summary>
+    private static string DetectNewline(string source)
+    {
+        var i = source.IndexOf('\n');
+        if (i < 0)
+            return "\n";
+        return i > 0 && source[i - 1] == '\r' ? "\r\n" : "\n";
+    }
+
     private static Diagnostic? DroppedComments(LexResult input, string output)
     {
         var before = CommentMultiset(input.Trivia);
@@ -81,7 +98,7 @@ public static class Formatter
             if (got < pair.Value)
             {
                 return new Diagnostic(
-                    DiagnosticCodes.UnexpectedToken,
+                    DiagnosticCodes.FormatterWouldDropComment,
                     $"Formatter would drop a comment ('{pair.Key.Trim()}'); refusing to write lossy output.",
                     DiagnosticSeverity.Error,
                     new Ast.SourceLocation(1, 1));

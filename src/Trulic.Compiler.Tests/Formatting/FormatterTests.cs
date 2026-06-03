@@ -148,9 +148,18 @@ public class FormatterTests
     }
 
     [Fact]
-    public void Format_ReturnsLfOnly_NoCarriageReturns()
+    public void Format_PreservesCrlf_WhenInputUsesCrlf()
     {
         var output = Fmt("module M\r\ntrait A { X: Integer }\r\n");
+        // Every newline is part of a CRLF pair — no bare LF survives.
+        Assert.Contains("\r\n", output);
+        Assert.DoesNotContain(output.Replace("\r\n", ""), "\n");
+    }
+
+    [Fact]
+    public void Format_PreservesLf_WhenInputUsesLf()
+    {
+        var output = Fmt("module M\ntrait A { X: Integer }\n");
         Assert.DoesNotContain('\r', output);
     }
 }

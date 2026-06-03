@@ -338,4 +338,15 @@ public static class DiagnosticCodes
     /// so its tree stays canonically formatted).
     /// </summary>
     public const string FileNotFormatted = "TRULIC9001";
+
+    /// <summary>
+    /// The formatter would drop a comment: re-lexing its own output found fewer
+    /// occurrences of a comment than the input carried, so it refuses to write
+    /// lossy output (#216 — a formatter must never silently drop a comment).
+    /// This is the loud backstop for a comment in a position the trivia
+    /// re-attachment cannot place; the file is left untouched. Emitted by
+    /// <c>compile format</c>, not by analysis, so it sits in the formatter/tooling
+    /// <c>9xxx</c> range rather than reusing a parser syntax code.
+    /// </summary>
+    public const string FormatterWouldDropComment = "TRULIC9002";
 }
