@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Readable CLI output in non-TTY contexts** (#325). `compile verify`,
+  `check`, and `docs` no longer collapse to Spectre's overflow ellipsis when
+  stdout is a pipe, redirect, or CI log. Plain text is auto-selected when
+  stdout is not a terminal or `NO_COLOR` is set, and can be forced with
+  `--plain`: result/metric summaries render as `Label: Value` lines instead of
+  box-drawing tables, color and markup are stripped, and help text and
+  argument-parse errors render in full. Interactive TTY rendering is unchanged.
+
 ## [0.2.0] - 2026-06-02
 
 Verification-depth release: the unified in-process verification runtime,

@@ -63,6 +63,13 @@ jobs:
           dotnet-coverage collect -f cobertura -o coverage/verification.xml \
             "dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release"
 
+      - name: CLI Tests
+        # Not coverage-collected: instrumenting the CLI would pull every
+        # command body (most untested) into the merged denominator and sink
+        # the line/branch thresholds. This gate exists so the CLI's own
+        # behavior — the non-TTY plain-output fallback (#325) — is exercised.
+        run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release
+
       - name: Benchmark smoke (all benchmark classes)
         # Discovers every [Benchmark] class and runs its setup + each method
         # once, failing on any throw. Benchmarks aren't otherwise run in CI, so
