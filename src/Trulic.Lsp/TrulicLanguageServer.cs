@@ -24,8 +24,10 @@ namespace Trulic.Lsp;
 [ExcludeFromCodeCoverage(Justification = "DI/bootstrap wiring; behavior exercised via the VS Code extension smoke test.")]
 public static class TrulicLanguageServer
 {
-    public static async Task StartAsync(Stream input, Stream output)
+    public static async Task StartAsync(Stream input, Stream output, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var workspace = new TrulicWorkspace();
         LiveVerificationCoordinator? coordinator = null;
         var capabilities = new LspCapabilityState();
@@ -113,9 +115,13 @@ public static class TrulicLanguageServer
                 .WithHandler<TrulicRefactorCommandHandler>()
                 .WithHandler<TrulicCodeActionHandler>()
                 .WithHandler<TrulicWatchedFilesHandler>();
-        }).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
 
-        await server.WaitForExit.ConfigureAwait(false);
+        // The server normally runs until the client sends shutdown/exit over
+        // stdio; WaitAsync also lets a host cancellation (e.g. Ctrl-C) unblock
+        // it. WaitAsync abandons the underlying task on cancel, which is fine —
+        // the process is exiting.
+        await server.WaitForExit.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

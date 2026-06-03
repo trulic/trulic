@@ -11,8 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Upgraded Spectre.Console to 0.55.x** (`Spectre.Console` 0.55.2,
   `Spectre.Console.Cli` 0.55.0 — the CLI package now versions separately). The
-  command contract gains a `CancellationToken`, which `compile verify` forwards
-  into the verification runtime so Ctrl-C cancels a run.
+  command contract gains a `CancellationToken`, now observed across the
+  long-running commands: `compile verify` forwards it into the verification
+  runtime, `check` / `docs` / `proof status` honor it in their per-file loops,
+  and `lsp` threads it into the language-server bootstrap — so Ctrl-C cancels a
+  run.
 
 ### Fixed
 

@@ -9,7 +9,8 @@ public sealed class LspCommand : AsyncCommand
     {
         await TrulicLanguageServer.StartAsync(
             Console.OpenStandardInput(),
-            Console.OpenStandardOutput()).ConfigureAwait(false);
+            Console.OpenStandardOutput(),
+            cancellationToken).ConfigureAwait(false);
         return 0;
     }
 }
