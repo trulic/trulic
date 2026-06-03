@@ -124,7 +124,9 @@ entity Order : Billable {
       Pay(Order.Confirmed, 20.00) is { Status: OrderStatus.Paid }
       Pay(Order.Confirmed, 19.99) rejects OrderError.InvalidPayment
       Ship(Order.Paid) is { Status: OrderStatus.Shipped }
-      Cancel(Order.Draft, "customer request") is { Status: OrderStatus.Cancelled("customer request") }
+      Cancel(Order.Draft, "customer request") is {
+        Status: OrderStatus.Cancelled("customer request"),
+      }
     }
   }
 
@@ -165,8 +167,7 @@ entity Order : Billable {
 
 pure AddItem(order: Order, item: LineItem): Order
   rejects ItemLimitError
-  check order.Items.length < 10
-    rejects ItemLimitError.TooManyItems(order.Items.length + 1, 10)
+  check order.Items.length < 10 rejects ItemLimitError.TooManyItems(order.Items.length + 1, 10)
   verify "Add Item" {
     (Order.Draft, LineItem.Standard) is {
       Items.length: 2,
@@ -256,9 +257,9 @@ pure ShippingFee(zip: ZipCode, subtotal: Money): Money
   }
 {
   return table (zip, subtotal) {
-    ("90210", _)      => 15.00
+    ("90210", _) => 15.00
     ("10001", >= 100.00) => 0.00
-    ("10001", _)      => 8.00
-    (_, _)             => 10.00
+    ("10001", _) => 8.00
+    (_, _) => 10.00
   };
 }

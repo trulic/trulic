@@ -2,9 +2,6 @@ module Examples.AdvancedPatterns
 
 import Examples.Shared
 
-/// Compact examples for contextual capabilities, generic data envelopes,
-/// and bytes-oriented primitives.
-
 rationale {
   This file keeps common advanced patterns in one place: contextual
   capabilities, generic envelopes, and small binary payload handling.
@@ -86,8 +83,7 @@ type UserId: String
 contextual CreateAuditStamp(userId: UserId): String
   using [Moment, CauseId]
   verify "Audit stamp" {
-    ("user-1", moment: "2026-02-01T10:00:00Z", causeId: "10000000-0000-0000-0000-000000000001")
-      == "user-1"
+    ("user-1", moment: "2026-02-01T10:00:00Z", causeId: "10000000-0000-0000-0000-000000000001") == "user-1"
   }
 {
   return userId;

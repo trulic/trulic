@@ -12,7 +12,9 @@ rationale {
 // -----------------------------------------------------------------------------
 
 tag PII propagates
+
 tag Secret propagates blocks [Logging]
+
 tag Public
 
 tag DataOwner {

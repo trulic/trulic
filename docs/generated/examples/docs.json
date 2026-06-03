@@ -998,14 +998,14 @@
       "rationale": "This file groups event emission and projection patterns in one compact,\nend-to-end example. It demonstrates write-side events and read-side\naggregation without attempting exhaustive coverage.\n\nIt also demonstrates cross-module trait polymorphism: Order implements\nExamples.Core's Billable trait, so Core's trait-typed functions accept\nit directly.",
       "imports": [
         {
-          "module": "Examples.Shared"
-        },
-        {
           "module": "Examples.Core",
           "symbols": [
-            "Billable",
-            "ApplyDiscount"
+            "ApplyDiscount",
+            "Billable"
           ]
+        },
+        {
+          "module": "Examples.Shared"
         }
       ],
       "tags": [],

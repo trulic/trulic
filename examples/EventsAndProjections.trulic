@@ -1,7 +1,7 @@
 module Examples.EventsAndProjections
 
+import Examples.Core { ApplyDiscount, Billable }
 import Examples.Shared
-import Examples.Core { Billable, ApplyDiscount }
 
 rationale {
   This file groups event emission and projection patterns in one compact,
@@ -65,15 +65,15 @@ contextual SubmitOrder(order: Order): Order
   rejects OrderError
   using [Moment]
   verify "Submit emits OrderSubmitted" {
-    (Order.Draft, moment: "2026-01-20T12:00:00Z")
-      == Order.Draft with { Status: OrderStatus.Submitted }
-      emits [
-        OrderEvent.OrderSubmitted {
-          OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-          CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
-          At: "2026-01-20T12:00:00Z",
-        }
-      ]
+    (Order.Draft, moment: "2026-01-20T12:00:00Z") == Order.Draft with {
+      Status: OrderStatus.Submitted,
+    } emits [
+      OrderEvent.OrderSubmitted {
+        OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        At: "2026-01-20T12:00:00Z",
+      },
+    ]
   }
 {
   match order.Status {
@@ -81,7 +81,6 @@ contextual SubmitOrder(order: Order): Order
       emit OrderEvent.OrderSubmitted(order.Id, order.CustomerId, Moment);
       return order with { Status: OrderStatus.Submitted };
     }
-
     _ => reject OrderError.InvalidStateTransition("NonDraft", "Submitted")
   };
 }
