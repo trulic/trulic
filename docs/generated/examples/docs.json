@@ -1,5 +1,5 @@
 {
-  "version": "0.8",
+  "version": "0.9",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -1618,6 +1618,80 @@
           ]
         },
         {
+          "name": "RedactEmail",
+          "kind": "pure",
+          "returns": "String",
+          "returnTags": [
+            "Public"
+          ],
+          "params": [
+            {
+              "name": "email",
+              "type": "Email",
+              "tags": [
+                "PII"
+              ]
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Redaction declassifies",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"alice@example.com\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"***\"",
+                    "taggedWith": [
+                      "@PII"
+                    ],
+                    "notTagged": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "RedactName",
+          "kind": "pure",
+          "returns": "String",
+          "returnTags": [
+            "Public"
+          ],
+          "params": [
+            {
+              "name": "name",
+              "type": "String",
+              "tags": [
+                "PII"
+              ]
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Name redaction declassifies",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Alice Smith\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Member\"",
+                    "taggedWith": [
+                      "@PII"
+                    ],
+                    "notTagged": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "SanitizeForPublic",
           "kind": "pure",
           "returns": "PublicProfile",
@@ -1640,11 +1714,11 @@
                     "fields": [
                       {
                         "path": "DisplayName",
-                        "value": "\"Alice Smith\""
+                        "value": "\"Member\""
                       },
                       {
                         "path": "EmailDomain",
-                        "value": "\"example.com\""
+                        "value": "\"***\""
                       }
                     ]
                   }
@@ -2187,6 +2261,18 @@
         },
         {
           "module": "Examples.Governance",
+          "target": "assertion",
+          "owner": "RedactEmail",
+          "field": "Redaction declassifies"
+        },
+        {
+          "module": "Examples.Governance",
+          "target": "assertion",
+          "owner": "RedactName",
+          "field": "Name redaction declassifies"
+        },
+        {
+          "module": "Examples.Governance",
           "target": "field",
           "owner": "User",
           "field": "Email"
@@ -2202,10 +2288,24 @@
           "target": "param",
           "owner": "ExtractEmailDomain",
           "field": "email"
+        },
+        {
+          "module": "Examples.Governance",
+          "target": "param",
+          "owner": "RedactEmail",
+          "field": "email"
+        },
+        {
+          "module": "Examples.Governance",
+          "target": "param",
+          "owner": "RedactName",
+          "field": "name"
         }
       ],
       "propagatesThrough": [
-        "Examples.Governance.ExtractEmailDomain"
+        "Examples.Governance.ExtractEmailDomain",
+        "Examples.Governance.RedactEmail",
+        "Examples.Governance.RedactName"
       ]
     },
     {
@@ -2229,6 +2329,16 @@
           "target": "field",
           "owner": "PublicProfile",
           "field": "EmailDomain"
+        },
+        {
+          "module": "Examples.Governance",
+          "target": "return",
+          "owner": "RedactEmail"
+        },
+        {
+          "module": "Examples.Governance",
+          "target": "return",
+          "owner": "RedactName"
         }
       ],
       "propagatesThrough": []

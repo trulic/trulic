@@ -163,7 +163,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.8", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.9", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -650,7 +650,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.8", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.9", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -1452,6 +1452,154 @@ public class DocumentationJsonEmitterTests
         Assert.True(expectation.TryGetProperty("taggedWith", out var taggedWith));
         Assert.Equal(1, taggedWith.GetArrayLength());
         Assert.Equal("@Owner", taggedWith[0].GetString());
+        // Positive `tagged [...]` keeps the artifact unchanged: no notTagged key.
+        Assert.False(expectation.TryGetProperty("notTagged", out _));
+    }
+
+    [Fact]
+    public void Function_ReturnTags_EmittedInArtifact()
+    {
+        var json = EmitJson("""
+            module Test.ReturnTags
+
+            tag PII propagates
+            tag Public
+
+            pure Anonymize(input: @PII String): @Public String
+            {
+              return "REDACTED";
+            }
+            """);
+        var doc = ParseJson(json);
+        var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+
+        Assert.True(func.TryGetProperty("returnTags", out var returnTags));
+        Assert.Equal(1, returnTags.GetArrayLength());
+        Assert.Equal("Public", returnTags[0].GetString());
+    }
+
+    [Fact]
+    public void Function_NoReturnTags_OmitsReturnTagsKey()
+    {
+        var json = EmitJson("""
+            module Test.NoReturnTags
+
+            pure Identity(x: String): String
+            {
+              return x;
+            }
+            """);
+        var doc = ParseJson(json);
+        var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+
+        Assert.False(func.TryGetProperty("returnTags", out _));
+    }
+
+    [Fact]
+    public void TagGovernance_ReturnTagApplicationSite_Appears()
+    {
+        var json = EmitJson("""
+            module Test.GovReturn
+
+            tag PII propagates
+            tag Public
+
+            pure Anonymize(input: @PII String): @Public String
+            {
+              return "REDACTED";
+            }
+            """);
+        var doc = ParseJson(json);
+        var governance = doc.RootElement.GetProperty("tagGovernance");
+
+        JsonElement? publicEntry = null;
+        for (var i = 0; i < governance.GetArrayLength(); i++)
+        {
+            if (governance[i].GetProperty("name").GetString() == "Public")
+                publicEntry = governance[i];
+        }
+        Assert.NotNull(publicEntry);
+
+        var sites = publicEntry.Value.GetProperty("appliedTo");
+        var foundReturnSite = false;
+        for (var i = 0; i < sites.GetArrayLength(); i++)
+        {
+            if (sites[i].GetProperty("target").GetString() == "return" &&
+                sites[i].GetProperty("owner").GetString() == "Anonymize")
+                foundReturnSite = true;
+        }
+        Assert.True(foundReturnSite, "expected a 'return' application site owned by 'Anonymize'");
+    }
+
+    [Fact]
+    public void TagGovernance_VariantFieldSite_HasVariantFieldKind()
+    {
+        var json = EmitJson("""
+            module Test.GovVariant
+
+            tag PII propagates
+
+            union AuditEvent {
+              UserSeen(OrderId: String, @PII Email: String)
+            }
+            """);
+        var doc = ParseJson(json);
+        var governance = doc.RootElement.GetProperty("tagGovernance");
+
+        JsonElement? piiEntry = null;
+        for (var i = 0; i < governance.GetArrayLength(); i++)
+        {
+            if (governance[i].GetProperty("name").GetString() == "PII")
+                piiEntry = governance[i];
+        }
+        Assert.NotNull(piiEntry);
+
+        var sites = piiEntry.Value.GetProperty("appliedTo");
+        var foundVariantFieldSite = false;
+        for (var i = 0; i < sites.GetArrayLength(); i++)
+        {
+            // Variant fields get their own target kind (distinct from shape/
+            // entity `field` sites) with the field located as Variant.Field.
+            if (sites[i].GetProperty("target").GetString() == "variantField" &&
+                sites[i].GetProperty("owner").GetString() == "AuditEvent" &&
+                sites[i].GetProperty("field").GetString() == "UserSeen.Email")
+                foundVariantFieldSite = true;
+        }
+        Assert.True(foundVariantFieldSite, "expected a 'variantField' application site for AuditEvent UserSeen.Email");
+    }
+
+    [Fact]
+    public void Verifications_NotTaggedExpectation_EmitsNotTaggedFlag()
+    {
+        // `is value not tagged [@Tag]` asserts the absence of a tag. The JSON
+        // artifact must distinguish it from the positive form or consumers
+        // would read a declassification assertion as a propagation assertion.
+        var json = EmitJson("""
+            module Test.NotTagged
+
+            tag PII propagates
+            tag Public
+
+            pure Anonymize(input: @PII String): @Public String
+              verify "Declassification" {
+                ("sensitive") is "REDACTED" not tagged [@PII]
+              }
+            {
+              return "REDACTED";
+            }
+            """);
+        var doc = ParseJson(json);
+        var expectation = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0]
+            .GetProperty("verifications")[0]
+            .GetProperty("assertions")[0]
+            .GetProperty("expected");
+
+        Assert.True(expectation.TryGetProperty("taggedWith", out var taggedWith));
+        Assert.Equal(1, taggedWith.GetArrayLength());
+        Assert.Equal("@PII", taggedWith[0].GetString());
+        Assert.True(expectation.TryGetProperty("notTagged", out var notTagged));
+        Assert.True(notTagged.GetBoolean());
     }
 
     [Fact]

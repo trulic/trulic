@@ -700,12 +700,21 @@ public sealed partial class Parser
 
     private FieldDecl ParseVariantField()
     {
+        // Variant fields accept tag annotations (`UserSeen(@PII Email: String)`)
+        // so events and errors can declare which fields legitimately carry
+        // tagged data — the taint analyzer checks emit/reject payloads against
+        // these (#117).
+        var tags = new List<TagApplication>();
+        while (Kind == TokenKind.At)
+            tags.Add(ParseTagApplication());
+
         var loc = Loc;
         var name = Expect(TokenKind.TypeIdentifier, "for the variant field name");
         Expect(TokenKind.Colon, $"after the variant field name `{name.Value}`",
             help: "variant fields are written `Name: Type`");
         var type = ParseTypeRefInternal();
-        return new FieldDecl(name.Value, type, Array.Empty<TagApplication>(), null, null, loc);
+        return new FieldDecl(name.Value, type,
+            tags.Count > 0 ? tags : Array.Empty<TagApplication>(), null, null, loc);
     }
 
     // -------------------------------------------------------------------------
@@ -1063,6 +1072,7 @@ public sealed partial class Parser
         var parameters = ParseParamListOrEmpty();
         Expect(TokenKind.Colon, $"after the parameters of `{name.Value}` for its return type",
             help: "function signatures are written `Name(params): ReturnType`");
+        var returnTags = ParseReturnTags();
         var returnType = ParseTypeRefInternal();
         SkipNewlines();
 
@@ -1135,6 +1145,7 @@ public sealed partial class Parser
         {
             ProofBlocks = proofs,
             ConjectureBlocks = conjectures,
+            ReturnTags = returnTags,
         };
     }
 
@@ -1156,6 +1167,7 @@ public sealed partial class Parser
         var parameters = ParseParamListOrEmpty();
         Expect(TokenKind.Colon, $"after the parameters of `{name.Value}` for its return type",
             help: "function signatures are written `Name(params): ReturnType`");
+        var returnTags = ParseReturnTags();
         var returnType = ParseTypeRefInternal();
         SkipNewlines();
 
@@ -1184,7 +1196,23 @@ public sealed partial class Parser
             IsPublic = isPublic,
             ProofBlocks = proofs,
             ConjectureBlocks = conjectures,
+            ReturnTags = returnTags,
         };
+    }
+
+    /// <summary>
+    /// Tag annotations preceding a function's return type:
+    /// <c>): @Tag* TypeRef</c>, symmetric with parameter syntax.
+    /// </summary>
+    private IReadOnlyList<TagApplication> ParseReturnTags()
+    {
+        if (Kind != TokenKind.At)
+            return Array.Empty<TagApplication>();
+
+        var tags = new List<TagApplication>();
+        while (Kind == TokenKind.At)
+            tags.Add(ParseTagApplication());
+        return tags;
     }
 
     // -------------------------------------------------------------------------
@@ -1331,14 +1359,22 @@ public sealed partial class Parser
         }
 
         var value = ParseExpr();
-        Expect(TokenKind.Tagged, "after the expected value",
-            help: "value expectations with tags are written `is <value> tagged [@Tag]`");
+        // `not tagged [...]` negates the expectation: the value must NOT carry
+        // the listed tags (declassification assertion).
+        var notTagged = Match(TokenKind.Not);
+        Expect(TokenKind.Tagged, notTagged ? "after `not`" : "after the expected value",
+            help: notTagged
+                ? "negated tag expectations are written `is <value> not tagged [@Tag]`"
+                : "value expectations with tags are written `is <value> tagged [@Tag]`");
         Expect(TokenKind.LBracket, "after `tagged` to list the expected tags");
         SkipNewlines();
         var tags = ParseCommaSep(ParseTagApplication, TokenKind.RBracket);
         SkipNewlines();
         Expect(TokenKind.RBracket, "to close the expected tag list");
-        return new VerifyExpectation(value, null, null, null, tags, loc);
+        return new VerifyExpectation(value, null, null, null, tags, loc)
+        {
+            NotTagged = notTagged,
+        };
     }
 
     private VerifyExpectation ParseEqualityExpectation(VerifyExpectationSet set, SourceLocation loc)

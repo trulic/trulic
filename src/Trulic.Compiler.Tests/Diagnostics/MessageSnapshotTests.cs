@@ -205,6 +205,43 @@ public class MessageSnapshotTests
                   Id: String
                 }
                 """,
+
+            ["semantic-tag-declassification-violation"] = """
+                module Test.Sem
+
+                tag PII propagates
+                tag Public
+
+                pure Leak(input: @PII String): @Public String
+                {
+                  return input;
+                }
+                """,
+
+            ["semantic-unknown-tag-reference"] = """
+                module Test.Sem
+
+                tag PII propagates
+
+                pure Store(email: @PI String): String
+                {
+                  return email;
+                }
+                """,
+
+            ["semantic-tag-assertion-impossible"] = """
+                module Test.Sem
+
+                tag PII propagates
+
+                pure Constant(count: Integer): String
+                  verify "impossible claim" {
+                    (1) is "x" tagged [@PII]
+                  }
+                {
+                  return "x";
+                }
+                """,
         };
 
     public static TheoryData<string> SemanticCaseNames()

@@ -14,7 +14,24 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.8 — 2026-06 (current)
+## 0.9 — 2026-06 (current)
+
+### 2026-06 — return-type tags and negated tag expectations (#117)
+
+- `function` gains an optional `returnTags` array: the `@Tag` applications
+  declared on the function's return type (`): @Tag Type`). For bodied
+  functions these are the checked declassification contract (TRULIC2046);
+  for extern functions they are the trusted output tags of the host
+  implementation. Present only when the function declares return tags.
+- Verify expectations gain an optional `notTagged` boolean sidecar:
+  present (true) when the expectation is the negated `is x not tagged [@T]`
+  form, which asserts the absence of the listed tags. Omitted for the
+  positive `tagged [...]` form, so existing artifacts are unchanged.
+- Tag-governance application sites gain two target kinds: `return` for
+  return-type annotations and `variantField` for union/error variant
+  fields (located as `Variant.Field`), which can now carry tags.
+
+## 0.8 — 2026-06
 
 ### 2026-06 — emit namespace surfacing (ADR-0006, #306)
 

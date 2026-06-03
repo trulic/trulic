@@ -147,6 +147,25 @@ contextual SubmitOrder(order: Order): Order
 }
 
 // -----------------------------------------------------------------------------
+// Declassification (#117) — return-type tags, negated tag expectations,
+// and tagged event-variant fields
+// -----------------------------------------------------------------------------
+
+union AuditEvent {
+  /// Records contact with a customer; the address legitimately carries PII.
+  CustomerContacted(OrderId: Uuid, @PII Email: String)
+}
+
+/// Strips personal data; the return contract proves the output is clean.
+pure AnonymizeEmail(email: @PII String): @Public String
+  verify "declassified output" {
+    ("alice@example.com") is "REDACTED" not tagged [@PII]
+  }
+{
+  return "REDACTED";
+}
+
+// -----------------------------------------------------------------------------
 // Projection — read-side state computed from events
 // -----------------------------------------------------------------------------
 

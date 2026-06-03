@@ -121,7 +121,7 @@ public static class ExpressionEmitter
             // A statement-shaped match (arms that return/reject via blocks)
             // lowers to a switch statement; its arms drive control flow
             // directly, so it must not be wrapped in `return Result.Ok(...)`.
-            if (block.TrailingExpr is MatchExpr trailingMatch && IsStatementShaped(trailingMatch))
+            if (block.TrailingExpr is MatchExpr trailingMatch && BlockReturnSemantics.IsStatementShaped(trailingMatch))
                 sb.Append(EmitMatchStatement(trailingMatch, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
             else if (IsSameTypeRejectingCall(block.TrailingExpr, resultErrorType, rejectingFunctions))
                 sb.AppendLine($"{indent}return {Emit(block.TrailingExpr)};");
@@ -677,8 +677,8 @@ public static class ExpressionEmitter
     {
         ReturnStatement or RejectStatement => true,
         Block block => BlockAlwaysExits(block),
-        MatchExpr match when IsStatementShaped(match) => MatchAlwaysExits(match),
-        ExprStatement { Expression: MatchExpr expr } when IsStatementShaped(expr) => MatchAlwaysExits(expr),
+        MatchExpr match when BlockReturnSemantics.IsStatementShaped(match) => MatchAlwaysExits(match),
+        ExprStatement { Expression: MatchExpr expr } when BlockReturnSemantics.IsStatementShaped(expr) => MatchAlwaysExits(expr),
         _ => false,
     };
 
@@ -689,7 +689,7 @@ public static class ExpressionEmitter
         // the block only exits when every arm exits. Any other trailing
         // expression is wrapped in a `return ...;` and always exits.
         if (block.TrailingExpr is not null)
-            return block.TrailingExpr is MatchExpr trailing && IsStatementShaped(trailing)
+            return block.TrailingExpr is MatchExpr trailing && BlockReturnSemantics.IsStatementShaped(trailing)
                 ? MatchAlwaysExits(trailing)
                 : true;
 
@@ -703,14 +703,6 @@ public static class ExpressionEmitter
     /// </summary>
     private static bool MatchAlwaysExits(MatchExpr match) =>
         match.Arms.All(a => AlwaysExits(a.Body));
-
-    /// <summary>
-    /// A match is statement-shaped when any arm body is a block or a
-    /// <c>return</c>/<c>reject</c> statement — such arms cannot appear in a
-    /// C# switch expression and the match must lower to a switch statement.
-    /// </summary>
-    private static bool IsStatementShaped(MatchExpr match) =>
-        match.Arms.Any(a => a.Body is Block or ReturnStatement or RejectStatement);
 
     private static string EmitMatch(MatchExpr match)
     {

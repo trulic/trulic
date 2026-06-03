@@ -229,6 +229,93 @@ namespace Acme.
     }
 
     // =========================================================================
+    // Return-type tag annotation errors (#117)
+    // =========================================================================
+
+    [Fact]
+    public void ReturnTypeTag_AtWithoutTagName_Fails()
+    {
+        // `@` immediately followed by `{` — no tag name, no type.
+        AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+
+            pure Anonymize(input: String): @
+            {
+              return input;
+            }
+            """);
+    }
+
+    [Fact]
+    public void ReturnTypeTag_TagWithoutFollowingType_Fails()
+    {
+        // Tag present but the return type itself is missing.
+        AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+
+            pure Anonymize(input: String): @Public
+            {
+              return input;
+            }
+            """);
+    }
+
+    [Fact]
+    public void ReturnTypeTag_LowercaseTagName_Fails()
+    {
+        // Tag names are TypeIdentifiers; a lowercase name must be rejected.
+        AssertParseFailure("""
+            module Test.Bad
+
+            pure Anonymize(input: String): @public String
+            {
+              return input;
+            }
+            """);
+    }
+
+    // =========================================================================
+    // Negated tag expectation errors (#117)
+    // =========================================================================
+
+    [Fact]
+    public void VerifyExpectation_NotWithoutTagged_Fails()
+    {
+        // `not` in an expectation must be followed by `tagged [...]`.
+        AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+
+            tag PII propagates
+
+            pure Anonymize(input: @PII String): String
+              verify "Declassification" {
+                ("sensitive") is "REDACTED" not [@PII]
+              }
+            {
+              return "REDACTED";
+            }
+            """);
+    }
+
+    [Fact]
+    public void VerifyExpectation_NotTaggedWithoutTagList_Fails()
+    {
+        AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+
+            tag PII propagates
+
+            pure Anonymize(input: @PII String): String
+              verify "Declassification" {
+                ("sensitive") is "REDACTED" not tagged
+              }
+            {
+              return "REDACTED";
+            }
+            """);
+    }
+
+    // =========================================================================
     // Union errors
     // =========================================================================
 

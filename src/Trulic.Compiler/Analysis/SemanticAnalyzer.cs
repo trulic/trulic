@@ -149,7 +149,7 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
-            diagnostics.AddRange(TaintAnalyzer.Analyze(module, table));
+            diagnostics.AddRange(TaintAnalyzer.Analyze(module, table, tables));
         }
 
         // Phase 9: projection when-handler exhaustiveness

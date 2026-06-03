@@ -681,6 +681,165 @@ contextual Submit(order: Order): Order
     }
 
     // -----------------------------------------------------------------------
+    // Return-type tag annotations (#117)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void PureFunction_ReturnTypeTag_Parses()
+    {
+        var module = Parse(@"
+module Test.Functions
+
+pure Anonymize(input: @PII String): @Public String
+{
+  return ""REDACTED"";
+}
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal("String", decl.ReturnType.Name);
+        var tag = Assert.Single(decl.ReturnTags);
+        Assert.Equal("Public", tag.Name);
+    }
+
+    [Fact]
+    public void PureFunction_MultipleReturnTypeTags_Parse()
+    {
+        var module = Parse(@"
+module Test.Functions
+
+pure Merge(a: @PII String, b: @Secret String): @PII @Secret String
+{
+  return a;
+}
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal("String", decl.ReturnType.Name);
+        Assert.Equal(2, decl.ReturnTags.Count);
+        Assert.Equal("PII", decl.ReturnTags[0].Name);
+        Assert.Equal("Secret", decl.ReturnTags[1].Name);
+    }
+
+    [Fact]
+    public void PureFunction_NoReturnTypeTags_EmptyList()
+    {
+        var module = Parse(@"
+module Test.Functions
+
+pure Identity(a: Integer): Integer
+{
+  return a;
+}
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Empty(decl.ReturnTags);
+    }
+
+    [Fact]
+    public void PureFunction_ReturnTypeTag_OnGenericReturn_Parses()
+    {
+        var module = Parse(@"
+module Test.Functions
+
+pure Wrap(input: @PII String): @PII List<String>
+{
+  return [input];
+}
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal("List", decl.ReturnType.Name);
+        Assert.Single(decl.ReturnType.TypeArgs);
+        var tag = Assert.Single(decl.ReturnTags);
+        Assert.Equal("PII", tag.Name);
+    }
+
+    [Fact]
+    public void ContextualFunction_ReturnTypeTag_Parses()
+    {
+        var module = Parse(@"
+module Test.Functions
+
+contextual Load(id: String): @PII String
+  using [Moment]
+{
+  return id;
+}
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        var tag = Assert.Single(decl.ReturnTags);
+        Assert.Equal("PII", tag.Name);
+    }
+
+    [Fact]
+    public void ExternFunction_ReturnTypeTag_Parses()
+    {
+        var module = Parse(@"
+extern module Test.Externs impl ""Test.impl.cs""
+
+public extern Redact(input: @PII String): @Public String
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        Assert.Equal(FunctionKind.Extern, decl.Kind);
+        Assert.Equal("String", decl.ReturnType.Name);
+        var tag = Assert.Single(decl.ReturnTags);
+        Assert.Equal("Public", tag.Name);
+    }
+
+    [Fact]
+    public void UnionVariant_TaggedField_Parses()
+    {
+        var module = Parse(@"
+module Test.Tags
+
+tag PII propagates
+
+union AuditEvent {
+  UserSeen(Id: String, @PII Email: String)
+}
+");
+        var union = module.Declarations.OfType<UnionDecl>().Single();
+        var variant = Assert.Single(union.Variants);
+        Assert.Equal(2, variant.Fields.Count);
+        Assert.Empty(variant.Fields[0].Tags);
+        var tag = Assert.Single(variant.Fields[1].Tags);
+        Assert.Equal("PII", tag.Name);
+    }
+
+    [Fact]
+    public void ErrorVariant_TaggedField_Parses()
+    {
+        var module = Parse(@"
+module Test.Tags
+
+tag PII propagates
+
+error ValidationError {
+  BadEmail(@PII Address: String)
+}
+");
+        var error = module.Declarations.OfType<ErrorDecl>().Single();
+        var variant = Assert.Single(error.Variants);
+        var field = Assert.Single(variant.Fields);
+        Assert.Equal("PII", Assert.Single(field.Tags).Name);
+    }
+
+    [Fact]
+    public void ReturnTypeTag_Location_IsPopulated()
+    {
+        var module = Parse(@"
+module Test.Functions
+
+pure Anonymize(input: @PII String): @Public String
+{
+  return ""REDACTED"";
+}
+");
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        var tag = Assert.Single(decl.ReturnTags);
+        Assert.Equal(4, tag.Location.Line);
+        Assert.True(tag.Location.Column > 0);
+    }
+
+    // -----------------------------------------------------------------------
     // Tag
     // -----------------------------------------------------------------------
 
@@ -877,6 +1036,77 @@ pure SafeDiv(a: Integer, b: Integer): Integer
         Assert.Single(func.VerifyBlocks);
         var assertion = func.VerifyBlocks[0].Assertions[0];
         Assert.NotNull(assertion.Expected.RejectsValue);
+    }
+
+    [Fact]
+    public void VerifyBlock_TaggedAssertion_Parses_NotTaggedIsFalse()
+    {
+        var module = Parse(@"
+module Test.Verify
+
+tag PII propagates
+
+pure ExtractDomain(email: @PII String): String
+  verify ""PII propagates"" {
+    (""alice@example.com"") is ""example.com"" tagged [@PII]
+  }
+{
+  return email;
+}
+");
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var expected = func.VerifyBlocks[0].Assertions[0].Expected;
+        Assert.NotNull(expected.TaggedWith);
+        Assert.Equal("PII", Assert.Single(expected.TaggedWith!).Name);
+        Assert.False(expected.NotTagged);
+    }
+
+    [Fact]
+    public void VerifyBlock_NotTaggedAssertion_Parses()
+    {
+        var module = Parse(@"
+module Test.Verify
+
+tag PII propagates
+tag Public
+
+pure Anonymize(input: @PII String): @Public String
+  verify ""Declassification"" {
+    (""sensitive"") is ""REDACTED"" not tagged [@PII]
+  }
+{
+  return ""REDACTED"";
+}
+");
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var expected = func.VerifyBlocks[0].Assertions[0].Expected;
+        Assert.NotNull(expected.EqualityValue);
+        Assert.NotNull(expected.TaggedWith);
+        Assert.Equal("PII", Assert.Single(expected.TaggedWith!).Name);
+        Assert.True(expected.NotTagged);
+    }
+
+    [Fact]
+    public void VerifyBlock_NotTaggedAssertion_MultipleTags_Parse()
+    {
+        var module = Parse(@"
+module Test.Verify
+
+tag PII propagates
+tag Secret propagates
+
+pure Scrub(input: @PII String): String
+  verify ""Scrubbed"" {
+    (""x"") is ""clean"" not tagged [@PII, @Secret]
+  }
+{
+  return ""clean"";
+}
+");
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var expected = func.VerifyBlocks[0].Assertions[0].Expected;
+        Assert.True(expected.NotTagged);
+        Assert.Equal(2, expected.TaggedWith!.Count);
     }
 
     [Fact]

@@ -59,6 +59,10 @@ Possible lifecycle states of an order.
 
 - **`OrderPlaced`(OrderId: Uuid)**
 
+### `AuditEvent`
+
+- **`CustomerContacted`(OrderId: Uuid, @PII Email: String)** — Records contact with a customer; the address legitimately carries PII.
+
 ## Errors
 
 ### `OrderError`
@@ -149,6 +153,15 @@ Submits a draft order, emitting a tracking event.
 **Rejects:** `OrderError`
 
 **Uses capabilities:** `Moment`
+
+### `pure AnonymizeEmail(email: @PII String): @Public String`
+
+Strips personal data; the return contract proves the output is clean.
+
+**Verified behaviors:**
+
+- **declassified output**
+  - `"alice@example.com"` is "REDACTED" not tagged [@PII]
 
 ## Projections
 

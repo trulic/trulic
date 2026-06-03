@@ -60,7 +60,7 @@ internal static class VerifyExpectationFormatter
                 string.Join(", ", expected.EmitsValues.Select(TrulicExpressionFormatter.Format))
                 + "]");
         if (expected.TaggedWith is not null)
-            parts.Add("tagged [" +
+            parts.Add((expected.NotTagged ? "not tagged [" : "tagged [") +
                 string.Join(", ", expected.TaggedWith.Select(TrulicExpressionFormatter.FormatTag))
                 + "]");
         return string.Join(" ", parts);

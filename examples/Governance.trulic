@@ -71,17 +71,39 @@ pure ExtractEmailDomain(email: @PII Email): String
   return email.split("@")[1];
 }
 
+// -----------------------------------------------------------------------------
+// Declassification — return-type tags are a checked contract (TRULIC2046):
+// every return path must actually be clean of the undeclared tags. PII may
+// reach a @Public field only through one of these checked declassifiers.
+// -----------------------------------------------------------------------------
+
+pure RedactEmail(email: @PII Email): @Public String
+  verify "Redaction declassifies" {
+    ("alice@example.com") is "***" not tagged [@PII]
+  }
+{
+  return "***";
+}
+
+pure RedactName(name: @PII String): @Public String
+  verify "Name redaction declassifies" {
+    ("Alice Smith") is "Member" not tagged [@PII]
+  }
+{
+  return "Member";
+}
+
 pure SanitizeForPublic(user: User): PublicProfile
   verify "Sanitize profile" {
     (User.Standard) is {
-      DisplayName: "Alice Smith",
-      EmailDomain: "example.com",
+      DisplayName: "Member",
+      EmailDomain: "***",
     }
   }
 {
   return PublicProfile {
     Id: user.Id,
-    DisplayName: user.FullName,
-    EmailDomain: ExtractEmailDomain(user.Email),
+    DisplayName: RedactName(user.FullName),
+    EmailDomain: RedactEmail(user.Email),
   };
 }

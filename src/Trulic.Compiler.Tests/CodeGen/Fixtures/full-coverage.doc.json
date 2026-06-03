@@ -1,5 +1,5 @@
 {
-  "version": "0.8",
+  "version": "0.9",
   "modules": [
     {
       "name": "Test.FullCoverage",
@@ -101,6 +101,28 @@
                 {
                   "name": "OrderId",
                   "type": "Uuid"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "AuditEvent",
+          "variants": [
+            {
+              "name": "CustomerContacted",
+              "docs": "Records contact with a customer; the address legitimately carries PII.",
+              "fields": [
+                {
+                  "name": "OrderId",
+                  "type": "Uuid"
+                },
+                {
+                  "name": "Email",
+                  "type": "String",
+                  "tags": [
+                    "PII"
+                  ]
                 }
               ]
             }
@@ -315,6 +337,44 @@
             "Moment"
           ],
           "verifications": []
+        },
+        {
+          "name": "AnonymizeEmail",
+          "docs": "Strips personal data; the return contract proves the output is clean.",
+          "kind": "pure",
+          "returns": "String",
+          "returnTags": [
+            "Public"
+          ],
+          "params": [
+            {
+              "name": "email",
+              "type": "String",
+              "tags": [
+                "PII"
+              ]
+            }
+          ],
+          "verifications": [
+            {
+              "name": "declassified output",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"alice@example.com\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"REDACTED\"",
+                    "taggedWith": [
+                      "@PII"
+                    ],
+                    "notTagged": true
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "projections": [
@@ -396,8 +456,29 @@
           ]
         }
       ],
-      "appliedTo": [],
-      "propagatesThrough": []
+      "appliedTo": [
+        {
+          "module": "Test.FullCoverage",
+          "target": "assertion",
+          "owner": "AnonymizeEmail",
+          "field": "declassified output"
+        },
+        {
+          "module": "Test.FullCoverage",
+          "target": "param",
+          "owner": "AnonymizeEmail",
+          "field": "email"
+        },
+        {
+          "module": "Test.FullCoverage",
+          "target": "variantField",
+          "owner": "AuditEvent",
+          "field": "CustomerContacted.Email"
+        }
+      ],
+      "propagatesThrough": [
+        "Test.FullCoverage.AnonymizeEmail"
+      ]
     },
     {
       "name": "Public",
@@ -408,7 +489,13 @@
           "blocks": []
         }
       ],
-      "appliedTo": [],
+      "appliedTo": [
+        {
+          "module": "Test.FullCoverage",
+          "target": "return",
+          "owner": "AnonymizeEmail"
+        }
+      ],
       "propagatesThrough": []
     }
   ]

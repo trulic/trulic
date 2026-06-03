@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.8";
+    internal const string ArtifactVersion = "0.9";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -733,6 +733,17 @@ public static class DocumentationJsonEmitter
             w.WriteBoolean("reachesExtern", true);
         w.WriteString("returns", func.ReturnType.Format());
 
+        // Return-type tag annotations (#117): the checked declassification
+        // contract for bodied functions, the trusted output tags for externs.
+        // Omitted when the function declares none.
+        if (func.ReturnTags.Count > 0)
+        {
+            w.WriteStartArray("returnTags");
+            foreach (var t in func.ReturnTags)
+                w.WriteStringValue(t.Name);
+            w.WriteEndArray();
+        }
+
         // Parameters
         w.WriteStartArray("params");
         foreach (var p in func.Params)
@@ -958,6 +969,10 @@ public static class DocumentationJsonEmitter
             foreach (var t in expected.TaggedWith)
                 w.WriteStringValue(TrulicExpressionFormatter.FormatTag(t));
             w.WriteEndArray();
+            // `not tagged [...]` asserts absence; the key is omitted for the
+            // positive form so existing artifacts are unchanged.
+            if (expected.NotTagged)
+                w.WriteBoolean("notTagged", true);
         }
         w.WriteEndObject();
 
