@@ -1347,6 +1347,74 @@ public class TaintAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
     }
 
+    [Fact]
+    public void DirectlyTaggedParam_UntaggedFieldProjection_StaysTainted()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape User {
+              @PII
+              Email: String
+
+              DisplayName: String
+            }
+
+            pure Leak(user: @PII User): @Public String
+            {
+              return user.DisplayName;
+            }
+            """);
+        // The parameter itself is declared @PII — that direct taint covers
+        // every projection of it, even untagged fields, and must not be
+        // cancelled out by the type's same-named containment tag on Email.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void ReboundDirectlyTaggedParam_UntaggedFieldProjection_StaysTainted()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape User {
+              @PII
+              Email: String
+
+              DisplayName: String
+            }
+
+            pure Leak(user: @PII User): @Public String
+            {
+              let u: User = user;
+              return u.DisplayName;
+            }
+            """);
+        // The direct @PII survives the rebinding: the local's projection of an
+        // untagged field still carries the parameter-level taint.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void Analyze_NullArguments_ThrowArgumentNullException()
+    {
+        var module = TrulicParser.Parse("module Test.Nulls");
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+
+        var moduleEx = Assert.Throws<ArgumentNullException>(() => TaintAnalyzer.Analyze(null!, symbols));
+        Assert.Equal("module", moduleEx.ParamName);
+
+        var symbolsEx = Assert.Throws<ArgumentNullException>(() => TaintAnalyzer.Analyze(module, null!));
+        Assert.Equal("symbols", symbolsEx.ParamName);
+    }
+
     // =========================================================================
     // Cross-module taint flow
     // =========================================================================
