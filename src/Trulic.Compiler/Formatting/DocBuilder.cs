@@ -41,10 +41,12 @@ internal sealed partial class DocBuilder
             foreach (var imp in sorted)
                 entries.Add(BuildImport(imp));
 
-            // Consume (and discard) any blank/comment trivia inside the import
-            // region so it is not mis-attached to the first declaration.
-            var maxLine = module.Imports.Max(i => i.Location.Line);
-            _trivia.TakeLeadingBefore(maxLine + 1);
+            // Any comment that sat in the import region is *not* discarded
+            // (#216: never drop a comment). Sorting imports loses its exact
+            // original slot, so it flows to the next consumer below — the first
+            // declaration's leading trivia (or the module tail). That placement
+            // is stable under re-formatting: a comment emitted just above the
+            // first declaration re-classifies there on the next pass.
         }
 
         // Rationale + declarations interleaved in source order so section

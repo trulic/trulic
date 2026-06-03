@@ -40,8 +40,9 @@ internal sealed class TriviaCursor
     private readonly List<TriviaToken> _leading = new();
     private int _pos;
 
-    // Trailing comments keyed by the source line they sit on.
-    private readonly Dictionary<int, TriviaToken> _trailing = new();
+    // Trailing comments keyed by the source line they sit on. A line can carry
+    // more than one (e.g. `X: Integer // a /* b */`), kept in source order.
+    private readonly Dictionary<int, List<TriviaToken>> _trailing = new();
 
     public TriviaCursor(IReadOnlyList<TriviaToken> trivia, IReadOnlyList<Token> tokens)
     {
@@ -55,7 +56,12 @@ internal sealed class TriviaCursor
         foreach (var t in trivia)
         {
             if (t.Kind != TriviaKind.BlankLine && codeLines.Contains(t.Line))
-                _trailing[t.Line] = t; // trailing: shares a line with code before it
+            {
+                // trailing: shares a line with code before it
+                if (!_trailing.TryGetValue(t.Line, out var onLine))
+                    _trailing[t.Line] = onLine = new List<TriviaToken>();
+                onLine.Add(t);
+            }
             else
                 _leading.Add(t);
         }
@@ -84,15 +90,19 @@ internal sealed class TriviaCursor
     }
 
     /// <summary>
-    /// Returns the trailing comment on <paramref name="line"/> as a Doc, or null.
-    /// Consumes it so it is not emitted twice.
+    /// Returns the trailing comment(s) on <paramref name="line"/> as a Doc, or
+    /// null. Multiple comments on the line are joined by a single space.
+    /// Consumes them so they are not emitted twice.
     /// </summary>
     public Doc? TakeTrailing(int line)
     {
-        if (_trailing.TryGetValue(line, out var t))
+        if (_trailing.TryGetValue(line, out var onLine))
         {
             _trailing.Remove(line);
-            return RenderComment(t);
+            var rendered = new List<Doc>(onLine.Count);
+            foreach (var t in onLine)
+                rendered.Add(RenderComment(t));
+            return Doc.Join(Doc.Text(" "), rendered);
         }
         return null;
     }
