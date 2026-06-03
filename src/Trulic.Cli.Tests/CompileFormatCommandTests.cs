@@ -121,4 +121,17 @@ public sealed class CompileFormatCommandTests : IDisposable
         Assert.Contains("mutually exclusive", output);
         Assert.Equal(Unformatted, File.ReadAllText(path)); // untouched
     }
+
+    [Fact]
+    public void Stdout_OnMultipleFiles_ExitsOne_AndDoesNotWrite()
+    {
+        var a = Write("a.trulic", Unformatted);
+        var b = Write("b.trulic", Unformatted);
+        var (exit, output) = RunFormat("--input", _dir, "--stdout");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("single .trulic file", output);
+        Assert.Equal(Unformatted, File.ReadAllText(a)); // untouched
+        Assert.Equal(Unformatted, File.ReadAllText(b));
+    }
 }

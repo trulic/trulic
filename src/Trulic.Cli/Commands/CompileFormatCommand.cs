@@ -56,6 +56,14 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
             return 0;
         }
 
+        if (settings.Stdout && files.Length > 1)
+        {
+            // Concatenating multiple files to stdout yields an ambiguous,
+            // unparseable stream; --stdout is for piping a single file (LSP).
+            AnsiConsole.MarkupLine($"[red]Error:[/] [yellow]--stdout[/] needs a single .trulic file under [yellow]--input[/]; found {files.Length}. Point [yellow]--input[/] at one file's directory, or format in place.");
+            return 1;
+        }
+
         var (config, _) = settings.ConfigPath is not null
             ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
             : TrulicProjectConfigLoader.Discover(settings.InputDir);
