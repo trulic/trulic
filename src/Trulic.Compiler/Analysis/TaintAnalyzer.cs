@@ -140,6 +140,7 @@ public static class TaintAnalyzer
         private readonly SymbolTable _symbols;
         private readonly Dictionary<string, TagDecl> _tagDecls = new();
         private readonly Dictionary<string, Dictionary<string, HashSet<string>>> _fieldTagsCache = new();
+        private readonly Dictionary<string, HashSet<string>> _containmentTagsCache = new();
 
         // Session state, shared by every per-module context in one analysis run
         // so memoization and cycle detection work across module boundaries.
@@ -272,6 +273,28 @@ public static class TaintAnalyzer
             return variants?.FirstOrDefault(v => v.Name == variantName)?.Fields;
         }
 
+        /// <summary>
+        /// The union of propagating tags declared on the type's fields, cached
+        /// per reference name. The returned set is shared — read-only by contract.
+        /// </summary>
+        public HashSet<string> GetContainmentTags(string typeName)
+        {
+            if (_containmentTagsCache.TryGetValue(typeName, out var cached))
+                return cached;
+
+            var tags = new HashSet<string>();
+            var fieldTags = GetFieldTags(typeName);
+            if (fieldTags is not null)
+            {
+                foreach (var fieldTagSet in fieldTags.Values)
+                    foreach (var tag in fieldTagSet)
+                        if (IsPropagating(tag))
+                            tags.Add(tag);
+            }
+            _containmentTagsCache[typeName] = tags;
+            return tags;
+        }
+
         private static Dictionary<string, HashSet<string>> CollectFieldTags(
             IReadOnlyList<FieldDecl> fields)
         {
@@ -377,7 +400,7 @@ public static class TaintAnalyzer
                     if (!ctx.IsPropagating(tag.Name))
                         continue;
 
-                    outputTags ??= InferCalleeOutputTags(func, ctx);
+                    outputTags ??= ExpandSummaryForSelf(InferCalleeOutputSummary(func, ctx), func, ctx);
                     if (outputTags.Contains(tag.Name))
                         continue;
 
@@ -701,14 +724,15 @@ public static class TaintAnalyzer
             var valueTags = InferExpressionTags(assignment.Value, func, ctx, locals);
             if (valueTags.Count == 0) continue;
 
-            // If the target field doesn't have the same propagating tags, this is a violation
-            var targetTags = targetFieldTags is not null &&
-                             targetFieldTags.TryGetValue(fieldName, out var existing)
-                ? existing : new HashSet<string>();
-
             foreach (var tag in valueTags.OrderBy(t => t, StringComparer.Ordinal))
             {
-                if (!targetTags.Contains(tag))
+                // If the target field doesn't carry the same propagating tag,
+                // this is a violation. Checked inline to avoid allocating an
+                // empty set for every untagged field.
+                var fieldIsTagged = targetFieldTags is not null &&
+                                    targetFieldTags.TryGetValue(fieldName, out var targetTags) &&
+                                    targetTags.Contains(tag);
+                if (!fieldIsTagged)
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.TagPropagationViolation,
@@ -750,31 +774,36 @@ public static class TaintAnalyzer
             return;
 
         var displayName = $"{typeName}.{variantName}";
-        for (var i = 0; i < call.Arguments.Count; i++)
+        var argCount = Math.Min(call.Arguments.Count, variantFields.Count);
+        for (var i = 0; i < argCount; i++)
         {
             // Variant constructions are positional — ParseCallArg never
             // produces named arguments.
             var value = call.Arguments[i];
-            var fieldName = i < variantFields.Count ? variantFields[i].Name : null;
-            if (fieldName is null)
-                continue;
+            var field = variantFields[i];
 
             var valueTags = InferExpressionTags(value, func, ctx, locals);
             if (valueTags.Count == 0)
                 continue;
 
-            var field = variantFields.FirstOrDefault(f => f.Name == fieldName);
-            var fieldTags = field is not null
-                ? new HashSet<string>(field.Tags.Select(t => t.Name))
-                : new HashSet<string>();
-
             foreach (var tag in valueTags.OrderBy(t => t, StringComparer.Ordinal))
             {
-                if (!fieldTags.Contains(tag))
+                // Variant fields carry at most a couple of tags — a linear scan
+                // beats allocating a set per argument.
+                var fieldIsTagged = false;
+                foreach (var fieldTag in field.Tags)
+                {
+                    if (fieldTag.Name == tag)
+                    {
+                        fieldIsTagged = true;
+                        break;
+                    }
+                }
+                if (!fieldIsTagged)
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.TagPropagationViolation,
-                        $"Propagating tag '@{tag}' on data flows into field '{fieldName}' " +
+                        $"Propagating tag '@{tag}' on data flows into field '{field.Name}' " +
                             $"of '{displayName}' which is not tagged with '@{tag}'",
                         DiagnosticSeverity.Warning,
                         value.Location));
@@ -808,6 +837,14 @@ public static class TaintAnalyzer
                 break;
 
             case IdentifierExpr id:
+                // Locals shadow parameters: a let rebinding (or a transfer-mode
+                // parameter marker) takes precedence over the declaration.
+                if (locals.TryGetTags(id.Name, out var localTags))
+                {
+                    tags.UnionWith(localTags);
+                    break;
+                }
+
                 // Parameter with propagating tags
                 var param = func.Params.FirstOrDefault(p => p.Name == id.Name);
                 if (param is not null)
@@ -822,9 +859,6 @@ public static class TaintAnalyzer
                     // like a freshly constructed value of the same type.
                     tags.UnionWith(ContainmentTags(param.Type.Name, ctx));
                 }
-                // Let-bound local carrying inferred tags
-                if (locals.TryGetTags(id.Name, out var localTags))
-                    tags.UnionWith(localTags);
                 break;
 
             case MemberAccessExpr member:
@@ -859,16 +893,19 @@ public static class TaintAnalyzer
                 break;
 
             case CallExpr call:
-                // A resolvable callee contributes its output tags: the declared
-                // ReturnTags when annotated (checked contract for bodied
-                // functions, trusted for externs), or the tags inferred from
-                // its actual return expressions when unannotated. Inference
-                // runs against the callee's defining module so selective
-                // imports can't hide its tags/shapes.
+                // A resolvable callee contributes its output summary — the
+                // declared ReturnTags when annotated (checked contract for
+                // bodied functions, trusted for externs), or a parameter-to-
+                // output transfer function when unannotated. Markers in the
+                // summary expand to the actual arguments' tags, so taint
+                // transfers through helpers. Inference runs against the
+                // callee's defining module so selective imports can't hide
+                // its tags/shapes.
                 var calleeEntry = ResolveCallee(call.Target, ctx);
                 if (calleeEntry?.Declaration is FunctionDecl callee)
                 {
-                    tags.UnionWith(InferCalleeOutputTags(callee, ctx.ContextForModule(calleeEntry.ModuleName)));
+                    var summary = InferCalleeOutputSummary(callee, ctx.ContextForModule(calleeEntry.ModuleName));
+                    tags.UnionWith(ExpandSummaryAtCallSite(summary, call, func, ctx, locals));
                 }
                 else
                 {
@@ -954,16 +991,14 @@ public static class TaintAnalyzer
 
             case ConstructExpr construct:
                 // A constructed value carries the propagating tags its type
-                // declares on fields: holding a User with a @PII Email field is
-                // holding PII. (Leaks into untagged fields are TRULIC2023.)
-                var constructFieldTags = ctx.GetFieldTags(construct.Type.Name);
-                if (constructFieldTags is not null)
-                {
-                    foreach (var fieldTagSet in constructFieldTags.Values)
-                        foreach (var tag in fieldTagSet)
-                            if (ctx.IsPropagating(tag))
-                                tags.Add(tag);
-                }
+                // declares on fields (holding a User with a @PII Email field is
+                // holding PII) AND the tags of the values assigned into it —
+                // putting @PII data into an untagged field is a TRULIC2023
+                // warning at the field, but the constructed value still
+                // physically contains that data.
+                tags.UnionWith(ContainmentTags(construct.Type.Name, ctx));
+                foreach (var assignment in construct.Assignments)
+                    tags.UnionWith(InferExpressionTags(assignment.Value, func, ctx, locals));
                 break;
 
             default:
@@ -999,54 +1034,148 @@ public static class TaintAnalyzer
     }
 
     /// <summary>
-    /// The propagating tags a callee's result carries. Memoized per analysis
-    /// run; a visited-set breaks recursion. Conservative fallbacks:
-    /// annotated → declared ReturnTags; unannotated bodied → inferred from its
-    /// return paths; body-less or cyclic → union of propagating parameter tags.
+    /// Synthetic tag marking "the taint of parameter i flows here" inside a
+    /// callee's output summary. Expanded at every call site with the actual
+    /// argument's tags — never visible outside summaries.
     /// </summary>
-    private static HashSet<string> InferCalleeOutputTags(FunctionDecl callee, TaintContext ctx)
+    private static string ParamMarker(int index) => "\u0001param:" + index;
+
+    private static bool TryParseParamMarker(string tag, out int index)
+    {
+        index = -1;
+        return tag.StartsWith("\u0001param:", StringComparison.Ordinal) &&
+               int.TryParse(tag.Substring("\u0001param:".Length), out index);
+    }
+
+    /// <summary>
+    /// The callee's output summary: a parameter-to-output transfer function.
+    /// Real tags are constants (field accesses, constructs, nested-call
+    /// constants); parameter markers stand for "whatever the actual argument
+    /// carries". Memoized per analysis run; a visited-set breaks recursion.
+    /// <list type="bullet">
+    /// <item>annotated → declared ReturnTags (absolute — the checked/trusted contract)</item>
+    /// <item>unannotated bodied → inferred from its return paths with parameters
+    /// bound to markers, so argument taint transfers through the call</item>
+    /// <item>body-less or cyclic → all-parameter markers ∪ declared propagating
+    /// parameter tags (assume everything flows)</item>
+    /// </list>
+    /// </summary>
+    private static HashSet<string> InferCalleeOutputSummary(FunctionDecl callee, TaintContext ctx)
     {
         if (ctx.OutputTagsCache.TryGetValue(callee, out var cached))
             return cached;
 
-        // Cycle: fall back to the parameter union without caching, so the
-        // outermost (non-cyclic) query still computes and caches the real set.
+        // Cycle: conservative all-flows summary without caching, so the
+        // outermost (non-cyclic) query still computes and caches the real one.
         if (!ctx.InProgress.Add(callee))
-            return PropagatingParamTags(callee, ctx);
+            return AllFlowsSummary(callee, ctx);
 
         try
         {
-            HashSet<string> output;
+            HashSet<string> summary;
             if (callee.ReturnTags.Count > 0)
             {
                 // The declared annotation is the callee's interface: checked
                 // for bodied functions (TRULIC2046), trusted for externs.
-                output = new HashSet<string>();
+                summary = new HashSet<string>();
                 foreach (var tag in callee.ReturnTags)
                     if (ctx.IsPropagating(tag.Name))
-                        output.Add(tag.Name);
+                        summary.Add(tag.Name);
             }
             else if (callee.Body is not null)
             {
-                // Unannotated: infer from the callee's actual return paths.
-                output = new HashSet<string>();
+                // Unannotated: infer from the callee's actual return paths with
+                // each parameter bound to its marker — the call site substitutes
+                // the actual argument's tags.
+                summary = new HashSet<string>();
                 var locals = new LocalScope();
-                CollectReturnPathTags(callee.Body, isReturnPosition: true, callee, ctx, locals, output);
+                for (var i = 0; i < callee.Params.Count; i++)
+                    locals.Bind(callee.Params[i].Name,
+                        new HashSet<string> { ParamMarker(i) },
+                        callee.Params[i].Type.Name);
+                CollectReturnPathTags(callee.Body, isReturnPosition: true, callee, ctx, locals, summary);
             }
             else
             {
-                // Unannotated and body-less (extern): conservative union of
-                // its propagating parameter tags — never silently clean.
-                output = PropagatingParamTags(callee, ctx);
+                // Unannotated and body-less (extern): the body is unknown —
+                // assume every argument flows to the output.
+                summary = AllFlowsSummary(callee, ctx);
             }
 
-            ctx.OutputTagsCache[callee] = output;
-            return output;
+            ctx.OutputTagsCache[callee] = summary;
+            return summary;
         }
         finally
         {
             ctx.InProgress.Remove(callee);
         }
+    }
+
+    /// <summary>All-parameter markers plus declared propagating parameter tags.</summary>
+    private static HashSet<string> AllFlowsSummary(FunctionDecl callee, TaintContext ctx)
+    {
+        var summary = PropagatingParamTags(callee, ctx);
+        for (var i = 0; i < callee.Params.Count; i++)
+            summary.Add(ParamMarker(i));
+        return summary;
+    }
+
+    /// <summary>
+    /// Expand a callee summary at a call site: parameter markers become the
+    /// actual arguments' inferred tags; constants pass through.
+    /// </summary>
+    private static HashSet<string> ExpandSummaryAtCallSite(
+        HashSet<string> summary,
+        CallExpr call,
+        FunctionDecl func,
+        TaintContext ctx,
+        LocalScope locals)
+    {
+        var tags = new HashSet<string>();
+        foreach (var entry in summary)
+        {
+            if (TryParseParamMarker(entry, out var index))
+            {
+                if (index >= 0 && index < call.Arguments.Count)
+                    tags.UnionWith(InferExpressionTags(call.Arguments[index], func, ctx, locals));
+            }
+            else
+            {
+                tags.Add(entry);
+            }
+        }
+        return tags;
+    }
+
+    /// <summary>
+    /// Expand a function's own summary against its declared parameters — used
+    /// when checking the function's verify tag assertions: marker i becomes
+    /// parameter i's declared propagating tags plus its type's containment tags.
+    /// </summary>
+    private static HashSet<string> ExpandSummaryForSelf(
+        HashSet<string> summary,
+        FunctionDecl func,
+        TaintContext ctx)
+    {
+        var tags = new HashSet<string>();
+        foreach (var entry in summary)
+        {
+            if (TryParseParamMarker(entry, out var index))
+            {
+                if (index < 0 || index >= func.Params.Count)
+                    continue;
+                var param = func.Params[index];
+                foreach (var tag in param.Tags)
+                    if (ctx.IsPropagating(tag.Name))
+                        tags.Add(tag.Name);
+                tags.UnionWith(ContainmentTags(param.Type.Name, ctx));
+            }
+            else
+            {
+                tags.Add(entry);
+            }
+        }
+        return tags;
     }
 
     /// <summary>
@@ -1172,19 +1301,9 @@ public static class TaintAnalyzer
     /// <summary>
     /// The containment tags of a type: the union of propagating tags declared
     /// on its fields. A whole value of the type carries these; a projection of
-    /// a single field does not.
+    /// a single field does not. Cached per reference name on the context —
+    /// callers must treat the returned set as read-only.
     /// </summary>
-    private static HashSet<string> ContainmentTags(string typeName, TaintContext ctx)
-    {
-        var tags = new HashSet<string>();
-        var fieldTags = ctx.GetFieldTags(typeName);
-        if (fieldTags is not null)
-        {
-            foreach (var fieldTagSet in fieldTags.Values)
-                foreach (var tag in fieldTagSet)
-                    if (ctx.IsPropagating(tag))
-                        tags.Add(tag);
-        }
-        return tags;
-    }
+    private static HashSet<string> ContainmentTags(string typeName, TaintContext ctx) =>
+        ctx.GetContainmentTags(typeName);
 }
