@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Formatting;
 
 namespace Trulic.Compiler.Config;
 
@@ -136,12 +137,17 @@ public static class TrulicProjectConfigLoader
         string? trulicLang = null;
         VerifyConfig? verify = null;
         string? namespacePrefix = null;
+        FormattingOptions? formatting = null;
 
         foreach (var prop in root.EnumerateObject())
         {
             switch (prop.Name)
             {
                 case "$schema":
+                    break;
+
+                case "formatting":
+                    formatting = ParseFormatting(prop.Value, configPath, diagnostics);
                     break;
 
                 case "trackers":
@@ -174,7 +180,79 @@ public static class TrulicProjectConfigLoader
             }
         }
 
-        return new TrulicProjectConfig(trackerMap, severityMap, trulicLang, verify, namespacePrefix);
+        return new TrulicProjectConfig(trackerMap, severityMap, trulicLang, verify, namespacePrefix, formatting);
+    }
+
+    /// <summary>
+    /// Parses the <c>formatting</c> section (#217): the two knobs
+    /// <c>lineWidth</c> (positive int, default 100) and <c>indentStyle</c>
+    /// (one of <c>Tab</c> / <c>Spaces2</c> / <c>Spaces4</c>, default
+    /// <c>Spaces4</c>). An invalid value produces a diagnostic and that field
+    /// falls back to its default; the section as a whole still loads.
+    /// </summary>
+    private static FormattingOptions ParseFormatting(
+        JsonElement element,
+        string configPath,
+        List<Diagnostic> diagnostics)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigJsonParseError,
+                $"'formatting' in '{configPath}' must be an object.",
+                DiagnosticSeverity.Error,
+                FileLocation));
+            return FormattingOptions.Default;
+        }
+
+        var lineWidth = FormattingOptions.Default.LineWidth;
+        var indentStyle = FormattingOptions.Default.IndentStyle;
+
+        foreach (var prop in element.EnumerateObject())
+        {
+            switch (prop.Name)
+            {
+                case "lineWidth":
+                    if (prop.Value.ValueKind != JsonValueKind.Number ||
+                        !prop.Value.TryGetInt32(out var n) ||
+                        n < 1)
+                    {
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.ConfigJsonParseError,
+                            $"'formatting.lineWidth' in '{configPath}' must be a positive integer. Using the default ({lineWidth}).",
+                            DiagnosticSeverity.Error,
+                            FileLocation));
+                        continue;
+                    }
+                    lineWidth = n;
+                    break;
+
+                case "indentStyle":
+                    if (prop.Value.ValueKind != JsonValueKind.String ||
+                        !Enum.TryParse(prop.Value.GetString(), ignoreCase: true, out IndentStyle parsed) ||
+                        !Enum.IsDefined(typeof(IndentStyle), parsed))
+                    {
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.ConfigJsonParseError,
+                            $"Invalid 'formatting.indentStyle' in '{configPath}'. Expected one of: Tab, Spaces2, Spaces4. Using the default ({indentStyle}).",
+                            DiagnosticSeverity.Error,
+                            FileLocation));
+                        continue;
+                    }
+                    indentStyle = parsed;
+                    break;
+
+                default:
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.ConfigUnknownField,
+                        $"Unknown field 'formatting.{prop.Name}' in '{configPath}'. This field is ignored.",
+                        DiagnosticSeverity.Warning,
+                        FileLocation));
+                    break;
+            }
+        }
+
+        return new FormattingOptions(lineWidth, indentStyle);
     }
 
     /// <summary>
