@@ -1,0 +1,9 @@
+module M
+
+
+
+trait A { X: Integer }
+
+
+
+trait B { Y: Integer }

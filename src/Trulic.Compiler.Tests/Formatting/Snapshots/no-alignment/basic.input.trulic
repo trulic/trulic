@@ -1,0 +1,5 @@
+module M
+shape S {
+  Short:      Integer
+  AMuchLongerName:  Integer
+}
