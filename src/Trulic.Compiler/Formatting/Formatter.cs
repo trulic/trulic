@@ -1,0 +1,114 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Formatting;
+
+/// <summary>
+/// The public formatter facade: <c>source → canonical source</c>. Lexes and
+/// parses the input, builds a <see cref="Doc"/> from the AST (re-attaching the
+/// lexer's side-channel comment trivia), and prints it under the given
+/// <see cref="FormattingOptions"/>.
+///
+/// The formatter is fully reflowing — author line breaks are ignored and layout
+/// is decided from content and line width. Parse errors bail: no partial
+/// formatting, no token-stream fallback (#216, #217).
+/// </summary>
+public static class Formatter
+{
+    /// <summary>
+    /// Formats <paramref name="source"/>. On success <see cref="FormatResult.Output"/>
+    /// holds the canonical text; on a lex/parse failure it is null and
+    /// <see cref="FormatResult.Diagnostics"/> explains why.
+    /// </summary>
+    public static FormatResult Format(string source, FormattingOptions? options = null)
+    {
+        options ??= FormattingOptions.Default;
+
+        var lex = Lexer.Tokenize(source);
+        if (lex.Diagnostics.Count > 0)
+            return new FormatResult(null, lex.Diagnostics);
+
+        var (module, parseDiagnostics) = Syntax.Parsing.Parser.ParseModule(lex.Tokens);
+        if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+            return new FormatResult(null, parseDiagnostics);
+
+        var cursor = new TriviaCursor(lex.Trivia, lex.Tokens);
+        var doc = new DocBuilder(cursor).BuildModule(module);
+        var printed = DocPrinter.Print(doc, options);
+
+        // Normalize to LF with exactly one trailing newline at EOF.
+        var output = printed.Replace("\r\n", "\n").TrimEnd('\n') + "\n";
+
+        // A formatter must never silently drop a comment (#216). If the
+        // re-lexed output is missing any comment the input carried, refuse
+        // rather than ship lossy output.
+        var dropped = DroppedComments(lex, output);
+        if (dropped is not null)
+            return new FormatResult(null, new[] { dropped });
+
+        return new FormatResult(output, parseDiagnostics);
+    }
+
+    /// <summary>
+    /// Convenience wrapper returning just the formatted text, throwing on a
+    /// parse failure. Used by callers that have already validated the source.
+    /// </summary>
+    public static string FormatOrThrow(string source, FormattingOptions? options = null)
+    {
+        var result = Format(source, options);
+        if (result.Output is null)
+        {
+            var first = result.Diagnostics.Count > 0 ? result.Diagnostics[0].Message : "unknown error";
+            throw new System.InvalidOperationException($"Cannot format source: {first}");
+        }
+        return result.Output;
+    }
+
+    private static Diagnostic? DroppedComments(LexResult input, string output)
+    {
+        var before = CommentMultiset(input.Trivia);
+        if (before.Count == 0)
+            return null;
+
+        var outLex = Lexer.Tokenize(output);
+        var after = CommentMultiset(outLex.Trivia);
+
+        foreach (var pair in before)
+        {
+            after.TryGetValue(pair.Key, out var got);
+            if (got < pair.Value)
+            {
+                return new Diagnostic(
+                    DiagnosticCodes.UnexpectedToken,
+                    $"Formatter would drop a comment ('{pair.Key.Trim()}'); refusing to write lossy output.",
+                    DiagnosticSeverity.Error,
+                    new Ast.SourceLocation(1, 1));
+            }
+        }
+
+        return null;
+    }
+
+    private static Dictionary<string, int> CommentMultiset(IReadOnlyList<TriviaToken> trivia)
+    {
+        var map = new Dictionary<string, int>();
+        foreach (var t in trivia)
+        {
+            if (t.Kind == TriviaKind.BlankLine)
+                continue;
+            var key = t.Value.Trim();
+            map.TryGetValue(key, out var n);
+            map[key] = n + 1;
+        }
+        return map;
+    }
+}
+
+/// <summary>The outcome of a <see cref="Formatter.Format(string, FormattingOptions?)"/> call.</summary>
+public sealed record FormatResult(string? Output, IReadOnlyList<Diagnostic> Diagnostics)
+{
+    /// <summary>True when formatting produced canonical output.</summary>
+    public bool Success => Output is not null;
+}

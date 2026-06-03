@@ -1343,10 +1343,10 @@ public sealed partial class Parser
         {
             Advance();
             SkipNewlines();
-            var fields = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace);
+            var fields = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace, out var trailingComma);
             SkipNewlines();
             Expect(TokenKind.RBrace, "to close the `is` pattern");
-            return new VerifyExpectation(null, fields, null, null, null, loc);
+            return new VerifyExpectation(null, fields, null, null, null, loc) { TrailingComma = trailingComma };
         }
 
         // is value tagged [@Tag, ...] — function verifies only.
@@ -1393,10 +1393,10 @@ public sealed partial class Parser
                 Advance();
                 Expect(TokenKind.LBracket, "after `emits` to list the expected events");
                 SkipNewlines();
-                var events = ParseCommaSepTrailing(ParseExpr, TokenKind.RBracket);
+                var events = ParseCommaSepTrailing(ParseExpr, TokenKind.RBracket, out var trailingComma);
                 SkipNewlines();
                 Expect(TokenKind.RBracket, "to close the expected event list");
-                return new VerifyExpectation(value, null, null, events, null, loc);
+                return new VerifyExpectation(value, null, null, events, null, loc) { TrailingComma = trailingComma };
             }
             _pos = saved;
         }
@@ -1663,12 +1663,13 @@ public sealed partial class Parser
         }
 
         IReadOnlyList<FieldAssignment> withUpdates = Array.Empty<FieldAssignment>();
+        var withTrailingComma = false;
         if (Kind == TokenKind.With)
         {
             Advance();
             Expect(TokenKind.LBrace, "after `with` to open the field updates");
             SkipNewlines();
-            withUpdates = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace);
+            withUpdates = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace, out withTrailingComma);
             SkipNewlines();
             Expect(TokenKind.RBrace, "to close the `with` updates");
         }
@@ -1687,7 +1688,10 @@ public sealed partial class Parser
             _pos = saved;
         }
 
-        return new TransitionArrow(sources, target, checks, withUpdates, fulfills, loc);
+        return new TransitionArrow(sources, target, checks, withUpdates, fulfills, loc)
+        {
+            WithTrailingComma = withTrailingComma,
+        };
     }
 
     private VerifyBlock ParseTransitionVerifyBlock()
@@ -1761,10 +1765,10 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // [
         SkipNewlines();
-        var events = ParseCommaSepTrailing(ParseExpr, TokenKind.RBracket);
+        var events = ParseCommaSepTrailing(ParseExpr, TokenKind.RBracket, out var eventsTrailingComma);
         SkipNewlines();
         Expect(TokenKind.RBracket, "to close the event list");
-        var eventList = new ListExpr(events, loc);
+        var eventList = new ListExpr(events, loc) { TrailingComma = eventsTrailingComma };
 
         SkipNewlines();
         var expectation = ParseVerifyExpectation(VerifyExpectationSet.Projection);

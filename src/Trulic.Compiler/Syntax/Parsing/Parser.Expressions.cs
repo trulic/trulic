@@ -21,18 +21,18 @@ public sealed partial class Parser
         if (Kind == TokenKind.With)
         {
             Advance();
-            var assignments = ParseWithBlock();
-            return new WithExpr(expr, assignments, expr.Location);
+            var assignments = ParseWithBlock(out var trailingComma);
+            return new WithExpr(expr, assignments, expr.Location) { TrailingComma = trailingComma };
         }
 
         return expr;
     }
 
-    private List<AstNode> ParseWithBlock()
+    private List<AstNode> ParseWithBlock(out bool trailingComma)
     {
         Expect(TokenKind.LBrace, "to open the `with` update block");
         SkipNewlines();
-        var fields = ParseCommaSepTrailing(ParseFieldAssignmentOrIndexed, TokenKind.RBrace);
+        var fields = ParseCommaSepTrailing(ParseFieldAssignmentOrIndexed, TokenKind.RBrace, out trailingComma);
         SkipNewlines();
         Expect(TokenKind.RBrace, "to close the `with` update block");
         return fields;
@@ -457,13 +457,14 @@ public sealed partial class Parser
             SkipNewlines();
             Advance(); // {
             SkipNewlines();
-            var fields = ParseConstructFields();
+            var fields = ParseConstructFields(out var trailingComma);
             SkipNewlines();
             Expect(TokenKind.RBrace, "to close the constructor");
             return new ConstructExpr(
                 new TypeRef(string.Join(".", parts), typeArgs, loc),
                 fields,
-                loc);
+                loc)
+            { TrailingComma = trailingComma };
         }
 
         // Call suffix: QualifiedName(args)
@@ -478,9 +479,9 @@ public sealed partial class Parser
         return MakeQualifiedOrIdent(parts, loc);
     }
 
-    private List<FieldAssignment> ParseConstructFields()
+    private List<FieldAssignment> ParseConstructFields(out bool trailingComma)
     {
-        var fields = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace);
+        var fields = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace, out trailingComma);
         return fields;
     }
 
@@ -810,8 +811,17 @@ public sealed partial class Parser
     /// Parses a comma-separated list (zero or more items) allowing a trailing
     /// comma before the closing token.
     /// </summary>
-    private List<T> ParseCommaSepTrailing<T>(Func<T> parseItem, TokenKind closing)
+    private List<T> ParseCommaSepTrailing<T>(Func<T> parseItem, TokenKind closing) =>
+        ParseCommaSepTrailing(parseItem, closing, out _);
+
+    /// <summary>
+    /// As <see cref="ParseCommaSepTrailing{T}(Func{T}, TokenKind)"/>, additionally
+    /// reporting whether a trailing comma preceded the closing token. The
+    /// formatter consumes this as its multi-line escape hatch (#216).
+    /// </summary>
+    private List<T> ParseCommaSepTrailing<T>(Func<T> parseItem, TokenKind closing, out bool trailingComma)
     {
+        trailingComma = false;
         var items = new List<T>();
         SkipNewlines();
         if (Kind == closing)
@@ -822,7 +832,10 @@ public sealed partial class Parser
         {
             SkipNewlines();
             if (Kind == closing)
+            {
+                trailingComma = true;
                 return items; // trailing comma
+            }
             items.Add(parseItem());
         }
         return items;
