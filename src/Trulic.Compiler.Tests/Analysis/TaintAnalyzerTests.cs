@@ -1268,6 +1268,85 @@ public class TaintAnalyzerTests
         Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
     }
 
+    [Fact]
+    public void MatchArm_ReturnStatementBody_IsCheckedAgainstContract()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Leak(input: @PII String, kind: String): @Public String
+            {
+              match kind {
+                "raw" => return input
+                _ => return "clean"
+              };
+            }
+            """);
+        // A `return` used directly as a match-arm body is a function return
+        // path — the tainted arm violates the declared contract.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void UnannotatedCallee_ReturnStatementMatchArms_ContributeToSummary()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Pick(input: @PII String, kind: String): String
+            {
+              match kind {
+                "raw" => return input
+                _ => return "clean"
+              };
+            }
+
+            pure Leak(secret: @PII String, kind: String): @Public String
+            {
+              return Pick(secret, kind);
+            }
+            """);
+        // Pick's output summary must include the `return input` arm — the
+        // argument taint transfers through the call into Leak's contract.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void AnnotatedLetShadowingParam_UsesTheLocalDeclaredType()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape User {
+              @PII
+              Email: String
+            }
+
+            shape Cleaned {
+              Id: String
+            }
+
+            pure Reuse(user: User): @Public String
+            {
+              let user: Cleaned = Cleaned { Id: "x" };
+              return user.Email;
+            }
+            """);
+        // The local shadows the parameter: member access resolves against the
+        // local's declared type (Cleaned, no tagged fields), not the shadowed
+        // parameter's type — no false positive from User's @PII Email.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
     // =========================================================================
     // Cross-module taint flow
     // =========================================================================
