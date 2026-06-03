@@ -24,7 +24,7 @@ public class DiagnosticCodeContractTests
     /// ADR-0003. A code may not land in a reserved range until that range
     /// is allocated both here and in <c>docs/diagnostics.md</c>.
     /// </summary>
-    private static readonly int[] AllocatedRanges = [1, 2, 3, 4, 5, 8];
+    private static readonly int[] AllocatedRanges = [1, 2, 3, 4, 5, 8, 9];
 
     // Reflection over DiagnosticCodes is deterministic; compute once and reuse.
     private static readonly List<(string Name, string Code)> AllCodes =

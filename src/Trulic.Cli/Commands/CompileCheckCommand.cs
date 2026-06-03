@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Cli.Commands;
@@ -50,10 +51,13 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
         foreach (var diag in configDiagnostics)
             RenderDiagnostic(diag);
 
+        var formattingOptions = config.Formatting ?? FormattingOptions.Default;
+
         var sw = Stopwatch.StartNew();
         var parsedModules = new List<ModuleDecl>();
         var errorCount = 0;
         var warningCount = 0;
+        var formatDiagnostics = new List<(string FileName, Diagnostic Diagnostic)>();
 
         // Parse
         foreach (var filePath in files)
@@ -70,6 +74,18 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
                 {
                     var declCount = module.Declarations.Count;
                     AnsiConsole.MarkupLine($"  [green]\u2713[/] {fileName} ({declCount} declarations)");
+                }
+
+                // Canonical-formatting check (#217): one TRULIC9001 per file
+                // whose content differs from the formatter's output.
+                var formatted = Formatter.Format(source, formattingOptions);
+                if (formatted.Output is not null && formatted.Output != source)
+                {
+                    formatDiagnostics.Add((fileName, new Diagnostic(
+                        DiagnosticCodes.FileNotFormatted,
+                        $"File is not formatted. Run `compile format {fileName}`.",
+                        DiagnosticSeverity.Warning,
+                        new SourceLocation(1, 1))));
                 }
             }
             else
@@ -95,6 +111,20 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             RenderDiagnostic(diag);
             if (diag.Severity == DiagnosticSeverity.Error) errorCount++;
             if (diag.Severity == DiagnosticSeverity.Warning) warningCount++;
+        }
+
+        // Formatting diagnostics carry a file name, so render and count them
+        // after applying any trulic.json severity override (TRULIC9001 is
+        // overridable; the Trulic repo escalates it to Error).
+        foreach (var (fileName, diag) in formatDiagnostics)
+        {
+            var effective = TrulicProjectConfigLoader.ApplyOverrides(new[] { diag }, config);
+            if (effective.Count == 0)
+                continue; // overridden to None
+            var d = effective[0];
+            RenderDiagnostic(d, fileName);
+            if (d.Severity == DiagnosticSeverity.Error) errorCount++;
+            if (d.Severity == DiagnosticSeverity.Warning) warningCount++;
         }
 
         sw.Stop();

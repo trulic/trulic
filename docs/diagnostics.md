@@ -20,7 +20,7 @@ Codes are grouped by category into numeric ranges:
 | `5xxx`        | Refactoring    | LSP refactoring refusals — rename / move / extract operations the engine declines to apply (never partial-applied) |
 | `6xxx`-`7xxx` | *(reserved)*   | Unallocated. Held for future categories. |
 | `8xxx`        | Tool-internal  | Encoder failures and other tool bugs; not user-actionable (see ADR-0003). |
-| `9xxx`        | *(reserved)*   | Held for formatter / lint-style suggestions (see #220). |
+| `9xxx`        | Formatter / tooling | Canonical-formatting enforcement and lint-style suggestions (`compile format`, #220). |
 
 A range listed as *reserved* has no codes assigned yet. Nothing may claim a
 reserved range until it is allocated here **and** added to the
