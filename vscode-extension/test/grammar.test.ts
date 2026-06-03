@@ -9,10 +9,11 @@ import { beforeAll, describe, expect, it } from "vitest";
 import * as oniguruma from "vscode-oniguruma";
 import * as textmate from "vscode-textmate";
 
-const GRAMMAR_PATH = join(__dirname, "..", "syntaxes", "trulic.tmLanguage.json");
+// Resolved from the package root (vitest's cwd) rather than __dirname so the
+// test works under both CJS and ESM execution models.
+const GRAMMAR_PATH = join(process.cwd(), "syntaxes", "trulic.tmLanguage.json");
 const WASM_PATH = join(
-  __dirname,
-  "..",
+  process.cwd(),
   "node_modules",
   "vscode-oniguruma",
   "release",

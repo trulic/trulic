@@ -563,8 +563,8 @@ public static class TaintAnalyzer
         switch (expr)
         {
             // Match arm bodies (and other expression-statement positions) wrap
-            // the expression in statement nodes — unwrap transparently. Reject
-            // and emit also appear as match-arm bodies.
+            // the expression in statement nodes — unwrap transparently. Reject,
+            // emit, and return also appear as match-arm bodies.
             case ExprStatement exprStmt:
                 WalkExpression(exprStmt.Expression, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
@@ -575,6 +575,13 @@ public static class TaintAnalyzer
 
             case EmitStatement emitStmt:
                 WalkExpression(emitStmt.Event, func, ctx, locals, declaredReturnTags, diagnostics);
+                break;
+
+            // `_ => return expr` — the arm exits the function: a real return path.
+            case ReturnStatement returnStmt:
+                WalkExpression(returnStmt.Value, func, ctx, locals, declaredReturnTags, diagnostics);
+                if (declaredReturnTags is not null)
+                    CheckReturnPath(returnStmt.Value, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
             case ConstructExpr construct:
@@ -1214,14 +1221,7 @@ public static class TaintAnalyzer
                     break;
 
                 case ExprStatement { Expression: MatchExpr match }:
-                    // A statement-position match's arm blocks return from the
-                    // function: both their return statements and their trailing
-                    // expressions (EmitArmBody → EmitBlock emits the latter as
-                    // returns).
-                    foreach (var arm in match.Arms)
-                        if (arm.Body is Block armBlock)
-                            CollectReturnPathTags(armBlock, isReturnPosition: true, func, ctx,
-                                new LocalScope(locals), output);
+                    CollectMatchStatementReturnTags(match, isReturnPosition: true, func, ctx, locals, output);
                     break;
 
                 default:
@@ -1229,8 +1229,52 @@ public static class TaintAnalyzer
             }
         }
 
-        if (isReturnPosition && block.TrailingExpr is not null)
+        if (block.TrailingExpr is null)
+            return;
+
+        // A statement-shaped trailing match returns through its arms, not as a
+        // value; everything else returns the trailing value itself.
+        if (block.TrailingExpr is MatchExpr trailingMatch &&
+            BlockReturnSemantics.IsStatementShaped(trailingMatch))
+        {
+            CollectMatchStatementReturnTags(trailingMatch, isReturnPosition, func, ctx, locals, output);
+            return;
+        }
+
+        if (isReturnPosition)
             output.UnionWith(InferExpressionTags(block.TrailingExpr, func, ctx, locals));
+    }
+
+    /// <summary>
+    /// Collect the return-path tags of a statement-position (or statement-shaped
+    /// trailing) match: block arms return via their statements and trailing
+    /// expressions; <c>return</c>-statement arms return their value directly.
+    /// </summary>
+    private static void CollectMatchStatementReturnTags(
+        MatchExpr match,
+        bool isReturnPosition,
+        FunctionDecl func,
+        TaintContext ctx,
+        LocalScope locals,
+        HashSet<string> output)
+    {
+        foreach (var arm in match.Arms)
+        {
+            switch (arm.Body)
+            {
+                case Block armBlock:
+                    CollectReturnPathTags(armBlock, isReturnPosition, func, ctx,
+                        new LocalScope(locals), output);
+                    break;
+
+                case ReturnStatement ret:
+                    output.UnionWith(InferExpressionTags(ret.Value, func, ctx, locals));
+                    break;
+
+                default:
+                    break;
+            }
+        }
     }
 
     private static HashSet<string> PropagatingParamTags(FunctionDecl func, TaintContext ctx)
@@ -1286,17 +1330,21 @@ public static class TaintAnalyzer
         public bool TryGetTags(string name, out HashSet<string> tags) =>
             _tags.TryGetValue(name, out tags!);
 
+        public bool IsBound(string name) => _tags.ContainsKey(name);
+
         public string? GetDeclaredTypeName(string name) =>
             _types.TryGetValue(name, out var type) ? type : null;
     }
 
     /// <summary>
-    /// The declared type of an identifier, when known: a parameter's type or a
-    /// type-annotated let binding. Null for unannotated lets and unknown names.
+    /// The declared type of an identifier, when known. Locals shadow
+    /// parameters: a bound local resolves to its own annotation (null when
+    /// unannotated — conservative path), never the shadowed parameter's type.
     /// </summary>
     private static string? ResolveDeclaredTypeName(string name, FunctionDecl func, LocalScope locals) =>
-        func.Params.FirstOrDefault(p => p.Name == name)?.Type.Name
-            ?? locals.GetDeclaredTypeName(name);
+        locals.IsBound(name)
+            ? locals.GetDeclaredTypeName(name)
+            : func.Params.FirstOrDefault(p => p.Name == name)?.Type.Name;
 
     /// <summary>
     /// The containment tags of a type: the union of propagating tags declared
