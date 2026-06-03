@@ -1,3 +1,4 @@
+using System;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -40,6 +41,9 @@ public static class TaintAnalyzer
         ModuleDecl module, SymbolTable symbols,
         IReadOnlyDictionary<string, SymbolTable>? allModuleTables)
     {
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        if (symbols is null) throw new ArgumentNullException(nameof(symbols));
+
         var diagnostics = new List<Diagnostic>();
         var ctx = new TaintContext(module, symbols, allModuleTables);
 
@@ -501,6 +505,7 @@ public static class TaintAnalyzer
                 WalkExpression(let.Value, func, ctx, locals, declaredReturnTags, diagnostics);
                 locals.Bind(let.Name,
                     InferExpressionTags(let.Value, func, ctx, locals),
+                    InferDirectTags(let.Value, func, ctx, locals),
                     let.TypeAnnotation?.Name);
                 break;
 
@@ -874,7 +879,8 @@ public static class TaintAnalyzer
                 // the object's *direct* taint. The type's containment taint
                 // (tags on *other* fields) does not project onto this field —
                 // accessing an untagged field of a PII-carrying shape extracts
-                // clean data.
+                // clean data — but a tag applied to the object itself (a @PII
+                // parameter annotation) covers every projection of it.
                 if (member.Object is IdentifierExpr targetId &&
                     ResolveDeclaredTypeName(targetId.Name, func, locals) is { } objectTypeName &&
                     ctx.GetFieldTags(objectTypeName) is { } fieldTags)
@@ -885,11 +891,10 @@ public static class TaintAnalyzer
                             if (ctx.IsPropagating(tag))
                                 tags.Add(tag);
                     }
-                    // Direct taint = the object's full taint minus its type's
-                    // containment tags.
-                    var objectTags = InferExpressionTags(member.Object, func, ctx, locals);
-                    objectTags.ExceptWith(ContainmentTags(objectTypeName, ctx));
-                    tags.UnionWith(objectTags);
+                    // Direct taint, computed exactly from declarations — never
+                    // by subtracting containment, which would erase a direct
+                    // tag that shares its name with a field tag.
+                    tags.UnionWith(InferDirectTags(targetId, func, ctx, locals));
                 }
                 else
                 {
@@ -1015,6 +1020,43 @@ public static class TaintAnalyzer
         return tags;
     }
 
+    /// <summary>
+    /// The tags applied to a value itself, excluding its type's structural
+    /// containment: a parameter's own <c>@Tag</c> annotations, a local's
+    /// recorded direct tags, nothing for a fresh construct. Falls back to the
+    /// full inference (conservative) for compound expressions.
+    /// </summary>
+    private static HashSet<string> InferDirectTags(
+        AstNode expr,
+        FunctionDecl func,
+        TaintContext ctx,
+        LocalScope locals)
+    {
+        switch (expr)
+        {
+            case IdentifierExpr id:
+                if (locals.IsBound(id.Name))
+                    return new HashSet<string>(locals.GetDirectTags(id.Name));
+
+                var directTags = new HashSet<string>();
+                var param = func.Params.FirstOrDefault(p => p.Name == id.Name);
+                if (param is not null)
+                {
+                    foreach (var tag in param.Tags)
+                        if (ctx.IsPropagating(tag.Name))
+                            directTags.Add(tag.Name);
+                }
+                return directTags;
+
+            // A fresh construct's taint is entirely structural.
+            case ConstructExpr:
+                return new HashSet<string>();
+
+            default:
+                return InferExpressionTags(expr, func, ctx, locals);
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Callee resolution and output-tag inference
     // -------------------------------------------------------------------------
@@ -1098,6 +1140,7 @@ public static class TaintAnalyzer
                 var locals = new LocalScope();
                 for (var i = 0; i < callee.Params.Count; i++)
                     locals.Bind(callee.Params[i].Name,
+                        new HashSet<string> { ParamMarker(i) },
                         new HashSet<string> { ParamMarker(i) },
                         callee.Params[i].Type.Name);
                 CollectReturnPathTags(callee.Body, isReturnPosition: true, callee, ctx, locals, summary);
@@ -1205,6 +1248,7 @@ public static class TaintAnalyzer
                 case LetStatement let:
                     locals.Bind(let.Name,
                         InferExpressionTags(let.Value, func, ctx, locals),
+                        InferDirectTags(let.Value, func, ctx, locals),
                         let.TypeAnnotation?.Name);
                     break;
 
@@ -1302,12 +1346,16 @@ public static class TaintAnalyzer
     /// </summary>
     private sealed class LocalScope
     {
+        private static readonly HashSet<string> Empty = new();
+
         private readonly Dictionary<string, HashSet<string>> _tags;
+        private readonly Dictionary<string, HashSet<string>> _directTags;
         private readonly Dictionary<string, string> _types;
 
         public LocalScope()
         {
             _tags = new Dictionary<string, HashSet<string>>();
+            _directTags = new Dictionary<string, HashSet<string>>();
             _types = new Dictionary<string, string>();
         }
 
@@ -1315,12 +1363,14 @@ public static class TaintAnalyzer
         public LocalScope(LocalScope parent)
         {
             _tags = new Dictionary<string, HashSet<string>>(parent._tags);
+            _directTags = new Dictionary<string, HashSet<string>>(parent._directTags);
             _types = new Dictionary<string, string>(parent._types);
         }
 
-        public void Bind(string name, HashSet<string> tags, string? declaredTypeName)
+        public void Bind(string name, HashSet<string> tags, HashSet<string> directTags, string? declaredTypeName)
         {
             _tags[name] = tags;
+            _directTags[name] = directTags;
             if (declaredTypeName is not null)
                 _types[name] = declaredTypeName;
             else
@@ -1331,6 +1381,10 @@ public static class TaintAnalyzer
             _tags.TryGetValue(name, out tags!);
 
         public bool IsBound(string name) => _tags.ContainsKey(name);
+
+        /// <summary>The binding's direct tags — read-only by contract.</summary>
+        public HashSet<string> GetDirectTags(string name) =>
+            _directTags.TryGetValue(name, out var direct) ? direct : Empty;
 
         public string? GetDeclaredTypeName(string name) =>
             _types.TryGetValue(name, out var type) ? type : null;
