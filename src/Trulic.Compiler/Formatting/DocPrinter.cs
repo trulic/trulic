@@ -183,17 +183,18 @@ public static class DocPrinter
         var local = new Stack<Cmd>();
         local.Push(next);
 
-        // rest is a snapshot of the main stack, top-first.
-        var restArr = rest.ToArray();
-        var restIdx = 0;
+        // Walk the already-queued commands without copying: Stack<T>'s enumerator
+        // yields top-first (LIFO), the same order a ToArray() snapshot would,
+        // but allocates nothing on this hot path.
+        using var restEnum = rest.GetEnumerator();
 
         while (true)
         {
             if (local.Count == 0)
             {
-                if (restIdx >= restArr.Length)
+                if (!restEnum.MoveNext())
                     return true;
-                local.Push(restArr[restIdx++]);
+                local.Push(restEnum.Current);
                 continue;
             }
 
