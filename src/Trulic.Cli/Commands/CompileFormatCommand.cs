@@ -36,6 +36,12 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
+        if (settings.Check && settings.Stdout)
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] [yellow]--check[/] and [yellow]--stdout[/] are mutually exclusive: one verifies without writing, the other streams formatted output.");
+            return 1;
+        }
+
         if (!Directory.Exists(settings.InputDir))
         {
             AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{Markup.Escape(settings.InputDir)}[/]");
@@ -61,7 +67,9 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
         foreach (var filePath in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var fileName = Path.GetFileName(filePath);
+            // Relative to the input dir so nested files with the same leaf name
+            // (a/M.trulic vs b/M.trulic) stay distinguishable in the output.
+            var fileName = Path.GetRelativePath(settings.InputDir, filePath);
             var source = File.ReadAllText(filePath);
 
             var result = Formatter.Format(source, options);
@@ -101,7 +109,7 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
         {
             if (changed > 0)
             {
-                AnsiConsole.MarkupLine($"[red]{changed} file(s) need formatting.[/] Run [yellow]compile format[/].");
+                AnsiConsole.MarkupLine($"[red]{changed} file(s) need formatting.[/] Run [yellow]compile format --input {Markup.Escape(settings.InputDir)}[/].");
                 return 1;
             }
             AnsiConsole.MarkupLine($"[green]All {files.Length} file(s) are formatted.[/]");

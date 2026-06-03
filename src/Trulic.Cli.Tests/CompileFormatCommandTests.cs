@@ -21,7 +21,18 @@ public sealed class CompileFormatCommandTests : IDisposable
         Directory.CreateDirectory(_dir);
     }
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_dir))
+                Directory.Delete(_dir, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort cleanup: a transient CI file lock must not fail the run.
+        }
+    }
 
     private string Write(string name, string content)
     {
@@ -98,5 +109,16 @@ public sealed class CompileFormatCommandTests : IDisposable
     {
         var (exit, _) = RunFormat("--input", _dir);
         Assert.Equal(0, exit);
+    }
+
+    [Fact]
+    public void CheckAndStdout_Together_ExitsOne_AndDoesNotWrite()
+    {
+        var path = Write("a.trulic", Unformatted);
+        var (exit, output) = RunFormat("--input", _dir, "--check", "--stdout");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("mutually exclusive", output);
+        Assert.Equal(Unformatted, File.ReadAllText(path)); // untouched
     }
 }

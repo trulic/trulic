@@ -21,7 +21,18 @@ public sealed class CompileCheckFormattingTests : IDisposable
         Directory.CreateDirectory(_dir);
     }
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_dir))
+                Directory.Delete(_dir, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort cleanup: a transient CI file lock must not fail the run.
+        }
+    }
 
     private void Write(string name, string content) =>
         File.WriteAllText(Path.Combine(_dir, name), content);
