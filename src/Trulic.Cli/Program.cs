@@ -1,14 +1,14 @@
+using Spectre.Console;
 using Spectre.Console.Cli;
 using Trulic.Cli.Commands;
 using Trulic.Cli.Output;
 using Trulic.Verification;
 
-// When stdout is redirected (pipe, file, CI log), Spectre still emits color
-// escape codes and can't detect a width — leaving noise and collapsing tables
-// and help grids to the overflow ellipsis (#325). Swap in a plain, wide
-// console before the app parses args so help text and parse errors render
-// cleanly too.
-CliOutput.ConfigureForRedirection(System.Console.IsOutputRedirected);
+// Spectre (≥ 0.55) disables color/ANSI itself when stdout is redirected, but
+// can't detect a terminal width there and collapses tables and help grids to
+// the overflow ellipsis (#325). Pin a wide profile before the app parses args
+// so help text and parse errors render in full too.
+CliOutput.ConfigureRedirectedWidth(AnsiConsole.Console, System.Console.IsOutputRedirected);
 
 var app = new CommandApp();
 

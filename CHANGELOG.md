@@ -7,14 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Upgraded Spectre.Console to 0.55.x** (`Spectre.Console` 0.55.2,
+  `Spectre.Console.Cli` 0.55.0 — the CLI package now versions separately). The
+  command contract gains a `CancellationToken`, which `compile verify` forwards
+  into the verification runtime so Ctrl-C cancels a run.
+
 ### Fixed
 
 - **Readable CLI output in non-TTY contexts** (#325). When stdout is a pipe,
-  redirect, or CI log, the CLI now renders through a plain, wide console:
-  color escape sequences are stripped and tables and help grids render in full
-  instead of collapsing to Spectre's overflow ellipsis. Detected automatically
-  from stdout redirection; interactive TTY rendering (colors, tables) is
-  unchanged. Diagnostic snippets also now honor `NO_COLOR` by presence per the
+  redirect, or CI log, output no longer collapses to Spectre's overflow
+  ellipsis: Spectre 0.55 strips color/ANSI on redirect on its own, and the CLI
+  pins a wide profile width — the one thing Spectre still can't recover without
+  a terminal (spectreconsole/spectre.console#1782) — so tables, summaries, and
+  help render in full. Interactive TTY rendering is unchanged. Diagnostic
+  snippets also now honor `NO_COLOR` by presence per the
   [standard](https://no-color.org/), matching an empty value.
 
 ## [0.2.0] - 2026-06-02

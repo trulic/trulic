@@ -25,7 +25,7 @@ public sealed class CompileProofExportCacheCommand : Command<CompileProofExportC
         public string? OutputPath { get; init; }
     }
 
-    public override int Execute(CommandContext context, Settings settings)
+    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(settings.InputDir))
         {

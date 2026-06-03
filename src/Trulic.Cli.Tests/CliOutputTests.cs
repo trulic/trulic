@@ -1,64 +1,37 @@
-using Spectre.Console;
+using Spectre.Console.Testing;
 using Trulic.Cli.Output;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
 
 /// <summary>
-/// Covers the non-TTY output fallback (#325): the plain, wide console used
-/// when stdout is redirected, and that an interactive console is left
-/// untouched.
+/// Covers the non-TTY output fallback (#325): pinning a wide profile width
+/// when stdout is redirected so Spectre grids/tables don't collapse to the
+/// overflow ellipsis, while leaving an interactive console untouched.
 /// </summary>
 public sealed class CliOutputTests
 {
     [Fact]
-    public void CreatePlainConsole_StripsColorAndPinsWideProfile()
+    public void ConfigureRedirectedWidth_Redirected_PinsWideProfile()
     {
-        var writer = new StringWriter();
+        var console = new TestConsole();
+        console.Profile.Width = 1; // emulate the collapsed redirected profile
 
-        var console = CliOutput.CreatePlainConsole(writer);
+        CliOutput.ConfigureRedirectedWidth(console, outputRedirected: true);
 
-        Assert.Equal(ColorSystem.NoColors, console.Profile.Capabilities.ColorSystem);
         // Wide enough that diagnostics, summaries, and help render in full
         // rather than cropping to an ellipsis.
         Assert.True(console.Profile.Width >= 200);
     }
 
     [Fact]
-    public void CreatePlainConsole_EmitsNoColorEscapesAndConsumesMarkup()
+    public void ConfigureRedirectedWidth_Interactive_LeavesWidthUntouched()
     {
-        var writer = new StringWriter();
-        var console = CliOutput.CreatePlainConsole(writer);
+        var console = new TestConsole();
+        console.Profile.Width = 80; // a real terminal width
 
-        console.MarkupLine("[red]boom[/]");
+        CliOutput.ConfigureRedirectedWidth(console, outputRedirected: false);
 
-        var output = writer.ToString();
-        Assert.Contains("boom", output);
-        Assert.DoesNotContain('\u001b', output); // no ANSI escape sequences
-        Assert.DoesNotContain("[red]", output);  // markup consumed, not literal
-    }
-
-    [Fact]
-    public void ConfigureForRedirection_Interactive_LeavesAmbientConsoleUntouched()
-    {
-        var original = AnsiConsole.Console;
-        CliOutput.ConfigureForRedirection(outputRedirected: false);
-        Assert.Same(original, AnsiConsole.Console);
-    }
-
-    [Fact]
-    public void ConfigureForRedirection_Redirected_SwapsInPlainConsole()
-    {
-        var original = AnsiConsole.Console;
-        try
-        {
-            CliOutput.ConfigureForRedirection(outputRedirected: true);
-            Assert.NotSame(original, AnsiConsole.Console);
-            Assert.Equal(ColorSystem.NoColors, AnsiConsole.Console.Profile.Capabilities.ColorSystem);
-        }
-        finally
-        {
-            AnsiConsole.Console = original;
-        }
+        Assert.Equal(80, console.Profile.Width);
     }
 }
