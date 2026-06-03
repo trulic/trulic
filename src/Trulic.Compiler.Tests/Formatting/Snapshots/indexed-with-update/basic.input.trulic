@@ -1,0 +1,13 @@
+module M
+
+shape LineItem {
+  Qty: Integer
+}
+
+shape Order {
+  Items: List<LineItem>
+}
+
+pure UpdateFirst(order: Order): Order {
+  return order with { Items[0].Qty: 5 };
+}

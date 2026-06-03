@@ -81,6 +81,7 @@ internal sealed partial class DocBuilder
         MatchExpr mt => BuildMatch(mt),
         TableExpr tb => BuildTable(tb),
         FieldAssignment fa => BuildFieldAssignment(fa),
+        IndexedFieldAssignment ifa => BuildIndexedFieldAssignment(ifa),
         _ => T($"/* unsupported expr: {node.GetType().Name} */"),
     };
 
@@ -164,6 +165,22 @@ internal sealed partial class DocBuilder
 
     private Doc BuildFieldAssignment(FieldAssignment fa) =>
         Doc.Concat(T(string.Join(".", fa.Path) + ": "), Expr(fa.Value));
+
+    /// <summary>A deep-path assignment whose segments may carry an indexer,
+    /// e.g. <c>Items[0].Qty: value</c> (v0.3). Segments join with <c>.</c> and
+    /// an index renders as <c>[expr]</c> directly after its field name.</summary>
+    private Doc BuildIndexedFieldAssignment(IndexedFieldAssignment fa)
+    {
+        var segments = new List<Doc>(fa.Segments.Count);
+        foreach (var s in fa.Segments)
+        {
+            var seg = T(s.FieldName);
+            if (s.Index is not null)
+                seg = Doc.Concat(seg, T("["), Expr(s.Index), T("]"));
+            segments.Add(seg);
+        }
+        return Doc.Concat(Doc.Join(T("."), segments), T(": "), Expr(fa.Value));
+    }
 
     // -------------------------------------------------------------------------
     // List / brace helpers
