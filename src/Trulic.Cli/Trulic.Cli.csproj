@@ -18,6 +18,9 @@
     <PackageReference Include="Spectre.Console.Cli" Version="0.49.1" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Trulic.Cli.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
     <ProjectReference Include="..\Trulic.Lsp\Trulic.Lsp.csproj" />
     <ProjectReference Include="..\Trulic.Verification\Trulic.Verification.csproj" />

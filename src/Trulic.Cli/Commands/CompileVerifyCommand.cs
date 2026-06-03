@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using Spectre.Console;
 using Spectre.Console.Cli;
+using Trulic.Cli.Output;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
@@ -17,11 +18,15 @@ namespace Trulic.Cli.Commands;
 /// </summary>
 public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings>
 {
-    public sealed class Settings : CommandSettings
+    public sealed class Settings : CommandSettings, IPlainOutputSettings
     {
         [CommandOption("-i|--input <DIR>")]
         [Description("Directory containing .trulic source files")]
         public required string InputDir { get; init; }
+
+        [CommandOption("--plain")]
+        [Description("Force plain-text output (no tables, color, or markup); auto-enabled when stdout is redirected or NO_COLOR is set")]
+        public bool Plain { get; init; }
 
         [CommandOption("--config <PATH>")]
         [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
@@ -115,16 +120,17 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             RenderResult(result);
         }
 
-        var summary = new Table().Border(TableBorder.Rounded);
-        summary.AddColumn("State");
-        summary.AddColumn(new TableColumn("Count").RightAligned());
-        summary.AddRow("[green]Verified[/]", $"{verified}");
-        if (failed > 0) summary.AddRow("[red]Failed[/]", $"{failed}");
-        if (unverified > 0) summary.AddRow("[red]Unverified[/]", $"{unverified}");
-        if (refused > 0) summary.AddRow("[yellow]Refused[/]", $"{refused}");
-        summary.AddRow("Total", $"{run.Results.Count}");
-        summary.AddRow("Time", $"{sw.ElapsedMilliseconds}ms");
-        AnsiConsole.Write(summary);
+        var plain = CliOutput.IsPlain(settings.Plain);
+        var summaryRows = new List<CliOutput.SummaryRow>
+        {
+            new("Verified", $"{verified}", "green"),
+        };
+        if (failed > 0) summaryRows.Add(new("Failed", $"{failed}", "red"));
+        if (unverified > 0) summaryRows.Add(new("Unverified", $"{unverified}", "red"));
+        if (refused > 0) summaryRows.Add(new("Refused", $"{refused}", "yellow"));
+        summaryRows.Add(new("Total", $"{run.Results.Count}"));
+        summaryRows.Add(new("Time", $"{sw.ElapsedMilliseconds}ms"));
+        CliOutput.WriteSummary(AnsiConsole.Console, plain, "State", "Count", summaryRows);
 
         var failing =
             (failOn.Contains(VerificationState.Failed) ? failed : 0)

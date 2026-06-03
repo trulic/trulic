@@ -1,12 +1,24 @@
 using Spectre.Console.Cli;
 using Trulic.Cli.Commands;
+using Trulic.Cli.Output;
 using Trulic.Verification;
+
+// Configure plain/rich output before the command app parses args, so help
+// text and argument-parse errors — which render before (and bypass) the
+// per-command interceptor — also stay readable when stdout is redirected or
+// NO_COLOR is set (#325). The interceptor refines this per command for an
+// explicit --plain flag.
+CliOutput.Configure(CliOutput.IsPlain(plainFlag: false));
 
 var app = new CommandApp();
 
 app.Configure(config =>
 {
     config.SetApplicationName("trulic");
+    // Fall back to plain text when stdout is not a TTY (pipe, redirect, CI
+    // log) or NO_COLOR is set, so diagnostics stay readable (#325). An
+    // explicit --plain forces it on any command that exposes the flag.
+    config.SetInterceptor(new OutputModeInterceptor());
     // Derived from the assembly's informational version (stamped by MinVer
     // from the release git tag), so `trulic --version` can never drift.
     config.SetApplicationVersion(TrulicVersion.Current);

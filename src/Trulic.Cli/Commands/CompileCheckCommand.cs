@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using Spectre.Console;
 using Spectre.Console.Cli;
+using Trulic.Cli.Output;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
@@ -12,7 +13,7 @@ namespace Trulic.Cli.Commands;
 
 public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
 {
-    public sealed class Settings : CommandSettings
+    public sealed class Settings : CommandSettings, IPlainOutputSettings
     {
         [CommandOption("-i|--input <DIR>")]
         [Description("Directory containing .trulic source files")]
@@ -25,6 +26,10 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
         [CommandOption("-v|--verbose")]
         [Description("Show detailed output including parsed module info")]
         public bool Verbose { get; init; }
+
+        [CommandOption("--plain")]
+        [Description("Force plain-text output (no color or markup); auto-enabled when stdout is redirected or NO_COLOR is set")]
+        public bool Plain { get; init; }
     }
 
     public override int Execute(CommandContext context, Settings settings)
