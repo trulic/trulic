@@ -17,7 +17,7 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         public string Directory { get; init; } = ".";
     }
 
-    public override int Execute(CommandContext context, Settings settings)
+    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         var targetDir = Path.GetFullPath(settings.Directory);
         Directory.CreateDirectory(targetDir);

@@ -48,7 +48,7 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         public string? FailOn { get; init; }
     }
 
-    public override int Execute(CommandContext context, Settings settings)
+    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(settings.InputDir))
         {
@@ -82,7 +82,8 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         var run = VerifyRunner.Run(
             settings.InputDir,
             cacheRoot: settings.NoCache ? null : settings.InputDir,
-            config: config);
+            config: config,
+            cancellationToken: cancellationToken);
         sw.Stop();
 
         var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config);

@@ -32,7 +32,7 @@ public sealed class CompileProofStatusCommand : Command<CompileProofStatusComman
         public bool StaleOnly { get; init; }
     }
 
-    public override int Execute(CommandContext context, Settings settings)
+    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(settings.InputDir))
         {
@@ -44,6 +44,7 @@ public sealed class CompileProofStatusCommand : Command<CompileProofStatusComman
         var paths = new System.Collections.Generic.List<string>();
         foreach (var file in Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var (module, _) = TrulicParser.TryParse(File.ReadAllText(file));
             if (module is not null)
             {

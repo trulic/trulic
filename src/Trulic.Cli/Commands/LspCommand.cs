@@ -5,11 +5,12 @@ namespace Trulic.Cli.Commands;
 
 public sealed class LspCommand : AsyncCommand
 {
-    public override async Task<int> ExecuteAsync(CommandContext context)
+    protected override async Task<int> ExecuteAsync(CommandContext context, CancellationToken cancellationToken)
     {
         await TrulicLanguageServer.StartAsync(
             Console.OpenStandardInput(),
-            Console.OpenStandardOutput()).ConfigureAwait(false);
+            Console.OpenStandardOutput(),
+            cancellationToken).ConfigureAwait(false);
         return 0;
     }
 }

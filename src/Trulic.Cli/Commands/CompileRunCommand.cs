@@ -19,7 +19,7 @@ public sealed class CompileRunCommand : Command<CompileRunCommand.Settings>
         public string? InputDir { get; init; }
     }
 
-    public override int Execute(CommandContext context, Settings settings)
+    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         AnsiConsole.MarkupLine("[yellow]`compile run` was removed in v0.2 — the unified verification runtime replaces it.[/]");
         AnsiConsole.WriteLine();

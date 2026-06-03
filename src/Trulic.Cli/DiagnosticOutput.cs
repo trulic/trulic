@@ -25,7 +25,10 @@ internal static class DiagnosticOutput
         Console.Out.WriteLine();
     }
 
+    // NO_COLOR (https://no-color.org/) disables color by its mere presence,
+    // regardless of value, so an empty string still counts — only an unset
+    // variable (null) leaves color enabled.
     private static bool UseColor() =>
         !Console.IsOutputRedirected
-        && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR"));
+        && Environment.GetEnvironmentVariable("NO_COLOR") is null;
 }

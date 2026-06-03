@@ -52,7 +52,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         public bool Verbose { get; init; }
     }
 
-    public override int Execute(CommandContext context, Settings settings)
+    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(settings.InputDir))
         {
@@ -97,6 +97,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         // Phase 1 — Parse
         foreach (var filePath in files)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var source = File.ReadAllText(filePath);
             var (module, diagnostics) = TrulicParser.TryParse(source);
 
@@ -182,6 +183,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             var externTaint = ExternTaintAnalyzer.Analyze(parsedModules);
             foreach (var module in parsedModules)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var md = DocumentationMarkdownEmitter.Emit(module, config, externTaint, out var mdDiagnostics);
                 foreach (var diag in mdDiagnostics) RenderDiagnostic(diag);
                 var mdPath = Path.Combine(settings.OutputDir, module.Name + ".md");
@@ -214,6 +216,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         {
             foreach (var module in parsedModules)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var unions = module.Declarations.OfType<UnionDecl>().ToList();
 
                 foreach (var shape in module.Declarations.OfType<ShapeDecl>())
@@ -273,7 +276,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         table.AddRow("Modules parsed", $"{parsedModules.Count}");
         table.AddRow("Artifacts written", $"{artifactCount}");
         table.AddRow("Stale files removed", $"{staleCount}");
-        table.AddRow("Output directory", settings.OutputDir);
+        table.AddRow("Output directory", Markup.Escape(settings.OutputDir));
         table.AddRow("Time", $"{sw.ElapsedMilliseconds}ms");
 
         AnsiConsole.Write(table);
