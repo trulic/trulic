@@ -1542,6 +1542,51 @@ public class TaintAnalyzerTests
     }
 
     [Fact]
+    public void CrossModule_ShapeImportedWithoutTag_DirectFieldAccess_StillTainted()
+    {
+        var diags = AnalyzeModules(SharedTagsModule, """
+            module Test.Consumer
+
+            import Test.Shared { User }
+
+            shape Profile {
+              DisplayName: String
+            }
+
+            pure Leak(user: User): Profile
+            {
+              return Profile {
+                DisplayName: user.Email,
+              };
+            }
+            """);
+        // The consumer imports the User shape but not the @PII tag. Whether
+        // Email's tag propagates is a property of the type's defining module —
+        // the leak into the untagged Profile field must still be caught.
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void CrossModule_ShapeImportedWithoutTag_ContainmentStillTaints()
+    {
+        var diags = AnalyzeModules(SharedTagsModule, """
+            module Test.Consumer
+
+            import Test.Shared { User }
+
+            tag Internal
+
+            pure Leak(user: User): @Internal User
+            {
+              return user;
+            }
+            """);
+        // Containment taint of the imported User (its @PII Email) resolves in
+        // the defining module even though the consumer never imported the tag.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
     public void CrossModule_ImportedTag_OnParam_NotUnknown()
     {
         var diags = AnalyzeModules(SharedTagsModule, """
