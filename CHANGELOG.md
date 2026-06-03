@@ -9,13 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Readable CLI output in non-TTY contexts** (#325). `compile verify`,
-  `check`, and `docs` no longer collapse to Spectre's overflow ellipsis when
-  stdout is a pipe, redirect, or CI log. Plain text is auto-selected when
-  stdout is not a terminal or `NO_COLOR` is set, and can be forced with
-  `--plain`: result/metric summaries render as `Label: Value` lines instead of
-  box-drawing tables, color and markup are stripped, and help text and
-  argument-parse errors render in full. Interactive TTY rendering is unchanged.
+- **Readable CLI output in non-TTY contexts** (#325). When stdout is a pipe,
+  redirect, or CI log, the CLI now renders through a plain, wide console:
+  color escape sequences are stripped and tables and help grids render in full
+  instead of collapsing to Spectre's overflow ellipsis. Detected automatically
+  from stdout redirection; interactive TTY rendering (colors, tables) is
+  unchanged. Diagnostic snippets also now honor `NO_COLOR` by presence per the
+  [standard](https://no-color.org/), matching an empty value.
 
 ## [0.2.0] - 2026-06-02
 

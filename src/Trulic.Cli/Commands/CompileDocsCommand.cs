@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using Spectre.Console;
 using Spectre.Console.Cli;
-using Trulic.Cli.Output;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
@@ -22,15 +21,11 @@ namespace Trulic.Cli.Commands;
 /// </summary>
 public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 {
-    public sealed class Settings : CommandSettings, IPlainOutputSettings
+    public sealed class Settings : CommandSettings
     {
         [CommandOption("-i|--input <DIR>")]
         [Description("Directory containing .trulic source files")]
         public required string InputDir { get; init; }
-
-        [CommandOption("--plain")]
-        [Description("Force plain-text output (no tables, color, or markup); auto-enabled when stdout is redirected or NO_COLOR is set")]
-        public bool Plain { get; init; }
 
         [CommandOption("-o|--output <DIR>")]
         [Description("Directory for generated documentation artifacts")]
@@ -271,16 +266,17 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         sw.Stop();
 
-        var plain = CliOutput.IsPlain(settings.Plain);
-        CliOutput.WriteSummary(AnsiConsole.Console, plain, "Metric", "Value", new List<CliOutput.SummaryRow>
-        {
-            new("Source files", $"{files.Length}"),
-            new("Modules parsed", $"{parsedModules.Count}"),
-            new("Artifacts written", $"{artifactCount}"),
-            new("Stale files removed", $"{staleCount}"),
-            new("Output directory", settings.OutputDir),
-            new("Time", $"{sw.ElapsedMilliseconds}ms"),
-        });
+        var table = new Table().Border(TableBorder.Rounded);
+        table.AddColumn("Metric");
+        table.AddColumn(new TableColumn("Value").RightAligned());
+        table.AddRow("Source files", $"{files.Length}");
+        table.AddRow("Modules parsed", $"{parsedModules.Count}");
+        table.AddRow("Artifacts written", $"{artifactCount}");
+        table.AddRow("Stale files removed", $"{staleCount}");
+        table.AddRow("Output directory", Markup.Escape(settings.OutputDir));
+        table.AddRow("Time", $"{sw.ElapsedMilliseconds}ms");
+
+        AnsiConsole.Write(table);
         AnsiConsole.MarkupLine("[green]Documentation complete.[/]");
         return 0;
     }
