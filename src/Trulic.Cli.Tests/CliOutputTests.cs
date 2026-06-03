@@ -17,7 +17,7 @@ public sealed class CliOutputTests
     [Theory]
     // plainFlag, redirected, NO_COLOR  =>  expected
     [InlineData(false, false, null, false)] // interactive TTY, color allowed
-    [InlineData(false, false, "", false)]   // empty NO_COLOR is not "set"
+    [InlineData(false, false, "", true)]    // empty NO_COLOR still counts as set (no-color.org)
     [InlineData(true, false, null, true)]   // explicit --plain
     [InlineData(false, true, null, true)]   // stdout redirected / piped
     [InlineData(false, false, "1", true)]   // NO_COLOR set
@@ -39,22 +39,51 @@ public sealed class CliOutputTests
     // --- Configure ---------------------------------------------------------
 
     [Fact]
-    public void Configure_PlainMode_StripsColorAndAnsiOnAmbientConsole()
+    public void Configure_PlainMode_UsesNoColorWideProfile()
     {
         var original = AnsiConsole.Console;
         try
         {
             CliOutput.Configure(plain: true);
-            var caps = AnsiConsole.Console.Profile.Capabilities;
-            Assert.Equal(ColorSystem.NoColors, caps.ColorSystem);
-            Assert.False(caps.Ansi);
-            // Wide profile so grids never collapse to an ellipsis.
-            Assert.True(AnsiConsole.Console.Profile.Width >= 200);
+            var profile = AnsiConsole.Console.Profile;
+            Assert.Equal(ColorSystem.NoColors, profile.Capabilities.ColorSystem);
+            // Wide profile so grids (help text, parse errors) never collapse
+            // to an ellipsis.
+            Assert.True(profile.Width >= 200);
         }
         finally
         {
             AnsiConsole.Console = original;
         }
+    }
+
+    [Fact]
+    public void Configure_PlainMode_EmitsNoColorOrMarkupEscapes()
+    {
+        // Behavioral guarantee that backs the capability assertion above: a
+        // colored markup line written through the reconfigured ambient console
+        // comes out as plain text — no ANSI escape sequences, markup tags
+        // consumed rather than printed literally.
+        var originalConsole = AnsiConsole.Console;
+        var originalOut = Console.Out;
+        var buffer = new StringWriter();
+        try
+        {
+            // Configure captures Console.Out at creation, so redirect first.
+            Console.SetOut(buffer);
+            CliOutput.Configure(plain: true);
+            AnsiConsole.MarkupLine("[red]boom[/]");
+        }
+        finally
+        {
+            AnsiConsole.Console = originalConsole;
+            Console.SetOut(originalOut);
+        }
+
+        var output = buffer.ToString();
+        Assert.Contains("boom", output);
+        Assert.DoesNotContain('\u001b', output); // no ANSI escape sequences
+        Assert.DoesNotContain("[red]", output);  // markup consumed, not literal
     }
 
     [Fact]

@@ -39,11 +39,17 @@ internal static class CliOutput
     /// <c>--plain</c> flag plus the ambient stdout redirection and
     /// <c>NO_COLOR</c> state. Pure overload, kept internal for exhaustive
     /// testing of the decision table.
+    /// <para>
+    /// <c>NO_COLOR</c> follows the standard (https://no-color.org/): its mere
+    /// presence disables color regardless of value, so an empty string still
+    /// counts. <paramref name="noColor"/> is null only when the variable is
+    /// unset.
+    /// </para>
     /// </summary>
     internal static bool IsPlain(bool plainFlag, bool outputRedirected, string? noColor) =>
         plainFlag
         || outputRedirected
-        || !string.IsNullOrEmpty(noColor);
+        || noColor is not null;
 
     /// <summary>
     /// Resolves plain mode from the <c>--plain</c> flag and the current
