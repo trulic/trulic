@@ -1162,6 +1162,112 @@ public class TaintAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
     }
 
+    [Fact]
+    public void ReturnedConstruct_CarryingTaintedAssignment_Produces_TRULIC2046()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape Profile {
+              DisplayName: String
+            }
+
+            pure Leak(email: @PII String): @Public Profile
+            {
+              return Profile {
+                DisplayName: email,
+              };
+            }
+            """);
+        // The constructed Profile physically contains the @PII value — the
+        // declared @Public contract is violated (TRULIC2046, Error) in
+        // addition to the field-leak warning (TRULIC2023).
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void UnannotatedHelper_TransfersArgumentTaint_Produces_TRULIC2046()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Identity(x: String): String
+            {
+              return x;
+            }
+
+            pure Leak(secret: @PII String): @Public String
+            {
+              return Identity(secret);
+            }
+            """);
+        // Identity's parameter is untagged, but its output IS its argument —
+        // the @PII on the actual argument must survive the call, or any
+        // unannotated helper becomes a laundering vector.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void UnannotatedHelper_ConstantOutput_DoesNotInheritArgumentTaint()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Constant(x: String): String
+            {
+              return "k";
+            }
+
+            pure Clean(secret: @PII String): @Public String
+            {
+              return Constant(secret);
+            }
+            """);
+        // Constant's output never depends on its argument — the transfer
+        // summary is precise, so passing tainted data through it stays clean
+        // (no false positive).
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void NestedUnannotatedHelpers_TransferArgumentTaint_Produces_TRULIC2046()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Inner(a: String): String
+            {
+              return a;
+            }
+
+            pure Outer(b: String): String
+            {
+              return Inner(b);
+            }
+
+            pure Leak(secret: @PII String): @Public String
+            {
+              return Outer(secret);
+            }
+            """);
+        // The transfer summary composes: Outer's output is Inner's output is
+        // Outer's argument — taint survives two unannotated hops.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
     // =========================================================================
     // Cross-module taint flow
     // =========================================================================
