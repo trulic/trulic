@@ -240,9 +240,12 @@ public static class TaintAnalyzer
             _tagDecls.TryGetValue(tagName, out decl!);
 
         /// <summary>
-        /// The tagged fields of the type referenced as <paramref name="typeName"/>
-        /// (unqualified or alias-qualified), or null when the type is unknown or
-        /// has no tagged fields. Results are cached per reference name.
+        /// The propagating tagged fields of the type referenced as
+        /// <paramref name="typeName"/> (unqualified or alias-qualified), or
+        /// null when the type is unknown or has no propagating tagged fields.
+        /// Whether a field tag propagates is resolved in the type's
+        /// <em>defining</em> module — a shape imported without its tag
+        /// declaration keeps its taint. Results are cached per reference name.
         /// </summary>
         public Dictionary<string, HashSet<string>>? GetFieldTags(string typeName)
         {
@@ -250,12 +253,26 @@ public static class TaintAnalyzer
                 return cached.Count > 0 ? cached : null;
 
             var resolved = _symbols.ResolveType(typeName);
-            var fieldTags = resolved?.Declaration switch
+            var rawFieldTags = resolved?.Declaration switch
             {
                 ShapeDecl shape => CollectFieldTags(shape.Fields),
                 EntityDecl entity => CollectFieldTags(entity.Fields),
                 _ => new Dictionary<string, HashSet<string>>(),
             };
+
+            // Filter to propagating tags, judged where the type is defined.
+            var definingCtx = resolved is not null ? ContextForModule(resolved.ModuleName) : this;
+            var fieldTags = new Dictionary<string, HashSet<string>>();
+            foreach (var pair in rawFieldTags)
+            {
+                var propagating = new HashSet<string>();
+                foreach (var tag in pair.Value)
+                    if (definingCtx.IsPropagating(tag))
+                        propagating.Add(tag);
+                if (propagating.Count > 0)
+                    fieldTags[pair.Key] = propagating;
+            }
+
             _fieldTagsCache[typeName] = fieldTags;
             return fieldTags.Count > 0 ? fieldTags : null;
         }
@@ -290,10 +307,10 @@ public static class TaintAnalyzer
             var fieldTags = GetFieldTags(typeName);
             if (fieldTags is not null)
             {
+                // Field tags are already filtered to propagating ones, judged
+                // in the type's defining module.
                 foreach (var fieldTagSet in fieldTags.Values)
-                    foreach (var tag in fieldTagSet)
-                        if (IsPropagating(tag))
-                            tags.Add(tag);
+                    tags.UnionWith(fieldTagSet);
             }
             _containmentTagsCache[typeName] = tags;
             return tags;
@@ -885,12 +902,10 @@ public static class TaintAnalyzer
                     ResolveDeclaredTypeName(targetId.Name, func, locals) is { } objectTypeName &&
                     ctx.GetFieldTags(objectTypeName) is { } fieldTags)
                 {
+                    // Field tags are pre-filtered to propagating ones (judged
+                    // in the type's defining module).
                     if (fieldTags.TryGetValue(member.MemberName, out var fieldTagSet))
-                    {
-                        foreach (var tag in fieldTagSet)
-                            if (ctx.IsPropagating(tag))
-                                tags.Add(tag);
-                    }
+                        tags.UnionWith(fieldTagSet);
                     // Direct taint, computed exactly from declarations — never
                     // by subtracting containment, which would erase a direct
                     // tag that shares its name with a field tag.

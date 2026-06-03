@@ -31,7 +31,13 @@ let grammar: textmate.IGrammar;
 
 beforeAll(async () => {
   const wasmBin = readFileSync(WASM_PATH);
-  const onigLib = oniguruma.loadWASM(wasmBin.buffer as ArrayBuffer).then(() => ({
+  // Slice to the Buffer's exact byte range: a Node Buffer can be a view into a
+  // larger pooled ArrayBuffer, and loadWASM needs only these bytes.
+  const wasmBytes = wasmBin.buffer.slice(
+    wasmBin.byteOffset,
+    wasmBin.byteOffset + wasmBin.byteLength,
+  ) as ArrayBuffer;
+  const onigLib = oniguruma.loadWASM(wasmBytes).then(() => ({
     createOnigScanner: (patterns: string[]) => new oniguruma.OnigScanner(patterns),
     createOnigString: (s: string) => new oniguruma.OnigString(s),
   }));
