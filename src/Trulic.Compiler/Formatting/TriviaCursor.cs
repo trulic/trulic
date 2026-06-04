@@ -46,18 +46,11 @@ internal sealed class TriviaCursor
 
     public TriviaCursor(IReadOnlyList<TriviaToken> trivia, IReadOnlyList<Token> tokens)
     {
-        var codeLines = new HashSet<int>();
-        foreach (var t in tokens)
-        {
-            if (t.Kind is not (TokenKind.Newline or TokenKind.Eof))
-                codeLines.Add(t.Line);
-        }
-
         foreach (var t in trivia)
         {
-            if (t.Kind != TriviaKind.BlankLine && codeLines.Contains(t.Line))
+            if (t.Kind != TriviaKind.BlankLine && HasCodeBefore(t, tokens))
             {
-                // trailing: shares a line with code before it
+                // trailing: real code precedes it on the same line
                 if (!_trailing.TryGetValue(t.Line, out var onLine))
                     _trailing[t.Line] = onLine = new List<TriviaToken>();
                 onLine.Add(t);
@@ -68,14 +61,32 @@ internal sealed class TriviaCursor
     }
 
     /// <summary>
-    /// Consumes every leading entry positioned strictly before
-    /// <paramref name="line"/>, returning the rendered lines with blank runs
-    /// collapsed to one.
+    /// True when real code precedes the trivia on its own line — the token
+    /// immediately before it in the stream (<c>NextTokenIndex - 1</c>) is a
+    /// non-newline token on the same line. Code that appears <em>after</em> the
+    /// trivia on the same line (e.g. <c>/*c*/ trait A</c>) does not make it
+    /// trailing, so such a comment stays leading.
+    /// </summary>
+    private static bool HasCodeBefore(TriviaToken t, IReadOnlyList<Token> tokens)
+    {
+        var prev = t.NextTokenIndex - 1;
+        if (prev < 0 || prev >= tokens.Count)
+            return false;
+        var before = tokens[prev];
+        return before.Kind is not (TokenKind.Newline or TokenKind.Eof) && before.Line == t.Line;
+    }
+
+    /// <summary>
+    /// Consumes every leading entry up to and including <paramref name="line"/>,
+    /// returning the rendered lines with blank runs collapsed to one. A leading
+    /// entry that shares <paramref name="line"/> sits at the line's start (a
+    /// comment with code before it is classified trailing, not leading), so it
+    /// always precedes the construct on that line and attaches to it.
     /// </summary>
     public List<LeadingLine> TakeLeadingBefore(int line)
     {
         var raw = new List<TriviaToken>();
-        while (_pos < _leading.Count && _leading[_pos].Line < line)
+        while (_pos < _leading.Count && _leading[_pos].Line <= line)
             raw.Add(_leading[_pos++]);
         return Render(raw);
     }
