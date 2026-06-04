@@ -950,6 +950,7 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
     public const string MoveCommand = "trulic.move";
     public const string ExtractTypeCommand = "trulic.extractType";
     public const string ExtractFunctionCommand = "trulic.extractFunction";
+    public const string ConvertToPreconditionCommand = "trulic.convertToPrecondition";
 
     private readonly TrulicWorkspace _workspace;
     private readonly LspCapabilityState _capabilities;
@@ -967,7 +968,7 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
     protected override ExecuteCommandRegistrationOptions CreateRegistrationOptions(
         ExecuteCommandCapability capability,
         ClientCapabilities clientCapabilities) =>
-        new() { Commands = new Container<string>(MoveCommand, ExtractTypeCommand, ExtractFunctionCommand) };
+        new() { Commands = new Container<string>(MoveCommand, ExtractTypeCommand, ExtractFunctionCommand, ConvertToPreconditionCommand) };
 
     public override async Task<MediatR.Unit> Handle(
         ExecuteCommandParams request, CancellationToken cancellationToken)
@@ -983,8 +984,76 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
             case ExtractFunctionCommand:
                 await HandleExtractFunctionAsync(request, cancellationToken).ConfigureAwait(false);
                 break;
+            case ConvertToPreconditionCommand:
+                await HandleConvertToPreconditionAsync(request, cancellationToken).ConfigureAwait(false);
+                break;
         }
         return MediatR.Unit.Value;
+    }
+
+    /// <summary>
+    /// Applies the <c>if</c>-reject → <c>check</c> rewrite (#209) for the single
+    /// guard on the given line. Args: <c>[uri, lspGuardLine]</c>. The rewriter
+    /// reprints the whole document canonically, so the edit replaces the entire
+    /// file; a comment-drop refusal or parse error is logged and nothing applied.
+    /// </summary>
+    private async Task HandleConvertToPreconditionAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
+    {
+        var args = request.Arguments;
+        if (args is null || args.Count < 2)
+            return;
+
+        var uri = args[0]?.ToString() ?? "";
+        var (guardLine, _) = LspPositionConverter.ToTrulic(args[1]?.ToObject<int>() ?? 0, 0);
+
+        var source = _workspace.GetDocumentContent(uri);
+        if (source is null)
+            return;
+
+        var options = _workspace.ProjectConfig?.Formatting ?? Trulic.Compiler.Formatting.FormattingOptions.Default;
+        var result = Trulic.Compiler.Analysis.IfRejectRewriter.Rewrite(source, options, onlyGuardLine: guardLine);
+
+        if (result.Output is null)
+        {
+            var reason = result.Diagnostics.Count > 0 ? result.Diagnostics[0].Message : "rewrite failed";
+            _server.Window.LogError($"Convert to precondition check: {reason}");
+            return;
+        }
+
+        if (!result.Changed || result.Output == source)
+            return;
+
+        var wholeDocument = WholeDocumentRange(source);
+        await _server.Workspace.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams
+        {
+            Label = "Convert to precondition check",
+            Edit = new WorkspaceEdit
+            {
+                DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
+                {
+                    TextDocument = new OptionalVersionedTextDocumentIdentifier
+                    {
+                        Uri = DocumentUri.From(uri),
+                        Version = _workspace.GetDocumentVersion(uri),
+                    },
+                    Edits = new TextEditContainer(new TextEdit
+                    {
+                        Range = wholeDocument,
+                        NewText = result.Output,
+                    }),
+                })),
+            },
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>An LSP range spanning the entire document text.</summary>
+    private static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range WholeDocumentRange(string source)
+    {
+        var lines = source.Split('\n');
+        var lastLine = lines.Length - 1;
+        return new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+            new Position(0, 0),
+            new Position(lastLine, lines[lastLine].Length));
     }
 
     private async Task HandleExtractTypeAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
@@ -1193,7 +1262,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         {
             DocumentSelector = TextDocumentSelector.ForLanguage("trulic"),
             CodeActionKinds = new Container<CodeActionKind>(
-                CodeActionKind.RefactorExtract, CodeActionKind.Refactor),
+                CodeActionKind.RefactorExtract, CodeActionKind.Refactor, CodeActionKind.QuickFix),
             ResolveProvider = false,
         };
 
@@ -1250,6 +1319,29 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                         uri,
                         (int)request.Range.Start.Line, (int)request.Range.Start.Character,
                         (int)request.Range.End.Line, (int)request.Range.End.Character,
+                    },
+                },
+            }));
+        }
+
+        // Convert to precondition check: the range starts on an auto-applicable
+        // `if`-reject guard (#209). One quick-fix per matching guard line.
+        var convertibleGuard = Trulic.Compiler.Analysis.IfRejectPreconditionAnalyzer.Collect(module)
+            .FirstOrDefault(f => f.Rewrite is not null && f.Rewrite.Guard.Location.Line == startLine);
+        if (convertibleGuard is not null)
+        {
+            actions.Add(new CommandOrCodeAction(new CodeAction
+            {
+                Title = "Convert to precondition check",
+                Kind = CodeActionKind.QuickFix,
+                Diagnostics = new Container<OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic>(),
+                Command = new Command
+                {
+                    Title = "Convert to precondition check",
+                    Name = TrulicRefactorCommandHandler.ConvertToPreconditionCommand,
+                    Arguments = new Newtonsoft.Json.Linq.JArray
+                    {
+                        uri, (int)request.Range.Start.Line,
                     },
                 },
             }));

@@ -36,7 +36,14 @@ public static class IfRejectRewriter
         public bool Changed => Output is not null && Applied > 0;
     }
 
-    public static RewriteResult Rewrite(string source, FormattingOptions? options = null)
+    /// <summary>
+    /// Rewrites <paramref name="source"/>. When <paramref name="onlyGuardLine"/>
+    /// is set, only the guard whose <c>if</c> starts on that 1-based line is
+    /// rewritten — the entry point the LSP "Convert to precondition check" code
+    /// action uses to scope a single-guard fix. When null, every auto-applicable
+    /// guard in the file is rewritten (the <c>compile fix</c> path).
+    /// </summary>
+    public static RewriteResult Rewrite(string source, FormattingOptions? options = null, int? onlyGuardLine = null)
     {
         if (source == null) throw new System.ArgumentNullException(nameof(source));
         options ??= FormattingOptions.Default;
@@ -52,6 +59,7 @@ public static class IfRejectRewriter
         var rewrites = IfRejectPreconditionAnalyzer.Collect(module)
             .Where(f => f.Rewrite is not null)
             .Select(f => f.Rewrite!)
+            .Where(r => onlyGuardLine is null || r.Guard.Location.Line == onlyGuardLine)
             .ToList();
 
         if (rewrites.Count == 0)
