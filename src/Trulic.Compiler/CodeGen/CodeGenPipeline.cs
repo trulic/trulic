@@ -68,16 +68,14 @@ public static class CodeGenPipeline
                 nameof(modulePaths));
         }
 
-        // Precompute the cross-module lookup and event-union set once so the
-        // per-module Emit calls don't rebuild them (avoids O(N²) cost).
-        var moduleLookup = CSharpEmitter.BuildModuleLookup(modules);
-        var eventUnionNames = CSharpEmitter.BuildEventUnionNames(modules);
-
         // Emit in a canonical module order so the output is a function of the
         // module *set*, not of how files happened to be discovered (the
         // generator sees AdditionalTexts; the CLI sees Directory.GetFiles).
-        // This also fixes which module synthesises a built-in error file, so
-        // the two paths agree regardless of input ordering (#234).
+        // Materialise the sorted module/path lists so the *same* order drives
+        // both the emission loop AND the allModules the emitters receive —
+        // order-sensitive emit decisions (e.g. which module synthesises a
+        // built-in DivisionError, chosen via FirstOrDefault over allModules)
+        // would otherwise still depend on discovery order despite the sort (#234).
         var order = new int[modules.Count];
         for (int i = 0; i < order.Length; i++) order[i] = i;
         System.Array.Sort(order, (a, b) =>
@@ -85,6 +83,18 @@ public static class CodeGenPipeline
             var byName = string.CompareOrdinal(modules[a].Name, modules[b].Name);
             return byName != 0 ? byName : string.CompareOrdinal(modulePaths[a], modulePaths[b]);
         });
+        var orderedModules = new List<ModuleDecl>(modules.Count);
+        var orderedPaths = new List<string>(modules.Count);
+        foreach (var i in order)
+        {
+            orderedModules.Add(modules[i]);
+            orderedPaths.Add(modulePaths[i]);
+        }
+
+        // Precompute the cross-module lookup and event-union set once (from the
+        // ordered list) so the per-module Emit calls don't rebuild them.
+        var moduleLookup = CSharpEmitter.BuildModuleLookup(orderedModules);
+        var eventUnionNames = CSharpEmitter.BuildEventUnionNames(orderedModules);
 
         // First pass: emit every file, tagging each domain file with the module
         // that produced it and counting how many modules emit each hint name.
@@ -93,18 +103,18 @@ public static class CodeGenPipeline
         var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>();
         var domainHintCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
 
-        foreach (var i in order)
+        for (int k = 0; k < orderedModules.Count; k++)
         {
-            var module = modules[i];
-            var sourceFile = modulePaths[i];
+            var module = orderedModules[k];
+            var sourceFile = orderedPaths[k];
 
-            foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, modules, moduleLookup, eventUnionNames, config))
+            foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, orderedModules, moduleLookup, eventUnionNames, config))
             {
                 emitted.Add((module.Name, true, hintName, sourceText));
                 domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
             }
 
-            foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, modules, sourceFile, config))
+            foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, orderedModules, sourceFile, config))
                 emitted.Add((module.Name, false, hintName, sourceText));
         }
 

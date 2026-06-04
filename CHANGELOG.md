@@ -51,7 +51,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their bare hint (`Order.g.cs`), so the two paths agree and multi-module
   projects build. The qualifier and the manifest hint use the verbatim module
   name (not a `.`→`_` sanitisation, which would collapse `Acme.One` and
-  `Acme_One`), so the result is collision-proof.
+  `Acme_One`), so the result is collision-proof. Emission is also
+  order-independent: modules are emitted in canonical order and that same
+  order is what the emitters see, so the synthesised built-in error (e.g.
+  `DivisionError`) is owned by the canonically-first referencing module and the
+  generator and CLI agree regardless of file-discovery order.
 
 - **Build-time diagnostics now carry their real codes and positions** (#234).
   The source generator previously collapsed every diagnostic to a fixed

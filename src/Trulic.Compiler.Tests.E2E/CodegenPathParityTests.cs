@@ -228,6 +228,33 @@ public class CodegenPathParityTests
     }
 
     [Fact]
+    public void Builtin_Error_Owner_Is_Deterministic_Regardless_Of_Input_Order()
+    {
+        // Two modules reject the built-in (undeclared) DivisionError, so exactly
+        // one synthesises `DivisionError.g.cs` — the canonically-first module
+        // (Alpha.M). The owner (and thus the synthetic error's namespace) must
+        // not depend on the order files are handed in, or the generator and CLI
+        // could emit it into different namespaces in production.
+        var alpha = (Path: "/p/Alpha.trulic",
+            Source: "module Alpha.M\n\npure Div(total: Integer, parts: Integer): Decimal\n" +
+                    "  rejects DivisionError\n  verify \"exact\" {\n    (20, 2) == 10\n  }\n{\n  return total / parts;\n}\n");
+        var zeta = (Path: "/p/Zeta.trulic",
+            Source: "module Zeta.M\n\npure Div(total: Integer, parts: Integer): Decimal\n" +
+                    "  rejects DivisionError\n  verify \"exact\" {\n    (20, 2) == 10\n  }\n{\n  return total / parts;\n}\n");
+
+        var (forward, fDiags) = RunCliEmit(new[] { alpha, zeta }, config: null);
+        var (reverse, rDiags) = RunCliEmit(new[] { zeta, alpha }, config: null);
+        Assert.DoesNotContain(fDiags, d => d.Severity == CompilerSeverity.Error);
+        Assert.DoesNotContain(rDiags, d => d.Severity == CompilerSeverity.Error);
+
+        Assert.True(forward.ContainsKey("DivisionError.g.cs"));
+        // Byte-identical regardless of input order, and owned by the first module
+        // in canonical order (Alpha.M), not whichever was passed first.
+        Assert.Equal(forward["DivisionError.g.cs"], reverse["DivisionError.g.cs"]);
+        Assert.Contains("namespace Alpha.M", forward["DivisionError.g.cs"]);
+    }
+
+    [Fact]
     public void Generator_Attaches_Source_File_To_Parse_Diagnostics()
     {
         // A parse diagnostic must report against its originating .trulic file so
