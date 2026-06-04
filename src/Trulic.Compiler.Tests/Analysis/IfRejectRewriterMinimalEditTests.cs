@@ -176,4 +176,37 @@ public class IfRejectRewriterMinimalEditTests
         Assert.Contains("if (value < min) {", output);
         Assert.DoesNotContain("if (value > max) {", output);
     }
+
+    [Fact]
+    public void BodyBraceOnLastCheckLine_FallsBack_DoesNotInsertInsideBody()
+    {
+        // The body `{` shares the last check's line, so the header anchor would
+        // land inside the body. The minimal path must decline and the canonical
+        // reprint take over — the result must still be a valid rewrite (the check
+        // ends up in the header, the guard is gone), never a check as the first
+        // statement inside the block.
+        var source =
+            "module Test.Refactor\n" +
+            "\n" +
+            "pure Add(a: MoneyValue, b: MoneyValue): MoneyValue\n" +
+            "  rejects MoneyError\n" +
+            "  check a.Amount >= 0.0 rejects MoneyError.NegativeAmount(a.Amount) {\n" +
+            "  if (a.Currency != b.Currency) {\n" +
+            "    reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);\n" +
+            "  }\n" +
+            "  return a;\n" +
+            "}\n";
+
+        var plan = IfRejectRewriter.PlanEdits(source, Spaces2);
+
+        Assert.NotNull(plan.Edits);
+        Assert.True(plan.WholeDocument, "an inline body after a check must use the whole-file fallback");
+
+        var output = IfRejectRewriter.Rewrite(source, Spaces2).Output!;
+        // Reparsing the result must succeed and carry both checks on the header.
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(output);
+        var fn = Assert.IsType<Trulic.Compiler.Ast.FunctionDecl>(module.Declarations[0]);
+        Assert.Equal(2, fn.Checks.Count);
+        Assert.Empty(fn.Body!.Statements.OfType<Trulic.Compiler.Ast.IfStatement>());
+    }
 }

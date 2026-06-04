@@ -442,6 +442,10 @@ public sealed partial class Parser
             parts.Add(Advance().Value);
         }
 
+        // End of the (dotted) name itself, before any generic args — the tight
+        // span for the identifier/qualified-name node used as a value or call target.
+        var nameEnd = PrevEnd;
+
         // Generic arguments are ambiguous with less-than; resolved speculatively.
         IReadOnlyList<TypeRef> typeArgs = Array.Empty<TypeRef>();
         if (Kind == TokenKind.LessThan)
@@ -478,10 +482,13 @@ public sealed partial class Parser
             Advance();
             var args = ParseCommaSep(ParseCallArg, TokenKind.RParen);
             Expect(TokenKind.RParen, "to close the argument list");
-            return Spanned(new CallExpr(MakeQualifiedOrIdent(parts, loc), args, loc));
+            // The callee spans just the name (ending before `(` / any generic args),
+            // not the whole call that `Spanned` would give it.
+            var callee = MakeQualifiedOrIdent(parts, loc) with { End = nameEnd };
+            return Spanned(new CallExpr(callee, args, loc));
         }
 
-        return Spanned(MakeQualifiedOrIdent(parts, loc));
+        return MakeQualifiedOrIdent(parts, loc) with { End = nameEnd };
     }
 
     private List<FieldAssignment> ParseConstructFields(out bool trailingComma)

@@ -255,13 +255,8 @@ public static class IfRejectRewriter
     {
         anchorLine = 0;
 
-        if (func.Checks.Count > 0)
-        {
-            var lastCheck = func.Checks[func.Checks.Count - 1];
-            anchorLine = EndLine(lastCheck) + 1;
-            return anchorLine >= 1 && anchorLine <= lines.Length + 1;
-        }
-
+        // The line the body brace / first verify-like block opens on — the new
+        // check must land at or above it.
         var candidates = new List<int>();
         foreach (var v in func.VerifyBlocks) candidates.Add(v.Location.Line);
         foreach (var p in func.ProofBlocks) candidates.Add(p.Location.Line);
@@ -269,8 +264,19 @@ public static class IfRejectRewriter
         if (func.Body is { } body) candidates.Add(body.Location.Line);
         if (candidates.Count == 0)
             return false;
+        var blockStart = candidates.Min();
 
-        anchorLine = candidates.Min();
+        if (func.Checks.Count > 0)
+        {
+            var lastCheck = func.Checks[func.Checks.Count - 1];
+            anchorLine = EndLine(lastCheck) + 1;
+            // If the brace shares the last check's line, anchorLine falls inside
+            // the body — bail to the whole-file reprint instead of inserting a
+            // clause as the first statement.
+            return anchorLine >= 1 && anchorLine <= blockStart;
+        }
+
+        anchorLine = blockStart;
 
         // The anchor must sit strictly below the return type's last line; if it
         // shares that line the body/clause is inline and there's no clean line to
