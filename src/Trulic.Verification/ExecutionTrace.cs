@@ -4,11 +4,16 @@ namespace Trulic.Verification;
 
 /// <summary>
 /// A `let`/parameter binding captured during a value-level execution trace
-/// (#344). <see cref="RenderedValue"/> is the value formatted at capture time;
-/// when <see cref="Redacted"/> is true it is a placeholder marker because the
-/// binding carries an <c>@PII</c> tag rather than the actual value.
+/// (#344). <see cref="RenderedValue"/> is the value formatted at capture time.
+/// <para>
+/// <see cref="Pii"/> marks a binding whose source carries an <c>@PII</c> tag.
+/// In a verify trace the value is still shown in clear — verify inputs are
+/// authored, synthetic data, so the tag is purely an awareness annotation, not
+/// a redaction trigger. (Redaction-at-emission for production replay tokens is
+/// the deferred #202 path.)
+/// </para>
 /// </summary>
-public sealed record BindingValue(int BindingId, string Name, string RenderedValue, bool Redacted);
+public sealed record BindingValue(int BindingId, string Name, string RenderedValue, bool Pii);
 
 /// <summary>
 /// One branch decision taken during execution: the branch site id (assigned in

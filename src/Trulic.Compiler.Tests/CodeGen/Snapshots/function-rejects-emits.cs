@@ -75,6 +75,8 @@ public static class EventsFunctions
     /// </remarks>
     public static Result<DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
     {
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "orderId", orderId);
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "isDraft", isDraft);
         var __intents = new List<IDomainIntent>();
         if (!(isDraft))
         {

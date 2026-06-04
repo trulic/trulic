@@ -154,6 +154,10 @@ public static class FunctionEmitter
         var trackBranches = decl.VerifyBlocks.Count > 0 && decl.Body is not null;
         ExpressionEmitter.SetBranchTrackingEnabled(trackBranches);
         if (trackBranches) ExpressionEmitter.ResetBranchCounter();
+        // #344: binding instrumentation is enabled for the same set (functions
+        // under verification) so a failed entry can be re-run to capture values.
+        ExpressionEmitter.SetBindingTrackingEnabled(trackBranches);
+        if (trackBranches) ExpressionEmitter.ResetBindingCounter();
         // #344: source mapping for this body. Statement emission emits
         // `#line N "path"`; synthetic scaffolding below emits `#line hidden`.
         ExpressionEmitter.SetSourceFile(sourceFile);
@@ -165,7 +169,25 @@ public static class FunctionEmitter
         finally
         {
             ExpressionEmitter.SetBranchTrackingEnabled(false);
+            ExpressionEmitter.SetBindingTrackingEnabled(false);
             ExpressionEmitter.SetSourceFile(null);
+        }
+    }
+
+    /// <summary>
+    /// Emits binding-record calls for the function's parameters at body entry
+    /// (#344) so the failure trace shows the inputs, not just the `let`
+    /// bindings. Parameters that directly carry an <c>@PII</c> tag are flagged
+    /// for awareness; the value is still captured in clear (verify inputs are
+    /// synthetic). Capability parameters (Moment/CauseId/Seed) are not recorded.
+    /// </summary>
+    private static void EmitParameterBindings(StringBuilder sb, FunctionDecl decl, string indent)
+    {
+        foreach (var p in decl.Params)
+        {
+            var csharpName = CommonEmitter.ToCamelCase(p.Name);
+            var pii = p.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
+            sb.Append(ExpressionEmitter.EmitBindingRecord(csharpName, p.Name, pii, indent));
         }
     }
 
@@ -184,6 +206,9 @@ public static class FunctionEmitter
         // plumbing below are compiler-synthesized — mark them #line hidden so
         // they claim no .trulic location. User statements re-assert #line N.
         sb.Append(ExpressionEmitter.HiddenLine(indent));
+        // #344: record the input parameters first (binding ids 0..n-1) so the
+        // failure trace shows what the function was called with.
+        EmitParameterBindings(sb, decl, indent);
         if (emitsType is not null)
         {
             sb.AppendLine($"{indent}var __intents = new List<IDomainIntent>();");

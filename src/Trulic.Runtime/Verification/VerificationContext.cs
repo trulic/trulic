@@ -58,12 +58,6 @@ public static class VerificationContext
     }
 
     /// <summary>
-    /// The marker recorded in place of an <c>@PII</c>-tagged binding's value
-    /// when the trace would otherwise expose governed data (#344).
-    /// </summary>
-    public const string RedactedMarker = "‹redacted @PII›";
-
-    /// <summary>
     /// Records a binding's value for the value-level execution trace (#344),
     /// when a capture is in flight. Generic so the value is only formatted
     /// (<c>ToString</c>) when <see cref="IVerificationRunContext.CapturesBindings"/>
@@ -73,7 +67,7 @@ public static class VerificationContext
     {
         var ctx = _current.Value;
         if (ctx is null || !ctx.CapturesBindings) return;
-        ctx.RecordBinding(bindingId, name, FormatValue(value), redacted: false);
+        ctx.RecordBinding(bindingId, name, FormatValue(value), pii: false);
     }
 
     /// <summary>
@@ -85,19 +79,20 @@ public static class VerificationContext
     {
         var ctx = _current.Value;
         if (ctx is not null && ctx.CapturesBindings)
-            ctx.RecordBinding(bindingId, name, FormatValue(value), redacted: false);
+            ctx.RecordBinding(bindingId, name, FormatValue(value), pii: false);
         return value;
     }
 
     /// <summary>
-    /// Records an <c>@PII</c>-tagged binding as redacted — the marker is stored,
-    /// never the value (#344). Codegen emits this form for tagged bindings.
+    /// Records an <c>@PII</c>-tagged binding (#344). The value is still rendered
+    /// in clear — verify inputs are synthetic — but flagged so the trace can
+    /// annotate it as governed data.
     /// </summary>
-    public static void RecordBindingRedacted(int bindingId, string name)
+    public static void RecordBindingPii<T>(int bindingId, string name, T value)
     {
         var ctx = _current.Value;
         if (ctx is null || !ctx.CapturesBindings) return;
-        ctx.RecordBinding(bindingId, name, RedactedMarker, redacted: true);
+        ctx.RecordBinding(bindingId, name, FormatValue(value), pii: true);
     }
 
     private static string FormatValue<T>(T value) =>

@@ -90,6 +90,43 @@ public static class ExpressionEmitter
             : string.Empty;
 
     /// <summary>
+    /// Whether the emitter should inject binding-recording calls (#344). Enabled
+    /// by <see cref="FunctionEmitter"/> for functions under verification, the
+    /// same set that gets branch instrumentation.
+    /// </summary>
+    [System.ThreadStatic]
+    private static bool _emitBindingTracking;
+
+    /// <summary>Per-function binding-ID counter, assigned in emission (AST) order.</summary>
+    [System.ThreadStatic]
+    private static int _bindingIdCounter;
+
+    /// <summary>Enables / disables binding-tracking emission.</summary>
+    public static void SetBindingTrackingEnabled(bool enabled) => _emitBindingTracking = enabled;
+
+    /// <summary>Resets the per-function binding-ID counter.</summary>
+    public static void ResetBindingCounter() => _bindingIdCounter = 0;
+
+    private static int NextBindingId() => _bindingIdCounter++;
+
+    /// <summary>
+    /// A <c>RecordBinding</c>/<c>RecordBindingPii</c> instrumentation call
+    /// (bracketed with <c>#line hidden</c>) capturing a binding's value for the
+    /// value-level execution trace (#344), or empty when binding tracking is off.
+    /// The value is only formatted at runtime under capture, so normal verify
+    /// runs pay nothing. <paramref name="csharpName"/> is the emitted variable to
+    /// read; <paramref name="sourceName"/> is the Trulic name shown in the trace.
+    /// </summary>
+    public static string EmitBindingRecord(string csharpName, string sourceName, bool pii, string indent)
+    {
+        if (!_emitBindingTracking) return string.Empty;
+        var id = NextBindingId();
+        var method = pii ? "RecordBindingPii" : "RecordBinding";
+        return $"{HiddenLine(indent)}{indent}Trulic.Runtime.Verification.VerificationContext.{method}"
+            + $"({id}, \"{CommonEmitter.EscapeStringLiteral(sourceName)}\", {csharpName});\n";
+    }
+
+    /// <summary>
     /// Emits an expression, coercing a literal whose target type is a
     /// built-in that has no implicit conversion from the literal's C# type:
     /// a string literal into a <c>Uuid</c>/<c>DateTime</c>/<c>Date</c>/
@@ -203,6 +240,10 @@ public static class ExpressionEmitter
                         : "var";
                     sb.AppendLine($"{indent}{letType} {let.Name} = {Emit(let.Value)};");
                 }
+                // #344: capture the binding's value for the failure trace.
+                // Cleartext: `let`-flow PII tainting is deferred (#344 follow-up),
+                // and verify inputs are synthetic anyway.
+                sb.Append(EmitBindingRecord(let.Name, let.Name, pii: false, indent));
                 break;
 
             case ReturnStatement ret:

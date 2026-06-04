@@ -206,8 +206,8 @@ public class CapturingRunContextTests
 
         Assert.NotNull(result.Trace);
         Assert.Collection(result.Trace!.Bindings,
-            b => { Assert.Equal("amount", b.Name); Assert.Equal("100", b.RenderedValue); Assert.False(b.Redacted); },
-            b => { Assert.Equal("discount", b.Name); Assert.Equal("0", b.RenderedValue); Assert.False(b.Redacted); });
+            b => { Assert.Equal("amount", b.Name); Assert.Equal("100", b.RenderedValue); Assert.False(b.Pii); },
+            b => { Assert.Equal("discount", b.Name); Assert.Equal("0", b.RenderedValue); Assert.False(b.Pii); });
         Assert.Single(result.Trace.Branches);
         Assert.Equal(new BranchStep(0, 0), result.Trace.Branches[0]);
         // The #42 trace hash is still produced alongside the captured path.
@@ -215,7 +215,7 @@ public class CapturingRunContextTests
     }
 
     [Fact]
-    public void Redacted_Binding_Stores_Marker_Never_The_Value()
+    public void Pii_Binding_Is_Flagged_But_Shown_In_Clear_For_Synthetic_Data()
     {
         var ctx = new Internal.CapturingRunContext(
             DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None,
@@ -224,7 +224,7 @@ public class CapturingRunContextTests
         VerificationContext.SetCurrent(ctx);
         try
         {
-            VerificationContext.RecordBindingRedacted(0, "email");
+            VerificationContext.RecordBindingPii(0, "email", "ada@example.com");
             ctx.Pass();
         }
         finally
@@ -236,9 +236,9 @@ public class CapturingRunContextTests
 
         var binding = Assert.Single(result.Trace!.Bindings);
         Assert.Equal("email", binding.Name);
-        Assert.True(binding.Redacted);
-        Assert.Equal(VerificationContext.RedactedMarker, binding.RenderedValue);
-        Assert.DoesNotContain("@example", binding.RenderedValue);
+        Assert.True(binding.Pii);
+        // Verify inputs are synthetic, so the value is shown in clear.
+        Assert.Equal("ada@example.com", binding.RenderedValue);
     }
 
     private static VerifyEntry CreateEntry(string name, Action<IVerificationRunContext> run) =>

@@ -80,8 +80,8 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         _branchPath?.Add(new BranchStep(branchId, outcomeId));
     }
 
-    public void RecordBinding(int bindingId, string name, string renderedValue, bool redacted) =>
-        _bindings?.Add(new BindingValue(bindingId, name, renderedValue, redacted));
+    public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) =>
+        _bindings?.Add(new BindingValue(bindingId, name, renderedValue, pii));
 
     /// <summary>
     /// Once-only outcome set. If a Run delegate reports multiple

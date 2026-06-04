@@ -80,6 +80,9 @@ public class CodeGenCompilationTests
         Assert.Contains("#line ", combined);
         Assert.Contains("\"Classify.trulic\"", combined);
         Assert.Contains("#line hidden", combined);
+        // The verified function also carries value-trace binding instrumentation
+        // (#344), which must compile alongside the #line directives.
+        Assert.Contains("VerificationContext.RecordBinding(", combined);
 
         var syntaxTrees = emitted
             .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
