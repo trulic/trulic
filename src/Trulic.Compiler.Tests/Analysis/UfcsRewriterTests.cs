@@ -169,6 +169,124 @@ public class UfcsRewriterTests
     }
 
     [Fact]
+    public void VerifyPredicate_LowersUfcsCallOnSubjectField()
+    {
+        // A UFCS call on a bare subject field inside an `is { … }` predicate
+        // must lower to `IsPositive(Amount)`. The verify subject's fields are
+        // seeded into the rewrite scope so the receiver type resolves;
+        // otherwise the call stays a member access and the emitted manifest
+        // (rooted to `__value.Amount.IsPositive()`) fails to compile.
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse("""
+            module Test.Ufcs
+
+            shape Account {
+              Amount: Decimal
+            }
+
+            pure IsPositive(amount: Decimal): Boolean
+            {
+              return amount > 0.00;
+            }
+
+            pure Build(): Account
+              verify "positive" {
+                () is {
+                  Amount.IsPositive(),
+                }
+              }
+            {
+              return Account { Amount: 10.00 };
+            }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(module);
+
+        var build = rewritten.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Build");
+        var predicate = build.VerifyBlocks[0].Assertions[0].Expected.PatternItems![0].Predicate!;
+
+        // Lowered: a plain call to IsPositive with the field as its first arg.
+        var call = Assert.IsType<CallExpr>(predicate);
+        Assert.Equal("IsPositive", Assert.IsType<IdentifierExpr>(call.Target).Name);
+        Assert.Equal("Amount", Assert.IsType<IdentifierExpr>(call.Arguments[0]).Name);
+    }
+
+    [Fact]
+    public void VerifyPredicate_LowersUfcsCallOnSubjectField_InTransitionVerify()
+    {
+        // A transition's verify subject is its host shape, so a UFCS call on a
+        // bare host field inside an `is { … }` predicate must lower the same way
+        // a function verify does. Without seeding the transition verify scope it
+        // stays a member access and the manifest fails to compile.
+        var module = TrulicParser.Parse("""
+            module Test.Trans
+
+            union St {
+              A
+              B
+            }
+
+            shape Order {
+              Status: St
+              Amount: Decimal
+
+              transitions on Status {
+                Go() {
+                  A => B
+                }
+
+                verify "u" {
+                  Go() is { Amount.IsPositive() }
+                }
+              }
+            }
+
+            pure IsPositive(amount: Decimal): Boolean { return amount > 0.00; }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(module);
+
+        var shape = rewritten.Declarations.OfType<ShapeDecl>().Single();
+        var predicate = shape.Transitions!.VerifyBlocks[0].Assertions[0].Expected.PatternItems![0].Predicate!;
+        var call = Assert.IsType<CallExpr>(predicate);
+        Assert.Equal("IsPositive", Assert.IsType<IdentifierExpr>(call.Target).Name);
+        Assert.Equal("Amount", Assert.IsType<IdentifierExpr>(call.Arguments[0]).Name);
+    }
+
+    [Fact]
+    public void VerifyPredicate_LowersUfcsCallOnSubjectField_InProjectionVerify()
+    {
+        // A projection's verify subject is its state, held in a shape that shares
+        // the projection's name. A UFCS call on a bare state field must lower so
+        // the manifest does not root to `__state.Count.IsPositive()` (a member
+        // call on a primitive, which would not compile).
+        var module = TrulicParser.Parse("""
+            module Test.Proj
+
+            union Ev { Inc(By: Integer) }
+
+            shape Counter { Count: Integer }
+
+            pure IsPositive(n: Integer): Boolean { return n > 0; }
+
+            projection Counter handles Ev {
+              init { Count: 0, }
+              when Inc(evt) { return state with { Count: state.Count + evt.By }; }
+              verify "u" {
+                [ Ev.Inc { By: 5 } ] is { Count.IsPositive() }
+              }
+            }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(module);
+
+        var proj = rewritten.Declarations.OfType<ProjectionDecl>().Single();
+        var predicate = proj.VerifyBlocks[0].Assertions[0].Expected.PatternItems![0].Predicate!;
+        var call = Assert.IsType<CallExpr>(predicate);
+        Assert.Equal("IsPositive", Assert.IsType<IdentifierExpr>(call.Target).Name);
+        Assert.Equal("Count", Assert.IsType<IdentifierExpr>(call.Arguments[0]).Name);
+    }
+
+    [Fact]
     public void AliasUnwrap_CyclicAliasChain_BoundsUnwrapDepthToDistinctAliases()
     {
         // A cyclic alias (A: B, B: A) is a semantic error, but the codegen-path

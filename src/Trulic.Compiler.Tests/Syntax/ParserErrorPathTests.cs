@@ -402,20 +402,43 @@ public class ParserErrorPathTests
     }
 
     [Fact]
-    public void FunctionVerify_IsValueWithoutTagged_Fails()
+    public void FunctionVerify_TagClauseOnComparison_FailsWithTagDiagnostic()
     {
+        // Tag clauses attach only to equality expectations (`is` / `==`), never
+        // to a comparison — reported as TRULIC1005 rather than derailing the
+        // verify block's terminator.
         var errors = ParseErrors("""
             module Test.Verify
 
             pure Fn(a: Integer): Integer
-              verify "missing tagged" {
-                (1) is 1
+              verify "tagged comparison" {
+                (1) > 0 tagged [@PII]
               }
             {
               return a;
             }
             """);
-        AssertMessageContains(errors, "tagged");
+        Assert.Contains(errors, e => e.Code == DiagnosticCodes.TagOnComparisonExpectation);
+        AssertMessageContains(errors, "tag clauses are only valid on equality");
+    }
+
+    [Fact]
+    public void FunctionVerify_TagClauseOnIsNot_FailsWithTagDiagnostic()
+    {
+        var errors = ParseErrors("""
+            module Test.Verify
+
+            union Status { Draft, Active }
+
+            pure Fn(a: Status): Status
+              verify "tagged is not" {
+                (Status.Draft) is not Active tagged [@PII]
+              }
+            {
+              return a;
+            }
+            """);
+        Assert.Contains(errors, e => e.Code == DiagnosticCodes.TagOnComparisonExpectation);
     }
 
     [Fact]
@@ -460,6 +483,31 @@ public class ParserErrorPathTests
     }
 
     [Fact]
+    public void ProjectionVerify_ComparisonOperatorExpectation_FailsWithFunctionVerifiesMessage()
+    {
+        // A leading comparison operator (`>`) carries an implicit LHS and is only
+        // valid in function verifies. The projection/transition sets must report
+        // that explicitly (mirroring the `is not` branch) rather than falling
+        // through to the generic "expected a verify expectation" error.
+        var errors = ParseErrors("""
+            module Test.Projections
+
+            union OrderEvent { Submitted }
+
+            projection Dashboard handles OrderEvent {
+              init { Count: 0 }
+              when Submitted(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+              verify "comparison unsupported" {
+                [ OrderEvent.Submitted ] > 0
+              }
+            }
+            """);
+        AssertMessageContains(errors, "comparison expectations", "function verifies");
+    }
+
+    [Fact]
     public void TransitionVerify_TaggedValueExpectation_FailsWithStructuralPatternMessage()
     {
         // Transition verifies support `is { ... }` but not `is value tagged [...]`.
@@ -478,7 +526,7 @@ public class ParserErrorPathTests
               }
             }
             """);
-        AssertMessageContains(errors, "`{` after `is`");
+        AssertMessageContains(errors, "tagged-value expectations", "function verifies");
     }
 
     [Fact]

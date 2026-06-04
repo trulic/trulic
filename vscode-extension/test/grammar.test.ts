@@ -151,4 +151,25 @@ describe("keyword highlighting", () => {
     expect(keywordTexts).toContain("not");
     expect(keywordTexts).toContain("tagged");
   });
+
+  it("highlights 'is not' as keywords in a negated equality expectation", () => {
+    const lines = tokenize("    (Order.Draft) is not Submitted");
+    const keywordTexts = lines
+      .flat()
+      .filter((t) => t.scopes.some((s) => s.startsWith("keyword.")))
+      .map((t) => t.text.trim());
+    expect(keywordTexts).toContain("is");
+    expect(keywordTexts).toContain("not");
+  });
+
+  it("highlights comparison operators in implicit-LHS and predicate expectations", () => {
+    const lines = tokenize(
+      ["    (20) > 18", "    () is {", "      Total > 50.00,", "    }"].join("\n"),
+    );
+    const operatorTexts = lines
+      .flat()
+      .filter((t) => t.scopes.some((s) => s.startsWith("keyword.operator.comparison")))
+      .map((t) => t.text.trim());
+    expect(operatorTexts.filter((t) => t === ">").length).toBeGreaterThanOrEqual(2);
+  });
 });

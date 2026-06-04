@@ -447,6 +447,264 @@ public class ManifestEmitterTests
     }
 
     [Fact]
+    public void Pattern_Verify_With_Boolean_Predicates_Roots_Members_At_Result()
+    {
+        // A predicate item inside `is { ... }` evaluates a Boolean expression
+        // whose bare members resolve against the function result: `Total`
+        // becomes `__value.Total` and the `.contains` intrinsic maps to
+        // `.Contains`. Variant/example references (none here) would stay bare.
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Order {
+              Total: Decimal
+              Items: List<String>
+            }
+
+            pure Build(): Order
+              verify "constraints" {
+                () is {
+                  Total > 50.00,
+                  Items.contains("widget"),
+                }
+              }
+            {
+              return Order { Total: 60.00, Items: ["widget"] };
+            }
+            """);
+
+        Assert.Contains("__mismatch", code);
+        // Predicate members are rooted at the result variable.
+        Assert.Contains("__value.Total", code);
+        Assert.Contains("> 50.00m", code);
+        Assert.Contains("__value.Items.Contains(", code);
+        // The mismatch label preserves the predicate's source text.
+        Assert.Contains("Total > 50.00", code);
+        Assert.Contains("ctx.Pass()", code);
+        Assert.Contains("ctx.Fail(", code);
+    }
+
+    [Fact]
+    public void Pattern_Predicate_Roots_Members_Inside_Rounded_Division()
+    {
+        // A rounded-division predicate is not a leaf: both operands must have
+        // their subject members rooted, otherwise the emitted C# references
+        // undefined locals `Total` / `Guests` and fails to compile.
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Bill {
+              Total: Decimal
+              Guests: Integer
+            }
+
+            pure Build(): Bill
+              verify "constraints" {
+                () is {
+                  Total / Guests rounded HalfUp to 2 > 1.00,
+                }
+              }
+            {
+              return Bill { Total: 100.00, Guests: 4 };
+            }
+            """);
+
+        Assert.Contains("__value.Total", code);
+        Assert.Contains("__value.Guests", code);
+    }
+
+    [Fact]
+    public void Pattern_Predicate_Roots_Members_Inside_Match_But_Leaves_Patterns_Bare()
+    {
+        // A match predicate roots the subject and the arm bodies, but the arm
+        // patterns are variant references and must stay bare (rooting them would
+        // emit `__value.Active`, which is not a field).
+        var code = EmitManifest("""
+            module Test.V
+
+            union State {
+              Active
+              Closed
+            }
+
+            shape Order {
+              Current: State
+              Flag: Boolean
+            }
+
+            pure Build(): Order
+              verify "constraints" {
+                () is {
+                  match Current { Active => Flag, Closed => false },
+                }
+              }
+            {
+              return Order { Current: State.Active, Flag: true };
+            }
+            """);
+
+        // Subject and arm body are rooted at the result variable.
+        Assert.Contains("__value.Current", code);
+        Assert.Contains("__value.Flag", code);
+        // The arm pattern stays a bare variant reference, never `__value.Active`.
+        Assert.DoesNotContain("__value.Active", code);
+    }
+
+    [Fact]
+    public void Pattern_Predicate_Match_Arm_Binding_Shadows_Subject_Field()
+    {
+        // A destructuring arm pattern (`Cancelled(Reason)`) binds `Reason`, which
+        // shadows the same-named subject field for that arm: the body's `Reason`
+        // must reference the bound variable, not `__value.Reason`. The match
+        // subject (`Current`) still roots at the result.
+        var code = EmitManifest("""
+            module Test.V
+
+            union Status {
+              Active
+              Cancelled(Reason: String)
+            }
+
+            shape Order {
+              Current: Status
+              Reason: String
+            }
+
+            pure Build(): Order
+              verify "constraints" {
+                () is {
+                  match Current { Cancelled(Reason) => Reason == "x", _ => false },
+                }
+              }
+            {
+              return Order { Current: Status.Active, Reason: "n" };
+            }
+            """);
+
+        Assert.Contains("__value.Current", code);
+        // The bound pattern variable is used as-is in the arm body.
+        Assert.Contains("Cancelled(Reason) => (Reason == \"x\")", code);
+        // It is never rooted at the subject despite a same-named field.
+        Assert.DoesNotContain("__value.Reason", code);
+    }
+
+    [Fact]
+    public void Pattern_Predicate_Roots_Members_On_Result_Success_Type()
+    {
+        // An extern function returning Result<Account, E> unwraps to the success
+        // type (`__value = __result.Value`), so predicate members root against
+        // Account, not the `Result` wrapper. Otherwise `Amount` stays bare and
+        // the emitted manifest references an undefined local.
+        var typesModule = TrulicParser.Parse("""
+            module App.Types
+
+            shape Account {
+              Amount: Decimal
+            }
+            """);
+        var externModule = TrulicParser.Parse("""
+            extern module Lib.Bank impl "Bank.impl.cs"
+
+            import App.Types
+
+            error BankError {
+              Denied(Reason: String)
+            }
+
+            public extern Build(): Result<Account, BankError>
+              verify "positive" {
+                () is { Amount > 0.00 }
+              }
+            """);
+
+        var manifest = string.Join("\n",
+            ManifestEmitter.Emit(externModule, new[] { typesModule }).Select(o => o.SourceText));
+
+        Assert.Contains("__value.Amount", manifest);
+    }
+
+    [Fact]
+    public void Pattern_Predicate_Roots_Members_On_Trait_Subject()
+    {
+        // A function whose return type is a trait resolves the trait's fields
+        // (not just shapes/entities), so a predicate on a trait-typed subject
+        // roots at the result variable instead of leaving `Total` undefined.
+        var code = EmitManifest("""
+            module Test.Trait
+
+            trait Billable {
+              Total: Decimal
+            }
+
+            shape Invoice : Billable {
+              Total: Decimal
+            }
+
+            pure GetBill(): Billable
+              verify "positive total" {
+                () is {
+                  Total > 0.00,
+                }
+              }
+            {
+              return Invoice { Total: 10.00 };
+            }
+            """);
+
+        Assert.Contains("__value.Total", code);
+    }
+
+    // A predicate is an arbitrary expression tree, and `RootSubjectMembers`
+    // must recurse through every node kind that can carry a subject-field
+    // reference — a missed kind silently leaves the member bare and the
+    // generated manifest references an undefined local. This sweep pins the
+    // whole family in one place: each case embeds `Amount`/`Count`/`Flag`/
+    // `Tags` inside a different expression node and asserts it roots at the
+    // result variable. When a new expression node is added to the grammar,
+    // add a row here so a forgotten `RootSubjectMembers` case fails loudly
+    // rather than shipping uncompilable verify code.
+    [Theory]
+    [InlineData("binary", "", "Amount > 0.00", "__value.Amount")]
+    [InlineData("unary", "", "!Flag", "__value.Flag")]
+    [InlineData("member-intrinsic", "", "Tags.length > 0", "__value.Tags")]
+    [InlineData("index", "", "Tags[0] > 0.00", "__value.Tags")]
+    [InlineData("call-arg", "", "Tags.contains(Amount)", "__value.Amount")]
+    [InlineData("list-literal", "", "[Amount].length > 0", "__value.Amount")]
+    [InlineData("if-expression", "", "(if (Flag) { Amount } else { 0.00 }) > 1.00", "__value.Amount")]
+    [InlineData("rounded-division", "", "Amount / Count rounded HalfUp to 2 > 1.00", "__value.Count")]
+    [InlineData("lambda-body", "", "Tags.filter(x => x > Amount).length > 0", "__value.Amount")]
+    [InlineData("function-call-arg", "pure Pos(d: Decimal): Boolean { return d > 0.00; }", "Pos(Amount)", "__value.Amount")]
+    [InlineData("construct", "shape Box { Inner: Decimal }", "Box { Inner: Amount }.Inner > 0.00", "__value.Amount")]
+    public void Pattern_Predicate_Roots_Members_Across_Expression_Node_Kinds(
+        string label, string extraDecls, string predicate, string rootedMember)
+    {
+        var code = EmitManifest($$"""
+            module Test.Sweep
+
+            shape Subject {
+              Amount: Decimal
+              Count: Integer
+              Flag: Boolean
+              Tags: List<Decimal>
+            }
+
+            {{extraDecls}}
+
+            pure Build(): Subject
+              verify "sweep {{label}}" {
+                () is {
+                  {{predicate}},
+                }
+              }
+            {
+              return Subject { Amount: 10.00, Count: 2, Flag: true, Tags: [1.00] };
+            }
+            """);
+
+        Assert.Contains(rootedMember, code);
+    }
+
+    [Fact]
     public void Emits_Verify_With_Construct_Event_Per_Field_Checks()
     {
         // Emits-verify with ConstructExpr events exercises EmitEmitsCheck's

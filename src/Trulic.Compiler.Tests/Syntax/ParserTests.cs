@@ -928,7 +928,7 @@ projection Dashboard handles OrderEvent {
 
         var events = Assert.IsType<ListExpr>(verify.Assertions[0].Inputs[0]);
         Assert.Single(events.Elements);
-        Assert.NotNull(verify.Assertions[0].Expected.PatternFields);
+        Assert.NotNull(verify.Assertions[0].Expected.PatternItems);
     }
 
     // -----------------------------------------------------------------------
@@ -1107,6 +1107,111 @@ pure Scrub(input: @PII String): String
         var expected = func.VerifyBlocks[0].Assertions[0].Expected;
         Assert.True(expected.NotTagged);
         Assert.Equal(2, expected.TaggedWith!.Count);
+    }
+
+    [Fact]
+    public void VerifyBlock_BareIsValue_ParsesAsEquality()
+    {
+        var module = Parse(@"
+module Test.Verify
+
+union Status { Draft, Active }
+
+pure Activate(s: Status): Status
+  verify ""bare is"" {
+    (Status.Draft) is Active
+  }
+{
+  return Status.Active;
+}
+");
+        var expected = module.Declarations.OfType<FunctionDecl>().Single()
+            .VerifyBlocks[0].Assertions[0].Expected;
+        Assert.NotNull(expected.EqualityValue);
+        Assert.Equal("==", expected.ComparisonOp);
+        Assert.Null(expected.TaggedWith);
+    }
+
+    [Fact]
+    public void VerifyBlock_IsNotValue_ParsesAsInequality()
+    {
+        var module = Parse(@"
+module Test.Verify
+
+union Status { Draft, Active }
+
+pure Activate(s: Status): Status
+  verify ""is not"" {
+    (Status.Draft) is not Draft
+  }
+{
+  return Status.Active;
+}
+");
+        var expected = module.Declarations.OfType<FunctionDecl>().Single()
+            .VerifyBlocks[0].Assertions[0].Expected;
+        Assert.NotNull(expected.EqualityValue);
+        Assert.Equal("!=", expected.ComparisonOp);
+    }
+
+    [Fact]
+    public void VerifyBlock_ImplicitLhsComparison_ParsesOperator()
+    {
+        var module = Parse(@"
+module Test.Verify
+
+pure Age(years: Integer): Integer
+  verify ""old enough"" {
+    (20) > 18
+  }
+{
+  return years;
+}
+");
+        var expected = module.Declarations.OfType<FunctionDecl>().Single()
+            .VerifyBlocks[0].Assertions[0].Expected;
+        Assert.NotNull(expected.EqualityValue);
+        Assert.Equal(">", expected.ComparisonOp);
+    }
+
+    [Fact]
+    public void VerifyBlock_PatternWithPredicates_ParsesMixedItems()
+    {
+        var module = Parse(@"
+module Test.Verify
+
+shape Order {
+  Total: Decimal
+  Status: String
+  Items: List<String>
+}
+
+pure Build(): Order
+  verify ""order constraints"" {
+    () is {
+      Total > 50.00,
+      Status: ""Submitted"",
+      Items.contains(""widget""),
+    }
+  }
+{
+  return Order { Total: 60.00, Status: ""Submitted"", Items: [""widget""] };
+}
+");
+        var expected = module.Declarations.OfType<FunctionDecl>().Single()
+            .VerifyBlocks[0].Assertions[0].Expected;
+        Assert.NotNull(expected.PatternItems);
+        Assert.Equal(3, expected.PatternItems!.Count);
+        // Item 0: predicate `Total > 50.00`
+        Assert.Null(expected.PatternItems[0].Field);
+        Assert.IsType<BinaryExpr>(expected.PatternItems[0].Predicate);
+        // Item 1: equality `Status: "Submitted"`
+        Assert.NotNull(expected.PatternItems[1].Field);
+        Assert.Equal("Status", string.Join(".", expected.PatternItems[1].Field!.Path));
+        // Item 2: predicate `Items.contains("widget")`
+        Assert.Null(expected.PatternItems[2].Field);
+        Assert.IsType<CallExpr>(expected.PatternItems[2].Predicate);
+        Assert.True(expected.TrailingComma);
     }
 
     [Fact]
@@ -1873,7 +1978,7 @@ pure Greet(user: User): String
         var shape = module.Declarations.OfType<ShapeDecl>().Single();
         Assert.Equal(2, shape.Transitions!.VerifyBlocks.Count);
         Assert.Single(shape.Transitions.Entries);
-        Assert.NotNull(shape.Transitions.VerifyBlocks[0].Assertions[0].Expected.PatternFields);
+        Assert.NotNull(shape.Transitions.VerifyBlocks[0].Assertions[0].Expected.PatternItems);
     }
 
     [Fact]

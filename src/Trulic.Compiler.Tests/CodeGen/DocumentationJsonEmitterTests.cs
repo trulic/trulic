@@ -163,7 +163,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.9", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.10", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -650,7 +650,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.9", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.10", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -1311,6 +1311,43 @@ public class DocumentationJsonEmitterTests
         Assert.Equal("Count", fields[0].GetProperty("path").GetString());
         Assert.Equal("0", fields[0].GetProperty("value").GetString());
         Assert.Equal("Name", fields[1].GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public void Verifications_PatternAssertion_EmitsPredicateItems()
+    {
+        // A Boolean predicate inside `is { ... }` round-trips as a single
+        // `{ predicate }` object, mixing freely with `{ path, value }` items.
+        var json = EmitJson("""
+            module Test.VerifyPredicate
+
+            shape State {
+              Count: Integer
+
+              example Zero {
+                Count: 0
+              }
+            }
+
+            pure Identity(s: State): State
+              verify "is match" {
+                (State.Zero) is { Count >= 0, Count: 0 }
+              }
+            {
+              return s;
+            }
+            """);
+        var doc = ParseJson(json);
+        var fields = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0]
+            .GetProperty("verifications")[0]
+            .GetProperty("assertions")[0]
+            .GetProperty("expected")
+            .GetProperty("fields");
+        Assert.Equal(2, fields.GetArrayLength());
+        Assert.Equal("Count >= 0", fields[0].GetProperty("predicate").GetString());
+        Assert.False(fields[0].TryGetProperty("path", out _));
+        Assert.Equal("Count", fields[1].GetProperty("path").GetString());
     }
 
     [Fact]

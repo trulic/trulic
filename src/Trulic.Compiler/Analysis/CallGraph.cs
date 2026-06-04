@@ -216,9 +216,9 @@ public sealed class CallGraph
                 var expected = assertion.Expected;
                 if (expected.EqualityValue is not null) WalkVerify(expected.EqualityValue);
                 if (expected.RejectsValue is not null) WalkVerify(expected.RejectsValue);
-                if (expected.PatternFields is not null)
-                    foreach (var field in expected.PatternFields)
-                        WalkVerify(field);
+                if (expected.PatternItems is not null)
+                    foreach (var item in expected.PatternItems)
+                        WalkVerify(item.Field ?? item.Predicate!);
                 if (expected.EmitsValues is not null)
                     foreach (var emit in expected.EmitsValues)
                         WalkVerify(emit);
