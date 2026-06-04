@@ -181,7 +181,7 @@ stateDiagram-v2
 **Verified behaviors:**
 
 - **Add Item**
-  - `(Order.Draft, LineItem.Standard)` is { Items.length: 2, Total: 40.00 }
+  - `(Order.Draft, LineItem.Standard)` is { Items.length: 2, Total > 30.00, Items.contains(LineItem.Standard) }
 
 ### `pure MarkPriority(order: Order): Order`
 

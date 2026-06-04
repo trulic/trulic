@@ -306,7 +306,7 @@ public record VerifyAssertion(
 /// </summary>
 public record VerifyExpectation(
     AstNode? EqualityValue,
-    IReadOnlyList<FieldAssignment>? PatternFields,
+    IReadOnlyList<VerifyPatternItem>? PatternItems,
     AstNode? RejectsValue,
     IReadOnlyList<AstNode>? EmitsValues,
     IReadOnlyList<TagApplication>? TaggedWith,
@@ -330,6 +330,21 @@ public record VerifyExpectation(
     /// </summary>
     public bool NotTagged { get; init; }
 }
+
+/// <summary>
+/// One claim inside an <c>is { … }</c> verify pattern. Either a
+/// <c>Path: Value</c> equality (<see cref="Field"/> set) or a bare Boolean
+/// predicate expression such as <c>Total &gt; 50.00</c> or
+/// <c>Items.contains(x)</c> (<see cref="Predicate"/> set). Exactly one of the
+/// two is non-null. Bare identifiers inside a predicate resolve as members of
+/// the verify subject (the function result, transition entity, or projection
+/// state).
+/// </summary>
+public record VerifyPatternItem(
+    FieldAssignment? Field,
+    AstNode? Predicate,
+    SourceLocation Location
+) : AstNode(Location);
 
 // ---------------------------------------------------------------------------
 // Proof / Conjecture (property-based verification, #200)

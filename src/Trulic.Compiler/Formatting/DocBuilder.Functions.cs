@@ -126,10 +126,12 @@ internal sealed partial class DocBuilder
 
     private Doc BuildExpectation(VerifyExpectation e)
     {
-        if (e.PatternFields is not null)
+        if (e.PatternItems is not null)
         {
-            var fields = e.PatternFields.Select(BuildFieldAssignment).ToList();
-            return Doc.Concat(T("is "), BraceFields(fields, e.TrailingComma));
+            var items = e.PatternItems
+                .Select(item => item.Field is not null ? BuildFieldAssignment(item.Field) : Expr(item.Predicate!))
+                .ToList();
+            return Doc.Concat(T("is "), BraceFields(items, e.TrailingComma));
         }
 
         if (e.TaggedWith is not null)

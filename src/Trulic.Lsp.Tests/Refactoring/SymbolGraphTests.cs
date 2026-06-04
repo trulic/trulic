@@ -114,6 +114,29 @@ public class SymbolGraphTests
         }
         """;
 
+    // Subject fields referenced bare inside `is { … }` predicate items: `Total`
+    // and `Items` must resolve to Order's fields (not vanish) so rename and
+    // go-to-definition reach them.
+    private const string PredicateModule = """
+        module Refs.Pred
+
+        shape Order {
+          Total: Decimal
+          Items: List<String>
+        }
+
+        pure Build(): Order
+          verify "constraints" {
+            () is {
+              Total > 50.00,
+              Items.contains("widget"),
+            }
+          }
+        {
+          return Order { Total: 60.00, Items: ["widget"] };
+        }
+        """;
+
     private static TrulicWorkspace CreateWorkspace(params (string Uri, string Content)[] docs)
     {
         var workspace = new TrulicWorkspace();
@@ -437,6 +460,79 @@ public class SymbolGraphTests
         Assert.Single(refs);
         Assert.Equal(UsageKind.InVerify, refs[0].Usage);
         Assert.Equal(20, refs[0].Span.Line);
+    }
+
+    [Fact]
+    public void References_Field_InVerifyPredicate_RootsSubjectMembers()
+    {
+        var graph = BuildGraph(("file:///pred.trulic", PredicateModule));
+
+        var totalRefs = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Pred", "Order", "Total"));
+        var itemsRefs = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Pred", "Order", "Items"));
+
+        // `Total` (bare, line 11) and `Items` (call head, line 12) each resolve to
+        // the subject field exactly once, classified as a verify usage.
+        var totalInVerify = totalRefs.Where(r => r.Usage == UsageKind.InVerify).ToList();
+        var itemsInVerify = itemsRefs.Where(r => r.Usage == UsageKind.InVerify).ToList();
+
+        Assert.Single(totalInVerify);
+        Assert.Equal(11, totalInVerify[0].Span.Line);
+        Assert.Single(itemsInVerify);
+        Assert.Equal(12, itemsInVerify[0].Span.Line);
+    }
+
+    [Fact]
+    public void References_Field_InVerifyPredicate_WinsOverCollidingTypeName()
+    {
+        // A subject field whose name collides with a type (`Priority` field vs
+        // `Priority` union; `Flags` field vs `Flags` shape) must still resolve as
+        // the subject field inside a predicate — mirroring codegen's
+        // RootSubjectMembers precedence — so rename/go-to-def target the field,
+        // not the type. Bare (`Priority`) and dotted-head (`Flags.Level`) forms
+        // are both exercised.
+        var graph = BuildGraph(("file:///collide.trulic", """
+            module Refs.Collide
+
+            union Priority {
+              Low
+              High
+            }
+
+            shape Flags {
+              Level: Integer
+            }
+
+            shape Account {
+              Priority: Integer
+              Flags: Flags
+            }
+
+            pure Build(): Account
+              verify "constraints" {
+                () is {
+                  Priority > 0,
+                  Flags.Level > 0,
+                }
+              }
+            {
+              return Account { Priority: 1, Flags: Flags { Level: 1 } };
+            }
+            """));
+
+        var priorityInVerify = graph
+            .GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Collide", "Account", "Priority"))
+            .Where(r => r.Usage == UsageKind.InVerify).ToList();
+        var flagsInVerify = graph
+            .GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Collide", "Account", "Flags"))
+            .Where(r => r.Usage == UsageKind.InVerify).ToList();
+
+        // The bare `Priority` (line 20, colliding with the union) and the dotted
+        // `Flags` head (line 21, colliding with the shape) each record exactly
+        // one verify-usage field reference rather than a type reference.
+        Assert.Single(priorityInVerify);
+        Assert.Equal(20, priorityInVerify[0].Span.Line);
+        Assert.Single(flagsInVerify);
+        Assert.Equal(21, flagsInVerify[0].Span.Line);
     }
 
     // -------------------------------------------------------------------------

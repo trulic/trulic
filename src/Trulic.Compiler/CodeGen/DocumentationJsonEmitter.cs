@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.9";
+    internal const string ArtifactVersion = "0.10";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -926,15 +926,22 @@ public static class DocumentationJsonEmitter
             if (!string.Equals(expected.ComparisonOp, "==", StringComparison.Ordinal))
                 w.WriteString("comparisonOp", expected.ComparisonOp);
         }
-        else if (expected.PatternFields is not null)
+        else if (expected.PatternItems is not null)
         {
             w.WriteString("kind", "pattern");
             w.WriteStartArray("fields");
-            foreach (var fa in expected.PatternFields)
+            foreach (var item in expected.PatternItems)
             {
                 w.WriteStartObject();
-                w.WriteString("path", string.Join(".", fa.Path));
-                w.WriteString("value", TrulicExpressionFormatter.Format(fa.Value));
+                if (item.Field is not null)
+                {
+                    w.WriteString("path", string.Join(".", item.Field.Path));
+                    w.WriteString("value", TrulicExpressionFormatter.Format(item.Field.Value));
+                }
+                else
+                {
+                    w.WriteString("predicate", TrulicExpressionFormatter.Format(item.Predicate!));
+                }
                 w.WriteEndObject();
             }
             w.WriteEndArray();

@@ -120,8 +120,8 @@ public static class BytesConstructorAnalyzer
             var e = a.Expected;
             Walk(e.EqualityValue, diagnostics);
             Walk(e.RejectsValue, diagnostics);
-            if (e.PatternFields is not null)
-                foreach (var f in e.PatternFields) Walk(f.Value, diagnostics);
+            if (e.PatternItems is not null)
+                foreach (var item in e.PatternItems) Walk(item.Field?.Value ?? item.Predicate, diagnostics);
             if (e.EmitsValues is not null)
                 foreach (var ev in e.EmitsValues) Walk(ev, diagnostics);
         }

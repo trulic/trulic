@@ -166,12 +166,15 @@ internal static class UfcsRewriter
             }
         }
 
-        // Build a combined field-lookup from both shapes and entities for member-access resolution.
+        // Build a combined field-lookup from shapes, entities, and traits for
+        // member-access resolution (trait-typed subjects resolve their fields too).
         var typeFieldsByName = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
         foreach (var s in module.Declarations.OfType<ShapeDecl>())
             typeFieldsByName[s.Name] = s.Fields;
         foreach (var e in module.Declarations.OfType<EntityDecl>())
             typeFieldsByName[e.Name] = e.Fields;
+        foreach (var t in module.Declarations.OfType<TraitDecl>())
+            typeFieldsByName[t.Name] = t.Fields;
 
         // Index union variant names so bare `match` patterns can be qualified.
         // Only the code-gen path (no symbol table) performs this lowering;
@@ -254,8 +257,12 @@ internal static class UfcsRewriter
             .Select(c => RewriteCheckClause(c, paramScope, functionsByName, typeFieldsByName))
             .ToList();
 
+        // A Result-returning function's verify subject is its unwrapped success
+        // type (the manifest binds `__value = __result.Value`), so seed the
+        // predicate scope from that type rather than the `Result` wrapper.
+        var verifySubjectScope = BuildSubjectScope(ExternContracts.GetSuccessType(func), typeFieldsByName);
         var verifyBlocks = func.VerifyBlocks
-            .Select(vb => RewriteVerifyBlock(vb, functionsByName, typeFieldsByName))
+            .Select(vb => RewriteVerifyBlock(vb, verifySubjectScope, functionsByName, typeFieldsByName))
             .ToList();
 
         var proofBlocks = func.ProofBlocks
@@ -328,22 +335,43 @@ internal static class UfcsRewriter
         return scope;
     }
 
+    /// <summary>
+    /// Rewrites a verify block's assertions under <paramref name="subjectScope"/>
+    /// — the field-name → type map of the verify subject. Seeding it lets UFCS
+    /// lowering pick a receiver for a call on a bare subject field (e.g.
+    /// <c>Amount.IsPositive()</c> -&gt; <c>IsPositive(Amount)</c>); without it the
+    /// call stays a member access and the emitted manifest, after rooting to
+    /// <c>__value.Amount.IsPositive()</c>, fails to compile on a primitive field.
+    /// The subject is the function's result, the transition's host shape, or the
+    /// projection's state shape, so this is shared across all three contexts.
+    /// </summary>
     private static VerifyBlock RewriteVerifyBlock(
         VerifyBlock block,
+        IReadOnlyDictionary<string, TypeRef> subjectScope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
         var assertions = block.Assertions
-            .Select(a => RewriteVerifyAssertion(a, functionsByName, typeFieldsByName))
+            .Select(a => RewriteVerifyAssertion(a, CopyScope(subjectScope), functionsByName, typeFieldsByName))
             .ToList();
         return block with { Assertions = assertions };
     }
 
-    private static VerifyAssertion RewriteVerifyAssertion(
-        VerifyAssertion assertion,
-        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+    /// <summary>
+    /// Field name -&gt; type scope for a verify subject (a shape/entity/trait
+    /// return type). Empty when the type has no known fields, leaving bare
+    /// identifiers unresolved exactly as before.
+    /// </summary>
+    private static Dictionary<string, TypeRef> BuildSubjectScope(
+        TypeRef? subjectType,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
-        => RewriteVerifyAssertion(assertion, NewScope(), functionsByName, typeFieldsByName);
+    {
+        var scope = NewScope();
+        if (subjectType is not null && typeFieldsByName.TryGetValue(subjectType.Name, out var fields))
+            foreach (var f in fields)
+                scope[f.Name] = f.Type;
+        return scope;
+    }
 
     private static VerifyAssertion RewriteVerifyAssertion(
         VerifyAssertion assertion,
@@ -375,8 +403,10 @@ internal static class UfcsRewriter
             EqualityValue = expected.EqualityValue is null
                 ? null
                 : RewriteExpr(expected.EqualityValue, scope, functionsByName, typeFieldsByName),
-            PatternFields = expected.PatternFields?
-                .Select(f => (FieldAssignment)RewriteExpr(f, scope, functionsByName, typeFieldsByName))
+            PatternItems = expected.PatternItems?
+                .Select(item => item.Field is not null
+                    ? item with { Field = (FieldAssignment)RewriteExpr(item.Field, scope, functionsByName, typeFieldsByName) }
+                    : item with { Predicate = RewriteExpr(item.Predicate!, scope, functionsByName, typeFieldsByName) })
                 .ToList(),
             RejectsValue = expected.RejectsValue is null
                 ? null
@@ -483,7 +513,13 @@ internal static class UfcsRewriter
         var entries = transitions.Entries
             .Select(e => RewriteTransitionEntry(e, shapeFieldScope, functionsByName, typeFieldsByName))
             .ToList();
-        return transitions with { Entries = entries };
+        // A transition's verify subject is the host shape, so its fields seed
+        // the predicate scope (e.g. `Amount.IsPositive()` lowers the same way
+        // it does for a function verify).
+        var verifyBlocks = transitions.VerifyBlocks
+            .Select(vb => RewriteVerifyBlock(vb, shapeFieldScope, functionsByName, typeFieldsByName))
+            .ToList();
+        return transitions with { Entries = entries, VerifyBlocks = verifyBlocks };
     }
 
     private static TransitionEntry RewriteTransitionEntry(
@@ -541,7 +577,14 @@ internal static class UfcsRewriter
         var handlers = projection.Handlers
             .Select(h => RewriteWhenHandler(h, functionsByName, typeFieldsByName))
             .ToList();
-        return projection with { InitBlock = initBlock, Handlers = handlers };
+        // A projection's verify subject is its state, held in a shape that
+        // shares the projection's name by convention, so its fields seed the
+        // predicate scope (e.g. `Count.IsPositive()` lowers to `IsPositive(Count)`).
+        var subjectScope = BuildSubjectScope(TypeRef.Simple(projection.Name), typeFieldsByName);
+        var verifyBlocks = projection.VerifyBlocks
+            .Select(vb => RewriteVerifyBlock(vb, subjectScope, functionsByName, typeFieldsByName))
+            .ToList();
+        return projection with { InitBlock = initBlock, Handlers = handlers, VerifyBlocks = verifyBlocks };
     }
 
     private static WhenHandler RewriteWhenHandler(
@@ -653,6 +696,22 @@ internal static class UfcsRewriter
                     TryRewriteUfcsCall(memberAccess, arguments, scope, functionsByName, typeFieldsByName, out var rewrittenCall))
                 {
                     return rewrittenCall is CallExpr ufcsCall ? QualifyCrossModuleCall(ufcsCall) : rewrittenCall;
+                }
+
+                // A bare-identifier receiver parses as a qualified call target
+                // (`Amount.IsPositive()` -> CallExpr(QualifiedIdentifierExpr)),
+                // not a member access. Treat a two-part target whose head is a
+                // scoped value as the same UFCS form; the receiver-type guard in
+                // TryRewriteUfcsCall keeps module/type qualifiers (whose head is
+                // not a value) from lowering.
+                if (target is QualifiedIdentifierExpr { Parts.Count: 2 } qualifiedTarget &&
+                    TryRewriteUfcsCall(
+                        new MemberAccessExpr(
+                            new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location),
+                            qualifiedTarget.Parts[1], qualifiedTarget.Location),
+                        arguments, scope, functionsByName, typeFieldsByName, out var qualifiedUfcs))
+                {
+                    return qualifiedUfcs is CallExpr qufcsCall ? QualifyCrossModuleCall(qufcsCall) : qualifiedUfcs;
                 }
 
                 return QualifyCrossModuleCall(call with { Target = target, Arguments = arguments });
