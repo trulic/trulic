@@ -17,14 +17,15 @@ namespace Trulic.Compiler.Tests.Diagnostics;
 public class DiagnosticCodeContractTests
 {
     /// <summary>
-    /// Thousands-digit ranges with codes assigned today. <c>6xxx</c>-<c>7xxx</c>
-    /// are reserved for future user-facing categories and <c>9xxx</c> for
+    /// Thousands-digit ranges with codes assigned today. <c>7xxx</c>
+    /// is reserved for future user-facing categories and <c>9xxx</c> is
     /// formatter/style; <c>5xxx</c> is the LSP-refactoring-refusal range
-    /// (#267) and <c>8xxx</c> the tool-internal-error range allocated by
-    /// ADR-0003. A code may not land in a reserved range until that range
-    /// is allocated both here and in <c>docs/diagnostics.md</c>.
+    /// (#267), <c>6xxx</c> the refactoring-suggestion range (#209), and
+    /// <c>8xxx</c> the tool-internal-error range allocated by ADR-0003. A code
+    /// may not land in a reserved range until that range is allocated both here
+    /// and in <c>docs/diagnostics.md</c>.
     /// </summary>
-    private static readonly int[] AllocatedRanges = [1, 2, 3, 4, 5, 8, 9];
+    private static readonly int[] AllocatedRanges = [1, 2, 3, 4, 5, 6, 8, 9];
 
     // Reflection over DiagnosticCodes is deterministic; compute once and reuse.
     private static readonly List<(string Name, string Code)> AllCodes =
