@@ -600,7 +600,7 @@ public static class TransitionAnalyzer
     /// and (per #289) <c>match</c> arms.
     /// </summary>
     private static bool IsComparisonPattern(AstNode pattern) =>
-        pattern is BinaryExpr { Left: IdentifierExpr { Name: "_" } };
+        ComparisonPatterns.IsLeadingOperatorPattern(pattern);
 
     private static bool HasComparisonPattern(MatchExpr match) =>
         match.Arms.Any(a => IsComparisonPattern(a.Pattern));

@@ -170,6 +170,59 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
+    public void MatchWithComparisonOverAliasChain_Compiles()
+    {
+        // #289: when the match subject is an alias whose base is itself an
+        // alias, the relational switch must be lowered over the underlying
+        // primitive — `amount.Value.Value`, not the intermediate `Cents`
+        // wrapper — or Roslyn rejects the relational pattern. Regression for
+        // multi-level alias unwrapping.
+        AssertEmittedCodeCompiles("""
+            module Test.Match
+
+            type Cents: Integer
+            type Amount: Cents
+
+            pure Tier(amount: Amount): String
+              verify "tiers" {
+                (500) == "high"
+                (5)   == "low"
+              }
+            {
+              return match amount {
+                >= 100 => "high"
+                _      => "low"
+              };
+            }
+            """);
+    }
+
+    [Fact]
+    public void TableWithComparisonOverAliasChain_Compiles()
+    {
+        // The decision-table path shares the alias-unwrap logic, so a table
+        // input typed by a multi-level alias chain must unwrap the full depth.
+        AssertEmittedCodeCompiles("""
+            module Test.Table
+
+            type Cents: Integer
+            type Amount: Cents
+
+            pure Tier(amount: Amount): String
+              verify "tiers" {
+                (500) == "high"
+                (5)   == "low"
+              }
+            {
+              return table (amount) {
+                (>= 100) => "high"
+                (_)      => "low"
+              };
+            }
+            """);
+    }
+
+    [Fact]
     public void PureFunction_WithReject_Compiles()
     {
         // Use CSharpEmitter.Emit(module) to get the full module output

@@ -41,13 +41,16 @@ internal static class UfcsRewriter
     private static bool _codeGenPath;
 
     /// <summary>
-    /// Names of constrained type aliases visible to the module. A decision
-    /// table's input variable typed by an alias is rewritten to a
-    /// <c>.Value</c> access so the table's constant and relational patterns
-    /// match against the alias's primitive base type.
+    /// Constrained type aliases visible to the module, mapped to their declared
+    /// base type. A decision table's input variable (or a <c>match</c> subject,
+    /// per #289) typed by an alias is rewritten to a <c>.Value</c> access so the
+    /// table's constant and relational patterns match against the alias's
+    /// primitive base. The base may itself be an alias
+    /// (<c>type Cents: Integer; type Amount: Cents</c>), so the chain is walked
+    /// to the underlying primitive — see <see cref="AliasUnwrapDepth"/>.
     /// </summary>
     [ThreadStatic]
-    private static HashSet<string>? _aliasNames;
+    private static Dictionary<string, TypeRef>? _aliasBaseByName;
 
     /// <summary>
     /// Shape field names that an unqualified identifier inside the current
@@ -96,7 +99,7 @@ internal static class UfcsRewriter
             _unionVariants = null;
             _codeGenPath = false;
             _transitionFieldRefs = null;
-            _aliasNames = null;
+            _aliasBaseByName = null;
         }
     }
 
@@ -180,9 +183,12 @@ internal static class UfcsRewriter
             // Index alias names across every visible module (aliases are
             // often declared in a shared module and used cross-module).
             var aliasSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
-            _aliasNames = new HashSet<string>(
-                aliasSource.SelectMany(m => m.Declarations.OfType<TypeAliasDecl>().Select(a => a.Name)),
-                StringComparer.Ordinal);
+            var aliasBase = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+            foreach (var m in aliasSource)
+                foreach (var a in m.Declarations.OfType<TypeAliasDecl>())
+                    if (!aliasBase.ContainsKey(a.Name)) // first-wins on duplicate names
+                        aliasBase[a.Name] = a.BaseType;
+            _aliasBaseByName = aliasBase;
 
             var unionVariants = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
             foreach (var u in module.Declarations.OfType<UnionDecl>())
@@ -881,21 +887,54 @@ internal static class UfcsRewriter
     {
         var rewritten = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName);
 
-        if (_codeGenPath && _aliasNames is not null
-            && subjectType is not null && _aliasNames.Contains(subjectType.Name)
+        if (_codeGenPath && _aliasBaseByName is not null
+            && subjectType is not null && _aliasBaseByName.ContainsKey(subjectType.Name)
             && match.Arms.Any(a => PatternNeedsPrimitiveSubject(a.Pattern)))
         {
-            return new MemberAccessExpr(rewritten, "Value", match.Subject.Location);
+            return UnwrapAlias(rewritten, AliasUnwrapDepth(subjectType.Name), match.Subject.Location);
         }
 
         return rewritten;
+    }
+
+    /// <summary>
+    /// The number of <c>.Value</c> unwraps needed to reach the underlying
+    /// primitive of <paramref name="typeName"/>: 1 for an alias directly over a
+    /// primitive, more when the alias's base is itself an alias
+    /// (<c>type Cents: Integer; type Amount: Cents</c>). Relational and constant
+    /// C# patterns only apply to the primitive, so an alias-typed match/table
+    /// subject must be unwrapped the full chain depth or the emitted switch is
+    /// uncompilable.
+    /// </summary>
+    private static int AliasUnwrapDepth(string typeName)
+    {
+        var depth = 0;
+        var current = typeName;
+        var guard = 0;
+        while (_aliasBaseByName is not null
+            && _aliasBaseByName.TryGetValue(current, out var baseType)
+            && guard++ < 1000) // cycle guard; a cyclic alias is a semantic error
+        {
+            depth++;
+            current = baseType.Name;
+        }
+        return depth;
+    }
+
+    /// <summary>Wraps <paramref name="subject"/> in <paramref name="depth"/>
+    /// nested <c>.Value</c> accesses to reach an alias chain's primitive.</summary>
+    private static AstNode UnwrapAlias(AstNode subject, int depth, SourceLocation location)
+    {
+        for (var i = 0; i < depth; i++)
+            subject = new MemberAccessExpr(subject, "Value", location);
+        return subject;
     }
 
     /// <summary>A comparison-predicate (<c>&gt;= 100.00</c>), literal, or
     /// negated-literal (<c>-10.00</c>, parsed as a <c>UnaryExpr</c>) pattern —
     /// the pattern shapes C# only permits over primitive subjects.</summary>
     private static bool PatternNeedsPrimitiveSubject(AstNode pattern) =>
-        pattern is BinaryExpr { Left: IdentifierExpr { Name: "_" } }
+        ComparisonPatterns.IsLeadingOperatorPattern(pattern)
         || pattern is LiteralExpr
         || pattern is UnaryExpr { Operand: LiteralExpr };
 
@@ -908,12 +947,12 @@ internal static class UfcsRewriter
     private static AstNode RewriteTableInputVar(
         AstNode inputVar, Dictionary<string, TypeRef> scope)
     {
-        if (!_codeGenPath || _aliasNames is null)
+        if (!_codeGenPath || _aliasBaseByName is null)
             return inputVar;
         if (inputVar is IdentifierExpr id
             && scope.TryGetValue(id.Name, out var type)
-            && _aliasNames.Contains(type.Name))
-            return new MemberAccessExpr(id, "Value", id.Location);
+            && _aliasBaseByName.ContainsKey(type.Name))
+            return UnwrapAlias(id, AliasUnwrapDepth(type.Name), id.Location);
         return inputVar;
     }
 

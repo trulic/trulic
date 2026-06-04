@@ -175,7 +175,7 @@ internal sealed partial class DocBuilder
     /// so <c>&gt;= 100.00</c> round-trips rather than leaking as <c>_ &gt;= 100.00</c>.</summary>
     private Doc BuildPattern(AstNode pattern)
     {
-        if (pattern is BinaryExpr { Left: IdentifierExpr { Name: "_" } } cmp && IsComparison(cmp.Operator))
+        if (ComparisonPatterns.IsLeadingOperatorPattern(pattern) && pattern is BinaryExpr cmp)
             return Doc.Concat(T(cmp.Operator + " "), Expr(cmp.Right));
         return Expr(pattern);
     }
@@ -273,9 +273,6 @@ internal sealed partial class DocBuilder
         "+" or "-" => 5,
         _ => 6, // *, /
     };
-
-    private static bool IsComparison(string op) =>
-        op is "<" or "<=" or ">" or ">=" or "==" or "!=";
 
     private static string TypeRefText(TypeRef t) => t.Format();
 }
