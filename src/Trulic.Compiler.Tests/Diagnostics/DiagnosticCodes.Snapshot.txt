@@ -85,3 +85,5 @@ TRULIC5008	RefactorRequiresFileOperations
 TRULIC5009	ExtractInvalidSelection
 TRULIC5010	RenameAmbiguousSymbol
 TRULIC8001	EncoderInternalFailure
+TRULIC9001	FileNotFormatted
+TRULIC9002	FormatterWouldDropComment

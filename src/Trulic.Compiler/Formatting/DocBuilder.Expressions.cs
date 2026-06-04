@@ -1,0 +1,279 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Formatting;
+
+internal sealed partial class DocBuilder
+{
+    // -------------------------------------------------------------------------
+    // Blocks and statements
+    // -------------------------------------------------------------------------
+
+    private Doc BuildBlock(Block block)
+    {
+        var items = new List<Doc>();
+
+        void Append(AstNode node, Doc doc)
+        {
+            // Re-attach comments that sit around this statement (#216): leading
+            // comments on their own line above it, and a trailing comment on its
+            // line. Without this the trivia would be pulled out of the block.
+            var leading = _trivia.TakeLeadingBefore(node.Location.Line);
+            AppendMemberLeading(items, leading, isFirst: items.Count == 0);
+            var trailing = _trivia.TakeTrailing(node.Location.Line);
+            items.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
+        }
+
+        foreach (var s in block.Statements)
+            Append(s, BuildStatement(s, semicolon: true));
+        if (block.TrailingExpr is not null)
+            Append(block.TrailingExpr, Doc.Concat(Expr(block.TrailingExpr), T(";")));
+
+        while (items.Count > 0 && IsBlankEntry(items[items.Count - 1]))
+            items.RemoveAt(items.Count - 1);
+
+        if (items.Count == 0)
+            return T("{ }");
+
+        var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, items)));
+        return Doc.Concat(T("{"), body, Doc.Hardline, T("}"));
+    }
+
+    private Doc BuildStatement(AstNode node, bool semicolon)
+    {
+        var semi = semicolon ? ";" : string.Empty;
+        switch (node)
+        {
+            case LetStatement let:
+                var typeAnno = let.TypeAnnotation is null ? string.Empty : ": " + let.TypeAnnotation.Format();
+                return Doc.Concat(T("let " + let.Name + typeAnno + " = "), Expr(let.Value), T(semi));
+            case ReturnStatement ret:
+                return Doc.Concat(T("return "), Expr(ret.Value), T(semi));
+            case RejectStatement rej:
+                return Doc.Concat(T("reject "), Expr(rej.Error), T(semi));
+            case EmitStatement emit:
+                return Doc.Concat(T("emit "), Expr(emit.Event), T(semi));
+            case IfStatement ifs:
+                return BuildIfStatement(ifs); // never takes a semicolon
+            case ExprStatement es:
+                return Doc.Concat(Expr(es.Expression), T(semi));
+            default:
+                return Doc.Concat(Expr(node), T(semi));
+        }
+    }
+
+    private Doc BuildIfStatement(IfStatement ifs)
+    {
+        var doc = Doc.Concat(T("if ("), Expr(ifs.Condition), T(") "), BuildBlock(ifs.ThenBlock));
+        if (ifs.ElseBlock is not null)
+            doc = Doc.Concat(doc, T(" else "), BuildBlock(ifs.ElseBlock));
+        return doc;
+    }
+
+    // -------------------------------------------------------------------------
+    // Expressions
+    // -------------------------------------------------------------------------
+
+    private Doc Expr(AstNode node) => node switch
+    {
+        LiteralExpr l => T(Literal(l)),
+        IdentifierExpr id => T(id.Name),
+        QualifiedIdentifierExpr q => T(string.Join(".", q.Parts)),
+        BinaryExpr b => BuildBinary(b),
+        UnaryExpr u => Doc.Concat(T(u.Operator), ParenIf(u.Operand, Prec(u.Operand) < 7)),
+        RoundedDivisionExpr r => BuildRoundedDivision(r),
+        CallExpr c => Doc.Concat(Expr(c.Target), ArgList(c.Arguments)),
+        MemberAccessExpr m => Doc.Concat(ParenIf(m.Object, Prec(m.Object) < 100), T("." + m.MemberName)),
+        IndexExpr ix => Doc.Concat(ParenIf(ix.Collection, Prec(ix.Collection) < 100), T("["), Expr(ix.Index), T("]")),
+        WithExpr w => Doc.Concat(Expr(w.Base), T(" with "), BraceFields(w.Assignments.Select(Expr).ToList(), w.TrailingComma)),
+        ConstructExpr ce => Doc.Concat(T(ce.Type.Format() + " "), BraceFields(ce.Assignments.Select(BuildFieldAssignment).ToList(), ce.TrailingComma)),
+        SomeExpr s => Doc.Concat(T("Some("), Expr(s.Value), T(")")),
+        NoneExpr => T("None"),
+        IfExpr ife => Doc.Concat(T("if ("), Expr(ife.Condition), T(") { "), Expr(ife.ThenBranch), T(" } else { "), Expr(ife.ElseBranch), T(" }")),
+        ListExpr list => BuildList(list),
+        LambdaExpr lam => Doc.Concat(T(lam.Parameter + " => "), Expr(lam.Body)),
+        MatchExpr mt => BuildMatch(mt),
+        TableExpr tb => BuildTable(tb),
+        FieldAssignment fa => BuildFieldAssignment(fa),
+        IndexedFieldAssignment ifa => BuildIndexedFieldAssignment(ifa),
+        _ => T($"/* unsupported expr: {node.GetType().Name} */"),
+    };
+
+    private static string Literal(LiteralExpr l) => l.Kind switch
+    {
+        LiteralKind.String => Quote(l.RawValue),
+        LiteralKind.None => "None",
+        _ => l.RawValue,
+    };
+
+    private Doc BuildBinary(BinaryExpr b)
+    {
+        var p = OpPrec(b.Operator);
+        var left = ParenIf(b.Left, Prec(b.Left) < p);
+        var right = ParenIf(b.Right, Prec(b.Right) <= p);
+        return Doc.Concat(left, T(" " + b.Operator + " "), right);
+    }
+
+    private Doc BuildRoundedDivision(RoundedDivisionExpr r)
+    {
+        var left = ParenIf(r.Left, Prec(r.Left) < 6);
+        var right = ParenIf(r.Right, Prec(r.Right) <= 6);
+        return Doc.Concat(left, T(" / "), right, T($" rounded {r.RoundingMode} to {r.DecimalPlaces}"));
+    }
+
+    private Doc BuildList(ListExpr list)
+    {
+        var items = list.Elements.Select(Expr).ToList();
+        // Only event/emit lists (parsed with a trailing-comma grammar) may break
+        // across lines; a plain list literal's grammar has no newline tolerance,
+        // so it stays inline.
+        if (list.TrailingComma)
+            return DelimitedList("[", "]", items, forceBreak: true, spaceWhenInline: false);
+        if (items.Count == 0)
+            return T("[]");
+        return Doc.Concat(T("["), Doc.Join(T(", "), items), T("]"));
+    }
+
+    private Doc BuildMatch(MatchExpr mt)
+    {
+        var header = Doc.Concat(T("match "), Expr(mt.Subject));
+        var arms = mt.Arms.Select(BuildMatchArm).ToList();
+        var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, arms)));
+        return Doc.Concat(header, T(" {"), body, Doc.Hardline, T("}"));
+    }
+
+    private Doc BuildMatchArm(MatchArm arm)
+    {
+        var head = Expr(arm.Pattern);
+        var guard = arm.Guard is null ? Doc.Nil : Doc.Concat(T(" when "), Expr(arm.Guard));
+        var body = arm.Body is Block block
+            ? Doc.Concat(T(" "), BuildBlock(block))
+            : Doc.Concat(T(" "), BuildStatement(arm.Body, semicolon: false));
+        return Doc.Concat(head, guard, T(" =>"), body);
+    }
+
+    private Doc BuildTable(TableExpr tb)
+    {
+        var inputs = string.Join(", ", tb.InputVars.Select(i => i is IdentifierExpr id ? id.Name : ""));
+        var header = T("table (" + inputs + ")");
+        var rows = tb.Rows.Select(BuildTableRow).ToList();
+        var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, rows)));
+        return Doc.Concat(header, T(" {"), body, Doc.Hardline, T("}"));
+    }
+
+    private Doc BuildTableRow(TableRow row)
+    {
+        var patterns = row.Patterns.Select(BuildTablePattern).ToList();
+        var head = Doc.Concat(T("("), Doc.Join(T(", "), patterns), T(")"));
+        return Doc.Concat(head, T(" => "), Expr(row.Result));
+    }
+
+    /// <summary>A comparison pattern (<c>&gt;= 100.00</c>) parses to a binary with
+    /// a synthetic <c>_</c> left operand; render it without the placeholder.</summary>
+    private Doc BuildTablePattern(AstNode pattern)
+    {
+        if (pattern is BinaryExpr { Left: IdentifierExpr { Name: "_" } } cmp && IsComparison(cmp.Operator))
+            return Doc.Concat(T(cmp.Operator + " "), Expr(cmp.Right));
+        return Expr(pattern);
+    }
+
+    private Doc BuildFieldAssignment(FieldAssignment fa) =>
+        Doc.Concat(T(string.Join(".", fa.Path) + ": "), Expr(fa.Value));
+
+    /// <summary>A deep-path assignment whose segments may carry an indexer,
+    /// e.g. <c>Items[0].Qty: value</c> (v0.3). Segments join with <c>.</c> and
+    /// an index renders as <c>[expr]</c> directly after its field name.</summary>
+    private Doc BuildIndexedFieldAssignment(IndexedFieldAssignment fa)
+    {
+        var segments = new List<Doc>(fa.Segments.Count);
+        foreach (var s in fa.Segments)
+        {
+            var seg = T(s.FieldName);
+            if (s.Index is not null)
+                seg = Doc.Concat(seg, T("["), Expr(s.Index), T("]"));
+            segments.Add(seg);
+        }
+        return Doc.Concat(Doc.Join(T("."), segments), T(": "), Expr(fa.Value));
+    }
+
+    // -------------------------------------------------------------------------
+    // List / brace helpers
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// A call argument list. The call grammar has no newline tolerance inside
+    /// the parentheses, so arguments always render inline — a long call simply
+    /// overflows the line width rather than producing unparseable output.
+    /// </summary>
+    private Doc ArgList(IReadOnlyList<AstNode> args)
+    {
+        if (args.Count == 0)
+            return T("()");
+        var items = args.Select(Expr).ToList();
+        return Doc.Concat(T("("), Doc.Join(T(", "), items), T(")"));
+    }
+
+    private static Doc BraceFields(IReadOnlyList<Doc> items, bool forceBreak) =>
+        DelimitedList("{", "}", items, forceBreak, spaceWhenInline: true);
+
+    /// <summary>
+    /// A delimited comma list. With <paramref name="forceBreak"/> (a source
+    /// trailing comma) it always breaks one-per-line with a trailing comma;
+    /// otherwise it groups, staying inline when it fits.
+    /// </summary>
+    private static Doc DelimitedList(string open, string close, IReadOnlyList<Doc> items, bool forceBreak, bool spaceWhenInline)
+    {
+        if (items.Count == 0)
+            return T(spaceWhenInline ? open + " " + close : open + close);
+
+        if (forceBreak)
+        {
+            var hsep = Doc.Concat(T(","), Doc.Hardline);
+            return Doc.Concat(
+                T(open),
+                Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(hsep, items), T(","))),
+                Doc.Hardline,
+                T(close));
+        }
+
+        var gap = spaceWhenInline ? Doc.Line : Doc.Softline;
+        var inner = Doc.Concat(
+            T(open),
+            Doc.Indent(Doc.Concat(gap, Doc.Join(Doc.Concat(T(","), Doc.Line), items), Doc.IfBreak(T(","), Doc.Nil))),
+            gap,
+            T(close));
+        return Doc.Group(inner);
+    }
+
+    // -------------------------------------------------------------------------
+    // Precedence (mirrors the parser's operator chain)
+    // -------------------------------------------------------------------------
+
+    private Doc ParenIf(AstNode node, bool parenthesize) =>
+        parenthesize ? Doc.Concat(T("("), Expr(node), T(")")) : Expr(node);
+
+    private static int Prec(AstNode node) => node switch
+    {
+        BinaryExpr b => OpPrec(b.Operator),
+        UnaryExpr => 7,
+        RoundedDivisionExpr => 6,
+        IfExpr or MatchExpr or WithExpr or LambdaExpr or TableExpr => 0,
+        _ => 100,
+    };
+
+    private static int OpPrec(string op) => op switch
+    {
+        "||" => 1,
+        "&&" => 2,
+        "==" or "!=" => 3,
+        "<" or "<=" or ">" or ">=" => 4,
+        "+" or "-" => 5,
+        _ => 6, // *, /
+    };
+
+    private static bool IsComparison(string op) =>
+        op is "<" or "<=" or ">" or ">=" or "==" or "!=";
+
+    private static string TypeRefText(TypeRef t) => t.Format();
+}

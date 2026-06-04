@@ -35,6 +35,10 @@ app.Configure(config =>
             .WithDescription("Render living documentation (JSON + Markdown + Mermaid) from .trulic sources")
             .WithExample("compile", "docs", "--input", "./domain", "--output", "./docs-out");
 
+        compile.AddCommand<CompileFormatCommand>("format")
+            .WithDescription("Rewrite .trulic sources into Trulic's canonical format")
+            .WithExample("compile", "format", "--input", "./domain");
+
         // `compile run` was removed in v0.2; keep the slot wired to a
         // stub command that prints a friendly redirect so users running
         // the old command get a clear next step rather than an

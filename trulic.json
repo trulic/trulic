@@ -1,0 +1,8 @@
+{
+  "formatting": {
+    "indentStyle": "Spaces2"
+  },
+  "diagnostics": {
+    "TRULIC9001": "error"
+  }
+}

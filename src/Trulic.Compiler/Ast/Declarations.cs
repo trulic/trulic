@@ -248,7 +248,15 @@ public record TransitionArrow(
     IReadOnlyList<FieldAssignment> WithUpdates,
     IReadOnlyList<string> Fulfills,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>
+    /// True when the source wrote a trailing comma after the last
+    /// <c>with { … }</c> update. The formatter (#216) uses it as the multi-line
+    /// escape hatch. Ignored elsewhere.
+    /// </summary>
+    public bool WithTrailingComma { get; init; }
+}
 
 /// <summary>
 /// A forbidden transition path: prevents invalid state transitions at compile time.
@@ -306,6 +314,13 @@ public record VerifyExpectation(
 ) : AstNode(Location)
 {
     public string ComparisonOp { get; init; } = "==";
+
+    /// <summary>
+    /// True when the source wrote a trailing comma after the last entry of the
+    /// <c>is { … }</c> pattern or the <c>emits [ … ]</c> list. The formatter
+    /// (#216) uses it as the multi-line escape hatch. Ignored elsewhere.
+    /// </summary>
+    public bool TrailingComma { get; init; }
 
     /// <summary>
     /// True when the tag expectation is negated: <c>is value not tagged [@Tag]</c>

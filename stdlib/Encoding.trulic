@@ -15,7 +15,7 @@ rationale {
 /// Used for checksums, binary data display, and debugging.
 public extern ToHex(data: Bytes): String
   verify "RFC 4648 hex encoding" {
-    (Bytes.Empty)             == ""
+    (Bytes.Empty) == ""
     (Bytes.FromString("abc")) == "616263"
   }
 
@@ -36,7 +36,7 @@ public extern FromHex(text: String): Result<Bytes, EncodingError>
 /// Uses standard Base64 alphabet with padding.
 public extern ToBase64(data: Bytes): String
   verify "RFC 4648 base64 encoding" {
-    (Bytes.Empty)             == ""
+    (Bytes.Empty) == ""
     (Bytes.FromString("abc")) == "YWJj"
   }
 
@@ -57,7 +57,7 @@ public extern FromBase64(text: String): Result<Bytes, EncodingError>
 /// All valid Unicode strings can be encoded.
 public extern ToUtf8(text: String): Bytes
   verify "UTF-8 encoding" {
-    ("")    == Bytes.Empty
+    ("") == Bytes.Empty
     ("abc") == Bytes.FromHex("616263")
   }
 
@@ -77,13 +77,13 @@ public extern FromUtf8(data: Bytes): Result<String, EncodingError>
 error EncodingError {
   /// Invalid hexadecimal character encountered
   InvalidHexCharacter(Position: Integer, Character: String)
-  
+
   /// Hexadecimal string has odd length (must be even)
   InvalidHexLength(Length: Integer)
-  
+
   /// Invalid Base64 character encountered
   InvalidBase64Character(Position: Integer, Character: String)
-  
+
   /// Invalid UTF-8 byte sequence
   InvalidUtf8Sequence(Position: Integer)
 }

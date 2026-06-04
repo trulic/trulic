@@ -27,8 +27,7 @@ error MoneyError {
 
 pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
   rejects MoneyError
-  check a.Currency == b.Currency
-    rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency)
+  check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency)
   verify "Same currency adds" {
     (MoneyValue.TenUsd, MoneyValue.TenUsd) is { Amount: 20.00, Currency: "USD" }
   }
@@ -44,8 +43,7 @@ pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
 
 pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue
   rejects MoneyError
-  check a.Currency == b.Currency
-    rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency)
+  check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency)
   verify "Same currency subtracts" {
     (MoneyValue.TenUsd, MoneyValue.TenUsd) is { Amount: 0.00, Currency: "USD" }
   }

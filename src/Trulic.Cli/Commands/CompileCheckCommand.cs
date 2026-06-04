@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Cli.Commands;
@@ -50,10 +51,13 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
         foreach (var diag in configDiagnostics)
             RenderDiagnostic(diag);
 
+        var formattingOptions = config.Formatting ?? FormattingOptions.Default;
+
         var sw = Stopwatch.StartNew();
         var parsedModules = new List<ModuleDecl>();
         var errorCount = 0;
         var warningCount = 0;
+        var formatDiagnostics = new List<(string FileName, Diagnostic Diagnostic)>();
 
         // Parse
         foreach (var filePath in files)
@@ -61,7 +65,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             cancellationToken.ThrowIfCancellationRequested();
             var fileName = Path.GetFileName(filePath);
             var source = File.ReadAllText(filePath);
-            var (module, diagnostics) = TrulicParser.TryParse(source);
+            var (module, diagnostics, lex) = TrulicParser.TryParseWithLex(source);
 
             if (module is not null)
             {
@@ -70,6 +74,30 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
                 {
                     var declCount = module.Declarations.Count;
                     AnsiConsole.MarkupLine($"  [green]\u2713[/] {fileName} ({declCount} declarations)");
+                }
+
+                // Canonical-formatting check (#217). Reuse the lex+parse above
+                // rather than re-parsing inside the formatter.
+                var formatted = Formatter.FormatParsed(source, lex, module, formattingOptions);
+                if (formatted.Output is not null)
+                {
+                    // One TRULIC9001 per file whose content differs from canonical.
+                    if (formatted.Output != source)
+                    {
+                        formatDiagnostics.Add((fileName, new Diagnostic(
+                            DiagnosticCodes.FileNotFormatted,
+                            $"File is not formatted. Run `compile format --input {settings.InputDir}`.",
+                            DiagnosticSeverity.Warning,
+                            new SourceLocation(1, 1))));
+                    }
+                }
+                else
+                {
+                    // The formatter refused (e.g. TRULIC9002 dropped-comment
+                    // backstop). Surface it so the file is not silently reported
+                    // as clean when `compile format` cannot canonicalize it.
+                    foreach (var d in formatted.Diagnostics)
+                        formatDiagnostics.Add((fileName, d));
                 }
             }
             else
@@ -95,6 +123,20 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             RenderDiagnostic(diag);
             if (diag.Severity == DiagnosticSeverity.Error) errorCount++;
             if (diag.Severity == DiagnosticSeverity.Warning) warningCount++;
+        }
+
+        // Formatting diagnostics carry a file name, so render and count them
+        // after applying any trulic.json severity override (TRULIC9001 is
+        // overridable; the Trulic repo escalates it to Error).
+        foreach (var (fileName, diag) in formatDiagnostics)
+        {
+            var effective = TrulicProjectConfigLoader.ApplyOverrides(new[] { diag }, config);
+            if (effective.Count == 0)
+                continue; // overridden to None
+            var d = effective[0];
+            RenderDiagnostic(d, fileName);
+            if (d.Severity == DiagnosticSeverity.Error) errorCount++;
+            if (d.Severity == DiagnosticSeverity.Warning) warningCount++;
         }
 
         sw.Stop();

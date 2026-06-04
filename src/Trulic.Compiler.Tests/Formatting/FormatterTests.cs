@@ -1,0 +1,165 @@
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Formatting;
+
+namespace Trulic.Compiler.Tests.Formatting;
+
+/// <summary>
+/// Rule-level tests for the Ast→Doc visitor and facade (#216). Each test feeds
+/// a small source through <see cref="Formatter.Format(string, FormattingOptions?)"/>
+/// and asserts a single canonical-style rule.
+/// </summary>
+public class FormatterTests
+{
+    private static string Fmt(string src, IndentStyle style = IndentStyle.Spaces2, int width = 100) =>
+        Formatter.FormatOrThrow(src, new FormattingOptions(width, style));
+
+    [Fact]
+    public void Imports_AreSortedByModulePath_AndTypeListsAlphabetized()
+    {
+        var src = "module M\nimport B.Two { Zeta, Alpha }\nimport A.One\n";
+        var output = Fmt(src);
+        Assert.Equal(
+            "module M\n\nimport A.One\nimport B.Two { Alpha, Zeta }\n",
+            output);
+    }
+
+    [Fact]
+    public void TopLevelDeclarations_AreSeparatedByExactlyOneBlankLine()
+    {
+        var src = "module M\n\n\n\ntrait A { X: Integer }\n\n\n\ntrait B { Y: Integer }\n";
+        var output = Fmt(src);
+        Assert.Equal(
+            "module M\n\ntrait A {\n  X: Integer\n}\n\ntrait B {\n  Y: Integer\n}\n",
+            output);
+    }
+
+    [Fact]
+    public void TrailingComma_ForcesOnePerLineBreak_EvenWhenItWouldFit()
+    {
+        var src = "module M\nshape S { A: Integer }\npure F(s: S): S\n  verify \"v\" { (S.X) is { A: 1, } }\n{ return s; }\n";
+        var output = Fmt(src);
+        Assert.Contains("is {\n", output);
+        Assert.Contains("A: 1,\n", output);
+    }
+
+    [Fact]
+    public void NoTrailingComma_StaysInlineWhenItFits()
+    {
+        var src = "module M\nshape S { A: Integer }\npure F(s: S): S\n  verify \"v\" { (S.X) is { A: 1 } }\n{ return s; }\n";
+        var output = Fmt(src);
+        Assert.Contains("is { A: 1 }", output);
+    }
+
+    [Fact]
+    public void OperatorPrecedence_ParenthesesArePreserved()
+    {
+        var src = "module M\npure F(a: Decimal, b: Decimal): Decimal { return a * (1.0 - b); }\n";
+        var output = Fmt(src);
+        Assert.Contains("return a * (1.0 - b);", output);
+    }
+
+    [Fact]
+    public void OperatorPrecedence_RedundantParensAreDropped()
+    {
+        var src = "module M\npure F(a: Integer, b: Integer): Integer { return (a + b) + 1; }\n";
+        var output = Fmt(src);
+        Assert.Contains("return a + b + 1;", output);
+    }
+
+    [Fact]
+    public void LeadingComment_SticksToTheDeclaration()
+    {
+        var src = "module M\n\n// note\ntrait A { X: Integer }\n";
+        var output = Fmt(src);
+        Assert.Contains("// note\ntrait A {", output);
+    }
+
+    [Fact]
+    public void TrailingComment_StaysOnTheSameLine()
+    {
+        var src = "module M\nshape S {\n  A: Integer  // the field\n}\n";
+        var output = Fmt(src);
+        Assert.Contains("A: Integer  // the field", output);
+    }
+
+    [Fact]
+    public void StandaloneCommentBlock_IsPreservedBetweenBlankLines()
+    {
+        var src = "module M\n\n// ---\n// section\n// ---\n\ntrait A { X: Integer }\n";
+        var output = Fmt(src);
+        Assert.Contains("// ---\n// section\n// ---\n\ntrait A {", output);
+    }
+
+    [Fact]
+    public void IndentStyle_Tab_IsHonored()
+    {
+        var src = "module M\ntrait A { X: Integer }\n";
+        var output = Fmt(src, IndentStyle.Tab);
+        Assert.Contains("\n\tX: Integer\n", output);
+    }
+
+    [Fact]
+    public void IndentStyle_Spaces4_IsHonored()
+    {
+        var src = "module M\ntrait A { X: Integer }\n";
+        var output = Fmt(src, IndentStyle.Spaces4);
+        Assert.Contains("\n    X: Integer\n", output);
+    }
+
+    [Fact]
+    public void Output_AlwaysEndsWithExactlyOneTrailingNewline()
+    {
+        var output = Fmt("module M\ntrait A { X: Integer }\n\n\n");
+        Assert.EndsWith("}\n", output);
+        Assert.False(output.EndsWith("\n\n"));
+    }
+
+    [Fact]
+    public void EmptyBlock_RendersWithOneSpace()
+    {
+        var output = Fmt("module M\nshape S { }\n");
+        Assert.Contains("shape S { }", output);
+    }
+
+    [Fact]
+    public void ComparisonPatternInTable_RendersWithoutWildcardPlaceholder()
+    {
+        var src = "module M\npure F(x: Integer): Integer {\n  return table (x) {\n    (>= 10) => 1\n    (_) => 0\n  };\n}\n";
+        var output = Fmt(src);
+        Assert.Contains("(>= 10) => 1", output);
+        Assert.Contains("(_) => 0", output);
+    }
+
+    [Fact]
+    public void ParseError_BailsWithDiagnostic_NoOutput()
+    {
+        var result = Formatter.Format("module M\ntrait {{{ broken");
+        Assert.Null(result.Output);
+        Assert.NotEmpty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void Format_IsIdempotent_OnAReflowedSnippet()
+    {
+        var src = "module M\n\n\nimport Z\nimport A\n// c\npure F(aaaaaaaaaa: Integer, bbbbbbbbbb: Integer, cccccccccc: Integer, dddddddddd: Integer): Integer { return aaaaaaaaaa; }\n";
+        var once = Fmt(src);
+        var twice = Fmt(once);
+        Assert.Equal(once, twice);
+    }
+
+    [Fact]
+    public void Format_PreservesCrlf_WhenInputUsesCrlf()
+    {
+        var output = Fmt("module M\r\ntrait A { X: Integer }\r\n");
+        // Every newline is part of a CRLF pair — no bare LF survives.
+        Assert.Contains("\r\n", output);
+        Assert.DoesNotContain(output.Replace("\r\n", ""), "\n");
+    }
+
+    [Fact]
+    public void Format_PreservesLf_WhenInputUsesLf()
+    {
+        var output = Fmt("module M\ntrait A { X: Integer }\n");
+        Assert.DoesNotContain('\r', output);
+    }
+}

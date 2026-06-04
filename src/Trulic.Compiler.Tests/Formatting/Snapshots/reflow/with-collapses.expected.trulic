@@ -1,0 +1,10 @@
+module M
+
+shape S {
+    A: Integer
+}
+
+pure F(s: S): S
+{
+    return s with { A: 1 };
+}

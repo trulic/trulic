@@ -1,0 +1,6 @@
+module M
+
+shape S {
+    A: Integer  /* a */ /* b */
+    B: Integer
+}

@@ -1,0 +1,9 @@
+module M
+
+import A
+import Z
+
+// note between imports
+trait T {
+    X: Integer
+}

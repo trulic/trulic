@@ -1,3 +1,5 @@
+using Trulic.Compiler.Formatting;
+
 namespace Trulic.Compiler.Config;
 
 /// <summary>
@@ -9,12 +11,18 @@ namespace Trulic.Compiler.Config;
 /// not declare its own file-level <c>namespace</c> clause emits into
 /// <c>{NamespacePrefix}.{ModuleName}</c>. Null when not configured.
 /// </param>
+/// <param name="Formatting">
+/// The <c>formatting</c> section knobs (#217). Null when the file declares no
+/// <c>formatting</c> section; consumers fall back to
+/// <see cref="FormattingOptions.Default"/>.
+/// </param>
 public sealed record TrulicProjectConfig(
     IReadOnlyDictionary<string, string> Trackers,
     IReadOnlyDictionary<string, ConfigSeverityOverride> Diagnostics,
     string? TrulicLang = null,
     VerifyConfig? Verify = null,
-    string? NamespacePrefix = null)
+    string? NamespacePrefix = null,
+    FormattingOptions? Formatting = null)
 {
     /// <summary>Default config used when no <c>trulic.json</c> is found.</summary>
     public static readonly TrulicProjectConfig Empty = new(

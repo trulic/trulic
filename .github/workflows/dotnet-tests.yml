@@ -43,6 +43,15 @@ jobs:
       - name: Build
         run: dotnet build src/Trulic.sln --no-restore -c Release
 
+      - name: Formatting gate
+        # Enforce Trulic's canonical format on the in-tree corpus (#219). The
+        # repo trulic.json pins indentStyle and escalates TRULIC9001 to Error,
+        # so an unformatted example/stdlib file fails the build here. Fix with
+        # `dotnet run --project src/Trulic.Cli -- compile format --input <dir>`.
+        run: |
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input examples --check
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input stdlib --check
+
       - name: Unit Tests
         run: |
           dotnet-coverage collect -f cobertura -o coverage/unit.xml \

@@ -1,0 +1,2 @@
+module M
+/* c */ trait A { X: Integer }

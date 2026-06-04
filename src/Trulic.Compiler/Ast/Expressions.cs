@@ -97,7 +97,16 @@ public record WithExpr(
     AstNode Base,
     IReadOnlyList<AstNode> Assignments,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>
+    /// True when the source wrote a trailing comma after the last assignment.
+    /// The formatter (#216) treats it as the single multi-line escape hatch:
+    /// a trailing comma forces the update block to break one-per-line even
+    /// when it would fit. Ignored by every other consumer.
+    /// </summary>
+    public bool TrailingComma { get; init; }
+}
 
 // ---------------------------------------------------------------------------
 // Match expression
@@ -141,7 +150,15 @@ public record ConstructExpr(
     TypeRef Type,
     IReadOnlyList<FieldAssignment> Assignments,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>
+    /// True when the source wrote a trailing comma after the last assignment.
+    /// The formatter (#216) uses it as the multi-line escape hatch (see
+    /// <see cref="WithExpr.TrailingComma"/>). Ignored by every other consumer.
+    /// </summary>
+    public bool TrailingComma { get; init; }
+}
 
 // ---------------------------------------------------------------------------
 // Option helpers
@@ -172,7 +189,16 @@ public record IfExpr(
 public record ListExpr(
     IReadOnlyList<AstNode> Elements,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>
+    /// True when the source wrote a trailing comma after the last element in a
+    /// context that permits one (e.g. a verify event list). The formatter
+    /// (#216) uses it as the multi-line escape hatch. Plain list literals never
+    /// set it. Ignored elsewhere.
+    /// </summary>
+    public bool TrailingComma { get; init; }
+}
 
 // ---------------------------------------------------------------------------
 // Lambda expression
