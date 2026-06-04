@@ -35,6 +35,8 @@ public static class DocPrinter
     /// <summary>Prints <paramref name="doc"/> to a string under <paramref name="options"/>.</summary>
     public static string Print(Doc doc, FormattingOptions options)
     {
+        if (doc == null) throw new System.ArgumentNullException(nameof(doc));
+        if (options == null) throw new System.ArgumentNullException(nameof(options));
         var width = options.LineWidth;
         var indentUnit = options.IndentUnit;
         var sb = new StringBuilder();

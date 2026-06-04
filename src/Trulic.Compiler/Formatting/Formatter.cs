@@ -24,6 +24,7 @@ public static class Formatter
     /// </summary>
     public static FormatResult Format(string source, FormattingOptions? options = null)
     {
+        if (source == null) throw new System.ArgumentNullException(nameof(source));
         options ??= FormattingOptions.Default;
 
         var lex = Lexer.Tokenize(source);
@@ -46,6 +47,9 @@ public static class Formatter
     /// </summary>
     public static FormatResult FormatParsed(string source, LexResult lex, Ast.ModuleDecl module, FormattingOptions? options = null)
     {
+        if (source == null) throw new System.ArgumentNullException(nameof(source));
+        if (lex == null) throw new System.ArgumentNullException(nameof(lex));
+        if (module == null) throw new System.ArgumentNullException(nameof(module));
         options ??= FormattingOptions.Default;
         return Render(source, lex, module, System.Array.Empty<Diagnostic>(), options);
     }
@@ -82,6 +86,7 @@ public static class Formatter
     /// </summary>
     public static string FormatOrThrow(string source, FormattingOptions? options = null)
     {
+        if (source == null) throw new System.ArgumentNullException(nameof(source));
         var result = Format(source, options);
         if (result.Output is null)
         {
