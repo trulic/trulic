@@ -312,7 +312,7 @@ public static class TransitionAnalyzer
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.NonExhaustiveMatch,
-                "Match with comparison patterns should include a wildcard (_) catch-all arm",
+                "Match with comparison patterns should include an unguarded wildcard (_) catch-all arm",
                 DiagnosticSeverity.Warning,
                 match.Location));
         }
