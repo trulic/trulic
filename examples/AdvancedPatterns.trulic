@@ -86,14 +86,14 @@ pure AttachmentSize(a: Attachment): Integer
 pure DiscountTier(amount: Money): String
   verify "Discount tiers" {
     (1000.00) == "platinum"
-    (100.00)  == "gold"
-    (0.00)    == "standard"
+    (100.00) == "gold"
+    (0.00) == "standard"
   }
 {
   return match amount {
     >= 1000.00 => "platinum"
-    >= 100.00  => "gold"
-    _          => "standard"
+    >= 100.00 => "gold"
+    _ => "standard"
   };
 }
 
