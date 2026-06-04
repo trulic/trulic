@@ -135,11 +135,21 @@ public static class IfRejectRewriter
         var lines = SplitLines(source);
 
         // Lines carrying a comment can't be moved by a line delete; the guard's
-        // span must be free of them (else fall back to the formatter).
-        var commentLines = new HashSet<int>(
-            lex.Trivia
-                .Where(t => t.Kind is TriviaKind.LineComment or TriviaKind.BlockComment)
-                .Select(t => t.Line));
+        // span must be free of them (else fall back to the formatter). A block
+        // comment spans every line from its start through the newlines in its
+        // captured text, so record all of them — not just the start line — or a
+        // multi-line `/* … */` straddling the guard would be silently dropped.
+        var commentLines = new HashSet<int>();
+        foreach (var t in lex.Trivia)
+        {
+            if (t.Kind is not (TriviaKind.LineComment or TriviaKind.BlockComment))
+                continue;
+            var lastLine = t.Kind == TriviaKind.BlockComment
+                ? t.Line + t.Value.Count(c => c == '\n')
+                : t.Line;
+            for (var line = t.Line; line <= lastLine; line++)
+                commentLines.Add(line);
+        }
 
         var planned = new List<SourceEdit>();
 
@@ -148,6 +158,11 @@ public static class IfRejectRewriter
         {
             var func = group.Function;
             var removed = group.Rewrites.SelectMany(r => r.StatementsToRemove).ToList();
+
+            // A rewrite always removes at least its `if`; guard against an empty
+            // set rather than letting Min/Max throw — analyzers decline, never crash.
+            if (removed.Count == 0)
+                return false;
 
             var spanStart = removed.Min(n => n.Location.Line);
             var spanEnd = removed.Max(EndLine);
@@ -264,7 +279,10 @@ public static class IfRejectRewriter
     private static string RenderCheckLine(CheckClause check, FormattingOptions options) =>
         $"check {Formatter.FormatExpression(check.Condition, options)} rejects {Formatter.FormatExpression(check.RejectsExpr, options)}";
 
-    private readonly record struct FunctionGroup(FunctionDecl Function, List<PreconditionRewrite> Rewrites);
+    // A reference record (not a struct): GroupByFunction mutates Rewrites in place
+    // via groups[idx], which on a value type would mutate a copy's list reference —
+    // technically works but a footgun. A reference type makes the intent plain.
+    private sealed record FunctionGroup(FunctionDecl Function, List<PreconditionRewrite> Rewrites);
 
     private static List<FunctionGroup> GroupByFunction(IReadOnlyList<PreconditionRewrite> rewrites)
     {
@@ -330,6 +348,10 @@ public static class IfRejectRewriter
                 End: Offset(lineStarts, source.Length, e.EndLine, e.EndColumn),
                 e.NewText))
             .OrderByDescending(e => e.Start)
+            // Tie-break by End descending so that at a shared Start a deletion
+            // (End > Start) is applied before a zero-width insertion (End == Start)
+            // and can't clobber the freshly inserted text.
+            .ThenByDescending(e => e.End)
             .ToList();
 
         var sb = new System.Text.StringBuilder(source);
@@ -374,7 +396,7 @@ public static class IfRejectRewriter
                 if (d is FunctionDecl f)
                 {
                     var bucket = byFunction.FirstOrDefault(b => ReferenceEquals(b.Function, f));
-                    if (bucket.Function is not null)
+                    if (bucket is not null)
                         return ApplyToFunction(f, bucket.Rewrites);
                 }
                 return d;

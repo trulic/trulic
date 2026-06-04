@@ -114,6 +114,41 @@ public class IfRejectRewriterMinimalEditTests
     }
 
     [Fact]
+    public void MultiLineBlockCommentInGuard_FallsBack_NeverDropsTheComment()
+    {
+        // A `/* … */` spanning several lines records every line it covers, not
+        // just its start, so the minimal path can't delete its tail. The rewrite
+        // falls back to the comment-preserving reprint (or refuses) — never a
+        // silent drop.
+        var source =
+            "module Test.Refactor\n" +
+            "\n" +
+            "pure Add(a: MoneyValue, b: MoneyValue): MoneyValue\n" +
+            "  rejects MoneyError\n" +
+            "{\n" +
+            "  if (a.Currency != b.Currency) {\n" +
+            "    /* currencies\n" +
+            "       must match */\n" +
+            "    reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);\n" +
+            "  }\n" +
+            "  return a;\n" +
+            "}\n";
+
+        var plan = IfRejectRewriter.PlanEdits(source, Spaces2);
+
+        if (plan.Edits is null)
+        {
+            Assert.Contains(plan.Diagnostics, d => d.Code == DiagnosticCodes.FormatterWouldDropComment);
+        }
+        else
+        {
+            Assert.True(plan.WholeDocument);
+            var output = IfRejectRewriter.Rewrite(source, Spaces2).Output;
+            Assert.Contains("must match", output);
+        }
+    }
+
+    [Fact]
     public void OnlyGuardLine_ScopesToASingleGuard()
     {
         var source =

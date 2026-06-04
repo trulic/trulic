@@ -140,7 +140,7 @@ public enum TokenKind
 /// position; <see cref="EndLine"/>/<see cref="EndColumn"/> are the 1-based
 /// end position, exclusive — one column past the token's last character (so a
 /// single-character token at column 5 ends at column 6). End positions are the
-/// source of truth the parser threads into <see cref="Ast.AstNode.End"/> for
+/// source of truth the parser threads into <see cref="Trulic.Compiler.Ast.AstNode.End"/> for
 /// span-accurate edits and diagnostics; multi-line tokens (rationale bodies)
 /// carry an <see cref="EndLine"/> greater than <see cref="Line"/>.
 /// </summary>
