@@ -252,7 +252,7 @@ internal static class UfcsRewriter
             .ToList();
 
         var verifyBlocks = func.VerifyBlocks
-            .Select(vb => RewriteVerifyBlock(vb, functionsByName, typeFieldsByName))
+            .Select(vb => RewriteVerifyBlock(vb, func, functionsByName, typeFieldsByName))
             .ToList();
 
         var proofBlocks = func.ProofBlocks
@@ -327,20 +327,38 @@ internal static class UfcsRewriter
 
     private static VerifyBlock RewriteVerifyBlock(
         VerifyBlock block,
+        FunctionDecl enclosingFunction,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
+        // The verify subject is the function's result; its fields form the
+        // implicit scope of an `is { … }` predicate. Seeding them by type lets
+        // UFCS lowering pick a receiver for a call on a bare subject field
+        // (e.g. `Amount.IsPositive()` -> `IsPositive(Amount)`); without it the
+        // call stays a member access and the emitted manifest, after rooting to
+        // `__value.Amount.IsPositive()`, fails to compile on a primitive field.
+        var subjectScope = BuildSubjectScope(enclosingFunction.ReturnType, typeFieldsByName);
         var assertions = block.Assertions
-            .Select(a => RewriteVerifyAssertion(a, functionsByName, typeFieldsByName))
+            .Select(a => RewriteVerifyAssertion(a, CopyScope(subjectScope), functionsByName, typeFieldsByName))
             .ToList();
         return block with { Assertions = assertions };
     }
 
-    private static VerifyAssertion RewriteVerifyAssertion(
-        VerifyAssertion assertion,
-        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+    /// <summary>
+    /// Field name -&gt; type scope for a verify subject (a shape/entity/trait
+    /// return type). Empty when the type has no known fields, leaving bare
+    /// identifiers unresolved exactly as before.
+    /// </summary>
+    private static Dictionary<string, TypeRef> BuildSubjectScope(
+        TypeRef? subjectType,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
-        => RewriteVerifyAssertion(assertion, NewScope(), functionsByName, typeFieldsByName);
+    {
+        var scope = NewScope();
+        if (subjectType is not null && typeFieldsByName.TryGetValue(subjectType.Name, out var fields))
+            foreach (var f in fields)
+                scope[f.Name] = f.Type;
+        return scope;
+    }
 
     private static VerifyAssertion RewriteVerifyAssertion(
         VerifyAssertion assertion,
@@ -652,6 +670,22 @@ internal static class UfcsRewriter
                     TryRewriteUfcsCall(memberAccess, arguments, scope, functionsByName, typeFieldsByName, out var rewrittenCall))
                 {
                     return rewrittenCall is CallExpr ufcsCall ? QualifyCrossModuleCall(ufcsCall) : rewrittenCall;
+                }
+
+                // A bare-identifier receiver parses as a qualified call target
+                // (`Amount.IsPositive()` -> CallExpr(QualifiedIdentifierExpr)),
+                // not a member access. Treat a two-part target whose head is a
+                // scoped value as the same UFCS form; the receiver-type guard in
+                // TryRewriteUfcsCall keeps module/type qualifiers (whose head is
+                // not a value) from lowering.
+                if (target is QualifiedIdentifierExpr { Parts.Count: 2 } qualifiedTarget &&
+                    TryRewriteUfcsCall(
+                        new MemberAccessExpr(
+                            new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location),
+                            qualifiedTarget.Parts[1], qualifiedTarget.Location),
+                        arguments, scope, functionsByName, typeFieldsByName, out var qualifiedUfcs))
+                {
+                    return qualifiedUfcs is CallExpr qufcsCall ? QualifyCrossModuleCall(qufcsCall) : qualifiedUfcs;
                 }
 
                 return QualifyCrossModuleCall(call with { Target = target, Arguments = arguments });

@@ -831,6 +831,15 @@ public static class ManifestEmitter
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         var subjectFields = SubjectFieldNames(module, importedModules, subjectTypeName);
+        // Same-module functions are emitted into a separate static class, so a
+        // bare call inside a predicate (`IsPositive(...)`) must be qualified to
+        // resolve in the manifest. Imported-function calls are already qualified
+        // upstream by UfcsRewriter, so only the declaring module's names apply.
+        var rewrite = new PredicateRewrite(
+            subjectFields, subjectVar,
+            new HashSet<string>(
+                module.Declarations.OfType<FunctionDecl>().Select(f => f.Name), StringComparer.Ordinal),
+            EmittedTypeNames.FunctionsClass(module.Name));
         sb.AppendLine("                    var __mismatch = (string?)null;");
         foreach (var item in items)
         {
@@ -862,7 +871,7 @@ public static class ManifestEmitter
             }
             else
             {
-                var rooted = RootSubjectMembers(item.Predicate!, subjectFields, subjectVar);
+                var rooted = RootSubjectMembers(item.Predicate!, rewrite);
                 var predicateCode = EmitValue(rooted);
                 var label = TrulicExpressionFormatter.Format(item.Predicate!);
                 sb.AppendLine($"                    if (__mismatch is null && !({predicateCode}))");
@@ -902,8 +911,23 @@ public static class ManifestEmitter
     }
 
     /// <summary>
+    /// Context for the verify-predicate rewrite: the subject's field names (to
+    /// root bare members at <see cref="SubjectVar"/>) and the declaring
+    /// module's function names + emitted class (to qualify bare local calls).
+    /// </summary>
+    private readonly record struct PredicateRewrite(
+        ISet<string> SubjectFields,
+        string SubjectVar,
+        ISet<string> LocalFunctions,
+        string FunctionsClass)
+    {
+        internal PredicateRewrite WithSubjectFields(ISet<string> fields) =>
+            this with { SubjectFields = fields };
+    }
+
+    /// <summary>
     /// Rewrites a verify predicate so that references rooted at a subject
-    /// member become member accesses on <paramref name="subjectVar"/>: a bare
+    /// member become member accesses on the subject variable: a bare
     /// <c>Total</c> becomes <c>__value.Total</c> and <c>Items.contains(x)</c>
     /// becomes <c>__value.Items.contains(x)</c> (the intrinsic name mapping is
     /// then applied by the expression emitter). Qualified references whose head
@@ -911,17 +935,19 @@ public static class ManifestEmitter
     /// <c>OrderStatus.Paid</c> or <c>LineItem.Standard</c> — are left intact.
     /// A multi-part head is rebuilt as a <see cref="MemberAccessExpr"/> chain
     /// (rather than a <see cref="QualifiedIdentifierExpr"/>) so intrinsic
-    /// members such as <c>.length</c> still map to their C# equivalents.
+    /// members such as <c>.length</c> still map to their C# equivalents. Bare
+    /// calls to the declaring module's own functions are qualified to the
+    /// emitted functions class so they resolve in the separate manifest class.
     /// </summary>
-    private static AstNode RootSubjectMembers(AstNode node, ISet<string> subjectFields, string subjectVar)
+    private static AstNode RootSubjectMembers(AstNode node, PredicateRewrite ctx)
     {
         switch (node)
         {
-            case IdentifierExpr id when subjectFields.Contains(id.Name):
-                return new MemberAccessExpr(new IdentifierExpr(subjectVar, id.Location), id.Name, id.Location);
+            case IdentifierExpr id when ctx.SubjectFields.Contains(id.Name):
+                return new MemberAccessExpr(new IdentifierExpr(ctx.SubjectVar, id.Location), id.Name, id.Location);
 
-            case QualifiedIdentifierExpr qid when qid.Parts.Count > 0 && subjectFields.Contains(qid.Parts[0]):
-                AstNode rooted = new IdentifierExpr(subjectVar, qid.Location);
+            case QualifiedIdentifierExpr qid when qid.Parts.Count > 0 && ctx.SubjectFields.Contains(qid.Parts[0]):
+                AstNode rooted = new IdentifierExpr(ctx.SubjectVar, qid.Location);
                 foreach (var part in qid.Parts)
                     rooted = new MemberAccessExpr(rooted, part, qid.Location);
                 return rooted;
@@ -929,63 +955,70 @@ public static class ManifestEmitter
             case BinaryExpr bin:
                 return bin with
                 {
-                    Left = RootSubjectMembers(bin.Left, subjectFields, subjectVar),
-                    Right = RootSubjectMembers(bin.Right, subjectFields, subjectVar),
+                    Left = RootSubjectMembers(bin.Left, ctx),
+                    Right = RootSubjectMembers(bin.Right, ctx),
                 };
 
             case UnaryExpr un:
-                return un with { Operand = RootSubjectMembers(un.Operand, subjectFields, subjectVar) };
+                return un with { Operand = RootSubjectMembers(un.Operand, ctx) };
 
             case CallExpr call:
+                // A bare call to a same-module function is qualified to its
+                // emitted class; the target is otherwise rewritten as usual
+                // (UFCS/intrinsic member calls, subject-rooted receivers).
+                var target = call.Target is IdentifierExpr fn && ctx.LocalFunctions.Contains(fn.Name)
+                    ? new QualifiedIdentifierExpr([ctx.FunctionsClass, fn.Name], fn.Location)
+                    : RootSubjectMembers(call.Target, ctx);
                 return call with
                 {
-                    Target = RootSubjectMembers(call.Target, subjectFields, subjectVar),
-                    Arguments = call.Arguments.Select(a => RootSubjectMembers(a, subjectFields, subjectVar)).ToList(),
+                    Target = target,
+                    Arguments = call.Arguments.Select(a => RootSubjectMembers(a, ctx)).ToList(),
                 };
 
             case MemberAccessExpr ma:
-                return ma with { Object = RootSubjectMembers(ma.Object, subjectFields, subjectVar) };
+                return ma with { Object = RootSubjectMembers(ma.Object, ctx) };
 
             case IndexExpr idx:
                 return idx with
                 {
-                    Collection = RootSubjectMembers(idx.Collection, subjectFields, subjectVar),
-                    Index = RootSubjectMembers(idx.Index, subjectFields, subjectVar),
+                    Collection = RootSubjectMembers(idx.Collection, ctx),
+                    Index = RootSubjectMembers(idx.Index, ctx),
                 };
 
             case ListExpr list:
-                return list with { Elements = list.Elements.Select(e => RootSubjectMembers(e, subjectFields, subjectVar)).ToList() };
+                return list with { Elements = list.Elements.Select(e => RootSubjectMembers(e, ctx)).ToList() };
 
             case SomeExpr some:
-                return some with { Value = RootSubjectMembers(some.Value, subjectFields, subjectVar) };
+                return some with { Value = RootSubjectMembers(some.Value, ctx) };
 
             case IfExpr ife:
                 return ife with
                 {
-                    Condition = RootSubjectMembers(ife.Condition, subjectFields, subjectVar),
-                    ThenBranch = RootSubjectMembers(ife.ThenBranch, subjectFields, subjectVar),
-                    ElseBranch = RootSubjectMembers(ife.ElseBranch, subjectFields, subjectVar),
+                    Condition = RootSubjectMembers(ife.Condition, ctx),
+                    ThenBranch = RootSubjectMembers(ife.ThenBranch, ctx),
+                    ElseBranch = RootSubjectMembers(ife.ElseBranch, ctx),
                 };
 
             case LambdaExpr lambda:
                 // The lambda parameter shadows any subject field of the same
                 // name within the body, so it must not be rooted.
-                var bodyFields = subjectFields.Contains(lambda.Parameter)
-                    ? new HashSet<string>(subjectFields.Where(f => f != lambda.Parameter), StringComparer.Ordinal)
-                    : subjectFields;
-                return lambda with { Body = RootSubjectMembers(lambda.Body, bodyFields, subjectVar) };
+                var bodyCtx = ctx.SubjectFields.Contains(lambda.Parameter)
+                    ? ctx.WithSubjectFields(new HashSet<string>(
+                        ctx.SubjectFields.Where(f => f != lambda.Parameter), StringComparer.Ordinal))
+                    : ctx;
+                return lambda with { Body = RootSubjectMembers(lambda.Body, bodyCtx) };
 
             case RoundedDivisionExpr div:
                 return div with
                 {
-                    Left = RootSubjectMembers(div.Left, subjectFields, subjectVar),
-                    Right = RootSubjectMembers(div.Right, subjectFields, subjectVar),
+                    Left = RootSubjectMembers(div.Left, ctx),
+                    Right = RootSubjectMembers(div.Right, ctx),
                 };
 
             case WithExpr withExpr:
                 return withExpr with
                 {
-                    Base = RootSubjectMembers(withExpr.Base, subjectFields, subjectVar),
+                    Base = RootSubjectMembers(withExpr.Base, ctx),
                     Assignments = withExpr.Assignments.Select(RootAssignment).ToList(),
                 };
 
@@ -1002,11 +1035,11 @@ public static class ManifestEmitter
                 // and bodies are rooted.
                 return match with
                 {
-                    Subject = RootSubjectMembers(match.Subject, subjectFields, subjectVar),
+                    Subject = RootSubjectMembers(match.Subject, ctx),
                     Arms = match.Arms.Select(arm => arm with
                     {
-                        Guard = arm.Guard is null ? null : RootSubjectMembers(arm.Guard, subjectFields, subjectVar),
-                        Body = RootSubjectMembers(arm.Body, subjectFields, subjectVar),
+                        Guard = arm.Guard is null ? null : RootSubjectMembers(arm.Guard, ctx),
+                        Body = RootSubjectMembers(arm.Body, ctx),
                     }).ToList(),
                 };
 
@@ -1015,10 +1048,10 @@ public static class ManifestEmitter
                 // expressions and row results carry subject-field references.
                 return table with
                 {
-                    InputVars = table.InputVars.Select(v => RootSubjectMembers(v, subjectFields, subjectVar)).ToList(),
+                    InputVars = table.InputVars.Select(v => RootSubjectMembers(v, ctx)).ToList(),
                     Rows = table.Rows.Select(row => row with
                     {
-                        Result = RootSubjectMembers(row.Result, subjectFields, subjectVar),
+                        Result = RootSubjectMembers(row.Result, ctx),
                     }).ToList(),
                 };
 
@@ -1027,10 +1060,10 @@ public static class ManifestEmitter
             // bodies that introduce their own bindings are left untouched —
             // rooting through binding scopes is outside a predicate's remit.
             case ExprStatement exprStmt:
-                return exprStmt with { Expression = RootSubjectMembers(exprStmt.Expression, subjectFields, subjectVar) };
+                return exprStmt with { Expression = RootSubjectMembers(exprStmt.Expression, ctx) };
 
             case ReturnStatement ret:
-                return ret with { Value = RootSubjectMembers(ret.Value, subjectFields, subjectVar) };
+                return ret with { Value = RootSubjectMembers(ret.Value, ctx) };
 
             default:
                 return node;
@@ -1040,15 +1073,15 @@ public static class ManifestEmitter
         // field path (and any index expressions) to be handled per node kind.
         AstNode RootAssignment(AstNode assignment) => assignment switch
         {
-            FieldAssignment fa => fa with { Value = RootSubjectMembers(fa.Value, subjectFields, subjectVar) },
+            FieldAssignment fa => fa with { Value = RootSubjectMembers(fa.Value, ctx) },
             IndexedFieldAssignment ifa => ifa with
             {
                 Segments = ifa.Segments.Select(s => s.Index is null
                     ? s
-                    : s with { Index = RootSubjectMembers(s.Index, subjectFields, subjectVar) }).ToList(),
-                Value = RootSubjectMembers(ifa.Value, subjectFields, subjectVar),
+                    : s with { Index = RootSubjectMembers(s.Index, ctx) }).ToList(),
+                Value = RootSubjectMembers(ifa.Value, ctx),
             },
-            _ => RootSubjectMembers(assignment, subjectFields, subjectVar),
+            _ => RootSubjectMembers(assignment, ctx),
         };
     }
 

@@ -180,6 +180,49 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Pattern_Predicate_Verify_Lowers_Ufcs_Call_On_Subject_Field()
+    {
+        // A UFCS call on a bare subject field (`Amount.IsPositive()`, where
+        // Amount is a primitive Decimal) must lower to `IsPositive(__value.Amount)`.
+        // If it stayed a member call the emitted manifest would not compile, so
+        // a Verified result proves the call both compiled and evaluated true.
+        WriteSource("test.trulic", """
+            module Test.PredUfcs
+
+            shape Account {
+              Amount: Decimal
+            }
+
+            pure IsPositive(amount: Decimal): Boolean
+              verify "positivity" {
+                (1.00) == true
+                (0.00) == false
+              }
+            {
+              return amount > 0.00;
+            }
+
+            pure Build(): Account
+              verify "positive balance" {
+                () is {
+                  Amount.IsPositive(),
+                }
+              }
+            {
+              return Account { Amount: 10.00 };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        // Three verify rows (IsPositive's two plus Build's one) all compile and
+        // pass; a compile failure or a stray member call would surface here.
+        Assert.False(run.HasFailures);
+        Assert.Equal(3, run.Results.Count);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Fact]
     public void Pattern_Predicate_Verify_Yields_Failed_With_Predicate_Label()
     {
         // A false predicate must surface as Failed, with the predicate's

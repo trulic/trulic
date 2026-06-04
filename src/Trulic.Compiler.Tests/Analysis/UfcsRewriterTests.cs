@@ -166,4 +166,46 @@ public class UfcsRewriterTests
         Assert.Equal("Total", leftAccess.MemberName);
         Assert.Equal("self", Assert.IsType<IdentifierExpr>(leftAccess.Object).Name);
     }
+
+    [Fact]
+    public void VerifyPredicate_LowersUfcsCallOnSubjectField()
+    {
+        // A UFCS call on a bare subject field inside an `is { … }` predicate
+        // must lower to `IsPositive(Amount)`. The verify subject's fields are
+        // seeded into the rewrite scope so the receiver type resolves;
+        // otherwise the call stays a member access and the emitted manifest
+        // (rooted to `__value.Amount.IsPositive()`) fails to compile.
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse("""
+            module Test.Ufcs
+
+            shape Account {
+              Amount: Decimal
+            }
+
+            pure IsPositive(amount: Decimal): Boolean
+            {
+              return amount > 0.00;
+            }
+
+            pure Build(): Account
+              verify "positive" {
+                () is {
+                  Amount.IsPositive(),
+                }
+              }
+            {
+              return Account { Amount: 10.00 };
+            }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(module);
+
+        var build = rewritten.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Build");
+        var predicate = build.VerifyBlocks[0].Assertions[0].Expected.PatternItems![0].Predicate!;
+
+        // Lowered: a plain call to IsPositive with the field as its first arg.
+        var call = Assert.IsType<CallExpr>(predicate);
+        Assert.Equal("IsPositive", Assert.IsType<IdentifierExpr>(call.Target).Name);
+        Assert.Equal("Amount", Assert.IsType<IdentifierExpr>(call.Arguments[0]).Name);
+    }
 }
