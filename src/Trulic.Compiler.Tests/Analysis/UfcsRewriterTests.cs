@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -165,5 +166,45 @@ public class UfcsRewriterTests
         var leftAccess = Assert.IsType<MemberAccessExpr>(condition.Left);
         Assert.Equal("Total", leftAccess.MemberName);
         Assert.Equal("self", Assert.IsType<IdentifierExpr>(leftAccess.Object).Name);
+    }
+
+    [Fact]
+    public void AliasUnwrap_CyclicAliasChain_BoundsUnwrapDepthToDistinctAliases()
+    {
+        // A cyclic alias (A: B, B: A) is a semantic error, but the codegen-path
+        // alias unwrap must still terminate gracefully: a `visited` set bounds
+        // the `.Value` chain to the number of distinct aliases (2 here) instead
+        // of inflating toward an arbitrary guard limit.
+        var module = TrulicParser.Parse("""
+            module Test.Cycle
+            type A: B
+            type B: A
+            pure Classify(x: A): String {
+              return match x {
+                >= 1 => "hi"
+                _    => "lo"
+              };
+            }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(module);
+
+        var match = (MatchExpr)((ReturnStatement)rewritten
+            .Declarations.OfType<FunctionDecl>().Single()
+            .Body!.Statements.Single()).Value;
+
+        Assert.Equal(2, ValueAccessDepth(match.Subject));
+    }
+
+    // Counts the nested `.Value` member accesses an alias-unwrap chain produced.
+    private static int ValueAccessDepth(AstNode node)
+    {
+        var depth = 0;
+        while (node is MemberAccessExpr { MemberName: "Value" } access)
+        {
+            depth++;
+            node = access.Object;
+        }
+        return depth;
     }
 }

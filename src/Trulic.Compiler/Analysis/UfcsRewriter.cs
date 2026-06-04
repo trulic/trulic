@@ -904,16 +904,18 @@ internal static class UfcsRewriter
     /// (<c>type Cents: Integer; type Amount: Cents</c>). Relational and constant
     /// C# patterns only apply to the primitive, so an alias-typed match/table
     /// subject must be unwrapped the full chain depth or the emitted switch is
-    /// uncompilable.
+    /// uncompilable. A <c>visited</c> set bounds the walk to the number of
+    /// distinct aliases so a cyclic alias (a semantic error reported elsewhere)
+    /// terminates rather than inflating into a pathological access chain.
     /// </summary>
     private static int AliasUnwrapDepth(string typeName)
     {
+        if (_aliasBaseByName is null)
+            return 0;
         var depth = 0;
         var current = typeName;
-        var guard = 0;
-        while (_aliasBaseByName is not null
-            && _aliasBaseByName.TryGetValue(current, out var baseType)
-            && guard++ < 1000) // cycle guard; a cyclic alias is a semantic error
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        while (visited.Add(current) && _aliasBaseByName.TryGetValue(current, out var baseType))
         {
             depth++;
             current = baseType.Name;
