@@ -145,7 +145,7 @@ internal sealed partial class DocBuilder
 
     private Doc BuildMatchArm(MatchArm arm)
     {
-        var head = Expr(arm.Pattern);
+        var head = BuildPattern(arm.Pattern);
         var guard = arm.Guard is null ? Doc.Nil : Doc.Concat(T(" when "), Expr(arm.Guard));
         var body = arm.Body is Block block
             ? Doc.Concat(T(" "), BuildBlock(block))
@@ -164,14 +164,16 @@ internal sealed partial class DocBuilder
 
     private Doc BuildTableRow(TableRow row)
     {
-        var patterns = row.Patterns.Select(BuildTablePattern).ToList();
+        var patterns = row.Patterns.Select(BuildPattern).ToList();
         var head = Doc.Concat(T("("), Doc.Join(T(", "), patterns), T(")"));
         return Doc.Concat(head, T(" => "), Expr(row.Result));
     }
 
-    /// <summary>A comparison pattern (<c>&gt;= 100.00</c>) parses to a binary with
-    /// a synthetic <c>_</c> left operand; render it without the placeholder.</summary>
-    private Doc BuildTablePattern(AstNode pattern)
+    /// <summary>Renders a pattern shared by <c>table</c> rows and <c>match</c>
+    /// arms (#289). A comparison pattern (<c>&gt;= 100.00</c>) parses to a binary
+    /// with a synthetic <c>_</c> left operand; render it without the placeholder
+    /// so <c>&gt;= 100.00</c> round-trips rather than leaking as <c>_ &gt;= 100.00</c>.</summary>
+    private Doc BuildPattern(AstNode pattern)
     {
         if (pattern is BinaryExpr { Left: IdentifierExpr { Name: "_" } } cmp && IsComparison(cmp.Operator))
             return Doc.Concat(T(cmp.Operator + " "), Expr(cmp.Right));
