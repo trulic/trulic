@@ -485,6 +485,72 @@ public class ManifestEmitterTests
     }
 
     [Fact]
+    public void Pattern_Predicate_Roots_Members_Inside_Rounded_Division()
+    {
+        // A rounded-division predicate is not a leaf: both operands must have
+        // their subject members rooted, otherwise the emitted C# references
+        // undefined locals `Total` / `Guests` and fails to compile.
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Bill {
+              Total: Decimal
+              Guests: Integer
+            }
+
+            pure Build(): Bill
+              verify "constraints" {
+                () is {
+                  Total / Guests rounded HalfUp to 2 > 1.00,
+                }
+              }
+            {
+              return Bill { Total: 100.00, Guests: 4 };
+            }
+            """);
+
+        Assert.Contains("__value.Total", code);
+        Assert.Contains("__value.Guests", code);
+    }
+
+    [Fact]
+    public void Pattern_Predicate_Roots_Members_Inside_Match_But_Leaves_Patterns_Bare()
+    {
+        // A match predicate roots the subject and the arm bodies, but the arm
+        // patterns are variant references and must stay bare (rooting them would
+        // emit `__value.Active`, which is not a field).
+        var code = EmitManifest("""
+            module Test.V
+
+            union State {
+              Active
+              Closed
+            }
+
+            shape Order {
+              Current: State
+              Flag: Boolean
+            }
+
+            pure Build(): Order
+              verify "constraints" {
+                () is {
+                  match Current { Active => Flag, Closed => false },
+                }
+              }
+            {
+              return Order { Current: State.Active, Flag: true };
+            }
+            """);
+
+        // Subject and arm body are rooted at the result variable.
+        Assert.Contains("__value.Current", code);
+        Assert.Contains("__value.Flag", code);
+        // The arm pattern stays a bare variant reference, never `__value.Active`.
+        Assert.DoesNotContain("__value.Active", code);
+    }
+
+    [Fact]
     public void Emits_Verify_With_Construct_Event_Per_Field_Checks()
     {
         // Emits-verify with ConstructExpr events exercises EmitEmitsCheck's

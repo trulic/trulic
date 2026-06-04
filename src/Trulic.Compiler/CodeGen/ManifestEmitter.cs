@@ -974,9 +974,81 @@ public static class ManifestEmitter
                     : subjectFields;
                 return lambda with { Body = RootSubjectMembers(lambda.Body, bodyFields, subjectVar) };
 
+            case RoundedDivisionExpr div:
+                return div with
+                {
+                    Left = RootSubjectMembers(div.Left, subjectFields, subjectVar),
+                    Right = RootSubjectMembers(div.Right, subjectFields, subjectVar),
+                };
+
+            case WithExpr withExpr:
+                return withExpr with
+                {
+                    Base = RootSubjectMembers(withExpr.Base, subjectFields, subjectVar),
+                    Assignments = withExpr.Assignments.Select(RootAssignment).ToList(),
+                };
+
+            case ConstructExpr construct:
+                return construct with
+                {
+                    Assignments = construct.Assignments
+                        .Select(a => (FieldAssignment)RootAssignment(a)).ToList(),
+                };
+
+            case MatchExpr match:
+                // Arm patterns bind/destructure and may reference variants or
+                // examples (not subject fields), so only the subject, guards,
+                // and bodies are rooted.
+                return match with
+                {
+                    Subject = RootSubjectMembers(match.Subject, subjectFields, subjectVar),
+                    Arms = match.Arms.Select(arm => arm with
+                    {
+                        Guard = arm.Guard is null ? null : RootSubjectMembers(arm.Guard, subjectFields, subjectVar),
+                        Body = RootSubjectMembers(arm.Body, subjectFields, subjectVar),
+                    }).ToList(),
+                };
+
+            case TableExpr table:
+                // Row patterns match against the input variables; only the input
+                // expressions and row results carry subject-field references.
+                return table with
+                {
+                    InputVars = table.InputVars.Select(v => RootSubjectMembers(v, subjectFields, subjectVar)).ToList(),
+                    Rows = table.Rows.Select(row => row with
+                    {
+                        Result = RootSubjectMembers(row.Result, subjectFields, subjectVar),
+                    }).ToList(),
+                };
+
+            // Match-arm and table-row bodies parse as standalone statements; a
+            // single-expression body reduces to one of these wrappers. Block
+            // bodies that introduce their own bindings are left untouched —
+            // rooting through binding scopes is outside a predicate's remit.
+            case ExprStatement exprStmt:
+                return exprStmt with { Expression = RootSubjectMembers(exprStmt.Expression, subjectFields, subjectVar) };
+
+            case ReturnStatement ret:
+                return ret with { Value = RootSubjectMembers(ret.Value, subjectFields, subjectVar) };
+
             default:
                 return node;
         }
+
+        // Roots the value position of a with/construct assignment, leaving the
+        // field path (and any index expressions) to be handled per node kind.
+        AstNode RootAssignment(AstNode assignment) => assignment switch
+        {
+            FieldAssignment fa => fa with { Value = RootSubjectMembers(fa.Value, subjectFields, subjectVar) },
+            IndexedFieldAssignment ifa => ifa with
+            {
+                Segments = ifa.Segments.Select(s => s.Index is null
+                    ? s
+                    : s with { Index = RootSubjectMembers(s.Index, subjectFields, subjectVar) }).ToList(),
+                Value = RootSubjectMembers(ifa.Value, subjectFields, subjectVar),
+            },
+            _ => RootSubjectMembers(assignment, subjectFields, subjectVar),
+        };
     }
 
     private static string? ExtractVariantTypeName(AstNode node)
