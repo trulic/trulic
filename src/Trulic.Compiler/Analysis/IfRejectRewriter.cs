@@ -144,8 +144,12 @@ public static class IfRejectRewriter
         {
             if (t.Kind is not (TriviaKind.LineComment or TriviaKind.BlockComment))
                 continue;
+            // Normalize CR / CRLF before counting line breaks so a block comment
+            // in a CR-only or mixed-ending file isn't undercounted (which would let
+            // its tail slip into a deleted span). ReplaceLineEndings isn't on
+            // netstandard2.0, so normalize by hand.
             var lastLine = t.Kind == TriviaKind.BlockComment
-                ? t.Line + t.Value.Count(c => c == '\n')
+                ? t.Line + t.Value.Replace("\r\n", "\n").Replace('\r', '\n').Count(c => c == '\n')
                 : t.Line;
             for (var line = t.Line; line <= lastLine; line++)
                 commentLines.Add(line);
@@ -320,7 +324,7 @@ public static class IfRejectRewriter
     private static string SafeSubstring(string s, int start, int length)
     {
         if (start < 0) start = 0;
-        if (start >= s.Length) return string.Empty;
+        if (length <= 0 || start >= s.Length) return string.Empty;
         var available = s.Length - start;
         return s.Substring(start, Math.Min(length, available));
     }

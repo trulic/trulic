@@ -1025,16 +1025,19 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
         if (!plan.Changed)
             return;
 
+        // A guard-span deletion ends one line past the guard; if that guard were the
+        // last line, the end would point past the document. Clamp every minimal-path
+        // position to the real document bounds so no client rejects the edit.
+        var docLines = source.ReplaceLineEndings("\n").Split('\n');
+        var lineCount = docLines.Length;
+
         var textEdits = plan.Edits.Select(e =>
         {
-            // A whole-document fallback carries an out-of-bounds end position
-            // (last line + 1); clamp it to the real document range so the apply
-            // doesn't fail.
             var range = plan.WholeDocument
                 ? WholeDocumentRange(source)
                 : new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                    ToLspPosition(e.StartLine, e.StartColumn),
-                    ToLspPosition(e.EndLine, e.EndColumn));
+                    ClampToDocument(e.StartLine, e.StartColumn, docLines, lineCount),
+                    ClampToDocument(e.EndLine, e.EndColumn, docLines, lineCount));
             return new TextEdit { Range = range, NewText = e.NewText };
         }).ToArray();
 
@@ -1061,6 +1064,18 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
     {
         var (lspLine, lspChar) = LspPositionConverter.ToLsp(line, column);
         return new Position(lspLine, lspChar);
+    }
+
+    /// <summary>
+    /// Converts a 1-based Trulic (line, column) to an LSP position, clamping past
+    /// the document end to the very end (a guard-span deletion ends one line past
+    /// the guard, which would be out of bounds for a last-line guard).
+    /// </summary>
+    private static Position ClampToDocument(int line, int column, string[] docLines, int lineCount)
+    {
+        if (line > lineCount)
+            return new Position(lineCount - 1, docLines[lineCount - 1].Length);
+        return ToLspPosition(line, column);
     }
 
     /// <summary>An LSP range spanning the entire document text.</summary>

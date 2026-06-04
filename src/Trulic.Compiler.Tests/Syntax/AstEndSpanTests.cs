@@ -139,4 +139,28 @@ public class AstEndSpanTests
         Assert.Null(underscore.End);
         Assert.NotNull(binary.End);
     }
+
+    [Fact]
+    public void TableInputs_SpanTheIdentifier_NotTheTableKeyword()
+    {
+        // The input columns must span their own identifier tokens, not start at
+        // the `table` keyword (where the production captures `loc`).
+        var table = Assert.IsType<TableExpr>(TrulicParser.ParseExpression("table (a, b) { (_, _) => 1 }"));
+        var a = Assert.IsType<IdentifierExpr>(table.InputVars[0]);
+        var b = Assert.IsType<IdentifierExpr>(table.InputVars[1]);
+        Assert.Equal((1, 8), Start(a));   // `a` at col 8, not the `table` keyword
+        Assert.Equal((1, 9), End(a));
+        Assert.Equal((1, 11), Start(b));  // `b` at col 11
+        Assert.Equal((1, 12), End(b));
+    }
+
+    [Fact]
+    public void ConstructExpr_TypeRef_EndsAtTheTypeName_NotTheBrace()
+    {
+        // The constructed type carries its own tight span (through the type name /
+        // generic args), independent of the constructor body's closing brace.
+        var ctor = Assert.IsType<ConstructExpr>(TrulicParser.ParseExpression("Foo { X: 1 }"));
+        Assert.Equal((1, 1), Start(ctor.Type));
+        Assert.Equal((1, 4), End(ctor.Type)); // `Foo` ends at col 4, well before `}`
+    }
 }

@@ -451,6 +451,11 @@ public sealed partial class Parser
                 typeArgs = speculated;
         }
 
+        // The type reference ends here — at the last name part or the closing `>`
+        // of the generic args — before any constructor/call suffix. Capture it so
+        // the TypeRef carries its own tight span rather than the constructor's.
+        var typeEnd = PrevEnd;
+
         // Constructor suffix: [newlines] { [newlines] Field: value, ... }
         if (LooksLikeConstructorBlock())
         {
@@ -461,7 +466,7 @@ public sealed partial class Parser
             SkipNewlines();
             Expect(TokenKind.RBrace, "to close the constructor");
             return Spanned(new ConstructExpr(
-                new TypeRef(string.Join(".", parts), typeArgs, loc),
+                new TypeRef(string.Join(".", parts), typeArgs, loc) { End = typeEnd },
                 fields,
                 loc)
             { TrailingComma = trailingComma });
@@ -641,12 +646,15 @@ public sealed partial class Parser
         var inputs = new List<AstNode>();
         if (Kind == TokenKind.Identifier)
         {
-            inputs.Add(Spanned(new IdentifierExpr(Advance().Value, loc)));
+            // Each input's span is the identifier token itself, not `loc` (which
+            // points at the `table` keyword); `Spanned` then fixes the end.
+            var first = Advance();
+            inputs.Add(Spanned(new IdentifierExpr(first.Value, new SourceLocation(first.Line, first.Column))));
             while (Kind == TokenKind.Comma)
             {
                 Advance();
                 var name = Expect(TokenKind.Identifier, "for the table input column");
-                inputs.Add(Spanned(new IdentifierExpr(name.Value, loc)));
+                inputs.Add(Spanned(new IdentifierExpr(name.Value, new SourceLocation(name.Line, name.Column))));
             }
         }
         Expect(TokenKind.RParen, "to close the table input list");

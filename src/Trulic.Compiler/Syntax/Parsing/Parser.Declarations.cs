@@ -1727,10 +1727,10 @@ public sealed partial class Parser
         var args = ParseCommaSep(ParseVerifyInput, TokenKind.RParen);
         Expect(TokenKind.RParen, "to close the transition call");
 
-        var call = Spanned(new CallExpr(
-            Spanned(new IdentifierExpr(name.Value, loc)),
-            args,
-            loc));
+        // The callee identifier ends at the transition name token, not at the
+        // closing `)` that `Spanned`/`PrevEnd` would give here — stamp its own end.
+        var callee = new IdentifierExpr(name.Value, loc) { End = new SourceLocation(name.EndLine, name.EndColumn) };
+        var call = Spanned(new CallExpr(callee, args, loc));
 
         SkipNewlines();
         var expectation = ParseVerifyExpectation(VerifyExpectationSet.Transition);
