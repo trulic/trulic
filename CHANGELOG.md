@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **SourceGenerator/CLI codegen parity** (#234). The build-time source
+  generator and the `compile verify` CLI path now share one emit orchestration
+  (`CodeGenPipeline.EmitProject`), guaranteeing byte-identical generated C# for
+  the same input and consumer configuration. `CodegenPathParityTests` pins the
+  invariant — driving the real generator through a `CSharpGeneratorDriver` and
+  the CLI emit path over the snapshot, examples, stdlib, and `samples/bad`
+  corpora — and asserts identical sources and diagnostics. See
+  `docs/architecture.md` §2.
+
 - **`if`-reject → `check` precondition analyzer** (#209). A top-of-function
   `if (cond) { reject E; }` guard is flagged with an advisory `note`
   (`TRULIC6001`/`TRULIC6002`) suggesting the declarative `check !cond rejects E`
@@ -31,6 +40,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run.
 
 ### Fixed
+
+- **Source generator crashed on same-named types across modules** (#234). Two
+  modules legitimately declaring a type with the same simple name in different
+  namespaces (e.g. `Examples.Core.OrderStatus` and
+  `Examples.EventsAndProjections.OrderStatus`) made the generator throw
+  `ArgumentException: hintName must be unique` — while the CLI path compiled
+  fine. Domain-type hint names are now module-qualified, so the two paths agree
+  and multi-module projects build.
+
+- **Build-time diagnostics now carry their real codes and positions** (#234).
+  The source generator previously collapsed every diagnostic to a fixed
+  `TRULIC0002`/`TRULIC0003` rule at no source location; it now reports each
+  under its actual `TRULICxxxx` code with line/column, matching what
+  `compile verify` surfaces (so an editorconfig rule can target a specific
+  Trulic diagnostic).
 
 - **Readable CLI output in non-TTY contexts** (#325). When stdout is a pipe,
   redirect, or CI log, output no longer collapses to Spectre's overflow
