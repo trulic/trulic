@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
@@ -11,29 +12,53 @@ namespace Trulic.Compiler.Analysis;
 /// Applies the auto-applicable <c>if</c>-reject → <c>check</c> rewrites found by
 /// <see cref="IfRejectPreconditionAnalyzer"/> (#209). Each rewrite removes the
 /// guard (and any leading <c>let</c>s it consumed) from the function body and
-/// adds the synthesized <c>check</c> to the function header; the whole file is
-/// then reprinted through the canonical <see cref="Formatter"/>, so the output
-/// is always canonically formatted (the same contract <c>compile format</c>
-/// enforces).
+/// adds the synthesized <c>check</c> to the function header.
+///
+/// <para>
+/// The apply path is a <em>minimal edit</em> (#335): it deletes only the guard's
+/// line span and inserts the <c>check</c> line at the header, leaving every
+/// untouched line byte-for-byte intact. Only when the layout is too irregular for
+/// a surgical edit — an inline body, statements sharing a line, or a comment
+/// inside the removed region — does it fall back to reprinting the whole file
+/// through the canonical <see cref="Formatter"/>, which preserves comments or
+/// refuses (TRULIC9002) rather than shipping lossy source.
+/// </para>
 ///
 /// <para>
 /// Advisory-only findings (conjunctions, chains) carry no rewrite and are left
-/// untouched. If reprinting would drop a comment the formatter refuses
-/// (TRULIC9002) and this returns that diagnostic with a null output rather than
-/// shipping lossy source — the caller leaves the file unchanged.
+/// untouched.
 /// </para>
 /// </summary>
 public static class IfRejectRewriter
 {
     /// <summary>
     /// The outcome of rewriting one source file. <see cref="Output"/> is the
-    /// rewritten (and reformatted) text, or the unchanged input when nothing
-    /// matched; it is null only when a lex/parse failure or the formatter's
-    /// comment-drop guard prevented a safe rewrite.
+    /// rewritten text, or the unchanged input when nothing matched; it is null
+    /// only when a lex/parse failure or the formatter's comment-drop guard
+    /// prevented a safe rewrite.
     /// </summary>
     public sealed record RewriteResult(string? Output, int Applied, IReadOnlyList<Diagnostic> Diagnostics)
     {
         public bool Changed => Output is not null && Applied > 0;
+    }
+
+    /// <summary>A single text replacement: positions are 1-based, end-exclusive.</summary>
+    public sealed record SourceEdit(int StartLine, int StartColumn, int EndLine, int EndColumn, string NewText);
+
+    /// <summary>
+    /// The edit plan for a rewrite. <see cref="Edits"/> are scoped text edits
+    /// (minimal path) or a single whole-document replacement (fallback,
+    /// <see cref="WholeDocument"/> = true); null when a lex/parse error or the
+    /// comment-drop guard prevented a safe rewrite. <see cref="Applied"/> is the
+    /// number of guards rewritten.
+    /// </summary>
+    public sealed record EditResult(
+        IReadOnlyList<SourceEdit>? Edits,
+        int Applied,
+        IReadOnlyList<Diagnostic> Diagnostics,
+        bool WholeDocument)
+    {
+        public bool Changed => Edits is { Count: > 0 } && Applied > 0;
     }
 
     /// <summary>
@@ -45,16 +70,34 @@ public static class IfRejectRewriter
     /// </summary>
     public static RewriteResult Rewrite(string source, FormattingOptions? options = null, int? onlyGuardLine = null)
     {
-        if (source == null) throw new System.ArgumentNullException(nameof(source));
+        if (source == null) throw new ArgumentNullException(nameof(source));
+
+        var plan = PlanEdits(source, options, onlyGuardLine);
+        if (plan.Edits is null)
+            return new RewriteResult(null, 0, plan.Diagnostics);
+        if (plan.Applied == 0)
+            return new RewriteResult(source, 0, Array.Empty<Diagnostic>());
+
+        return new RewriteResult(ApplyEdits(source, plan.Edits), plan.Applied, plan.Diagnostics);
+    }
+
+    /// <summary>
+    /// Plans the edits for the same rewrite <see cref="Rewrite"/> applies, but
+    /// returns them as positioned <see cref="SourceEdit"/>s so a caller (the LSP)
+    /// can emit scoped <c>TextEdit</c>s instead of replacing the whole document.
+    /// </summary>
+    public static EditResult PlanEdits(string source, FormattingOptions? options = null, int? onlyGuardLine = null)
+    {
+        if (source == null) throw new ArgumentNullException(nameof(source));
         options ??= FormattingOptions.Default;
 
         var lex = Lexer.Tokenize(source);
         if (lex.Diagnostics.Count > 0)
-            return new RewriteResult(null, 0, lex.Diagnostics);
+            return new EditResult(null, 0, lex.Diagnostics, false);
 
         var (module, parseDiagnostics) = Syntax.Parsing.Parser.ParseModule(lex.Tokens);
         if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
-            return new RewriteResult(null, 0, parseDiagnostics);
+            return new EditResult(null, 0, parseDiagnostics, false);
 
         var rewrites = IfRejectPreconditionAnalyzer.Collect(module)
             .Where(f => f.Rewrite is not null)
@@ -63,31 +106,267 @@ public static class IfRejectRewriter
             .ToList();
 
         if (rewrites.Count == 0)
-            return new RewriteResult(source, 0, System.Array.Empty<Diagnostic>());
+            return new EditResult(Array.Empty<SourceEdit>(), 0, Array.Empty<Diagnostic>(), false);
 
+        // Preferred path: surgical, comment-safe minimal edits.
+        if (TryPlanMinimal(source, lex, rewrites, options, out var edits))
+            return new EditResult(edits, rewrites.Count, Array.Empty<Diagnostic>(), false);
+
+        // Fallback: reprint the whole file canonically (comment-preserving, or a
+        // TRULIC9002 refusal). Used only for layouts too irregular to patch.
         var rewritten = ApplyAll(module, rewrites);
         var formatted = Formatter.FormatParsed(source, lex, rewritten, options);
         if (formatted.Output is null)
-            return new RewriteResult(null, 0, formatted.Diagnostics); // comment-drop guard: leave untouched.
+            return new EditResult(null, 0, formatted.Diagnostics, false); // comment-drop guard
 
-        return new RewriteResult(formatted.Output, rewrites.Count, formatted.Diagnostics);
+        var whole = new SourceEdit(1, 1, LineCount(source) + 1, 1, formatted.Output);
+        return new EditResult(new[] { whole }, rewrites.Count, formatted.Diagnostics, true);
     }
+
+    // -------------------------------------------------------------------------
+    // Minimal-edit planning
+    // -------------------------------------------------------------------------
+
+    private static bool TryPlanMinimal(
+        string source, LexResult lex, IReadOnlyList<PreconditionRewrite> rewrites,
+        FormattingOptions options, out IReadOnlyList<SourceEdit> edits)
+    {
+        edits = Array.Empty<SourceEdit>();
+        var lines = SplitLines(source);
+
+        // Lines carrying a comment can't be moved by a line delete; the guard's
+        // span must be free of them (else fall back to the formatter).
+        var commentLines = new HashSet<int>(
+            lex.Trivia
+                .Where(t => t.Kind is TriviaKind.LineComment or TriviaKind.BlockComment)
+                .Select(t => t.Line));
+
+        var planned = new List<SourceEdit>();
+
+        // Group by the function each rewrite targets (reference identity).
+        foreach (var group in GroupByFunction(rewrites))
+        {
+            var func = group.Function;
+            var removed = group.Rewrites.SelectMany(r => r.StatementsToRemove).ToList();
+
+            var spanStart = removed.Min(n => n.Location.Line);
+            var spanEnd = removed.Max(EndLine);
+
+            if (!IsCleanRemovalBlock(lines, commentLines, removed, spanStart, spanEnd))
+                return false;
+
+            if (!TryAnchorLine(func, lines, out var anchorLine))
+                return false;
+
+            // The check's indent matches the guard's own (body-level) indent, so
+            // the inserted line aligns with the existing spec clauses regardless
+            // of the file's tab/space choice.
+            var checkIndent = LeadingWhitespace(lines[spanStart - 1]);
+            var newline = DetectNewline(source);
+            var rendered = group.Rewrites.Select(r => RenderCheckLine(r.NewCheck, options)).ToList();
+
+            // A check the formatter wraps across lines can't be placed by a flat
+            // single-line insert (the continuation would be mis-indented) — leave
+            // it to the canonical reprint.
+            if (rendered.Any(c => c.Contains('\n')))
+                return false;
+
+            var insertText = string.Concat(rendered.Select(c => checkIndent + c + newline));
+
+            planned.Add(new SourceEdit(anchorLine, 1, anchorLine, 1, insertText));
+            // Delete the whole guard span, including the line break after it.
+            planned.Add(new SourceEdit(spanStart, 1, spanEnd + 1, 1, string.Empty));
+        }
+
+        edits = planned;
+        return true;
+    }
+
+    /// <summary>
+    /// True when lines <paramref name="spanStart"/>..<paramref name="spanEnd"/>
+    /// hold nothing but the removed statements (each on its own whole lines),
+    /// blank lines, and an optional trailing <c>;</c> — and no comment. Anything
+    /// else (interleaved code, a trailing comment, a shared line) means a line
+    /// delete would corrupt or drop source, so the caller falls back.
+    /// </summary>
+    private static bool IsCleanRemovalBlock(
+        string[] lines, HashSet<int> commentLines,
+        IReadOnlyList<AstNode> removed, int spanStart, int spanEnd)
+    {
+        if (spanStart < 1 || spanEnd > lines.Length)
+            return false;
+
+        for (var line = spanStart; line <= spanEnd; line++)
+            if (commentLines.Contains(line))
+                return false;
+
+        // Every line in the span must be covered by a removed statement or be blank.
+        var covered = new bool[spanEnd - spanStart + 1];
+        foreach (var node in removed)
+            for (var line = node.Location.Line; line <= EndLine(node); line++)
+                if (line - spanStart >= 0 && line - spanStart < covered.Length)
+                    covered[line - spanStart] = true;
+
+        for (var line = spanStart; line <= spanEnd; line++)
+            if (!covered[line - spanStart] && lines[line - 1].Trim().Length != 0)
+                return false;
+
+        // The first statement must own the start of its line (only indentation
+        // before it).
+        var first = removed.Where(n => n.Location.Line == spanStart).OrderBy(n => n.Location.Column).First();
+        var prefix = SafeSubstring(lines[spanStart - 1], 0, first.Location.Column - 1);
+        if (prefix.Trim().Length != 0)
+            return false;
+
+        // The last statement must own the end of its line (only an optional `;`
+        // and whitespace after it). LetStatement.End excludes its terminating `;`.
+        var last = removed.OrderByDescending(EndLine).First();
+        var suffix = SafeSubstring(lines[EndLine(last) - 1], EndColumn(last) - 1, int.MaxValue).Trim();
+        return suffix.Length == 0 || suffix == ";";
+    }
+
+    /// <summary>
+    /// The 1-based line before which the new <c>check</c> line(s) are inserted:
+    /// after the last existing check, otherwise before the first
+    /// verify/proof/conjecture block, otherwise before the body brace. Fails when
+    /// that anchor isn't on its own line below the signature (an inline body),
+    /// which the surgical path can't place a clause into.
+    /// </summary>
+    private static bool TryAnchorLine(FunctionDecl func, string[] lines, out int anchorLine)
+    {
+        anchorLine = 0;
+
+        if (func.Checks.Count > 0)
+        {
+            var lastCheck = func.Checks[func.Checks.Count - 1];
+            anchorLine = EndLine(lastCheck) + 1;
+            return anchorLine >= 1 && anchorLine <= lines.Length + 1;
+        }
+
+        var candidates = new List<int>();
+        foreach (var v in func.VerifyBlocks) candidates.Add(v.Location.Line);
+        foreach (var p in func.ProofBlocks) candidates.Add(p.Location.Line);
+        foreach (var c in func.ConjectureBlocks) candidates.Add(c.Location.Line);
+        if (func.Body is { } body) candidates.Add(body.Location.Line);
+        if (candidates.Count == 0)
+            return false;
+
+        anchorLine = candidates.Min();
+
+        // The anchor must sit strictly below the return type's last line; if it
+        // shares that line the body/clause is inline and there's no clean line to
+        // insert before.
+        var returnTypeEnd = EndLine(func.ReturnType);
+        return anchorLine > returnTypeEnd;
+    }
+
+    /// <summary>The header form of a check: <c>check &lt;cond&gt; rejects &lt;error&gt;</c> (no indent, no newline).</summary>
+    private static string RenderCheckLine(CheckClause check, FormattingOptions options) =>
+        $"check {Formatter.FormatExpression(check.Condition, options)} rejects {Formatter.FormatExpression(check.RejectsExpr, options)}";
+
+    private readonly record struct FunctionGroup(FunctionDecl Function, List<PreconditionRewrite> Rewrites);
+
+    private static List<FunctionGroup> GroupByFunction(IReadOnlyList<PreconditionRewrite> rewrites)
+    {
+        var groups = new List<FunctionGroup>();
+        foreach (var rw in rewrites)
+        {
+            var idx = groups.FindIndex(g => ReferenceEquals(g.Function, rw.Function));
+            if (idx < 0)
+            {
+                groups.Add(new FunctionGroup(rw.Function, new List<PreconditionRewrite> { rw }));
+            }
+            else
+            {
+                groups[idx].Rewrites.Add(rw);
+            }
+        }
+        return groups;
+    }
+
+    // -------------------------------------------------------------------------
+    // Source / span helpers
+    // -------------------------------------------------------------------------
+
+    private static int EndLine(AstNode node) => node.End?.Line ?? node.Location.Line;
+    private static int EndColumn(AstNode node) => node.End?.Column ?? node.Location.Column;
+
+    private static string LeadingWhitespace(string line)
+    {
+        var i = 0;
+        while (i < line.Length && (line[i] == ' ' || line[i] == '\t'))
+            i++;
+        return line.Substring(0, i);
+    }
+
+    private static string SafeSubstring(string s, int start, int length)
+    {
+        if (start < 0) start = 0;
+        if (start >= s.Length) return string.Empty;
+        var available = s.Length - start;
+        return s.Substring(start, Math.Min(length, available));
+    }
+
+    /// <summary>Splits into logical lines (terminators and any trailing CR stripped).</summary>
+    private static string[] SplitLines(string source) =>
+        source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+
+    private static int LineCount(string source) => SplitLines(source).Length;
+
+    private static string DetectNewline(string source) =>
+        source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+
+    /// <summary>
+    /// Applies 1-based, end-exclusive <see cref="SourceEdit"/>s to
+    /// <paramref name="source"/>. Edits must not overlap; they are applied from
+    /// the end of the document backwards so earlier offsets stay valid.
+    /// </summary>
+    private static string ApplyEdits(string source, IReadOnlyList<SourceEdit> edits)
+    {
+        var lineStarts = LineStartOffsets(source);
+        var ordered = edits
+            .Select(e => (
+                Start: Offset(lineStarts, source.Length, e.StartLine, e.StartColumn),
+                End: Offset(lineStarts, source.Length, e.EndLine, e.EndColumn),
+                e.NewText))
+            .OrderByDescending(e => e.Start)
+            .ToList();
+
+        var sb = new System.Text.StringBuilder(source);
+        foreach (var (start, end, newText) in ordered)
+        {
+            var clampedEnd = Math.Min(end, sb.Length);
+            sb.Remove(start, clampedEnd - start);
+            sb.Insert(start, newText);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Offset of the first character of each 1-based line.</summary>
+    private static int[] LineStartOffsets(string source)
+    {
+        var starts = new List<int> { 0 };
+        for (var i = 0; i < source.Length; i++)
+            if (source[i] == '\n')
+                starts.Add(i + 1);
+        return starts.ToArray();
+    }
+
+    private static int Offset(int[] lineStarts, int sourceLength, int line, int column)
+    {
+        if (line > lineStarts.Length)
+            return sourceLength;
+        var offset = lineStarts[line - 1] + (column - 1);
+        return Math.Min(Math.Max(offset, 0), sourceLength);
+    }
+
+    // -------------------------------------------------------------------------
+    // Whole-file fallback (AST rewrite + canonical reprint)
+    // -------------------------------------------------------------------------
 
     private static ModuleDecl ApplyAll(ModuleDecl module, IReadOnlyList<PreconditionRewrite> rewrites)
     {
-        // Group rewrites by the function they target (reference identity — the
-        // analyzer hands back the same FunctionDecl instances this module holds).
-        var byFunction = new List<(FunctionDecl Function, List<PreconditionRewrite> Rewrites)>();
-        foreach (var rw in rewrites)
-        {
-            var bucket = byFunction.FirstOrDefault(b => ReferenceEquals(b.Function, rw.Function));
-            if (bucket.Function is null)
-            {
-                bucket = (rw.Function, new List<PreconditionRewrite>());
-                byFunction.Add(bucket);
-            }
-            bucket.Rewrites.Add(rw);
-        }
+        var byFunction = GroupByFunction(rewrites).ToList();
 
         var newDeclarations = module.Declarations
             .Select(d =>

@@ -994,8 +994,10 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
     /// <summary>
     /// Applies the <c>if</c>-reject → <c>check</c> rewrite (#209) for the single
     /// guard on the given line. Args: <c>[uri, lspGuardLine]</c>. The rewriter
-    /// reprints the whole document canonically, so the edit replaces the entire
-    /// file; a comment-drop refusal or parse error is logged and nothing applied.
+    /// emits scoped edits (#335) — a deletion over the guard span and an insertion
+    /// of the <c>check</c> at the header — so untouched code keeps its formatting;
+    /// only an irregular layout falls back to a whole-document replacement. A
+    /// comment-drop refusal or parse error is logged and nothing applied.
     /// </summary>
     private async Task HandleConvertToPreconditionAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
     {
@@ -1011,19 +1013,31 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
             return;
 
         var options = _workspace.ProjectConfig?.Formatting ?? Trulic.Compiler.Formatting.FormattingOptions.Default;
-        var result = Trulic.Compiler.Analysis.IfRejectRewriter.Rewrite(source, options, onlyGuardLine: guardLine);
+        var plan = Trulic.Compiler.Analysis.IfRejectRewriter.PlanEdits(source, options, onlyGuardLine: guardLine);
 
-        if (result.Output is null)
+        if (plan.Edits is null)
         {
-            var reason = result.Diagnostics.Count > 0 ? result.Diagnostics[0].Message : "rewrite failed";
+            var reason = plan.Diagnostics.Count > 0 ? plan.Diagnostics[0].Message : "rewrite failed";
             _server.Window.LogError($"Convert to precondition check: {reason}");
             return;
         }
 
-        if (!result.Changed || result.Output == source)
+        if (!plan.Changed)
             return;
 
-        var wholeDocument = WholeDocumentRange(source);
+        var textEdits = plan.Edits.Select(e =>
+        {
+            // A whole-document fallback carries an out-of-bounds end position
+            // (last line + 1); clamp it to the real document range so the apply
+            // doesn't fail.
+            var range = plan.WholeDocument
+                ? WholeDocumentRange(source)
+                : new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                    ToLspPosition(e.StartLine, e.StartColumn),
+                    ToLspPosition(e.EndLine, e.EndColumn));
+            return new TextEdit { Range = range, NewText = e.NewText };
+        }).ToArray();
+
         await _server.Workspace.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams
         {
             Label = "Convert to precondition check",
@@ -1036,14 +1050,17 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
                         Uri = DocumentUri.From(uri),
                         Version = _workspace.GetDocumentVersion(uri),
                     },
-                    Edits = new TextEditContainer(new TextEdit
-                    {
-                        Range = wholeDocument,
-                        NewText = result.Output,
-                    }),
+                    Edits = new TextEditContainer(textEdits),
                 })),
             },
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Converts a 1-based Trulic (line, column) to a 0-based LSP position.</summary>
+    private static Position ToLspPosition(int line, int column)
+    {
+        var (lspLine, lspChar) = LspPositionConverter.ToLsp(line, column);
+        return new Position(lspLine, lspChar);
     }
 
     /// <summary>An LSP range spanning the entire document text.</summary>
