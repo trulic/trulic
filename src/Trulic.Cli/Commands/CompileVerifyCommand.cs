@@ -218,6 +218,15 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         {
             AnsiConsole.MarkupLine($"       {Markup.Escape(result.Message)}");
         }
+
+        // #344: value-level execution trace, captured on the failure re-run.
+        // Shows the parameter / let binding values (and branch path) that
+        // explain why the row failed — no debugger, no stepping.
+        if (result.Trace is { IsEmpty: false } trace)
+        {
+            foreach (var line in ExecutionTraceRenderer.Render(trace))
+                AnsiConsole.MarkupLine($"       [dim]{Markup.Escape(line)}[/]");
+        }
     }
 
     private static void RenderDiagnostic(Diagnostic diag)
