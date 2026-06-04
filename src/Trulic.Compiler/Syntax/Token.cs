@@ -135,7 +135,17 @@ public enum TokenKind
     RationaleText,
 }
 
-public sealed record Token(TokenKind Kind, string Value, int Line, int Column)
+/// <summary>
+/// A lexed token. <see cref="Line"/>/<see cref="Column"/> are the 1-based start
+/// position; <see cref="EndLine"/>/<see cref="EndColumn"/> are the 1-based
+/// end position, exclusive — one column past the token's last character (so a
+/// single-character token at column 5 ends at column 6). End positions are the
+/// source of truth the parser threads into <see cref="Ast.AstNode.End"/> for
+/// span-accurate edits and diagnostics; multi-line tokens (rationale bodies)
+/// carry an <see cref="EndLine"/> greater than <see cref="Line"/>.
+/// </summary>
+public sealed record Token(
+    TokenKind Kind, string Value, int Line, int Column, int EndLine, int EndColumn)
 {
     public static readonly Dictionary<string, TokenKind> Keywords = new()
     {

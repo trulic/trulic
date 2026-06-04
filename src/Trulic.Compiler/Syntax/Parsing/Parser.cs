@@ -42,7 +42,7 @@ public sealed partial class Parser
     {
         _tokens = tokens.Count > 0
             ? tokens
-            : [new Token(TokenKind.Eof, string.Empty, 0, 0)];
+            : [new Token(TokenKind.Eof, string.Empty, 0, 0, 0, 0)];
     }
 
     // -------------------------------------------------------------------------
