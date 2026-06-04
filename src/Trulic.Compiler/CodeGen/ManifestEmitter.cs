@@ -892,6 +892,7 @@ public static class ManifestEmitter
                 {
                     ShapeDecl s when s.Name == typeName => s.Fields,
                     EntityDecl e when e.Name == typeName => e.Fields,
+                    TraitDecl t when t.Name == typeName => t.Fields,
                     _ => null,
                 };
                 if (fields is not null)
@@ -1097,6 +1098,7 @@ public static class ManifestEmitter
             {
                 ShapeDecl s when s.Name == typeName => s.Fields,
                 EntityDecl e when e.Name == typeName => e.Fields,
+                TraitDecl t when t.Name == typeName => t.Fields,
                 _ => null,
             };
             if (fields is not null)

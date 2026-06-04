@@ -551,6 +551,37 @@ public class ManifestEmitterTests
     }
 
     [Fact]
+    public void Pattern_Predicate_Roots_Members_On_Trait_Subject()
+    {
+        // A function whose return type is a trait resolves the trait's fields
+        // (not just shapes/entities), so a predicate on a trait-typed subject
+        // roots at the result variable instead of leaving `Total` undefined.
+        var code = EmitManifest("""
+            module Test.Trait
+
+            trait Billable {
+              Total: Decimal
+            }
+
+            shape Invoice : Billable {
+              Total: Decimal
+            }
+
+            pure GetBill(): Billable
+              verify "positive total" {
+                () is {
+                  Total > 0.00,
+                }
+              }
+            {
+              return Invoice { Total: 10.00 };
+            }
+            """);
+
+        Assert.Contains("__value.Total", code);
+    }
+
+    [Fact]
     public void Emits_Verify_With_Construct_Event_Per_Field_Checks()
     {
         // Emits-verify with ConstructExpr events exercises EmitEmitsCheck's

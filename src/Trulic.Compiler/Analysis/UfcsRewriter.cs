@@ -163,12 +163,15 @@ internal static class UfcsRewriter
             }
         }
 
-        // Build a combined field-lookup from both shapes and entities for member-access resolution.
+        // Build a combined field-lookup from shapes, entities, and traits for
+        // member-access resolution (trait-typed subjects resolve their fields too).
         var typeFieldsByName = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
         foreach (var s in module.Declarations.OfType<ShapeDecl>())
             typeFieldsByName[s.Name] = s.Fields;
         foreach (var e in module.Declarations.OfType<EntityDecl>())
             typeFieldsByName[e.Name] = e.Fields;
+        foreach (var t in module.Declarations.OfType<TraitDecl>())
+            typeFieldsByName[t.Name] = t.Fields;
 
         // Index union variant names so bare `match` patterns can be qualified.
         // Only the code-gen path (no symbol table) performs this lowering;
