@@ -481,6 +481,60 @@ public class SymbolGraphTests
         Assert.Equal(12, itemsInVerify[0].Span.Line);
     }
 
+    [Fact]
+    public void References_Field_InVerifyPredicate_WinsOverCollidingTypeName()
+    {
+        // A subject field whose name collides with a type (`Priority` field vs
+        // `Priority` union; `Flags` field vs `Flags` shape) must still resolve as
+        // the subject field inside a predicate — mirroring codegen's
+        // RootSubjectMembers precedence — so rename/go-to-def target the field,
+        // not the type. Bare (`Priority`) and dotted-head (`Flags.Level`) forms
+        // are both exercised.
+        var graph = BuildGraph(("file:///collide.trulic", """
+            module Refs.Collide
+
+            union Priority {
+              Low
+              High
+            }
+
+            shape Flags {
+              Level: Integer
+            }
+
+            shape Account {
+              Priority: Integer
+              Flags: Flags
+            }
+
+            pure Build(): Account
+              verify "constraints" {
+                () is {
+                  Priority > 0,
+                  Flags.Level > 0,
+                }
+              }
+            {
+              return Account { Priority: 1, Flags: Flags { Level: 1 } };
+            }
+            """));
+
+        var priorityInVerify = graph
+            .GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Collide", "Account", "Priority"))
+            .Where(r => r.Usage == UsageKind.InVerify).ToList();
+        var flagsInVerify = graph
+            .GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Collide", "Account", "Flags"))
+            .Where(r => r.Usage == UsageKind.InVerify).ToList();
+
+        // The bare `Priority` (line 20, colliding with the union) and the dotted
+        // `Flags` head (line 21, colliding with the shape) each record exactly
+        // one verify-usage field reference rather than a type reference.
+        Assert.Single(priorityInVerify);
+        Assert.Equal(20, priorityInVerify[0].Span.Line);
+        Assert.Single(flagsInVerify);
+        Assert.Equal(21, flagsInVerify[0].Span.Line);
+    }
+
     // -------------------------------------------------------------------------
     // References: tags
     // -------------------------------------------------------------------------

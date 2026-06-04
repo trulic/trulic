@@ -783,21 +783,28 @@ internal sealed class DocumentSymbolWalker
             return;
         }
 
+        // Inside an `is { … }` predicate, a bare identifier that names a field of
+        // the subject type is an implicit member access (`Total` -> subject.Total).
+        // This reading wins over a same-named type, mirroring codegen's
+        // RootSubjectMembers, which roots a subject field before any type
+        // interpretation; otherwise a field colliding with a type name would be
+        // recorded as a type reference and break rename inside predicates.
+        if (_predicateSubjectType is not null)
+        {
+            var fieldKey = FieldKeyOf(_predicateSubjectType, id.Name);
+            if (fieldKey is not null)
+            {
+                AddRefAt(fieldKey, id.Location, id.Name, Effective(UsageKind.InVerify));
+                return;
+            }
+        }
+
         // Types used in value position (e.g. bare enum-like usage)
         var typeKey = ResolveTypeKey(id.Name);
         if (typeKey is not null)
         {
             AddRefAt(typeKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
             return;
-        }
-
-        // Inside an `is { … }` predicate, a bare identifier that names a field of
-        // the subject type is an implicit member access (`Total` -> subject.Total).
-        if (_predicateSubjectType is not null)
-        {
-            var fieldKey = FieldKeyOf(_predicateSubjectType, id.Name);
-            if (fieldKey is not null)
-                AddRefAt(fieldKey, id.Location, id.Name, Effective(UsageKind.InVerify));
         }
     }
 
@@ -839,6 +846,19 @@ internal sealed class DocumentSymbolWalker
 
         var first = parts[0];
         var firstSpan = FindNameSpan(qualified.Location, first);
+
+        // Inside an `is { … }` predicate, a dotted path whose head is a subject
+        // field (e.g. `Flags.Priority`) resolves against the subject type and
+        // takes precedence over a same-named type — mirroring codegen's
+        // RootSubjectMembers, which roots the subject-field head first. A local
+        // of the same name still shadows it (lambda parameters).
+        if (_predicateSubjectType is not null
+            && !_locals.ContainsKey(first)
+            && FieldKeyOf(_predicateSubjectType, first) is not null)
+        {
+            WalkFieldPath(parts, _predicateSubjectType, qualified.Location, UsageKind.InVerify);
+            return;
+        }
 
         // Case 1: first part is a known type -> second part is a variant or example
         var typeEntry = _table.ResolveType(first, includeErrorTypes: true);
@@ -900,11 +920,6 @@ internal sealed class DocumentSymbolWalker
             }
             return;
         }
-
-        // Case 4: inside an `is { … }` predicate, a dotted path whose head is a
-        // subject field (e.g. `Flags.Priority`) resolves against the subject type.
-        if (_predicateSubjectType is not null && FieldKeyOf(_predicateSubjectType, first) is not null)
-            WalkFieldPath(parts, _predicateSubjectType, qualified.Location, UsageKind.InVerify);
     }
 
     private void WalkMemberAccess(MemberAccessExpr member, bool isCallTarget)
