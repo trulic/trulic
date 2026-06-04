@@ -807,11 +807,11 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void Match_LiteralPatternsOnly_NoComparison_NoCatchAllWarning()
+    public void Match_VariantPatternsOnly_NoComparison_NoCatchAllWarning()
     {
-        // A match of only literal arms (no comparison predicate) is the
-        // pre-existing variant/finite shape; it must not trip the new
-        // comparison-pattern catch-all rule.
+        // A variant-only match (no comparison predicate) is the pre-existing
+        // union shape; it must not trip the new comparison-pattern catch-all
+        // rule.
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
             union Status { Draft, Active }
