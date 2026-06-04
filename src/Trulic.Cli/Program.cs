@@ -39,6 +39,10 @@ app.Configure(config =>
             .WithDescription("Rewrite .trulic sources into Trulic's canonical format")
             .WithExample("compile", "format", "--input", "./domain");
 
+        compile.AddCommand<CompileFixCommand>("fix")
+            .WithDescription("Apply auto-applicable refactoring suggestions (if-reject -> check preconditions, #209)")
+            .WithExample("compile", "fix", "--input", "./domain");
+
         // `compile run` was removed in v0.2; keep the slot wired to a
         // stub command that prints a friendly redirect so users running
         // the old command get a clear next step rather than an

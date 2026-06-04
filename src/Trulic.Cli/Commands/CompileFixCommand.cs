@@ -1,0 +1,133 @@
+using System.ComponentModel;
+using Spectre.Console;
+using Spectre.Console.Cli;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Formatting;
+
+namespace Trulic.Cli.Commands;
+
+/// <summary>
+/// <c>compile fix</c> — applies the auto-applicable refactoring suggestions
+/// (#209) across a source tree. Today that is the <c>if</c>-reject → <c>check</c>
+/// precondition rewrite (TRULIC6001 / TRULIC6002); advisory-only suggestions
+/// (conjunctions, chains) are reported by <c>compile check</c> and left for the
+/// author. In-place by default; <c>--check</c> reports what would change without
+/// writing. Parse errors bail; a file whose rewrite would drop a comment is left
+/// untouched and reported.
+/// </summary>
+public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
+{
+    public sealed class Settings : CommandSettings
+    {
+        [CommandOption("-i|--input <DIR>")]
+        [Description("Directory containing .trulic source files")]
+        public required string InputDir { get; init; }
+
+        [CommandOption("--config <PATH>")]
+        [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
+        public string? ConfigPath { get; init; }
+
+        [CommandOption("--check")]
+        [Description("Exit 1 if any file would change; print the list and write nothing")]
+        public bool Check { get; init; }
+    }
+
+    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(settings.InputDir))
+        {
+            AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{Markup.Escape(settings.InputDir)}[/]");
+            return 1;
+        }
+
+        var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
+        Array.Sort(files, StringComparer.Ordinal);
+        if (files.Length == 0)
+        {
+            AnsiConsole.MarkupLine("[yellow]No .trulic files found.[/]");
+            return 0;
+        }
+
+        var (config, configDiagnostics) = settings.ConfigPath is not null
+            ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
+            : TrulicProjectConfigLoader.Discover(settings.InputDir);
+
+        var configError = false;
+        foreach (var diag in configDiagnostics)
+        {
+            var color = diag.Severity == DiagnosticSeverity.Error ? "red" : "yellow";
+            var tag = diag.Severity == DiagnosticSeverity.Error ? "ERR" : "WRN";
+            AnsiConsole.MarkupLine($"  [{color}]{tag} {diag.Code}[/]: {Markup.Escape(diag.Message)}");
+            if (diag.Severity == DiagnosticSeverity.Error)
+                configError = true;
+        }
+        if (configError)
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; not fixing.");
+            return 1;
+        }
+
+        var options = config.Formatting ?? FormattingOptions.Default;
+
+        var filesChanged = 0;
+        var totalApplied = 0;
+
+        foreach (var filePath in files)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var fileName = Path.GetRelativePath(settings.InputDir, filePath);
+            var source = File.ReadAllText(filePath);
+
+            var result = IfRejectRewriter.Rewrite(source, options);
+
+            if (result.Output is null)
+            {
+                // A comment-drop refusal is a per-file safety skip; a parse/lex
+                // error is fatal — there is no AST to rewrite.
+                if (result.Diagnostics.Any(d => d.Code == DiagnosticCodes.FormatterWouldDropComment))
+                {
+                    AnsiConsole.MarkupLine($"  [yellow]skipped[/] {Markup.Escape(fileName)} (rewrite would drop a comment)");
+                    continue;
+                }
+
+                AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
+                DiagnosticOutput.WriteParseDiagnostics(result.Diagnostics, source, fileName);
+                return 1;
+            }
+
+            if (result.Applied == 0)
+                continue;
+
+            filesChanged++;
+            totalApplied += result.Applied;
+
+            if (settings.Check)
+            {
+                AnsiConsole.MarkupLine($"  [yellow]would fix[/] {Markup.Escape(fileName)} ({result.Applied} precondition(s))");
+            }
+            else
+            {
+                File.WriteAllText(filePath, result.Output);
+                AnsiConsole.MarkupLine($"  [green]fixed[/] {Markup.Escape(fileName)} ({result.Applied} precondition(s))");
+            }
+        }
+
+        if (settings.Check)
+        {
+            if (filesChanged > 0)
+            {
+                AnsiConsole.MarkupLine($"[red]{totalApplied} suggestion(s) in {filesChanged} file(s) can be applied.[/] Run [yellow]compile fix --input {Markup.Escape(settings.InputDir)}[/].");
+                return 1;
+            }
+            AnsiConsole.MarkupLine($"[green]Nothing to fix across {files.Length} file(s).[/]");
+            return 0;
+        }
+
+        AnsiConsole.MarkupLine(totalApplied == 0
+            ? $"[green]Nothing to fix across {files.Length} file(s).[/]"
+            : $"[green]Applied {totalApplied} precondition(s) across {filesChanged} file(s).[/]");
+        return 0;
+    }
+}
