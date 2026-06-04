@@ -581,6 +581,56 @@ public class ManifestEmitterTests
         Assert.Contains("__value.Total", code);
     }
 
+    // A predicate is an arbitrary expression tree, and `RootSubjectMembers`
+    // must recurse through every node kind that can carry a subject-field
+    // reference — a missed kind silently leaves the member bare and the
+    // generated manifest references an undefined local. This sweep pins the
+    // whole family in one place: each case embeds `Amount`/`Count`/`Flag`/
+    // `Tags` inside a different expression node and asserts it roots at the
+    // result variable. When a new expression node is added to the grammar,
+    // add a row here so a forgotten `RootSubjectMembers` case fails loudly
+    // rather than shipping uncompilable verify code.
+    [Theory]
+    [InlineData("binary", "", "Amount > 0.00", "__value.Amount")]
+    [InlineData("unary", "", "!Flag", "__value.Flag")]
+    [InlineData("member-intrinsic", "", "Tags.length > 0", "__value.Tags")]
+    [InlineData("index", "", "Tags[0] > 0.00", "__value.Tags")]
+    [InlineData("call-arg", "", "Tags.contains(Amount)", "__value.Amount")]
+    [InlineData("list-literal", "", "[Amount].length > 0", "__value.Amount")]
+    [InlineData("if-expression", "", "(if (Flag) { Amount } else { 0.00 }) > 1.00", "__value.Amount")]
+    [InlineData("rounded-division", "", "Amount / Count rounded HalfUp to 2 > 1.00", "__value.Count")]
+    [InlineData("lambda-body", "", "Tags.filter(x => x > Amount).length > 0", "__value.Amount")]
+    [InlineData("function-call-arg", "pure Pos(d: Decimal): Boolean { return d > 0.00; }", "Pos(Amount)", "__value.Amount")]
+    [InlineData("construct", "shape Box { Inner: Decimal }", "Box { Inner: Amount }.Inner > 0.00", "__value.Amount")]
+    public void Pattern_Predicate_Roots_Members_Across_Expression_Node_Kinds(
+        string label, string extraDecls, string predicate, string rootedMember)
+    {
+        var code = EmitManifest($$"""
+            module Test.Sweep
+
+            shape Subject {
+              Amount: Decimal
+              Count: Integer
+              Flag: Boolean
+              Tags: List<Decimal>
+            }
+
+            {{extraDecls}}
+
+            pure Build(): Subject
+              verify "sweep {{label}}" {
+                () is {
+                  {{predicate}},
+                }
+              }
+            {
+              return Subject { Amount: 10.00, Count: 2, Flag: true, Tags: [1.00] };
+            }
+            """);
+
+        Assert.Contains(rootedMember, code);
+    }
+
     [Fact]
     public void Emits_Verify_With_Construct_Event_Per_Field_Checks()
     {
