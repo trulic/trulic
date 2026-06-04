@@ -2831,7 +2831,7 @@ The same trace appears in the editor, expanded under the failing row's hover. Ca
 
 Verify inputs are authored, synthetic data, so values are shown in clear. A binding whose source carries an `@PII` tag is still shown — annotated `@PII` for awareness, not redacted.
 
-**Source mapping.** Emitted code carries `#line` directives back to `.trulic`, so a runtime fault from an `extern` (or a compiler diagnostic on generated code) resolves to the originating `.trulic` line and column, never to the generated `.g.cs`.
+**Source mapping.** Emitted code carries `#line` directives back to `.trulic`, so a runtime fault from an `extern` (or a compiler diagnostic on generated code) resolves to the originating `.trulic` line, never to the generated `.g.cs`. (Mapping is line-level — the value trace and verification diagnostics carry the precise line **and** column.)
 
 **No breakpoints.** Trulic does not provide step-debugging, breakpoints, or a debug-attach surface — verify/proof/conjecture blocks exist so you reason about *what is true*, not step through *how it runs*. A `proof` is explained by its counter-example witness and a `conjecture` by its reproducible seed (§6.9, §6.10), not by stepping.
 

@@ -95,6 +95,13 @@ public static class VerificationContext
         ctx.RecordBinding(bindingId, name, FormatValue(value), pii: true);
     }
 
-    private static string FormatValue<T>(T value) =>
-        value is null ? "none" : value.ToString() ?? string.Empty;
+    private static string FormatValue<T>(T value) => value switch
+    {
+        null => "none",
+        // Invariant formatting so a captured trace reads identically regardless
+        // of machine locale (a Decimal/DateTimeOffset would otherwise render
+        // "100,5" under a comma-decimal culture and make output nondeterministic).
+        System.IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+        _ => value.ToString() ?? string.Empty,
+    };
 }

@@ -241,6 +241,38 @@ public class CapturingRunContextTests
         Assert.Equal("ada@example.com", binding.RenderedValue);
     }
 
+    [Fact]
+    public void Captured_Values_Use_Invariant_Formatting_Regardless_Of_Locale()
+    {
+        var prev = System.Threading.Thread.CurrentThread.CurrentCulture;
+        // de-DE renders a decimal with a comma; the trace must stay invariant.
+        System.Threading.Thread.CurrentThread.CurrentCulture =
+            new System.Globalization.CultureInfo("de-DE");
+        try
+        {
+            var ctx = new Internal.CapturingRunContext(
+                DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None,
+                captureBindings: true);
+            VerificationContext.SetCurrent(ctx);
+            try
+            {
+                VerificationContext.RecordBinding(0, "price", 100.5m);
+                ctx.Pass();
+            }
+            finally
+            {
+                VerificationContext.SetCurrent(null);
+            }
+
+            var result = ctx.ToResult(CreateEntry("Inv", _ => { }), exceptionMessage: null);
+            Assert.Equal("100.5", Assert.Single(result.Trace!.Bindings).RenderedValue);
+        }
+        finally
+        {
+            System.Threading.Thread.CurrentThread.CurrentCulture = prev;
+        }
+    }
+
     private static VerifyEntry CreateEntry(string name, Action<IVerificationRunContext> run) =>
         new VerifyEntry(
             Name: name,

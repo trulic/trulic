@@ -3,6 +3,7 @@ import {
   ALL_STATES,
   buildDiffUris,
   buildHoverModel,
+  codeFenceFor,
   diffPayloadId,
   hasDiff,
   LiveDecoration,
@@ -112,6 +113,35 @@ describe("buildHoverModel", () => {
     expect(m.markdown).toContain("amount = 90");
     expect(m.markdown).toContain(`command:${OPEN_VERIFY_DIFF_COMMAND}`);
     expect(m.isTrusted).toEqual({ enabledCommands: [OPEN_VERIFY_DIFF_COMMAND] });
+  });
+
+  it("a trace line containing a code fence cannot break out of the block", () => {
+    // A value carrying ``` must not close the fence early and inject markdown
+    // into a trusted (diff-bearing) hover.
+    const m = buildHoverModel(
+      row({
+        State: "Failed",
+        Expected: "1",
+        Actual: "2",
+        Trace: ["values:", "  s = ```injected [x](command:evil)"],
+      }),
+      "file:///a.trulic",
+    );
+    // The opening fence is longer than the embedded run, so the only enabled
+    // command remains the diff command — no smuggled command: link.
+    expect(m.markdown).toContain("````");
+    expect(m.isTrusted).toEqual({ enabledCommands: [OPEN_VERIFY_DIFF_COMMAND] });
+  });
+});
+
+describe("codeFenceFor", () => {
+  it("uses three backticks when the content has no backtick runs", () => {
+    expect(codeFenceFor(["values:", "  amount = 90"])).toBe("```");
+  });
+
+  it("grows the fence to exceed the longest backtick run in the content", () => {
+    expect(codeFenceFor(["a ``` b"])).toBe("````");
+    expect(codeFenceFor(["x", "  ````` y"])).toBe("``````");
   });
 });
 

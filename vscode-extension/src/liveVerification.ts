@@ -84,6 +84,20 @@ export interface HoverModel {
   readonly isTrusted: boolean | { enabledCommands: string[] };
 }
 
+/** A backtick fence guaranteed longer than any backtick run in `lines`, so the
+ *  fenced content can never terminate the block early (CommonMark: a closing
+ *  fence must be at least as long as the opening, regardless of ≤3 leading
+ *  spaces). Minimum three backticks. */
+export function codeFenceFor(lines: readonly string[]): string {
+  let longest = 0;
+  for (const line of lines) {
+    for (const run of line.matchAll(/`+/g)) {
+      longest = Math.max(longest, run[0].length);
+    }
+  }
+  return "`".repeat(Math.max(3, longest + 1));
+}
+
 export function buildHoverModel(
   row: LiveDecoration,
   uri: string,
@@ -94,10 +108,12 @@ export function buildHoverModel(
 
   // #344: the value-level execution trace renders as a fenced code block, so
   // binding values display monospaced and can never be parsed as a command
-  // link (keeping the trust scoping below honest).
+  // link (keeping the trust scoping below honest). The fence is chosen longer
+  // than any backtick run in the trace, so trace content can never close the
+  // block early and smuggle markdown / a command: link into a trusted hover.
   const trace =
     row.Trace && row.Trace.length > 0
-      ? "\n\n```\n" + row.Trace.join("\n") + "\n```"
+      ? `\n\n${codeFenceFor(row.Trace)}\n${row.Trace.join("\n")}\n${codeFenceFor(row.Trace)}`
       : "";
 
   if (!hasDiff(row)) {
