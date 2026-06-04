@@ -1,0 +1,106 @@
+using System.Threading;
+using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
+using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
+using FormattingOptions = Trulic.Compiler.Formatting.FormattingOptions;
+using IndentStyle = Trulic.Compiler.Formatting.IndentStyle;
+
+namespace Trulic.Lsp.Tests;
+
+/// <summary>
+/// Tests the LSP "Convert to precondition check" quick-fix (#209): the code
+/// action is offered on an auto-applicable <c>if</c>-reject guard and not on
+/// clean code, and the single-guard rewrite path produces the precondition.
+/// </summary>
+public class ConvertToPreconditionCodeActionTests
+{
+    private const string Uri = "file:///guards.trulic";
+
+    // Guard `if (...)` is on (1-based) line 6 -> LSP line 5.
+    private const string Guarded = """
+        module Test.CA
+
+        pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
+            rejects MoneyError
+        {
+            if (a.Currency != b.Currency) {
+                reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+            }
+            return a;
+        }
+        """;
+
+    private static TrulicWorkspace OpenGuarded()
+    {
+        var ws = new TrulicWorkspace();
+        ws.OpenDocument(Uri, Guarded);
+        return ws;
+    }
+
+    private static async Task<IReadOnlyList<string>> ActionTitlesAtAsync(TrulicWorkspace ws, int lspLine)
+    {
+        var handler = new TrulicCodeActionHandler(ws);
+        var result = await handler.Handle(
+            new CodeActionParams
+            {
+                TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(Uri) },
+                Range = new LspRange(new Position(lspLine, 4), new Position(lspLine, 4)),
+                Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>() },
+            },
+            CancellationToken.None);
+
+        var titles = new List<string>();
+        foreach (var item in result ?? new CommandOrCodeActionContainer())
+        {
+            if (item.IsCodeAction && item.CodeAction is { } action)
+                titles.Add(action.Title);
+        }
+        return titles;
+    }
+
+    [Fact]
+    public async Task QuickFix_IsOffered_OnGuardLine()
+    {
+        var titles = await ActionTitlesAtAsync(OpenGuarded(), lspLine: 5);
+        Assert.Contains("Convert to precondition check", titles);
+    }
+
+    [Fact]
+    public async Task QuickFix_IsNotOffered_OnReturnLine()
+    {
+        // The `return a;` line (1-based 9 -> LSP 8) is not a guard.
+        var titles = await ActionTitlesAtAsync(OpenGuarded(), lspLine: 8);
+        Assert.DoesNotContain("Convert to precondition check", titles);
+    }
+
+    [Fact]
+    public void SingleGuardRewrite_ConvertsOnlyTheTargetedGuard()
+    {
+        const string twoGuards = """
+            module Test.CA
+
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer
+                rejects RangeError
+            {
+                if (value < min) {
+                    reject RangeError.TooLow(value);
+                }
+                if (value > max) {
+                    reject RangeError.TooHigh(value);
+                }
+                return value;
+            }
+            """;
+
+        // The second guard's `if` is on 1-based line 9.
+        var result = IfRejectRewriter.Rewrite(
+            twoGuards, new FormattingOptions(IndentStyle: IndentStyle.Spaces2), onlyGuardLine: 9);
+
+        Assert.Equal(1, result.Applied);
+        Assert.Contains("check value <= max rejects RangeError.TooHigh(value)", result.Output);
+        // The first guard is untouched.
+        Assert.Contains("if (value < min)", result.Output);
+        Assert.DoesNotContain("check value >= min", result.Output);
+    }
+}

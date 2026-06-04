@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`if`-reject → `check` precondition analyzer** (#209). A top-of-function
+  `if (cond) { reject E; }` guard is flagged with an advisory `note`
+  (`TRULIC6001`/`TRULIC6002`) suggesting the declarative `check !cond rejects E`
+  precondition — which, unlike the imperative guard, surfaces in docs, feeds
+  structured error-data inference, and lowers to proof `requires`. Compound
+  conditions (`TRULIC6003`) and reject chains (`TRULIC6004`) are flagged but not
+  auto-applied. Apply the rewrite from the editor with the **Convert to
+  precondition check** quick-fix, or across a tree with the new `compile fix`
+  command. Every `TRULIC6xxx` code is overridable via `trulic.json`. Allocates
+  the `6xxx` diagnostic range for refactoring suggestions.
+
 ### Changed
 
 - **Upgraded Spectre.Console to 0.55.x** (`Spectre.Console` 0.55.2,

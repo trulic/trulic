@@ -18,7 +18,8 @@ Codes are grouped by category into numeric ranges:
 | `3xxx`        | Contract       | Verification obligations — `verify` coverage, `proof` discharge outcomes, `conjecture` domain refusals |
 | `4xxx`        | Config         | `trulic.json` parse and validation errors |
 | `5xxx`        | Refactoring    | LSP refactoring refusals — rename / move / extract operations the engine declines to apply (never partial-applied) |
-| `6xxx`-`7xxx` | *(reserved)*   | Unallocated. Held for future categories. |
+| `6xxx`        | Refactoring suggestions | Advisory lints that point existing code at a cleaner declarative form (e.g. `if`-reject → `check` precondition, #209). Never gate the build; default severity at most `warning`, all overridable via `trulic.json`. |
+| `7xxx`        | *(reserved)*   | Unallocated. Held for future categories. |
 | `8xxx`        | Tool-internal  | Encoder failures and other tool bugs; not user-actionable (see ADR-0003). |
 | `9xxx`        | Formatter / tooling | Canonical-formatting enforcement and lint-style suggestions (`compile format`, #220). |
 

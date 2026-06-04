@@ -93,6 +93,15 @@ Name: "Widget"
 - **Attachment size**
   - `Attachment.Tiny` == 2
 
+### `pure DiscountTier(amount: Money): String`
+
+**Verified behaviors:**
+
+- **Discount tiers**
+  - `1000.00` == "platinum"
+  - `100.00` == "gold"
+  - `0.00` == "standard"
+
 ### `contextual CreateAuditStamp(userId: UserId): String`
 
 **Uses capabilities:** `Moment`, `CauseId`

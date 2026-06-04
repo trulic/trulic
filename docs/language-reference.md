@@ -1750,8 +1750,8 @@ While `match` expressions work for single-variable decisions, tables offer advan
 | ------------------------- | --------------- | ------------------------------------------------------------------------------- |
 | **Visual Structure**      | Linear list     | Grid-like rows                                                                  |
 | **Multi-Variable Input**  | Requires guards | Native tuple support                                                            |
-| **Exhaustiveness Check**  | Per variable    | Per combination for finite/bounded domains; catch-all required for open domains |
-| **Reachability Analysis** | Limited         | Exact for finite/bounded domains; conservative for open domains                 |
+| **Exhaustiveness Check**  | Per variant; wildcard catch-all required once predicate arms appear (§4.7.6) | Per combination for finite/bounded domains; catch-all required for open domains |
+| **Reachability Analysis** | Wildcard shadowing (§4.7.6) | Exact for finite/bounded domains; conservative for open domains                 |
 | **Verification Metric**   | TCC-based       | TableComplexity-based                                                           |
 
 When to use `table`:
@@ -1769,6 +1769,34 @@ When to use `match`:
 - Linear decision flow
 
 `match`, `table`, and the `is` predicate used in `verify` blocks (§6.3) form a **pattern-matching family**: shared mental model (patterns describing data), distinct mechanisms (single-input case analysis, multi-input combinatorial lookup, shape-level predicate). See Design Principle #8 in [design-philosophy.md](./design-philosophy.md) for why they stay distinct.
+
+### 4.7.6 Predicate Patterns in `match`
+
+Beyond union variants, `match` arms admit the same non-variant pattern grammar as `table` rows, so a single input can be classified by predicate without a degenerate one-column `table`:
+
+- **Wildcards**: `_` matches any value
+- **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`
+- **Literal Matches**: exact value comparisons
+
+```trulic
+pure DiscountTier(amount: Money): String {
+  return match amount {
+    >= 1000.00 => "platinum"
+    >= 100.00  => "gold"
+    _          => "standard"
+  };
+}
+```
+
+Arms evaluate top-down — the first match wins — so order them most-specific first.
+
+**Exhaustiveness.** This is the same rule `table` uses, so there is only one to learn: a `match` that dispatches on comparison predicates over an open numeric or string domain must end in an unguarded wildcard `_` catch-all. Without one the compiler cannot prove the predicates are total and warns `TRULIC2030`. (Variant matches remain exhaustive by covering every variant, with or without a wildcard.)
+
+**Reachability.** Any arm after an unguarded wildcard is unreachable and warns `TRULIC2049` — the arm-level analogue of decision-table row shadowing (`TRULIC2013`). A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms.
+
+**Verification obligations.** Predicate arms contribute to **TCC** exactly like variant arms (`+(arms − 1)`), because the construct is still single-input case analysis. They do **not** use `table`'s TableComplexity metric — that is reserved for the combinatorial grid.
+
+**Predicate arms vs. `when` guards.** Reach for a predicate arm when the input *is* the thing being compared (`>= 1000.00`). Reach for a `when` guard when the arm first pattern-matches structure and the condition is an *additional* constraint on the bound values (`Confirmed(at, _) when at > cutoff`). Use a `table` instead when two or more inputs jointly determine the outcome — `match` is single-input.
 
 ## 4.8 Arithmetic Division (Safe & Decorated Strategies)
 

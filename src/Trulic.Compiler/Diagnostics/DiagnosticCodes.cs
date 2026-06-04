@@ -266,6 +266,16 @@ public static class DiagnosticCodes
     /// </summary>
     public const string TagAssertionImpossible = "TRULIC2048";
 
+    /// <summary>
+    /// A <c>match</c> arm is unreachable because an earlier unguarded wildcard
+    /// (<c>_ =&gt; …</c>) already matches every value (#289). Mirrors the
+    /// decision-table shadowing rule (<see cref="UnreachableTableRow"/>): once a
+    /// catch-all has fired, no later arm can be reached, so the dead arm is
+    /// almost certainly a mis-ordering. A guarded wildcard (<c>_ when c</c>) does
+    /// not shadow — it can fail to fire — so it never triggers this warning.
+    /// </summary>
+    public const string UnreachableMatchArm = "TRULIC2049";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
@@ -322,6 +332,52 @@ public static class DiagnosticCodes
     /// so a rename cannot tell them apart and would silently skip all but one.
     /// </summary>
     public const string RenameAmbiguousSymbol = "TRULIC5010";
+
+    // Refactoring suggestions (TRULIC6xxx) — advisory lints that point existing
+    // code at a cleaner declarative form. They never gate the build: default
+    // severity is at most `warning`, and every code is overridable (and
+    // silenceable) via the `diagnostics` section of `trulic.json` (#212). Each
+    // carries the rewritten form in its `Help` so the LSP code action and
+    // `trulic fix` can apply it mechanically.
+
+    /// <summary>
+    /// A top-of-function <c>if (cond) { reject E; }</c> guard whose condition
+    /// reads only parameters can be expressed as a declarative
+    /// <c>check !cond rejects E</c> precondition (#209, #211). Declarative
+    /// checks surface in docs, feed structured error-data inference (#69), and
+    /// lower to proof <c>requires</c> (#201) — the imperative guard does none of
+    /// these. Auto-applicable. Default severity <c>info</c>; the canonical
+    /// single-guard shape may rise to <c>warning</c> a release later, never past.
+    /// </summary>
+    public const string IfRejectShouldBePrecondition = "TRULIC6001";
+
+    /// <summary>
+    /// Same as <see cref="IfRejectShouldBePrecondition"/> but the guard is
+    /// preceded only by pure <c>let</c> bindings that are used nowhere but the
+    /// condition — they inline into the rewritten <c>check</c>. Auto-applicable.
+    /// Default severity <c>info</c>. A <c>let</c> that is also read in the
+    /// function body below the guard is <b>not</b> hoistable and is left alone
+    /// (no diagnostic).
+    /// </summary>
+    public const string LetBoundIfRejectShouldBePrecondition = "TRULIC6002";
+
+    /// <summary>
+    /// A top-of-function guard whose condition is a conjunction
+    /// (<c>if (a &amp;&amp; b) { reject E; }</c>). It can become a single
+    /// <c>check !(a &amp;&amp; b) rejects E</c> or be split into one check per
+    /// conjunct; the mechanical rewrite offers the negated-whole form. Advisory
+    /// only (not auto-applied — the split is a judgement call). Default severity
+    /// <c>info</c>.
+    /// </summary>
+    public const string CompoundIfRejectShouldBePrecondition = "TRULIC6003";
+
+    /// <summary>
+    /// An <c>if</c>/<c>else if</c> chain at the top of a function where every
+    /// branch is a single <c>reject</c> maps to a sequence of <c>check</c>
+    /// clauses. Advisory only (not auto-applied — ordering and shared
+    /// sub-conditions are a judgement call). Default severity <c>info</c>.
+    /// </summary>
+    public const string IfRejectChainShouldBePreconditions = "TRULIC6004";
 
     // Tool-internal errors (TRULIC8xxx) — ADR-0003.
     // Encoder failure escape hatch. Maps the offending VC to

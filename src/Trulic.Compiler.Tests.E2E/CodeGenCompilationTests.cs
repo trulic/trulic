@@ -121,6 +121,108 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
+    public void MatchWithComparisonPredicates_Compiles()
+    {
+        // #289: a single-input predicate-dispatch match must lower to valid C#
+        // (relational switch patterns) and compile cleanly through Roslyn.
+        AssertEmittedCodeCompiles("""
+            module Test.Match
+
+            pure Classify(amount: Decimal): String
+              verify "tiers" {
+                (500.00) == "high"
+                (50.00)  == "medium"
+                (1.00)   == "low"
+              }
+            {
+              return match amount {
+                > 100.00 => "high"
+                > 10.00  => "medium"
+                _        => "low"
+              };
+            }
+            """);
+    }
+
+    [Fact]
+    public void MatchWithNegativeLiteralOverAlias_Compiles()
+    {
+        // #289: a negative-literal arm (`-10.00`, a UnaryExpr) over a
+        // constrained-alias subject must unwrap to `.Value` and emit a valid
+        // C# constant pattern. Regression for the alias-unwrap gating.
+        AssertEmittedCodeCompiles("""
+            module Test.Match
+
+            type Balance: Decimal
+
+            pure Describe(amount: Balance): String
+              verify "balances" {
+                (-10.00) == "overdrawn"
+                (10.00)  == "ok"
+              }
+            {
+              return match amount {
+                -10.00 => "overdrawn"
+                _      => "ok"
+              };
+            }
+            """);
+    }
+
+    [Fact]
+    public void MatchWithComparisonOverAliasChain_Compiles()
+    {
+        // #289: when the match subject is an alias whose base is itself an
+        // alias, the relational switch must be lowered over the underlying
+        // primitive — `amount.Value.Value`, not the intermediate `Cents`
+        // wrapper — or Roslyn rejects the relational pattern. Regression for
+        // multi-level alias unwrapping.
+        AssertEmittedCodeCompiles("""
+            module Test.Match
+
+            type Cents: Integer
+            type Amount: Cents
+
+            pure Tier(amount: Amount): String
+              verify "tiers" {
+                (500) == "high"
+                (5)   == "low"
+              }
+            {
+              return match amount {
+                >= 100 => "high"
+                _      => "low"
+              };
+            }
+            """);
+    }
+
+    [Fact]
+    public void TableWithComparisonOverAliasChain_Compiles()
+    {
+        // The decision-table path shares the alias-unwrap logic, so a table
+        // input typed by a multi-level alias chain must unwrap the full depth.
+        AssertEmittedCodeCompiles("""
+            module Test.Table
+
+            type Cents: Integer
+            type Amount: Cents
+
+            pure Tier(amount: Amount): String
+              verify "tiers" {
+                (500) == "high"
+                (5)   == "low"
+              }
+            {
+              return table (amount) {
+                (>= 100) => "high"
+                (_)      => "low"
+              };
+            }
+            """);
+    }
+
+    [Fact]
     public void PureFunction_WithReject_Compiles()
     {
         // Use CSharpEmitter.Emit(module) to get the full module output

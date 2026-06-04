@@ -131,6 +131,17 @@ public class FormatterTests
     }
 
     [Fact]
+    public void ComparisonPatternInMatch_RendersWithoutWildcardPlaceholder()
+    {
+        // #289: match arms admit the same comparison-predicate patterns as
+        // table rows; the synthetic `_` placeholder must not leak into output.
+        var src = "module M\npure F(x: Integer): Integer {\n  return match x {\n    >= 10 => 1\n    _ => 0\n  };\n}\n";
+        var output = Fmt(src);
+        Assert.Contains(">= 10 => 1", output);
+        Assert.DoesNotContain("_ >= 10", output);
+    }
+
+    [Fact]
     public void ParseError_BailsWithDiagnostic_NoOutput()
     {
         var result = Formatter.Format("module M\ntrait {{{ broken");

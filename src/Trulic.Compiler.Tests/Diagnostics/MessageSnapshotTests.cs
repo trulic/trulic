@@ -271,6 +271,77 @@ public class MessageSnapshotTests
         AssertMatchesSnapshot(caseName, rendered);
     }
 
+    /// <summary>
+    /// Refactoring-suggestion (6xxx) messages. Rendered from the
+    /// <see cref="IfRejectPreconditionAnalyzer"/> alone so the golden captures
+    /// the suggestion text without unrelated name-resolution noise (#209).
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, string> RefactorCases =
+        new Dictionary<string, string>
+        {
+            ["refactor-if-reject-precondition"] = """
+                module Test.Refactor
+
+                pure AddItem(order: Order): Order
+                  rejects OrderError
+                {
+                  if (order.Items.length >= 10) {
+                    reject OrderError.TooManyItems(order.Items.length + 1, 10);
+                  }
+                  return order;
+                }
+                """,
+
+            ["refactor-if-reject-let-bound"] = """
+                module Test.Refactor
+
+                pure AddItem(order: Order): Order
+                {
+                  let n = order.Items.length;
+                  if (n >= 10) {
+                    reject OrderError.TooManyItems(n, 10);
+                  }
+                  return order;
+                }
+                """,
+
+            ["refactor-if-reject-compound"] = """
+                module Test.Refactor
+
+                pure Rate(value: Decimal): Decimal
+                {
+                  if (value < 0.0 && value > 1.0) {
+                    reject InvalidRate("out of range");
+                  }
+                  return value;
+                }
+                """,
+        };
+
+    public static TheoryData<string> RefactorCaseNames()
+    {
+        var data = new TheoryData<string>();
+        foreach (var name in RefactorCases.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            data.Add(name);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(RefactorCaseNames))]
+    public void RefactorDiagnostic_RenderedMessage_MatchesSnapshot(string caseName)
+    {
+        var source = RefactorCases[caseName];
+        var module = TrulicParser.Parse(source);
+
+        var diagnostics = IfRejectPreconditionAnalyzer.Analyze(module);
+        Assert.NotEmpty(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, $"{caseName}.trulic");
+
+        AssertMatchesSnapshot(caseName, rendered);
+    }
+
     // -----------------------------------------------------------------------
     // Golden-file plumbing
     // -----------------------------------------------------------------------

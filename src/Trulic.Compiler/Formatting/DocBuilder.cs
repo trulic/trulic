@@ -19,6 +19,14 @@ internal sealed partial class DocBuilder
 
     public DocBuilder(TriviaCursor trivia) => _trivia = trivia;
 
+    /// <summary>
+    /// Builds the <see cref="Doc"/> for a single expression in isolation, with
+    /// no surrounding trivia. Used to render a synthesized or extracted
+    /// expression (e.g. a rewritten <c>check</c> condition) back to canonical
+    /// source text; see <see cref="Formatter.FormatExpression"/>.
+    /// </summary>
+    public Doc BuildExpr(AstNode expr) => Expr(expr);
+
     private static Doc T(string s) => Doc.Text(s);
     private static bool IsBlankEntry(Doc d) => ReferenceEquals(d, Doc.Nil);
 

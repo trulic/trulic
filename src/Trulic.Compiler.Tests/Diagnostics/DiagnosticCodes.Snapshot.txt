@@ -53,6 +53,7 @@ TRULIC2045	CrossModuleTypeCollision
 TRULIC2046	TagDeclassificationViolation
 TRULIC2047	UnknownTagReference
 TRULIC2048	TagAssertionImpossible
+TRULIC2049	UnreachableMatchArm
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
@@ -85,6 +86,10 @@ TRULIC5007	MoveTargetIsExternModule
 TRULIC5008	RefactorRequiresFileOperations
 TRULIC5009	ExtractInvalidSelection
 TRULIC5010	RenameAmbiguousSymbol
+TRULIC6001	IfRejectShouldBePrecondition
+TRULIC6002	LetBoundIfRejectShouldBePrecondition
+TRULIC6003	CompoundIfRejectShouldBePrecondition
+TRULIC6004	IfRejectChainShouldBePreconditions
 TRULIC8001	EncoderInternalFailure
 TRULIC9001	FileNotFormatted
 TRULIC9002	FormatterWouldDropComment
