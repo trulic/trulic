@@ -11,8 +11,10 @@ Trulic.Runtime.ExternFault.Unexpected_.Extern.init -> void
 Trulic.Runtime.ExternFault.Unexpected_.Unexpected_(string! Extern, string! ExceptionType, string! Detail) -> void
 Trulic.Runtime.Verification.IVerificationRunContext
 Trulic.Runtime.Verification.IVerificationRunContext.CancellationToken.get -> System.Threading.CancellationToken
+Trulic.Runtime.Verification.IVerificationRunContext.CapturesBindings.get -> bool
 Trulic.Runtime.Verification.IVerificationRunContext.CauseId.get -> System.Guid
 Trulic.Runtime.Verification.IVerificationRunContext.Fail(string! actual, string! expected, string? message = null) -> void
+Trulic.Runtime.Verification.IVerificationRunContext.RecordBinding(int bindingId, string! name, string! renderedValue, bool redacted) -> void
 Trulic.Runtime.Verification.IVerificationRunContext.Now.get -> System.DateTimeOffset
 Trulic.Runtime.Verification.IVerificationRunContext.Pass() -> void
 Trulic.Runtime.Verification.IVerificationRunContext.RecordBranch(int branchId, int outcomeId) -> void
@@ -38,7 +40,11 @@ Trulic.Runtime.Verification.VerifyEntry.TargetFunction.get -> string!
 Trulic.Runtime.Verification.VerifyEntry.TargetFunction.init -> void
 Trulic.Runtime.Verification.VerifyEntry.VerifyEntry(string! Name, string! SourceFile, int Line, int Column, string! Block, ulong LogicHash, System.Action<Trulic.Runtime.Verification.IVerificationRunContext!>! Run, string! TargetFunction = "") -> void
 static Trulic.Runtime.Verification.VerificationContext.Current.get -> Trulic.Runtime.Verification.IVerificationRunContext?
+static Trulic.Runtime.Verification.VerificationContext.RecordBinding<T>(int bindingId, string! name, T value) -> void
+static Trulic.Runtime.Verification.VerificationContext.RecordBindingRedacted(int bindingId, string! name) -> void
 static Trulic.Runtime.Verification.VerificationContext.RecordBranch(int branchId, int outcomeId) -> void
 static Trulic.Runtime.Verification.VerificationContext.SetCurrent(Trulic.Runtime.Verification.IVerificationRunContext? context) -> void
+static Trulic.Runtime.Verification.VerificationContext.WithBinding<T>(int bindingId, string! name, T value) -> T
 static Trulic.Runtime.Verification.VerificationContext.WithBranch<T>(int branchId, int outcomeId, T value) -> T
 Trulic.Runtime.Verification.VerificationContext
+const Trulic.Runtime.Verification.VerificationContext.RedactedMarker = "‹redacted @PII›" -> string!

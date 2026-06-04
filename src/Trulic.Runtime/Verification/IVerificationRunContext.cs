@@ -85,4 +85,29 @@ public interface IVerificationRunContext
     /// </para>
     /// </summary>
     void RecordBranch(int branchId, int outcomeId);
+
+    /// <summary>
+    /// Whether this run is capturing a value-level execution trace (#344).
+    /// <para>
+    /// False on normal verify runs: emitted <c>RecordBinding</c> instrumentation
+    /// reads this through <c>VerificationContext</c> and skips formatting the
+    /// binding value entirely, so the hot path pays nothing. True only during an
+    /// on-failure re-run of a single entry, where the runtime wants the branch
+    /// path and binding values to explain the failure.
+    /// </para>
+    /// </summary>
+    bool CapturesBindings { get; }
+
+    /// <summary>
+    /// Records a <c>let</c>/parameter binding's rendered value for the
+    /// value-level execution trace (#344). Only invoked when
+    /// <see cref="CapturesBindings"/> is true.
+    /// <para>
+    /// <paramref name="bindingId"/> is assigned in AST order; <paramref name="name"/>
+    /// is the source binding name; <paramref name="renderedValue"/> is the value
+    /// formatted at capture time, or a redaction marker when
+    /// <paramref name="redacted"/> is true (the binding carries an <c>@PII</c> tag).
+    /// </para>
+    /// </summary>
+    void RecordBinding(int bindingId, string name, string renderedValue, bool redacted);
 }

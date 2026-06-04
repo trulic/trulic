@@ -56,4 +56,50 @@ public static class VerificationContext
         _current.Value?.RecordBranch(branchId, outcomeId);
         return value;
     }
+
+    /// <summary>
+    /// The marker recorded in place of an <c>@PII</c>-tagged binding's value
+    /// when the trace would otherwise expose governed data (#344).
+    /// </summary>
+    public const string RedactedMarker = "‹redacted @PII›";
+
+    /// <summary>
+    /// Records a binding's value for the value-level execution trace (#344),
+    /// when a capture is in flight. Generic so the value is only formatted
+    /// (<c>ToString</c>) when <see cref="IVerificationRunContext.CapturesBindings"/>
+    /// is true — normal verify runs pay nothing beyond a null/flag check.
+    /// </summary>
+    public static void RecordBinding<T>(int bindingId, string name, T value)
+    {
+        var ctx = _current.Value;
+        if (ctx is null || !ctx.CapturesBindings) return;
+        ctx.RecordBinding(bindingId, name, FormatValue(value), redacted: false);
+    }
+
+    /// <summary>
+    /// Records a binding visit (formatting its value only under capture) and
+    /// returns <paramref name="value"/> unchanged, for expression-position
+    /// injection where a void call won't compile.
+    /// </summary>
+    public static T WithBinding<T>(int bindingId, string name, T value)
+    {
+        var ctx = _current.Value;
+        if (ctx is not null && ctx.CapturesBindings)
+            ctx.RecordBinding(bindingId, name, FormatValue(value), redacted: false);
+        return value;
+    }
+
+    /// <summary>
+    /// Records an <c>@PII</c>-tagged binding as redacted — the marker is stored,
+    /// never the value (#344). Codegen emits this form for tagged bindings.
+    /// </summary>
+    public static void RecordBindingRedacted(int bindingId, string name)
+    {
+        var ctx = _current.Value;
+        if (ctx is null || !ctx.CapturesBindings) return;
+        ctx.RecordBinding(bindingId, name, RedactedMarker, redacted: true);
+    }
+
+    private static string FormatValue<T>(T value) =>
+        value is null ? "none" : value.ToString() ?? string.Empty;
 }
