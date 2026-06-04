@@ -22,7 +22,7 @@ public sealed partial class Parser
         {
             Advance();
             var assignments = ParseWithBlock(out var trailingComma);
-            return new WithExpr(expr, assignments, expr.Location) { TrailingComma = trailingComma };
+            return Spanned(new WithExpr(expr, assignments, expr.Location) { TrailingComma = trailingComma });
         }
 
         return expr;
@@ -49,7 +49,7 @@ public sealed partial class Parser
         {
             var op = Advance();
             var right = ParseLogicalAnd();
-            left = new BinaryExpr(left, op.Value, right, left.Location);
+            left = Spanned(new BinaryExpr(left, op.Value, right, left.Location));
         }
         return left;
     }
@@ -61,7 +61,7 @@ public sealed partial class Parser
         {
             var op = Advance();
             var right = ParseEquality();
-            left = new BinaryExpr(left, op.Value, right, left.Location);
+            left = Spanned(new BinaryExpr(left, op.Value, right, left.Location));
         }
         return left;
     }
@@ -73,7 +73,7 @@ public sealed partial class Parser
         {
             var op = Advance();
             var right = ParseComparison();
-            left = new BinaryExpr(left, op.Value, right, left.Location);
+            left = Spanned(new BinaryExpr(left, op.Value, right, left.Location));
         }
         return left;
     }
@@ -86,7 +86,7 @@ public sealed partial class Parser
         {
             var op = Advance();
             var right = ParseAddSub();
-            left = new BinaryExpr(left, op.Value, right, left.Location);
+            left = Spanned(new BinaryExpr(left, op.Value, right, left.Location));
         }
         return left;
     }
@@ -98,7 +98,7 @@ public sealed partial class Parser
         {
             var op = Advance();
             var right = ParseMulDivRounded();
-            left = new BinaryExpr(left, op.Value, right, left.Location);
+            left = Spanned(new BinaryExpr(left, op.Value, right, left.Location));
         }
         return left;
     }
@@ -129,9 +129,9 @@ public sealed partial class Parser
             // consumed and dropped (matches the previous parser's behavior).
             if (expr is BinaryExpr { Operator: "/" } division)
             {
-                return new RoundedDivisionExpr(
+                return Spanned(new RoundedDivisionExpr(
                     division.Left, division.Right, mode,
-                    placesValue, expr.Location);
+                    placesValue, expr.Location));
             }
         }
 
@@ -160,7 +160,7 @@ public sealed partial class Parser
         {
             var op = Advance();
             var right = ParseUnaryOrPostfix();
-            left = new BinaryExpr(left, op.Value, right, left.Location);
+            left = Spanned(new BinaryExpr(left, op.Value, right, left.Location));
         }
         return left;
     }
@@ -176,7 +176,7 @@ public sealed partial class Parser
             var loc = Loc;
             var op = Advance();
             var operand = ParsePostfixExpr();
-            return new UnaryExpr(op.Value, operand, loc);
+            return Spanned(new UnaryExpr(op.Value, operand, loc));
         }
 
         return ParsePostfixExpr();
@@ -192,21 +192,21 @@ public sealed partial class Parser
             {
                 Advance();
                 var member = ParseMemberName();
-                expr = new MemberAccessExpr(expr, member, expr.Location);
+                expr = Spanned(new MemberAccessExpr(expr, member, expr.Location));
             }
             else if (Kind == TokenKind.LBracket)
             {
                 Advance();
                 var index = ParseExpr();
                 Expect(TokenKind.RBracket, "to close the index expression");
-                expr = new IndexExpr(expr, index, expr.Location);
+                expr = Spanned(new IndexExpr(expr, index, expr.Location));
             }
             else if (Kind == TokenKind.LParen)
             {
                 Advance();
                 var args = ParseCommaSep(ParseCallArg, TokenKind.RParen);
                 Expect(TokenKind.RParen, "to close the argument list");
-                expr = new CallExpr(expr, args, expr.Location);
+                expr = Spanned(new CallExpr(expr, args, expr.Location));
             }
             else
             {
@@ -255,7 +255,7 @@ public sealed partial class Parser
             var param = Advance().Value;
             Advance(); // =>
             var body = ParseCallArg();
-            return new LambdaExpr(param, body, loc);
+            return Spanned(new LambdaExpr(param, body, loc));
         }
 
         return ParseExpr();
@@ -271,30 +271,30 @@ public sealed partial class Parser
         switch (Kind)
         {
             case TokenKind.StringLiteral:
-                return new LiteralExpr(LiteralKind.String, Advance().Value, loc);
+                return Spanned(new LiteralExpr(LiteralKind.String, Advance().Value, loc));
             case TokenKind.IntegerLiteral:
-                return new LiteralExpr(LiteralKind.Integer, Advance().Value, loc);
+                return Spanned(new LiteralExpr(LiteralKind.Integer, Advance().Value, loc));
             case TokenKind.DecimalLiteral:
-                return new LiteralExpr(LiteralKind.Decimal, Advance().Value, loc);
+                return Spanned(new LiteralExpr(LiteralKind.Decimal, Advance().Value, loc));
             case TokenKind.HexLiteral:
-                return new LiteralExpr(LiteralKind.HexByte, Advance().Value, loc);
+                return Spanned(new LiteralExpr(LiteralKind.HexByte, Advance().Value, loc));
             case TokenKind.True:
                 Advance();
-                return new LiteralExpr(LiteralKind.Boolean, "true", loc);
+                return Spanned(new LiteralExpr(LiteralKind.Boolean, "true", loc));
             case TokenKind.False:
                 Advance();
-                return new LiteralExpr(LiteralKind.Boolean, "false", loc);
+                return Spanned(new LiteralExpr(LiteralKind.Boolean, "false", loc));
 
             case TokenKind.None:
                 Advance();
-                return new NoneExpr(loc);
+                return Spanned(new NoneExpr(loc));
 
             case TokenKind.Some:
                 return ParseSomeExpr();
 
             case TokenKind.Underscore:
                 Advance();
-                return new IdentifierExpr("_", loc);
+                return Spanned(new IdentifierExpr("_", loc));
 
             case TokenKind.If:
                 return ParseIfExpr();
@@ -323,7 +323,7 @@ public sealed partial class Parser
                 }
 
             case TokenKind.Identifier:
-                return new IdentifierExpr(Advance().Value, loc);
+                return Spanned(new IdentifierExpr(Advance().Value, loc));
 
             default:
                 if (IsTypeNameStart(Kind))
@@ -355,7 +355,7 @@ public sealed partial class Parser
         Expect(TokenKind.LParen, "after `Some` (option values are written `Some(value)`)");
         var value = ParseExpr();
         Expect(TokenKind.RParen, "to close `Some(...)`");
-        return new SomeExpr(value, loc);
+        return Spanned(new SomeExpr(value, loc));
     }
 
     private BinaryExpr ParseComparisonPattern()
@@ -363,7 +363,7 @@ public sealed partial class Parser
         var loc = Loc;
         var op = Advance();
         var value = ParsePrimaryAtom();
-        return new BinaryExpr(new IdentifierExpr("_", loc), op.Value, value, loc);
+        return Spanned(new BinaryExpr(new IdentifierExpr("_", loc), op.Value, value, loc));
     }
 
     /// <summary>
@@ -376,19 +376,19 @@ public sealed partial class Parser
         switch (Kind)
         {
             case TokenKind.StringLiteral:
-                return new LiteralExpr(LiteralKind.String, Advance().Value, loc);
+                return Spanned(new LiteralExpr(LiteralKind.String, Advance().Value, loc));
             case TokenKind.DecimalLiteral:
-                return new LiteralExpr(LiteralKind.Decimal, Advance().Value, loc);
+                return Spanned(new LiteralExpr(LiteralKind.Decimal, Advance().Value, loc));
             case TokenKind.IntegerLiteral:
-                return new LiteralExpr(LiteralKind.Integer, Advance().Value, loc);
+                return Spanned(new LiteralExpr(LiteralKind.Integer, Advance().Value, loc));
             case TokenKind.HexLiteral:
-                return new LiteralExpr(LiteralKind.HexByte, Advance().Value, loc);
+                return Spanned(new LiteralExpr(LiteralKind.HexByte, Advance().Value, loc));
             case TokenKind.True:
                 Advance();
-                return new LiteralExpr(LiteralKind.Boolean, "true", loc);
+                return Spanned(new LiteralExpr(LiteralKind.Boolean, "true", loc));
             case TokenKind.False:
                 Advance();
-                return new LiteralExpr(LiteralKind.Boolean, "false", loc);
+                return Spanned(new LiteralExpr(LiteralKind.Boolean, "false", loc));
             case TokenKind.LParen:
                 Advance();
                 {
@@ -397,7 +397,7 @@ public sealed partial class Parser
                     return inner;
                 }
             case TokenKind.Identifier:
-                return new IdentifierExpr(Advance().Value, loc);
+                return Spanned(new IdentifierExpr(Advance().Value, loc));
             default:
                 if (IsTypeNameStart(Kind))
                     return ParseTypeIdentExpr();
@@ -414,7 +414,7 @@ public sealed partial class Parser
         Advance(); // [
         var elements = ParseCommaSep(ParseExpr, TokenKind.RBracket);
         Expect(TokenKind.RBracket, "to close the list literal");
-        return new ListExpr(elements, loc);
+        return Spanned(new ListExpr(elements, loc));
     }
 
     // -------------------------------------------------------------------------
@@ -460,11 +460,11 @@ public sealed partial class Parser
             var fields = ParseConstructFields(out var trailingComma);
             SkipNewlines();
             Expect(TokenKind.RBrace, "to close the constructor");
-            return new ConstructExpr(
+            return Spanned(new ConstructExpr(
                 new TypeRef(string.Join(".", parts), typeArgs, loc),
                 fields,
                 loc)
-            { TrailingComma = trailingComma };
+            { TrailingComma = trailingComma });
         }
 
         // Call suffix: QualifiedName(args)
@@ -473,10 +473,10 @@ public sealed partial class Parser
             Advance();
             var args = ParseCommaSep(ParseCallArg, TokenKind.RParen);
             Expect(TokenKind.RParen, "to close the argument list");
-            return new CallExpr(MakeQualifiedOrIdent(parts, loc), args, loc);
+            return Spanned(new CallExpr(MakeQualifiedOrIdent(parts, loc), args, loc));
         }
 
-        return MakeQualifiedOrIdent(parts, loc);
+        return Spanned(MakeQualifiedOrIdent(parts, loc));
     }
 
     private List<FieldAssignment> ParseConstructFields(out bool trailingComma)
@@ -556,7 +556,7 @@ public sealed partial class Parser
         SkipNewlines();
         Expect(TokenKind.RBrace, "to close the `else` branch");
 
-        return new IfExpr(condition, thenBody, elseBody, loc);
+        return Spanned(new IfExpr(condition, thenBody, elseBody, loc));
     }
 
     // -------------------------------------------------------------------------
@@ -592,7 +592,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         Expect(TokenKind.RBrace, "to close the `match` body");
-        return new MatchExpr(subject, arms, loc);
+        return Spanned(new MatchExpr(subject, arms, loc));
     }
 
     private MatchArm ParseMatchArm()
@@ -612,7 +612,7 @@ public sealed partial class Parser
             help: "match arms are written `pattern => result`");
 
         var body = ParseMatchArmBody();
-        return new MatchArm(pattern, guard, body, loc);
+        return Spanned(new MatchArm(pattern, guard, body, loc));
     }
 
     /// <summary>
@@ -641,12 +641,12 @@ public sealed partial class Parser
         var inputs = new List<AstNode>();
         if (Kind == TokenKind.Identifier)
         {
-            inputs.Add(new IdentifierExpr(Advance().Value, loc));
+            inputs.Add(Spanned(new IdentifierExpr(Advance().Value, loc)));
             while (Kind == TokenKind.Comma)
             {
                 Advance();
                 var name = Expect(TokenKind.Identifier, "for the table input column");
-                inputs.Add(new IdentifierExpr(name.Value, loc));
+                inputs.Add(Spanned(new IdentifierExpr(name.Value, loc)));
             }
         }
         Expect(TokenKind.RParen, "to close the table input list");
@@ -675,7 +675,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         Expect(TokenKind.RBrace, "to close the table body");
-        return new TableExpr(inputs, rows, loc);
+        return Spanned(new TableExpr(inputs, rows, loc));
     }
 
     private TableRow ParseTableRow()
@@ -688,7 +688,7 @@ public sealed partial class Parser
         Expect(TokenKind.Arrow, "between the table row patterns and its result",
             help: "table rows are written `(pattern, ...) => result`");
         var result = ParseExpr();
-        return new TableRow(patterns, result, loc);
+        return Spanned(new TableRow(patterns, result, loc));
     }
 
     // -------------------------------------------------------------------------
@@ -702,7 +702,7 @@ public sealed partial class Parser
         var path = ParseDottedNamePath();
         Expect(TokenKind.Colon, "between the field name and its value");
         var value = ParseExpr();
-        return new FieldAssignment(path, value, loc);
+        return Spanned(new FieldAssignment(path, value, loc));
     }
 
     /// <summary>
@@ -731,7 +731,7 @@ public sealed partial class Parser
 
         Expect(TokenKind.Colon, "between the field path and its value");
         var value = ParseExpr();
-        return new IndexedFieldAssignment(segments, value, loc);
+        return Spanned(new IndexedFieldAssignment(segments, value, loc));
     }
 
     private PathSegment ParsePathSegment()
@@ -755,7 +755,7 @@ public sealed partial class Parser
             Expect(TokenKind.RBracket, "to close the index");
         }
 
-        return new PathSegment(name, index, loc);
+        return Spanned(new PathSegment(name, index, loc));
     }
 
     private List<string> ParseDottedNamePath()
