@@ -43,7 +43,7 @@ public sealed partial class Parser
         }
 
         ExpectTerminator(TokenKind.RBrace, "to close the block");
-        return MakeBlock(statements, loc);
+        return Spanned(MakeBlock(statements, loc));
     }
 
     private static Block MakeBlock(List<AstNode> statements, SourceLocation loc)
@@ -158,7 +158,7 @@ public sealed partial class Parser
             help: "bindings are written `let name = value;`");
 
         var value = ParseExpr();
-        return new LetStatement(name.Value, typeAnnotation, value, loc);
+        return Spanned(new LetStatement(name.Value, typeAnnotation, value, loc));
     }
 
     private ReturnStatement ParseReturnStatement()
@@ -166,7 +166,7 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // return
         var value = ParseExpr();
-        return new ReturnStatement(value, loc);
+        return Spanned(new ReturnStatement(value, loc));
     }
 
     private RejectStatement ParseRejectStatement()
@@ -174,7 +174,7 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // reject
         var error = ParseExpr();
-        return new RejectStatement(error, loc);
+        return Spanned(new RejectStatement(error, loc));
     }
 
     private EmitStatement ParseEmitStatement()
@@ -182,14 +182,14 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // emit
         var evt = ParseExpr();
-        return new EmitStatement(evt, loc);
+        return Spanned(new EmitStatement(evt, loc));
     }
 
     private ExprStatement ParseExpressionStatement()
     {
         var loc = Loc;
         var expression = ParseExpr();
-        return new ExprStatement(expression, loc);
+        return Spanned(new ExprStatement(expression, loc));
     }
 
     // -------------------------------------------------------------------------
@@ -223,6 +223,6 @@ public sealed partial class Parser
             _pos = saved;
         }
 
-        return new IfStatement(condition, thenBlock, elseBlock, loc);
+        return Spanned(new IfStatement(condition, thenBlock, elseBlock, loc));
     }
 }

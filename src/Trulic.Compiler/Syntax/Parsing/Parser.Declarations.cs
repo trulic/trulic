@@ -61,11 +61,11 @@ public sealed partial class Parser
 
         var declarations = ParseDeclarations();
 
-        return new ModuleDecl(name, imports, declarations, rationale, loc, isExtern)
+        return Spanned(new ModuleDecl(name, imports, declarations, rationale, loc, isExtern)
         {
             ImplPaths = implPaths,
             NamespacePrefix = namespacePrefix,
-        };
+        });
     }
 
     private (string Name, bool IsExtern, IReadOnlyList<string> ImplPaths) ParseModuleHeader()
@@ -146,7 +146,7 @@ public sealed partial class Parser
             typeList = types;
         }
 
-        return new ImportDecl(path, alias, typeList, loc);
+        return Spanned(new ImportDecl(path, alias, typeList, loc));
     }
 
     private RationaleBlock ParseRationaleBlock()
@@ -156,7 +156,7 @@ public sealed partial class Parser
         Expect(TokenKind.LBrace, "to open the rationale block");
         var content = Expect(TokenKind.RationaleText, "inside the rationale block").Value;
         Expect(TokenKind.RBrace, "to close the rationale block");
-        return new RationaleBlock(NormalizeRationale(content), loc);
+        return Spanned(new RationaleBlock(NormalizeRationale(content), loc));
     }
 
     /// <summary>
@@ -329,9 +329,9 @@ public sealed partial class Parser
             SkipNewlines();
         }
 
-        return new DocComment(
+        return Spanned(new DocComment(
             string.Join("\n", texts),
-            new SourceLocation(first.Line, first.Column));
+            new SourceLocation(first.Line, first.Column)));
     }
 
     private TagApplication ParseTagApplication()
@@ -348,7 +348,7 @@ public sealed partial class Parser
             Expect(TokenKind.RParen, "to close the tag arguments");
         }
 
-        return new TagApplication(name.Value, args, loc);
+        return Spanned(new TagApplication(name.Value, args, loc));
     }
 
     // -------------------------------------------------------------------------
@@ -412,7 +412,7 @@ public sealed partial class Parser
                 help: "generic types are written `List<Item>`, `Result<Value, Error>`");
         }
 
-        return new TypeRef(name, typeArgs, loc);
+        return Spanned(new TypeRef(name, typeArgs, loc));
     }
 
     private List<string> ParseTypeParamList()
@@ -448,7 +448,7 @@ public sealed partial class Parser
             help: "fields are written `Name: Type`");
         var type = ParseTypeRefInternal();
 
-        return new FieldDecl(name.Value, type, tags, doc, null, loc);
+        return Spanned(new FieldDecl(name.Value, type, tags, doc, null, loc));
     }
 
     internal ParamDecl ParseParamDeclInternal()
@@ -472,7 +472,7 @@ public sealed partial class Parser
             tags.Add(ParseTagApplication());
 
         var type = ParseTypeRefInternal();
-        return new ParamDecl(name, type, tags, loc);
+        return Spanned(new ParamDecl(name, type, tags, loc));
     }
 
     internal IReadOnlyList<ParamDecl> ParseParamListOrEmpty()
@@ -545,7 +545,7 @@ public sealed partial class Parser
             SkipNewlines();
         }
 
-        return new TypeAliasDecl(name.Value, baseType, checks, null, doc, loc);
+        return Spanned(new TypeAliasDecl(name.Value, baseType, checks, null, doc, loc));
     }
 
     private CheckClause ParseCheckClause()
@@ -577,7 +577,7 @@ public sealed partial class Parser
             _pos = saved;
         }
 
-        return new CheckClause(condition, error, because, loc);
+        return Spanned(new CheckClause(condition, error, because, loc));
     }
 
     // -------------------------------------------------------------------------
@@ -603,7 +603,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close trait `{name.Value}`");
-        return new TraitDecl(name.Value, fields, doc, loc);
+        return Spanned(new TraitDecl(name.Value, fields, doc, loc));
     }
 
     private bool CanStartFieldDecl() =>
@@ -625,7 +625,7 @@ public sealed partial class Parser
             typeParams = ParseTypeParamList();
 
         var variants = ParseVariantBody("union", name.Value);
-        return new UnionDecl(name.Value, typeParams, variants, doc, loc);
+        return Spanned(new UnionDecl(name.Value, typeParams, variants, doc, loc));
     }
 
     private ErrorDecl ParseErrorDecl(DocComment? doc)
@@ -635,7 +635,7 @@ public sealed partial class Parser
 
         var name = Expect(TokenKind.TypeIdentifier, "after `error` to name it");
         var variants = ParseVariantBody("error", name.Value);
-        return new ErrorDecl(name.Value, variants, doc, loc);
+        return Spanned(new ErrorDecl(name.Value, variants, doc, loc));
     }
 
     private List<UnionVariant> ParseVariantBody(string kind, string name)
@@ -695,7 +695,7 @@ public sealed partial class Parser
             Expect(TokenKind.RParen, $"to close the fields of variant `{name.Value}`");
         }
 
-        return new UnionVariant(name.Value, fields, doc, loc);
+        return Spanned(new UnionVariant(name.Value, fields, doc, loc));
     }
 
     private FieldDecl ParseVariantField()
@@ -713,8 +713,8 @@ public sealed partial class Parser
         Expect(TokenKind.Colon, $"after the variant field name `{name.Value}`",
             help: "variant fields are written `Name: Type`");
         var type = ParseTypeRefInternal();
-        return new FieldDecl(name.Value, type,
-            tags.Count > 0 ? tags : Array.Empty<TagApplication>(), null, null, loc);
+        return Spanned(new FieldDecl(name.Value, type,
+            tags.Count > 0 ? tags : Array.Empty<TagApplication>(), null, null, loc));
     }
 
     // -------------------------------------------------------------------------
@@ -738,7 +738,7 @@ public sealed partial class Parser
 
         var members = ParseShapeBody("shape", name.Value);
 
-        return new ShapeDecl(
+        return Spanned(new ShapeDecl(
             name.Value,
             typeParams,
             traits,
@@ -749,7 +749,7 @@ public sealed partial class Parser
             tags,
             members.OfType<ImplementBlock>().ToList(),
             doc,
-            loc);
+            loc));
     }
 
     private EntityDecl ParseEntityDecl(DocComment? doc, IReadOnlyList<TagApplication> tags)
@@ -785,7 +785,7 @@ public sealed partial class Parser
 
         var members = ParseShapeBody("entity", name.Value);
 
-        return new EntityDecl(
+        return Spanned(new EntityDecl(
             name.Value,
             typeParams,
             traits,
@@ -797,7 +797,7 @@ public sealed partial class Parser
             members.OfType<ImplementBlock>().ToList(),
             identity,
             doc,
-            loc);
+            loc));
     }
 
     private List<TypeRef> ParseTraitImplList()
@@ -877,7 +877,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close example `{name.Value}`");
-        return new ExampleBlock(name.Value, fields, null, loc);
+        return Spanned(new ExampleBlock(name.Value, fields, null, loc));
     }
 
     // -------------------------------------------------------------------------
@@ -914,7 +914,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close the implement block for `{traitName.Value}`");
-        return new ImplementBlock(traitName.Value, mappings, loc);
+        return Spanned(new ImplementBlock(traitName.Value, mappings, loc));
     }
 
     private FieldAliasMapping ParseFieldAliasMapping()
@@ -924,7 +924,7 @@ public sealed partial class Parser
         Expect(TokenKind.Equals, $"after the trait field `{traitField.Value}`",
             help: "mappings are written `TraitField = ShapeField.Path`");
         var sourcePath = ParseDottedNamePath();
-        return new FieldAliasMapping(traitField.Value, sourcePath, loc);
+        return Spanned(new FieldAliasMapping(traitField.Value, sourcePath, loc));
     }
 
     // -------------------------------------------------------------------------
@@ -951,11 +951,11 @@ public sealed partial class Parser
                     () => Expect(TokenKind.TypeIdentifier, "for the capability name").Value,
                     TokenKind.RBracket);
                 Expect(TokenKind.RBracket, "to close the capability list");
-                return new TagDecl(name.Value, true, capabilities, Array.Empty<FieldDecl>(), loc);
+                return Spanned(new TagDecl(name.Value, true, capabilities, Array.Empty<FieldDecl>(), loc));
             }
 
-            return new TagDecl(
-                name.Value, true, Array.Empty<string>(), Array.Empty<FieldDecl>(), loc);
+            return Spanned(new TagDecl(
+                name.Value, true, Array.Empty<string>(), Array.Empty<FieldDecl>(), loc));
         }
 
         if (Kind == TokenKind.LBrace)
@@ -971,11 +971,11 @@ public sealed partial class Parser
             }
             SkipNewlines();
             ExpectTerminator(TokenKind.RBrace, $"to close tag `{name.Value}`");
-            return new TagDecl(name.Value, false, Array.Empty<string>(), fields, loc);
+            return Spanned(new TagDecl(name.Value, false, Array.Empty<string>(), fields, loc));
         }
 
-        return new TagDecl(
-            name.Value, false, Array.Empty<string>(), Array.Empty<FieldDecl>(), loc);
+        return Spanned(new TagDecl(
+            name.Value, false, Array.Empty<string>(), Array.Empty<FieldDecl>(), loc));
     }
 
     // -------------------------------------------------------------------------
@@ -1038,7 +1038,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close projection `{name.Value}`");
-        return new ProjectionDecl(name.Value, eventType, initBlock, handlers, verifies, loc);
+        return Spanned(new ProjectionDecl(name.Value, eventType, initBlock, handlers, verifies, loc));
     }
 
     private WhenHandler ParseWhenHandler()
@@ -1054,7 +1054,7 @@ public sealed partial class Parser
         Expect(TokenKind.RParen, "to close the event binding");
 
         var body = ParseBlockInternal();
-        return new WhenHandler(variant.Value, binding.Value, body, loc);
+        return Spanned(new WhenHandler(variant.Value, binding.Value, body, loc));
     }
 
     // -------------------------------------------------------------------------
@@ -1139,14 +1139,14 @@ public sealed partial class Parser
         }
         var body = ParseBlockInternal();
 
-        return new FunctionDecl(
+        return Spanned(new FunctionDecl(
             kind, name.Value, parameters, returnType, rejects, capabilities,
             checks, verifies, body, doc, fulfills, loc)
         {
             ProofBlocks = proofs,
             ConjectureBlocks = conjectures,
             ReturnTags = returnTags,
-        };
+        });
     }
 
     private FunctionDecl ParseExternFunction(DocComment? doc)
@@ -1188,7 +1188,7 @@ public sealed partial class Parser
             SkipNewlines();
         }
 
-        return new FunctionDecl(
+        return Spanned(new FunctionDecl(
             FunctionKind.Extern, name.Value, parameters, returnType, null,
             Array.Empty<string>(), Array.Empty<CheckClause>(), verifies,
             null, doc, Array.Empty<string>(), loc)
@@ -1197,7 +1197,7 @@ public sealed partial class Parser
             ProofBlocks = proofs,
             ConjectureBlocks = conjectures,
             ReturnTags = returnTags,
-        };
+        });
     }
 
     /// <summary>
@@ -1252,7 +1252,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");
-        return new VerifyBlock(name, assertions, Array.Empty<string>(), loc);
+        return Spanned(new VerifyBlock(name, assertions, Array.Empty<string>(), loc));
     }
 
     private string ExpectVerifyName() =>
@@ -1267,7 +1267,7 @@ public sealed partial class Parser
         Expect(TokenKind.RParen, "to close the verify inputs");
         SkipNewlines();
         var expectation = ParseVerifyExpectation(VerifyExpectationSet.Full);
-        return new VerifyAssertion(inputs, expectation, loc);
+        return Spanned(new VerifyAssertion(inputs, expectation, loc));
     }
 
     /// <summary>A verify input: a named input (<c>moment: "..."</c>) or an expression.</summary>
@@ -1279,7 +1279,7 @@ public sealed partial class Parser
             var name = Advance().Value;
             Advance(); // colon
             var value = ParseExpr();
-            return new FieldAssignment([name], value, loc);
+            return Spanned(new FieldAssignment([name], value, loc));
         }
 
         return ParseExpr();
@@ -1300,7 +1300,7 @@ public sealed partial class Parser
                 {
                     Advance();
                     var error = ParseExpr();
-                    return new VerifyExpectation(null, null, error, null, null, loc);
+                    return Spanned(new VerifyExpectation(null, null, error, null, null, loc));
                 }
 
             case TokenKind.Rejects:
@@ -1320,10 +1320,10 @@ public sealed partial class Parser
                     var op = Advance();
                     var value = ParseExpr();
                     RejectTagClauseOnComparison(op.Value);
-                    return new VerifyExpectation(value, null, null, null, null, loc)
+                    return Spanned(new VerifyExpectation(value, null, null, null, null, loc)
                     {
                         ComparisonOp = op.Value,
-                    };
+                    });
                 }
 
             default:
@@ -1360,7 +1360,7 @@ public sealed partial class Parser
             var items = ParseCommaSepTrailing(ParseVerifyPatternItem, TokenKind.RBrace, out var trailingComma);
             SkipNewlines();
             Expect(TokenKind.RBrace, "to close the `is` pattern");
-            return new VerifyExpectation(null, items, null, null, null, loc) { TrailingComma = trailingComma };
+            return Spanned(new VerifyExpectation(null, items, null, null, null, loc) { TrailingComma = trailingComma });
         }
 
         // is not value — negated equality. The `not` sits immediately after
@@ -1375,7 +1375,7 @@ public sealed partial class Parser
             Advance(); // not
             var negValue = ParseExpr();
             RejectTagClauseOnComparison("is not");
-            return new VerifyExpectation(negValue, null, null, null, null, loc) { ComparisonOp = "!=" };
+            return Spanned(new VerifyExpectation(negValue, null, null, null, null, loc) { ComparisonOp = "!=" });
         }
 
         var value = ParseExpr();
@@ -1400,15 +1400,15 @@ public sealed partial class Parser
             var tags = ParseCommaSep(ParseTagApplication, TokenKind.RBracket);
             SkipNewlines();
             Expect(TokenKind.RBracket, "to close the expected tag list");
-            return new VerifyExpectation(value, null, null, null, tags, loc)
+            return Spanned(new VerifyExpectation(value, null, null, null, tags, loc)
             {
                 NotTagged = notTagged,
-            };
+            });
         }
 
         // Bare `is value` — equality, allowed in every verify context (a
         // synonym for `== value`).
-        return new VerifyExpectation(value, null, null, null, null, loc);
+        return Spanned(new VerifyExpectation(value, null, null, null, null, loc));
     }
 
     /// <summary>
@@ -1422,11 +1422,11 @@ public sealed partial class Parser
         if (LooksLikeFieldPath())
         {
             var field = ParseFieldAssignmentInternal();
-            return new VerifyPatternItem(field, null, field.Location);
+            return Spanned(new VerifyPatternItem(field, null, field.Location));
         }
 
         var predicate = ParseExpr();
-        return new VerifyPatternItem(null, predicate, loc);
+        return Spanned(new VerifyPatternItem(null, predicate, loc));
     }
 
     /// <summary>
@@ -1481,12 +1481,12 @@ public sealed partial class Parser
                 var events = ParseCommaSepTrailing(ParseExpr, TokenKind.RBracket, out var trailingComma);
                 SkipNewlines();
                 Expect(TokenKind.RBracket, "to close the expected event list");
-                return new VerifyExpectation(value, null, null, events, null, loc) { TrailingComma = trailingComma };
+                return Spanned(new VerifyExpectation(value, null, null, events, null, loc) { TrailingComma = trailingComma });
             }
             _pos = saved;
         }
 
-        return new VerifyExpectation(value, null, null, null, null, loc);
+        return Spanned(new VerifyExpectation(value, null, null, null, null, loc));
     }
 
     // -------------------------------------------------------------------------
@@ -1498,7 +1498,7 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // proof
         var (name, bindings, where, assertions, fulfills) = ParseQuantifiedBlock("proof");
-        return new ProofBlock(name, bindings, where, assertions, fulfills, loc);
+        return Spanned(new ProofBlock(name, bindings, where, assertions, fulfills, loc));
     }
 
     private ConjectureBlock ParseConjectureBlock()
@@ -1506,7 +1506,7 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // conjecture
         var (name, bindings, where, assertions, fulfills) = ParseQuantifiedBlock("conjecture");
-        return new ConjectureBlock(name, bindings, where, assertions, fulfills, loc);
+        return Spanned(new ConjectureBlock(name, bindings, where, assertions, fulfills, loc));
     }
 
     private (string Name, IReadOnlyList<ForallBinding> Bindings, AstNode? Where,
@@ -1573,7 +1573,7 @@ public sealed partial class Parser
             type = ParseTypeRefInternal();
         }
 
-        return new ForallBinding(name, type, loc);
+        return Spanned(new ForallBinding(name, type, loc));
     }
 
     // -------------------------------------------------------------------------
@@ -1628,8 +1628,8 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the `transitions` block");
-        return new TransitionsBlock(
-            fieldName.Value, capabilities, entries, forbidden, verifies, loc);
+        return Spanned(new TransitionsBlock(
+            fieldName.Value, capabilities, entries, forbidden, verifies, loc));
     }
 
     private void ParseForbiddenMember(List<ForbiddenTransitionEntry> forbidden)
@@ -1689,7 +1689,7 @@ public sealed partial class Parser
             because = Expect(TokenKind.StringLiteral, "after `because` to state the reason").Value;
         }
 
-        return new ForbiddenTransitionEntry(sources, target.Value, because, loc);
+        return Spanned(new ForbiddenTransitionEntry(sources, target.Value, because, loc));
     }
 
     private List<string> ParseTransitionSources()
@@ -1727,7 +1727,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close the transition `{name.Value}`");
-        return new TransitionEntry(name.Value, parameters, arrows, loc);
+        return Spanned(new TransitionEntry(name.Value, parameters, arrows, loc));
     }
 
     private TransitionArrow ParseTransitionArrow()
@@ -1773,10 +1773,10 @@ public sealed partial class Parser
             _pos = saved;
         }
 
-        return new TransitionArrow(sources, target, checks, withUpdates, fulfills, loc)
+        return Spanned(new TransitionArrow(sources, target, checks, withUpdates, fulfills, loc)
         {
             WithTrailingComma = withTrailingComma,
-        };
+        });
     }
 
     private VerifyBlock ParseTransitionVerifyBlock()
@@ -1799,7 +1799,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");
-        return new VerifyBlock(name, assertions, Array.Empty<string>(), loc);
+        return Spanned(new VerifyBlock(name, assertions, Array.Empty<string>(), loc));
     }
 
     private VerifyAssertion ParseTransitionVerifyAssertion()
@@ -1812,14 +1812,14 @@ public sealed partial class Parser
         var args = ParseCommaSep(ParseVerifyInput, TokenKind.RParen);
         Expect(TokenKind.RParen, "to close the transition call");
 
-        var call = new CallExpr(
-            new IdentifierExpr(name.Value, loc),
-            args,
-            loc);
+        // The callee identifier ends at the transition name token, not at the
+        // closing `)` that `Spanned`/`PrevEnd` would give here — stamp its own end.
+        var callee = new IdentifierExpr(name.Value, loc) { End = new SourceLocation(name.EndLine, name.EndColumn) };
+        var call = Spanned(new CallExpr(callee, args, loc));
 
         SkipNewlines();
         var expectation = ParseVerifyExpectation(VerifyExpectationSet.Transition);
-        return new VerifyAssertion([call], expectation, loc);
+        return Spanned(new VerifyAssertion([call], expectation, loc));
     }
 
     private VerifyBlock ParseProjectionVerifyBlock()
@@ -1842,7 +1842,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");
-        return new VerifyBlock(name, assertions, Array.Empty<string>(), loc);
+        return Spanned(new VerifyBlock(name, assertions, Array.Empty<string>(), loc));
     }
 
     private VerifyAssertion ParseProjectionVerifyAssertion()
@@ -1853,10 +1853,10 @@ public sealed partial class Parser
         var events = ParseCommaSepTrailing(ParseExpr, TokenKind.RBracket, out var eventsTrailingComma);
         SkipNewlines();
         Expect(TokenKind.RBracket, "to close the event list");
-        var eventList = new ListExpr(events, loc) { TrailingComma = eventsTrailingComma };
+        var eventList = Spanned(new ListExpr(events, loc) { TrailingComma = eventsTrailingComma });
 
         SkipNewlines();
         var expectation = ParseVerifyExpectation(VerifyExpectationSet.Projection);
-        return new VerifyAssertion([eventList], expectation, loc);
+        return Spanned(new VerifyAssertion([eventList], expectation, loc));
     }
 }

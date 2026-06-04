@@ -7,24 +7,32 @@ public class TokenTests
     [Fact]
     public void Token_RecordEquality()
     {
-        var a = new Token(TokenKind.Module, "module", 1, 1);
-        var b = new Token(TokenKind.Module, "module", 1, 1);
+        var a = new Token(TokenKind.Module, "module", 1, 1, 1, 7);
+        var b = new Token(TokenKind.Module, "module", 1, 1, 1, 7);
         Assert.Equal(a, b);
     }
 
     [Fact]
     public void Token_DifferentKind_NotEqual()
     {
-        var a = new Token(TokenKind.Module, "module", 1, 1);
-        var b = new Token(TokenKind.Import, "import", 1, 1);
+        var a = new Token(TokenKind.Module, "module", 1, 1, 1, 7);
+        var b = new Token(TokenKind.Import, "import", 1, 1, 1, 7);
         Assert.NotEqual(a, b);
     }
 
     [Fact]
     public void Token_DifferentLocation_NotEqual()
     {
-        var a = new Token(TokenKind.Module, "module", 1, 1);
-        var b = new Token(TokenKind.Module, "module", 2, 5);
+        var a = new Token(TokenKind.Module, "module", 1, 1, 1, 7);
+        var b = new Token(TokenKind.Module, "module", 2, 5, 2, 11);
+        Assert.NotEqual(a, b);
+    }
+
+    [Fact]
+    public void Token_DifferentEnd_NotEqual()
+    {
+        var a = new Token(TokenKind.Module, "module", 1, 1, 1, 7);
+        var b = new Token(TokenKind.Module, "module", 1, 1, 1, 8);
         Assert.NotEqual(a, b);
     }
 

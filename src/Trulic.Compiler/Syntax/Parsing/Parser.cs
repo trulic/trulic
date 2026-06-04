@@ -42,7 +42,7 @@ public sealed partial class Parser
     {
         _tokens = tokens.Count > 0
             ? tokens
-            : [new Token(TokenKind.Eof, string.Empty, 0, 0)];
+            : [new Token(TokenKind.Eof, string.Empty, 0, 0, 0, 0)];
     }
 
     // -------------------------------------------------------------------------
@@ -146,6 +146,22 @@ public sealed partial class Parser
     private TokenKind Kind => _tokens[_pos].Kind;
 
     private SourceLocation Loc => new(Current.Line, Current.Column);
+
+    /// <summary>
+    /// The end position (exclusive) of the most recently consumed token — the
+    /// natural end of a node whose last token was just consumed. Threaded into
+    /// <see cref="AstNode.End"/> via <see cref="Spanned{T}"/>.
+    /// </summary>
+    private SourceLocation PrevEnd => new(Previous.EndLine, Previous.EndColumn);
+
+    /// <summary>
+    /// Stamps <paramref name="node"/> with an end-span reaching the end of the
+    /// last consumed token (<see cref="PrevEnd"/>). Wrap each construction site
+    /// where the node's final token has just been consumed; the runtime record
+    /// type is preserved. Leave synthetic placeholders (no backing tokens)
+    /// unwrapped so their <see cref="AstNode.End"/> stays null.
+    /// </summary>
+    private T Spanned<T>(T node) where T : AstNode => node with { End = PrevEnd };
 
     /// <summary>The most recently consumed token (or the first token before any consumption).</summary>
     private Token Previous => _tokens[Math.Max(0, _pos - 1)];
