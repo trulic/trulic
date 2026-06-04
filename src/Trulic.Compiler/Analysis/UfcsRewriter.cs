@@ -854,6 +854,16 @@ internal static class UfcsRewriter
     /// nothing. The wildcard <c>_</c> and already-qualified patterns are
     /// left untouched.
     /// </summary>
+    private static AstNode QualifyVariantPattern(
+        AstNode pattern, string? unionName, HashSet<string>? variants)
+    {
+        if (unionName is null || variants is null)
+            return pattern;
+        if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
+            return new QualifiedIdentifierExpr([unionName, id.Name + "_"], id.Location);
+        return pattern;
+    }
+
     /// <summary>
     /// Rewrites a match subject, unwrapping a constrained-alias subject to its
     /// <c>.Value</c> when any arm uses a comparison or literal pattern (#289).
@@ -886,16 +896,6 @@ internal static class UfcsRewriter
     private static bool PatternNeedsPrimitiveSubject(AstNode pattern) =>
         pattern is BinaryExpr { Left: IdentifierExpr { Name: "_" } }
         || pattern is LiteralExpr;
-
-    private static AstNode QualifyVariantPattern(
-        AstNode pattern, string? unionName, HashSet<string>? variants)
-    {
-        if (unionName is null || variants is null)
-            return pattern;
-        if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
-            return new QualifiedIdentifierExpr([unionName, id.Name + "_"], id.Location);
-        return pattern;
-    }
 
     /// <summary>
     /// Rewrites a decision-table input variable typed by a constrained alias
