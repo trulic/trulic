@@ -33,8 +33,11 @@ public sealed record ExecutionTrace(
     IReadOnlyList<BindingValue> Bindings,
     IReadOnlyList<BranchStep> Branches)
 {
-    /// <summary>An empty trace (no bindings, no branches recorded).</summary>
-    public static readonly ExecutionTrace Empty = new(new List<BindingValue>(), new List<BranchStep>());
+    /// <summary>An empty trace (no bindings, no branches recorded). Backed by
+    /// immutable empty arrays so the shared singleton cannot be mutated via a
+    /// cast back to a growable list.</summary>
+    public static readonly ExecutionTrace Empty =
+        new(System.Array.Empty<BindingValue>(), System.Array.Empty<BranchStep>());
 
     /// <summary>True when nothing was captured — used to avoid attaching a no-op trace.</summary>
     public bool IsEmpty => Bindings.Count == 0 && Branches.Count == 0;

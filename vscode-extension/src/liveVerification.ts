@@ -111,10 +111,11 @@ export function buildHoverModel(
   // link (keeping the trust scoping below honest). The fence is chosen longer
   // than any backtick run in the trace, so trace content can never close the
   // block early and smuggle markdown / a command: link into a trusted hover.
-  const trace =
-    row.Trace && row.Trace.length > 0
-      ? `\n\n${codeFenceFor(row.Trace)}\n${row.Trace.join("\n")}\n${codeFenceFor(row.Trace)}`
-      : "";
+  const fence =
+    row.Trace && row.Trace.length > 0 ? codeFenceFor(row.Trace) : "";
+  const trace = fence
+    ? `\n\n${fence}\n${row.Trace!.join("\n")}\n${fence}`
+    : "";
 
   if (!hasDiff(row)) {
     return { markdown: head + trace, isTrusted: false };

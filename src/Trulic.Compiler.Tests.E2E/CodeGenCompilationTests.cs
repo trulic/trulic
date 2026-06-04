@@ -79,7 +79,7 @@ public class CodeGenCompilationTests
         var combined = string.Join("\n", emitted.Select(e => e.SourceText));
         Assert.Contains("#line ", combined);
         Assert.Contains("\"Classify.trulic\"", combined);
-        Assert.Contains("#line hidden", combined);
+        Assert.Contains("#line default", combined);
         // The verified function also carries value-trace binding instrumentation
         // (#344), which must compile alongside the #line directives.
         Assert.Contains("VerificationContext.RecordBinding(", combined);

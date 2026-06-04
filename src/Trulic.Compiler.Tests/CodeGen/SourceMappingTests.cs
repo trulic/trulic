@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// #344 — `#line` source mapping. Emitted function bodies carry
 /// <c>#line N "path"</c> directives back to the originating <c>.trulic</c>
 /// statement, and compiler-synthesized scaffolding / instrumentation is
-/// bracketed with <c>#line hidden</c> so it claims no source location.
+/// reset with <c>#line default</c> so it claims no source location.
 /// </summary>
 public class SourceMappingTests
 {
@@ -55,11 +55,13 @@ public class SourceMappingTests
     }
 
     [Fact]
-    public void InjectedBranchInstrumentation_IsBracketedWithLineHidden()
+    public void InjectedBranchInstrumentation_IsResetWithLineDefault()
     {
         // A function under verification gets RecordBranch instrumentation;
-        // every synthetic call must be immediately preceded by `#line hidden`,
-        // with no real `#line N` directive sitting between them.
+        // every synthetic call must be immediately preceded by `#line default`
+        // (which resets diagnostics to the generated file — `#line hidden` would
+        // leave the prior .trulic mapping active), with no real `#line N "file"`
+        // directive sitting between the reset and the call.
         var code = Emit("""
             module Test.F
             pure Classify(n: Integer): Integer
@@ -75,18 +77,18 @@ public class SourceMappingTests
             """, sourceFile: "Classify.trulic");
 
         Assert.Contains("RecordBranch(", code);
-        Assert.Contains("#line hidden", code);
+        Assert.Contains("#line default", code);
 
         var idx = 0;
         var count = 0;
         while ((idx = code.IndexOf("VerificationContext.RecordBranch(", idx, StringComparison.Ordinal)) >= 0)
         {
-            var precedingHidden = code.LastIndexOf("#line hidden", idx, StringComparison.Ordinal);
-            Assert.True(precedingHidden >= 0, "RecordBranch not preceded by #line hidden");
-            // No real `#line N` directive leaked between the hidden marker and the call.
-            var betweenReal = code.IndexOf("#line ", precedingHidden + "#line hidden".Length, StringComparison.Ordinal);
-            Assert.True(betweenReal < 0 || betweenReal >= idx,
-                "a real #line directive leaked between #line hidden and RecordBranch");
+            var precedingReset = code.LastIndexOf("#line default", idx, StringComparison.Ordinal);
+            Assert.True(precedingReset >= 0, "RecordBranch not preceded by #line default");
+            // No real `#line N "file"` directive leaked between the reset and the call.
+            var between = code.Substring(precedingReset + "#line default".Length,
+                idx - (precedingReset + "#line default".Length));
+            Assert.DoesNotContain(".trulic\"", between);
             idx += 1;
             count++;
         }
@@ -118,7 +120,7 @@ public class SourceMappingTests
     }
 
     [Fact]
-    public void Body_IsBracketedAndResealedWithLineHidden()
+    public void Body_IsResealedWithLineDefault()
     {
         // Compiler scaffolding precedes the body and the body is resealed
         // afterward, so neither the method's opening plumbing nor its closing
@@ -131,10 +133,10 @@ public class SourceMappingTests
             }
             """, sourceFile: "Math.trulic");
 
-        Assert.Contains("#line hidden", code);
-        var lastHidden = code.LastIndexOf("#line hidden", StringComparison.Ordinal);
+        Assert.Contains("#line default", code);
+        var lastReset = code.LastIndexOf("#line default", StringComparison.Ordinal);
         var lastReal = code.LastIndexOf("#line 4 \"Math.trulic\"", StringComparison.Ordinal);
         Assert.True(lastReal >= 0, "expected a real #line directive for the return statement");
-        Assert.True(lastHidden > lastReal, "body not resealed with #line hidden after the last user statement");
+        Assert.True(lastReset > lastReal, "body not resealed with #line default after the last user statement");
     }
 }

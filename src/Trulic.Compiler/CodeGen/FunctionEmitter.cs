@@ -159,7 +159,7 @@ public static class FunctionEmitter
         ExpressionEmitter.SetBindingTrackingEnabled(trackBranches);
         if (trackBranches) ExpressionEmitter.ResetBindingCounter();
         // #344: source mapping for this body. Statement emission emits
-        // `#line N "path"`; synthetic scaffolding below emits `#line hidden`.
+        // `#line N "path"`; synthetic scaffolding below emits `#line default`.
         ExpressionEmitter.SetSourceFile(sourceFile);
 
         try
@@ -203,9 +203,9 @@ public static class FunctionEmitter
         // share the same list without changing this declaration. Reserved
         // identifier prefix `__` keeps it out of reach of user `let` bindings.
         // #344: the intents bag, precondition guards, and DomainOutcome
-        // plumbing below are compiler-synthesized — mark them #line hidden so
-        // they claim no .trulic location. User statements re-assert #line N.
-        sb.Append(ExpressionEmitter.HiddenLine(indent));
+        // plumbing below are compiler-synthesized — reset them to #line default
+        // so they claim no .trulic location. User statements re-assert #line N.
+        sb.Append(ExpressionEmitter.ResetLineMapping(indent));
         // #344: record the input parameters first (binding ids 0..n-1) so the
         // failure trace shows what the function was called with.
         EmitParameterBindings(sb, decl, indent);
@@ -258,13 +258,13 @@ public static class FunctionEmitter
             if (decl.Rejects is not null)
                 innerReturnType = $"Result<{innerReturnType}, {CommonEmitter.ResolveType(decl.Rejects, context)}>";
 
-            sb.Append(ExpressionEmitter.HiddenLine(indent));
+            sb.Append(ExpressionEmitter.ResetLineMapping(indent));
             sb.AppendLine($"{indent}{innerReturnType} __Inner()");
             sb.AppendLine($"{indent}{{");
             sb.Append(ExpressionEmitter.EmitBlock(decl.Body!, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions));
             sb.AppendLine($"{indent}}}");
             sb.AppendLine();
-            sb.Append(ExpressionEmitter.HiddenLine(indent));
+            sb.Append(ExpressionEmitter.ResetLineMapping(indent));
             sb.AppendLine($"{indent}var __result = __Inner();");
             if (decl.Rejects is not null)
             {
@@ -290,7 +290,7 @@ public static class FunctionEmitter
 
         // #344: seal the body so the method's closing brace and any following
         // member don't inherit the last statement's .trulic mapping.
-        sb.Append(ExpressionEmitter.HiddenLine(indent));
+        sb.Append(ExpressionEmitter.ResetLineMapping(indent));
     }
 
     private static string MapCapabilityType(string capability) => capability switch

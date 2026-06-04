@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Tests.CodeGen;
 
 /// <summary>
 /// #344 — value-trace binding instrumentation. Functions under verification
-/// emit <c>RecordBinding</c> calls (bracketed with <c>#line hidden</c>) for
+/// emit <c>RecordBinding</c> calls (reset with <c>#line default</c>) for
 /// their parameters and <c>let</c> bindings, so a failed entry can be re-run
 /// to capture the values that explain the failure.
 /// </summary>
@@ -43,7 +43,7 @@ public class BindingInstrumentationTests
     }
 
     [Fact]
-    public void EveryBindingRecord_IsPrecededByLineHidden()
+    public void EveryBindingRecord_IsPrecededByLineDefault()
     {
         var code = Emit("""
             module Test.F
@@ -61,11 +61,11 @@ public class BindingInstrumentationTests
         var count = 0;
         while ((idx = code.IndexOf("VerificationContext.RecordBinding", idx, StringComparison.Ordinal)) >= 0)
         {
-            var precedingHidden = code.LastIndexOf("#line hidden", idx, StringComparison.Ordinal);
-            Assert.True(precedingHidden >= 0, "RecordBinding not preceded by #line hidden");
-            // No real `#line N "path"` directive leaked between the hidden marker and the call.
-            var between = code.Substring(precedingHidden + "#line hidden".Length,
-                idx - (precedingHidden + "#line hidden".Length));
+            var precedingReset = code.LastIndexOf("#line default", idx, StringComparison.Ordinal);
+            Assert.True(precedingReset >= 0, "RecordBinding not preceded by #line default");
+            // No real `#line N "path"` directive leaked between the reset and the call.
+            var between = code.Substring(precedingReset + "#line default".Length,
+                idx - (precedingReset + "#line default".Length));
             Assert.DoesNotContain(".trulic\"", between);
             idx += 1;
             count++;

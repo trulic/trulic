@@ -45,10 +45,10 @@ public static class ExpressionEmitter
     /// <summary>
     /// The originating <c>.trulic</c> source path for the function body
     /// currently being emitted, or <c>null</c> when source mapping is off.
-    /// When set, statement emission brackets user code with <c>#line N "path"</c>
-    /// directives and brackets injected instrumentation with <c>#line hidden</c>
+    /// When set, statement emission maps user code with <c>#line N "path"</c>
+    /// directives and resets injected instrumentation with <c>#line default</c>
     /// (#344), so runtime faults and Roslyn diagnostics on the emitted C#
-    /// resolve to <c>.trulic</c> line/column rather than the generated file.
+    /// resolve to the <c>.trulic</c> line rather than the generated file.
     /// <para>
     /// <c>ThreadStatic</c> for the same reason as <see cref="_emitBranchTracking"/> —
     /// it avoids threading a new parameter through every emit signature. Set and
@@ -77,19 +77,27 @@ public static class ExpressionEmitter
             : $"{indent}#line {location.Line} \"{EscapeLinePath(_sourceFile)}\"\n";
 
     /// <summary>
-    /// A <c>#line hidden</c> directive (with trailing newline) marking the
-    /// following emitted line(s) as synthetic — claiming no <c>.trulic</c>
-    /// location — or empty when mapping is off.
+    /// A <c>#line default</c> directive (with trailing newline) that resets line
+    /// mapping back to the generated file for the following synthetic /
+    /// instrumentation lines, or empty when mapping is off.
+    /// <para>
+    /// <c>#line hidden</c> would be wrong here: it only suppresses debugger
+    /// sequence points and leaves the prior <c>#line N "file.trulic"</c> mapping
+    /// in effect for compiler diagnostics, so a Roslyn error in emitted
+    /// scaffolding would be misattributed to a user <c>.trulic</c> line.
+    /// <c>#line default</c> restores the generated file's own numbering, so
+    /// synthetic code claims no <c>.trulic</c> location for diagnostics either (#344).
+    /// </para>
     /// </summary>
-    public static string HiddenLine(string indent) =>
-        _sourceFile is null ? string.Empty : $"{indent}#line hidden\n";
+    public static string ResetLineMapping(string indent) =>
+        _sourceFile is null ? string.Empty : $"{indent}#line default\n";
 
     private static string EscapeLinePath(string path) =>
         path.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
     private static string RecordBranchCall(int branchId, int outcomeId, string indent) =>
         _emitBranchTracking
-            ? $"{HiddenLine(indent)}{indent}Trulic.Runtime.Verification.VerificationContext.RecordBranch({branchId}, {outcomeId});\n"
+            ? $"{ResetLineMapping(indent)}{indent}Trulic.Runtime.Verification.VerificationContext.RecordBranch({branchId}, {outcomeId});\n"
             : string.Empty;
 
     /// <summary>
@@ -114,7 +122,7 @@ public static class ExpressionEmitter
 
     /// <summary>
     /// A <c>RecordBinding</c>/<c>RecordBindingPii</c> instrumentation call
-    /// (bracketed with <c>#line hidden</c>) capturing a binding's value for the
+    /// (reset with <c>#line default</c>) capturing a binding's value for the
     /// value-level execution trace (#344), or empty when binding tracking is off.
     /// The value is only formatted at runtime under capture, so normal verify
     /// runs pay nothing. <paramref name="csharpName"/> is the emitted variable to
@@ -125,7 +133,7 @@ public static class ExpressionEmitter
         if (!_emitBindingTracking) return string.Empty;
         var id = NextBindingId();
         var method = pii ? "RecordBindingPii" : "RecordBinding";
-        return $"{HiddenLine(indent)}{indent}Trulic.Runtime.Verification.VerificationContext.{method}"
+        return $"{ResetLineMapping(indent)}{indent}Trulic.Runtime.Verification.VerificationContext.{method}"
             + $"({id}, \"{CommonEmitter.EscapeStringLiteral(sourceName)}\", {csharpName});\n";
     }
 
@@ -222,7 +230,7 @@ public static class ExpressionEmitter
     {
         var sb = new StringBuilder();
         // #344: map this statement back to its .trulic line. Injected
-        // instrumentation (RecordBranch, below) re-asserts #line hidden, and
+        // instrumentation (RecordBranch, below) re-asserts #line default, and
         // the next statement re-asserts its own #line, so synthetic code never
         // inherits a user location.
         sb.Append(LineDirective(node.Location, indent));
