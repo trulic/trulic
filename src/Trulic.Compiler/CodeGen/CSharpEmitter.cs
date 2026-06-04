@@ -56,7 +56,8 @@ public static class CSharpEmitter
         IReadOnlyList<ModuleDecl>? allModules = null,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
         HashSet<string>? eventUnionNames = null,
-        TrulicProjectConfig? config = null)
+        TrulicProjectConfig? config = null,
+        string? sourceFile = null)
     {
         var lookupForNamespaces = moduleLookup
             ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
@@ -253,7 +254,7 @@ public static class CSharpEmitter
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
-                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name));
+                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name, sourceFile));
                 sb.AppendLine();
             }
             sb.AppendLine("}");

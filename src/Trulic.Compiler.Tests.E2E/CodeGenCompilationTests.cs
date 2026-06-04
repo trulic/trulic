@@ -50,6 +50,48 @@ public class CodeGenCompilationTests
             """);
     }
 
+    /// <summary>
+    /// #344 — emitting WITH a source path threads `#line` directives into the
+    /// generated C#. Roslyn must still compile the directive-laden output, and
+    /// the directives must actually be present (otherwise the mapping is a no-op).
+    /// </summary>
+    [Fact]
+    public void SourceMapping_LineDirectives_StillCompile()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Mapped
+            pure Classify(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+              }
+            {
+              let doubled = n + n;
+              if (doubled > 0) {
+                return doubled;
+              }
+              return 0;
+            }
+            """);
+
+        var emitted = CSharpEmitter.Emit(module, sourceFile: "Classify.trulic").ToList();
+        Assert.NotEmpty(emitted);
+
+        var combined = string.Join("\n", emitted.Select(e => e.SourceText));
+        Assert.Contains("#line ", combined);
+        Assert.Contains("\"Classify.trulic\"", combined);
+        Assert.Contains("#line hidden", combined);
+
+        var syntaxTrees = emitted
+            .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .ToList();
+        var compilation = CSharpCompilation.Create(
+            "TestAssembly",
+            syntaxTrees,
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        RoslynCompilationAssert.NoErrors(compilation, emitted, "Emitted #line-mapped code has compilation errors");
+    }
+
     [Fact]
     public void Shape_WithFields_Compiles()
     {

@@ -42,9 +42,51 @@ public static class ExpressionEmitter
 
     private static int NextBranchId() => _branchIdCounter++;
 
+    /// <summary>
+    /// The originating <c>.trulic</c> source path for the function body
+    /// currently being emitted, or <c>null</c> when source mapping is off.
+    /// When set, statement emission brackets user code with <c>#line N "path"</c>
+    /// directives and brackets injected instrumentation with <c>#line hidden</c>
+    /// (#344), so runtime faults and Roslyn diagnostics on the emitted C#
+    /// resolve to <c>.trulic</c> line/column rather than the generated file.
+    /// <para>
+    /// <c>ThreadStatic</c> for the same reason as <see cref="_emitBranchTracking"/> —
+    /// it avoids threading a new parameter through every emit signature. Set and
+    /// reset (to <c>null</c>) by <see cref="FunctionEmitter"/> around each body.
+    /// </para>
+    /// </summary>
+    [System.ThreadStatic]
+    private static string? _sourceFile;
+
+    /// <summary>Sets (or clears, with <c>null</c>) the source path for <c>#line</c> mapping.</summary>
+    public static void SetSourceFile(string? path) => _sourceFile = path;
+
+    /// <summary>Whether <c>#line</c> source mapping is active for the current emit.</summary>
+    public static bool SourceMappingActive => _sourceFile is not null;
+
+    /// <summary>
+    /// A <c>#line N "path"</c> directive (with trailing newline) pointing at a
+    /// statement's source location, or empty when mapping is off.
+    /// </summary>
+    private static string LineDirective(SourceLocation location, string indent) =>
+        _sourceFile is null
+            ? string.Empty
+            : $"{indent}#line {location.Line} \"{EscapeLinePath(_sourceFile)}\"\n";
+
+    /// <summary>
+    /// A <c>#line hidden</c> directive (with trailing newline) marking the
+    /// following emitted line(s) as synthetic — claiming no <c>.trulic</c>
+    /// location — or empty when mapping is off.
+    /// </summary>
+    public static string HiddenLine(string indent) =>
+        _sourceFile is null ? string.Empty : $"{indent}#line hidden\n";
+
+    private static string EscapeLinePath(string path) =>
+        path.Replace("\\", "\\\\").Replace("\"", "\\\"");
+
     private static string RecordBranchCall(int branchId, int outcomeId, string indent) =>
         _emitBranchTracking
-            ? $"{indent}Trulic.Runtime.Verification.VerificationContext.RecordBranch({branchId}, {outcomeId});\n"
+            ? $"{HiddenLine(indent)}{indent}Trulic.Runtime.Verification.VerificationContext.RecordBranch({branchId}, {outcomeId});\n"
             : string.Empty;
 
     /// <summary>
@@ -118,6 +160,8 @@ public static class ExpressionEmitter
         }
         if (block.TrailingExpr is not null)
         {
+            // #344: map the trailing/return expression to its .trulic line.
+            sb.Append(LineDirective(block.TrailingExpr.Location, indent));
             // A statement-shaped match (arms that return/reject via blocks)
             // lowers to a switch statement; its arms drive control flow
             // directly, so it must not be wrapped in `return Result.Ok(...)`.
@@ -137,6 +181,11 @@ public static class ExpressionEmitter
         IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
     {
         var sb = new StringBuilder();
+        // #344: map this statement back to its .trulic line. Injected
+        // instrumentation (RecordBranch, below) re-asserts #line hidden, and
+        // the next statement re-asserts its own #line, so synthetic code never
+        // inherits a user location.
+        sb.Append(LineDirective(node.Location, indent));
         switch (node)
         {
             case LetStatement let:

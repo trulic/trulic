@@ -15,7 +15,8 @@ public static class FunctionEmitter
         IReadOnlyDictionary<string, string>? rejectingFunctions = null,
         IReadOnlyDictionary<string, string>? inferredEmits = null,
         EmitContext? context = null,
-        string? moduleName = null)
+        string? moduleName = null,
+        string? sourceFile = null)
     {
         var sb = new StringBuilder();
         var returnType = BuildReturnType(decl, inferredEmits, context, out var emitsType);
@@ -43,7 +44,7 @@ public static class FunctionEmitter
         sb.AppendLine("    {");
 
         // Emit body
-        EmitFunctionBody(sb, decl, "        ", rejectingFunctions, emitsType, context);
+        EmitFunctionBody(sb, decl, "        ", rejectingFunctions, emitsType, context, sourceFile);
 
         sb.AppendLine("    }");
         return sb.ToString();
@@ -144,7 +145,7 @@ public static class FunctionEmitter
 
     private static void EmitFunctionBody(StringBuilder sb, FunctionDecl decl,
         string indent = "        ", IReadOnlyDictionary<string, string>? rejectingFunctions = null,
-        string? emitsType = null, EmitContext? context = null)
+        string? emitsType = null, EmitContext? context = null, string? sourceFile = null)
     {
         // #42 branch instrumentation: enabled for any function with verify
         // blocks (a function under verification, where trace fingerprinting
@@ -153,6 +154,9 @@ public static class FunctionEmitter
         var trackBranches = decl.VerifyBlocks.Count > 0 && decl.Body is not null;
         ExpressionEmitter.SetBranchTrackingEnabled(trackBranches);
         if (trackBranches) ExpressionEmitter.ResetBranchCounter();
+        // #344: source mapping for this body. Statement emission emits
+        // `#line N "path"`; synthetic scaffolding below emits `#line hidden`.
+        ExpressionEmitter.SetSourceFile(sourceFile);
 
         try
         {
@@ -161,6 +165,7 @@ public static class FunctionEmitter
         finally
         {
             ExpressionEmitter.SetBranchTrackingEnabled(false);
+            ExpressionEmitter.SetSourceFile(null);
         }
     }
 
@@ -175,6 +180,10 @@ public static class FunctionEmitter
         // base, not the specific event union) so future intent kinds can
         // share the same list without changing this declaration. Reserved
         // identifier prefix `__` keeps it out of reach of user `let` bindings.
+        // #344: the intents bag, precondition guards, and DomainOutcome
+        // plumbing below are compiler-synthesized — mark them #line hidden so
+        // they claim no .trulic location. User statements re-assert #line N.
+        sb.Append(ExpressionEmitter.HiddenLine(indent));
         if (emitsType is not null)
         {
             sb.AppendLine($"{indent}var __intents = new List<IDomainIntent>();");
@@ -224,11 +233,13 @@ public static class FunctionEmitter
             if (decl.Rejects is not null)
                 innerReturnType = $"Result<{innerReturnType}, {CommonEmitter.ResolveType(decl.Rejects, context)}>";
 
+            sb.Append(ExpressionEmitter.HiddenLine(indent));
             sb.AppendLine($"{indent}{innerReturnType} __Inner()");
             sb.AppendLine($"{indent}{{");
             sb.Append(ExpressionEmitter.EmitBlock(decl.Body!, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions));
             sb.AppendLine($"{indent}}}");
             sb.AppendLine();
+            sb.Append(ExpressionEmitter.HiddenLine(indent));
             sb.AppendLine($"{indent}var __result = __Inner();");
             if (decl.Rejects is not null)
             {
@@ -251,6 +262,10 @@ public static class FunctionEmitter
         {
             sb.Append(ExpressionEmitter.EmitBlock(decl.Body!, indent, resultReturnType, resultErrorType, rejectingFunctions));
         }
+
+        // #344: seal the body so the method's closing brace and any following
+        // member don't inherit the last statement's .trulic mapping.
+        sb.Append(ExpressionEmitter.HiddenLine(indent));
     }
 
     private static string MapCapabilityType(string capability) => capability switch

@@ -47,7 +47,7 @@ internal static class VerificationPipeline
         {
             var module = modules[i];
             var sourceFile = modulePaths[i];
-            foreach (var emit in CSharpEmitter.Emit(module, modules, moduleLookup, eventUnionNames, config))
+            foreach (var emit in CSharpEmitter.Emit(module, modules, moduleLookup, eventUnionNames, config, sourceFile))
                 sources.Add(emit);
             foreach (var emit in ManifestEmitter.Emit(module, modules, sourceFile, config))
                 sources.Add(emit);

@@ -1,0 +1,116 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.CodeGen;
+
+/// <summary>
+/// #344 — `#line` source mapping. Emitted function bodies carry
+/// <c>#line N "path"</c> directives back to the originating <c>.trulic</c>
+/// statement, and compiler-synthesized scaffolding / instrumentation is
+/// bracketed with <c>#line hidden</c> so it claims no source location.
+/// </summary>
+public class SourceMappingTests
+{
+    private static string Emit(string source, string? sourceFile)
+    {
+        var module = TrulicParser.Parse(source);
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        var inferredEmits = IntentInferrer.InferEmits(module);
+        return FunctionEmitter.Emit(decl, inferredEmits: inferredEmits, sourceFile: sourceFile);
+    }
+
+    [Fact]
+    public void NoSourceFile_EmitsNoLineDirectives()
+    {
+        var code = Emit("""
+            module Test.F
+            pure Add(a: Integer, b: Integer): Integer {
+              return a + b;
+            }
+            """, sourceFile: null);
+
+        Assert.DoesNotContain("#line", code);
+    }
+
+    [Fact]
+    public void WithSourceFile_StatementsCarryLineDirectivesToTrulicSource()
+    {
+        // `let` on line 3, `return` (trailing) on line 4.
+        var code = Emit("""
+            module Test.F
+            pure Add(a: Integer, b: Integer): Integer {
+              let sum = a + b;
+              return sum;
+            }
+            """, sourceFile: "Math.trulic");
+
+        Assert.Contains("#line 3 \"Math.trulic\"", code);
+        Assert.Contains("#line 4 \"Math.trulic\"", code);
+        // The mapping precedes the user statement it maps to.
+        var lineIdx = code.IndexOf("#line 3 \"Math.trulic\"", StringComparison.Ordinal);
+        var stmtIdx = code.IndexOf("var sum", StringComparison.Ordinal);
+        Assert.True(lineIdx >= 0 && lineIdx < stmtIdx);
+    }
+
+    [Fact]
+    public void InjectedBranchInstrumentation_IsBracketedWithLineHidden()
+    {
+        // A function under verification gets RecordBranch instrumentation;
+        // every synthetic call must be immediately preceded by `#line hidden`,
+        // with no real `#line N` directive sitting between them.
+        var code = Emit("""
+            module Test.F
+            pure Classify(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+              }
+            {
+              if (n > 0) {
+                return n;
+              }
+              return 0;
+            }
+            """, sourceFile: "Classify.trulic");
+
+        Assert.Contains("RecordBranch(", code);
+        Assert.Contains("#line hidden", code);
+
+        var idx = 0;
+        var count = 0;
+        while ((idx = code.IndexOf("VerificationContext.RecordBranch(", idx, StringComparison.Ordinal)) >= 0)
+        {
+            var precedingHidden = code.LastIndexOf("#line hidden", idx, StringComparison.Ordinal);
+            Assert.True(precedingHidden >= 0, "RecordBranch not preceded by #line hidden");
+            // No real `#line N` directive leaked between the hidden marker and the call.
+            var betweenReal = code.IndexOf("#line ", precedingHidden + "#line hidden".Length, StringComparison.Ordinal);
+            Assert.True(betweenReal < 0 || betweenReal >= idx,
+                "a real #line directive leaked between #line hidden and RecordBranch");
+            idx += 1;
+            count++;
+        }
+        Assert.True(count > 0, "expected at least one RecordBranch instrumentation call");
+    }
+
+    [Fact]
+    public void Body_IsBracketedAndResealedWithLineHidden()
+    {
+        // Compiler scaffolding precedes the body and the body is resealed
+        // afterward, so neither the method's opening plumbing nor its closing
+        // brace inherits a user .trulic mapping.
+        var code = Emit("""
+            module Test.F
+            pure Add(a: Integer, b: Integer): Integer {
+              let sum = a + b;
+              return sum;
+            }
+            """, sourceFile: "Math.trulic");
+
+        Assert.Contains("#line hidden", code);
+        var lastHidden = code.LastIndexOf("#line hidden", StringComparison.Ordinal);
+        var lastReal = code.LastIndexOf("#line 4 \"Math.trulic\"", StringComparison.Ordinal);
+        Assert.True(lastReal >= 0, "expected a real #line directive for the return statement");
+        Assert.True(lastHidden > lastReal, "body not resealed with #line hidden after the last user statement");
+    }
+}
