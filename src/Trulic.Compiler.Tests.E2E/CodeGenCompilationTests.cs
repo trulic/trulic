@@ -128,7 +128,13 @@ public class CodeGenCompilationTests
         AssertEmittedCodeCompiles("""
             module Test.Match
 
-            pure Classify(amount: Decimal): String {
+            pure Classify(amount: Decimal): String
+              verify "tiers" {
+                (500.00) == "high"
+                (50.00)  == "medium"
+                (1.00)   == "low"
+              }
+            {
               return match amount {
                 > 100.00 => "high"
                 > 10.00  => "medium"
