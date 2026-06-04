@@ -291,10 +291,33 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
+        // Reachability runs first — it must fire even when an (early) unguarded
+        // wildcard makes the match exhaustive, because that very wildcard is
+        // what shadows the later arms.
+        CheckMatchReachability(match, diagnostics);
+
         // A wildcard arm makes the match trivially exhaustive only when it
         // has no guard — a guarded `_` can fail to fire (the guard may be
         // false for some inputs), so it does not cover the full domain.
-        if (match.Arms.Any(a => a.Pattern is IdentifierExpr { Name: "_" } && a.Guard is null))
+        var hasUnguardedWildcard =
+            match.Arms.Any(a => IsWildcard(a.Pattern) && a.Guard is null);
+
+        // #289: comparison-predicate dispatch (`>`, `>=`, `<`, `<=`) in
+        // non-variant positions mirrors the decision-table catch-all rule
+        // (TRULIC2014). The predicates partition an open numeric/string domain
+        // the compiler cannot prove total, so an unguarded wildcard catch-all
+        // arm is required — the same rule `table` already enforces, so authors
+        // don't learn two.
+        if (!hasUnguardedWildcard && HasComparisonPattern(match))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.NonExhaustiveMatch,
+                "Match with comparison patterns should include a wildcard (_) catch-all arm",
+                DiagnosticSeverity.Warning,
+                match.Location));
+        }
+
+        if (hasUnguardedWildcard)
             return;
 
         var subject = ResolveMatchSubject(match, paramTypes, symbols);
@@ -569,6 +592,49 @@ public static class TransitionAnalyzer
 
     private static bool IsWildcard(AstNode pattern) =>
         pattern is IdentifierExpr { Name: "_" };
+
+    /// <summary>
+    /// A comparison-predicate pattern (<c>&gt; 10.kg</c>, <c>&lt;= 100.00</c>):
+    /// a binary whose left operand is the synthetic <c>_</c> placeholder the
+    /// parser inserts for leading-operator patterns. Shared by <c>table</c> rows
+    /// and (per #289) <c>match</c> arms.
+    /// </summary>
+    private static bool IsComparisonPattern(AstNode pattern) =>
+        pattern is BinaryExpr { Left: IdentifierExpr { Name: "_" } };
+
+    private static bool HasComparisonPattern(MatchExpr match) =>
+        match.Arms.Any(a => IsComparisonPattern(a.Pattern));
+
+    /// <summary>
+    /// Flags <c>match</c> arms shadowed by an earlier unguarded wildcard, the
+    /// arm-level analogue of the decision-table shadowing check (TRULIC2013).
+    /// A guarded wildcard (<c>_ when c</c>) can fail to fire, so it never
+    /// shadows; only an unguarded <c>_</c> matches every value.
+    /// </summary>
+    private static void CheckMatchReachability(MatchExpr match, List<Diagnostic> diagnostics)
+    {
+        var wildcardIndex = -1;
+        for (var i = 0; i < match.Arms.Count; i++)
+        {
+            if (IsWildcard(match.Arms[i].Pattern) && match.Arms[i].Guard is null)
+            {
+                wildcardIndex = i;
+                break;
+            }
+        }
+
+        if (wildcardIndex < 0)
+            return;
+
+        for (var i = wildcardIndex + 1; i < match.Arms.Count; i++)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnreachableMatchArm,
+                $"Match arm {i + 1} is unreachable because arm {wildcardIndex + 1} is a wildcard (_) that matches all values",
+                DiagnosticSeverity.Warning,
+                match.Arms[i].Location));
+        }
+    }
 
     private static IEnumerable<TableExpr> FindTables(AstNode node)
     {
