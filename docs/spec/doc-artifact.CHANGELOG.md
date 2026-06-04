@@ -24,6 +24,9 @@ When the shape changes:
   `{ "predicate": "Total > 50.00" }`) instead of the `{ "path", "value" }`
   pair. Existing equality items are unchanged, so artifacts without predicates
   round-trip identically.
+- The `verifyPatternItem` definition is a strict `oneOf`: each branch forbids
+  the other's keys, so an item is either `{ path, value }` or `{ predicate }`
+  and a mixed object validates against neither.
 
 ## 0.9 — 2026-06
 

@@ -230,6 +230,26 @@ public class DocArtifactSchemaTests
     }
 
     [Fact]
+    public void VerifyPatternItem_AcceptsEitherForm_RejectsMixed()
+    {
+        // `verifyPatternItem` is strictly either a `{ path, value }` equality or
+        // a `{ predicate }` item. The oneOf branches each forbid the other's
+        // keys, so a mixed object (which would otherwise slip through a oneOf
+        // that only constrains `required`) matches neither branch.
+        var schema = LoadSchema();
+        SchemaRegistry.Global.Register(schema);
+        var item = JsonSchema.FromText(
+            "{\"$ref\": \"https://trulic.dev/spec/doc-artifact.schema.json#/$defs/verifyPatternItem\"}");
+
+        Assert.True(item.Evaluate(JsonNode.Parse("{\"path\":\"Total\",\"value\":\"60.00\"}")).IsValid);
+        Assert.True(item.Evaluate(JsonNode.Parse("{\"predicate\":\"Total > 50.00\"}")).IsValid);
+
+        Assert.False(item.Evaluate(JsonNode.Parse("{\"predicate\":\"Total > 50.00\",\"value\":\"60.00\"}")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("{\"path\":\"Total\"}")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("{}")).IsValid);
+    }
+
+    [Fact]
     public void SchemaVersion_MatchesEmitterVersion()
     {
         // Force a test failure when the version constant in the emitter is

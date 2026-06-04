@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.9; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.10; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
@@ -221,16 +221,23 @@
     },
     "verifyPatternItem": {
       "type": "object",
-      "additionalProperties": false,
       "oneOf": [
-        { "required": ["path", "value"] },
-        { "required": ["predicate"] }
-      ],
-      "properties": {
-        "path": { "type": "string", "description": "Dot-separated field path for a `Path: Value` equality item." },
-        "value": { "type": "string", "description": "Rendered source-like expression for a `Path: Value` equality item." },
-        "predicate": { "type": "string", "description": "Rendered Boolean predicate expression (e.g. `Total > 50.00`, `Items.contains(x)`) for a predicate item." }
-      }
+        {
+          "required": ["path", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "type": "string", "description": "Dot-separated field path for a `Path: Value` equality item." },
+            "value": { "type": "string", "description": "Rendered source-like expression for a `Path: Value` equality item." }
+          }
+        },
+        {
+          "required": ["predicate"],
+          "additionalProperties": false,
+          "properties": {
+            "predicate": { "type": "string", "description": "Rendered Boolean predicate expression (e.g. `Total > 50.00`, `Items.contains(x)`) for a predicate item." }
+          }
+        }
+      ]
     },
     "transitionGraph": {
       "type": "object",
