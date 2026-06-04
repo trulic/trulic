@@ -199,6 +199,51 @@
           ]
         },
         {
+          "name": "DiscountTier",
+          "kind": "pure",
+          "returns": "String",
+          "params": [
+            {
+              "name": "amount",
+              "type": "Money"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Discount tiers",
+              "assertions": [
+                {
+                  "inputs": [
+                    "1000.00"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"platinum\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "100.00"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"gold\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "0.00"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"standard\""
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "CreateAuditStamp",
           "kind": "contextual",
           "returns": "String",
@@ -2188,6 +2233,7 @@
       "module": "Examples.Shared",
       "name": "Money",
       "referencedBy": [
+        "Examples.AdvancedPatterns",
         "Examples.Core",
         "Examples.EventsAndProjections"
       ]

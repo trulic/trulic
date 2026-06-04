@@ -749,4 +749,133 @@ public class TransitionAnalyzerTests
         Assert.NotNull(warning);
         Assert.Contains("OutOfStock", warning.Message);
     }
+
+    // -----------------------------------------------------------------------
+    // #289 — comparison-predicate patterns in match (non-variant positions)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Match_ComparisonPatterns_WithWildcard_NoWarning()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(amount: Decimal): String {
+              return match amount {
+                > 100.00 => "high"
+                > 10.00  => "medium"
+                _        => "low"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_ComparisonPatterns_NoWildcard_ProducesTRULIC2030()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(amount: Decimal): String {
+              return match amount {
+                > 100.00 => "high"
+                <= 100.00 => "low"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.NotNull(warning);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("wildcard", warning.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Match_ComparisonPatterns_GuardedWildcard_DoesNotSuppressWarning()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(amount: Decimal): String {
+              return match amount {
+                > 100.00 => "high"
+                _ when amount > 0.00 => "positive"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_VariantPatternsOnly_NoComparison_NoCatchAllWarning()
+    {
+        // A variant-only match (no comparison predicate) is the pre-existing
+        // union shape; it must not trip the new comparison-pattern catch-all
+        // rule.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active }
+            pure Describe(s: Status): String {
+              return match s {
+                Draft  => "draft"
+                Active => "active"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_ArmAfterUnguardedWildcard_ProducesTRULIC2049()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(amount: Decimal): String {
+              return match amount {
+                _        => "low"
+                > 100.00 => "high"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.UnreachableMatchArm);
+        Assert.NotNull(warning);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+    }
+
+    [Fact]
+    public void Match_WildcardAsLastArm_NoUnreachableWarning()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(amount: Decimal): String {
+              return match amount {
+                > 100.00 => "high"
+                _        => "low"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UnreachableMatchArm);
+    }
+
+    [Fact]
+    public void Match_GuardedWildcardArm_DoesNotShadowLaterArms()
+    {
+        // A guarded `_ when c` can fail to fire, so arms after it stay
+        // reachable — only an UNGUARDED wildcard shadows.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(amount: Decimal): String {
+              return match amount {
+                _ when amount > 100.00 => "high"
+                > 10.00 => "medium"
+                _       => "low"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UnreachableMatchArm);
+    }
 }

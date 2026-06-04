@@ -52,6 +52,7 @@ TRULIC2045	CrossModuleTypeCollision
 TRULIC2046	TagDeclassificationViolation
 TRULIC2047	UnknownTagReference
 TRULIC2048	TagAssertionImpossible
+TRULIC2049	UnreachableMatchArm
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

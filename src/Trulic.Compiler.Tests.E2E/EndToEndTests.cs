@@ -201,6 +201,23 @@ public class EndToEndTests
         Assert.Equal(FunctionKind.Contextual, fn.Kind);
     }
 
+    [Fact]
+    public void Advanced_DiscountTier_DispatchesOnComparisonPredicates()
+    {
+        // #289: single-input predicate dispatch via match (comparison patterns
+        // in non-variant positions, with a wildcard catch-all).
+        var module = TrulicParser.Parse(LoadExample("AdvancedPatterns.trulic"));
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "DiscountTier");
+        var match = fn.Body!.Statements
+            .OfType<ReturnStatement>()
+            .Select(r => r.Value)
+            .OfType<MatchExpr>()
+            .Single();
+        Assert.Equal(3, match.Arms.Count);
+        Assert.Equal(2, match.Arms.Count(a => a.Pattern is BinaryExpr { Left: IdentifierExpr { Name: "_" } }));
+        Assert.Contains(match.Arms, a => a.Pattern is IdentifierExpr { Name: "_" });
+    }
+
     // =========================================================================
     // Governance.trulic (skipped)
     // =========================================================================

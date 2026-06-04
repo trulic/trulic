@@ -265,6 +265,16 @@ public static class DiagnosticCodes
     /// </summary>
     public const string TagAssertionImpossible = "TRULIC2048";
 
+    /// <summary>
+    /// A <c>match</c> arm is unreachable because an earlier unguarded wildcard
+    /// (<c>_ =&gt; …</c>) already matches every value (#289). Mirrors the
+    /// decision-table shadowing rule (<see cref="UnreachableTableRow"/>): once a
+    /// catch-all has fired, no later arm can be reached, so the dead arm is
+    /// almost certainly a mis-ordering. A guarded wildcard (<c>_ when c</c>) does
+    /// not shadow — it can fail to fire — so it never triggers this warning.
+    /// </summary>
+    public const string UnreachableMatchArm = "TRULIC2049";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
