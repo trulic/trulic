@@ -783,6 +783,36 @@ Moving a top-level declaration to another module cuts its full span (doc comment
 - **Extract type alias** — on a function `check` clause constraining a single parameter: the check becomes a named `type` alias (rewritten over `value`), the parameter is retyped, and every structurally identical check in the module is replaced the same way.
 - **Extract function** — on a selected expression: free variables become typed parameters and the new function's kind follows the selection's capability footprint (`contextual` carrying the capability when the selection touches one, `pure` otherwise).
 
+### Convert `if`-reject to a precondition `check`
+
+An imperative guard at the top of a function body —
+
+```trulic
+pure AddItem(order: Order, item: LineItem): Order
+  rejects ItemLimitError
+{
+  if (order.Items.length >= 10) {
+    reject ItemLimitError.TooManyItems(order.Items.length + 1, 10);
+  }
+  return order with { Items: order.Items.add(item) };
+}
+```
+
+— says the same thing as a declarative `check` precondition, but hides it from the generated docs, from structured error-data inference, and from proof lowering. The analyzer flags such guards (`TRULIC6001`/`TRULIC6002`, advisory `note` severity) and suggests the rewrite:
+
+```trulic
+pure AddItem(order: Order, item: LineItem): Order
+  rejects ItemLimitError
+  check order.Items.length < 10 rejects ItemLimitError.TooManyItems(order.Items.length + 1, 10)
+{
+  return order with { Items: order.Items.add(item) };
+}
+```
+
+The guard condition is negated (`>= 10` → `< 10`), a leading `let` the guard consumes is inlined, and stacked guards each become their own `check` in source order. Compound conditions (`a && b`, `TRULIC6003`) and `if`/`else if` reject chains (`TRULIC6004`) are flagged but not auto-applied — splitting them is a judgement call.
+
+Apply it from the editor with the **Convert to precondition check** quick-fix, or across a tree with `compile fix` (in place by default, or `--check` to list what would change). Either path reprints the file canonically. The suggestion is opt-in: every `TRULIC6xxx` code is overridable — including to `none` — via the `diagnostics` section of `trulic.json`.
+
 ---
 
 ## Next Steps

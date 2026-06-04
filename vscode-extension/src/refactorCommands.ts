@@ -8,6 +8,11 @@
 export const MOVE_COMMAND = "trulic.move";
 export const EXTRACT_TYPE_COMMAND = "trulic.extractType";
 export const EXTRACT_FUNCTION_COMMAND = "trulic.extractFunction";
+// Invoked directly from the server's "Convert to precondition check" code
+// action (#209); it needs no client-side input prompt, so unlike the refactors
+// above there is no matching *.prompt command — the language client forwards it
+// to the server's executeCommand handler.
+export const CONVERT_TO_PRECONDITION_COMMAND = "trulic.convertToPrecondition";
 
 /** Client-side prompt command names (referenced by server code actions). */
 export const MOVE_PROMPT_COMMAND = "trulic.move.prompt";
