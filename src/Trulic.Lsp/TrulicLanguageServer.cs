@@ -1047,9 +1047,13 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
     }
 
     /// <summary>An LSP range spanning the entire document text.</summary>
-    private static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range WholeDocumentRange(string source)
+    internal static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range WholeDocumentRange(string source)
     {
-        var lines = source.Split('\n');
+        // Normalize line endings before splitting so a CRLF (or lone-CR) document
+        // doesn't leave a stray '\r' on the final line — that would inflate the end
+        // character and push the Position out of bounds, failing ApplyWorkspaceEdit.
+        var normalized = source.Replace("\r\n", "\n").Replace('\r', '\n');
+        var lines = normalized.Split('\n');
         var lastLine = lines.Length - 1;
         return new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
             new Position(0, 0),
