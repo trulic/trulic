@@ -164,7 +164,16 @@ public class CodegenPathParityTests
         }
         finally
         {
-            Directory.Delete(dir, recursive: true);
+            // Best-effort cleanup: a transient file lock in CI must not fail the
+            // run or mask a real test failure from the try block.
+            try
+            {
+                if (Directory.Exists(dir))
+                    Directory.Delete(dir, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
         }
     }
 
@@ -185,14 +194,53 @@ public class CodegenPathParityTests
         Assert.DoesNotContain(diags, d => d.Severity == CompilerSeverity.Error);
 
         // The clashing union is qualified on both sides; the bare name is gone.
-        Assert.Contains("Acme_One.Status.g.cs", sources.Keys);
-        Assert.Contains("Acme_Two.Status.g.cs", sources.Keys);
+        Assert.Contains("Acme.One.Status.g.cs", sources.Keys);
+        Assert.Contains("Acme.Two.Status.g.cs", sources.Keys);
         Assert.DoesNotContain("Status.g.cs", sources.Keys);
 
         // The uniquely-named shapes keep their short, unqualified hint names.
         Assert.Contains("Alpha.g.cs", sources.Keys);
         Assert.Contains("Beta.g.cs", sources.Keys);
-        Assert.DoesNotContain("Acme_One.Alpha.g.cs", sources.Keys);
+        Assert.DoesNotContain("Acme.One.Alpha.g.cs", sources.Keys);
+    }
+
+    [Fact]
+    public void Collision_Qualifier_Is_Injective_For_Dot_Vs_Underscore_Module_Names()
+    {
+        // `Acme.One` and `Acme_One` are distinct legal module names that a
+        // sanitising prefix (Replace('.','_')) would collapse to the same token.
+        // Both declare a `Status` union, so both files are qualified — the
+        // qualifier must keep them distinct or AddSource throws.
+        var dotted = (Path: "/parity/Dotted.trulic",
+            Source: "module Acme.One\n\nunion Status {\n  Active\n  Closed\n}\n");
+        var underscored = (Path: "/parity/Underscored.trulic",
+            Source: "module Acme_One\n\nunion Status {\n  On\n  Off\n}\n");
+
+        // RunGenerator asserts the generator didn't throw on AddSource; RunCliEmit
+        // asserts no duplicate hint name — together they pin injectivity.
+        var (cli, cliDiags) = RunCliEmit(new[] { dotted, underscored }, config: null);
+        Assert.DoesNotContain(cliDiags, d => d.Severity == CompilerSeverity.Error);
+        var (sg, _) = RunGenerator(new[] { dotted, underscored }, configFile: null);
+
+        Assert.Contains("Acme.One.Status.g.cs", cli.Keys);
+        Assert.Contains("Acme_One.Status.g.cs", cli.Keys);
+        AssertSourcesEqual("dot-vs-underscore", sourceGenerator: sg, cli: cli);
+    }
+
+    [Fact]
+    public void Generator_Attaches_Source_File_To_Parse_Diagnostics()
+    {
+        // A parse diagnostic must report against its originating .trulic file so
+        // IDE/MSBuild consumers can navigate to it (the generator knows each
+        // AdditionalText.Path). The unclosed shape body yields a positioned
+        // parse error.
+        const string path = "/proj/Broken.trulic";
+        var input = new[] { (Path: path, Source: "module Demo.Broken\n\nshape Order {\n  Total: Integer\n") };
+
+        var (_, sgDiags) = RunGenerator(input, configFile: null);
+
+        Assert.Contains(sgDiags, d =>
+            d.Location != Location.None && d.Location.GetLineSpan().Path == path);
     }
 
     [Theory]

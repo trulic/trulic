@@ -46,16 +46,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   namespaces (e.g. `Examples.Core.OrderStatus` and
   `Examples.EventsAndProjections.OrderStatus`) made the generator throw
   `ArgumentException: hintName must be unique` — while the CLI path compiled
-  fine. Colliding domain-type hint names are now module-qualified
-  (`Examples_Core.OrderStatus.g.cs`); unique names keep their bare hint
-  (`Order.g.cs`), so the two paths agree and multi-module projects build.
+  fine. Colliding domain-type hint names are now qualified with the full
+  (dotted) module name (`Examples.Core.OrderStatus.g.cs`); unique names keep
+  their bare hint (`Order.g.cs`), so the two paths agree and multi-module
+  projects build. The qualifier and the manifest hint use the verbatim module
+  name (not a `.`→`_` sanitisation, which would collapse `Acme.One` and
+  `Acme_One`), so the result is collision-proof.
 
 - **Build-time diagnostics now carry their real codes and positions** (#234).
   The source generator previously collapsed every diagnostic to a fixed
   `TRULIC0002`/`TRULIC0003` rule at no source location; it now reports each
   under its actual `TRULICxxxx` code with line/column, matching what
   `compile verify` surfaces (so an editorconfig rule can target a specific
-  Trulic diagnostic).
+  Trulic diagnostic). Parse diagnostics also carry their originating `.trulic`
+  file, so IDE/MSBuild consumers can navigate to the right file in a
+  multi-file project.
 
 - **Readable CLI output in non-TTY contexts** (#325). When stdout is a pipe,
   redirect, or CI log, output no longer collapses to Spectre's overflow

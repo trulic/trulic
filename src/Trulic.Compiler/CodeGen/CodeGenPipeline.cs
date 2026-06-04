@@ -113,13 +113,16 @@ public static class CodeGenPipeline
         // same-named type in different namespaces (e.g. Examples.Core.OrderStatus
         // and Examples.EventsAndProjections.OrderStatus). AddSource demands
         // globally-unique hint names, so qualify *only the colliding* domain
-        // files with their module prefix (the sanitisation ManifestEmitter uses);
-        // unique names stay bare to keep generated file names short and stable.
+        // files with the full module name; unique names stay bare to keep
+        // generated file names short and stable. The qualifier is the dotted
+        // module name verbatim — module names are unique and a type segment
+        // never contains a dot, so the result is injective (a sanitised form
+        // like Replace('.','_') is not: Acme.One and Acme_One would collapse).
         var result = new List<(string HintName, string SourceText)>(emitted.Count);
         foreach (var (moduleName, isDomain, hintName, sourceText) in emitted)
         {
             var qualified = isDomain && domainHintCounts[hintName] > 1
-                ? moduleName.Replace(".", "_") + "." + hintName
+                ? moduleName + "." + hintName
                 : hintName;
             result.Add((qualified, sourceText));
         }
