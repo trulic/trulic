@@ -61,16 +61,38 @@ public static class CodeGenPipeline
         var moduleLookup = CSharpEmitter.BuildModuleLookup(modules);
         var eventUnionNames = CSharpEmitter.BuildEventUnionNames(modules);
 
-        for (int i = 0; i < modules.Count; i++)
+        // Emit in a canonical module order so the output is a function of the
+        // module *set*, not of how files happened to be discovered (the
+        // generator sees AdditionalTexts; the CLI sees Directory.GetFiles).
+        // This also fixes which module synthesises a built-in error file, so
+        // the two paths agree regardless of input ordering (#234).
+        var order = new int[modules.Count];
+        for (int i = 0; i < order.Length; i++) order[i] = i;
+        System.Array.Sort(order, (a, b) =>
+        {
+            var byName = string.CompareOrdinal(modules[a].Name, modules[b].Name);
+            return byName != 0 ? byName : string.CompareOrdinal(modulePaths[a], modulePaths[b]);
+        });
+
+        foreach (var i in order)
         {
             var module = modules[i];
             var sourceFile = modulePaths[i];
 
-            foreach (var emit in CSharpEmitter.Emit(module, modules, moduleLookup, eventUnionNames, config))
-                yield return emit;
+            // Per-type hint names (Order.g.cs) are unique within a module but
+            // not across one: two modules may legitimately declare same-named
+            // types in different namespaces (e.g. Examples.Core.OrderStatus and
+            // Examples.EventsAndProjections.OrderStatus). AddSource demands
+            // globally-unique hint names, so qualify every domain file with the
+            // module prefix — the same sanitisation ManifestEmitter applies to
+            // its own hint, keeping all of a module's generated files together.
+            var modulePrefix = module.Name.Replace(".", "_");
 
-            // The manifest is keyed on the module namespace, so one per module
-            // never collides; passing the source path stamps every VerifyEntry.
+            foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, modules, moduleLookup, eventUnionNames, config))
+                yield return (modulePrefix + "." + hintName, sourceText);
+
+            // The manifest hint is already module-qualified; one per module
+            // never collides. Passing the source path stamps every VerifyEntry.
             foreach (var emit in ManifestEmitter.Emit(module, modules, sourceFile, config))
                 yield return emit;
         }

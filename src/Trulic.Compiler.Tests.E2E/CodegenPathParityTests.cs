@@ -1,0 +1,320 @@
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Syntax;
+using Trulic.SourceGenerator;
+using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
+using CompilerSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
+using RoslynSeverity = Microsoft.CodeAnalysis.DiagnosticSeverity;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Parity harness for issue #234: the build-time source generator
+/// (<see cref="TrulicGenerator"/>, driven here through a real
+/// <see cref="CSharpGeneratorDriver"/>) and the <c>compile verify</c> CLI emit
+/// path must produce <b>byte-identical</b> C# and the <b>same</b> diagnostic
+/// codes/positions for the same input and consumer configuration. A diff is a
+/// bug — see <c>docs/architecture.md</c>.
+/// <para>
+/// Both paths share one emit orchestration (<see cref="CodeGenPipeline"/>) and
+/// the same parse → analyse front-end, so this suite is the executable proof
+/// that neither has drifted. The two paths are driven with identical inputs
+/// (same source file path strings, same <see cref="TrulicProjectConfig"/>) so
+/// any difference is genuine divergence, never an incidental input mismatch.
+/// </para>
+/// </summary>
+public class CodegenPathParityTests
+{
+    private static string Root => GoldenFile.RepoRoot();
+
+    // ---------------------------------------------------------------------
+    // Corpus
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Valid inputs that must emit identically. The #231 codegen snapshots are
+    /// the canonical pinned forms (one self-contained module each); the shipped
+    /// <c>examples/</c> corpus is exercised as one multi-module compilation
+    /// (the canonical adopter command verifies the whole directory); each
+    /// <c>stdlib</c> module — including the extern ones — is exercised on its
+    /// own, matching how the stdlib is verified.
+    /// </summary>
+    public static IEnumerable<object[]> ValidCorpus()
+    {
+        var snapshots = Path.Combine(Root, "src", "Trulic.Compiler.Tests", "CodeGen", "Snapshots");
+        foreach (var f in Directory.GetFiles(snapshots, "*.trulic").OrderBy(p => p, StringComparer.Ordinal))
+            yield return new object[] { "snapshot:" + Path.GetFileNameWithoutExtension(f), new[] { f } };
+
+        var examples = Directory.GetFiles(Path.Combine(Root, "examples"), "*.trulic")
+            .OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        yield return new object[] { "examples (group)", examples };
+
+        foreach (var f in Directory.GetFiles(Path.Combine(Root, "stdlib"), "*.trulic").OrderBy(p => p, StringComparer.Ordinal))
+            yield return new object[] { "stdlib:" + Path.GetFileNameWithoutExtension(f), new[] { f } };
+    }
+
+    /// <summary>Invalid inputs whose diagnostics must match across both paths.</summary>
+    public static IEnumerable<object[]> InvalidCorpus()
+    {
+        foreach (var f in Directory.GetFiles(Path.Combine(Root, "samples", "bad"), "*.trulic")
+                     .OrderBy(p => p, StringComparer.Ordinal))
+            yield return new object[] { Path.GetFileName(f), f };
+    }
+
+    // ---------------------------------------------------------------------
+    // Tests
+    // ---------------------------------------------------------------------
+
+    [Theory]
+    [MemberData(nameof(ValidCorpus))]
+    public void Codegen_Is_Identical_Across_Paths(string label, string[] files)
+    {
+        var inputs = files.Select(f => (Path: f, Source: File.ReadAllText(f))).ToArray();
+
+        var (cli, cliDiags) = RunCliEmit(inputs, config: null);
+        Assert.DoesNotContain(cliDiags, d => d.Severity == CompilerSeverity.Error);
+        Assert.NotEmpty(cli); // a valid corpus must actually emit something
+
+        var (sg, sgDiags) = RunGenerator(inputs, configFile: null);
+        Assert.DoesNotContain(sgDiags, d => d.Severity == RoslynSeverity.Error);
+
+        AssertSourcesEqual(label, sourceGenerator: sg, cli: cli);
+    }
+
+    [Fact]
+    public void Codegen_Is_Identical_With_Namespace_Prefix_Config()
+    {
+        // Drives the consumer-configuration path symmetrically through both
+        // sides: the generator loads trulic.json from an AdditionalText, the CLI
+        // path takes the parsed TrulicProjectConfig. Same consumer config in,
+        // identical output out — including the namespace_prefix fold (#306).
+        var trulic = (Path: "/parity/Sample.trulic",
+            Source: "module Demo.Sample\n\nshape Order {\n  Total: Integer\n\n  example E {\n    Total: 1\n  }\n}\n");
+        const string json = "{ \"namespace_prefix\": \"Acme.Generated\" }";
+
+        var (config, cfgDiags) = TrulicProjectConfigLoader.Parse(json, "/parity/trulic.json");
+        Assert.DoesNotContain(cfgDiags, d => d.Severity == CompilerSeverity.Error);
+
+        var (cli, cliDiags) = RunCliEmit(new[] { trulic }, config);
+        Assert.DoesNotContain(cliDiags, d => d.Severity == CompilerSeverity.Error);
+        Assert.NotEmpty(cli);
+        Assert.Contains(cli.Values, v => v.Contains("namespace Acme.Generated", StringComparison.Ordinal));
+
+        var (sg, sgDiags) = RunGenerator(new[] { trulic }, (Path: "/parity/trulic.json", Source: json));
+        Assert.DoesNotContain(sgDiags, d => d.Severity == RoslynSeverity.Error);
+
+        AssertSourcesEqual("namespace_prefix config", sourceGenerator: sg, cli: cli);
+    }
+
+    [Theory]
+    [MemberData(nameof(InvalidCorpus))]
+    public void Diagnostics_Are_Identical_Across_Paths(string name, string file)
+    {
+        var inputs = new[] { (Path: file, Source: File.ReadAllText(file)) };
+
+        var (_, cliDiags) = RunCliEmit(inputs, config: null);
+        var (_, sgDiags) = RunGenerator(inputs, configFile: null);
+
+        // Every bad sample is invalid by construction: both paths must reject it.
+        Assert.Contains(cliDiags, d => d.Severity == CompilerSeverity.Error);
+
+        var cli = cliDiags.Select(d => DiagKey(d.Code, d.Severity, d.Location.Line, d.Location.Column)).ToList();
+        var sg = sgDiags.Select(ToKey).ToList();
+
+        AssertDiagnosticsEqual(name, sourceGenerator: sg, cli: cli);
+    }
+
+    // ---------------------------------------------------------------------
+    // Path drivers
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// The CLI / <c>compile verify</c> codegen path: parse every file, analyse
+    /// whatever parsed (reporting parse + semantic diagnostics together, like
+    /// the runner), and — only when there are no errors — emit through the
+    /// shared <see cref="CodeGenPipeline"/>. This mirrors
+    /// <c>VerificationPipeline.EmitAll</c> exactly without pulling in the
+    /// Roslyn-compile / execute tail the CLI does afterwards.
+    /// </summary>
+    private static (SortedDictionary<string, string> Sources, List<CompilerDiagnostic> Diagnostics) RunCliEmit(
+        IReadOnlyList<(string Path, string Source)> trulicFiles,
+        TrulicProjectConfig? config)
+    {
+        var diagnostics = new List<CompilerDiagnostic>();
+        var modules = new List<ModuleDecl>();
+        var paths = new List<string>();
+
+        foreach (var (path, source) in trulicFiles)
+        {
+            var (module, fileDiags) = TrulicParser.TryParse(source);
+            diagnostics.AddRange(fileDiags);
+            if (module is not null)
+            {
+                modules.Add(module);
+                paths.Add(path);
+            }
+        }
+
+        if (modules.Count > 0)
+            diagnostics.AddRange(SemanticAnalyzer.Analyze(modules, config).Diagnostics);
+
+        var sources = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        if (!diagnostics.Any(d => d.Severity == CompilerSeverity.Error))
+        {
+            foreach (var (hintName, text) in CodeGenPipeline.EmitProject(modules, paths, config))
+            {
+                // Mirror AddSource: a duplicate hint name is a project-wide
+                // collision bug, not something to silently overwrite.
+                Assert.False(sources.ContainsKey(hintName),
+                    $"EmitProject produced a duplicate hint name '{hintName}'.");
+                sources[hintName] = text;
+            }
+        }
+
+        return (sources, diagnostics);
+    }
+
+    /// <summary>
+    /// The build-time path: run the real <see cref="TrulicGenerator"/> through a
+    /// <see cref="CSharpGeneratorDriver"/> with the inputs as AdditionalTexts,
+    /// then read back its generated sources and reported diagnostics.
+    /// </summary>
+    private static (SortedDictionary<string, string> Sources, List<Diagnostic> Diagnostics) RunGenerator(
+        IReadOnlyList<(string Path, string Source)> trulicFiles,
+        (string Path, string Source)? configFile)
+    {
+        var additional = new List<AdditionalText>();
+        foreach (var (path, source) in trulicFiles)
+            additional.Add(new InMemoryAdditionalText(path, source));
+        if (configFile is { } cf)
+            additional.Add(new InMemoryAdditionalText(cf.Path, cf.Source));
+
+        // The generator only reads AdditionalTexts and emits source text, so the
+        // host compilation needs neither syntax trees nor metadata references.
+        var compilation = CSharpCompilation.Create(
+            assemblyName: "Trulic.ParityHost",
+            syntaxTrees: Array.Empty<SyntaxTree>(),
+            references: Array.Empty<MetadataReference>(),
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var driver = CSharpGeneratorDriver.Create(
+            generators: new[] { new TrulicGenerator().AsSourceGenerator() },
+            additionalTexts: additional,
+            parseOptions: new CSharpParseOptions(LanguageVersion.Latest));
+
+        var run = driver.RunGenerators(compilation).GetRunResult();
+        var result = run.Results.Single();
+        Assert.True(result.Exception is null, "generator threw: " + result.Exception);
+
+        var sources = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var generated in result.GeneratedSources)
+            sources[generated.HintName] = generated.SourceText.ToString();
+
+        return (sources, result.Diagnostics.ToList());
+    }
+
+    // ---------------------------------------------------------------------
+    // Comparisons
+    // ---------------------------------------------------------------------
+
+    private static void AssertSourcesEqual(
+        string label,
+        SortedDictionary<string, string> sourceGenerator,
+        SortedDictionary<string, string> cli)
+    {
+        var onlySg = sourceGenerator.Keys.Except(cli.Keys).ToList();
+        var onlyCli = cli.Keys.Except(sourceGenerator.Keys).ToList();
+        if (onlySg.Count > 0 || onlyCli.Count > 0)
+        {
+            Assert.Fail(
+                $"[{label}] generated file set differs between paths.\n" +
+                $"  only in SourceGenerator: {string.Join(", ", onlySg)}\n" +
+                $"  only in CLI emit:        {string.Join(", ", onlyCli)}");
+        }
+
+        foreach (var hint in cli.Keys)
+        {
+            if (!string.Equals(sourceGenerator[hint], cli[hint], StringComparison.Ordinal))
+            {
+                Assert.Fail(
+                    $"[{label}] generated source for '{hint}' differs between the SourceGenerator and CLI paths.\n" +
+                    "--- SourceGenerator ---\n" + sourceGenerator[hint] +
+                    "\n--- CLI emit ---\n" + cli[hint]);
+            }
+        }
+    }
+
+    private static void AssertDiagnosticsEqual(
+        string name,
+        List<(string Code, CompilerSeverity Severity, int Line, int Column)> sourceGenerator,
+        List<(string Code, CompilerSeverity Severity, int Line, int Column)> cli)
+    {
+        static string Render(IEnumerable<(string Code, CompilerSeverity Severity, int Line, int Column)> ds) =>
+            string.Join("\n  ", ds
+                .OrderBy(d => d.Code, StringComparer.Ordinal)
+                .ThenBy(d => d.Line).ThenBy(d => d.Column).ThenBy(d => d.Severity)
+                .Select(d => $"{d.Code} {d.Severity} ({d.Line},{d.Column})"));
+
+        var sgSorted = sourceGenerator
+            .OrderBy(d => d.Code, StringComparer.Ordinal).ThenBy(d => d.Line).ThenBy(d => d.Column).ThenBy(d => d.Severity)
+            .ToList();
+        var cliSorted = cli
+            .OrderBy(d => d.Code, StringComparer.Ordinal).ThenBy(d => d.Line).ThenBy(d => d.Column).ThenBy(d => d.Severity)
+            .ToList();
+
+        if (!sgSorted.SequenceEqual(cliSorted))
+        {
+            Assert.Fail(
+                $"[{name}] diagnostics differ between the SourceGenerator and CLI paths.\n" +
+                "--- SourceGenerator ---\n  " + Render(sourceGenerator) +
+                "\n--- CLI emit ---\n  " + Render(cli));
+        }
+    }
+
+    /// <summary>
+    /// Project a CLI-side Trulic diagnostic onto the comparison key, applying the
+    /// same position normalisation the generator does (a position with a
+    /// non-positive line/column has no Roslyn location, so both sides report it
+    /// at (0,0)).
+    /// </summary>
+    private static (string, CompilerSeverity, int, int) DiagKey(string code, CompilerSeverity severity, int line, int column)
+        => line < 1 || column < 1 ? (code, severity, 0, 0) : (code, severity, line, column);
+
+    /// <summary>Project a generator-side Roslyn diagnostic onto the comparison key.</summary>
+    private static (string Code, CompilerSeverity Severity, int Line, int Column) ToKey(Diagnostic d)
+    {
+        var severity = d.Severity switch
+        {
+            RoslynSeverity.Error => CompilerSeverity.Error,
+            RoslynSeverity.Warning => CompilerSeverity.Warning,
+            _ => CompilerSeverity.Info,
+        };
+
+        if (d.Location == Location.None)
+            return (d.Id, severity, 0, 0);
+
+        var start = d.Location.GetLineSpan().StartLinePosition;
+        return (d.Id, severity, start.Line + 1, start.Character + 1);
+    }
+
+    private sealed class InMemoryAdditionalText : AdditionalText
+    {
+        private readonly SourceText _text;
+
+        public InMemoryAdditionalText(string path, string content)
+        {
+            Path = path;
+            _text = SourceText.From(content, Encoding.UTF8);
+        }
+
+        public override string Path { get; }
+
+        public override SourceText GetText(CancellationToken cancellationToken = default) => _text;
+    }
+}
