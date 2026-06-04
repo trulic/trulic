@@ -31,6 +31,14 @@ internal static class VerifyExpectationFormatter
     /// supplied (<c>"!="</c>, <c>"&lt;"</c>, <c>"&lt;="</c>, <c>"&gt;"</c>,
     /// <c>"&gt;="</c>).
     /// </para>
+    /// <para>
+    /// This is not a faithful round-trip for the bare-equality keywords: a
+    /// source <c>is value</c> (no tags) carries <c>ComparisonOp "=="</c> and is
+    /// rendered as <c>== value</c>, indistinguishable from a source
+    /// <c>== value</c>. The two forms are semantically identical, so collapsing
+    /// them is intentional — only the tagged and ordering forms need their
+    /// original keyword reconstructed.
+    /// </para>
     /// </summary>
     public static string Format(VerifyExpectation expected)
     {
