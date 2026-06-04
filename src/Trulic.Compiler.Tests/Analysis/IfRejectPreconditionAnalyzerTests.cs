@@ -1,0 +1,284 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// Tests for <see cref="IfRejectPreconditionAnalyzer"/> (#209): detecting
+/// top-of-function <c>if (cond) { reject E; }</c> guards and suggesting the
+/// declarative <c>check !cond rejects E</c> precondition (TRULIC6001-6004).
+/// </summary>
+public class IfRejectPreconditionAnalyzerTests
+{
+    private static IReadOnlyList<IfRejectPreconditionAnalyzer.Finding> Collect(string source) =>
+        IfRejectPreconditionAnalyzer.Collect(TrulicParser.Parse(source));
+
+    private static List<Diagnostic> Analyze(string source) =>
+        IfRejectPreconditionAnalyzer.Analyze(TrulicParser.Parse(source)).ToList();
+
+    // --- Fire: top-of-function single guard, parameters only (TRULIC6001) ---
+
+    [Fact]
+    public void SingleParamGuard_SuggestsPrecondition_WithNegatedCondition()
+    {
+        var diags = Analyze("""
+            module Test.Guards
+
+            pure AddItem(order: Order): Order
+              rejects OrderError
+            {
+              if (order.Items.length >= 10) {
+                reject OrderError.TooManyItems(order.Items.length + 1, 10);
+              }
+              return order;
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.IfRejectShouldBePrecondition, d.Code);
+        Assert.Equal(DiagnosticSeverity.Info, d.Severity);
+        Assert.Contains("check order.Items.length < 10 rejects OrderError.TooManyItems(order.Items.length + 1, 10)", d.Message);
+        Assert.Equal(6, d.Location.Line);
+    }
+
+    [Fact]
+    public void SingleParamGuard_CarriesAutoApplicableRewrite()
+    {
+        var rewrite = Assert.Single(Collect("""
+            module Test.Guards
+
+            pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
+              rejects MoneyError
+            {
+              if (a.Currency != b.Currency) {
+                reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+              }
+              return a;
+            }
+            """)).Rewrite;
+
+        Assert.NotNull(rewrite);
+        Assert.Equal("Add", rewrite!.Function.Name);
+        // The guard and nothing else is removed; the new check negates `!=` to `==`.
+        Assert.Equal(DiagnosticCodes.IfRejectShouldBePrecondition,
+            Collect("""
+                module Test.Guards
+
+                pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
+                  rejects MoneyError
+                {
+                  if (a.Currency != b.Currency) {
+                    reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+                  }
+                  return a;
+                }
+                """)[0].Diagnostic.Code);
+    }
+
+    [Fact]
+    public void BooleanCallGuard_NegatesByCancellingNot()
+    {
+        var diags = Analyze("""
+            module Test.Guards
+
+            pure Validate(value: String): String
+            {
+              if (!value.contains("@")) {
+                reject InvalidEmail("bad");
+              }
+              return value;
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.IfRejectShouldBePrecondition, d.Code);
+        Assert.Contains("check value.contains(\"@\") rejects InvalidEmail(\"bad\")", d.Message);
+    }
+
+    [Fact]
+    public void StackedParamGuards_EachFire()
+    {
+        var diags = Analyze("""
+            module Test.Guards
+
+            pure Clamp(value: Integer, min: Integer, max: Integer): Integer
+            {
+              if (value < min) {
+                reject RangeError.TooLow(value);
+              }
+              if (value > max) {
+                reject RangeError.TooHigh(value);
+              }
+              return value;
+            }
+            """);
+
+        Assert.Equal(2, diags.Count);
+        Assert.All(diags, d => Assert.Equal(DiagnosticCodes.IfRejectShouldBePrecondition, d.Code));
+        Assert.Contains(diags, d => d.Message.Contains("check value >= min"));
+        Assert.Contains(diags, d => d.Message.Contains("check value <= max"));
+    }
+
+    // --- Fire: let-preceded, inlinable (TRULIC6002) ---
+
+    [Fact]
+    public void HoistableLetGuard_InlinesLetIntoCheck()
+    {
+        var diags = Analyze("""
+            module Test.Guards
+
+            pure AddItem(order: Order): Order
+            {
+              let n = order.Items.length;
+              if (n >= 10) {
+                reject OrderError.TooManyItems(n, 10);
+              }
+              return order;
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.LetBoundIfRejectShouldBePrecondition, d.Code);
+        Assert.Contains("check order.Items.length < 10 rejects OrderError.TooManyItems(order.Items.length, 10)", d.Message);
+    }
+
+    // --- Fire: compound condition, advisory only (TRULIC6003) ---
+
+    [Fact]
+    public void ConjunctionGuard_IsAdvisoryNotAutoApplicable()
+    {
+        var findings = Collect("""
+            module Test.Guards
+
+            pure Rate(value: Decimal): Decimal
+            {
+              if (value < 0.0 && value > 1.0) {
+                reject InvalidRate("out of range");
+              }
+              return value;
+            }
+            """);
+
+        var f = Assert.Single(findings);
+        Assert.Equal(DiagnosticCodes.CompoundIfRejectShouldBePrecondition, f.Diagnostic.Code);
+        Assert.Null(f.Rewrite);
+        Assert.Contains("check !(value < 0.0 && value > 1.0)", f.Diagnostic.Message);
+    }
+
+    // --- Fire: if/else reject chain, advisory only (TRULIC6004) ---
+
+    [Fact]
+    public void RejectChain_IsAdvisoryNotAutoApplicable()
+    {
+        var findings = Collect("""
+            module Test.Guards
+
+            pure Pick(value: Integer): Integer
+            {
+              if (value < 0) {
+                reject E.Negative(value);
+              } else {
+                reject E.NonNegative(value);
+              }
+            }
+            """);
+
+        var f = Assert.Single(findings);
+        Assert.Equal(DiagnosticCodes.IfRejectChainShouldBePreconditions, f.Diagnostic.Code);
+        Assert.Null(f.Rewrite);
+    }
+
+    // --- Skip: shapes the analyzer must stay silent on ---
+
+    [Fact]
+    public void LetUsedBelowGuard_IsSkipped()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Guards
+
+            pure AddItem(order: Order): Order
+            {
+              let n = order.Items.length;
+              if (n >= 10) {
+                reject OrderError.TooManyItems(n, 10);
+              }
+              return order with { Count: n };
+            }
+            """));
+    }
+
+    [Fact]
+    public void MixedGuardBody_IsSkipped()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Guards
+
+            pure Do(order: Order): Order
+            {
+              if (order.Items.length >= 10) {
+                emit OrderEvent.Rejected(order.Id);
+                reject OrderError.TooManyItems(order.Items.length, 10);
+              }
+              return order;
+            }
+            """));
+    }
+
+    [Fact]
+    public void MatchArmReject_IsSkipped()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Guards
+
+            pure Submit(order: Order): Order
+            {
+              match order.Status {
+                Draft => order
+                _ => reject OrderError.InvalidStateTransition("x", "y")
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardAfterBodyWork_IsLeftAlone()
+    {
+        // The first guard fires; once a non-guard statement appears the rest is
+        // body logic and the second guard is silent.
+        var diags = Analyze("""
+            module Test.Guards
+
+            pure Do(order: Order): Order
+            {
+              if (order.Items.length >= 10) {
+                reject OrderError.TooManyItems(order.Items.length, 10);
+              }
+              let total = order.Total;
+              if (total < 0.0) {
+                reject OrderError.NegativeTotal(total);
+              }
+              return order with { Total: total };
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(5, d.Location.Line);
+    }
+
+    [Fact]
+    public void PlainIfReturn_IsNotAReject_AndIsSilent()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Guards
+
+            pure Clamp(value: Integer, min: Integer): Integer
+            {
+              if (value < min) {
+                return min;
+              }
+              return value;
+            }
+            """));
+    }
+}
