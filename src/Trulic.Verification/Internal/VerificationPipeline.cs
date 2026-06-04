@@ -40,9 +40,9 @@ internal static class VerificationPipeline
         Trulic.Compiler.Config.TrulicProjectConfig? config = null)
     {
         // Delegate to the shared orchestration so this path and the
-        // source generator can never drift (#234). Materialise the lazy
+        // source generator can never drift (#234). Materialise the
         // sequence — callers append extern-impl sources to the returned list.
-        return new List<(string, string)>(
+        return new List<(string HintName, string SourceText)>(
             CodeGenPipeline.EmitProject(modules, modulePaths, config));
     }
 

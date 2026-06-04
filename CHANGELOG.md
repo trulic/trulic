@@ -46,8 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   namespaces (e.g. `Examples.Core.OrderStatus` and
   `Examples.EventsAndProjections.OrderStatus`) made the generator throw
   `ArgumentException: hintName must be unique` — while the CLI path compiled
-  fine. Domain-type hint names are now module-qualified, so the two paths agree
-  and multi-module projects build.
+  fine. Colliding domain-type hint names are now module-qualified
+  (`Examples_Core.OrderStatus.g.cs`); unique names keep their bare hint
+  (`Order.g.cs`), so the two paths agree and multi-module projects build.
 
 - **Build-time diagnostics now carry their real codes and positions** (#234).
   The source generator previously collapsed every diagnostic to a fixed

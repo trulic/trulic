@@ -168,6 +168,33 @@ public class CodegenPathParityTests
         }
     }
 
+    [Fact]
+    public void Hint_Names_Are_Qualified_Only_When_They_Collide_Across_Modules()
+    {
+        // Two modules each declare a `Status` union (a legal cross-module name
+        // clash) plus a uniquely-named shape. EmitProject must module-qualify
+        // only the colliding files; the unique ones keep their bare hint names.
+        var one = (Path: "/parity/One.trulic",
+            Source: "module Acme.One\n\nunion Status {\n  Active\n  Closed\n}\n\n" +
+                    "shape Alpha {\n  State: Status\n\n  example E {\n    State: Status.Active\n  }\n}\n");
+        var two = (Path: "/parity/Two.trulic",
+            Source: "module Acme.Two\n\nunion Status {\n  On\n  Off\n}\n\n" +
+                    "shape Beta {\n  State: Status\n\n  example E {\n    State: Status.On\n  }\n}\n");
+
+        var (sources, diags) = RunCliEmit(new[] { one, two }, config: null);
+        Assert.DoesNotContain(diags, d => d.Severity == CompilerSeverity.Error);
+
+        // The clashing union is qualified on both sides; the bare name is gone.
+        Assert.Contains("Acme_One.Status.g.cs", sources.Keys);
+        Assert.Contains("Acme_Two.Status.g.cs", sources.Keys);
+        Assert.DoesNotContain("Status.g.cs", sources.Keys);
+
+        // The uniquely-named shapes keep their short, unqualified hint names.
+        Assert.Contains("Alpha.g.cs", sources.Keys);
+        Assert.Contains("Beta.g.cs", sources.Keys);
+        Assert.DoesNotContain("Acme_One.Alpha.g.cs", sources.Keys);
+    }
+
     [Theory]
     [MemberData(nameof(InvalidCorpus))]
     public void Diagnostics_Are_Identical_Across_Paths(string name, string file)

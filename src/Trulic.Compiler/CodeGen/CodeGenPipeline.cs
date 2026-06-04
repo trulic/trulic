@@ -56,6 +56,18 @@ public static class CodeGenPipeline
         IReadOnlyList<string> modulePaths,
         TrulicProjectConfig? config = null)
     {
+        if (modules is null) throw new System.ArgumentNullException(nameof(modules));
+        if (modulePaths is null) throw new System.ArgumentNullException(nameof(modulePaths));
+        if (modules.Count != modulePaths.Count)
+        {
+            // The two lists are paired by position (modules[i] originates from
+            // modulePaths[i]); a length mismatch would otherwise surface as a
+            // cryptic IndexOutOfRange deep in emission.
+            throw new System.ArgumentException(
+                $"modules ({modules.Count}) and modulePaths ({modulePaths.Count}) must have the same length.",
+                nameof(modulePaths));
+        }
+
         // Precompute the cross-module lookup and event-union set once so the
         // per-module Emit calls don't rebuild them (avoids O(N²) cost).
         var moduleLookup = CSharpEmitter.BuildModuleLookup(modules);
@@ -74,27 +86,43 @@ public static class CodeGenPipeline
             return byName != 0 ? byName : string.CompareOrdinal(modulePaths[a], modulePaths[b]);
         });
 
+        // First pass: emit every file, tagging each domain file with the module
+        // that produced it and counting how many modules emit each hint name.
+        // Manifest hints are already module-qualified and globally unique, so
+        // they pass through untouched.
+        var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>();
+        var domainHintCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
+
         foreach (var i in order)
         {
             var module = modules[i];
             var sourceFile = modulePaths[i];
 
-            // Per-type hint names (Order.g.cs) are unique within a module but
-            // not across one: two modules may legitimately declare same-named
-            // types in different namespaces (e.g. Examples.Core.OrderStatus and
-            // Examples.EventsAndProjections.OrderStatus). AddSource demands
-            // globally-unique hint names, so qualify every domain file with the
-            // module prefix — the same sanitisation ManifestEmitter applies to
-            // its own hint, keeping all of a module's generated files together.
-            var modulePrefix = module.Name.Replace(".", "_");
-
             foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, modules, moduleLookup, eventUnionNames, config))
-                yield return (modulePrefix + "." + hintName, sourceText);
+            {
+                emitted.Add((module.Name, true, hintName, sourceText));
+                domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
+            }
 
-            // The manifest hint is already module-qualified; one per module
-            // never collides. Passing the source path stamps every VerifyEntry.
-            foreach (var emit in ManifestEmitter.Emit(module, modules, sourceFile, config))
-                yield return emit;
+            foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, modules, sourceFile, config))
+                emitted.Add((module.Name, false, hintName, sourceText));
         }
+
+        // Second pass: a per-type hint name (Order.g.cs) is unique within a
+        // module but not across one — two modules may legitimately declare a
+        // same-named type in different namespaces (e.g. Examples.Core.OrderStatus
+        // and Examples.EventsAndProjections.OrderStatus). AddSource demands
+        // globally-unique hint names, so qualify *only the colliding* domain
+        // files with their module prefix (the sanitisation ManifestEmitter uses);
+        // unique names stay bare to keep generated file names short and stable.
+        var result = new List<(string HintName, string SourceText)>(emitted.Count);
+        foreach (var (moduleName, isDomain, hintName, sourceText) in emitted)
+        {
+            var qualified = isDomain && domainHintCounts[hintName] > 1
+                ? moduleName.Replace(".", "_") + "." + hintName
+                : hintName;
+            result.Add((qualified, sourceText));
+        }
+        return result;
     }
 }
