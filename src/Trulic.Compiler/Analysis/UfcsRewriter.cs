@@ -257,8 +257,9 @@ internal static class UfcsRewriter
             .Select(c => RewriteCheckClause(c, paramScope, functionsByName, typeFieldsByName))
             .ToList();
 
+        var verifySubjectScope = BuildSubjectScope(func.ReturnType, typeFieldsByName);
         var verifyBlocks = func.VerifyBlocks
-            .Select(vb => RewriteVerifyBlock(vb, func, functionsByName, typeFieldsByName))
+            .Select(vb => RewriteVerifyBlock(vb, verifySubjectScope, functionsByName, typeFieldsByName))
             .ToList();
 
         var proofBlocks = func.ProofBlocks
@@ -331,19 +332,22 @@ internal static class UfcsRewriter
         return scope;
     }
 
+    /// <summary>
+    /// Rewrites a verify block's assertions under <paramref name="subjectScope"/>
+    /// — the field-name → type map of the verify subject. Seeding it lets UFCS
+    /// lowering pick a receiver for a call on a bare subject field (e.g.
+    /// <c>Amount.IsPositive()</c> -&gt; <c>IsPositive(Amount)</c>); without it the
+    /// call stays a member access and the emitted manifest, after rooting to
+    /// <c>__value.Amount.IsPositive()</c>, fails to compile on a primitive field.
+    /// The subject is the function's result, the transition's host shape, or the
+    /// projection's state shape, so this is shared across all three contexts.
+    /// </summary>
     private static VerifyBlock RewriteVerifyBlock(
         VerifyBlock block,
-        FunctionDecl enclosingFunction,
+        IReadOnlyDictionary<string, TypeRef> subjectScope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
-        // The verify subject is the function's result; its fields form the
-        // implicit scope of an `is { … }` predicate. Seeding them by type lets
-        // UFCS lowering pick a receiver for a call on a bare subject field
-        // (e.g. `Amount.IsPositive()` -> `IsPositive(Amount)`); without it the
-        // call stays a member access and the emitted manifest, after rooting to
-        // `__value.Amount.IsPositive()`, fails to compile on a primitive field.
-        var subjectScope = BuildSubjectScope(enclosingFunction.ReturnType, typeFieldsByName);
         var assertions = block.Assertions
             .Select(a => RewriteVerifyAssertion(a, CopyScope(subjectScope), functionsByName, typeFieldsByName))
             .ToList();
@@ -506,7 +510,13 @@ internal static class UfcsRewriter
         var entries = transitions.Entries
             .Select(e => RewriteTransitionEntry(e, shapeFieldScope, functionsByName, typeFieldsByName))
             .ToList();
-        return transitions with { Entries = entries };
+        // A transition's verify subject is the host shape, so its fields seed
+        // the predicate scope (e.g. `Amount.IsPositive()` lowers the same way
+        // it does for a function verify).
+        var verifyBlocks = transitions.VerifyBlocks
+            .Select(vb => RewriteVerifyBlock(vb, shapeFieldScope, functionsByName, typeFieldsByName))
+            .ToList();
+        return transitions with { Entries = entries, VerifyBlocks = verifyBlocks };
     }
 
     private static TransitionEntry RewriteTransitionEntry(
@@ -564,7 +574,14 @@ internal static class UfcsRewriter
         var handlers = projection.Handlers
             .Select(h => RewriteWhenHandler(h, functionsByName, typeFieldsByName))
             .ToList();
-        return projection with { InitBlock = initBlock, Handlers = handlers };
+        // A projection's verify subject is its state, held in a shape that
+        // shares the projection's name by convention, so its fields seed the
+        // predicate scope (e.g. `Count.IsPositive()` lowers to `IsPositive(Count)`).
+        var subjectScope = BuildSubjectScope(TypeRef.Simple(projection.Name), typeFieldsByName);
+        var verifyBlocks = projection.VerifyBlocks
+            .Select(vb => RewriteVerifyBlock(vb, subjectScope, functionsByName, typeFieldsByName))
+            .ToList();
+        return projection with { InitBlock = initBlock, Handlers = handlers, VerifyBlocks = verifyBlocks };
     }
 
     private static WhenHandler RewriteWhenHandler(

@@ -1059,8 +1059,10 @@ public static class ManifestEmitter
 
             // Match-arm and table-row bodies parse as standalone statements; a
             // single-expression body reduces to one of these wrappers. Block
-            // bodies that introduce their own bindings are left untouched —
-            // rooting through binding scopes is outside a predicate's remit.
+            // bodies are left untouched: a brace-bodied arm in a predicate is
+            // not expression-emittable (ExpressionEmitter renders an
+            // `/* unsupported expr: Block */` placeholder), so rooting members
+            // inside it would not help — the limitation is upstream of here.
             case ExprStatement exprStmt:
                 return exprStmt with { Expression = RootSubjectMembers(exprStmt.Expression, ctx) };
 
