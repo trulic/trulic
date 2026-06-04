@@ -823,7 +823,9 @@ public static class ManifestEmitter
     /// <paramref name="subjectVar"/>.Path) or a Boolean predicate. Predicate
     /// items have their bare subject members rooted at <paramref name="subjectVar"/>
     /// so <c>Total &gt; 50.00</c> evaluates as <c>__value.Total &gt; 50.00m</c>;
-    /// a failing predicate records its source text as the mismatch site.
+    /// a failing predicate records its rendered form as the mismatch site —
+    /// the formatter's rendering of the (post-rewrite) predicate, which for a
+    /// UFCS or otherwise rewritten call can differ from the original source.
     /// </summary>
     private static void EmitPatternItems(
         StringBuilder sb, IReadOnlyList<VerifyPatternItem> items,
