@@ -92,6 +92,27 @@ describe("buildHoverModel", () => {
     );
     expect(m.markdown).toContain("a]b)c");
   });
+
+  it("renders the #344 value trace as a fenced code block in the hover", () => {
+    const m = buildHoverModel(
+      row({ State: "Failed", Trace: ["values:", "  amount = 90", "  total = 100"] }),
+      "file:///a.trulic",
+    );
+    expect(m.markdown).toContain("```");
+    expect(m.markdown).toContain("amount = 90");
+    // No diff payload here, so the hover stays untrusted.
+    expect(m.isTrusted).toBe(false);
+  });
+
+  it("includes the trace alongside the diff link for a failed row with both", () => {
+    const m = buildHoverModel(
+      row({ State: "Failed", Expected: "100", Actual: "90", Trace: ["values:", "  amount = 90"] }),
+      "file:///a.trulic",
+    );
+    expect(m.markdown).toContain("amount = 90");
+    expect(m.markdown).toContain(`command:${OPEN_VERIFY_DIFF_COMMAND}`);
+    expect(m.isTrusted).toEqual({ enabledCommands: [OPEN_VERIFY_DIFF_COMMAND] });
+  });
 });
 
 describe("diff URI round-trip", () => {

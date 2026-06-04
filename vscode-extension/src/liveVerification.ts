@@ -22,6 +22,9 @@ export interface LiveDecoration {
   ShortMessage?: string;
   Expected?: string;
   Actual?: string;
+  /** #344 value-level execution trace lines for a failed row (binding
+   *  values + branch path), shown in the hover. */
+  Trace?: string[];
 }
 
 export interface LiveDecorationsParams {
@@ -89,8 +92,16 @@ export function buildHoverModel(
     ? `**${row.State}** — ${row.ShortMessage}`
     : `**${row.State}**`;
 
+  // #344: the value-level execution trace renders as a fenced code block, so
+  // binding values display monospaced and can never be parsed as a command
+  // link (keeping the trust scoping below honest).
+  const trace =
+    row.Trace && row.Trace.length > 0
+      ? "\n\n```\n" + row.Trace.join("\n") + "\n```"
+      : "";
+
   if (!hasDiff(row)) {
-    return { markdown: head, isTrusted: false };
+    return { markdown: head + trace, isTrusted: false };
   }
 
   const id = diffPayloadId(uri, row.EntryName);
@@ -99,7 +110,7 @@ export function buildHoverModel(
   );
   const link = `\n\n[Show expected/actual diff](command:${OPEN_VERIFY_DIFF_COMMAND}?${commandArgs})`;
   return {
-    markdown: head + link,
+    markdown: head + trace + link,
     commandArgs,
     isTrusted: { enabledCommands: [OPEN_VERIFY_DIFF_COMMAND] },
   };
