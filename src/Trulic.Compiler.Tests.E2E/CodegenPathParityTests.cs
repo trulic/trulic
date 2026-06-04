@@ -67,6 +67,33 @@ public class CodegenPathParityTests
             yield return new object[] { Path.GetFileName(f), f };
     }
 
+    /// <summary>
+    /// `trulic.json` scenarios both paths must agree on: no config at all, an
+    /// empty object, a codegen-affecting setting (<c>namespace_prefix</c>), and
+    /// codegen-irrelevant settings (formatting / diagnostic overrides). The
+    /// build generator and `trulic.exe` must load the *same* config from the
+    /// same file and therefore emit the same C# — see #234. `null` means no
+    /// `trulic.json` is written.
+    /// </summary>
+    public static IEnumerable<object[]> ConfigVariants()
+    {
+        yield return new object[] { "none", null! };
+        yield return new object[] { "empty", "{}" };
+        yield return new object[] { "namespace_prefix", "{ \"namespace_prefix\": \"Acme.Billing.Domain\" }" };
+        yield return new object[]
+        {
+            "codegen-irrelevant settings",
+            "{ \"formatting\": { \"indentStyle\": \"Spaces2\" }, \"diagnostics\": { \"TRULIC6001\": \"error\" } }",
+        };
+    }
+
+    private const string SampleModuleSource =
+        "module Demo.Billing\n\n" +
+        "shape Invoice {\n  Amount: Integer\n\n  example Sample {\n    Amount: 100\n  }\n}\n\n" +
+        "pure Doubled(invoice: Invoice): Integer\n" +
+        "  verify \"doubles the amount\" {\n    (Invoice.Sample) == 200\n  }\n" +
+        "{\n  return invoice.Amount + invoice.Amount;\n}\n";
+
     // ---------------------------------------------------------------------
     // Tests
     // ---------------------------------------------------------------------
@@ -87,29 +114,58 @@ public class CodegenPathParityTests
         AssertSourcesEqual(label, sourceGenerator: sg, cli: cli);
     }
 
-    [Fact]
-    public void Codegen_Is_Identical_With_Namespace_Prefix_Config()
+    [Theory]
+    [MemberData(nameof(ConfigVariants))]
+    public void Same_Config_Loaded_By_Both_Paths_Yields_Identical_Codegen(string label, string? configJson)
     {
-        // Drives the consumer-configuration path symmetrically through both
-        // sides: the generator loads trulic.json from an AdditionalText, the CLI
-        // path takes the parsed TrulicProjectConfig. Same consumer config in,
-        // identical output out — including the namespace_prefix fold (#306).
-        var trulic = (Path: "/parity/Sample.trulic",
-            Source: "module Demo.Sample\n\nshape Order {\n  Total: Integer\n\n  example E {\n    Total: 1\n  }\n}\n");
-        const string json = "{ \"namespace_prefix\": \"Acme.Generated\" }";
+        // Exercise the *real* config-loading entry points on each side, from one
+        // on-disk trulic.json — the generator must end up with the same config
+        // as `trulic.exe`, or it emits divergent C# for the same project.
+        var dir = Directory.CreateTempSubdirectory("trulic-config-parity-").FullName;
+        try
+        {
+            var trulicPath = Path.Combine(dir, "Sample.trulic");
+            File.WriteAllText(trulicPath, SampleModuleSource);
 
-        var (config, cfgDiags) = TrulicProjectConfigLoader.Parse(json, "/parity/trulic.json");
-        Assert.DoesNotContain(cfgDiags, d => d.Severity == CompilerSeverity.Error);
+            (string Path, string Source)? configFile = null;
+            if (configJson is not null)
+            {
+                var configPath = Path.Combine(dir, TrulicProjectConfigLoader.FileName);
+                File.WriteAllText(configPath, configJson);
+                configFile = (configPath, configJson);
+            }
 
-        var (cli, cliDiags) = RunCliEmit(new[] { trulic }, config);
-        Assert.DoesNotContain(cliDiags, d => d.Severity == CompilerSeverity.Error);
-        Assert.NotEmpty(cli);
-        Assert.Contains(cli.Values, v => v.Contains("namespace Acme.Generated", StringComparison.Ordinal));
+            // CLI / trulic.exe loads via walk-up Discover from the input dir
+            // (exactly what CompileVerifyCommand does). The generator can't touch
+            // the filesystem, so it Parses the trulic.json handed to it as an
+            // AdditionalFile. Both must yield the same config from the same bytes.
+            var (cliConfig, cliConfigDiags) = TrulicProjectConfigLoader.Discover(dir);
+            var (sgConfig, _) = configFile is { } cf
+                ? TrulicProjectConfigLoader.Parse(cf.Source, cf.Path)
+                : (TrulicProjectConfig.Empty, (IReadOnlyList<CompilerDiagnostic>)System.Array.Empty<CompilerDiagnostic>());
+            Assert.DoesNotContain(cliConfigDiags, d => d.Severity == CompilerSeverity.Error);
+            AssertConfigEqual(label, cliConfig, sgConfig);
 
-        var (sg, sgDiags) = RunGenerator(new[] { trulic }, (Path: "/parity/trulic.json", Source: json));
-        Assert.DoesNotContain(sgDiags, d => d.Severity == RoslynSeverity.Error);
+            var input = new[] { (Path: trulicPath, Source: SampleModuleSource) };
 
-        AssertSourcesEqual("namespace_prefix config", sourceGenerator: sg, cli: cli);
+            var (cli, cliDiags) = RunCliEmit(input, cliConfig);
+            Assert.DoesNotContain(cliDiags, d => d.Severity == CompilerSeverity.Error);
+            Assert.NotEmpty(cli);
+
+            var (sg, sgDiags) = RunGenerator(input, configFile);
+            Assert.DoesNotContain(sgDiags, d => d.Severity == RoslynSeverity.Error);
+
+            AssertSourcesEqual($"config={label}", sourceGenerator: sg, cli: cli);
+
+            // Sanity: the codegen-affecting setting actually reached emission, so
+            // this isn't passing only because the config was ignored on both sides.
+            if (label == "namespace_prefix")
+                Assert.Contains(cli.Values, v => v.Contains("namespace Acme.Billing.Domain", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     [Theory]
@@ -275,6 +331,32 @@ public class CodegenPathParityTests
                 "--- SourceGenerator ---\n  " + Render(sourceGenerator) +
                 "\n--- CLI emit ---\n  " + Render(cli));
         }
+    }
+
+    /// <summary>
+    /// Assert two <see cref="TrulicProjectConfig"/> values are equal field by
+    /// field. Record equality won't do — `Trackers` and `Diagnostics` are
+    /// dictionaries compared by reference — so the maps are compared by content.
+    /// This is the precise "the generator sees the same config as trulic.exe"
+    /// guarantee (#234).
+    /// </summary>
+    private static void AssertConfigEqual(string label, TrulicProjectConfig cli, TrulicProjectConfig sg)
+    {
+        Assert.Equal(cli.NamespacePrefix, sg.NamespacePrefix);
+        Assert.Equal(cli.TrulicLang, sg.TrulicLang);
+        Assert.Equal(cli.Verify?.MaxParallelSmt, sg.Verify?.MaxParallelSmt);
+        Assert.Equal(cli.Formatting?.LineWidth, sg.Formatting?.LineWidth);
+        Assert.Equal(cli.Formatting?.IndentStyle, sg.Formatting?.IndentStyle);
+
+        static IEnumerable<KeyValuePair<string, T>> Sorted<T>(IReadOnlyDictionary<string, T> m) =>
+            m.OrderBy(kv => kv.Key, StringComparer.Ordinal);
+
+        Assert.True(
+            Sorted(cli.Trackers).SequenceEqual(Sorted(sg.Trackers)),
+            $"[{label}] tracker maps differ between the CLI and generator config loaders.");
+        Assert.True(
+            Sorted(cli.Diagnostics).SequenceEqual(Sorted(sg.Diagnostics)),
+            $"[{label}] diagnostic-override maps differ between the CLI and generator config loaders.");
     }
 
     /// <summary>
