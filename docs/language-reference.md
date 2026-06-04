@@ -2811,6 +2811,30 @@ A conjecture is **never** labelled "proven" — the outcome stays `verified` for
 
 Day-one generators cover `Integer`, `Decimal`, and `Boolean` bindings, plus constrained aliases over those primitives. Raw `String` bindings are refused (`TRULIC3008`) per the day-one generator scope; string conjectures need a recognised predicate on a constrained alias to be sampled (see #279 for the planned widening).
 
+## 6.11 Understanding Failures: Value Trace & Source Mapping
+
+When a `verify` row fails, the question is *why*. Trulic answers it without a debugger.
+
+**Value-level execution trace.** A failed row is automatically re-run with instrumentation enabled, and the parameter and `let` binding values that produced the failure are printed inline beneath it — no flag, no stepping:
+
+```
+  FAIL pay.trulic(5,5) Pay_exact_payment_required
+       expected 100
+       actual   90
+       values:
+         amount = 90
+         total = 100
+         shortfall = 10
+```
+
+The same trace appears in the editor, expanded under the failing row's hover. Capture is paid only on failure: passing rows run uninstrumented. Re-running is deterministic because functions under verification are pure and verify inputs are fixed.
+
+Verify inputs are authored, synthetic data, so values are shown in clear. A binding whose source carries an `@PII` tag is still shown — annotated `@PII` for awareness, not redacted.
+
+**Source mapping.** Emitted code carries `#line` directives back to `.trulic`, so a runtime fault from an `extern` (or a compiler diagnostic on generated code) resolves to the originating `.trulic` line and column, never to the generated `.g.cs`.
+
+**No breakpoints.** Trulic does not provide step-debugging, breakpoints, or a debug-attach surface — verify/proof/conjecture blocks exist so you reason about *what is true*, not step through *how it runs*. A `proof` is explained by its counter-example witness and a `conjecture` by its reproducible seed (§6.9, §6.10), not by stepping.
+
 ## 7. Domain Events (First-Class Event Emission)
 
 Trulic provides first-class support for **Domain Events** via the `emits` contract. This feature allows functions and state transitions to produce side-outputs (events) without compromising purity, requiring explicit "Emitter" capabilities, or forcing manual tuple return management.

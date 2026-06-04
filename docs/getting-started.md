@@ -154,6 +154,8 @@ trulic compile docs --input ./domain --output ./docs-out
 trulic init
 ```
 
+When a verification fails, `compile verify` re-runs that row and prints the parameter and `let` binding values that produced the failure inline beneath it — a value-level trace, no debugger or breakpoints (see language-reference §6.11). Runtime faults also resolve back to `.trulic` line/column via emitted `#line` mapping.
+
 ## Solution-Wide Documentation Generation
 
 For teams running Trulic across multiple `.csproj` files in one solution, `trulic compile docs --input <dir>` walks `*.trulic` files recursively under the given directory. Point it at the solution root and every module across every project is picked up in **one merged doc set**.
