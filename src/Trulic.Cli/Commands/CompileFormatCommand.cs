@@ -64,9 +64,28 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
             return 1;
         }
 
-        var (config, _) = settings.ConfigPath is not null
+        var (config, configDiagnostics) = settings.ConfigPath is not null
             ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
             : TrulicProjectConfigLoader.Discover(settings.InputDir);
+
+        // Surface config-load problems rather than silently using fallback
+        // defaults — an invalid formatting value would otherwise rewrite files
+        // with the wrong line width / indent style without warning.
+        var configError = false;
+        foreach (var diag in configDiagnostics)
+        {
+            var color = diag.Severity == DiagnosticSeverity.Error ? "red" : "yellow";
+            var tag = diag.Severity == DiagnosticSeverity.Error ? "ERR" : "WRN";
+            AnsiConsole.MarkupLine($"  [{color}]{tag} {diag.Code}[/]: {Markup.Escape(diag.Message)}");
+            if (diag.Severity == DiagnosticSeverity.Error)
+                configError = true;
+        }
+        if (configError)
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; not formatting.");
+            return 1;
+        }
+
         var options = config.Formatting ?? FormattingOptions.Default;
 
         var changed = 0;

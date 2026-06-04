@@ -134,4 +134,16 @@ public sealed class CompileFormatCommandTests : IDisposable
         Assert.Equal(Unformatted, File.ReadAllText(a)); // untouched
         Assert.Equal(Unformatted, File.ReadAllText(b));
     }
+
+    [Fact]
+    public void InvalidConfig_ExitsOne_AndDoesNotWrite()
+    {
+        var path = Write("a.trulic", Unformatted);
+        Write("trulic.json", "{ \"formatting\": { \"indentStyle\": \"Spaces3\" } }");
+        var (exit, output) = RunFormat("--input", _dir);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("indentStyle", output);
+        Assert.Equal(Unformatted, File.ReadAllText(path)); // untouched
+    }
 }
