@@ -369,8 +369,10 @@ internal static class UfcsRewriter
             EqualityValue = expected.EqualityValue is null
                 ? null
                 : RewriteExpr(expected.EqualityValue, scope, functionsByName, typeFieldsByName),
-            PatternFields = expected.PatternFields?
-                .Select(f => (FieldAssignment)RewriteExpr(f, scope, functionsByName, typeFieldsByName))
+            PatternItems = expected.PatternItems?
+                .Select(item => item.Field is not null
+                    ? item with { Field = (FieldAssignment)RewriteExpr(item.Field, scope, functionsByName, typeFieldsByName) }
+                    : item with { Predicate = RewriteExpr(item.Predicate!, scope, functionsByName, typeFieldsByName) })
                 .ToList(),
             RejectsValue = expected.RejectsValue is null
                 ? null

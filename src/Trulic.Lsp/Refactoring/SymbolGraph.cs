@@ -553,8 +553,15 @@ internal sealed class DocumentSymbolWalker
             foreach (var emit in expected.EmitsValues)
                 WalkExpr(emit);
         }
-        if (expected.PatternFields is not null && subjectTypeName is not null)
-            WalkFieldAssignments(expected.PatternFields, subjectTypeName, expected.Location, UsageKind.InVerify);
+        if (expected.PatternItems is not null)
+        {
+            var fields = expected.PatternItems.Where(i => i.Field is not null).Select(i => i.Field!).ToList();
+            if (fields.Count > 0 && subjectTypeName is not null)
+                WalkFieldAssignments(fields, subjectTypeName, expected.Location, UsageKind.InVerify);
+            foreach (var item in expected.PatternItems)
+                if (item.Predicate is not null)
+                    WalkExpr(item.Predicate);
+        }
         if (expected.TaggedWith is not null)
             WalkTags(expected.TaggedWith);
     }

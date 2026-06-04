@@ -14,7 +14,18 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.9 — 2026-06 (current)
+## 0.10 — 2026-06 (current)
+
+### 2026-06 — Boolean predicates in `is { … }` verify patterns (#290)
+
+- Verify pattern items (`pattern`-kind `expected.fields`) may now be Boolean
+  predicates as well as `Path: Value` equalities. A predicate item emits as a
+  single `{ "predicate": "<rendered expression>" }` object (e.g.
+  `{ "predicate": "Total > 50.00" }`) instead of the `{ "path", "value" }`
+  pair. Existing equality items are unchanged, so artifacts without predicates
+  round-trip identically.
+
+## 0.9 — 2026-06
 
 ### 2026-06 — return-type tags and negated tag expectations (#117)
 

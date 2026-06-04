@@ -9,8 +9,8 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.9",
-      "description": "Artifact schema version. Pinned to `0.9` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.10",
+      "description": "Artifact schema version. Pinned to `0.10` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "generatedAt": {
       "type": "string",
@@ -219,6 +219,19 @@
         "value": { "type": "string", "description": "Rendered source-like expression." }
       }
     },
+    "verifyPatternItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "oneOf": [
+        { "required": ["path", "value"] },
+        { "required": ["predicate"] }
+      ],
+      "properties": {
+        "path": { "type": "string", "description": "Dot-separated field path for a `Path: Value` equality item." },
+        "value": { "type": "string", "description": "Rendered source-like expression for a `Path: Value` equality item." },
+        "predicate": { "type": "string", "description": "Rendered Boolean predicate expression (e.g. `Total > 50.00`, `Items.contains(x)`) for a predicate item." }
+      }
+    },
     "transitionGraph": {
       "type": "object",
       "required": ["transitions", "forbidden"],
@@ -376,8 +389,8 @@
             },
             "fields": {
               "type": "array",
-              "items": { "$ref": "#/$defs/pathValue" },
-              "description": "Pattern fields for `pattern` kind (source form `is { ... }`)."
+              "items": { "$ref": "#/$defs/verifyPatternItem" },
+              "description": "Pattern items for `pattern` kind (source form `is { ... }`): each is either a `Path: Value` equality or a Boolean `predicate`."
             },
             "emits": {
               "type": "array",

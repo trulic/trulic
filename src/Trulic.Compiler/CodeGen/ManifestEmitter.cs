@@ -84,12 +84,12 @@ public static class ManifestEmitter
 
         foreach (var func in functions)
         {
-            EmitFunctionEntries(sb, func, module, functionsClass, sourceFile, targetHashes, aliasBases);
+            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, aliasBases);
         }
 
         foreach (var (declName, transitions) in transitionsWithVerify)
         {
-            EmitTransitionEntries(sb, declName, transitions, module, sourceFile, targetHashes);
+            EmitTransitionEntries(sb, declName, transitions, module, importedModules, sourceFile, targetHashes);
         }
 
         foreach (var projection in projectionsWithVerify)
@@ -143,7 +143,8 @@ public static class ManifestEmitter
         targetHashes.TryGetValue(targetFunction, out var h) ? h : 0UL;
 
     private static void EmitFunctionEntries(
-        StringBuilder sb, FunctionDecl func, ModuleDecl module, string functionsClass,
+        StringBuilder sb, FunctionDecl func, ModuleDecl module,
+        IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
         IReadOnlyDictionary<string, string> aliasBases)
     {
@@ -171,13 +172,14 @@ public static class ManifestEmitter
                     // same in different modules don't collide.
                     targetFunction,
                     logicHash,
-                    () => EmitFunctionRunBody(sb, func, assertion, module, functionsClass, aliasBases));
+                    () => EmitFunctionRunBody(sb, func, assertion, module, importedModules, functionsClass, aliasBases));
             }
         }
     }
 
     private static void EmitTransitionEntries(
         StringBuilder sb, string declName, TransitionsBlock transitions, ModuleDecl module,
+        IReadOnlyList<ModuleDecl> importedModules,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
     {
         var targetFunction = $"{module.Name}.{declName}";
@@ -199,7 +201,7 @@ public static class ManifestEmitter
                     // Transition verifies group under the declaring shape/entity.
                     targetFunction,
                     logicHash,
-                    () => EmitTransitionRunBody(sb, declName, transitions, assertion, module));
+                    () => EmitTransitionRunBody(sb, declName, transitions, assertion, module, importedModules));
             }
         }
     }
@@ -243,7 +245,7 @@ public static class ManifestEmitter
 
     private static void EmitFunctionRunBody(
         StringBuilder sb, FunctionDecl func, VerifyAssertion assertion,
-        ModuleDecl module, string functionsClass,
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
         IReadOnlyDictionary<string, string> aliasBases)
     {
         var call = BuildFunctionCall(assertion, func, functionsClass);
@@ -267,9 +269,9 @@ public static class ManifestEmitter
         {
             EmitEqualityCheck(sb, call, expected.EqualityValue, returnsResult, successType, aliasBases, expected.ComparisonOp);
         }
-        else if (expected.PatternFields is not null)
+        else if (expected.PatternItems is not null)
         {
-            EmitPatternCheck(sb, call, expected.PatternFields, returnsResult, func, module);
+            EmitPatternCheck(sb, call, expected.PatternItems, returnsResult, func, module, importedModules);
         }
         else
         {
@@ -419,7 +421,7 @@ public static class ManifestEmitter
 
     private static void EmitTransitionRunBody(
         StringBuilder sb, string declName, TransitionsBlock transitions,
-        VerifyAssertion assertion, ModuleDecl module)
+        VerifyAssertion assertion, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         // A transition verify case is a call to {Decl}Transitions.{Name}(args)
         // returning Result<{Decl}, errorType>. Mirrors the (deleted) XUnit
@@ -449,7 +451,7 @@ public static class ManifestEmitter
         {
             EmitRejectsCheck(sb, callExpr, expected.RejectsValue);
         }
-        else if (expected.PatternFields is not null)
+        else if (expected.PatternItems is not null)
         {
             sb.AppendLine($"                    var __result = {callExpr};");
             sb.AppendLine("                    if (__result.IsError)");
@@ -458,30 +460,7 @@ public static class ManifestEmitter
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
             sb.AppendLine("                    var __value = __result.Value;");
-            sb.AppendLine("                    var __mismatch = (string?)null;");
-            foreach (var field in expected.PatternFields)
-            {
-                var path = MapPath(field.Path);
-                var fieldType = ResolvePathType(module, declName, field.Path);
-                var expectedCode = CoerceValue(field.Value, fieldType);
-                var castType = LiteralCastType(field.Value, fieldType);
-                string actualCast, expectedCast;
-                if (castType is not null)
-                {
-                    actualCast = $"({castType})(__value.{path})";
-                    expectedCast = $"({castType})({expectedCode})";
-                }
-                else
-                {
-                    actualCast = $"(object?)__value.{path}";
-                    expectedCast = $"(object?){expectedCode}";
-                }
-                var cmpType = castType ?? "object?";
-                sb.AppendLine($"                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
-                sb.AppendLine($"                        __mismatch = \"{Escape(path)}\";");
-            }
-            sb.AppendLine("                    if (__mismatch is null) ctx.Pass();");
-            sb.AppendLine("                    else ctx.Fail($\"mismatch at {__mismatch}\", \"<pattern>\");");
+            EmitPatternItems(sb, expected.PatternItems, "__value", declName, module, importedModules);
         }
         else if (expected.EqualityValue is not null)
         {
@@ -814,8 +793,9 @@ public static class ManifestEmitter
     }
 
     private static void EmitPatternCheck(
-        StringBuilder sb, string callExpr, IReadOnlyList<FieldAssignment> fields,
-        bool returnsResult, FunctionDecl func, ModuleDecl module)
+        StringBuilder sb, string callExpr, IReadOnlyList<VerifyPatternItem> items,
+        bool returnsResult, FunctionDecl func, ModuleDecl module,
+        IReadOnlyList<ModuleDecl> importedModules)
     {
         sb.AppendLine($"                    var __result = {callExpr};");
         if (returnsResult)
@@ -832,34 +812,171 @@ public static class ManifestEmitter
             sb.AppendLine("                    var __value = __result;");
         }
 
+        EmitPatternItems(sb, items, "__value", func.ReturnType.Name, module, importedModules);
+    }
+
+    /// <summary>
+    /// Emits the <c>__mismatch</c> accumulator + pass/fail dispatch shared by
+    /// function, transition, and projection <c>is { … }</c> pattern checks.
+    /// Each item is either a <c>Path: Value</c> equality (compared via
+    /// <see cref="System.Collections.Generic.EqualityComparer{T}"/> against
+    /// <paramref name="subjectVar"/>.Path) or a Boolean predicate. Predicate
+    /// items have their bare subject members rooted at <paramref name="subjectVar"/>
+    /// so <c>Total &gt; 50.00</c> evaluates as <c>__value.Total &gt; 50.00m</c>;
+    /// a failing predicate records its source text as the mismatch site.
+    /// </summary>
+    private static void EmitPatternItems(
+        StringBuilder sb, IReadOnlyList<VerifyPatternItem> items,
+        string subjectVar, string subjectTypeName,
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+    {
+        var subjectFields = SubjectFieldNames(module, importedModules, subjectTypeName);
         sb.AppendLine("                    var __mismatch = (string?)null;");
-        foreach (var field in fields)
+        foreach (var item in items)
         {
-            var path = MapPath(field.Path);
-            // Resolve the declared field type (walking through nested paths
-            // like Result.Items.length) so string literals coerce correctly
-            // into DateTime/Uuid/etc. — matches what the equality check
-            // does at the top level.
-            var fieldType = ResolvePathType(module, func.ReturnType.Name, field.Path);
-            var expectedCode = CoerceValue(field.Value, fieldType);
-            var castType = LiteralCastType(field.Value, fieldType);
-            string actualCast, expectedCast;
-            if (castType is not null)
+            if (item.Field is not null)
             {
-                actualCast = $"({castType})(__value.{path})";
-                expectedCast = $"({castType})({expectedCode})";
+                var field = item.Field;
+                var path = MapPath(field.Path);
+                // Resolve the declared field type (walking through nested paths
+                // like Result.Items.length) so string literals coerce correctly
+                // into DateTime/Uuid/etc. — matches what the equality check
+                // does at the top level.
+                var fieldType = ResolvePathType(module, subjectTypeName, field.Path);
+                var expectedCode = CoerceValue(field.Value, fieldType);
+                var castType = LiteralCastType(field.Value, fieldType);
+                string actualCast, expectedCast;
+                if (castType is not null)
+                {
+                    actualCast = $"({castType})({subjectVar}.{path})";
+                    expectedCast = $"({castType})({expectedCode})";
+                }
+                else
+                {
+                    actualCast = $"(object?){subjectVar}.{path}";
+                    expectedCast = $"(object?){expectedCode}";
+                }
+                var cmpType = castType ?? "object?";
+                sb.AppendLine($"                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
+                sb.AppendLine($"                        __mismatch = \"{Escape(path)}\";");
             }
             else
             {
-                actualCast = $"(object?)__value.{path}";
-                expectedCast = $"(object?){expectedCode}";
+                var rooted = RootSubjectMembers(item.Predicate!, subjectFields, subjectVar);
+                var predicateCode = EmitValue(rooted);
+                var label = TrulicExpressionFormatter.Format(item.Predicate!);
+                sb.AppendLine($"                    if (__mismatch is null && !({predicateCode}))");
+                sb.AppendLine($"                        __mismatch = \"{Escape(label)}\";");
             }
-            var cmpType = castType ?? "object?";
-            sb.AppendLine($"                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
-            sb.AppendLine($"                        __mismatch = \"{Escape(path)}\";");
         }
         sb.AppendLine("                    if (__mismatch is null) ctx.Pass();");
         sb.AppendLine("                    else ctx.Fail($\"mismatch at {__mismatch}\", \"<pattern>\");");
+    }
+
+    /// <summary>
+    /// Top-level field names of a shape/entity subject type, resolved against
+    /// the declaring module first and then its imports. Used to root bare
+    /// identifiers in verify <c>is { … }</c> predicates at the subject
+    /// variable; an unknown type yields an empty set, leaving the predicate's
+    /// identifiers untouched. The module-first order matters when a name
+    /// collides across modules (e.g. two examples each declaring an
+    /// <c>Order</c>): the function's own module owns the resolution.
+    /// </summary>
+    private static HashSet<string> SubjectFieldNames(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string typeName)
+    {
+        foreach (var m in importedModules.Prepend(module))
+            foreach (var decl in m.Declarations)
+            {
+                var fields = decl switch
+                {
+                    ShapeDecl s when s.Name == typeName => s.Fields,
+                    EntityDecl e when e.Name == typeName => e.Fields,
+                    _ => null,
+                };
+                if (fields is not null)
+                    return new HashSet<string>(fields.Select(f => f.Name), StringComparer.Ordinal);
+            }
+        return new HashSet<string>(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Rewrites a verify predicate so that references rooted at a subject
+    /// member become member accesses on <paramref name="subjectVar"/>: a bare
+    /// <c>Total</c> becomes <c>__value.Total</c> and <c>Items.contains(x)</c>
+    /// becomes <c>__value.Items.contains(x)</c> (the intrinsic name mapping is
+    /// then applied by the expression emitter). Qualified references whose head
+    /// is not a subject field — variant and example references like
+    /// <c>OrderStatus.Paid</c> or <c>LineItem.Standard</c> — are left intact.
+    /// A multi-part head is rebuilt as a <see cref="MemberAccessExpr"/> chain
+    /// (rather than a <see cref="QualifiedIdentifierExpr"/>) so intrinsic
+    /// members such as <c>.length</c> still map to their C# equivalents.
+    /// </summary>
+    private static AstNode RootSubjectMembers(AstNode node, ISet<string> subjectFields, string subjectVar)
+    {
+        switch (node)
+        {
+            case IdentifierExpr id when subjectFields.Contains(id.Name):
+                return new MemberAccessExpr(new IdentifierExpr(subjectVar, id.Location), id.Name, id.Location);
+
+            case QualifiedIdentifierExpr qid when qid.Parts.Count > 0 && subjectFields.Contains(qid.Parts[0]):
+                AstNode rooted = new IdentifierExpr(subjectVar, qid.Location);
+                foreach (var part in qid.Parts)
+                    rooted = new MemberAccessExpr(rooted, part, qid.Location);
+                return rooted;
+
+            case BinaryExpr bin:
+                return bin with
+                {
+                    Left = RootSubjectMembers(bin.Left, subjectFields, subjectVar),
+                    Right = RootSubjectMembers(bin.Right, subjectFields, subjectVar),
+                };
+
+            case UnaryExpr un:
+                return un with { Operand = RootSubjectMembers(un.Operand, subjectFields, subjectVar) };
+
+            case CallExpr call:
+                return call with
+                {
+                    Target = RootSubjectMembers(call.Target, subjectFields, subjectVar),
+                    Arguments = call.Arguments.Select(a => RootSubjectMembers(a, subjectFields, subjectVar)).ToList(),
+                };
+
+            case MemberAccessExpr ma:
+                return ma with { Object = RootSubjectMembers(ma.Object, subjectFields, subjectVar) };
+
+            case IndexExpr idx:
+                return idx with
+                {
+                    Collection = RootSubjectMembers(idx.Collection, subjectFields, subjectVar),
+                    Index = RootSubjectMembers(idx.Index, subjectFields, subjectVar),
+                };
+
+            case ListExpr list:
+                return list with { Elements = list.Elements.Select(e => RootSubjectMembers(e, subjectFields, subjectVar)).ToList() };
+
+            case SomeExpr some:
+                return some with { Value = RootSubjectMembers(some.Value, subjectFields, subjectVar) };
+
+            case IfExpr ife:
+                return ife with
+                {
+                    Condition = RootSubjectMembers(ife.Condition, subjectFields, subjectVar),
+                    ThenBranch = RootSubjectMembers(ife.ThenBranch, subjectFields, subjectVar),
+                    ElseBranch = RootSubjectMembers(ife.ElseBranch, subjectFields, subjectVar),
+                };
+
+            case LambdaExpr lambda:
+                // The lambda parameter shadows any subject field of the same
+                // name within the body, so it must not be rooted.
+                var bodyFields = subjectFields.Contains(lambda.Parameter)
+                    ? new HashSet<string>(subjectFields.Where(f => f != lambda.Parameter), StringComparer.Ordinal)
+                    : subjectFields;
+                return lambda with { Body = RootSubjectMembers(lambda.Body, bodyFields, subjectVar) };
+
+            default:
+                return node;
+        }
     }
 
     private static string? ExtractVariantTypeName(AstNode node)
@@ -1000,32 +1117,9 @@ public static class ManifestEmitter
         }
 
         var expected = assertion.Expected;
-        if (expected.PatternFields is not null)
+        if (expected.PatternItems is not null)
         {
-            sb.AppendLine("                    var __mismatch = (string?)null;");
-            foreach (var field in expected.PatternFields)
-            {
-                var path = MapPath(field.Path);
-                var fieldType = ResolvePathType(module, projection.Name, field.Path);
-                var expectedCode = CoerceValue(field.Value, fieldType);
-                var castType = LiteralCastType(field.Value, fieldType);
-                string actualCast, expectedCast;
-                if (castType is not null)
-                {
-                    actualCast = $"({castType})(__state.{path})";
-                    expectedCast = $"({castType})({expectedCode})";
-                }
-                else
-                {
-                    actualCast = $"(object?)__state.{path}";
-                    expectedCast = $"(object?){expectedCode}";
-                }
-                var cmpType = castType ?? "object?";
-                sb.AppendLine($"                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
-                sb.AppendLine($"                        __mismatch = \"{Escape(path)}\";");
-            }
-            sb.AppendLine("                    if (__mismatch is null) ctx.Pass();");
-            sb.AppendLine("                    else ctx.Fail($\"mismatch at {__mismatch}\", \"<pattern>\");");
+            EmitPatternItems(sb, expected.PatternItems, "__state", projection.Name, module, importedModules);
         }
         else if (expected.EqualityValue is not null)
         {

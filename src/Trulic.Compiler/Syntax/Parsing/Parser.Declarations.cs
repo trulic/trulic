@@ -1318,6 +1318,7 @@ public sealed partial class Parser
                 {
                     var op = Advance();
                     var value = ParseExpr();
+                    RejectTagClauseOnComparison(op.Value);
                     return new VerifyExpectation(value, null, null, null, null, loc)
                     {
                         ComparisonOp = op.Value,
@@ -1338,43 +1339,119 @@ public sealed partial class Parser
     {
         Advance(); // is
 
-        // is { Field: value, ... }
+        // is { Field: value, predicate, ... } — a structural pattern whose
+        // items are each either a `Path: Value` equality or a bare Boolean
+        // predicate (e.g. `Total > 50.00`, `Items.contains(x)`).
         if (Kind == TokenKind.LBrace)
         {
             Advance();
             SkipNewlines();
-            var fields = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace, out var trailingComma);
+            var items = ParseCommaSepTrailing(ParseVerifyPatternItem, TokenKind.RBrace, out var trailingComma);
             SkipNewlines();
             Expect(TokenKind.RBrace, "to close the `is` pattern");
-            return new VerifyExpectation(null, fields, null, null, null, loc) { TrailingComma = trailingComma };
+            return new VerifyExpectation(null, items, null, null, null, loc) { TrailingComma = trailingComma };
         }
 
-        // is value tagged [@Tag, ...] — function verifies only.
-        if (set != VerifyExpectationSet.Full)
+        // is not value — negated equality. The `not` sits immediately after
+        // `is`, which distinguishes it from `is value not tagged [...]` (where
+        // `not` follows the value). It is a comparison, so it is gated to
+        // function verifies like the other implicit-LHS comparison operators,
+        // and a trailing tag clause is rejected.
+        if (Kind == TokenKind.Not)
         {
-            throw Error(
-                $"expected `{{` after `is` to write a structural pattern, found {DescribeActual(Current)}",
-                Current,
-                help: "tagged-value expectations (`is value tagged [...]`) are only supported in function verifies");
+            if (set != VerifyExpectationSet.Full)
+                throw Error(
+                    "comparison expectations (`is not`, `!=`, `<`, `<=`, `>`, `>=`) are only supported in function verifies",
+                    Current,
+                    help: "transition and projection verifies state equality (`is value` / `== value`) or a structural pattern (`is { ... }`)");
+            Advance(); // not
+            var negValue = ParseExpr();
+            RejectTagClauseOnComparison("is not");
+            return new VerifyExpectation(negValue, null, null, null, null, loc) { ComparisonOp = "!=" };
         }
 
         var value = ParseExpr();
-        // `not tagged [...]` negates the expectation: the value must NOT carry
-        // the listed tags (declassification assertion).
-        var notTagged = Match(TokenKind.Not);
-        Expect(TokenKind.Tagged, notTagged ? "after `not`" : "after the expected value",
-            help: notTagged
-                ? "negated tag expectations are written `is <value> not tagged [@Tag]`"
-                : "value expectations with tags are written `is <value> tagged [@Tag]`");
-        Expect(TokenKind.LBracket, "after `tagged` to list the expected tags");
-        SkipNewlines();
-        var tags = ParseCommaSep(ParseTagApplication, TokenKind.RBracket);
-        SkipNewlines();
-        Expect(TokenKind.RBracket, "to close the expected tag list");
-        return new VerifyExpectation(value, null, null, null, tags, loc)
+
+        // is value tagged [@Tag, ...] / is value not tagged [@Tag, ...] —
+        // function verifies only. Both carry equality semantics (the tags are
+        // a sidecar), so the keyword stays `is`.
+        if (Kind == TokenKind.Tagged || (Kind == TokenKind.Not && Peek().Kind == TokenKind.Tagged))
         {
-            NotTagged = notTagged,
-        };
+            if (set != VerifyExpectationSet.Full)
+                throw Error(
+                    $"tagged-value expectations are only supported in function verifies, found {DescribeActual(Current)}",
+                    Current,
+                    help: "tagged-value expectations (`is value tagged [...]`) are only supported in function verifies");
+
+            // `not tagged [...]` negates the expectation: the value must NOT
+            // carry the listed tags (declassification assertion).
+            var notTagged = Match(TokenKind.Not);
+            Expect(TokenKind.Tagged, notTagged ? "after `not`" : "after the expected value");
+            Expect(TokenKind.LBracket, "after `tagged` to list the expected tags");
+            SkipNewlines();
+            var tags = ParseCommaSep(ParseTagApplication, TokenKind.RBracket);
+            SkipNewlines();
+            Expect(TokenKind.RBracket, "to close the expected tag list");
+            return new VerifyExpectation(value, null, null, null, tags, loc)
+            {
+                NotTagged = notTagged,
+            };
+        }
+
+        // Bare `is value` — equality, allowed in every verify context (a
+        // synonym for `== value`).
+        return new VerifyExpectation(value, null, null, null, null, loc);
+    }
+
+    /// <summary>
+    /// One item inside an <c>is { … }</c> pattern: a <c>Path: Value</c>
+    /// equality when a dotted field path is followed by <c>:</c>, otherwise a
+    /// bare Boolean predicate expression.
+    /// </summary>
+    private VerifyPatternItem ParseVerifyPatternItem()
+    {
+        var loc = Loc;
+        if (LooksLikeFieldPath())
+        {
+            var field = ParseFieldAssignmentInternal();
+            return new VerifyPatternItem(field, null, field.Location);
+        }
+
+        var predicate = ParseExpr();
+        return new VerifyPatternItem(null, predicate, loc);
+    }
+
+    /// <summary>
+    /// Lookahead: a pattern item is a <c>Path: Value</c> equality when the
+    /// current position is a dotted field path (<c>Name(.Name)*</c>) followed
+    /// by a colon. Anything else (a comparison, a method call, a bare member)
+    /// is a Boolean predicate.
+    /// </summary>
+    private bool LooksLikeFieldPath()
+    {
+        var i = _pos;
+        if (!IsAnyName(TokenAt(i).Kind)) return false;
+        i++;
+        while (TokenAt(i).Kind == TokenKind.Dot && IsAnyName(TokenAt(i + 1).Kind))
+            i += 2;
+        return TokenAt(i).Kind == TokenKind.Colon;
+    }
+
+    /// <summary>
+    /// Tag clauses (<c>tagged [...]</c> / <c>not tagged [...]</c>) attach only
+    /// to equality expectations (<c>is</c> / <c>==</c>). A comparison
+    /// expectation followed by a tag clause is reported as
+    /// <see cref="DiagnosticCodes.TagOnComparisonExpectation"/> instead of
+    /// being left to derail the verify block's terminator.
+    /// </summary>
+    private void RejectTagClauseOnComparison(string op)
+    {
+        if (Kind == TokenKind.Tagged || (Kind == TokenKind.Not && Peek().Kind == TokenKind.Tagged))
+            throw Error(
+                $"tag clauses are only valid on equality expectations; `{op}` is a comparison",
+                Current,
+                code: DiagnosticCodes.TagOnComparisonExpectation,
+                help: "drop the tag clause, or assert equality with `is <value> tagged [...]`");
     }
 
     private VerifyExpectation ParseEqualityExpectation(VerifyExpectationSet set, SourceLocation loc)
