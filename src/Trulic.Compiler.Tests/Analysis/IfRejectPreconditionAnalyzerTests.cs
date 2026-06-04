@@ -166,6 +166,28 @@ public class IfRejectPreconditionAnalyzerTests
         Assert.Contains("check order.Items.length < 10 rejects OrderError.TooMany(Some(order.Items.length))", d.Message);
     }
 
+    [Fact]
+    public void DuplicateLetNames_DeclinesRatherThanThrowing()
+    {
+        // Two leading lets share a name: the inlining substitution would be
+        // ambiguous, so the analyzer must decline (no finding) rather than throw.
+        var diags = Analyze("""
+            module Test.Guards
+
+            pure AddItem(order: Order): Order
+            {
+              let n = order.Items.length;
+              let n = order.Total;
+              if (n >= 10) {
+                reject OrderError.TooManyItems(n, 10);
+              }
+              return order;
+            }
+            """);
+
+        Assert.Empty(diags);
+    }
+
     // --- Fire: compound condition, advisory only (TRULIC6003) ---
 
     [Fact]

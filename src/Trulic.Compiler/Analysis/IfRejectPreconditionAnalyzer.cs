@@ -125,11 +125,15 @@ public static class IfRejectPreconditionAnalyzer
         // leave a dangling reference in the body.
         var guardRoots = new HashSet<string>(conditionRoots, System.StringComparer.Ordinal);
         guardRoots.UnionWith(CollectIdentifiers(reject.Error));
+        // Identifiers read after the guard, gathered once: a leading `let` is only
+        // hoistable when nothing below references it (else inlining strands the
+        // body). Precomputed so the per-let check below is O(1), not a re-walk.
+        var belowIdentifiers = new HashSet<string>(below.SelectMany(CollectIdentifiers), System.StringComparer.Ordinal);
         var inlinedLets = new List<LetStatement>();
         foreach (var let in lets)
         {
             var usedByGuard = guardRoots.Contains(let.Name);
-            var usedBelow = below.Any(n => CollectIdentifiers(n).Contains(let.Name));
+            var usedBelow = belowIdentifiers.Contains(let.Name);
             if (!usedByGuard || usedBelow)
                 return null; // a let that does real body work — not a precondition.
             inlinedLets.Add(let);
@@ -147,7 +151,16 @@ public static class IfRejectPreconditionAnalyzer
                 ifs.Location);
         }
 
-        var substitution = inlinedLets.ToDictionary(l => l.Name, l => l.Value, System.StringComparer.Ordinal);
+        // Build the inlining substitution. Duplicate `let` names (shadowing) would
+        // make a single mapping ambiguous — decline rather than inline the wrong
+        // binding, the same posture as the dangling-name safety net below.
+        var substitution = new Dictionary<string, AstNode>(System.StringComparer.Ordinal);
+        foreach (var let in inlinedLets)
+        {
+            if (substitution.ContainsKey(let.Name))
+                return null;
+            substitution[let.Name] = let.Value;
+        }
         var inlinedCondition = Substitute(ifs.Condition, substitution);
         var inlinedError = Substitute(reject.Error, substitution);
 
