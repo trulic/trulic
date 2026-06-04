@@ -36,24 +36,48 @@ public static class VerificationExecutor
         foreach (var entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            results.Add(RunSingle(entry, cancellationToken));
+            var result = RunCore(entry, captureBindings: false, cancellationToken);
+
+            // #344: on failure, re-run this single entry with binding capture
+            // enabled to attach a value-level execution trace (branch path +
+            // binding values). The hot path above stays capture-free; the cost
+            // is paid only on failures. Deterministic because verified
+            // functions are pure (ADR-0005) and verify inputs are fixed, so the
+            // re-run reproduces the same failure with the same values.
+            if (result.State == VerificationState.Failed)
+            {
+                var captured = RunCore(entry, captureBindings: true, cancellationToken);
+                if (captured.Trace is { IsEmpty: false } trace)
+                    result = result with { Trace = trace };
+            }
+
+            results.Add(result);
         }
         return results;
     }
 
     /// <summary>
-    /// Runs one entry. Exposed for direct tests of the runtime contract
-    /// (the executor is the single point where a <c>VerifyEntry</c>'s
-    /// <c>Run</c> delegate meets a <c>CapturingRunContext</c>).
+    /// Runs one entry without trace capture. Exposed for direct tests of the
+    /// runtime contract (the executor is the single point where a
+    /// <c>VerifyEntry</c>'s <c>Run</c> delegate meets a <c>CapturingRunContext</c>).
     /// </summary>
     public static VerificationResult RunSingle(
         VerifyEntry entry, CancellationToken cancellationToken = default)
+        => RunCore(entry, captureBindings: false, cancellationToken);
+
+    /// <summary>
+    /// Runs one entry against a fresh capturing context, optionally enabling
+    /// the value-level binding/branch capture (#344).
+    /// </summary>
+    private static VerificationResult RunCore(
+        VerifyEntry entry, bool captureBindings, CancellationToken cancellationToken)
     {
         var ctx = new CapturingRunContext(
             now: CapabilityDefaults.Moment,
             causeId: CapabilityDefaults.CauseId,
             seed: CapabilityDefaults.Seed,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            captureBindings: captureBindings);
 
         string? exceptionMessage = null;
         try

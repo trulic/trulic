@@ -798,6 +798,37 @@ public class VerifyRunnerTests : IDisposable
         Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
     }
 
+    [Fact]
+    public void Failing_Verify_Captures_Value_Trace_End_To_End()
+    {
+        // #344: a failing verify row is re-run with capture, attaching a
+        // value-level trace with the parameter and `let` binding values.
+        WriteSource("trace.trulic", """
+            module Test.Trace
+
+            pure Pay(amount: Integer, total: Integer): Integer
+              verify "exact payment required" {
+                (90, 100) == 100
+              }
+            {
+              let shortfall = total - amount;
+              return amount;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.True(run.HasFailures, DescribeRun(run));
+        var result = Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Failed, result.State);
+
+        Assert.NotNull(result.Trace);
+        var byName = result.Trace!.Bindings.ToDictionary(b => b.Name, b => b.RenderedValue);
+        Assert.Equal("90", byName["amount"]);
+        Assert.Equal("100", byName["total"]);
+        Assert.Equal("10", byName["shortfall"]);
+    }
+
     private static string DescribeRun(VerifyRun run) =>
         "Diagnostics:\n" + string.Join("\n", run.Diagnostics.Select(d => $"  {d}")) +
         "\nResults:\n" + string.Join("\n", run.Results.Select(r =>
