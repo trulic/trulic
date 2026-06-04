@@ -257,7 +257,10 @@ internal static class UfcsRewriter
             .Select(c => RewriteCheckClause(c, paramScope, functionsByName, typeFieldsByName))
             .ToList();
 
-        var verifySubjectScope = BuildSubjectScope(func.ReturnType, typeFieldsByName);
+        // A Result-returning function's verify subject is its unwrapped success
+        // type (the manifest binds `__value = __result.Value`), so seed the
+        // predicate scope from that type rather than the `Result` wrapper.
+        var verifySubjectScope = BuildSubjectScope(ExternContracts.GetSuccessType(func), typeFieldsByName);
         var verifyBlocks = func.VerifyBlocks
             .Select(vb => RewriteVerifyBlock(vb, verifySubjectScope, functionsByName, typeFieldsByName))
             .ToList();

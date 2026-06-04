@@ -483,6 +483,31 @@ public class ParserErrorPathTests
     }
 
     [Fact]
+    public void ProjectionVerify_ComparisonOperatorExpectation_FailsWithFunctionVerifiesMessage()
+    {
+        // A leading comparison operator (`>`) carries an implicit LHS and is only
+        // valid in function verifies. The projection/transition sets must report
+        // that explicitly (mirroring the `is not` branch) rather than falling
+        // through to the generic "expected a verify expectation" error.
+        var errors = ParseErrors("""
+            module Test.Projections
+
+            union OrderEvent { Submitted }
+
+            projection Dashboard handles OrderEvent {
+              init { Count: 0 }
+              when Submitted(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+              verify "comparison unsupported" {
+                [ OrderEvent.Submitted ] > 0
+              }
+            }
+            """);
+        AssertMessageContains(errors, "comparison expectations", "function verifies");
+    }
+
+    [Fact]
     public void TransitionVerify_TaggedValueExpectation_FailsWithStructuralPatternMessage()
     {
         // Transition verifies support `is { ... }` but not `is value tagged [...]`.

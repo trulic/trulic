@@ -271,7 +271,7 @@ public static class ManifestEmitter
         }
         else if (expected.PatternItems is not null)
         {
-            EmitPatternCheck(sb, call, expected.PatternItems, returnsResult, func, module, importedModules);
+            EmitPatternCheck(sb, call, expected.PatternItems, returnsResult, successType, module, importedModules);
         }
         else
         {
@@ -794,7 +794,7 @@ public static class ManifestEmitter
 
     private static void EmitPatternCheck(
         StringBuilder sb, string callExpr, IReadOnlyList<VerifyPatternItem> items,
-        bool returnsResult, FunctionDecl func, ModuleDecl module,
+        bool returnsResult, TypeRef successType, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules)
     {
         sb.AppendLine($"                    var __result = {callExpr};");
@@ -812,7 +812,10 @@ public static class ManifestEmitter
             sb.AppendLine("                    var __value = __result;");
         }
 
-        EmitPatternItems(sb, items, "__value", func.ReturnType.Name, module, importedModules);
+        // For a Result-returning function the subject is the unwrapped success
+        // type (`__value = __result.Value`), not the `Result` wrapper, so root
+        // predicate members and resolve field types against `successType`.
+        EmitPatternItems(sb, items, "__value", successType.Name, module, importedModules);
     }
 
     /// <summary>
@@ -1004,10 +1007,7 @@ public static class ManifestEmitter
             case LambdaExpr lambda:
                 // The lambda parameter shadows any subject field of the same
                 // name within the body, so it must not be rooted.
-                var bodyCtx = ctx.SubjectFields.Contains(lambda.Parameter)
-                    ? ctx.WithSubjectFields(new HashSet<string>(
-                        ctx.SubjectFields.Where(f => f != lambda.Parameter), StringComparer.Ordinal))
-                    : ctx;
+                var bodyCtx = ShadowBindings(ctx, new[] { lambda.Parameter });
                 return lambda with { Body = RootSubjectMembers(lambda.Body, bodyCtx) };
 
             case RoundedDivisionExpr div:
@@ -1034,14 +1034,21 @@ public static class ManifestEmitter
             case MatchExpr match:
                 // Arm patterns bind/destructure and may reference variants or
                 // examples (not subject fields), so only the subject, guards,
-                // and bodies are rooted.
+                // and bodies are rooted. A destructuring pattern (`Cancelled(Reason)`)
+                // binds names that shadow a same-named subject field for that arm's
+                // guard and body, so they are dropped from the rooting set there
+                // (mirroring the lambda-parameter case).
                 return match with
                 {
                     Subject = RootSubjectMembers(match.Subject, ctx),
-                    Arms = match.Arms.Select(arm => arm with
+                    Arms = match.Arms.Select(arm =>
                     {
-                        Guard = arm.Guard is null ? null : RootSubjectMembers(arm.Guard, ctx),
-                        Body = RootSubjectMembers(arm.Body, ctx),
+                        var armCtx = ShadowBindings(ctx, PatternBindings(arm.Pattern));
+                        return arm with
+                        {
+                            Guard = arm.Guard is null ? null : RootSubjectMembers(arm.Guard, armCtx),
+                            Body = RootSubjectMembers(arm.Body, armCtx),
+                        };
                     }).ToList(),
                 };
 
@@ -1087,6 +1094,32 @@ public static class ManifestEmitter
             },
             _ => RootSubjectMembers(assignment, ctx),
         };
+    }
+
+    /// <summary>
+    /// Variable names a match-arm pattern binds — the identifier arguments of a
+    /// destructuring variant pattern like <c>Cancelled(Reason)</c>. Bare variant,
+    /// literal, comparison, and wildcard patterns bind nothing.
+    /// </summary>
+    private static IEnumerable<string> PatternBindings(AstNode pattern) =>
+        pattern is CallExpr call
+            ? call.Arguments.OfType<IdentifierExpr>().Select(a => a.Name).Where(n => n != "_")
+            : [];
+
+    /// <summary>
+    /// Drops any bound names that shadow a subject field from the rewrite's
+    /// field set, so a lambda parameter or match-arm binding referenced in the
+    /// body resolves to the local rather than being rooted at the subject.
+    /// Returns the context unchanged when nothing collides.
+    /// </summary>
+    private static PredicateRewrite ShadowBindings(PredicateRewrite ctx, IEnumerable<string> boundNames)
+    {
+        var shadowed = new HashSet<string>(
+            boundNames.Where(ctx.SubjectFields.Contains), StringComparer.Ordinal);
+        if (shadowed.Count == 0)
+            return ctx;
+        return ctx.WithSubjectFields(new HashSet<string>(
+            ctx.SubjectFields.Where(f => !shadowed.Contains(f)), StringComparer.Ordinal));
     }
 
     private static string? ExtractVariantTypeName(AstNode node)

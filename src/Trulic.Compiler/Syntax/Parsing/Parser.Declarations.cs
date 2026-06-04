@@ -1314,7 +1314,8 @@ public sealed partial class Parser
             case TokenKind.LessThan:
             case TokenKind.GreaterThan:
             case TokenKind.NotEqual:
-                if (set == VerifyExpectationSet.Full)
+                if (set != VerifyExpectationSet.Full)
+                    throw ComparisonOnlyInFunctionVerifies();
                 {
                     var op = Advance();
                     var value = ParseExpr();
@@ -1324,7 +1325,6 @@ public sealed partial class Parser
                         ComparisonOp = op.Value,
                     };
                 }
-                goto default;
 
             default:
                 throw Error(
@@ -1334,6 +1334,17 @@ public sealed partial class Parser
                     help: "every verify case states its expected outcome, e.g. `(inputs) == expected`");
         }
     }
+
+    // Comparison expectations (`is not`, `!=`, `<`, `<=`, `>`, `>=`) carry an
+    // implicit LHS (the call result) and are only meaningful for function
+    // verifies; transition/projection verifies state equality or a pattern.
+    // Shared by the `is not` and operator-prefixed expectation branches so the
+    // two report the same diagnostic.
+    private ParseFailureException ComparisonOnlyInFunctionVerifies() =>
+        Error(
+            "comparison expectations (`is not`, `!=`, `<`, `<=`, `>`, `>=`) are only supported in function verifies",
+            Current,
+            help: "transition and projection verifies state equality (`is value` / `== value`) or a structural pattern (`is { ... }`)");
 
     private VerifyExpectation ParseIsExpectation(VerifyExpectationSet set, SourceLocation loc)
     {
@@ -1360,10 +1371,7 @@ public sealed partial class Parser
         if (Kind == TokenKind.Not)
         {
             if (set != VerifyExpectationSet.Full)
-                throw Error(
-                    "comparison expectations (`is not`, `!=`, `<`, `<=`, `>`, `>=`) are only supported in function verifies",
-                    Current,
-                    help: "transition and projection verifies state equality (`is value` / `== value`) or a structural pattern (`is { ... }`)");
+                throw ComparisonOnlyInFunctionVerifies();
             Advance(); // not
             var negValue = ParseExpr();
             RejectTagClauseOnComparison("is not");

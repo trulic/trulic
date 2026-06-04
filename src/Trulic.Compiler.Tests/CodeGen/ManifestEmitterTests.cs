@@ -551,6 +551,79 @@ public class ManifestEmitterTests
     }
 
     [Fact]
+    public void Pattern_Predicate_Match_Arm_Binding_Shadows_Subject_Field()
+    {
+        // A destructuring arm pattern (`Cancelled(Reason)`) binds `Reason`, which
+        // shadows the same-named subject field for that arm: the body's `Reason`
+        // must reference the bound variable, not `__value.Reason`. The match
+        // subject (`Current`) still roots at the result.
+        var code = EmitManifest("""
+            module Test.V
+
+            union Status {
+              Active
+              Cancelled(Reason: String)
+            }
+
+            shape Order {
+              Current: Status
+              Reason: String
+            }
+
+            pure Build(): Order
+              verify "constraints" {
+                () is {
+                  match Current { Cancelled(Reason) => Reason == "x", _ => false },
+                }
+              }
+            {
+              return Order { Current: Status.Active, Reason: "n" };
+            }
+            """);
+
+        Assert.Contains("__value.Current", code);
+        // The bound pattern variable is used as-is in the arm body.
+        Assert.Contains("Cancelled(Reason) => (Reason == \"x\")", code);
+        // It is never rooted at the subject despite a same-named field.
+        Assert.DoesNotContain("__value.Reason", code);
+    }
+
+    [Fact]
+    public void Pattern_Predicate_Roots_Members_On_Result_Success_Type()
+    {
+        // An extern function returning Result<Account, E> unwraps to the success
+        // type (`__value = __result.Value`), so predicate members root against
+        // Account, not the `Result` wrapper. Otherwise `Amount` stays bare and
+        // the emitted manifest references an undefined local.
+        var typesModule = TrulicParser.Parse("""
+            module App.Types
+
+            shape Account {
+              Amount: Decimal
+            }
+            """);
+        var externModule = TrulicParser.Parse("""
+            extern module Lib.Bank impl "Bank.impl.cs"
+
+            import App.Types
+
+            error BankError {
+              Denied(Reason: String)
+            }
+
+            public extern Build(): Result<Account, BankError>
+              verify "positive" {
+                () is { Amount > 0.00 }
+              }
+            """);
+
+        var manifest = string.Join("\n",
+            ManifestEmitter.Emit(externModule, new[] { typesModule }).Select(o => o.SourceText));
+
+        Assert.Contains("__value.Amount", manifest);
+    }
+
+    [Fact]
     public void Pattern_Predicate_Roots_Members_On_Trait_Subject()
     {
         // A function whose return type is a trait resolves the trait's fields
