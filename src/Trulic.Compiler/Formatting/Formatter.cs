@@ -97,6 +97,23 @@ public static class Formatter
     }
 
     /// <summary>
+    /// Renders a single expression node to canonical one-line source text
+    /// (e.g. <c>order.Items.length &lt; 10</c>), independent of any surrounding
+    /// document. Used to surface and apply the <c>if</c>-reject → <c>check</c>
+    /// rewrite (#209): the analyzer embeds the result in its diagnostic and the
+    /// rewriter inlines it into the new <c>check</c> clause. The expression
+    /// grammar has no newline tolerance, so the output is always a single line.
+    /// </summary>
+    public static string FormatExpression(Ast.AstNode expr, FormattingOptions? options = null)
+    {
+        if (expr == null) throw new System.ArgumentNullException(nameof(expr));
+        options ??= FormattingOptions.Default;
+        var cursor = new TriviaCursor(System.Array.Empty<TriviaToken>(), System.Array.Empty<Token>());
+        var doc = new DocBuilder(cursor).BuildExpr(expr);
+        return DocPrinter.Print(doc, options).Replace("\r\n", "\n").TrimEnd('\n');
+    }
+
+    /// <summary>
     /// The line ending to emit: the source's first line terminator (<c>\r\n</c>
     /// or <c>\n</c>), defaulting to <c>\n</c> for a file with no newline.
     /// </summary>

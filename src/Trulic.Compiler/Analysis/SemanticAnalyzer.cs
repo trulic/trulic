@@ -182,6 +182,13 @@ public sealed class SemanticAnalyzer
             diagnostics.AddRange(PropertyVerificationAnalyzer.Analyze(module));
         }
 
+        // Phase 13: advisory `if`-reject → `check` precondition suggestions
+        // (#209). Runs on the original AST — the suggested rewrite mirrors the
+        // author's surface syntax (e.g. `order.Items.length`), which UFCS
+        // lowering would have rewritten into a static call.
+        foreach (var module in modules)
+            diagnostics.AddRange(IfRejectPreconditionAnalyzer.Analyze(module));
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no
