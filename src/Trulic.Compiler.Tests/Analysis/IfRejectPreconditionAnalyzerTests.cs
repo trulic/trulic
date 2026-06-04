@@ -143,6 +143,29 @@ public class IfRejectPreconditionAnalyzerTests
         Assert.Contains("check order.Items.length < 10 rejects OrderError.TooManyItems(order.Items.length, 10)", d.Message);
     }
 
+    [Fact]
+    public void HoistableLet_UsedInsideSome_IsInlinedThrough()
+    {
+        // The let is consumed only inside a Some(...) in the reject error; it
+        // must be fully inlined, not left dangling.
+        var diags = Analyze("""
+            module Test.Guards
+
+            pure AddItem(order: Order): Order
+            {
+              let n = order.Items.length;
+              if (n >= 10) {
+                reject OrderError.TooMany(Some(n));
+              }
+              return order;
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.LetBoundIfRejectShouldBePrecondition, d.Code);
+        Assert.Contains("check order.Items.length < 10 rejects OrderError.TooMany(Some(order.Items.length))", d.Message);
+    }
+
     // --- Fire: compound condition, advisory only (TRULIC6003) ---
 
     [Fact]

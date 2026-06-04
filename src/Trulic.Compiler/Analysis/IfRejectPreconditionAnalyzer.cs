@@ -149,6 +149,19 @@ public static class IfRejectPreconditionAnalyzer
         var inlinedCondition = Substitute(ifs.Condition, substitution);
         var inlinedError = Substitute(reject.Error, substitution);
 
+        // Safety net: if a consumed `let` name survives substitution (its use
+        // sat inside an expression form Substitute does not rewrite), inlining
+        // would leave a dangling reference. Decline rather than emit a broken
+        // rewrite. (Vacuous when there are no lets — the param-only path.)
+        if (inlinedLets.Count > 0)
+        {
+            var remaining = new HashSet<string>(
+                CollectIdentifiers(inlinedCondition).Concat(CollectIdentifiers(inlinedError)),
+                System.StringComparer.Ordinal);
+            if (inlinedLets.Any(l => remaining.Contains(l.Name)))
+                return null;
+        }
+
         // A conjunction is advisory only: the author may prefer one check per
         // conjunct over a single `check !(a && b)`.
         if (inlinedCondition is BinaryExpr { Operator: "&&" or "||" })
@@ -286,6 +299,25 @@ public static class IfRejectPreconditionAnalyzer
                     Target = Substitute(c.Target, bindings),
                     Arguments = c.Arguments.Select(a => Substitute(a, bindings)).ToList(),
                 };
+            case RoundedDivisionExpr rd:
+                return rd with { Left = Substitute(rd.Left, bindings), Right = Substitute(rd.Right, bindings) };
+            case SomeExpr some:
+                return some with { Value = Substitute(some.Value, bindings) };
+            case ListExpr list:
+                return list with { Elements = list.Elements.Select(e => Substitute(e, bindings)).ToList() };
+            case WithExpr w:
+                return w with
+                {
+                    Base = Substitute(w.Base, bindings),
+                    Assignments = w.Assignments.Select(a => Substitute(a, bindings)).ToList(),
+                };
+            case ConstructExpr ce:
+                return ce with
+                {
+                    Assignments = ce.Assignments.Select(a => (FieldAssignment)Substitute(a, bindings)).ToList(),
+                };
+            case FieldAssignment fa:
+                return fa with { Value = Substitute(fa.Value, bindings) };
             default:
                 return node;
         }
