@@ -145,6 +145,31 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
+    public void MatchWithNegativeLiteralOverAlias_Compiles()
+    {
+        // #289: a negative-literal arm (`-10.00`, a UnaryExpr) over a
+        // constrained-alias subject must unwrap to `.Value` and emit a valid
+        // C# constant pattern. Regression for the alias-unwrap gating.
+        AssertEmittedCodeCompiles("""
+            module Test.Match
+
+            type Balance: Decimal
+
+            pure Describe(amount: Balance): String
+              verify "balances" {
+                (-10.00) == "overdrawn"
+                (10.00)  == "ok"
+              }
+            {
+              return match amount {
+                -10.00 => "overdrawn"
+                _      => "ok"
+              };
+            }
+            """);
+    }
+
+    [Fact]
     public void PureFunction_WithReject_Compiles()
     {
         // Use CSharpEmitter.Emit(module) to get the full module output

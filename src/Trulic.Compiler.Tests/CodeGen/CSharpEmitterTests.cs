@@ -449,13 +449,15 @@ public class CSharpEmitterTests
     {
         // #289: like a table input, a match subject typed by a constrained
         // alias must dispatch on its `.Value` so the comparison patterns
-        // (which C# permits only over primitives) compile.
+        // (which C# permits only over primitives) compile. The negative-literal
+        // arm (`-10.00`, parsed as a UnaryExpr) exercises the same unwrap path.
         var output = EmitCombined("""
             module Test.Match
             type Money: Decimal
             pure Tier(amount: Money): String {
               return match amount {
                 >= 100.00 => "high"
+                -10.00    => "negative"
                 _         => "low"
               };
             }
