@@ -14,21 +14,45 @@ namespace Trulic.SourceGenerator;
 [Generator]
 public sealed class TrulicGenerator : IIncrementalGenerator
 {
-    private static readonly DiagnosticDescriptor SemanticError = new(
-        id: "TRULIC0002",
-        title: "Trulic semantic error",
-        messageFormat: "{0}",
-        category: "Trulic",
-        defaultSeverity: Microsoft.CodeAnalysis.DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+    // Each Trulic diagnostic is reported under its own TRULICxxxx code so the
+    // generator and the `compile verify` CLI surface the *same* code, severity,
+    // and source position for a given input (#234). Descriptors are cached by
+    // (code, severity); the id is the real Trulic code rather than a fixed
+    // catch-all, so consumers can target a specific diagnostic in editorconfig.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Code, CompilerSeverity Severity), DiagnosticDescriptor> Descriptors = new();
 
-    private static readonly DiagnosticDescriptor SemanticWarning = new(
-        id: "TRULIC0003",
-        title: "Trulic semantic warning",
-        messageFormat: "{0}",
-        category: "Trulic",
-        defaultSeverity: Microsoft.CodeAnalysis.DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+    private static DiagnosticDescriptor DescriptorFor(CompilerDiagnostic diag) =>
+        Descriptors.GetOrAdd((diag.Code, diag.Severity), static key => new DiagnosticDescriptor(
+            id: key.Code,
+            title: "Trulic diagnostic",
+            messageFormat: "{0}",
+            category: "Trulic",
+            defaultSeverity: key.Severity switch
+            {
+                CompilerSeverity.Error => Microsoft.CodeAnalysis.DiagnosticSeverity.Error,
+                CompilerSeverity.Warning => Microsoft.CodeAnalysis.DiagnosticSeverity.Warning,
+                _ => Microsoft.CodeAnalysis.DiagnosticSeverity.Info,
+            },
+            isEnabledByDefault: true));
+
+    // Trulic's SourceLocation carries a 1-based line/column but no file or
+    // character offset, so we project it onto a file-less external Location.
+    // The CLI renders the same line/column, keeping the two paths in parity;
+    // GetLineSpan() on the reported diagnostic recovers it. A diagnostic with
+    // no usable position (line/column < 1) reports at Location.None.
+    private static Location LocationFor(CompilerDiagnostic diag)
+    {
+        var line = diag.Location.Line;
+        var column = diag.Location.Column;
+        if (line < 1 || column < 1)
+            return Location.None;
+
+        var pos = new Microsoft.CodeAnalysis.Text.LinePosition(line - 1, column - 1);
+        return Location.Create(
+            filePath: string.Empty,
+            textSpan: new Microsoft.CodeAnalysis.Text.TextSpan(0, 0),
+            lineSpan: new Microsoft.CodeAnalysis.Text.LinePositionSpan(pos, pos));
+    }
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -106,16 +130,12 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 allDiagnostics.AddRange(result.Diagnostics);
             }
 
-            // Report diagnostics
+            // Report diagnostics under their real Trulic codes + positions.
             var hasErrors = false;
             foreach (var diag in allDiagnostics)
             {
-                var descriptor = diag.Severity == CompilerSeverity.Error
-                    ? SemanticError
-                    : SemanticWarning;
-
                 spc.ReportDiagnostic(Microsoft.CodeAnalysis.Diagnostic.Create(
-                    descriptor, Location.None, diag.Message));
+                    DescriptorFor(diag), LocationFor(diag), diag.Message));
 
                 if (diag.Severity == CompilerSeverity.Error)
                     hasErrors = true;
@@ -124,31 +144,13 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             if (hasErrors)
                 return;
 
-            // Emit domain C# code. Precompute the module lookup and the
-            // event-union name set once so the per-module Emit calls don't
-            // rebuild them (avoids O(N²) cost).
-            var moduleLookup = CSharpEmitter.BuildModuleLookup(parsedModules);
-            var eventUnionNames = CSharpEmitter.BuildEventUnionNames(parsedModules);
-            foreach (var module in parsedModules)
+            // Emit domain C# + verification manifests through the shared
+            // orchestration (#234) so this generator and the `compile verify`
+            // CLI path produce byte-identical output for the same input.
+            foreach (var (hintName, sourceText) in
+                CodeGenPipeline.EmitProject(parsedModules, modulePaths, config))
             {
-                foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, parsedModules, moduleLookup, eventUnionNames, config))
-                {
-                    spc.AddSource(hintName, sourceText);
-                }
-            }
-
-            // Emit verification manifest (unified runtime, ADR-0002 #264).
-            // Each module emits one __TrulicVerificationManifest.g.cs the
-            // runtime walks. parsedModules is passed so projection-event
-            // resolution can walk imported event unions; modulePaths[i]
-            // stamps the originating .trulic path onto every VerifyEntry.
-            for (int i = 0; i < parsedModules.Count; i++)
-            {
-                foreach (var (hintName, sourceText) in
-                    ManifestEmitter.Emit(parsedModules[i], parsedModules, modulePaths[i], config))
-                {
-                    spc.AddSource(hintName, sourceText);
-                }
+                spc.AddSource(hintName, sourceText);
             }
         });
     }

@@ -92,11 +92,19 @@ public static class VerifyRunner
             }
         }
 
-        if (HasErrors(diagnostics)) return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());
-
-        // Phase 2: Analyze
-        var analysis = SemanticAnalyzer.Analyze(parsedModules, config);
-        diagnostics.AddRange(analysis.Diagnostics);
+        // Phase 2: Analyze. We deliberately do NOT stop at parse errors before
+        // analysing: the source generator reports parse + semantic diagnostics
+        // together (it analyses whatever modules parsed), so stopping here would
+        // make `compile verify` and the build-time generator surface different
+        // diagnostics for the same broken input. Analysing the best-effort
+        // partial AST keeps the two consumption paths in diagnostic parity (#234).
+        // Emit/compile/execute are still gated on errors below, so a broken
+        // program is never run.
+        if (parsedModules.Count > 0)
+        {
+            var analysis = SemanticAnalyzer.Analyze(parsedModules, config);
+            diagnostics.AddRange(analysis.Diagnostics);
+        }
         if (HasErrors(diagnostics)) return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());
 
         // Phase 3: Emit C# (domain + manifests), then ingest the host C#
