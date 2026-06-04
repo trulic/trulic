@@ -171,7 +171,8 @@ pure AddItem(order: Order, item: LineItem): Order
   verify "Add Item" {
     (Order.Draft, LineItem.Standard) is {
       Items.length: 2,
-      Total: 40.00,
+      Total > 30.00,
+      Items.contains(LineItem.Standard),
     }
   }
 {

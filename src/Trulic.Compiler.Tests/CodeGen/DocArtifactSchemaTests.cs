@@ -191,6 +191,45 @@ public class DocArtifactSchemaTests
     }
 
     [Fact]
+    public void PatternPredicateArtifact_ConformsToSchema()
+    {
+        // Boolean predicate items inside `is { ... }` emit as `{ predicate }`
+        // objects rather than `{ path, value }` pairs. The schema's
+        // `verifyPatternItem` oneOf must admit both forms in one array.
+        var module = TrulicParser.Parse("""
+            module Test.PatternPredicate
+
+            shape Order {
+              Total: Decimal
+              Status: String
+              Items: List<String>
+
+              example Sample {
+                Total: 60.00
+                Status: "Submitted"
+                Items: ["widget"]
+              }
+            }
+
+            pure Build(o: Order): Order
+              verify "constraints" {
+                (Order.Sample) is {
+                  Total > 50.00,
+                  Status: "Submitted",
+                  Items.contains("widget"),
+                }
+              }
+            {
+              return o;
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var json = DocumentationJsonEmitter.Emit([module], result);
+
+        AssertConformsToSchema(json);
+    }
+
+    [Fact]
     public void SchemaVersion_MatchesEmitterVersion()
     {
         // Force a test failure when the version constant in the emitter is
@@ -203,6 +242,6 @@ public class DocArtifactSchemaTests
         var version = parsed.RootElement
             .GetProperty("properties")
             .GetProperty("version");
-        Assert.Equal("0.9", version.GetProperty("const").GetString());
+        Assert.Equal("0.10", version.GetProperty("const").GetString());
     }
 }

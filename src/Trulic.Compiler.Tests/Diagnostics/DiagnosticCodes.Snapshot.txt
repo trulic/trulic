@@ -5,6 +5,7 @@ TRULIC1001	UnexpectedToken
 TRULIC1002	UnterminatedString
 TRULIC1003	InvalidLiteral
 TRULIC1004	ExpectedDeclaration
+TRULIC1005	TagOnComparisonExpectation
 TRULIC2001	UndefinedType
 TRULIC2002	UndefinedSymbol
 TRULIC2003	DuplicateDeclaration

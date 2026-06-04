@@ -653,8 +653,10 @@ public class ContractValidatorTests
             [new ListExpr(elements, Loc)],
             new VerifyExpectation(
                 null,
-                [new FieldAssignment(new[] { "Count" },
-                    new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc)],
+                [new VerifyPatternItem(
+                    new FieldAssignment(new[] { "Count" },
+                        new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
+                    null, Loc)],
                 null, null, null, Loc),
             Loc);
     }
@@ -746,8 +748,10 @@ public class ContractValidatorTests
             [new ListExpr(new AstNode[] { callEvent }, Loc)],
             new VerifyExpectation(
                 null,
-                [new FieldAssignment(new[] { "Count" },
-                    new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc)],
+                [new VerifyPatternItem(
+                    new FieldAssignment(new[] { "Count" },
+                        new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
+                    null, Loc)],
                 null, null, null, Loc),
             Loc);
         var projection = new ProjectionDecl(

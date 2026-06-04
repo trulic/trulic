@@ -447,6 +447,44 @@ public class ManifestEmitterTests
     }
 
     [Fact]
+    public void Pattern_Verify_With_Boolean_Predicates_Roots_Members_At_Result()
+    {
+        // A predicate item inside `is { ... }` evaluates a Boolean expression
+        // whose bare members resolve against the function result: `Total`
+        // becomes `__value.Total` and the `.contains` intrinsic maps to
+        // `.Contains`. Variant/example references (none here) would stay bare.
+        var code = EmitManifest("""
+            module Test.V
+
+            shape Order {
+              Total: Decimal
+              Items: List<String>
+            }
+
+            pure Build(): Order
+              verify "constraints" {
+                () is {
+                  Total > 50.00,
+                  Items.contains("widget"),
+                }
+              }
+            {
+              return Order { Total: 60.00, Items: ["widget"] };
+            }
+            """);
+
+        Assert.Contains("__mismatch", code);
+        // Predicate members are rooted at the result variable.
+        Assert.Contains("__value.Total", code);
+        Assert.Contains("> 50.00m", code);
+        Assert.Contains("__value.Items.Contains(", code);
+        // The mismatch label preserves the predicate's source text.
+        Assert.Contains("Total > 50.00", code);
+        Assert.Contains("ctx.Pass()", code);
+        Assert.Contains("ctx.Fail(", code);
+    }
+
+    [Fact]
     public void Emits_Verify_With_Construct_Event_Per_Field_Checks()
     {
         // Emits-verify with ConstructExpr events exercises EmitEmitsCheck's

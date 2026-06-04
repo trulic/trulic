@@ -119,6 +119,98 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void BareIs_And_IsNot_Verify_Dispatch_Equality_And_Inequality()
+    {
+        // `is value` is a synonym for `== value`; `is not value` is `!=`.
+        WriteSource("test.trulic", """
+            module Test.IsForms
+
+            union Status { Draft, Active }
+
+            pure Activate(s: Status): Status
+              verify "is forms" {
+                (Status.Draft) is Status.Active
+                (Status.Draft) is not Status.Draft
+              }
+            {
+              return Status.Active;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures);
+        Assert.Equal(2, run.Results.Count);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Fact]
+    public void Pattern_Predicate_Verify_Yields_Verified_When_All_Hold()
+    {
+        // Boolean predicates inside `is { ... }` evaluate against the result:
+        // `Total > 50.00` and the `.contains` intrinsic both pass here, and
+        // mix freely with a `Status: Value` equality item.
+        WriteSource("test.trulic", """
+            module Test.Pred
+
+            shape Order {
+              Total: Decimal
+              Status: String
+              Items: List<String>
+            }
+
+            pure Build(): Order
+              verify "constraints" {
+                () is {
+                  Total > 50.00,
+                  Status: "Submitted",
+                  Items.contains("widget"),
+                }
+              }
+            {
+              return Order { Total: 60.00, Status: "Submitted", Items: ["widget"] };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures);
+        Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Verified, run.Results[0].State);
+    }
+
+    [Fact]
+    public void Pattern_Predicate_Verify_Yields_Failed_With_Predicate_Label()
+    {
+        // A false predicate must surface as Failed, with the predicate's
+        // source text as the mismatch site.
+        WriteSource("test.trulic", """
+            module Test.PredFail
+
+            shape Order {
+              Total: Decimal
+            }
+
+            pure Build(): Order
+              verify "too cheap" {
+                () is {
+                  Total > 50.00,
+                }
+              }
+            {
+              return Order { Total: 10.00 };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.True(run.HasFailures);
+        Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Failed, run.Results[0].State);
+        Assert.Contains("Total > 50.00", run.Results[0].Actual);
+    }
+
+    [Fact]
     public void Failing_Verify_Yields_Failed_Result_With_Actual_And_Expected()
     {
         WriteSource("test.trulic", """

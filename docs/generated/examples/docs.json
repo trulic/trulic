@@ -1,5 +1,5 @@
 {
-  "version": "0.9",
+  "version": "0.10",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -709,8 +709,10 @@
                         "value": "2"
                       },
                       {
-                        "path": "Total",
-                        "value": "40.00"
+                        "predicate": "Total > 30.00"
+                      },
+                      {
+                        "predicate": "Items.contains(LineItem.Standard)"
                       }
                     ]
                   }
