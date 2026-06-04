@@ -28,7 +28,22 @@ public static class ExecutionTraceRenderer
         {
             lines.Add("values:");
             foreach (var b in trace.Bindings)
-                lines.Add($"  {b.Name} = {b.RenderedValue}" + (b.Pii ? "  @PII" : string.Empty));
+            {
+                // A rendered value can itself be multi-line (a multi-line string
+                // or a record's ToString); keep every output line newline-free so
+                // each surface can indent/style it uniformly. Continuation lines
+                // align under the value.
+                var valueLines = b.RenderedValue.ReplaceLineEndings("\n").Split('\n');
+                var suffix = b.Pii ? "  @PII" : string.Empty;
+                var head = $"  {b.Name} = ";
+                lines.Add(head + valueLines[0] + (valueLines.Length == 1 ? suffix : string.Empty));
+                var pad = new string(' ', head.Length);
+                for (var i = 1; i < valueLines.Length; i++)
+                {
+                    var last = i == valueLines.Length - 1;
+                    lines.Add(pad + valueLines[i] + (last ? suffix : string.Empty));
+                }
+            }
         }
 
         if (trace.Branches.Count > 0)

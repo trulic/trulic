@@ -66,10 +66,13 @@ public static class ExpressionEmitter
 
     /// <summary>
     /// A <c>#line N "path"</c> directive (with trailing newline) pointing at a
-    /// statement's source location, or empty when mapping is off.
+    /// statement's source location, or empty when mapping is off or the
+    /// location is non-positive. A synthetic / desugared node can carry a
+    /// <c>Line</c> of 0 (default location); <c>#line 0</c> is invalid C# and
+    /// would break Roslyn, so such nodes simply inherit the prevailing mapping.
     /// </summary>
     private static string LineDirective(SourceLocation location, string indent) =>
-        _sourceFile is null
+        _sourceFile is null || location.Line <= 0
             ? string.Empty
             : $"{indent}#line {location.Line} \"{EscapeLinePath(_sourceFile)}\"\n";
 

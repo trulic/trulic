@@ -52,6 +52,22 @@ public class ExecutionTraceRendererTests
     }
 
     [Fact]
+    public void Splits_Multiline_Binding_Values_So_Every_Line_Is_Newline_Free()
+    {
+        var trace = new ExecutionTrace(
+            new[] { new BindingValue(0, "addr", "Line1\nLine2", Pii: true) },
+            new List<BranchStep>());
+
+        var lines = ExecutionTraceRenderer.Render(trace);
+
+        // No output line carries an embedded newline, so each surface can
+        // indent/style every line uniformly.
+        Assert.All(lines, l => Assert.DoesNotContain("\n", l));
+        Assert.Contains(lines, l => l.Contains("addr = Line1"));
+        Assert.Contains(lines, l => l.TrimEnd().EndsWith("Line2  @PII"));
+    }
+
+    [Fact]
     public void Empty_Trace_Renders_Nothing()
     {
         Assert.Empty(ExecutionTraceRenderer.Render(ExecutionTrace.Empty));

@@ -94,6 +94,30 @@ public class SourceMappingTests
     }
 
     [Fact]
+    public void SyntheticNode_WithNonPositiveLine_EmitsNoLineDirective()
+    {
+        // A synthetic / desugared node can carry a default (0,0) location.
+        // `#line 0` is invalid C#, so no directive must be emitted for it.
+        ExpressionEmitter.SetSourceFile("x.trulic");
+        try
+        {
+            var stmt = new ReturnStatement(
+                new LiteralExpr(LiteralKind.Integer, "0", new SourceLocation(0, 0)),
+                new SourceLocation(0, 0));
+            var code = ExpressionEmitter.EmitStatement(stmt, "    ");
+
+            Assert.DoesNotContain("#line 0", code);
+            Assert.DoesNotContain("#line -", code);
+            // No valid directive either — a line-0 node inherits the prevailing map.
+            Assert.DoesNotContain("x.trulic", code);
+        }
+        finally
+        {
+            ExpressionEmitter.SetSourceFile(null);
+        }
+    }
+
+    [Fact]
     public void Body_IsBracketedAndResealedWithLineHidden()
     {
         // Compiler scaffolding precedes the body and the body is resealed
