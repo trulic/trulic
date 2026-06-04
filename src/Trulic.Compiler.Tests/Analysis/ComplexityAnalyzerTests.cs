@@ -82,6 +82,26 @@ public class ComplexityAnalyzerTests
     }
 
     [Fact]
+    public void TCC_MatchWithComparisonPredicates_CountsArmsLikeVariants()
+    {
+        // #289: predicate-pattern match arms contribute to TCC exactly like
+        // variant arms (+(arms-1)) — the construct is still single-input case
+        // analysis, so it borrows TCC rather than table's TableComplexity.
+        var func = ParseFunction("""
+            module Test.TCC
+            pure Classify(amount: Decimal): String
+            {
+              return match amount {
+                > 100.00 => "high"
+                > 10.00  => "medium"
+                _        => "low"
+              };
+            }
+            """);
+        Assert.Equal(3, ComplexityAnalyzer.ComputeTCC(func));
+    }
+
+    [Fact]
     public void TCC_ExternFunction_Returns1()
     {
         var func = ParseFunction("""

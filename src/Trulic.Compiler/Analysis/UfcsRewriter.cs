@@ -703,7 +703,7 @@ internal static class UfcsRewriter
                     && _unionVariants.TryGetValue(subjectType.Name, out var vs) ? vs : null;
                 return match with
                 {
-                    Subject = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName),
+                    Subject = RewriteMatchSubject(match, subjectType, scope, functionsByName, typeFieldsByName),
                     Arms = match.Arms
                         .Select(arm => arm with
                         {
@@ -854,6 +854,39 @@ internal static class UfcsRewriter
     /// nothing. The wildcard <c>_</c> and already-qualified patterns are
     /// left untouched.
     /// </summary>
+    /// <summary>
+    /// Rewrites a match subject, unwrapping a constrained-alias subject to its
+    /// <c>.Value</c> when any arm uses a comparison or literal pattern (#289).
+    /// C# permits relational and constant patterns only over primitives, so a
+    /// predicate-dispatch match over an alias (e.g. <c>Money</c>) must switch on
+    /// the base value — the same rewrite a decision-table input receives. Union
+    /// (variant) matches resolve to non-alias subjects, so they are untouched.
+    /// </summary>
+    private static AstNode RewriteMatchSubject(
+        MatchExpr match,
+        TypeRef? subjectType,
+        Dictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        var rewritten = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName);
+
+        if (_codeGenPath && _aliasNames is not null
+            && subjectType is not null && _aliasNames.Contains(subjectType.Name)
+            && match.Arms.Any(a => PatternNeedsPrimitiveSubject(a.Pattern)))
+        {
+            return new MemberAccessExpr(rewritten, "Value", match.Subject.Location);
+        }
+
+        return rewritten;
+    }
+
+    /// <summary>A comparison-predicate (<c>&gt;= 100.00</c>) or literal pattern —
+    /// the pattern shapes C# only permits over primitive subjects.</summary>
+    private static bool PatternNeedsPrimitiveSubject(AstNode pattern) =>
+        pattern is BinaryExpr { Left: IdentifierExpr { Name: "_" } }
+        || pattern is LiteralExpr;
+
     private static AstNode QualifyVariantPattern(
         AstNode pattern, string? unionName, HashSet<string>? variants)
     {

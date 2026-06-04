@@ -121,6 +121,24 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
+    public void MatchWithComparisonPredicates_Compiles()
+    {
+        // #289: a single-input predicate-dispatch match must lower to valid C#
+        // (relational switch patterns) and compile cleanly through Roslyn.
+        AssertEmittedCodeCompiles("""
+            module Test.Match
+
+            pure Classify(amount: Decimal): String {
+              return match amount {
+                > 100.00 => "high"
+                > 10.00  => "medium"
+                _        => "low"
+              };
+            }
+            """);
+    }
+
+    [Fact]
     public void PureFunction_WithReject_Compiles()
     {
         // Use CSharpEmitter.Emit(module) to get the full module output

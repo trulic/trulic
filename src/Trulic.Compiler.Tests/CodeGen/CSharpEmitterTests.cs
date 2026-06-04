@@ -445,6 +445,25 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void MatchOverAlias_ComparisonPatterns_MatchesAgainstBaseTypeValue()
+    {
+        // #289: like a table input, a match subject typed by a constrained
+        // alias must dispatch on its `.Value` so the comparison patterns
+        // (which C# permits only over primitives) compile.
+        var output = EmitCombined("""
+            module Test.Match
+            type Money: Decimal
+            pure Tier(amount: Money): String {
+              return match amount {
+                >= 100.00 => "high"
+                _         => "low"
+              };
+            }
+            """);
+        Assert.Contains("amount.Value switch", output);
+    }
+
+    [Fact]
     public void ImplementBlock_EmitsInterfaceMapping()
     {
         var output = EmitCombined("""
@@ -524,6 +543,28 @@ public class CSharpEmitterTests
             """);
         Assert.Contains(">", output);
         Assert.Contains("100", output);
+    }
+
+    [Fact]
+    public void MatchWithComparisonPredicates_EmitsRelationalSwitchArms()
+    {
+        // #289: match admits the same comparison-predicate patterns as table;
+        // they lower to C# relational switch patterns (`> 100`), reusing the
+        // shared EmitPattern path.
+        var output = EmitCombined("""
+            module Test.Match
+            pure Classify(amount: Decimal): String {
+              return match amount {
+                > 100.00 => "high"
+                _        => "low"
+              };
+            }
+            """);
+        Assert.Contains("switch", output);
+        Assert.Contains("> 100", output);
+        // The synthetic `_` placeholder of the comparison pattern must not leak
+        // into the emitted relational pattern.
+        Assert.DoesNotContain("_ > 100", output);
     }
 
     // =========================================================================
