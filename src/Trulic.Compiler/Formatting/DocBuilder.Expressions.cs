@@ -13,10 +13,25 @@ internal sealed partial class DocBuilder
     private Doc BuildBlock(Block block)
     {
         var items = new List<Doc>();
+
+        void Append(AstNode node, Doc doc)
+        {
+            // Re-attach comments that sit around this statement (#216): leading
+            // comments on their own line above it, and a trailing comment on its
+            // line. Without this the trivia would be pulled out of the block.
+            var leading = _trivia.TakeLeadingBefore(node.Location.Line);
+            AppendMemberLeading(items, leading, isFirst: items.Count == 0);
+            var trailing = _trivia.TakeTrailing(node.Location.Line);
+            items.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
+        }
+
         foreach (var s in block.Statements)
-            items.Add(BuildStatement(s, semicolon: true));
+            Append(s, BuildStatement(s, semicolon: true));
         if (block.TrailingExpr is not null)
-            items.Add(Doc.Concat(Expr(block.TrailingExpr), T(";")));
+            Append(block.TrailingExpr, Doc.Concat(Expr(block.TrailingExpr), T(";")));
+
+        while (items.Count > 0 && IsBlankEntry(items[items.Count - 1]))
+            items.RemoveAt(items.Count - 1);
 
         if (items.Count == 0)
             return T("{ }");
