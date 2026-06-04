@@ -114,6 +114,29 @@ public class SymbolGraphTests
         }
         """;
 
+    // Subject fields referenced bare inside `is { … }` predicate items: `Total`
+    // and `Items` must resolve to Order's fields (not vanish) so rename and
+    // go-to-definition reach them.
+    private const string PredicateModule = """
+        module Refs.Pred
+
+        shape Order {
+          Total: Decimal
+          Items: List<String>
+        }
+
+        pure Build(): Order
+          verify "constraints" {
+            () is {
+              Total > 50.00,
+              Items.contains("widget"),
+            }
+          }
+        {
+          return Order { Total: 60.00, Items: ["widget"] };
+        }
+        """;
+
     private static TrulicWorkspace CreateWorkspace(params (string Uri, string Content)[] docs)
     {
         var workspace = new TrulicWorkspace();
@@ -437,6 +460,25 @@ public class SymbolGraphTests
         Assert.Single(refs);
         Assert.Equal(UsageKind.InVerify, refs[0].Usage);
         Assert.Equal(20, refs[0].Span.Line);
+    }
+
+    [Fact]
+    public void References_Field_InVerifyPredicate_RootsSubjectMembers()
+    {
+        var graph = BuildGraph(("file:///pred.trulic", PredicateModule));
+
+        var totalRefs = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Pred", "Order", "Total"));
+        var itemsRefs = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Pred", "Order", "Items"));
+
+        // `Total` (bare, line 11) and `Items` (call head, line 12) each resolve to
+        // the subject field exactly once, classified as a verify usage.
+        var totalInVerify = totalRefs.Where(r => r.Usage == UsageKind.InVerify).ToList();
+        var itemsInVerify = itemsRefs.Where(r => r.Usage == UsageKind.InVerify).ToList();
+
+        Assert.Single(totalInVerify);
+        Assert.Equal(11, totalInVerify[0].Span.Line);
+        Assert.Single(itemsInVerify);
+        Assert.Equal(12, itemsInVerify[0].Span.Line);
     }
 
     // -------------------------------------------------------------------------

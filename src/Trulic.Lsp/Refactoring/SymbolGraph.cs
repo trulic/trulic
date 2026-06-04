@@ -150,6 +150,11 @@ internal sealed class DocumentSymbolWalker
     private readonly Dictionary<string, string?> _locals = new();
     private string _containerFunction = "";
 
+    // While walking an `is { … }` predicate item, bare member references resolve
+    // against the verify subject's type (e.g. `Total` is a field of the result
+    // type). Null outside predicate items. Mirrors the codegen's RootSubjectMembers.
+    private string? _predicateSubjectType;
+
     public DocumentSymbolWalker(
         string uri, ModuleDecl module, SymbolTable table, IReadOnlyList<Token> tokens)
     {
@@ -558,9 +563,12 @@ internal sealed class DocumentSymbolWalker
             var fields = expected.PatternItems.Where(i => i.Field is not null).Select(i => i.Field!).ToList();
             if (fields.Count > 0 && subjectTypeName is not null)
                 WalkFieldAssignments(fields, subjectTypeName, expected.Location, UsageKind.InVerify);
+            var previousSubject = _predicateSubjectType;
+            _predicateSubjectType = subjectTypeName;
             foreach (var item in expected.PatternItems)
                 if (item.Predicate is not null)
                     WalkExpr(item.Predicate);
+            _predicateSubjectType = previousSubject;
         }
         if (expected.TaggedWith is not null)
             WalkTags(expected.TaggedWith);
@@ -778,7 +786,19 @@ internal sealed class DocumentSymbolWalker
         // Types used in value position (e.g. bare enum-like usage)
         var typeKey = ResolveTypeKey(id.Name);
         if (typeKey is not null)
+        {
             AddRefAt(typeKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
+            return;
+        }
+
+        // Inside an `is { … }` predicate, a bare identifier that names a field of
+        // the subject type is an implicit member access (`Total` -> subject.Total).
+        if (_predicateSubjectType is not null)
+        {
+            var fieldKey = FieldKeyOf(_predicateSubjectType, id.Name);
+            if (fieldKey is not null)
+                AddRefAt(fieldKey, id.Location, id.Name, Effective(UsageKind.InVerify));
+        }
     }
 
     private void WalkCall(CallExpr call)
@@ -878,7 +898,13 @@ internal sealed class DocumentSymbolWalker
                     : qualified.Location;
                 WalkFieldPath(parts.Skip(1).ToList(), localType, searchAfter, UsageKind.ValuePosition);
             }
+            return;
         }
+
+        // Case 4: inside an `is { … }` predicate, a dotted path whose head is a
+        // subject field (e.g. `Flags.Priority`) resolves against the subject type.
+        if (_predicateSubjectType is not null && FieldKeyOf(_predicateSubjectType, first) is not null)
+            WalkFieldPath(parts, _predicateSubjectType, qualified.Location, UsageKind.InVerify);
     }
 
     private void WalkMemberAccess(MemberAccessExpr member, bool isCallTarget)
