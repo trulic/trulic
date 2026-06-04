@@ -45,6 +45,8 @@ public static class IfRejectPreconditionAnalyzer
     /// </summary>
     public static IReadOnlyList<Finding> Collect(ModuleDecl module)
     {
+        if (module is null) throw new System.ArgumentNullException(nameof(module));
+
         var findings = new List<Finding>();
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
