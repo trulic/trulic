@@ -8,6 +8,39 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- Escalate the two categories that matter most for a compiler/toolchain
+         to the full rule set (every Security/Reliability rule on as an error),
+         while the rest of the analyzers stay on the curated -recommended set. -->
+    <AnalysisLevelSecurity>latest-all</AnalysisLevelSecurity>
+    <AnalysisLevelReliability>latest-all</AnalysisLevelReliability>
+  </PropertyGroup>
+
+  <!-- NuGet vulnerability auditing: scan direct AND transitive packages down
+       to low-severity advisories. Reported as build warnings; the NU19xx
+       codes are kept out of TreatWarningsAsErrors (below) so a newly disclosed
+       CVE surfaces loudly in CI without hard-breaking an unrelated build. -->
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+  </PropertyGroup>
+
+  <!-- Reproducible builds in CI: normalize embedded file paths and mark the
+       build deterministic. Local builds are unaffected. -->
+  <PropertyGroup Condition="'$(CI)' == 'true' or '$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <!-- Source Link + symbols for the published packages. Source Link ships in
+       the .NET SDK, so only the properties are needed: embed untracked
+       sources, point debuggers at the GitHub commit, and emit a snupkg
+       alongside each package. -->
+  <PropertyGroup>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
   <!-- Code coverage for test projects (built-in .NET Code Coverage) -->
@@ -25,7 +58,7 @@
     <MinVerTagPrefix>v</MinVerTagPrefix>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="MinVer" Version="7.0.0" PrivateAssets="All" />
+    <PackageReference Include="MinVer" PrivateAssets="All" />
   </ItemGroup>
 
   <!-- Shared NuGet package metadata. Applied to every project; only the

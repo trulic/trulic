@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using Trulic.Compiler.Ast;
@@ -255,6 +256,8 @@ public sealed class ConjectureSampler
         _ => throw new InterpreterUnknownException($"cannot compare value of type {v?.GetType().Name ?? "null"}"),
     };
 
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
+        Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
     private static object Sample(string typeName, Random rng, int caseIdx)
     {
         // Boundary-first: the first few cases hit the obvious special values
@@ -285,6 +288,8 @@ public sealed class ConjectureSampler
         };
     }
 
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
+        Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
     private static decimal RandomDecimal(Random rng)
     {
         // Build a fraction with a small denominator so the value is exactly

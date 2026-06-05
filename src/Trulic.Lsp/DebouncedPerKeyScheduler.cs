@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Trulic.Lsp;
 
@@ -52,6 +53,8 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
         _onError = onError;
     }
 
+    [SuppressMessage("Reliability", "CA2025:Ensure tasks using IDisposable instances complete before the instances are disposed",
+        Justification = "Deliberate fire-and-forget: RunAsync owns the CancellationTokenSource and disposes it exactly once in its own finally block (see class remarks).")]
     public void Schedule(string key, Func<CancellationToken, Task> callback)
     {
         ArgumentNullException.ThrowIfNull(key);
@@ -94,6 +97,8 @@ internal sealed class DebouncedPerKeyScheduler : IDisposable
         _ = RunAsync(key, callback, cts);
     }
 
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "Cancel only cancels the removed CTS; disposing it here would race the owning RunAsync task that disposes it (see class remarks).")]
     public bool Cancel(string key)
     {
         ArgumentNullException.ThrowIfNull(key);

@@ -3,14 +3,12 @@
     <RootNamespace>Trulic.Lsp</RootNamespace>
     <!-- Invoked via the CLI's `lsp` command; ships inside Trulic.Cli. -->
     <IsPackable>false</IsPackable>
-    <!-- Compiler code gen strings aren't locale-sensitive -->
-    <NoWarn>CA1305;CA1310;CA1720</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Trulic.Lsp.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="OmniSharp.Extensions.LanguageServer" Version="0.19.9" />
+    <PackageReference Include="OmniSharp.Extensions.LanguageServer" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />

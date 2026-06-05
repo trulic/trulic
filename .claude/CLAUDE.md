@@ -72,8 +72,17 @@ Trulic generates always up to date documentation from the source.
 - Filter specific benchmarks: `--filter '*ParserBenchmarks*'`
 - Benchmark smoke gate: `dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release -- --smoke` — discovers every `[Benchmark]` class, runs each method once, fails on any throw; new benchmark classes are gated automatically
 
-## Analyzer suppressions
+## Build configuration & analyzers
 
-- Runtime: CA1716, CA1715 — `Option` and `Result<T, E>` are intentional domain names matching Trulic language constructs
-- Compiler: CA1305, CA1310, CA1720 — code gen emits C# source text, not locale-sensitive user-facing strings
-- Test/Benchmark projects: CA1707, CA1861, CA1822 — test naming conventions, inline test data, xUnit instance methods
+- `EnableNETAnalyzers` + `AnalysisLevel=latest-recommended` is the baseline; the **Security** and **Reliability** categories are escalated to `latest-all` in `src/Directory.Build.props`. `TreatWarningsAsErrors` is on, so a new analyzer finding fails the build (NuGet audit codes NU1901–NU1904 are the deliberate exception — auditing runs but stays a warning).
+- NuGet versions are centrally managed in `src/Directory.Packages.props` (`ManagePackageVersionsCentrally`); reference packages without a `Version` attribute. The SDK is pinned in `global.json`.
+- Published packages emit Source Link metadata + a `.snupkg` symbol package (configured once in `Directory.Build.props`).
+
+### Analyzer suppressions
+
+- Project-scoped suppressions live in `.editorconfig`, scoped by path, not in per-project `<NoWarn>`:
+  - Runtime: CA1716, CA1715 — `Option` and `Result<T, E>` are intentional domain names matching Trulic language constructs
+  - Compiler + LSP: CA1305, CA1310, CA1720 — code gen emits C# source text, not locale-sensitive user-facing strings
+  - Test/Benchmark projects: CA1707, CA1852, CA1859, CA1861, CA1822, CA2000 — test naming, inline data, xUnit instance methods, and short-lived fixture disposables
+  - Repo-wide: CA2007 (no synchronization context in the CLI/LSP/compiler)
+- Single-site exceptions are `[SuppressMessage]` attributes with a `Justification` at the code, so the rationale travels with it (e.g. CA5394 in the conjecture sampler, CA2000/CA2025 in the LSP scheduler/pool lifecycle code).

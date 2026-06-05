@@ -4,10 +4,9 @@
     <RootNamespace>Trulic.Benchmarks</RootNamespace>
     <!-- Internal performance harness; not published. -->
     <IsPackable>false</IsPackable>
-    <NoWarn>CA1707;CA1305;CA1310;CA1720;CA1822;CA1859;CA1861</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="BenchmarkDotNet" Version="0.14.0" />
+    <PackageReference Include="BenchmarkDotNet" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />

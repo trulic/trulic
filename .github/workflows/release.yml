@@ -87,14 +87,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         # Idempotent: on a re-run the release may already exist, so refresh its
-        # assets instead of failing on `gh release create`.
+        # assets instead of failing on `gh release create`. The *.snupkg symbol
+        # packages ride along so publish.yml's `dotnet nuget push *.nupkg` finds
+        # and pushes them to the NuGet symbol server.
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" artifacts/*.nupkg artifacts/*.vsix --clobber
+            gh release upload "$GITHUB_REF_NAME" artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix --clobber
           else
             gh release create "$GITHUB_REF_NAME" \
               --draft \
               --generate-notes \
               --title "$GITHUB_REF_NAME" \
-              artifacts/*.nupkg artifacts/*.vsix
+              artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix
           fi

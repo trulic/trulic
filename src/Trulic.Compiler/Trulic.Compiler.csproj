@@ -5,8 +5,6 @@
     <!-- Reaches consumers bundled inside the Trulic.SourceGenerator analyzer
          package and inside Trulic.Cli; never published standalone. -->
     <IsPackable>false</IsPackable>
-    <!-- Code gen emits C# source text, not locale-sensitive user-facing strings -->
-    <NoWarn>CA1305;CA1310;CA1720</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Trulic.Compiler.Tests" />
@@ -15,9 +13,9 @@
     <InternalsVisibleTo Include="Trulic.Verification" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.13.0" />
-    <PackageReference Include="System.Text.Json" Version="9.0.4" />
-    <PackageReference Include="PolySharp" Version="1.14.1" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="System.Text.Json" />
+    <PackageReference Include="PolySharp" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
