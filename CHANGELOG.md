@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **SourceGenerator/CLI codegen parity** (#234). The build-time source
+  generator and the `compile verify` CLI path now share one emit orchestration
+  (`CodeGenPipeline.EmitProject`), guaranteeing byte-identical generated C# for
+  the same input and consumer configuration. `CodegenPathParityTests` pins the
+  invariant — driving the real generator through a `CSharpGeneratorDriver` and
+  the CLI emit path over the snapshot, examples, stdlib, and `samples/bad`
+  corpora — and asserts identical sources and diagnostics. See
+  `docs/architecture.md` §2.
+
 - **`if`-reject → `check` precondition analyzer** (#209). A top-of-function
   `if (cond) { reject E; }` guard is flagged with an advisory `note`
   (`TRULIC6001`/`TRULIC6002`) suggesting the declarative `check !cond rejects E`
@@ -31,6 +40,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run.
 
 ### Fixed
+
+- **Source generator crashed on same-named types across modules** (#234). Two
+  modules legitimately declaring a type with the same simple name in different
+  namespaces (e.g. `Examples.Core.OrderStatus` and
+  `Examples.EventsAndProjections.OrderStatus`) made the generator throw
+  `ArgumentException: hintName must be unique` — while the CLI path compiled
+  fine. Colliding domain-type hint names are now qualified with the full
+  (dotted) module name (`Examples.Core.OrderStatus.g.cs`); unique names keep
+  their bare hint (`Order.g.cs`), so the two paths agree and multi-module
+  projects build. The qualifier and the manifest hint use the verbatim module
+  name (not a `.`→`_` sanitisation, which would collapse `Acme.One` and
+  `Acme_One`), so the result is collision-proof. Emission is also
+  order-independent: modules are emitted in canonical order and that same
+  order is what the emitters see, so the synthesised built-in error (e.g.
+  `DivisionError`) is owned by the canonically-first referencing module and the
+  generator and CLI agree regardless of file-discovery order.
+
+- **Build-time diagnostics now carry their real codes and positions** (#234).
+  The source generator previously collapsed every diagnostic to a fixed
+  `TRULIC0002`/`TRULIC0003` rule at no source location; it now reports each
+  under its actual `TRULICxxxx` code with line/column, matching what
+  `compile verify` surfaces (so an editorconfig rule can target a specific
+  Trulic diagnostic). Parse diagnostics also carry their originating `.trulic`
+  file, so IDE/MSBuild consumers can navigate to the right file in a
+  multi-file project.
 
 - **Readable CLI output in non-TTY contexts** (#325). When stdout is a pipe,
   redirect, or CI log, output no longer collapses to Spectre's overflow

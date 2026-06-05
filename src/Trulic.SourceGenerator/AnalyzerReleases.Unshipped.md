@@ -1,6 +1,3 @@
-### New Rules
-
-Rule ID | Category | Severity | Notes
---------|----------|----------|-------
-TRULIC0002 | Trulic | Error | Trulic semantic error
-TRULIC0003 | Trulic | Warning | Trulic semantic warning
+; Diagnostics are reported under their real TRULICxxxx codes (computed at run
+; time by the Trulic compiler — see DiagnosticCodes.cs), not a fixed analyzer
+; rule, so there are no statically-declared rules to track here.

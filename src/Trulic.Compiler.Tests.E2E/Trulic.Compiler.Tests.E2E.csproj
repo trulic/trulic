@@ -17,6 +17,12 @@
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
+    <!-- Referenced as a plain assembly (NOT an analyzer) so CodegenPathParityTests
+         can drive the real generator through CSharpGeneratorDriver and assert it
+         produces the same codegen as the CLI emit path (#234). It must not run as
+         an analyzer on this test project. -->
+    <ProjectReference Include="..\Trulic.SourceGenerator\Trulic.SourceGenerator.csproj"
+                      ReferenceOutputAssembly="true" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />

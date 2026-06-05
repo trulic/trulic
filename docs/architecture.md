@@ -18,11 +18,22 @@ The Trulic tooling **is** a **.NET Source Generator** (v0.1 implementation in `s
 
 **Key Architectural Approach**: The tooling translates verification blocks into standard host tests. This delegates execution to the host runtime, ensuring fidelity between testing and production while maintaining Logic Completeness guarantees via contract-based verification obligations.
 
-## 2. Interoperability
+## 2. Consumption Paths & Codegen Parity
+
+The same `.trulic` source reaches a host project through two independent paths, and they must produce **identical** C# for the same input and consumer configuration:
+
+1. **Build-time source generator** (`Trulic.SourceGenerator.TrulicGenerator`, an `IIncrementalGenerator`) — emits C# into the host compilation, with live IDE integration (errors, generated-type navigation).
+2. **CLI / verification path** (`compile verify`, via `Trulic.Verification`) — runs the full pipeline in-process.
+
+Both call one orchestration — `CodeGenPipeline.EmitProject` — which emits the domain types and the verification manifest for every module in a canonical sequence, independent of file-discovery order, with module-qualified hint names so same-named types in different modules never collide. Diagnostics are produced by the same parse → analyse front-end and surfaced under the same `TRULICxxxx` codes and source positions on both paths.
+
+**If the two paths ever produce different output for the same consumer, it is a bug — please file it.** `CodegenPathParityTests` (in `Trulic.Compiler.Tests.E2E`) pins the invariant: it drives the real generator through a `CSharpGeneratorDriver` and the CLI emit path through `CodeGenPipeline`, over a shared corpus, asserting byte-identical sources and identical diagnostics. Consumers therefore pick a path by preference — IDE integration versus committable output under their own control — never by functionality.
+
+## 3. Interoperability
 
 Trulic creates a "Functional Core" within an "Imperative Shell".
 
-## 3. Exposure Pattern (Facade)
+## 4. Exposure Pattern (Facade)
 
 The Source Generator emits two parallel surfaces:
 
@@ -31,14 +42,14 @@ The Source Generator emits two parallel surfaces:
 
 The facade exists to spare host code from constructing validated Trulic types when the input arrives as a primitive. Host code that already holds a validated Trulic value calls the core directly.
 
-## 4. Serialization & Persistence
+## 5. Serialization & Persistence
 
 Trulic treats serialization as a high-risk boundary. Tooling could generate artifacts to ensure data integrity at rest.
 
 - **JsonConverters**: Custom `System.Text.Json` converters could be generated for all Aliases and Shapes. They enforce validation during deserialization, throwing standard `JsonException` if invariants are violated.
 - **Persistence Hooks**: For document stores (e.g., RavenDB), tooling could generate validation extensions for `OnLoad` lifecycle events. Loaded objects are validated immediately to prevent invalid data from persisting unchecked within application memory.
 
-## 5. Runtime ABI
+## 6. Runtime ABI
 
 `Trulic.Runtime` ships the hand-written types that generated code and host code both depend on — `Option<T>`, `Result<T, E>`, `TrulicList<T>`, `TrulicMap<TKey, TValue>`, `ValidationError`, `DomainOutcome<T>`, the `IDomainIntent` / `IDomainEvent` markers, and `TrulicTagAttribute`. Because every consumer's C# binds against these, an accidental change to their public surface is a breaking change for the whole ecosystem.
 
@@ -57,7 +68,7 @@ Any public member missing from both files fails the build; any listed member tha
 
 Behavioral invariants that a signature baseline cannot express — for example, that the value types stay structs whose `default` is the empty / `None` case — are guarded by `RuntimeAbiTests` in `Trulic.Compiler.Tests`.
 
-## 6. Source Compatibility
+## 7. Source Compatibility
 
 Pre-1.0, Trulic offers **no cross-version compatibility guarantees** for `.trulic` source. A package authored against one version cannot be assumed to parse, semantically resolve, or hash identically under another. Producers and consumers of shared `.trulic` source must pin the same Trulic toolchain version.
 

@@ -100,8 +100,10 @@ public static class ManifestEmitter
         sb.AppendLine("    };");
         sb.AppendLine("}");
 
-        var ns = module.Name.Replace(".", "_");
-        var hintName = $"{ns}.{EmittedTypeNames.ManifestClass}.g.cs";
+        // Qualify the manifest hint with the full (dotted) module name. Module
+        // names are unique, so this is injective — unlike Replace('.','_'), which
+        // would map Acme.One and Acme_One to the same hint and crash AddSource.
+        var hintName = $"{module.Name}.{EmittedTypeNames.ManifestClass}.g.cs";
         yield return (hintName, sb.ToString());
     }
 

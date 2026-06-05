@@ -39,20 +39,13 @@ internal static class VerificationPipeline
         IReadOnlyList<string> modulePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config = null)
     {
-        var sources = new List<(string, string)>();
-        var moduleLookup = CSharpEmitter.BuildModuleLookup(modules);
-        var eventUnionNames = CSharpEmitter.BuildEventUnionNames(modules);
-
-        for (int i = 0; i < modules.Count; i++)
-        {
-            var module = modules[i];
-            var sourceFile = modulePaths[i];
-            foreach (var emit in CSharpEmitter.Emit(module, modules, moduleLookup, eventUnionNames, config, sourceFile))
-                sources.Add(emit);
-            foreach (var emit in ManifestEmitter.Emit(module, modules, sourceFile, config))
-                sources.Add(emit);
-        }
-        return sources;
+        // Delegate to the shared orchestration so this path and the
+        // source generator can never drift (#234). Materialise the
+        // sequence — callers append extern-impl sources to the returned list.
+        // The .trulic source paths (#344/#345 source mapping) flow into the
+        // emitters via EmitProject.
+        return new List<(string HintName, string SourceText)>(
+            CodeGenPipeline.EmitProject(modules, modulePaths, config));
     }
 
     /// <summary>
