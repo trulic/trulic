@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/rename-manifest.schema.json",
   "title": "Trulic Rename Manifest",
-  "description": "Schema for the cumulative rename log the LSP writes to <workspace root>/.trulic/renames.json after every applied symbolic rename. External tooling (e.g. cross-language host migration) replays entries newer than its last sync point to follow renames the LSP cannot apply itself. The file is workspace-local state and is gitignored by `trulic init`.",
+  "description": "Schema for the cumulative rename log the LSP writes to <workspace root>/.trulic/renames.json after every applied symbolic rename. External tooling (e.g. cross-language host migration) replays entries newer than its last sync point to follow renames the LSP cannot apply itself. The file is workspace-local state and should be gitignored (`.trulic/`).",
   "type": "object",
   "required": ["renames"],
   "additionalProperties": false,

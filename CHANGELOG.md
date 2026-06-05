@@ -75,6 +75,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   snippets also now honor `NO_COLOR` by presence per the
   [standard](https://no-color.org/), matching an empty value.
 
+### Removed
+
+- **`trulic init` command** (#342). The scaffolder produced only a three-line
+  `.trulic` stub and a `.gitignore` entry — no `.csproj`, generator reference,
+  or pinned tool manifest — and its "next steps" still pointed at the removed
+  `compile run`. Removed pending a from-scratch rebuild that emits a buildable,
+  toolchain-wired project (#342).
+
 ## [0.2.0] - 2026-06-02
 
 Verification-depth release: the unified in-process verification runtime,
@@ -137,8 +145,8 @@ verification conditions, and live verification in the editor.
     (built-ins, outside-workspace-root definitions, fulfills IDs, conflicts,
     invalid names). Module renames also rename the `.trulic` file
     (capability-gated). Applied renames append to `.trulic/renames.json`
-    (schema: `docs/spec/rename-manifest.schema.json`); `trulic init` now
-    gitignores `.trulic/`.
+    (schema: `docs/spec/rename-manifest.schema.json`); `.trulic/` should be
+    gitignored.
   - `trulic.move` executeCommand: moves a top-level declaration (with docs,
     tags, nested examples/verifies) to another or a new module, adjusting
     imports across the workspace; refuses extern targets and import cycles.
@@ -351,7 +359,7 @@ First public preview.
   with locked diagnostic-code ranges (`TRULIC1xxx`–`TRULIC3xxx`).
 - `Trulic.SourceGenerator` — an `IIncrementalGenerator` that compiles `.trulic`
   files at build time.
-- `Trulic.Cli` — `compile run` / `compile check`, `init`, and `lsp` commands.
+- `Trulic.Cli` — `compile run` / `compile check` and `lsp` commands.
 - Language server with diagnostics, go-to-definition, hover, completions, and
   document symbols.
 - `Trulic.Runtime` — `Option`, `Result`, `TrulicList`, and `TrulicMap` with a

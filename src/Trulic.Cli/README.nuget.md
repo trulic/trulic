@@ -25,9 +25,6 @@ trulic compile verify --input ./domain --logger junit
 # Parse and analyze without executing verifications
 trulic compile check --input ./domain
 
-# Initialize a new Trulic project
-trulic init
-
 # Start the language server (used by editor integrations)
 trulic lsp
 ```

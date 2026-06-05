@@ -50,7 +50,7 @@ A new project hosts the runtime: Roslyn host, the four-state `VerificationResult
 - `compile check` — unchanged; analyze-only, no execution. Stays fast and Z3-free for editor-on-save and pre-commit use.
 - `compile docs` — unchanged.
 
-`init` and `lsp` remain top-level commands. `verify` does not become top-level — it is a build output, and the `compile X` family is the right home.
+`lsp` remains a top-level command. `verify` does not become top-level — it is a build output, and the `compile X` family is the right home.
 
 ### Build integration — manual
 
@@ -121,7 +121,7 @@ Folding the runtime into `Trulic.Cli` (with `Trulic.Lsp` depending on `Trulic.Cl
 
 ### CLI-surface options
 
-- A top-level `trulic verify` (as the issue framed it) was rejected for breaking the `compile X` build-output convention (`init` and `lsp` are *project lifecycle* commands, not build outputs).
+- A top-level `trulic verify` (as the issue framed it) was rejected for breaking the `compile X` build-output convention (`lsp` is a *project lifecycle* command, not a build output).
 - Folding verification into `compile check` was rejected for making `compile check` slow and Z3-dependent — bad for editor-on-save and pre-commit flows where `compile check` is the natural gate.
 - Keeping a single `compile run` was rejected for preserving a misleading verb post-Branch-C; `verify` is the honest description.
 
