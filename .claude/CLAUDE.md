@@ -20,7 +20,7 @@ Trulic generates always up to date documentation from the source.
   - `Trulic.Runtime` — Option, Result, TrulicList, TrulicMap (used by generated code)
   - `Trulic.Compiler` — Lexer, Parser (recursive descent), AST, Analysis, Code Gen, Test Gen
   - `Trulic.SourceGenerator` — IIncrementalGenerator wrapper (must target netstandard2.0)
-  - `Trulic.Cli` — Spectre.Console CLI (`compile run/check/docs`, `lsp`)
+  - `Trulic.Cli` — Spectre.Console CLI (`compile verify/check/docs`, `lsp`)
   - `Trulic.Lsp` — Language server (definition, hover, completion, document symbols, diagnostics)
   - `Trulic.Compiler.Tests` — Fast unit tests (no file I/O)
   - `Trulic.Compiler.Tests.E2E` — Full pipeline tests on real .trulic files

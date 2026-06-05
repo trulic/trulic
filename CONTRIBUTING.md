@@ -16,7 +16,7 @@ The compiler lives in `src/` with these projects:
 | `Trulic.Runtime` | netstandard2.0 | `Option`, `Result`, `TrulicList`, `TrulicMap` — used by generated code |
 | `Trulic.Compiler` | netstandard2.0 | Lexer, Parser (recursive descent), AST, Analysis, Code Gen, Test Gen |
 | `Trulic.SourceGenerator` | netstandard2.0 | `IIncrementalGenerator` wrapper — the primary integration point |
-| `Trulic.Cli` | net10.0 | Spectre.Console CLI (`compile run/check`, `lsp`) |
+| `Trulic.Cli` | net10.0 | Spectre.Console CLI (`compile verify/check`, `lsp`) |
 | `Trulic.Compiler.Tests` | net10.0 | Fast unit tests (no file I/O) |
 | `Trulic.Compiler.Tests.E2E` | net10.0 | Full pipeline tests on real `.trulic` files |
 | `Trulic.Lsp.Tests` | net10.0 | Language server protocol tests |
