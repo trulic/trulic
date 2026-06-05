@@ -5,16 +5,14 @@
     <PackageId>Trulic.Runtime</PackageId>
     <Description>Runtime support types (Option, Result, TrulicList, TrulicMap) referenced by code generated from the Trulic domain logic DSL.</Description>
     <PackageTags>trulic;dsl;domain;runtime</PackageTags>
-    <!-- Option and Result are domain types matching Trulic language constructs -->
-    <NoWarn>CA1716;CA1715</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="PolySharp" Version="1.14.1" PrivateAssets="all" />
-    <PackageReference Include="System.Collections.Immutable" Version="8.0.0" />
+    <PackageReference Include="PolySharp" PrivateAssets="all" />
+    <PackageReference Include="System.Collections.Immutable" />
     <!-- Pins the public ABI: every public member must be listed in
          PublicAPI.{Shipped,Unshipped}.txt or the build fails. See
          docs/architecture.md "Runtime ABI". -->
-    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="3.3.4">
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>

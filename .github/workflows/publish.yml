@@ -55,11 +55,19 @@ jobs:
 
       - name: Push NuGet packages to NuGet.org
         if: ${{ env.NUGET_API_KEY != '' }}
-        run: >
-          dotnet nuget push "artifacts/*.nupkg"
-          --api-key "$NUGET_API_KEY"
-          --source https://api.nuget.org/v3/index.json
-          --skip-duplicate
+        # Push packages and their symbol packages explicitly. --no-symbols on
+        # the first push suppresses dotnet's implicit .snupkg auto-push so the
+        # second command is the single, obvious place symbols are published.
+        # --skip-duplicate makes re-runs idempotent.
+        run: |
+          dotnet nuget push "artifacts/*.nupkg" \
+            --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate --no-symbols
+          dotnet nuget push "artifacts/*.snupkg" \
+            --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
 
       - name: NuGet publish skipped
         if: ${{ env.NUGET_API_KEY == '' }}

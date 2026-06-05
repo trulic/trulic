@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Trulic.Compiler.Ast;
 using Trulic.Verification;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
@@ -207,6 +208,8 @@ internal sealed class DriverPool : IDisposable
         return superseded;
     }
 
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "Ownership of the scheduler transfers to the returned Shard, which the pool stores in _shards and disposes when the shard is superseded.")]
     private Shard BuildShard(ImportGraphPartitioner.Component component)
     {
         var driver = _driverFactory(
