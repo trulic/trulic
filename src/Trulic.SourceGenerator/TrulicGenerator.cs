@@ -129,9 +129,12 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             // rebuild them (avoids O(N²) cost).
             var moduleLookup = CSharpEmitter.BuildModuleLookup(parsedModules);
             var eventUnionNames = CSharpEmitter.BuildEventUnionNames(parsedModules);
-            foreach (var module in parsedModules)
+            for (int i = 0; i < parsedModules.Count; i++)
             {
-                foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, parsedModules, moduleLookup, eventUnionNames, config))
+                // modulePaths[i] stamps the originating .trulic path so emitted
+                // function bodies carry #line directives back to source (#344).
+                foreach (var (hintName, sourceText) in CSharpEmitter.Emit(
+                    parsedModules[i], parsedModules, moduleLookup, eventUnionNames, config, modulePaths[i]))
                 {
                     spc.AddSource(hintName, sourceText);
                 }

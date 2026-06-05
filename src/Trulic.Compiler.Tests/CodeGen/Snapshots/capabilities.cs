@@ -20,6 +20,7 @@ public static class CapabilitiesFunctions
     /// </remarks>
     public static string Stamp(string label, DateTimeOffset moment = default, Guid causeId = default)
     {
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "label", label);
         return label;
     }
 

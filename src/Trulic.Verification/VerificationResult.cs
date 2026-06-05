@@ -74,6 +74,14 @@ public enum VerificationState
 /// discharge (ADR-0003 §Proofs as axioms — verified only).
 /// </param>
 /// <param name="Tier">Tier classification metadata for #276's scheduler.</param>
+/// <param name="Trace">
+/// Value-level execution trace (#344) — the branch path taken and the
+/// rendered binding values captured during an on-failure re-run. Null on
+/// normal runs (capture is paid only when re-running a failed entry).
+/// Diagnostic-only: deliberately excluded from <see cref="Equals(VerificationResult?)"/>
+/// and <see cref="GetHashCode"/> so a captured trace never perturbs the
+/// #42 distinct-trace dedup or #207's cache identity.
+/// </param>
 public sealed record VerificationResult(
     string EntryName,
     string SourceFile,
@@ -90,7 +98,8 @@ public sealed record VerificationResult(
     WitnessModel? Witness = null,
     IReadOnlyList<ConsumedRef>? ConsumedSymbols = null,
     IReadOnlyList<ConsumedRef>? ConsumedProofs = null,
-    VcTier? Tier = null)
+    VcTier? Tier = null,
+    ExecutionTrace? Trace = null)
 {
     /// <summary>
     /// Value equality on every property, with element-wise comparison of

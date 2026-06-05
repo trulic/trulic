@@ -139,5 +139,7 @@ public class VerificationContextFlowTests
         public void Unverified(string reason) { }
         public void Refused(string reason) { }
         public void RecordBranch(int branchId, int outcomeId) => _onRecord(branchId, outcomeId);
+        public bool CapturesBindings => false;
+        public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) { }
     }
 }

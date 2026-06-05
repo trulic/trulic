@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Trulic.Verification;
 
 namespace Trulic.Lsp.Verification;
@@ -43,6 +44,12 @@ public enum LiveDecorationState
 /// <param name="ShortMessage">Optional one-line failure message for hover.</param>
 /// <param name="Expected">Expected value on a failed row; lets the client open the side-by-side diff editor.</param>
 /// <param name="Actual">Actual value on a failed row; the right pane of the diff editor.</param>
+/// <param name="Trace">
+/// Rendered value-level execution trace lines (#344) for a failed row — the
+/// parameter / let binding values (and branch path) captured on the re-run.
+/// Null when no trace was captured. The client expands these under the
+/// failing decoration's hover.
+/// </param>
 public sealed record LiveDecoration(
     string EntryName,
     string SourceFile,
@@ -52,7 +59,8 @@ public sealed record LiveDecoration(
     LiveDecorationState State,
     string? ShortMessage = null,
     string? Expected = null,
-    string? Actual = null)
+    string? Actual = null,
+    IReadOnlyList<string>? Trace = null)
 {
     /// <summary>
     /// Project a <see cref="VerificationResult"/> into a live decoration
@@ -70,6 +78,9 @@ public sealed record LiveDecoration(
             VerificationState.Refused => LiveDecorationState.Refused,
             _ => LiveDecorationState.Unknown,
         };
+        var trace = result.Trace is { IsEmpty: false } t
+            ? ExecutionTraceRenderer.Render(t)
+            : null;
         return new LiveDecoration(
             EntryName: result.EntryName,
             SourceFile: result.SourceFile,
@@ -79,7 +90,8 @@ public sealed record LiveDecoration(
             State: state,
             ShortMessage: result.Message,
             Expected: result.Expected,
-            Actual: result.Actual);
+            Actual: result.Actual,
+            Trace: trace);
     }
 
     /// <summary>

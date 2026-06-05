@@ -22,22 +22,36 @@ internal sealed class CapturingRunContext : IVerificationRunContext
     private string? _expected;
     private bool _branchRecorded;
 
+    // #344: populated only under capture (an on-failure re-run). The ordered
+    // branch path and binding values that explain the failure.
+    private readonly bool _captureBindings;
+    private readonly List<BranchStep>? _branchPath;
+    private readonly List<BindingValue>? _bindings;
+
     public CapturingRunContext(
         DateTimeOffset now,
         Guid causeId,
         ulong seed,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool captureBindings = false)
     {
         Now = now;
         CauseId = causeId;
         Seed = seed;
         CancellationToken = cancellationToken;
+        _captureBindings = captureBindings;
+        if (captureBindings)
+        {
+            _branchPath = new List<BranchStep>();
+            _bindings = new List<BindingValue>();
+        }
     }
 
     public DateTimeOffset Now { get; }
     public Guid CauseId { get; }
     public ulong Seed { get; }
     public CancellationToken CancellationToken { get; }
+    public bool CapturesBindings => _captureBindings;
 
     public void Pass() => SetOutcome(VerificationState.Verified, null, null, null);
 
@@ -61,7 +75,13 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(buffer[4..], outcomeId);
         _traceHash.Append(buffer);
         _branchRecorded = true;
+        // #344: under capture, also retain the ordered path so the failure
+        // trace can show which way execution went, not just the #42 hash.
+        _branchPath?.Add(new BranchStep(branchId, outcomeId));
     }
+
+    public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) =>
+        _bindings?.Add(new BindingValue(bindingId, name, renderedValue, pii));
 
     /// <summary>
     /// Once-only outcome set. If a Run delegate reports multiple
@@ -100,6 +120,12 @@ internal sealed class CapturingRunContext : IVerificationRunContext
             ? new[] { _traceHash.GetCurrentHashAsUInt64() }
             : null;
 
+        // #344: attach the captured value-level trace, when capturing and
+        // something was actually recorded.
+        ExecutionTrace? trace = null;
+        if (_captureBindings && (_bindings!.Count > 0 || _branchPath!.Count > 0))
+            trace = new ExecutionTrace(_bindings!, _branchPath!);
+
         return new VerificationResult(
             EntryName: entry.Name,
             SourceFile: entry.SourceFile,
@@ -110,6 +136,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext
             Actual: _actual,
             Expected: _expected,
             TraceHashes: hashes,
-            TargetFunction: entry.TargetFunction);
+            TargetFunction: entry.TargetFunction,
+            Trace: trace);
     }
 }

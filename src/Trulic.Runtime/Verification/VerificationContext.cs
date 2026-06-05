@@ -56,4 +56,52 @@ public static class VerificationContext
         _current.Value?.RecordBranch(branchId, outcomeId);
         return value;
     }
+
+    /// <summary>
+    /// Records a binding's value for the value-level execution trace (#344),
+    /// when a capture is in flight. Generic so the value is only formatted
+    /// (<c>ToString</c>) when <see cref="IVerificationRunContext.CapturesBindings"/>
+    /// is true — normal verify runs pay nothing beyond a null/flag check.
+    /// </summary>
+    public static void RecordBinding<T>(int bindingId, string name, T value)
+    {
+        var ctx = _current.Value;
+        if (ctx is null || !ctx.CapturesBindings) return;
+        ctx.RecordBinding(bindingId, name, FormatValue(value), pii: false);
+    }
+
+    /// <summary>
+    /// Records a binding visit (formatting its value only under capture) and
+    /// returns <paramref name="value"/> unchanged, for expression-position
+    /// injection where a void call won't compile.
+    /// </summary>
+    public static T WithBinding<T>(int bindingId, string name, T value)
+    {
+        var ctx = _current.Value;
+        if (ctx is not null && ctx.CapturesBindings)
+            ctx.RecordBinding(bindingId, name, FormatValue(value), pii: false);
+        return value;
+    }
+
+    /// <summary>
+    /// Records an <c>@PII</c>-tagged binding (#344). The value is still rendered
+    /// in clear — verify inputs are synthetic — but flagged so the trace can
+    /// annotate it as governed data.
+    /// </summary>
+    public static void RecordBindingPii<T>(int bindingId, string name, T value)
+    {
+        var ctx = _current.Value;
+        if (ctx is null || !ctx.CapturesBindings) return;
+        ctx.RecordBinding(bindingId, name, FormatValue(value), pii: true);
+    }
+
+    private static string FormatValue<T>(T value) => value switch
+    {
+        null => "none",
+        // Invariant formatting so a captured trace reads identically regardless
+        // of machine locale (a Decimal/DateTimeOffset would otherwise render
+        // "100,5" under a comma-decimal culture and make output nondeterministic).
+        System.IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+        _ => value.ToString() ?? string.Empty,
+    };
 }

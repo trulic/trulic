@@ -165,6 +165,114 @@ public class CapturingRunContextTests
         Assert.Equal(cts.Token, observed);
     }
 
+    [Fact]
+    public void Default_Run_Does_Not_Capture_A_Value_Trace()
+    {
+        // Normal (non-capturing) run: emitted RecordBinding calls are no-ops
+        // and no ExecutionTrace is attached.
+        var result = VerificationExecutor.RunSingle(
+            entry: CreateEntry("NoCapture", ctx =>
+            {
+                VerificationContext.RecordBinding(0, "x", 41);
+                ctx.RecordBranch(0, 1);
+                ctx.Fail("41", "42");
+            }));
+
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Null(result.Trace);
+    }
+
+    [Fact]
+    public void Capture_Mode_Retains_Branch_Path_And_Binding_Values()
+    {
+        var ctx = new Internal.CapturingRunContext(
+            DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None,
+            captureBindings: true);
+
+        VerificationContext.SetCurrent(ctx);
+        try
+        {
+            VerificationContext.RecordBinding(0, "amount", 100);
+            ctx.RecordBranch(0, 0);
+            VerificationContext.RecordBinding(1, "discount", 0);
+            ctx.Fail("90", "100", "Wrong amount");
+        }
+        finally
+        {
+            VerificationContext.SetCurrent(null);
+        }
+
+        var result = ctx.ToResult(CreateEntry("Cap", _ => { }), exceptionMessage: null);
+
+        Assert.NotNull(result.Trace);
+        Assert.Collection(result.Trace!.Bindings,
+            b => { Assert.Equal("amount", b.Name); Assert.Equal("100", b.RenderedValue); Assert.False(b.Pii); },
+            b => { Assert.Equal("discount", b.Name); Assert.Equal("0", b.RenderedValue); Assert.False(b.Pii); });
+        Assert.Single(result.Trace.Branches);
+        Assert.Equal(new BranchStep(0, 0), result.Trace.Branches[0]);
+        // The #42 trace hash is still produced alongside the captured path.
+        Assert.NotNull(result.TraceHashes);
+    }
+
+    [Fact]
+    public void Pii_Binding_Is_Flagged_But_Shown_In_Clear_For_Synthetic_Data()
+    {
+        var ctx = new Internal.CapturingRunContext(
+            DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None,
+            captureBindings: true);
+
+        VerificationContext.SetCurrent(ctx);
+        try
+        {
+            VerificationContext.RecordBindingPii(0, "email", "ada@example.com");
+            ctx.Pass();
+        }
+        finally
+        {
+            VerificationContext.SetCurrent(null);
+        }
+
+        var result = ctx.ToResult(CreateEntry("Pii", _ => { }), exceptionMessage: null);
+
+        var binding = Assert.Single(result.Trace!.Bindings);
+        Assert.Equal("email", binding.Name);
+        Assert.True(binding.Pii);
+        // Verify inputs are synthetic, so the value is shown in clear.
+        Assert.Equal("ada@example.com", binding.RenderedValue);
+    }
+
+    [Fact]
+    public void Captured_Values_Use_Invariant_Formatting_Regardless_Of_Locale()
+    {
+        var prev = System.Threading.Thread.CurrentThread.CurrentCulture;
+        // de-DE renders a decimal with a comma; the trace must stay invariant.
+        System.Threading.Thread.CurrentThread.CurrentCulture =
+            new System.Globalization.CultureInfo("de-DE");
+        try
+        {
+            var ctx = new Internal.CapturingRunContext(
+                DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None,
+                captureBindings: true);
+            VerificationContext.SetCurrent(ctx);
+            try
+            {
+                VerificationContext.RecordBinding(0, "price", 100.5m);
+                ctx.Pass();
+            }
+            finally
+            {
+                VerificationContext.SetCurrent(null);
+            }
+
+            var result = ctx.ToResult(CreateEntry("Inv", _ => { }), exceptionMessage: null);
+            Assert.Equal("100.5", Assert.Single(result.Trace!.Bindings).RenderedValue);
+        }
+        finally
+        {
+            System.Threading.Thread.CurrentThread.CurrentCulture = prev;
+        }
+    }
+
     private static VerifyEntry CreateEntry(string name, Action<IVerificationRunContext> run) =>
         new VerifyEntry(
             Name: name,

@@ -47,6 +47,8 @@ public static class EventsFunctions
     /// </remarks>
     public static DomainOutcome<string> AddItem(string sku, int quantity)
     {
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "sku", sku);
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "quantity", quantity);
         var __intents = new List<IDomainIntent>();
         string __Inner()
         {
