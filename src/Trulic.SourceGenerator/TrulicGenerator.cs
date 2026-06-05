@@ -204,7 +204,9 @@ public sealed class TrulicGenerator : IIncrementalGenerator
 
             // Emit domain C# + verification manifests through the shared
             // orchestration (#234) so this generator and the `compile verify`
-            // CLI path produce byte-identical output for the same input.
+            // CLI path produce byte-identical output for the same input. The
+            // originating .trulic paths (for #344/#345 source mapping) flow in
+            // via modulePaths.
             foreach (var (hintName, sourceText) in
                 CodeGenPipeline.EmitProject(parsedModules, modulePaths, config))
             {

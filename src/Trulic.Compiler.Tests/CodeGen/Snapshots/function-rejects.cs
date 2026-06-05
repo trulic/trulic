@@ -48,6 +48,8 @@ public static class FunctionsFunctions
     /// </remarks>
     public static Result<decimal, DivisionError> Divide(int numerator, int denominator)
     {
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "numerator", numerator);
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "denominator", denominator);
         if (!((denominator != 0)))
         {
             return Result.Error<decimal, DivisionError>(DivisionError.DivideByZero(numerator));

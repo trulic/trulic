@@ -20,6 +20,8 @@ public static class FunctionsFunctions
     /// </remarks>
     public static int Add(int a, int b)
     {
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
         return (a + b);
     }
 

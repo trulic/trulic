@@ -22,6 +22,9 @@ export interface LiveDecoration {
   ShortMessage?: string;
   Expected?: string;
   Actual?: string;
+  /** #344 value-level execution trace lines for a failed row (binding
+   *  values + branch path), shown in the hover. */
+  Trace?: string[];
 }
 
 export interface LiveDecorationsParams {
@@ -81,6 +84,20 @@ export interface HoverModel {
   readonly isTrusted: boolean | { enabledCommands: string[] };
 }
 
+/** A backtick fence guaranteed longer than any backtick run in `lines`, so the
+ *  fenced content can never terminate the block early (CommonMark: a closing
+ *  fence must be at least as long as the opening, regardless of ≤3 leading
+ *  spaces). Minimum three backticks. */
+export function codeFenceFor(lines: readonly string[]): string {
+  let longest = 0;
+  for (const line of lines) {
+    for (const run of line.matchAll(/`+/g)) {
+      longest = Math.max(longest, run[0].length);
+    }
+  }
+  return "`".repeat(Math.max(3, longest + 1));
+}
+
 export function buildHoverModel(
   row: LiveDecoration,
   uri: string,
@@ -89,8 +106,19 @@ export function buildHoverModel(
     ? `**${row.State}** — ${row.ShortMessage}`
     : `**${row.State}**`;
 
+  // #344: the value-level execution trace renders as a fenced code block, so
+  // binding values display monospaced and can never be parsed as a command
+  // link (keeping the trust scoping below honest). The fence is chosen longer
+  // than any backtick run in the trace, so trace content can never close the
+  // block early and smuggle markdown / a command: link into a trusted hover.
+  const fence =
+    row.Trace && row.Trace.length > 0 ? codeFenceFor(row.Trace) : "";
+  const trace = fence
+    ? `\n\n${fence}\n${row.Trace!.join("\n")}\n${fence}`
+    : "";
+
   if (!hasDiff(row)) {
-    return { markdown: head, isTrusted: false };
+    return { markdown: head + trace, isTrusted: false };
   }
 
   const id = diffPayloadId(uri, row.EntryName);
@@ -99,7 +127,7 @@ export function buildHoverModel(
   );
   const link = `\n\n[Show expected/actual diff](command:${OPEN_VERIFY_DIFF_COMMAND}?${commandArgs})`;
   return {
-    markdown: head + link,
+    markdown: head + trace + link,
     commandArgs,
     isTrusted: { enabledCommands: [OPEN_VERIFY_DIFF_COMMAND] },
   };

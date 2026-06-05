@@ -42,10 +42,100 @@ public static class ExpressionEmitter
 
     private static int NextBranchId() => _branchIdCounter++;
 
+    /// <summary>
+    /// The originating <c>.trulic</c> source path for the function body
+    /// currently being emitted, or <c>null</c> when source mapping is off.
+    /// When set, statement emission maps user code with <c>#line N "path"</c>
+    /// directives and resets injected instrumentation with <c>#line default</c>
+    /// (#344), so runtime faults and Roslyn diagnostics on the emitted C#
+    /// resolve to the <c>.trulic</c> line rather than the generated file.
+    /// <para>
+    /// <c>ThreadStatic</c> for the same reason as <see cref="_emitBranchTracking"/> —
+    /// it avoids threading a new parameter through every emit signature. Set and
+    /// reset (to <c>null</c>) by <see cref="FunctionEmitter"/> around each body.
+    /// </para>
+    /// </summary>
+    [System.ThreadStatic]
+    private static string? _sourceFile;
+
+    /// <summary>Sets (or clears, with <c>null</c>) the source path for <c>#line</c> mapping.</summary>
+    public static void SetSourceFile(string? path) => _sourceFile = path;
+
+    /// <summary>Whether <c>#line</c> source mapping is active for the current emit.</summary>
+    public static bool SourceMappingActive => _sourceFile is not null;
+
+    /// <summary>
+    /// A <c>#line N "path"</c> directive (with trailing newline) pointing at a
+    /// statement's source location, or empty when mapping is off or the
+    /// location is non-positive. A synthetic / desugared node can carry a
+    /// <c>Line</c> of 0 (default location); <c>#line 0</c> is invalid C# and
+    /// would break Roslyn, so such nodes simply inherit the prevailing mapping.
+    /// </summary>
+    private static string LineDirective(SourceLocation location, string indent) =>
+        _sourceFile is null || location.Line <= 0
+            ? string.Empty
+            : $"{indent}#line {location.Line} \"{EscapeLinePath(_sourceFile)}\"\n";
+
+    /// <summary>
+    /// A <c>#line default</c> directive (with trailing newline) that resets line
+    /// mapping back to the generated file for the following synthetic /
+    /// instrumentation lines, or empty when mapping is off.
+    /// <para>
+    /// <c>#line hidden</c> would be wrong here: it only suppresses debugger
+    /// sequence points and leaves the prior <c>#line N "file.trulic"</c> mapping
+    /// in effect for compiler diagnostics, so a Roslyn error in emitted
+    /// scaffolding would be misattributed to a user <c>.trulic</c> line.
+    /// <c>#line default</c> restores the generated file's own numbering, so
+    /// synthetic code claims no <c>.trulic</c> location for diagnostics either (#344).
+    /// </para>
+    /// </summary>
+    public static string ResetLineMapping(string indent) =>
+        _sourceFile is null ? string.Empty : $"{indent}#line default\n";
+
+    private static string EscapeLinePath(string path) =>
+        path.Replace("\\", "\\\\").Replace("\"", "\\\"");
+
     private static string RecordBranchCall(int branchId, int outcomeId, string indent) =>
         _emitBranchTracking
-            ? $"{indent}Trulic.Runtime.Verification.VerificationContext.RecordBranch({branchId}, {outcomeId});\n"
+            ? $"{ResetLineMapping(indent)}{indent}Trulic.Runtime.Verification.VerificationContext.RecordBranch({branchId}, {outcomeId});\n"
             : string.Empty;
+
+    /// <summary>
+    /// Whether the emitter should inject binding-recording calls (#344). Enabled
+    /// by <see cref="FunctionEmitter"/> for functions under verification, the
+    /// same set that gets branch instrumentation.
+    /// </summary>
+    [System.ThreadStatic]
+    private static bool _emitBindingTracking;
+
+    /// <summary>Per-function binding-ID counter, assigned in emission (AST) order.</summary>
+    [System.ThreadStatic]
+    private static int _bindingIdCounter;
+
+    /// <summary>Enables / disables binding-tracking emission.</summary>
+    public static void SetBindingTrackingEnabled(bool enabled) => _emitBindingTracking = enabled;
+
+    /// <summary>Resets the per-function binding-ID counter.</summary>
+    public static void ResetBindingCounter() => _bindingIdCounter = 0;
+
+    private static int NextBindingId() => _bindingIdCounter++;
+
+    /// <summary>
+    /// A <c>RecordBinding</c>/<c>RecordBindingPii</c> instrumentation call
+    /// (reset with <c>#line default</c>) capturing a binding's value for the
+    /// value-level execution trace (#344), or empty when binding tracking is off.
+    /// The value is only formatted at runtime under capture, so normal verify
+    /// runs pay nothing. <paramref name="csharpName"/> is the emitted variable to
+    /// read; <paramref name="sourceName"/> is the Trulic name shown in the trace.
+    /// </summary>
+    public static string EmitBindingRecord(string csharpName, string sourceName, bool pii, string indent)
+    {
+        if (!_emitBindingTracking) return string.Empty;
+        var id = NextBindingId();
+        var method = pii ? "RecordBindingPii" : "RecordBinding";
+        return $"{ResetLineMapping(indent)}{indent}Trulic.Runtime.Verification.VerificationContext.{method}"
+            + $"({id}, \"{CommonEmitter.EscapeStringLiteral(sourceName)}\", {csharpName});\n";
+    }
 
     /// <summary>
     /// Emits an expression, coercing a literal whose target type is a
@@ -118,6 +208,8 @@ public static class ExpressionEmitter
         }
         if (block.TrailingExpr is not null)
         {
+            // #344: map the trailing/return expression to its .trulic line.
+            sb.Append(LineDirective(block.TrailingExpr.Location, indent));
             // A statement-shaped match (arms that return/reject via blocks)
             // lowers to a switch statement; its arms drive control flow
             // directly, so it must not be wrapped in `return Result.Ok(...)`.
@@ -137,6 +229,11 @@ public static class ExpressionEmitter
         IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
     {
         var sb = new StringBuilder();
+        // #344: map this statement back to its .trulic line. Injected
+        // instrumentation (RecordBranch, below) re-asserts #line default, and
+        // the next statement re-asserts its own #line, so synthetic code never
+        // inherits a user location.
+        sb.Append(LineDirective(node.Location, indent));
         switch (node)
         {
             case LetStatement let:
@@ -154,6 +251,10 @@ public static class ExpressionEmitter
                         : "var";
                     sb.AppendLine($"{indent}{letType} {let.Name} = {Emit(let.Value)};");
                 }
+                // #344: capture the binding's value for the failure trace.
+                // Cleartext: `let`-flow PII tainting is deferred (#344 follow-up),
+                // and verify inputs are synthetic anyway.
+                sb.Append(EmitBindingRecord(let.Name, let.Name, pii: false, indent));
                 break;
 
             case ReturnStatement ret:

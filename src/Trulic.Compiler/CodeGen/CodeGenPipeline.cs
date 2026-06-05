@@ -108,7 +108,7 @@ public static class CodeGenPipeline
             var module = orderedModules[k];
             var sourceFile = orderedPaths[k];
 
-            foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, orderedModules, moduleLookup, eventUnionNames, config))
+            foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile))
             {
                 emitted.Add((module.Name, true, hintName, sourceText));
                 domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
