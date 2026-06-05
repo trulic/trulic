@@ -72,4 +72,10 @@ public class ExecutionTraceRendererTests
     {
         Assert.Empty(ExecutionTraceRenderer.Render(ExecutionTrace.Empty));
     }
+
+    [Fact]
+    public void Null_Trace_Renders_Nothing()
+    {
+        Assert.Empty(ExecutionTraceRenderer.Render(null));
+    }
 }

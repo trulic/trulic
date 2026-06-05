@@ -16,9 +16,9 @@ public static class ExecutionTraceRenderer
     /// Plain-text lines explaining a failure: each captured binding as
     /// <c>name = value</c> (with a <c>@PII</c> marker when the binding is
     /// governed), followed by a compact branch path. Empty when there is
-    /// nothing to show.
+    /// nothing to show (including a null or empty trace).
     /// </summary>
-    public static IReadOnlyList<string> Render(ExecutionTrace trace)
+    public static IReadOnlyList<string> Render(ExecutionTrace? trace)
     {
         var lines = new List<string>();
         if (trace is null || trace.IsEmpty)
