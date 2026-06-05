@@ -149,9 +149,6 @@ trulic compile check --input ./domain
 
 # Render living documentation (JSON + Markdown + Mermaid state diagrams)
 trulic compile docs --input ./domain --output ./docs-out
-
-# Initialize a new project
-trulic init
 ```
 
 When a verification fails, `compile verify` re-runs that row and prints the parameter and `let` binding values that produced the failure inline beneath it — a value-level trace, no debugger or breakpoints (see language-reference §6.11). Runtime faults also resolve back to the `.trulic` line via emitted `#line` mapping.

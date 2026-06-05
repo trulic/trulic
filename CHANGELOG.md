@@ -75,6 +75,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   snippets also now honor `NO_COLOR` by presence per the
   [standard](https://no-color.org/), matching an empty value.
 
+### Removed
+
+- **`trulic init` command** (#342). The scaffolder produced only a three-line
+  `.trulic` stub and a `.gitignore` entry — no `.csproj`, generator reference,
+  or pinned tool manifest — and its "next steps" still pointed at the removed
+  `compile run`. Removed pending a from-scratch rebuild that emits a buildable,
+  toolchain-wired project (#342).
+
 ## [0.2.0] - 2026-06-02
 
 Verification-depth release: the unified in-process verification runtime,

@@ -66,10 +66,6 @@ app.Configure(config =>
         });
     });
 
-    config.AddCommand<InitCommand>("init")
-        .WithDescription("Initialize a new Trulic project in the current directory")
-        .WithExample("init", "--name", "MyDomain");
-
     config.AddCommand<LspCommand>("lsp")
         .WithDescription("Start the Trulic language server over stdio");
 });
