@@ -35,26 +35,59 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             },
             isEnabledByDefault: true));
 
+    // Apply the project's trulic.json severity overrides to a diagnostic for
+    // *reporting*, mirroring how the CLI renders/fails on
+    // TrulicProjectConfigLoader.ApplyOverrides (#234). Returns null when the
+    // code is overridden to "none" (suppressed). Emission stays gated on the
+    // intrinsic (pre-override) severity, matching the CLI, which still compiles
+    // a project whose only "errors" are escalated suggestions.
+    private static CompilerDiagnostic? ApplyOverride(
+        CompilerDiagnostic diag, Trulic.Compiler.Config.TrulicProjectConfig? config)
+    {
+        if (config is null || !config.Diagnostics.TryGetValue(diag.Code, out var ov))
+            return diag;
+
+        switch (ov)
+        {
+            case Trulic.Compiler.Config.ConfigSeverityOverride.None:
+                return null;
+            case Trulic.Compiler.Config.ConfigSeverityOverride.Error:
+                return diag with { Severity = CompilerSeverity.Error };
+            case Trulic.Compiler.Config.ConfigSeverityOverride.Warning:
+                return diag with { Severity = CompilerSeverity.Warning };
+            default:
+                return diag with { Severity = CompilerSeverity.Info };
+        }
+    }
+
     // Trulic's SourceLocation carries a 1-based line/column but no character
-    // offset, so we project it onto an external Location with a zero-width span.
-    // <paramref name="filePath"/> is the originating .trulic file when known
-    // (parse diagnostics), so MSBuild/IDE consumers can navigate to the right
-    // file; semantic diagnostics span the whole module set and pass null. The
-    // CLI renders the same line/column, keeping the two paths in parity on
-    // position (the file is extra navigation the CLI's text output doesn't show).
-    // A diagnostic with no usable position (line/column < 1) reports at
-    // Location.None.
-    private static Location LocationFor(CompilerDiagnostic diag, string? filePath)
+    // offset, so we project it onto an external Location. When the file's text
+    // is available (parse diagnostics) we compute the absolute character offset
+    // for the TextSpan so IDE consumers that use it place the squiggle at the
+    // right spot rather than at char 0; <paramref name="filePath"/> makes it
+    // navigable. Semantic diagnostics span the whole module set, carry no file,
+    // and pass null text (the CLI shows the same line/column either way, keeping
+    // the two paths in parity on position). A diagnostic with no usable position
+    // (line/column < 1) reports at Location.None.
+    private static Location LocationFor(
+        CompilerDiagnostic diag, string? filePath, Microsoft.CodeAnalysis.Text.SourceText? sourceText)
     {
         var line = diag.Location.Line;
         var column = diag.Location.Column;
         if (line < 1 || column < 1)
             return Location.None;
 
+        var start = 0;
+        if (sourceText != null && line - 1 < sourceText.Lines.Count)
+        {
+            var textLine = sourceText.Lines[line - 1];
+            start = textLine.Start + System.Math.Min(column - 1, textLine.Span.Length);
+        }
+
         var pos = new Microsoft.CodeAnalysis.Text.LinePosition(line - 1, column - 1);
         return Location.Create(
             filePath: filePath ?? string.Empty,
-            textSpan: new Microsoft.CodeAnalysis.Text.TextSpan(0, 0),
+            textSpan: new Microsoft.CodeAnalysis.Text.TextSpan(start, 0),
             lineSpan: new Microsoft.CodeAnalysis.Text.LinePositionSpan(pos, pos));
     }
 
@@ -67,11 +100,11 @@ public sealed class TrulicGenerator : IIncrementalGenerator
         {
             var sourceText = file.GetText(ct);
             if (sourceText == null)
-                return (Module: (ModuleDecl?)null, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)System.Array.Empty<CompilerDiagnostic>(), Path: file.Path);
+                return (Module: (ModuleDecl?)null, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)System.Array.Empty<CompilerDiagnostic>(), Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)null);
 
             var source = sourceText.ToString();
             var (module, diagnostics) = TrulicParser.TryParse(source);
-            return (Module: module, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)diagnostics, Path: file.Path);
+            return (Module: module, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)diagnostics, Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)sourceText);
         });
 
         var collected = parsed.Collect();
@@ -88,12 +121,14 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 if (text == null)
                     return (Config: (Trulic.Compiler.Config.TrulicProjectConfig?)null,
                             Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)System.Array.Empty<CompilerDiagnostic>(),
-                            Path: file.Path);
+                            Path: file.Path,
+                            Text: (Microsoft.CodeAnalysis.Text.SourceText?)null);
 
                 var (config, diagnostics) = Trulic.Compiler.Config.TrulicProjectConfigLoader.Parse(text.ToString(), file.Path);
                 return (Config: (Trulic.Compiler.Config.TrulicProjectConfig?)config,
                         Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)diagnostics,
-                        Path: file.Path);
+                        Path: file.Path,
+                        Text: (Microsoft.CodeAnalysis.Text.SourceText?)text);
             })
             .Collect();
 
@@ -104,8 +139,9 @@ public sealed class TrulicGenerator : IIncrementalGenerator
 
             // Each diagnostic is paired with the file it came from (null when it
             // spans the whole module set) so it can be reported against the right
-            // source — parse diagnostics carry their originating .trulic path.
-            var allDiagnostics = new System.Collections.Generic.List<(CompilerDiagnostic Diag, string? Path)>();
+            // source — parse diagnostics carry their originating .trulic path and
+            // text (for an accurate location), semantic ones carry neither.
+            var allDiagnostics = new System.Collections.Generic.List<(CompilerDiagnostic Diag, string? Path, Microsoft.CodeAnalysis.Text.SourceText? Text)>();
             var parsedModules = new System.Collections.Generic.List<ModuleDecl>();
             // Parallel list of source-file paths so ManifestEmitter can
             // stamp every VerifyEntry with the originating .trulic path.
@@ -118,7 +154,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             foreach (var entry in configEntries)
             {
                 foreach (var diag in entry.Diagnostics)
-                    allDiagnostics.Add((diag, entry.Path));
+                    allDiagnostics.Add((diag, entry.Path, entry.Text));
                 if (config == null && entry.Config != null)
                     config = entry.Config;
             }
@@ -126,7 +162,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             foreach (var entry in modules)
             {
                 foreach (var diag in entry.Diagnostics)
-                    allDiagnostics.Add((diag, entry.Path));
+                    allDiagnostics.Add((diag, entry.Path, entry.Text));
                 if (entry.Module != null)
                 {
                     parsedModules.Add(entry.Module);
@@ -135,23 +171,32 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             }
 
             // Run semantic analysis. These diagnostics span the analysed module
-            // set rather than one file, so they carry no path.
+            // set rather than one file, so they carry no path/text.
             if (parsedModules.Count > 0)
             {
                 var result = SemanticAnalyzer.Analyze(parsedModules, config);
                 foreach (var diag in result.Diagnostics)
-                    allDiagnostics.Add((diag, null));
+                    allDiagnostics.Add((diag, null, null));
             }
 
-            // Report diagnostics under their real Trulic codes + positions.
+            // Report diagnostics under their real Trulic codes + positions, with
+            // trulic.json severity overrides applied so the generator surfaces
+            // the same severities the CLI renders (#234). Emission is gated on
+            // the *intrinsic* error severity (a suppressed/escalated suggestion
+            // doesn't change whether the program is well-formed), matching the
+            // CLI, which compiles regardless of overrides.
             var hasErrors = false;
-            foreach (var (diag, path) in allDiagnostics)
+            foreach (var (diag, path, text) in allDiagnostics)
             {
-                spc.ReportDiagnostic(Microsoft.CodeAnalysis.Diagnostic.Create(
-                    DescriptorFor(diag), LocationFor(diag, path), diag.Message));
-
                 if (diag.Severity == CompilerSeverity.Error)
                     hasErrors = true;
+
+                var reported = ApplyOverride(diag, config);
+                if (reported is null)
+                    continue; // overridden to "none" — suppressed
+
+                spc.ReportDiagnostic(Microsoft.CodeAnalysis.Diagnostic.Create(
+                    DescriptorFor(reported), LocationFor(reported, path, text), reported.Message));
             }
 
             if (hasErrors)
