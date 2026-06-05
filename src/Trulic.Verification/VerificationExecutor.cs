@@ -44,7 +44,9 @@ public static class VerificationExecutor
             // is paid only on failures. Deterministic because verified
             // functions are pure (ADR-0005) and verify inputs are fixed, so the
             // re-run reproduces the same failure with the same values.
-            if (result.State == VerificationState.Failed)
+            // The trace is best-effort enrichment of an already-authoritative
+            // result, so skip the extra run if cancellation arrived meanwhile.
+            if (result.State == VerificationState.Failed && !cancellationToken.IsCancellationRequested)
             {
                 var captured = RunCore(entry, captureBindings: true, cancellationToken);
                 if (captured.Trace is { IsEmpty: false } trace)

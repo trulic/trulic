@@ -72,6 +72,27 @@ public class ValueTraceReRunTests
         Assert.Equal(2, runs); // hot run + on-failure capture re-run
     }
 
+    [Fact]
+    public void Cancellation_Between_Runs_Skips_The_Capture_ReRun()
+    {
+        using var cts = new CancellationTokenSource();
+        var runs = 0;
+        var entry = Entry("CancelMid", ctx =>
+        {
+            runs++;
+            cts.Cancel(); // cancellation arrives during the first (hot-path) run
+            ctx.Fail("a", "b");
+        });
+
+        var result = Assert.Single(VerificationExecutor.Run(new[] { entry }, cts.Token));
+
+        // The authoritative result is preserved, but the optional capture
+        // re-run is skipped once cancellation is observed.
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Equal(1, runs);
+        Assert.Null(result.Trace);
+    }
+
     /// <summary>
     /// Builds an entry whose Run delegate sets the ambient verification context
     /// (as emitted manifest delegates do) so the static RecordBinding helpers
