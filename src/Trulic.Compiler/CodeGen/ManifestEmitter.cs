@@ -922,7 +922,7 @@ public static class ManifestEmitter
     /// root bare members at <see cref="SubjectVar"/>) and the declaring
     /// module's function names + emitted class (to qualify bare local calls).
     /// </summary>
-    private readonly record struct PredicateRewrite(
+    internal readonly record struct PredicateRewrite(
         ISet<string> SubjectFields,
         string SubjectVar,
         ISet<string> LocalFunctions,
@@ -946,7 +946,7 @@ public static class ManifestEmitter
     /// calls to the declaring module's own functions are qualified to the
     /// emitted functions class so they resolve in the separate manifest class.
     /// </summary>
-    private static AstNode RootSubjectMembers(AstNode node, PredicateRewrite ctx)
+    internal static AstNode RootSubjectMembers(AstNode node, PredicateRewrite ctx)
     {
         switch (node)
         {
@@ -1067,19 +1067,37 @@ public static class ManifestEmitter
                 };
 
             // Match-arm and table-row bodies parse as standalone statements; a
-            // single-expression body reduces to one of these wrappers. Block
-            // bodies are left untouched: a brace-bodied arm in a predicate is
-            // not expression-emittable (ExpressionEmitter renders an
-            // `/* unsupported expr: Block */` placeholder), so rooting members
-            // inside it would not help — the limitation is upstream of here.
+            // single-expression body reduces to one of these wrappers, which is
+            // expression-emittable and so rooted here. Non-expression bodies
+            // (a brace block, or a bare return/reject/if/let/emit) are rejected
+            // upstream by TRULIC2050 — a predicate is an expression, so such a
+            // body never reaches a well-formed predicate — and fall through to
+            // the throwing default below as a fail-closed backstop.
             case ExprStatement exprStmt:
                 return exprStmt with { Expression = RootSubjectMembers(exprStmt.Expression, ctx) };
 
             case ReturnStatement ret:
                 return ret with { Value = RootSubjectMembers(ret.Value, ctx) };
 
-            default:
+            // Leaf nodes with no subject members to root: literals, None, and
+            // any identifier / qualified identifier whose head is not a subject
+            // field (a local binding, or a variant / example reference such as
+            // `OrderStatus.Paid`). These intentionally pass through unchanged —
+            // distinct from the throwing default, which fails closed (#340) on a
+            // node that should never appear in a predicate. Without this split a
+            // forgotten expression node would silently pass through unrooted,
+            // emitting subtly wrong C# (the #334 ConstructExpr/MatchExpr class of
+            // bug) instead of a loud failure.
+            case LiteralExpr:
+            case NoneExpr:
+            case IdentifierExpr:
+            case QualifiedIdentifierExpr:
                 return node;
+
+            default:
+                throw new InvalidOperationException(
+                    $"RootSubjectMembers cannot rewrite {node.GetType().Name} in a verify "
+                    + "predicate; it is not a predicate-position expression node.");
         }
 
         // Roots the value position of a with/construct assignment, leaving the
