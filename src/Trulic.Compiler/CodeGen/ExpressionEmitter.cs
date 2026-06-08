@@ -162,6 +162,27 @@ public static class ExpressionEmitter
         return Emit(value);
     }
 
+    /// <summary>
+    /// Whether <see cref="Emit"/> can lower <paramref name="node"/> as a C#
+    /// expression — the single source of truth for "expression-emittable",
+    /// shared with the analyzer (TRULIC2050) so a friendly diagnostic and the
+    /// codegen guard below can never disagree about what is emittable. Returns
+    /// <c>false</c> for blocks, statements, and declarations: nodes that only
+    /// lower in statement position (or not at all). An <see cref="ExprStatement"/>
+    /// is transparent — emittable exactly when its wrapped expression is, mirroring
+    /// the unwrap in <see cref="Emit"/>.
+    /// </summary>
+    public static bool CanEmit(AstNode node) => node switch
+    {
+        LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr or BinaryExpr
+            or UnaryExpr or CallExpr or MemberAccessExpr or IndexExpr or WithExpr
+            or MatchExpr or TableExpr or ConstructExpr or SomeExpr or NoneExpr
+            or IfExpr or ListExpr or RoundedDivisionExpr or FieldAssignment
+            or LambdaExpr => true,
+        ExprStatement es => CanEmit(es.Expression),
+        _ => false,
+    };
+
     /// <summary>Emits a C# expression from an AST node.</summary>
     public static string Emit(AstNode node) => node switch
     {
@@ -189,7 +210,15 @@ public static class ExpressionEmitter
         // through to the bare Expr branch — so `Draft => 0` arms arrive
         // here as ExprStatement(LiteralExpr 0). Transparently unwrap.
         ExprStatement es => Emit(es.Expression),
-        _ => $"/* unsupported expr: {node.GetType().Name} */"
+        // Fail closed (#340): a node that is not expression-emittable used to
+        // render as `/* unsupported expr: X */` — uncompilable C# that surfaced
+        // only when the generated code was compiled. Throwing here turns that
+        // silent leak into a loud codegen failure. Reaching it on user input is
+        // a compiler bug: the analyzer (TRULIC2050) rejects non-expression
+        // constructs in expression position first, via the same CanEmit gate.
+        _ => throw new InvalidOperationException(
+            $"ExpressionEmitter cannot lower {node.GetType().Name} as a C# expression; "
+            + "it is not expression-emittable (see ExpressionEmitter.CanEmit / TRULIC2050)."),
     };
 
     /// <summary>Emits a block of statements as C# code lines.</summary>

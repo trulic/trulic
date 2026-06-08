@@ -760,4 +760,90 @@ public class ExpressionEmitterTests
 
         Assert.Contains("Result.Ok<int, TestError>(", code);
     }
+
+    // -- #340: CanEmit classifier + fail-closed Emit ------------------------
+
+    private static readonly SourceLocation Loc = new(1, 1);
+
+    public static TheoryData<AstNode> ExpressionEmittableNodes() => new()
+    {
+        new LiteralExpr(LiteralKind.Integer, "1", Loc),
+        new IdentifierExpr("x", Loc),
+        new QualifiedIdentifierExpr(new[] { "A", "B" }, Loc),
+        new BinaryExpr(new IdentifierExpr("x", Loc), "+", new IdentifierExpr("y", Loc), Loc),
+        new UnaryExpr("-", new IdentifierExpr("x", Loc), Loc),
+        new CallExpr(new IdentifierExpr("f", Loc), Array.Empty<AstNode>(), Loc),
+        new MemberAccessExpr(new IdentifierExpr("x", Loc), "M", Loc),
+        new IndexExpr(new IdentifierExpr("x", Loc), new LiteralExpr(LiteralKind.Integer, "0", Loc), Loc),
+        new WithExpr(new IdentifierExpr("x", Loc), Array.Empty<AstNode>(), Loc),
+        new MatchExpr(new IdentifierExpr("x", Loc), Array.Empty<MatchArm>(), Loc),
+        new TableExpr(Array.Empty<AstNode>(), new[] { new TableRow(Array.Empty<AstNode>(), new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc) }, Loc),
+        new ConstructExpr(TypeRef.Simple("Foo"), Array.Empty<FieldAssignment>(), Loc),
+        new SomeExpr(new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
+        new NoneExpr(Loc),
+        new IfExpr(new IdentifierExpr("c", Loc), new LiteralExpr(LiteralKind.Integer, "1", Loc), new LiteralExpr(LiteralKind.Integer, "2", Loc), Loc),
+        new ListExpr(Array.Empty<AstNode>(), Loc),
+        new RoundedDivisionExpr(new IdentifierExpr("x", Loc), new IdentifierExpr("y", Loc), "HalfUp", 2, Loc),
+        new FieldAssignment(new[] { "F" }, new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
+        new LambdaExpr("p", new IdentifierExpr("p", Loc), Loc),
+        // ExprStatement wrapping an expression is transparently emittable.
+        new ExprStatement(new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
+    };
+
+    public static TheoryData<AstNode> NonExpressionEmittableNodes() => new()
+    {
+        new Block(Array.Empty<AstNode>(), null, Loc),
+        new ReturnStatement(new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
+        new RejectStatement(new IdentifierExpr("e", Loc), Loc),
+        new LetStatement("y", null, new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
+        new EmitStatement(new IdentifierExpr("e", Loc), Loc),
+        new IfStatement(new IdentifierExpr("c", Loc), new Block(Array.Empty<AstNode>(), null, Loc), null, Loc),
+    };
+
+    [Fact]
+    public void CanEmit_False_ForExprStatementWrappingNonExpression()
+    {
+        // ExprStatement is transparent: emittable only when its inner node is.
+        var wrapped = new ExprStatement(new Block(Array.Empty<AstNode>(), null, Loc), Loc);
+        Assert.False(ExpressionEmitter.CanEmit(wrapped));
+        // Emit unwraps it and throws naming the real offender (the Block).
+        var ex = Assert.Throws<InvalidOperationException>(() => ExpressionEmitter.Emit(wrapped));
+        Assert.Contains("Block", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(ExpressionEmittableNodes))]
+    public void CanEmit_True_ForExpressionEmittableNodes(AstNode node)
+    {
+        Assert.True(ExpressionEmitter.CanEmit(node),
+            $"CanEmit should be true for {node.GetType().Name}");
+    }
+
+    [Theory]
+    [MemberData(nameof(NonExpressionEmittableNodes))]
+    public void CanEmit_False_ForNonExpressionNodes(AstNode node)
+    {
+        Assert.False(ExpressionEmitter.CanEmit(node),
+            $"CanEmit should be false for {node.GetType().Name}");
+    }
+
+    [Theory]
+    [MemberData(nameof(ExpressionEmittableNodes))]
+    public void Emit_DoesNotThrow_WhenCanEmitIsTrue(AstNode node)
+    {
+        // The codegen guard and the analyzer must agree: anything CanEmit
+        // green-lights must actually lower without throwing.
+        var ex = Record.Exception(() => ExpressionEmitter.Emit(node));
+        Assert.Null(ex);
+    }
+
+    [Theory]
+    [MemberData(nameof(NonExpressionEmittableNodes))]
+    public void Emit_Throws_WhenCanEmitIsFalse(AstNode node)
+    {
+        // Fail closed: a non-expression-emittable node must throw, not render
+        // an `/* unsupported */` comment that compiles to garbage.
+        var ex = Assert.Throws<InvalidOperationException>(() => ExpressionEmitter.Emit(node));
+        Assert.Contains(node.GetType().Name, ex.Message, StringComparison.Ordinal);
+    }
 }
