@@ -276,6 +276,17 @@ public static class DiagnosticCodes
     /// </summary>
     public const string UnreachableMatchArm = "TRULIC2049";
 
+    /// <summary>
+    /// A <c>match</c> used in expression position has a non-expression arm body
+    /// — a brace block, or a bare <c>return</c>/<c>reject</c>/<c>if</c>/<c>let</c>/
+    /// <c>emit</c>. Such bodies only lower where the match is a statement (its
+    /// own control flow); in expression position the code generator cannot lower
+    /// them, so they are rejected here with a source location instead of failing
+    /// closed in codegen. The fix is to give every arm an expression body, or to
+    /// hoist the match into statement position.
+    /// </summary>
+    public const string NonExpressionMatchArm = "TRULIC2050";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
