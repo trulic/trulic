@@ -1,0 +1,19 @@
+extern module Standard.Encoding
+
+error EncodingError
+  InvalidHexCharacter(Position: Integer, Character: String)
+  InvalidHexLength(Length: Integer)
+  InvalidBase64Character(Position: Integer, Character: String)
+  InvalidUtf8Sequence(Position: Integer)
+
+public extern FromBase64(text: String): Result<Bytes, EncodingError>
+
+public extern FromHex(text: String): Result<Bytes, EncodingError>
+
+public extern FromUtf8(data: Bytes): Result<String, EncodingError>
+
+public extern ToBase64(data: Bytes): String
+
+public extern ToHex(data: Bytes): String
+
+public extern ToUtf8(text: String): Bytes

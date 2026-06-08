@@ -76,6 +76,11 @@ public sealed class SemanticAnalyzer
                 diagnostics.Add(table.Diagnostics[i]);
         }
 
+        // Phase 2.1: examples-tier boundary (#277, TRULIC2051). A module
+        // outside the Examples.* namespace may not import from it — examples
+        // are teaching artifacts, not a dependency surface.
+        diagnostics.AddRange(ExamplesImportAnalyzer.Analyze(modules));
+
         // Phase 2.5: recursion detection on the original AST so the call
         // targets are still bare IdentifierExpr / QualifiedIdentifierExpr
         // before UFCS rewrites them into static method calls.

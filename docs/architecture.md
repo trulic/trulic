@@ -68,7 +68,31 @@ Any public member missing from both files fails the build; any listed member tha
 
 Behavioral invariants that a signature baseline cannot express — for example, that the value types stay structs whose `default` is the empty / `None` case — are guarded by `RuntimeAbiTests` in `Trulic.Compiler.Tests`.
 
-## 7. Source Compatibility
+## 7. Tier Boundaries & Stdlib API Surface
+
+Trulic code lives in three tiers with distinct stability and import rules. Keeping the boundary explicit stops examples from silently becoming a de-facto standard library, and stops the standard library from accreting domain-specific types.
+
+| Tier | What it is | Where | Importable from user code | Stability |
+|---|---|---|---|---|
+| **Compiler intrinsics** | Primitives that need parser/typechecker support — `Integer`, `String`, `Decimal`, `Bytes`, `Option`, `Result`, `List`, `Map`, `Uuid`, `Boolean`, `Date`, `Time`, `DateTime`, `ZonedDate`, `Duration`, `Byte`, `Seed`. | In the compiler; cannot be written in user syntax. | Always available; no `import`. | Hard-coded; changes go through the language reference and a compiler version bump. |
+| **Stdlib modules** | Ordinary `.trulic` modules shipped with the compiler under `Standard.*` — `Money`, `Security`, `Encoding`. | `stdlib/`. | Yes, via `import Standard.…`. | Public-surface snapshot discipline (below). |
+| **Examples** | Teaching artifacts under `Examples.*`. | `examples/`. | **No** — a non-`Examples.*` module importing `Examples.*` is rejected (`TRULIC2051`). | None; examples track best practice and may change freely. |
+
+**Where does X go?**
+
+1. Does X need parser or typechecker support to exist? → **intrinsic**.
+2. Does X pass the four-part stdlib admission test (language reference §3.4: cross-domain invariant, error-prone, not a liability, not a mutable dataset)? → **stdlib**.
+3. Otherwise — a pattern adopters should learn from but write themselves? → **example**.
+
+The examples boundary is enforced at compile time by `ExamplesImportAnalyzer`. It keys on the importing module's declared namespace, never on the source file's path, so it holds for in-memory, generated, and unsaved sources alike. Unlike other semantic diagnostics it is overridable via `trulic.json`: the boundary is structural, not a soundness floor, so an adopter who deliberately vendors an example as their own code may downgrade it.
+
+### 7.1 Stdlib source API surface
+
+Stdlib modules are the source-level analogue of the Runtime ABI: user code `import`s their types and functions, so an accidental rename or signature change is a breaking change. The public surface of each `stdlib/*.trulic` module — exported types, function signatures, union and error variants, shape and trait fields — is pinned to a checked-in snapshot at `stdlib/<Module>.public.txt`, rendered and compared by `StdlibPublicApiTests`.
+
+Any change to a module's surface fails the build with a diff against its snapshot; an intentional change is accepted by re-running with `UPDATE_GOLDENS=1`, making the API change a deliberate, reviewable edit separate from the source diff. A new stdlib module ships with no snapshot, which fails the test until its baseline is committed — the surface cannot ship unlocked. Behaviour (check/verify/proof blocks, bodies) is deliberately excluded; only the surface is contract.
+
+## 8. Source Compatibility
 
 Pre-1.0, Trulic offers **no cross-version compatibility guarantees** for `.trulic` source. A package authored against one version cannot be assumed to parse, semantically resolve, or hash identically under another. Producers and consumers of shared `.trulic` source must pin the same Trulic toolchain version.
 

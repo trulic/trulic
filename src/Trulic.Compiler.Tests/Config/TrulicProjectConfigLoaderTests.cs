@@ -428,6 +428,27 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Fact]
+    public void Load_OverridableCode_TRULIC2051_ExamplesImport_IsAccepted()
+    {
+        // #277: the examples-tier boundary is structural, not a soundness floor,
+        // so it is the one TRULIC2xxx code that is deliberately overridable —
+        // the inverse of the 3011 purity carve-out. An adopter who vendors an
+        // example as their own code may downgrade or silence it.
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC2051": "none"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(ConfigSeverityOverride.None, config.Diagnostics["TRULIC2051"]);
+    }
+
+    [Fact]
     public void Load_NonExistentFile_EmitsParseError()
     {
         var (config, diags) = TrulicProjectConfigLoader.Load("/nonexistent/path/trulic.json");
