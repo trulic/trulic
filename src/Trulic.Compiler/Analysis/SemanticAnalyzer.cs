@@ -189,6 +189,13 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             diagnostics.AddRange(IfRejectPreconditionAnalyzer.Analyze(module));
 
+        // Phase 14: reject matches used in expression position with a
+        // non-expression (block / statement) arm body — code generation cannot
+        // lower them, so fail with a located diagnostic rather than a codegen
+        // throw (#340, TRULIC2050). Runs on the rewritten AST that codegen sees.
+        foreach (var module in rewrittenModules)
+            diagnostics.AddRange(ExpressionPositionMatchAnalyzer.Analyze(module));
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no
