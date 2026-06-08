@@ -163,14 +163,18 @@ public static class ExpressionEmitter
     }
 
     /// <summary>
-    /// Whether <see cref="Emit"/> can lower <paramref name="node"/> as a C#
-    /// expression — the single source of truth for "expression-emittable",
-    /// shared with the analyzer (TRULIC2050) so a friendly diagnostic and the
-    /// codegen guard below can never disagree about what is emittable. Returns
-    /// <c>false</c> for blocks, statements, and declarations: nodes that only
-    /// lower in statement position (or not at all). An <see cref="ExprStatement"/>
-    /// is transparent — emittable exactly when its wrapped expression is, mirroring
-    /// the unwrap in <see cref="Emit"/>.
+    /// Whether <paramref name="node"/>'s own kind is one that <see cref="Emit"/>
+    /// lowers as a C# expression — a <em>shallow</em> classifier, the single
+    /// source of truth for which node kinds are expression-emittable. It does
+    /// <b>not</b> inspect children: a <see cref="MatchExpr"/> returns <c>true</c>
+    /// even when an arm body is a block, so <see cref="Emit"/> can still throw
+    /// while lowering that child. Depth is the caller's job — the analyzer
+    /// (TRULIC2050) walks the tree and applies this gate per node, so the
+    /// friendly diagnostic and the codegen guard agree on the per-node verdict.
+    /// Returns <c>false</c> for blocks, statements, and declarations: kinds that
+    /// only lower in statement position (or not at all). An
+    /// <see cref="ExprStatement"/> is transparent — emittable exactly when its
+    /// wrapped expression is, mirroring the unwrap in <see cref="Emit"/>.
     /// </summary>
     public static bool CanEmit(AstNode node) => node switch
     {
