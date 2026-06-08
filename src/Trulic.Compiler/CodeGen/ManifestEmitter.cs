@@ -1066,13 +1066,16 @@ public static class ManifestEmitter
                     }).ToList(),
                 };
 
-            // Match-arm and table-row bodies parse as standalone statements; a
-            // single-expression body reduces to one of these wrappers, which is
-            // expression-emittable and so rooted here. Non-expression bodies
-            // (a brace block, or a bare return/reject/if/let/emit) are rejected
-            // upstream by TRULIC2050 — a predicate is an expression, so such a
-            // body never reaches a well-formed predicate — and fall through to
-            // the throwing default below as a fail-closed backstop.
+            // A match-arm body parses as a standalone statement: an expression
+            // body reduces to an ExprStatement, and a `return` body to a
+            // ReturnStatement — both rooted here. (Table-row results parse via
+            // ParseExpr, so they arrive as plain expressions handled by the
+            // cases above, never as statement wrappers.) The remaining
+            // non-expression arm bodies — a brace block, or a bare
+            // reject/if/let/emit — are rejected upstream by TRULIC2050 (a
+            // predicate is an expression, so such a body never reaches a
+            // well-formed predicate) and hit the throwing default below as a
+            // fail-closed backstop.
             case ExprStatement exprStmt:
                 return exprStmt with { Expression = RootSubjectMembers(exprStmt.Expression, ctx) };
 
