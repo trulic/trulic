@@ -24,6 +24,7 @@ This guide walks through Trulic's features in the order you will typically use t
 - [15. Boundary Patterns](#15-boundary-patterns)
   - [15.1 Preconditions for Cross-Aggregate Facts](#151-preconditions-for-cross-aggregate-facts)
   - [15.2 Time-Based Rules and Scheduled Triggers](#152-time-based-rules-and-scheduled-triggers)
+  - [15.3 Accumulating Boundary Validation](#153-accumulating-boundary-validation)
 - [16. Authoring & Refactoring](#16-authoring--refactoring)
 
 ---
@@ -748,6 +749,117 @@ A predicate that conflates "is it time?" with "do the side-effects" would be unt
 
 - `Recurrence` as a first-class value type — distinct concern (what schedules look like as data); see backlog.
 - For recurring rules that need cron-like cadence in the *spec*, capture the recurrence as input data the predicate reads, not as embedded scheduling logic.
+
+### 15.3 Accumulating Boundary Validation
+
+§15.1 covers the facts the host *gathers* before calling Trulic. This section covers the other half of the boundary: how the host *wraps raw input on its way in*. The domain core validates fail-fast — the first invalid value stops construction. A UX form, an API endpoint, or a CSV import needs the opposite: **every** error at once, anchored to where it occurred.
+
+Each top-level type gets two accumulating parsers alongside its fail-fast `Validate`:
+
+- `Parse(input) → ParseResult<T>` — all errors at once.
+- `ParseDraft(input) → ParseResult<T>` — draft mode: present-field validation only.
+
+The `input` is framework-agnostic untyped data — an `IReadOnlyDictionary<string, object?>` for a shape, `object?` for a scalar alias, `IReadOnlyList<object?>` for a list. JSON deserializers, form collections, and CSV rows all map onto it.
+
+#### The contract
+
+A `ParseError` carries a structural **`Path`**, a stable **`Code`**, an optional **`Message`**, and an optional **`Meta`** payload. A `ParseResult` carries the `Value` (populated iff there are no errors) and the `Errors` list. The full contract — schema, path format, error-code vocabulary, draft-mode rules, accumulation order — is locked in `docs/spec/parse-result.schema.json`, versioned in `docs/spec/parse-result.CHANGELOG.md`, with the code vocabulary in `docs/parse-codes.md`.
+
+**Paths** mirror the language's deep-path syntax (language-reference §5.2): `""` is the root, `email` a field, `items[1].quantity` a list element's field, `metadata["region"]` a map entry.
+
+**Accumulation order** is deterministic: declaration order of fields, depth-first through nested shapes, index order through lists, lexicographic key order through maps. Cross-field shape-level checks accumulate *after* all per-field checks for that shape.
+
+Consider:
+
+```trulic
+shape LineItem {
+  Sku: Sku
+  Quantity: Quantity   // type Quantity: Integer check value > 0 rejects InvalidQuantity
+}
+
+shape OrderForm {
+  Email: Email                  // typed alias — failing its check yields InvalidEmail
+  Items: List<LineItem>         // nested shapes, index-anchored
+  Subtotal: Money
+  Total: Money
+  check Total >= Subtotal       // references two fields — a cross-field check
+    rejects InvalidTotal
+    because "Total cannot be less than subtotal"
+}
+```
+
+For the input `{ Email: "nope", Items: [{ Sku: "OK", Quantity: 0 }], Subtotal: 50, Total: 10 }`, `Parse` returns **every** failure, in order:
+
+```json
+{
+  "IsSuccess": false,
+  "Errors": [
+    { "Path": "email",            "Code": "InvalidEmail" },
+    { "Path": "items[0].quantity","Code": "Custom:InvalidQuantity" },
+    { "Path": "",                 "Code": "Custom:InvalidTotal",
+      "Message": "Total cannot be less than subtotal" }
+  ]
+}
+```
+
+The cross-field `Total >= Subtotal` check is anchored to the shape root (`""`) and runs only once every per-field check has passed for that shape; if `Subtotal` or `Total` had itself been malformed, the cross-field check would be skipped rather than report noise on top of the underlying failure.
+
+#### Conforming by hand
+
+While codegen is pending for a type, a host conforms by writing the wrapper directly — the same shape the generator emits:
+
+```csharp
+public static ParseResult<OrderForm> Parse(IReadOnlyDictionary<string, object?> input)
+{
+    var errors = new List<ParseError>();
+
+    // Per-field, in declaration order.
+    Email email = default;
+    if (!input.TryGetValue("Email", out var rawEmail) || rawEmail is null)
+        errors.Add(new ParseError("email", "MissingRequired"));
+    else if (rawEmail is not string s || !IsEmail(s))
+        errors.Add(new ParseError("email", "InvalidEmail"));   // PII field: no value in the error
+    else
+        email = new Email(s);
+
+    // ... Items (index-anchored, recursing into LineItem.Parse), Subtotal, Total ...
+
+    // Cross-field check runs only if every per-field check above passed.
+    if (errors.Count == 0 && !(total >= subtotal))
+        errors.Add(new ParseError("", "Custom:InvalidTotal", "Total cannot be less than subtotal"));
+
+    return errors.Count == 0
+        ? ParseResult.Success(new OrderForm(email, items, subtotal, total))
+        : ParseResult.Failure<OrderForm>(errors);
+}
+```
+
+Note the `@PII` discipline: an error for a PII-tagged field never carries the offending value in `Message` or `Meta`.
+
+#### Draft mode
+
+`ParseDraft` is for in-progress form input — the user hasn't filled everything yet, but each *filled* field must already be valid. It **skips** `MissingRequired` for absent fields, every cross-field check, and any check on an absent field; it **enforces** every check on present fields, nested-shape validation (recursively in draft), and union discriminator validation.
+
+For the partial input `{ Email: "nope" }`, `ParseDraft` reports only the present-field failure — the missing `Items`, `Subtotal`, `Total` and the cross-field check are all silent:
+
+```json
+{ "IsSuccess": false, "Errors": [ { "Path": "email", "Code": "InvalidEmail" } ] }
+```
+
+Draft mode is not "skip all validation" — that is not a mode, that is *don't call the parser*.
+
+#### With generated parsers
+
+Once codegen lands for a type (it is generated for every type in `examples/` and `stdlib/`), the handwritten wrapper above collapses to a one-liner — the generated `OrderFormParser` exposes the same contract:
+
+```csharp
+ParseResult<OrderForm> result = OrderFormParser.Parse(rawInput);
+ParseResult<OrderForm> draft  = OrderFormParser.ParseDraft(rawInput);
+```
+
+#### Related
+
+- §15.1 covers the cross-aggregate-facts half of the boundary story; together the two sections form the complete boundary specification.
 
 ---
 

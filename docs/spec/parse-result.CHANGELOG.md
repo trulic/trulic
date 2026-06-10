@@ -1,0 +1,57 @@
+# Parse-Result Schema Changelog
+
+Changes to the accumulating boundary-parse contract: the `ParseError` /
+`ParseResult` shape locked in `docs/spec/parse-result.schema.json`, the path
+format, the standard error-code vocabulary (`docs/parse-codes.md`), the
+draft-mode semantics, the accumulation order, and the cross-field check
+handling. Hosts — whether they hand-write a conforming wrapper or use the
+generated `Parse` / `ParseDraft` parsers — can rely on the contract for a given
+version; anything not listed in the schema or this changelog is not part of the
+stable contract.
+
+When the contract changes:
+
+1. Bump the schema version in the `description` of
+   `docs/spec/parse-result.schema.json`.
+2. Update the schema to describe the new shape.
+3. Update `docs/parse-codes.md` if the error-code vocabulary changes.
+4. Add an entry below describing what changed and why.
+
+## 0.1 — 2026-06 (current)
+
+### 2026-06 — Initial accumulating boundary-parser contract (#269)
+
+Locks the contract that generated parsers (#270) and hand-written wrappers
+both conform to:
+
+- **`ParseError`** — `Path` (dot-and-indexer notation), `Code` (standard
+  vocabulary or `Custom:`-prefixed user kind), optional `Message`, optional
+  `Meta` (flat string→string map). `Code` is the stable handle; `Message` is
+  not contract text.
+- **`ParseResult`** — `Value` (populated iff `Errors` is empty), `Errors`
+  (accumulated in deterministic order), `IsSuccess` (`Errors.length == 0`).
+- **Path format** — dot-notation with bracket indexers, mirroring the
+  language's deep-path syntax (language-reference §5.2). `""` is the root;
+  list elements use `[i]`, map entries `["key"]`, union payloads carry the
+  variant name as a path segment. JSON Pointer was rejected on consistency
+  grounds.
+- **Standard error codes** — `MissingRequired`, `InvalidFormat`, `OutOfRange`,
+  `InvalidLength`, `EmptyList`, `UnknownUnionTag`, `InvalidEnum`, the
+  `Invalid<TypeName>` family for typed aliases (e.g. `InvalidEmail`), and
+  `Custom:<Kind>` for any user rejection kind that is not a recognized standard
+  name. The mapping from a `check` rejection kind to a code is deterministic
+  and documented in `docs/parse-codes.md`.
+- **Draft mode** — `ParseDraft` skips `MissingRequired` for absent fields, any
+  cross-field shape-level check, and any check on an absent field; it still
+  enforces every check on present fields, nested-shape validation (recursively
+  in draft mode), and union discriminator validation.
+- **Accumulation order** — declaration order of fields, depth-first through
+  nested shapes, index order through lists, lexicographic key order through
+  maps; cross-field shape-level checks accumulate after all per-field checks
+  for that shape.
+- **Cross-field checks** — a shape-level `check` referencing more than one
+  field is deferred until all per-field checks for that shape succeed; if any
+  per-field check fails the cross-field check is skipped. A failing cross-field
+  check anchors its `Path` to the shape root.
+- **PII redaction** — a `ParseError` for an `@PII`-tagged field redacts the
+  offending value from `Message` and `Meta` (governance rules, §9.3).

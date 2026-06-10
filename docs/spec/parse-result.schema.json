@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trulic.dev/spec/parse-result.schema.json",
+  "title": "Trulic Parse Result",
+  "description": "Schema for the accumulating boundary-parse result (`ParseResult`) and its errors (`ParseError`) produced by generated `Parse` / `ParseDraft` parsers. Frozen at version 0.1; hosts and tooling can rely on the shape described here. Any change MUST bump the schema version in the description and add an entry to the accompanying CHANGELOG (`parse-result.CHANGELOG.md`). Schema version: 0.1.",
+  "type": "object",
+  "required": ["Errors", "IsSuccess"],
+  "additionalProperties": false,
+  "properties": {
+    "Value": {
+      "description": "The parsed value. Populated if and only if `Errors` is empty; absent or null on failure. Its shape is the parsed Trulic type `T` and is therefore not constrained here.",
+      "default": null
+    },
+    "Errors": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/parseError" },
+      "description": "The accumulated errors in deterministic order: declaration order of fields within a shape, depth-first through nested shapes, index order through lists, lexicographic key order through maps. Cross-field shape-level checks accumulate after all per-field checks for that shape. Empty on success."
+    },
+    "IsSuccess": {
+      "type": "boolean",
+      "description": "Exactly `Errors.length == 0`. Redundant with `Errors` but pinned so consumers can branch on a single flag."
+    }
+  },
+  "$defs": {
+    "parseError": {
+      "type": "object",
+      "required": ["Path", "Code"],
+      "additionalProperties": false,
+      "properties": {
+        "Path": {
+          "type": "string",
+          "description": "Dot-and-indexer path locating the error relative to the root parsed value. `\"\"` is the root itself; `email` a top-level field; `customer.email` a nested field; `items[2].price` a list element; `metadata[\"region\"]` a map entry; `payment.Card.Number` a union-variant payload field (the variant name appears as a path segment). Mirrors the language's deep-path syntax (language-reference §5.2)."
+        },
+        "Code": {
+          "type": "string",
+          "pattern": "^(MissingRequired|InvalidFormat|OutOfRange|InvalidLength|EmptyList|UnknownUnionTag|InvalidEnum|Invalid[A-Z][A-Za-z0-9]*|Custom:[A-Za-z_][A-Za-z0-9_]*)$",
+          "description": "Stable error code. Either a standard vocabulary entry (see docs/parse-codes.md) or a user rejection kind prefixed `Custom:`. The `Code` is the contract handle a host pattern-matches on; `Message` is not."
+        },
+        "Message": {
+          "type": ["string", "null"],
+          "description": "Optional human-readable detail. Non-contract text that may change between versions. Values of `@PII`-tagged fields are never carried here — generated parsers redact them."
+        },
+        "Meta": {
+          "type": ["object", "null"],
+          "additionalProperties": { "type": "string" },
+          "description": "Optional structured payload, a flat string→string map. Recommended (not required) shapes: `{ \"expected\": ..., \"actual\": ... }` for range / format / length errors, `{ \"availableTags\": ... }` for `UnknownUnionTag`. Values of `@PII`-tagged fields are never carried here."
+        }
+      }
+    }
+  }
+}
