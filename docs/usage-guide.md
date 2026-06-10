@@ -800,9 +800,9 @@ For the input `{ Email: "nope", Items: [{ Sku: "OK", Quantity: 0 }], Subtotal: 5
 }
 ```
 
-`InvalidEmail` and `InvalidQuantity` come from the typed aliases `Email` and `Quantity` — a failing alias check whose rejection kind is named `Invalid<AliasName>` surfaces under that standard code (see `docs/parse-codes.md`).
+`InvalidEmail` and `InvalidQuantity` come from the typed aliases `Email` and `Quantity`. The code for a failed `check` is resolved **name-first**: a recognized standard name or the `Invalid<AliasName>` family is emitted verbatim; otherwise, for a single-subject check, an unambiguous predicate shape *rescues* a would-be `Custom:` to a standard code (a numeric range → `OutOfRange`, a `.length` bound → `InvalidLength`, a required non-empty list → `EmptyList`); anything else is `Custom:<Kind>`. The full rule is in `docs/parse-codes.md`.
 
-The cross-field `Total >= Subtotal` check is **deferred**: it runs only once every per-field check has passed, so even though `Total` (10) is below `Subtotal` (50) here, it is skipped rather than piling noise on top of the per-field failures. When every field *is* well-formed but the invariant still fails, it surfaces as a single root-anchored error:
+The cross-field `Total >= Subtotal` check is **deferred until the fields it references have parsed**: it runs only once `Total` and `Subtotal` are both present and well-formed. A failure on an *unrelated* field (a malformed `Email`) does **not** suppress it — you still see the totals violation in the same pass. When the referenced fields are well-formed but the invariant fails, it surfaces as a single root-anchored error:
 
 ```json
 { "IsSuccess": false, "Errors": [
@@ -810,7 +810,9 @@ The cross-field `Total >= Subtotal` check is **deferred**: it runs only once eve
 ] }
 ```
 
-`InvalidTotal` is not a typed-alias kind, so it surfaces as `Custom:InvalidTotal`.
+`InvalidTotal` is a cross-field kind (not a typed-alias one, and cross-field checks are never predicate-inferred), so it surfaces as `Custom:InvalidTotal`.
+
+**Unions** are encoded internally-tagged: `{ "$type": "Card", "Number": "…" }`. The `$type` value selects the variant; payload fields sit beside it. The variant name is synthesized into the error path (`payment.Card.Number`), and a missing or unknown `$type` is an `UnknownUnionTag` at the union's path with `Meta.availableTags` listing the legal variants.
 
 #### Conforming by hand
 
@@ -830,10 +832,11 @@ public static ParseResult<OrderForm> Parse(IReadOnlyDictionary<string, object?> 
     else
         email = new Email(s);
 
-    // ... Items (index-anchored, recursing into LineItem.Parse), Subtotal, Total ...
+    // ... Items (index-anchored, recursing into LineItem.ParseAt), Subtotal, Total
+    //     (each sets an ok-flag, e.g. subtotalOk / totalOk, on success) ...
 
-    // Cross-field check runs only if every per-field check above passed.
-    if (errors.Count == 0 && !(total >= subtotal))
+    // Cross-field check runs once the fields it references have parsed.
+    if (subtotalOk && totalOk && !(total >= subtotal))
         errors.Add(new ParseError("", "Custom:InvalidTotal", "Total cannot be less than subtotal"));
 
     return errors.Count == 0
@@ -842,7 +845,7 @@ public static ParseResult<OrderForm> Parse(IReadOnlyDictionary<string, object?> 
 }
 ```
 
-Note the `@PII` discipline: an error for a PII-tagged field never carries the offending value in `Message` or `Meta`.
+Note the `@PII` discipline: an error for a PII-tagged field never carries the offending value in `Message` or `Meta` — and redaction **propagates through the subtree**, so a malformed value inside a `@PII` nested shape, list, or map is redacted too (its path and code remain, the value does not).
 
 #### Draft mode
 
@@ -858,11 +861,11 @@ Draft mode is not "skip all validation" — that is not a mode, that is *don't c
 
 #### With generated parsers
 
-Once codegen lands for a type (it is generated for every type in `examples/` and `stdlib/`), the handwritten wrapper above collapses to a one-liner — the generated `OrderFormParser` exposes the same contract:
+The generator emits these parsers as `static` members **on the type itself** (alongside `Validate`) for every type in `examples/` and `stdlib/`, so the handwritten wrapper above collapses to a one-liner and shows up under the type in IDE completion:
 
 ```csharp
-ParseResult<OrderForm> result = OrderFormParser.Parse(rawInput);
-ParseResult<OrderForm> draft  = OrderFormParser.ParseDraft(rawInput);
+ParseResult<OrderForm> result = OrderForm.Parse(rawInput);
+ParseResult<OrderForm> draft  = OrderForm.ParseDraft(rawInput);
 ```
 
 #### Related

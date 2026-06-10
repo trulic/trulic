@@ -8,7 +8,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class TypeEmitter
 {
-    public static string Emit(TypeAliasDecl decl)
+    public static string Emit(TypeAliasDecl decl, ParserEmitter.Registry? parserRegistry = null)
     {
         var sb = new StringBuilder();
         var baseType = CommonEmitter.ResolveType(decl.BaseType);
@@ -47,6 +47,13 @@ public static class TypeEmitter
 
         // ToString
         sb.AppendLine($"    public override string ToString() => Value.ToString();");
+
+        // Accumulating boundary parsers (#269/#270)
+        if (parserRegistry is not null && ParserEmitter.EmitMembers(decl, parserRegistry) is { } parsers)
+        {
+            sb.AppendLine();
+            sb.Append(parsers);
+        }
 
         sb.AppendLine("}");
         return sb.ToString();

@@ -22,19 +22,33 @@ between versions; `Code` is the handle to branch on.
 | `InvalidEnum` | An enum-like alias value is not in the permitted set. |
 | `Invalid<TypeName>` | A typed alias whose dedicated semantics failed — the code matches the alias name (`Email` → `InvalidEmail`, `Url` → `InvalidUrl`). Produced when the alias's `check` rejection kind is named to match. |
 
-## Custom codes
+## Mapping a `check` to a code
 
-Every `rejects` kind on a `check` predicate maps deterministically to a code:
+Every `rejects` kind on a `check` predicate maps deterministically and totally
+to a code, in this order:
 
-- If the rejection kind name is a **recognized standard name** from the table
-  above (including the `Invalid<TypeName>` family), the `Code` is that name.
-- Otherwise the `Code` is the rejection kind prefixed with `Custom:` — e.g. a
-  `check ... rejects OrderError.InvalidPayment` on a shape produces
-  `Custom:InvalidPayment`.
+1. **Explicit name wins.** If the rejection kind name is a recognized standard
+   name from the table above, or — for a constrained alias — matches the
+   `Invalid<AliasName>` family, the `Code` is that name.
+2. **Rescue-inference** (single-subject checks only — an alias check or a
+   shape/entity check that references exactly one field; **never** a cross-field
+   check). When the kind name would otherwise fall to `Custom:`, an unambiguous
+   predicate shape upgrades it to a standard code:
+   - a numeric range comparison on the value (`>=`, `<=`, `>`, `<`, or an `&&`
+     of them) → `OutOfRange`;
+   - a `.length` bound → `InvalidLength`, except `length > 0` / `length >= 1` on
+     a list-typed value → `EmptyList`.
+   Ambiguous or compound predicates (e.g. `contains`, membership, regex) are not
+   inferred.
+3. **Custom fallback.** Otherwise the `Code` is the rejection kind prefixed with
+   `Custom:` — e.g. a shape `check … rejects InvalidTotal` (a cross-field
+   invariant) produces `Custom:InvalidTotal`.
 
-The `Custom:` prefix keeps user-declared kinds distinguishable from the
-standard vocabulary in a single string field, so a host can switch on the
-prefix without a second `IsCustom` flag.
+Because an explicit standard/alias-family name always wins, the author retains
+full control of the emitted code by naming the kind; inference only ever
+*rescues* a kind that would otherwise be `Custom:`. The `Custom:` prefix keeps
+user-declared kinds distinguishable from the standard vocabulary in a single
+string field, so a host switches on the prefix without a second `IsCustom` flag.
 
 ## Structural vs. check-derived codes
 

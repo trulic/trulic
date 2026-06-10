@@ -17,6 +17,110 @@ public sealed record Product(
     TrulicList<string> Tags,
     TrulicMap<string, string> Attributes)
 {
+
+    public static ParseResult<Product> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static ParseResult<Product> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+
+    internal static ParseResult<Product> ParseAt(object? input, string path, bool draft)
+    {
+        var errors = new List<ParseError>();
+        IReadOnlyDictionary<string, object?> map;
+        if (input is null) map = ImmutableDictionary<string, object?>.Empty;
+        else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Product>(errors); }
+        // Name
+        string Name = default!;
+        bool __ok_Name = false;
+        var __has_Name = map.TryGetValue("Name", out var __raw_Name) && __raw_Name is not null;
+        if (!__has_Name) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Name"), "MissingRequired")); }
+        else
+        {
+            if (__TrulicParseSupport.TryString(__raw_Name, out var __v_0)) { Name = __v_0; __ok_Name = true; }
+            else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Name"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Name)));
+        }
+        // Price
+        decimal Price = default!;
+        bool __ok_Price = false;
+        var __has_Price = map.TryGetValue("Price", out var __raw_Price) && __raw_Price is not null;
+        if (!__has_Price) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Price"), "MissingRequired")); }
+        else
+        {
+            if (__TrulicParseSupport.TryDecimal(__raw_Price, out var __v_0)) { Price = __v_0; __ok_Price = true; }
+            else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Price"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Price)));
+        }
+        // Discount
+        Option<decimal> Discount = default!;
+        bool __ok_Discount = false;
+        var __has_Discount = map.TryGetValue("Discount", out var __raw_Discount) && __raw_Discount is not null;
+        if (!__has_Discount) { Discount = Option.None<decimal>(); __ok_Discount = true; }
+        else
+        {
+            decimal __opt_Discount = default!;
+            if (__TrulicParseSupport.TryDecimal(__raw_Discount, out var __v_0)) { __opt_Discount = __v_0; __ok_Discount = true; }
+            else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Discount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Discount)));
+            if (__ok_Discount) Discount = Option.Some(__opt_Discount);
+        }
+        // Tags
+        TrulicList<string> Tags = default!;
+        bool __ok_Tags = false;
+        var __has_Tags = map.TryGetValue("Tags", out var __raw_Tags) && __raw_Tags is not null;
+        if (!__has_Tags) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Tags"), "MissingRequired")); }
+        else
+        {
+            if (!__TrulicParseSupport.AsList(__raw_Tags, out var __list_1)) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Tags"), "InvalidFormat"));
+            else
+            {
+                var __acc_1 = new List<string>();
+                bool __listOk_1 = true;
+                for (int __i_1 = 0; __i_1 < __list_1.Count; __i_1++)
+                {
+                    var __elemPath_1 = __TrulicParseSupport.Index(__TrulicParseSupport.Combine(path, "Tags"), __i_1);
+                    string __elem_1 = default!;
+                    bool __elemOk_1 = false;
+                    if (__list_1[__i_1] is null) errors.Add(new ParseError(__elemPath_1, "MissingRequired"));
+                    else
+                    {
+                        if (__TrulicParseSupport.TryString(__list_1[__i_1], out var __v_2)) { __elem_1 = __v_2; __elemOk_1 = true; }
+                        else errors.Add(new ParseError(__elemPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual(__list_1[__i_1])));
+                    }
+                    if (__elemOk_1) __acc_1.Add(__elem_1); else __listOk_1 = false;
+                }
+                if (__listOk_1) { Tags = TrulicList.Of(__acc_1.ToArray()); __ok_Tags = true; }
+            }
+        }
+        // Attributes
+        TrulicMap<string, string> Attributes = default!;
+        bool __ok_Attributes = false;
+        var __has_Attributes = map.TryGetValue("Attributes", out var __raw_Attributes) && __raw_Attributes is not null;
+        if (!__has_Attributes) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Attributes"), "MissingRequired")); }
+        else
+        {
+            if (!__TrulicParseSupport.AsMap(__raw_Attributes, out var __srcMap_1)) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Attributes"), "InvalidFormat"));
+            else
+            {
+                var __pairs_1 = new List<KeyValuePair<string, string>>();
+                bool __mapOk_1 = true;
+                foreach (var __k_1 in System.Linq.Enumerable.OrderBy(__srcMap_1.Keys, __kk_1 => __kk_1, StringComparer.Ordinal))
+                {
+                    var __entryPath_1 = __TrulicParseSupport.Key(__TrulicParseSupport.Combine(path, "Attributes"), __k_1);
+                    string __key_1 = default!;
+                    bool __keyOk_1 = false;
+                    if (__TrulicParseSupport.TryString((object?)__k_1, out var __v_2)) { __key_1 = __v_2; __keyOk_1 = true; }
+                    else errors.Add(new ParseError(__entryPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual((object?)__k_1)));
+                    string __val_1 = default!;
+                    bool __valOk_1 = false;
+                    if (__srcMap_1[__k_1] is null) errors.Add(new ParseError(__entryPath_1, "MissingRequired"));
+                    else
+                    {
+                        if (__TrulicParseSupport.TryString(__srcMap_1[__k_1], out var __v_3)) { __val_1 = __v_3; __valOk_1 = true; }
+                        else errors.Add(new ParseError(__entryPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual(__srcMap_1[__k_1])));
+                    }
+                    if (__keyOk_1 && __valOk_1) __pairs_1.Add(new KeyValuePair<string, string>(__key_1, __val_1)); else __mapOk_1 = false;
+                }
+                if (__mapOk_1) { var __mb_1 = TrulicMap.Empty<string, string>(); foreach (var __p_1 in __pairs_1) __mb_1 = __mb_1.Set(__p_1.Key, __p_1.Value); Attributes = __mb_1; __ok_Attributes = true; }
+            }
+        }
+        return errors.Count == 0 ? ParseResult.Success(new Product(Name, Price, Discount, Tags, Attributes)) : ParseResult.Failure<Product>(errors);
+    }
 }
 
 // ==========================================================================
@@ -36,6 +140,8 @@ internal static class __TrulicParseSupport
     internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;
     internal static string Index(string path, int i) => path + "[" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
     internal static string Key(string path, string key) => path + "[\"" + key + "\"]";
+
+    internal static ParseError Redact(ParseError e) => new ParseError(e.Path, e.Code);
 
     internal static System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
         new System.Collections.Generic.Dictionary<string, string>
@@ -145,124 +251,5 @@ internal static class __TrulicParseSupport
             catch (System.FormatException) { }
         }
         value = System.Array.Empty<byte>(); return false;
-    }
-}
-
-// ==========================================================================
-// ProductParser.g.cs
-// ==========================================================================
-// <auto-generated/>
-using System;
-using System.Collections.Generic;
-using System.Collections.Immutable;
-using System.Linq;
-using Trulic.Runtime;
-
-namespace Snapshot.Shapes;
-
-public static class ProductParser
-{
-    public static ParseResult<Product> Parse(System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<Product> ParseDraft(System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
-
-    internal static ParseResult<Product> ParseAt(object? input, string path, bool draft)
-    {
-        var errors = new List<ParseError>();
-        System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
-        if (input is null) map = System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
-        else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Product>(errors); }
-        // Name
-        string Name = default!;
-        bool __ok_Name = false;
-        var __has_Name = map.TryGetValue("Name", out var __raw_Name) && __raw_Name is not null;
-        if (!__has_Name) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Name"), "MissingRequired")); }
-        else
-        {
-            if (__TrulicParseSupport.TryString(__raw_Name, out var __v_0)) { Name = __v_0; __ok_Name = true; }
-            else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Name"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Name)));
-        }
-        // Price
-        decimal Price = default!;
-        bool __ok_Price = false;
-        var __has_Price = map.TryGetValue("Price", out var __raw_Price) && __raw_Price is not null;
-        if (!__has_Price) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Price"), "MissingRequired")); }
-        else
-        {
-            if (__TrulicParseSupport.TryDecimal(__raw_Price, out var __v_0)) { Price = __v_0; __ok_Price = true; }
-            else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Price"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Price)));
-        }
-        // Discount
-        Option<decimal> Discount = default!;
-        bool __ok_Discount = false;
-        var __has_Discount = map.TryGetValue("Discount", out var __raw_Discount) && __raw_Discount is not null;
-        if (!__has_Discount) { Discount = Option.None<decimal>(); __ok_Discount = true; }
-        else
-        {
-            decimal __opt_Discount = default!;
-            if (__TrulicParseSupport.TryDecimal(__raw_Discount, out var __v_0)) { __opt_Discount = __v_0; __ok_Discount = true; }
-            else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Discount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Discount)));
-            if (__ok_Discount) Discount = Option.Some(__opt_Discount);
-        }
-        // Tags
-        TrulicList<string> Tags = default!;
-        bool __ok_Tags = false;
-        var __has_Tags = map.TryGetValue("Tags", out var __raw_Tags) && __raw_Tags is not null;
-        if (!__has_Tags) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Tags"), "MissingRequired")); }
-        else
-        {
-            if (!__TrulicParseSupport.AsList(__raw_Tags, out var __list_1)) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Tags"), "InvalidFormat"));
-            else
-            {
-                var __acc_1 = new List<string>();
-                bool __listOk_1 = true;
-                for (int __i_1 = 0; __i_1 < __list_1.Count; __i_1++)
-                {
-                    var __elemPath_1 = __TrulicParseSupport.Index(__TrulicParseSupport.Combine(path, "Tags"), __i_1);
-                    string __elem_1 = default!;
-                    bool __elemOk_1 = false;
-                    if (__list_1[__i_1] is null) errors.Add(new ParseError(__elemPath_1, "MissingRequired"));
-                    else
-                    {
-                        if (__TrulicParseSupport.TryString(__list_1[__i_1], out var __v_2)) { __elem_1 = __v_2; __elemOk_1 = true; }
-                        else errors.Add(new ParseError(__elemPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual(__list_1[__i_1])));
-                    }
-                    if (__elemOk_1) __acc_1.Add(__elem_1); else __listOk_1 = false;
-                }
-                if (__listOk_1) { Tags = TrulicList.Of(__acc_1.ToArray()); __ok_Tags = true; }
-            }
-        }
-        // Attributes
-        TrulicMap<string, string> Attributes = default!;
-        bool __ok_Attributes = false;
-        var __has_Attributes = map.TryGetValue("Attributes", out var __raw_Attributes) && __raw_Attributes is not null;
-        if (!__has_Attributes) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Attributes"), "MissingRequired")); }
-        else
-        {
-            if (!__TrulicParseSupport.AsMap(__raw_Attributes, out var __srcMap_1)) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Attributes"), "InvalidFormat"));
-            else
-            {
-                var __pairs_1 = new List<System.Collections.Generic.KeyValuePair<string, string>>();
-                bool __mapOk_1 = true;
-                foreach (var __k_1 in System.Linq.Enumerable.OrderBy(__srcMap_1.Keys, __kk_1 => __kk_1, System.StringComparer.Ordinal))
-                {
-                    var __entryPath_1 = __TrulicParseSupport.Key(__TrulicParseSupport.Combine(path, "Attributes"), __k_1);
-                    string __key_1 = default!;
-                    bool __keyOk_1 = false;
-                    if (__TrulicParseSupport.TryString((object?)__k_1, out var __v_2)) { __key_1 = __v_2; __keyOk_1 = true; }
-                    else errors.Add(new ParseError(__entryPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual((object?)__k_1)));
-                    string __val_1 = default!;
-                    bool __valOk_1 = false;
-                    if (__srcMap_1[__k_1] is null) errors.Add(new ParseError(__entryPath_1, "MissingRequired"));
-                    else
-                    {
-                        if (__TrulicParseSupport.TryString(__srcMap_1[__k_1], out var __v_3)) { __val_1 = __v_3; __valOk_1 = true; }
-                        else errors.Add(new ParseError(__entryPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual(__srcMap_1[__k_1])));
-                    }
-                    if (__keyOk_1 && __valOk_1) __pairs_1.Add(new System.Collections.Generic.KeyValuePair<string, string>(__key_1, __val_1)); else __mapOk_1 = false;
-                }
-                if (__mapOk_1) { var __mb_1 = TrulicMap.Empty<string, string>(); foreach (var __p_1 in __pairs_1) __mb_1 = __mb_1.Set(__p_1.Key, __p_1.Value); Attributes = __mb_1; __ok_Attributes = true; }
-            }
-        }
-        return errors.Count == 0 ? ParseResult.Success(new Product(Name, Price, Discount, Tags, Attributes)) : ParseResult.Failure<Product>(errors);
     }
 }

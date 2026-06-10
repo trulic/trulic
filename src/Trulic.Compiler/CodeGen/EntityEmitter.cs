@@ -15,7 +15,8 @@ public static class EntityEmitter
         EntityDecl decl,
         IReadOnlyList<string> identityFields,
         IReadOnlyList<TraitDecl>? traits = null,
-        IReadOnlyDictionary<string, TagDecl>? tagDecls = null)
+        IReadOnlyDictionary<string, TagDecl>? tagDecls = null,
+        ParserEmitter.Registry? parserRegistry = null)
     {
         var sb = new StringBuilder();
         var name = decl.Name;
@@ -66,6 +67,13 @@ public static class EntityEmitter
         foreach (var example in decl.Examples)
         {
             EmitExample(sb, exampleTypeName, example, decl.Fields);
+        }
+
+        // Accumulating boundary parsers (#269/#270)
+        if (parserRegistry is not null && ParserEmitter.EmitMembers(decl, parserRegistry) is { } parsers)
+        {
+            sb.AppendLine();
+            sb.Append(parsers);
         }
 
         sb.AppendLine("}");

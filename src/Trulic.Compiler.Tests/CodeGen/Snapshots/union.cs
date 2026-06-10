@@ -29,6 +29,64 @@ public abstract record PaymentMethod
     public static readonly PaymentMethod Cash = new Cash_();
     public static PaymentMethod Card(string last4) => new Card_(last4);
     public static PaymentMethod BankTransfer(string iban, string reference) => new BankTransfer_(iban, reference);
+
+    public static ParseResult<PaymentMethod> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static ParseResult<PaymentMethod> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+
+    internal static ParseResult<PaymentMethod> ParseAt(object? input, string path, bool draft)
+    {
+        var errors = new List<ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<PaymentMethod>(errors); }
+        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        { errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Cash, Card, BankTransfer" })); return ParseResult.Failure<PaymentMethod>(errors); }
+        switch (__tag)
+        {
+            case "Cash":
+            {
+                return ParseResult.Success<PaymentMethod>(PaymentMethod.Cash);
+            }
+            case "Card":
+            {
+                var __vp = __TrulicParseSupport.Combine(path, "Card");
+                string Last4 = default!;
+                bool __ok_Last4 = false;
+                var __raw_Last4 = map.TryGetValue("Last4", out var __pv_Last4) ? __pv_Last4 : null;
+                if (__raw_Last4 is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Last4"), "MissingRequired")); }
+                else
+                {
+                    if (__TrulicParseSupport.TryString(__raw_Last4, out var __v_0)) { Last4 = __v_0; __ok_Last4 = true; }
+                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Last4"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Last4)));
+                }
+                return errors.Count == 0 ? ParseResult.Success<PaymentMethod>(PaymentMethod.Card(Last4)) : ParseResult.Failure<PaymentMethod>(errors);
+            }
+            case "BankTransfer":
+            {
+                var __vp = __TrulicParseSupport.Combine(path, "BankTransfer");
+                string Iban = default!;
+                bool __ok_Iban = false;
+                var __raw_Iban = map.TryGetValue("Iban", out var __pv_Iban) ? __pv_Iban : null;
+                if (__raw_Iban is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Iban"), "MissingRequired")); }
+                else
+                {
+                    if (__TrulicParseSupport.TryString(__raw_Iban, out var __v_0)) { Iban = __v_0; __ok_Iban = true; }
+                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Iban"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Iban)));
+                }
+                string Reference = default!;
+                bool __ok_Reference = false;
+                var __raw_Reference = map.TryGetValue("Reference", out var __pv_Reference) ? __pv_Reference : null;
+                if (__raw_Reference is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Reference"), "MissingRequired")); }
+                else
+                {
+                    if (__TrulicParseSupport.TryString(__raw_Reference, out var __v_1)) { Reference = __v_1; __ok_Reference = true; }
+                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Reference"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reference)));
+                }
+                return errors.Count == 0 ? ParseResult.Success<PaymentMethod>(PaymentMethod.BankTransfer(Iban, Reference)) : ParseResult.Failure<PaymentMethod>(errors);
+            }
+            default:
+                errors.Add(new ParseError(path, "UnknownUnionTag", null, new Dictionary<string, string> { ["availableTags"] = "Cash, Card, BankTransfer" }));
+                return ParseResult.Failure<PaymentMethod>(errors);
+        }
+    }
 }
 
 // ==========================================================================
@@ -48,6 +106,8 @@ internal static class __TrulicParseSupport
     internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;
     internal static string Index(string path, int i) => path + "[" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
     internal static string Key(string path, string key) => path + "[\"" + key + "\"]";
+
+    internal static ParseError Redact(ParseError e) => new ParseError(e.Path, e.Code);
 
     internal static System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
         new System.Collections.Generic.Dictionary<string, string>
@@ -157,80 +217,5 @@ internal static class __TrulicParseSupport
             catch (System.FormatException) { }
         }
         value = System.Array.Empty<byte>(); return false;
-    }
-}
-
-// ==========================================================================
-// PaymentMethodParser.g.cs
-// ==========================================================================
-// <auto-generated/>
-using System;
-using System.Collections.Generic;
-using System.Collections.Immutable;
-using System.Linq;
-using Trulic.Runtime;
-
-namespace Snapshot.Unions;
-
-public static class PaymentMethodParser
-{
-    public static ParseResult<PaymentMethod> Parse(System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
-    public static ParseResult<PaymentMethod> ParseDraft(System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
-
-    internal static ParseResult<PaymentMethod> ParseAt(object? input, string path, bool draft)
-    {
-        var errors = new List<ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map) || map.Count != 1)
-        { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<PaymentMethod>(errors); }
-        var __tag = System.Linq.Enumerable.First(map.Keys);
-        switch (__tag)
-        {
-            case "Cash":
-            {
-                return ParseResult.Success<PaymentMethod>(PaymentMethod.Cash);
-            }
-            case "Card":
-            {
-                var __payloadPath = __TrulicParseSupport.Combine(path, "Card");
-                __TrulicParseSupport.AsMap(map["Card"], out var __payload);
-                string Last4 = default!;
-                bool __ok_Last4 = false;
-                var __raw_Last4 = __payload.TryGetValue("Last4", out var __pv_Last4) ? __pv_Last4 : null;
-                if (__raw_Last4 is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__payloadPath, "Last4"), "MissingRequired")); }
-                else
-                {
-                    if (__TrulicParseSupport.TryString(__raw_Last4, out var __v_0)) { Last4 = __v_0; __ok_Last4 = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__payloadPath, "Last4"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Last4)));
-                }
-                return errors.Count == 0 ? ParseResult.Success<PaymentMethod>(PaymentMethod.Card(Last4)) : ParseResult.Failure<PaymentMethod>(errors);
-            }
-            case "BankTransfer":
-            {
-                var __payloadPath = __TrulicParseSupport.Combine(path, "BankTransfer");
-                __TrulicParseSupport.AsMap(map["BankTransfer"], out var __payload);
-                string Iban = default!;
-                bool __ok_Iban = false;
-                var __raw_Iban = __payload.TryGetValue("Iban", out var __pv_Iban) ? __pv_Iban : null;
-                if (__raw_Iban is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__payloadPath, "Iban"), "MissingRequired")); }
-                else
-                {
-                    if (__TrulicParseSupport.TryString(__raw_Iban, out var __v_0)) { Iban = __v_0; __ok_Iban = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__payloadPath, "Iban"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Iban)));
-                }
-                string Reference = default!;
-                bool __ok_Reference = false;
-                var __raw_Reference = __payload.TryGetValue("Reference", out var __pv_Reference) ? __pv_Reference : null;
-                if (__raw_Reference is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__payloadPath, "Reference"), "MissingRequired")); }
-                else
-                {
-                    if (__TrulicParseSupport.TryString(__raw_Reference, out var __v_1)) { Reference = __v_1; __ok_Reference = true; }
-                    else errors.Add(new ParseError(__TrulicParseSupport.Combine(__payloadPath, "Reference"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reference)));
-                }
-                return errors.Count == 0 ? ParseResult.Success<PaymentMethod>(PaymentMethod.BankTransfer(Iban, Reference)) : ParseResult.Failure<PaymentMethod>(errors);
-            }
-            default:
-                errors.Add(new ParseError(path, "UnknownUnionTag", null, new System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Cash, Card, BankTransfer" }));
-                return ParseResult.Failure<PaymentMethod>(errors);
-        }
     }
 }

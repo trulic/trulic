@@ -23,16 +23,10 @@ public static class EmittedTypeNames
     public static string ForTag(string tagName) => tagName + "Attribute";
 
     /// <summary>
-    /// A constrained alias / shape / entity / union emits an accumulating
-    /// boundary parser as a static <c>{Name}Parser</c> class exposing
-    /// <c>Parse</c> / <c>ParseDraft</c> (#269, #270).
-    /// </summary>
-    public static string ForParser(string declName) => declName + "Parser";
-
-    /// <summary>
     /// The per-module helper class hosting the untyped-input coercion routines
-    /// the generated parsers call. Emitted once per module that has any
-    /// parseable type.
+    /// the generated boundary parsers (#269/#270) call. Emitted once per module
+    /// that has any parseable type. The parsers themselves are emitted as
+    /// <c>static</c> members on each type.
     /// </summary>
     public const string ParseSupportClass = "__TrulicParseSupport";
 

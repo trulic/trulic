@@ -8,16 +8,17 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class UnionEmitter
 {
-    public static string EmitUnion(UnionDecl decl, bool isDomainEvent = false)
+    public static string EmitUnion(UnionDecl decl, bool isDomainEvent = false, ParserEmitter.Registry? parserRegistry = null)
     {
-        return EmitAbstractUnion(decl.Name, decl.TypeParams, decl.Variants, decl.Doc, isDomainEvent);
+        var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
+        return EmitAbstractUnion(decl.Name, decl.TypeParams, decl.Variants, decl.Doc, isDomainEvent, parsers);
     }
 
     public static string EmitError(ErrorDecl decl)
     {
         // Errors are never IDomainEvent — they are only ever returned via Result.Error,
         // never carried in DomainOutcome.Intents.
-        return EmitAbstractUnion(decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false);
+        return EmitAbstractUnion(decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false, extraMembers: null);
     }
 
     private static string EmitAbstractUnion(
@@ -25,7 +26,8 @@ public static class UnionEmitter
         IReadOnlyList<string> typeParams,
         IReadOnlyList<UnionVariant> variants,
         DocComment? doc,
-        bool isDomainEvent)
+        bool isDomainEvent,
+        string? extraMembers)
     {
         var sb = new StringBuilder();
         var typeParamStr = typeParams.Count > 0
@@ -77,6 +79,13 @@ public static class UnionEmitter
             {
                 sb.AppendLine($"    public static readonly {name}{typeParamStr} {variant.Name} = new {variant.Name}_();");
             }
+        }
+
+        // Accumulating boundary parsers (#269/#270)
+        if (extraMembers is not null)
+        {
+            sb.AppendLine();
+            sb.Append(extraMembers);
         }
 
         sb.AppendLine("}");

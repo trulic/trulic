@@ -24,11 +24,12 @@ public class CSharpEmitterTests
             type Money: Decimal
             """);
 
-        // The alias also emits its accumulating parser and the per-module
-        // parse-support file (#270), so more than one file is produced.
+        // The alias's accumulating parser is emitted on the type itself; only
+        // the per-module parse-support file is added alongside (#270).
         Assert.NotEmpty(results);
-        Assert.Contains(results, r => r.HintName == "Money.g.cs");
-        Assert.Contains(results, r => r.HintName == "MoneyParser.g.cs");
+        var alias = Assert.Single(results, r => r.HintName == "Money.g.cs");
+        Assert.Contains("ParseResult<Money> Parse(", alias.SourceText);
+        Assert.Contains(results, r => r.HintName == "__TrulicParseSupport.g.cs");
     }
 
     [Fact]
@@ -44,7 +45,7 @@ public class CSharpEmitterTests
 
         var shapeFile = Assert.Single(results, r => r.HintName == "Product.g.cs");
         Assert.Contains("Product", shapeFile.SourceText);
-        Assert.Contains(results, r => r.HintName == "ProductParser.g.cs");
+        Assert.Contains("ParseResult<Product> Parse(", shapeFile.SourceText);
     }
 
     [Fact]
@@ -60,7 +61,7 @@ public class CSharpEmitterTests
 
         var unionFile = Assert.Single(results, r => r.HintName == "OrderStatus.g.cs");
         Assert.Contains("OrderStatus", unionFile.SourceText);
-        Assert.Contains(results, r => r.HintName == "OrderStatusParser.g.cs");
+        Assert.Contains("ParseResult<OrderStatus> Parse(", unionFile.SourceText);
     }
 
     [Fact]
@@ -133,12 +134,13 @@ public class CSharpEmitterTests
             }
             """);
 
-        // Three declaration files, each with its parser, plus the shared
-        // parse-support file: 3 + 3 + 1.
-        Assert.Equal(7, results.Count);
+        // Three declaration files (parsers are members on each) plus the shared
+        // parse-support file.
+        Assert.Equal(4, results.Count);
         Assert.Contains(results, r => r.HintName == "Money.g.cs");
         Assert.Contains(results, r => r.HintName == "OrderStatus.g.cs");
         Assert.Contains(results, r => r.HintName == "Product.g.cs");
+        Assert.Contains(results, r => r.HintName == "__TrulicParseSupport.g.cs");
     }
 
     [Fact]

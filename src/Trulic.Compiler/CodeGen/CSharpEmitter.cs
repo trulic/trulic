@@ -102,6 +102,9 @@ public static class CSharpEmitter
         var traits = traitSource.SelectMany(m => m.Declarations.OfType<TraitDecl>()).ToList();
         var emitContext = EmitContext.Build(traitSource);
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
+        // Registry of all visible parseable types so a field whose type is
+        // imported still resolves to the right parser (#269/#270).
+        var parserRegistry = ParserEmitter.Registry.Build(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
@@ -112,7 +115,7 @@ public static class CSharpEmitter
         // Emit type aliases
         foreach (var decl in types)
         {
-            var body = TypeEmitter.Emit(decl);
+            var body = TypeEmitter.Emit(decl, parserRegistry);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -143,7 +146,7 @@ public static class CSharpEmitter
         foreach (var decl in unions)
         {
             var qualified = module.Name + "." + decl.Name;
-            var body = UnionEmitter.EmitUnion(decl, isDomainEvent: eventNames.Contains(qualified));
+            var body = UnionEmitter.EmitUnion(decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -190,7 +193,7 @@ public static class CSharpEmitter
         foreach (var decl in shapes)
         {
             var sb = new StringBuilder();
-            sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup));
+            sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -212,7 +215,7 @@ public static class CSharpEmitter
             var identityFields = EntityIdentityAnalyzer.ResolveForCodeGen(decl);
 
             var sb = new StringBuilder();
-            sb.Append(EntityEmitter.Emit(decl, identityFields, traits, tagLookup));
+            sb.Append(EntityEmitter.Emit(decl, identityFields, traits, tagLookup, parserRegistry));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -282,36 +285,13 @@ public static class CSharpEmitter
             yield return ($"{EmittedTypeNames.ForTag(decl.Name)}.g.cs", Wrap(body));
         }
 
-        // Emit accumulating boundary parsers (Parse / ParseDraft) for every
-        // constrained alias, shape, entity, and union (#269 contract, #270
-        // codegen). The registry spans all visible modules so a field whose
-        // type is imported still resolves to the right parser. The shared
-        // coercion helpers are emitted once per module that has any parseable
-        // type.
-        var parseableDecls = module.Declarations
-            .Where(d => d is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl)
-            .ToList();
-        if (parseableDecls.Count > 0)
-        {
-            var registry = ParserEmitter.Registry.Build(visibleModules);
+        // Accumulating boundary parsers (#269/#270) are emitted as members on
+        // each type (spliced by the type emitters above). The shared untyped-
+        // input coercion helpers are emitted once per module that has any
+        // parseable type.
+        var hasParseable = types.Count > 0 || unions.Count > 0 || shapes.Count > 0 || entities.Count > 0;
+        if (hasParseable)
             yield return ($"{EmittedTypeNames.ParseSupportClass}.g.cs", Wrap(ParserEmitter.EmitSupportClass()));
-            foreach (var decl in parseableDecls)
-            {
-                var body = ParserEmitter.EmitFor(decl, registry, tagLookup);
-                if (body is null)
-                    continue;
-                var declName = decl switch
-                {
-                    TypeAliasDecl a => a.Name,
-                    ShapeDecl s => s.Name,
-                    EntityDecl e => e.Name,
-                    UnionDecl u => u.Name,
-                    _ => null,
-                };
-                if (declName is not null)
-                    yield return ($"{EmittedTypeNames.ForParser(declName)}.g.cs", Wrap(body));
-            }
-        }
     }
 
     private static ErrorDecl BuildEffectiveErrorDecl(IReadOnlyList<ModuleDecl> visibleModules, ErrorDecl decl)
