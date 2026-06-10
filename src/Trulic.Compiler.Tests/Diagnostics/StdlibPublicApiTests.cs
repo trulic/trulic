@@ -50,6 +50,25 @@ public class StdlibPublicApiTests
             "review the snapshot diff as a deliberate API change.");
     }
 
+    [Fact]
+    public void TypeAlias_RejectionKinds_AppearInSurface()
+    {
+        // Rejection kinds named inline in a check clause are part of the alias's
+        // surface and must show up in the snapshot (no stdlib alias uses this
+        // today, so this guards the renderer for when one lands).
+        var module = TrulicParser.Parse("""
+            module Standard.Sample
+
+            type Email: String
+              check value.contains("@") rejects InvalidEmail("bad format")
+            """);
+
+        var surface = RenderPublicSurface(module);
+
+        Assert.Contains(
+            "type Email: String rejects InvalidEmail", surface, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Renders a module's public surface as deterministic, order-independent
     /// text. Top-level declarations are sorted (module order is not contract);
@@ -80,9 +99,7 @@ public class StdlibPublicApiTests
     // Kind ordering keeps related declarations grouped in the snapshot.
     private static (string SortKey, string Text)? RenderDecl(AstNode decl) => decl switch
     {
-        TypeAliasDecl t => Block("1", t.Name,
-            $"type {t.Name}: {t.BaseType.Format()}" +
-            (t.RejectsType is { } r ? $" rejects {r.Format()}" : "")),
+        TypeAliasDecl t => Block("1", t.Name, RenderTypeAlias(t)),
 
         ShapeDecl s => Block("2", s.Name, RenderFielded("shape", s.Name, s.TypeParams, s.Fields)),
 
@@ -111,6 +128,39 @@ public class StdlibPublicApiTests
 
     private static (string, string) Block(string kind, string name, string text) =>
         ($"{kind}:{name}", text);
+
+    // A type alias's rejection kinds are part of its surface: the declared
+    // RejectsType (function-style error union) plus any kinds named inline in
+    // `check ... rejects X(...)` clauses. Rendered as a sorted set — the kinds
+    // are a set, their order is not contract.
+    private static string RenderTypeAlias(TypeAliasDecl t)
+    {
+        var sig = $"type {t.Name}: {t.BaseType.Format()}";
+
+        var rejections = new SortedSet<string>(StringComparer.Ordinal);
+        if (t.RejectsType is { } rt)
+            rejections.Add(rt.Format());
+        foreach (var c in t.Checks)
+        {
+            if (ExtractRejectionKind(c.RejectsExpr) is { } kind)
+                rejections.Add(kind);
+        }
+
+        return rejections.Count > 0
+            ? $"{sig} rejects {string.Join(", ", rejections)}"
+            : sig;
+    }
+
+    // Mirrors ContractValidator.ExtractVariantName: resolve the rejection kind
+    // name from a `rejects` expression regardless of how it's written.
+    private static string? ExtractRejectionKind(AstNode node) => node switch
+    {
+        QualifiedIdentifierExpr q => q.Parts[^1],
+        IdentifierExpr id => id.Name,
+        CallExpr call => ExtractRejectionKind(call.Target),
+        ConstructExpr construct => construct.Type.Name,
+        _ => null,
+    };
 
     private static string RenderFielded(
         string keyword, string name, IReadOnlyList<string> typeParams, IReadOnlyList<FieldDecl> fields)
