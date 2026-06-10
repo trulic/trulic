@@ -103,6 +103,44 @@ public class ParseResultTests
     }
 
     [Fact]
+    public void ToString_And_Inequality_AreCovered()
+    {
+        var ok = ParseResult.Success(7);
+        var bad = ParseResult.Failure<int>(new ParseError("p", "OutOfRange"));
+        Assert.Contains("Success", ok.ToString());
+        Assert.Contains("Errors", bad.ToString());
+        Assert.True(ok != bad);
+        Assert.Equal(7, ok.GetValueOrDefault(-1));
+    }
+
+    [Fact]
+    public void ParseError_ToString_WithAndWithoutMessage()
+    {
+        Assert.Equal("OutOfRange at \"p\"", new ParseError("p", "OutOfRange").ToString());
+        Assert.Equal("OutOfRange at \"p\": too big",
+            new ParseError("p", "OutOfRange", "too big").ToString());
+        Assert.False(new ParseError("p", "OutOfRange").Equals((object?)null));
+    }
+
+    [Fact]
+    public void ParseError_Meta_AsymmetricNull_NotEqual()
+    {
+        var withMeta = new ParseError("p", "OutOfRange", null,
+            new Dictionary<string, string> { ["actual"] = "9" });
+        var withoutMeta = new ParseError("p", "OutOfRange");
+        Assert.NotEqual(withMeta, withoutMeta);
+        Assert.NotEqual(withoutMeta, withMeta);
+        // Differing Meta length is also unequal.
+        var twoEntries = new ParseError("p", "OutOfRange", null,
+            new Dictionary<string, string> { ["actual"] = "9", ["expected"] = "<=8" });
+        Assert.NotEqual(withMeta, twoEntries);
+    }
+
+    [Fact]
+    public void Success_Match_TakesSuccessBranch() =>
+        Assert.Equal("ok", ParseResult.Success(1).Match(_ => "ok", _ => "err"));
+
+    [Fact]
     public void DefaultParseResult_IsSuccessEmpty()
     {
         // default(struct) must behave as an empty success so a host's
