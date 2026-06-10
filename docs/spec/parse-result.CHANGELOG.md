@@ -29,7 +29,10 @@ both conform to:
   `Meta` (flat string→string map). `Code` is the stable handle; `Message` is
   not contract text.
 - **`ParseResult`** — `Value` (populated iff `Errors` is empty), `Errors`
-  (accumulated in deterministic order), `IsSuccess` (`Errors.length == 0`).
+  (accumulated in deterministic order), `IsSuccess` (`Errors.length == 0`), and
+  `ToErrorMap()` — a pure, framework-agnostic projection grouping errors by
+  `Path` into the shape ASP.NET `ValidationProblemDetails` / `ModelStateDictionary`,
+  RFC 7807 ProblemDetails, and GraphQL error extensions consume.
 - **Path format** — dot-notation with bracket indexers, mirroring the
   language's deep-path syntax (language-reference §5.2). The path is **type-
   structural**, not a literal index into the raw input: `""` is the root,

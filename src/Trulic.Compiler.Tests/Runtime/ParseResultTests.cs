@@ -141,6 +141,36 @@ public class ParseResultTests
         Assert.Equal("ok", ParseResult.Success(1).Match(_ => "ok", _ => "err"));
 
     [Fact]
+    public void ToErrorMap_GroupsByPath_InFirstOccurrenceOrder()
+    {
+        var result = ParseResult.Failure<int>(new[]
+        {
+            new ParseError("Email", "InvalidEmail", "bad email"),
+            new ParseError("Items[0].Quantity", "InvalidQuantity"),
+            new ParseError("Email", "MissingRequired"),
+        });
+
+        var map = result.ToErrorMap();
+
+        // Default selector is Message ?? Code; same path groups its messages.
+        Assert.Equal(new[] { "Email", "Items[0].Quantity" }, map.Keys.ToArray());
+        Assert.Equal(new[] { "bad email", "MissingRequired" }, map["Email"].ToArray());
+        Assert.Equal(new[] { "InvalidQuantity" }, map["Items[0].Quantity"].ToArray());
+    }
+
+    [Fact]
+    public void ToErrorMap_CustomSelector_UsesCodeForStableContract()
+    {
+        var result = ParseResult.Failure<int>(new ParseError("p", "OutOfRange", "too big"));
+        var map = result.ToErrorMap(e => e.Code);
+        Assert.Equal(new[] { "OutOfRange" }, map["p"].ToArray());
+    }
+
+    [Fact]
+    public void ToErrorMap_OnSuccess_IsEmpty() =>
+        Assert.Empty(ParseResult.Success(1).ToErrorMap());
+
+    [Fact]
     public void DefaultParseResult_IsSuccessEmpty()
     {
         // default(struct) must behave as an empty success so a host's

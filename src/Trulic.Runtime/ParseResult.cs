@@ -50,6 +50,42 @@ public readonly struct ParseResult<T> : IEquatable<ParseResult<T>>
         Func<IReadOnlyList<ParseError>, TResult> failure) =>
         IsSuccess ? success(_value) : failure(Errors);
 
+    /// <summary>
+    /// Projects the accumulated <see cref="Errors"/> into a path-keyed error
+    /// map — the shape ASP.NET <c>ValidationProblemDetails</c> /
+    /// <c>ModelStateDictionary</c>, RFC 7807 ProblemDetails, and GraphQL error
+    /// extensions all consume. Keys are <see cref="ParseError.Path"/> (the same
+    /// dot-and-indexer convention those surfaces use); each value lists, in
+    /// accumulation order, the selected text for the errors at that path. Path
+    /// keys themselves are ordered by first occurrence, so the projection is
+    /// deterministic. <paramref name="select"/> defaults to
+    /// <c>Message ?? Code</c>.
+    /// <para>
+    /// This is a pure view of the contract: the runtime stays framework-
+    /// agnostic, and a host adapts the map to its framework in one line (e.g.
+    /// <c>TypedResults.ValidationProblem(result.ToErrorMap().ToDictionary(e =&gt; e.Key, e =&gt; e.Value.ToArray()))</c>).
+    /// </para>
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> ToErrorMap(Func<ParseError, string>? select = null)
+    {
+        select ??= e => e.Message ?? e.Code;
+        var groups = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var order = new List<string>();
+        foreach (var error in Errors)
+        {
+            if (!groups.TryGetValue(error.Path, out var list))
+            {
+                groups[error.Path] = list = new List<string>();
+                order.Add(error.Path);
+            }
+            list.Add(select(error));
+        }
+        var result = new Dictionary<string, IReadOnlyList<string>>(order.Count, StringComparer.Ordinal);
+        foreach (var key in order)
+            result[key] = groups[key];
+        return result;
+    }
+
     public bool Equals(ParseResult<T> other)
     {
         if (IsSuccess != other.IsSuccess) return false;

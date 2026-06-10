@@ -868,6 +868,30 @@ ParseResult<OrderForm> result = OrderForm.Parse(rawInput);
 ParseResult<OrderForm> draft  = OrderForm.ParseDraft(rawInput);
 ```
 
+#### Host integration
+
+`ParseError.Path` deliberately uses the same dot-and-indexer convention as ASP.NET model-validation keys and RFC 7807 `ValidationProblemDetails`, so wiring the result into a framework's validation surface is a projection, not a translation. `ParseResult.ToErrorMap()` groups the errors by path into the shape those surfaces consume (keys ordered by first occurrence; values default to `Message ?? Code`):
+
+```csharp
+// Minimal API (RFC 7807 ProblemDetails)
+app.MapPost("/orders", (IReadOnlyDictionary<string, object?> raw) =>
+{
+    var r = OrderForm.Parse(raw);
+    return r.IsSuccess
+        ? Results.Ok(r.Value)
+        : Results.ValidationProblem(r.ToErrorMap().ToDictionary(e => e.Key, e => e.Value.ToArray()));
+});
+
+// MVC ModelState
+foreach (var (path, messages) in OrderForm.Parse(raw).ToErrorMap())
+    foreach (var message in messages)
+        ModelState.AddModelError(path, message);
+```
+
+Pass a selector when you want the stable code rather than the rendered message — `ToErrorMap(e => e.Code)` keeps API responses contract-stable across versions.
+
+The core stays framework-agnostic by design: `Trulic.Runtime` targets netstandard2.0 and never references a web framework, and the parsers are emitted without one. A ready-made `IModelBinder` / minimal-API binder is a host-side adapter (an opt-in satellite package or the few lines above), not generated code — keeping the language a domain kernel rather than coupling it to any one framework.
+
 #### Related
 
 - §15.1 covers the cross-aggregate-facts half of the boundary story; together the two sections form the complete boundary specification.

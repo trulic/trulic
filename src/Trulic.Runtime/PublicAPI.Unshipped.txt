@@ -20,6 +20,7 @@ Trulic.Runtime.ParseResult<T>.IsSuccess.get -> bool
 Trulic.Runtime.ParseResult<T>.Value.get -> T
 Trulic.Runtime.ParseResult<T>.GetValueOrDefault(T defaultValue) -> T
 Trulic.Runtime.ParseResult<T>.Match<TResult>(System.Func<T, TResult>! success, System.Func<System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>!, TResult>! failure) -> TResult
+Trulic.Runtime.ParseResult<T>.ToErrorMap(System.Func<Trulic.Runtime.ParseError!, string!>? select = null) -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
 Trulic.Runtime.ParseResult<T>.Equals(Trulic.Runtime.ParseResult<T> other) -> bool
 override Trulic.Runtime.ParseResult<T>.Equals(object? obj) -> bool
 override Trulic.Runtime.ParseResult<T>.GetHashCode() -> int
