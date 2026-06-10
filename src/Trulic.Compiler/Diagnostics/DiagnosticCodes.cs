@@ -287,6 +287,21 @@ public static class DiagnosticCodes
     /// </summary>
     public const string NonExpressionMatchArm = "TRULIC2050";
 
+    /// <summary>
+    /// A module outside the <c>Examples.*</c> namespace imports from an
+    /// <c>Examples.*</c> module (#277). Examples are teaching artifacts with no
+    /// stability promise; depending on them turns a pattern adopters should
+    /// copy into a hidden dependency that breaks without warning. In-example
+    /// imports (one <c>Examples.*</c> module importing another) are exempt — the
+    /// rule keys on the importing module's declared namespace, not on disk
+    /// path, so it holds for in-memory, generated, and unsaved sources alike.
+    /// Unlike other semantic codes this one is overridable via
+    /// <c>trulic.json</c>: the example/stdlib boundary is structural, not a
+    /// soundness floor, and adopters who deliberately vendor an example as
+    /// their own code may downgrade it.
+    /// </summary>
+    public const string ExamplesImportRestriction = "TRULIC2051";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

@@ -564,6 +564,10 @@ public static class TrulicProjectConfigLoader
     private static bool IsOverridable(string code)
     {
         if (code.StartsWith("TRULIC1", StringComparison.Ordinal)) return false;
+        // The examples-tier boundary (#277) is structural, not a soundness
+        // floor: an adopter who deliberately vendors an example as their own
+        // code may downgrade it. It is the one semantic code that is overridable.
+        if (code == DiagnosticCodes.ExamplesImportRestriction) return true;
         if (code.StartsWith("TRULIC2", StringComparison.Ordinal)) return false;
         if (code == DiagnosticCodes.ImpureExternImplementation) return false;
         return true;

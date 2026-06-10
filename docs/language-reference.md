@@ -577,18 +577,26 @@ type ZipCode: String
   check value.length == 5 rejects InvalidFormat("Zip must be 5 chars")
 ```
 
-## 3.4 Standard Library
+## 3.4 Standard Library and Boundary Types
 
-Trulic provides a standard library of constrained types to ensure consistency across projects.
+The standard library ships as ordinary `.trulic` modules under the `Standard.` namespace (§10), imported explicitly. It is deliberately small: a type or function earns a place in stdlib only when **all** of the following hold.
 
-| Type           | Base      | Constraint Logic                                   |
-| :------------- | :-------- | :------------------------------------------------- |
-| `Email`        | `String`  | Validates format (contains '@', domain structure). |
-| `Url`          | `String`  | Validates URI structure (http/https scheme).       |
-| `CreditCard`   | `String`  | Validates Luhn algorithm & length.                 |
-| `Percentage`   | `Decimal` | `0.0 <= value <= 100.0`.                           |
-| `CountryCode`  | `String`  | ISO-3166-1 alpha-2 (e.g., "US", "SE").             |
-| `CurrencyCode` | `String`  | ISO-4217 (e.g., "USD", "EUR").                     |
+1. **Cross-domain invariant** — its definition is identical in every domain because a published standard or algorithm *is* the definition.
+2. **Error-prone enough** to justify one verified shared implementation rather than a one-line `check` at the call site.
+3. **Not a liability** — wrapping the data as a blessed type does not normalize an anti-pattern.
+4. **Not a mutable external dataset** — stdlib does not own data that drifts from reality between releases.
+
+Boundary types for common formats — email, URL, percentage, and the like — are **not** stdlib. Their "right" definition varies by domain, so you define them yourself. Trulic is built to make this a one-liner:
+
+```trulic
+type Email: String
+  check value.contains("@") rejects InvalidEmail("Invalid email format")
+
+type Rate: Decimal
+  check value >= 0.0 && value <= 1.0 rejects InvalidRate("Rate must be 0..1")
+```
+
+The convention is yours: `Rate` is `0.0..1.0`, but the same concept expressed as a percentage over `0..100` is an equally valid choice for a different domain — which is exactly why neither ships as a fixed stdlib type. See the `examples/` corpus for more boundary-type patterns, and §10 for the modules stdlib does ship.
 
 ## 3.5 Unions (Sum Types)
 

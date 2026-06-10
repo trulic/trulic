@@ -342,6 +342,44 @@ public class MessageSnapshotTests
         AssertMatchesSnapshot(caseName, rendered);
     }
 
+    /// <summary>
+    /// Examples-tier boundary (#277, TRULIC2051). Unlike the single-module
+    /// cases above, this one needs the imported example module present so the
+    /// import resolves and the diagnostic is the boundary violation alone (a
+    /// missing target would be TRULIC2009 instead). The <c>samples/bad/</c>
+    /// corpus can't host it — that harness is parser-only and asserts a failed
+    /// parse, whereas this is a semantic error on syntactically-valid code.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_ExamplesImport_RenderedMessage_MatchesSnapshot()
+    {
+        var shared = TrulicParser.Parse("""
+            module Examples.Shared
+
+            type Money: Decimal
+              check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
+            """);
+        const string app = """
+            module Acme.Billing
+
+            import Examples.Shared { Money }
+
+            shape Invoice {
+              Total: Money
+            }
+            """;
+
+        var result = SemanticAnalyzer.Analyze(new[] { shared, TrulicParser.Parse(app) });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.ExamplesImportRestriction)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(diagnostics, app, "Acme.Billing.trulic");
+
+        AssertMatchesSnapshot("semantic-examples-import", rendered);
+    }
+
     // -----------------------------------------------------------------------
     // Golden-file plumbing
     // -----------------------------------------------------------------------

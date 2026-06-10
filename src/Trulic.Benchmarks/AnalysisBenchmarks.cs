@@ -36,9 +36,10 @@ public class AnalysisBenchmarks
         _fiveModules = BenchmarkHelpers.GenerateModules(5)
             .Select(TrulicParser.Parse).ToArray();
 
-        // Module that imports from Shared
+        // Module that imports from Shared. Declared under Examples.* because
+        // only examples may import the examples corpus (#277, TRULIC2051).
         _withImportModule = TrulicParser.Parse("""
-            module Bench.Importer
+            module Examples.BenchImporter
 
             import Examples.Shared { Money, Email }
 
