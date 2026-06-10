@@ -22,6 +22,7 @@ namespace Trulic.Compiler.Analysis;
 public static class ExamplesImportAnalyzer
 {
     private const string ExamplesPrefix = "Examples.";
+    private const string ImportKeyword = "import";
 
     public static IReadOnlyList<Diagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
     {
@@ -47,7 +48,9 @@ public static class ExamplesImportAnalyzer
                     DiagnosticSeverity.Error,
                     import.Location)
                 {
-                    Length = import.ModulePath.Length,
+                    // import.Location points at the `import` keyword, so the
+                    // highlighted span covers the whole `import <path>` prefix.
+                    Length = ImportKeyword.Length + 1 + import.ModulePath.Length,
                     Label = "examples are not a dependency surface",
                     Help = $"copy the pattern from '{import.ModulePath}' into your own module; " +
                            "if you need to depend on it, file an issue requesting it be promoted to stdlib.",
