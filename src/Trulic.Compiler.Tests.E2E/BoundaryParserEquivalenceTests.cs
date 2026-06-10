@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -18,6 +19,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// redaction — matches a hand-written reference parser conforming to the same
 /// contract, exactly as an adopter would write it.
 /// </summary>
+[ExcludeFromCodeCoverage(Justification =
+    "Equivalence/oracle harness: the hand-written reference parser and its " +
+    "type-mismatch branches are the test oracle, not product code. The contract " +
+    "is asserted by executing the generated parsers; the harness's own branch " +
+    "coverage is not meaningful, mirroring RoslynCompilationAssert.")]
 public sealed class BoundaryParserEquivalenceTests
 {
     private const string Fixture = """

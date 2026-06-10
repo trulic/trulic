@@ -112,11 +112,16 @@ public class ParserEmitterTests
             module Test.Ent
             entity Account {
               Id: Uuid
+              Opened: Date
+              At: Time
               Balance: Decimal
             }
             """);
         var parser = Parser(files, "Account");
         Assert.Contains("ParseResult<Account> Parse(", parser);
-        Assert.Contains("new Account(Id, Balance)", parser);
+        Assert.Contains("new Account(Id, Opened, At, Balance)", parser);
+        // Date/Time fields exercise the DateOnly/TimeOnly coercion arms.
+        Assert.Contains("TryDateOnly", parser);
+        Assert.Contains("TryTimeOnly", parser);
     }
 }

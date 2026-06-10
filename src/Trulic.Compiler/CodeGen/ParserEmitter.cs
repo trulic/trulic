@@ -251,6 +251,7 @@ public static class ParserEmitter
         string assignTo, Registry registry, HashSet<string> typeParams,
         bool isPii, string okFlag, bool setOkOnSuccess, Ctr ctr)
     {
+        _ = setOkOnSuccess; // success is always signalled via okFlag
         var t = ctr.Next();
 
         // Type parameter (generic) — defer to the threaded element parser.
