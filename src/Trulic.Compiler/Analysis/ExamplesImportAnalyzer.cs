@@ -28,6 +28,15 @@ public static class ExamplesImportAnalyzer
     {
         var diagnostics = new List<Diagnostic>();
 
+        // A module is resolvable iff it is among the modules under analysis —
+        // the same condition import resolution uses in SemanticAnalyzer
+        // (Phase 2). An import of a non-existent Examples.* module is left to
+        // TRULIC2009 (unresolved import) alone; flagging it here too would just
+        // double-report the same broken line.
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var module in modules)
+            known.Add(module.Name);
+
         foreach (var module in modules)
         {
             // In-example imports are the supported case: Examples.Core importing
@@ -38,6 +47,10 @@ public static class ExamplesImportAnalyzer
             foreach (var import in module.Imports)
             {
                 if (!import.ModulePath.StartsWith(ExamplesPrefix, StringComparison.Ordinal))
+                    continue;
+
+                // Unresolved import → TRULIC2009 owns it; don't double-report.
+                if (!known.Contains(import.ModulePath))
                     continue;
 
                 diagnostics.Add(new Diagnostic(

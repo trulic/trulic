@@ -140,6 +140,24 @@ public class ExamplesImportAnalyzerTests
     }
 
     [Fact]
+    public void ImportingNonexistentExample_IsLeftToUnresolvedImport()
+    {
+        // A non-example importing an Examples.* module that doesn't exist must
+        // NOT draw TRULIC2051 — TRULIC2009 (unresolved import) already covers
+        // the broken line, and double-reporting it would be noise.
+        var app = TrulicParser.Parse("""
+            module Acme.Billing
+
+            import Examples.Ghost { Money }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([app]);
+
+        Assert.Empty(ExampleImportDiags(result.Diagnostics));
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.UnresolvedImport);
+    }
+
+    [Fact]
     public void Analyzer_DirectCall_FlagsOnlyTheCrossTierImport()
     {
         var shared = TrulicParser.Parse(Shared);
