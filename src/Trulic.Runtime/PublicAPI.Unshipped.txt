@@ -1,4 +1,31 @@
 #nullable enable
+Trulic.Runtime.ParseError
+Trulic.Runtime.ParseError.ParseError(string! Path, string! Code, string? Message = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Meta = null) -> void
+Trulic.Runtime.ParseError.Path.get -> string!
+Trulic.Runtime.ParseError.Code.get -> string!
+Trulic.Runtime.ParseError.Message.get -> string?
+Trulic.Runtime.ParseError.Meta.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Trulic.Runtime.ParseError.Equals(Trulic.Runtime.ParseError? other) -> bool
+override Trulic.Runtime.ParseError.Equals(object? obj) -> bool
+override Trulic.Runtime.ParseError.GetHashCode() -> int
+override Trulic.Runtime.ParseError.ToString() -> string!
+Trulic.Runtime.ParseResult
+static Trulic.Runtime.ParseResult.Success<T>(T value) -> Trulic.Runtime.ParseResult<T>
+static Trulic.Runtime.ParseResult.Failure<T>(System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>! errors) -> Trulic.Runtime.ParseResult<T>
+static Trulic.Runtime.ParseResult.Failure<T>(Trulic.Runtime.ParseError! error) -> Trulic.Runtime.ParseResult<T>
+Trulic.Runtime.ParseResult<T>
+Trulic.Runtime.ParseResult<T>.ParseResult() -> void
+Trulic.Runtime.ParseResult<T>.Errors.get -> System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>!
+Trulic.Runtime.ParseResult<T>.IsSuccess.get -> bool
+Trulic.Runtime.ParseResult<T>.Value.get -> T
+Trulic.Runtime.ParseResult<T>.GetValueOrDefault(T defaultValue) -> T
+Trulic.Runtime.ParseResult<T>.Match<TResult>(System.Func<T, TResult>! success, System.Func<System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>!, TResult>! failure) -> TResult
+Trulic.Runtime.ParseResult<T>.Equals(Trulic.Runtime.ParseResult<T> other) -> bool
+override Trulic.Runtime.ParseResult<T>.Equals(object? obj) -> bool
+override Trulic.Runtime.ParseResult<T>.GetHashCode() -> int
+override Trulic.Runtime.ParseResult<T>.ToString() -> string!
+static Trulic.Runtime.ParseResult<T>.operator ==(Trulic.Runtime.ParseResult<T> left, Trulic.Runtime.ParseResult<T> right) -> bool
+static Trulic.Runtime.ParseResult<T>.operator !=(Trulic.Runtime.ParseResult<T> left, Trulic.Runtime.ParseResult<T> right) -> bool
 Trulic.Runtime.ExternFault
 static Trulic.Runtime.ExternFault.Unexpected(string! externName, string! exceptionType, string! detail) -> Trulic.Runtime.ExternFault!
 Trulic.Runtime.ExternFault.Unexpected_
