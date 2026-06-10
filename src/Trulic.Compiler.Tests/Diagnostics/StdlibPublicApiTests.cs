@@ -25,9 +25,12 @@ public class StdlibPublicApiTests
     public static TheoryData<string> StdlibModules()
     {
         var data = new TheoryData<string>();
-        foreach (var path in Directory.GetFiles(StdlibDir, "*.trulic")
+        // Recurse and key on the relative path so a future nested layout
+        // (e.g. stdlib/Money/Money.trulic) is discovered and its snapshot sits
+        // beside it, rather than colliding on the bare file name.
+        foreach (var path in Directory.GetFiles(StdlibDir, "*.trulic", SearchOption.AllDirectories)
                      .OrderBy(p => p, StringComparer.Ordinal))
-            data.Add(Path.GetFileName(path));
+            data.Add(Path.GetRelativePath(StdlibDir, path));
         return data;
     }
 
@@ -41,7 +44,7 @@ public class StdlibPublicApiTests
         var surface = RenderPublicSurface(module);
 
         var snapshotPath = Path.Combine(
-            StdlibDir, Path.GetFileNameWithoutExtension(fileName) + ".public.txt");
+            StdlibDir, Path.ChangeExtension(fileName, ".public.txt"));
 
         GoldenFile.AssertMatches(
             snapshotPath, surface,
