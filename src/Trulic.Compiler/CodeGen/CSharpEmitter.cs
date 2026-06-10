@@ -281,6 +281,37 @@ public static class CSharpEmitter
             var body = TagEmitter.Emit(decl);
             yield return ($"{EmittedTypeNames.ForTag(decl.Name)}.g.cs", Wrap(body));
         }
+
+        // Emit accumulating boundary parsers (Parse / ParseDraft) for every
+        // constrained alias, shape, entity, and union (#269 contract, #270
+        // codegen). The registry spans all visible modules so a field whose
+        // type is imported still resolves to the right parser. The shared
+        // coercion helpers are emitted once per module that has any parseable
+        // type.
+        var parseableDecls = module.Declarations
+            .Where(d => d is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl)
+            .ToList();
+        if (parseableDecls.Count > 0)
+        {
+            var registry = ParserEmitter.Registry.Build(visibleModules);
+            yield return ($"{EmittedTypeNames.ParseSupportClass}.g.cs", Wrap(ParserEmitter.EmitSupportClass()));
+            foreach (var decl in parseableDecls)
+            {
+                var body = ParserEmitter.EmitFor(decl, registry, tagLookup);
+                if (body is null)
+                    continue;
+                var declName = decl switch
+                {
+                    TypeAliasDecl a => a.Name,
+                    ShapeDecl s => s.Name,
+                    EntityDecl e => e.Name,
+                    UnionDecl u => u.Name,
+                    _ => null,
+                };
+                if (declName is not null)
+                    yield return ($"{EmittedTypeNames.ForParser(declName)}.g.cs", Wrap(body));
+            }
+        }
     }
 
     private static ErrorDecl BuildEffectiveErrorDecl(IReadOnlyList<ModuleDecl> visibleModules, ErrorDecl decl)

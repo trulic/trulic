@@ -765,7 +765,7 @@ The `input` is framework-agnostic untyped data — an `IReadOnlyDictionary<strin
 
 A `ParseError` carries a structural **`Path`**, a stable **`Code`**, an optional **`Message`**, and an optional **`Meta`** payload. A `ParseResult` carries the `Value` (populated iff there are no errors) and the `Errors` list. The full contract — schema, path format, error-code vocabulary, draft-mode rules, accumulation order — is locked in `docs/spec/parse-result.schema.json`, versioned in `docs/spec/parse-result.CHANGELOG.md`, with the code vocabulary in `docs/parse-codes.md`.
 
-**Paths** mirror the language's deep-path syntax (language-reference §5.2): `""` is the root, `email` a field, `items[1].quantity` a list element's field, `metadata["region"]` a map entry.
+**Paths** mirror the language's deep-path syntax (language-reference §5.2) and use the field names verbatim: `""` is the root, `Email` a field, `Items[1].Quantity` a list element's field, `Tags["region"]` a map entry.
 
 **Accumulation order** is deterministic: declaration order of fields, depth-first through nested shapes, index order through lists, lexicographic key order through maps. Cross-field shape-level checks accumulate *after* all per-field checks for that shape.
 
@@ -788,21 +788,29 @@ shape OrderForm {
 }
 ```
 
-For the input `{ Email: "nope", Items: [{ Sku: "OK", Quantity: 0 }], Subtotal: 50, Total: 10 }`, `Parse` returns **every** failure, in order:
+For the input `{ Email: "nope", Items: [{ Sku: "OK", Quantity: 0 }], Subtotal: 50, Total: 10 }`, `Parse` returns **every** per-field failure, in order:
 
 ```json
 {
   "IsSuccess": false,
   "Errors": [
-    { "Path": "email",            "Code": "InvalidEmail" },
-    { "Path": "items[0].quantity","Code": "Custom:InvalidQuantity" },
-    { "Path": "",                 "Code": "Custom:InvalidTotal",
-      "Message": "Total cannot be less than subtotal" }
+    { "Path": "Email",             "Code": "InvalidEmail" },
+    { "Path": "Items[0].Quantity", "Code": "InvalidQuantity" }
   ]
 }
 ```
 
-The cross-field `Total >= Subtotal` check is anchored to the shape root (`""`) and runs only once every per-field check has passed for that shape; if `Subtotal` or `Total` had itself been malformed, the cross-field check would be skipped rather than report noise on top of the underlying failure.
+`InvalidEmail` and `InvalidQuantity` come from the typed aliases `Email` and `Quantity` — a failing alias check whose rejection kind is named `Invalid<AliasName>` surfaces under that standard code (see `docs/parse-codes.md`).
+
+The cross-field `Total >= Subtotal` check is **deferred**: it runs only once every per-field check has passed, so even though `Total` (10) is below `Subtotal` (50) here, it is skipped rather than piling noise on top of the per-field failures. When every field *is* well-formed but the invariant still fails, it surfaces as a single root-anchored error:
+
+```json
+{ "IsSuccess": false, "Errors": [
+  { "Path": "", "Code": "Custom:InvalidTotal", "Message": "Total cannot be less than subtotal" }
+] }
+```
+
+`InvalidTotal` is not a typed-alias kind, so it surfaces as `Custom:InvalidTotal`.
 
 #### Conforming by hand
 
@@ -816,9 +824,9 @@ public static ParseResult<OrderForm> Parse(IReadOnlyDictionary<string, object?> 
     // Per-field, in declaration order.
     Email email = default;
     if (!input.TryGetValue("Email", out var rawEmail) || rawEmail is null)
-        errors.Add(new ParseError("email", "MissingRequired"));
+        errors.Add(new ParseError("Email", "MissingRequired"));
     else if (rawEmail is not string s || !IsEmail(s))
-        errors.Add(new ParseError("email", "InvalidEmail"));   // PII field: no value in the error
+        errors.Add(new ParseError("Email", "InvalidEmail"));   // PII field: no value in the error
     else
         email = new Email(s);
 
@@ -843,7 +851,7 @@ Note the `@PII` discipline: an error for a PII-tagged field never carries the of
 For the partial input `{ Email: "nope" }`, `ParseDraft` reports only the present-field failure — the missing `Items`, `Subtotal`, `Total` and the cross-field check are all silent:
 
 ```json
-{ "IsSuccess": false, "Errors": [ { "Path": "email", "Code": "InvalidEmail" } ] }
+{ "IsSuccess": false, "Errors": [ { "Path": "Email", "Code": "InvalidEmail" } ] }
 ```
 
 Draft mode is not "skip all validation" — that is not a mode, that is *don't call the parser*.
