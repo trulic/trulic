@@ -280,11 +280,12 @@ public sealed record Basket(
                     else errors.Add(new ParseError(__entryPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual((object?)__k_1)));
                     string __val_1 = default!;
                     bool __valOk_1 = false;
-                    if (__srcMap_1[__k_1] is null) errors.Add(new ParseError(__entryPath_1, "MissingRequired"));
+                    var __rawVal_1 = __srcMap_1[__k_1];
+                    if (__rawVal_1 is null) errors.Add(new ParseError(__entryPath_1, "MissingRequired"));
                     else
                     {
-                        if (__TrulicParseSupport.TryString(__srcMap_1[__k_1], out var __v_3)) { __val_1 = __v_3; __valOk_1 = true; }
-                        else errors.Add(new ParseError(__entryPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual(__srcMap_1[__k_1])));
+                        if (__TrulicParseSupport.TryString(__rawVal_1, out var __v_3)) { __val_1 = __v_3; __valOk_1 = true; }
+                        else errors.Add(new ParseError(__entryPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual(__rawVal_1)));
                     }
                     if (__keyOk_1 && __valOk_1) __pairs_1.Add(new KeyValuePair<string, string>(__key_1, __val_1)); else __mapOk_1 = false;
                 }

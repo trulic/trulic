@@ -38,6 +38,11 @@ public sealed class BoundaryParserCoercionTests
           Amounts: List<Decimal>
           Labels: Map<String, String>
         }
+
+        shape OptBag {
+          Amounts: List<Option<Decimal>>
+          Labels: Map<String, Option<Decimal>>
+        }
         """;
 
     private static readonly Assembly Compiled = CompileFixture();
@@ -187,6 +192,37 @@ public sealed class BoundaryParserCoercionTests
         var (ok, errors) = Parse("Wrapper", new Dictionary<string, object?> { ["Inner"] = inner });
         Assert.True(ok, string.Join("; ", errors));
         Assert.Empty(errors);
+    }
+
+    // -------------------------------------------------------------------------
+    // Option inside a collection: a null element/value parses as None, not a
+    // missing element/entry.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void ListOfOption_NullElement_IsNoneNotMissing()
+    {
+        var input = new Dictionary<string, object?>
+        {
+            ["Amounts"] = new List<object?> { 1m, null, 3m },
+            ["Labels"] = new Dictionary<string, object?>(),
+        };
+        var (ok, errors) = Parse("OptBag", input);
+        Assert.True(ok, string.Join("; ", errors));
+        Assert.DoesNotContain(errors, e => e.Code == "MissingRequired");
+    }
+
+    [Fact]
+    public void MapOfOption_NullValue_IsNoneNotMissing()
+    {
+        var input = new Dictionary<string, object?>
+        {
+            ["Amounts"] = new List<object?>(),
+            ["Labels"] = new Dictionary<string, object?> { ["a"] = 1m, ["b"] = null },
+        };
+        var (ok, errors) = Parse("OptBag", input);
+        Assert.True(ok, string.Join("; ", errors));
+        Assert.DoesNotContain(errors, e => e.Code == "MissingRequired");
     }
 
     private static Assembly CompileFixture()

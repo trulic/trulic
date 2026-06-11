@@ -344,7 +344,9 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}        var __elemPath{t} = {EmittedTypeNames.ParseSupportClass}.Index({pathExpr}, __i{t});");
         sb.AppendLine($"{ind}        {elemCs} __elem{t} = default!;");
         sb.AppendLine($"{ind}        bool __elemOk{t} = false;");
-        sb.AppendLine($"{ind}        if (__list{t}[__i{t}] is null) errors.Add(new ParseError(__elemPath{t}, \"MissingRequired\"));");
+        // A null element of List<Option<T>> is None — consistent with how an
+        // Option<T> field treats null/absent — not a missing element.
+        sb.AppendLine($"{ind}        if (__list{t}[__i{t}] is null){NullElementBranch(elem, $"__elem{t}", $"__elemOk{t}", "__elemPath" + t)}");
         sb.AppendLine($"{ind}        else");
         sb.AppendLine($"{ind}        {{");
         EmitParseValue(sb, ind + "            ", $"__list{t}[__i{t}]", $"__elemPath{t}", elem, $"__elem{t}", registry, typeParams, redact, $"__elemOk{t}", ctr);
@@ -375,10 +377,13 @@ public static class ParserEmitter
         EmitParseValue(sb, ind + "        ", $"(object?)__k{t}", $"__entryPath{t}", keyType, $"__key{t}", registry, typeParams, redact, $"__keyOk{t}", ctr);
         sb.AppendLine($"{ind}        {valCs} __val{t} = default!;");
         sb.AppendLine($"{ind}        bool __valOk{t} = false;");
-        sb.AppendLine($"{ind}        if (__srcMap{t}[__k{t}] is null) errors.Add(new ParseError(__entryPath{t}, \"MissingRequired\"));");
+        sb.AppendLine($"{ind}        var __rawVal{t} = __srcMap{t}[__k{t}];");
+        // A null value of Map<K, Option<V>> is None for that key — consistent
+        // with how an Option<T> field treats null/absent — not a missing entry.
+        sb.AppendLine($"{ind}        if (__rawVal{t} is null){NullElementBranch(valType, $"__val{t}", $"__valOk{t}", "__entryPath" + t)}");
         sb.AppendLine($"{ind}        else");
         sb.AppendLine($"{ind}        {{");
-        EmitParseValue(sb, ind + "            ", $"__srcMap{t}[__k{t}]", $"__entryPath{t}", valType, $"__val{t}", registry, typeParams, redact, $"__valOk{t}", ctr);
+        EmitParseValue(sb, ind + "            ", $"__rawVal{t}", $"__entryPath{t}", valType, $"__val{t}", registry, typeParams, redact, $"__valOk{t}", ctr);
         sb.AppendLine($"{ind}        }}");
         sb.AppendLine($"{ind}        if (__keyOk{t} && __valOk{t}) __pairs{t}.Add(new KeyValuePair<{keyCs}, {valCs}>(__key{t}, __val{t})); else __mapOk{t} = false;");
         sb.AppendLine($"{ind}    }}");
@@ -675,6 +680,22 @@ public static class ParserEmitter
             _ => ("", ""),
         };
         return tryMethod.Length > 0;
+    }
+
+    /// <summary>
+    /// The body for a null collection element/value. An <c>Option&lt;T&gt;</c>
+    /// element binds to <c>None</c> (null is the untyped encoding of absence,
+    /// matching how an <c>Option&lt;T&gt;</c> field treats null); anything else
+    /// is a <c>MissingRequired</c> at the element/entry path.
+    /// </summary>
+    private static string NullElementBranch(TypeRef elem, string assignTo, string okFlag, string pathVar)
+    {
+        if (elem is { Name: "Option", TypeArgs.Count: 1 })
+        {
+            var innerCs = CommonEmitter.ResolveType(elem.TypeArgs[0]);
+            return $" {{ {assignTo} = Option.None<{innerCs}>(); {okFlag} = true; }}";
+        }
+        return $" errors.Add(new ParseError({pathVar}, \"MissingRequired\"));";
     }
 
     private static string DelegateName(string typeParam) => "__parse_" + typeParam;
