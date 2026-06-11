@@ -33,6 +33,11 @@ public sealed class BoundaryParserCoercionTests
         shape Wrapper {
           Inner: Event
         }
+
+        shape Bag {
+          Amounts: List<Decimal>
+          Labels: Map<String, String>
+        }
         """;
 
     private static readonly Assembly Compiled = CompileFixture();
@@ -112,6 +117,56 @@ public sealed class BoundaryParserCoercionTests
         input["Price"] = 19.99d;
         var (ok, errors) = Parse("Event", input);
         Assert.True(ok, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void DecimalField_ExactlyTwoTo96Double_IsInvalidFormat()
+    {
+        // (double)decimal.MaxValue rounds up to 2^96, which is > decimal.MaxValue.
+        // A `<=` bound would admit exactly 2^96 and the cast would still throw —
+        // the strict bound must reject it as InvalidFormat instead of crashing.
+        var input = ValidEvent();
+        input["Price"] = Math.Pow(2, 96);
+        var (ok, errors) = Parse("Event", input);
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "Price" && e.Code == "InvalidFormat");
+    }
+
+    // -------------------------------------------------------------------------
+    // List coercion: a dictionary is IEnumerable but is not a list.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void ListField_RejectsDictionary()
+    {
+        var input = new Dictionary<string, object?>
+        {
+            ["Amounts"] = new Dictionary<string, object?> { ["a"] = 1m },
+            ["Labels"] = new Dictionary<string, object?>(),
+        };
+        var (ok, errors) = Parse("Bag", input);
+        Assert.False(ok);
+        var err = Assert.Single(errors, e => e.Path == "Amounts");
+        Assert.Equal("InvalidFormat", err.Code);
+    }
+
+    // -------------------------------------------------------------------------
+    // Map-key path escaping: a key with quotes/backslashes stays well-formed.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void MapKey_WithQuote_IsEscapedInPath()
+    {
+        var input = new Dictionary<string, object?>
+        {
+            ["Amounts"] = new List<object?>(),
+            ["Labels"] = new Dictionary<string, object?> { ["a\"b"] = 5 }, // non-string value fails
+        };
+        var (ok, errors) = Parse("Bag", input);
+        Assert.False(ok);
+        // The quote in the key is backslash-escaped so the path is unambiguous.
+        var err = Assert.Single(errors, e => e.Code == "InvalidFormat" && e.Path.StartsWith("Labels["));
+        Assert.Equal("Labels[\"a\\\"b\"]", err.Path);
     }
 
     // -------------------------------------------------------------------------

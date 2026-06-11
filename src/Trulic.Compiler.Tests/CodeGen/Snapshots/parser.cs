@@ -373,7 +373,7 @@ internal static class __TrulicParseSupport
 {
     internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;
     internal static string Index(string path, int i) => path + "[" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
-    internal static string Key(string path, string key) => path + "[\"" + key + "\"]";
+    internal static string Key(string path, string key) => path + "[\"" + key.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"]";
 
     internal static ParseError Redact(ParseError e) => new ParseError(e.Path, e.Code);
 
@@ -408,7 +408,9 @@ internal static class __TrulicParseSupport
     internal static bool AsList(object? raw, out System.Collections.Generic.IReadOnlyList<object?> list)
     {
         if (raw is System.Collections.Generic.IReadOnlyList<object?> rl) { list = rl; return true; }
-        if (raw is string) { list = System.Array.Empty<object?>(); return false; }
+        // A string is IEnumerable<char> and a dictionary is IEnumerable of
+        // entries; neither is a list. Reject both before the general case.
+        if (raw is string || raw is System.Collections.IDictionary) { list = System.Array.Empty<object?>(); return false; }
         if (raw is System.Collections.IEnumerable e)
         {
             var tmp = new System.Collections.Generic.List<object?>();
@@ -447,8 +449,11 @@ internal static class __TrulicParseSupport
             // Guard the decimal conversion: NaN/Infinity and out-of-range
             // magnitudes throw OverflowException rather than coerce, which
             // would crash the parser instead of yielding InvalidFormat.
-            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= (double)decimal.MinValue && db <= (double)decimal.MaxValue: value = (decimal)db; return true;
-            case float f when !float.IsNaN(f) && !float.IsInfinity(f) && f >= (float)decimal.MinValue && f <= (float)decimal.MaxValue: value = (decimal)f; return true;
+            // Bounds are strict: (double)decimal.MaxValue rounds up to 2^96
+            // (> decimal.MaxValue), so `<=` would let exactly 2^96 through
+            // and the cast would still throw.
+            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db > (double)decimal.MinValue && db < (double)decimal.MaxValue: value = (decimal)db; return true;
+            case float f when !float.IsNaN(f) && !float.IsInfinity(f) && f > (float)decimal.MinValue && f < (float)decimal.MaxValue: value = (decimal)f; return true;
         }
         if (raw is string s && decimal.TryParse(s, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
         value = 0m; return false;
