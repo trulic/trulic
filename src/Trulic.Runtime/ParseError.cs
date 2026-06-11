@@ -46,6 +46,8 @@ public sealed class ParseError : IEquatable<ParseError>
     /// </summary>
     public IReadOnlyDictionary<string, string>? Meta { get; }
 
+    private readonly int _hashCode;
+
     public ParseError(
         string Path,
         string Code,
@@ -58,6 +60,8 @@ public sealed class ParseError : IEquatable<ParseError>
         this.Code = Code ?? throw new ArgumentNullException(nameof(Code));
         this.Message = Message;
         this.Meta = Meta;
+        // Immutable, so compute the content hash once at construction.
+        _hashCode = ComputeHashCode(this.Path, this.Code, this.Message, this.Meta);
     }
 
     public bool Equals(ParseError? other)
@@ -72,14 +76,19 @@ public sealed class ParseError : IEquatable<ParseError>
 
     public override bool Equals(object? obj) => Equals(obj as ParseError);
 
-    public override int GetHashCode()
+    public override int GetHashCode() => _hashCode;
+
+    private static int ComputeHashCode(
+        string path, string code, string? message, IReadOnlyDictionary<string, string>? meta)
     {
         var hash = 17;
-        hash = (hash * 31) + Path.GetHashCode();
-        hash = (hash * 31) + Code.GetHashCode();
-        hash = (hash * 31) + (Message?.GetHashCode() ?? 0);
-        if (Meta is not null)
-            foreach (var kvp in Meta.OrderBy(e => e.Key, System.StringComparer.Ordinal))
+        hash = (hash * 31) + path.GetHashCode();
+        hash = (hash * 31) + code.GetHashCode();
+        hash = (hash * 31) + (message?.GetHashCode() ?? 0);
+        // Order-independent: Meta equality is by content, so sort keys before
+        // folding to keep the hash insensitive to insertion order.
+        if (meta is not null)
+            foreach (var kvp in meta.OrderBy(e => e.Key, System.StringComparer.Ordinal))
             {
                 hash = (hash * 31) + kvp.Key.GetHashCode();
                 hash = (hash * 31) + (kvp.Value?.GetHashCode() ?? 0);
