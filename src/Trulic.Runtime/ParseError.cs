@@ -52,8 +52,10 @@ public sealed class ParseError : IEquatable<ParseError>
         string? Message = null,
         IReadOnlyDictionary<string, string>? Meta = null)
     {
-        this.Path = Path;
-        this.Code = Code;
+        // Guarded at the public boundary: Path/Code back content-based equality
+        // and hashing, so a null here would NRE later rather than at construction.
+        this.Path = Path ?? throw new ArgumentNullException(nameof(Path));
+        this.Code = Code ?? throw new ArgumentNullException(nameof(Code));
         this.Message = Message;
         this.Meta = Meta;
     }

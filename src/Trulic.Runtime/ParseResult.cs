@@ -126,10 +126,15 @@ public static class ParseResult
     public static ParseResult<T> Success<T>(T value) => ParseResult<T>.CreateSuccess(value);
 
     /// <summary>A failed parse carrying the accumulated <paramref name="errors"/>.</summary>
+    /// <remarks>
+    /// Guarded at the public boundary: a null list would otherwise surface as
+    /// <see cref="ParseResult{T}.Errors"/> being empty, silently turning a
+    /// failure into a success for callers without nullable reference types.
+    /// </remarks>
     public static ParseResult<T> Failure<T>(IReadOnlyList<ParseError> errors) =>
-        ParseResult<T>.CreateFailure(errors);
+        ParseResult<T>.CreateFailure(errors ?? throw new ArgumentNullException(nameof(errors)));
 
     /// <summary>A failed parse carrying a single error.</summary>
     public static ParseResult<T> Failure<T>(ParseError error) =>
-        ParseResult<T>.CreateFailure(new[] { error });
+        ParseResult<T>.CreateFailure(new[] { error ?? throw new ArgumentNullException(nameof(error)) });
 }

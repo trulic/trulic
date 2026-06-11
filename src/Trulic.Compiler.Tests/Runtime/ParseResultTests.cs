@@ -179,4 +179,31 @@ public class ParseResultTests
         Assert.True(result.IsSuccess);
         Assert.Empty(result.Errors);
     }
+
+    [Fact]
+    public void Failure_NullErrorList_Throws()
+    {
+        // A null list would otherwise read back as empty Errors — silently
+        // turning a failure into a success. Guarded at the public boundary.
+        var ex = Assert.Throws<ArgumentNullException>(
+            () => ParseResult.Failure<int>((IReadOnlyList<ParseError>)null!));
+        Assert.Equal("errors", ex.ParamName);
+    }
+
+    [Fact]
+    public void Failure_NullSingleError_Throws()
+    {
+        var ex = Assert.Throws<ArgumentNullException>(
+            () => ParseResult.Failure<int>((ParseError)null!));
+        Assert.Equal("error", ex.ParamName);
+    }
+
+    [Theory]
+    [InlineData(null, "Code")]
+    [InlineData("path", null)]
+    public void ParseError_NullPathOrCode_Throws(string? path, string? code)
+    {
+        var ex = Assert.Throws<ArgumentNullException>(() => new ParseError(path!, code!));
+        Assert.Equal(path is null ? "Path" : "Code", ex.ParamName);
+    }
 }

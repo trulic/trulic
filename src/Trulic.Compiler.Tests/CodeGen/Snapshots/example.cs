@@ -95,6 +95,16 @@ internal static class __TrulicParseSupport
             foreach (var kv in d) copy[kv.Key] = kv.Value;
             map = copy; return true;
         }
+        // Value-type dictionaries (e.g. Dictionary<string, int>, Hashtable,
+        // form collections) satisfy neither generic interface above because
+        // IReadOnlyDictionary<,> is covariant only over reference types.
+        if (raw is System.Collections.IDictionary ng)
+        {
+            var copy = new System.Collections.Generic.Dictionary<string, object?>();
+            foreach (System.Collections.DictionaryEntry kv in ng)
+                if (kv.Key is string sk) copy[sk] = kv.Value;
+            map = copy; return true;
+        }
         map = System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty; return false;
     }
 
@@ -137,8 +147,11 @@ internal static class __TrulicParseSupport
             case decimal d: value = d; return true;
             case int i: value = i; return true;
             case long l: value = l; return true;
-            case double db: value = (decimal)db; return true;
-            case float f: value = (decimal)f; return true;
+            // Guard the decimal conversion: NaN/Infinity and out-of-range
+            // magnitudes throw OverflowException rather than coerce, which
+            // would crash the parser instead of yielding InvalidFormat.
+            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= (double)decimal.MinValue && db <= (double)decimal.MaxValue: value = (decimal)db; return true;
+            case float f when !float.IsNaN(f) && !float.IsInfinity(f) && f >= (float)decimal.MinValue && f <= (float)decimal.MaxValue: value = (decimal)f; return true;
         }
         if (raw is string s && decimal.TryParse(s, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
         value = 0m; return false;
@@ -161,6 +174,8 @@ internal static class __TrulicParseSupport
     internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value)
     {
         if (raw is System.DateTimeOffset d) { value = d; return true; }
+        // JSON deserializers and DB drivers commonly hand back DateTime.
+        if (raw is System.DateTime dt) { value = dt; return true; }
         if (raw is string s && System.DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
         value = default; return false;
     }
@@ -168,6 +183,8 @@ internal static class __TrulicParseSupport
     internal static bool TryDateOnly(object? raw, out System.DateOnly value)
     {
         if (raw is System.DateOnly d) { value = d; return true; }
+        if (raw is System.DateTime dt) { value = System.DateOnly.FromDateTime(dt); return true; }
+        if (raw is System.DateTimeOffset dto) { value = System.DateOnly.FromDateTime(dto.DateTime); return true; }
         if (raw is string s && System.DateOnly.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
         value = default; return false;
     }
@@ -175,6 +192,8 @@ internal static class __TrulicParseSupport
     internal static bool TryTimeOnly(object? raw, out System.TimeOnly value)
     {
         if (raw is System.TimeOnly t) { value = t; return true; }
+        if (raw is System.DateTime dt) { value = System.TimeOnly.FromDateTime(dt); return true; }
+        if (raw is System.DateTimeOffset dto) { value = System.TimeOnly.FromDateTime(dto.DateTime); return true; }
         if (raw is string s && System.TimeOnly.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
         value = default; return false;
     }
