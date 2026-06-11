@@ -43,6 +43,12 @@ public sealed class BoundaryParserCoercionTests
           Amounts: List<Option<Decimal>>
           Labels: Map<String, Option<Decimal>>
         }
+
+        type Amount: Decimal
+          check value > 0 rejects InvalidAmount("amount must be positive")
+
+        type NonEmptyAmounts: List<Amount>
+          check value.length > 0 rejects EmptyList("at least one amount required")
         """;
 
     private static readonly Assembly Compiled = CompileFixture();
@@ -223,6 +229,48 @@ public sealed class BoundaryParserCoercionTests
         var (ok, errors) = Parse("OptBag", input);
         Assert.True(ok, string.Join("; ", errors));
         Assert.DoesNotContain(errors, e => e.Code == "MissingRequired");
+    }
+
+    // -------------------------------------------------------------------------
+    // Container aliases: `type X: List<Y>` accepts untyped boundary input and
+    // runs its own length check, instead of demanding a pre-built TrulicList.
+    // -------------------------------------------------------------------------
+
+    private static (bool IsSuccess, IReadOnlyList<ParseError> Errors) ParseScalar(string typeName, object? input)
+    {
+        var type = Compiled.GetType($"Test.Coercion.{typeName}")
+            ?? throw new InvalidOperationException($"{typeName} not emitted");
+        var method = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"{typeName}.Parse not found");
+        var result = method.Invoke(null, new[] { input })!;
+        var isSuccess = (bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!;
+        var errorsObj = result.GetType().GetProperty("Errors")!.GetValue(result)!;
+        return (isSuccess, ((IEnumerable)errorsObj).Cast<ParseError>().ToList());
+    }
+
+    [Fact]
+    public void ContainerAlias_AcceptsListBoundaryInput()
+    {
+        var (ok, errors) = ParseScalar("NonEmptyAmounts", new List<object?> { 1m, 2m });
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void ContainerAlias_EmptyList_FailsOwnCheck()
+    {
+        var (ok, errors) = ParseScalar("NonEmptyAmounts", new List<object?>());
+        Assert.False(ok);
+        var err = Assert.Single(errors);
+        Assert.Equal("EmptyList", err.Code);
+    }
+
+    [Fact]
+    public void ContainerAlias_ElementFailure_IsIndexAnchored()
+    {
+        var (ok, errors) = ParseScalar("NonEmptyAmounts", new List<object?> { 1m, -5m });
+        Assert.False(ok);
+        var err = Assert.Single(errors, e => e.Path == "[1]");
+        Assert.Equal("InvalidAmount", err.Code);
     }
 
     private static Assembly CompileFixture()

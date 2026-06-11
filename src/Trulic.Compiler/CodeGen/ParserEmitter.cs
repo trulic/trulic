@@ -660,6 +660,21 @@ public static class ParserEmitter
             sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.{tryMethod}({rawExpr}, out var {assignTo})) {{ {onFail} }}");
             return;
         }
+        // Container base type (e.g. `type NonEmptyItems: List<Item>`): coerce the
+        // untyped boundary input (IReadOnlyList / IReadOnlyDictionary) structurally
+        // — parsing each element — so the alias accepts the same shape as a field
+        // of that type and its own checks (e.g. value.length > 0) can run.
+        if (baseType.Name is "List" or "Map" && baseType.TypeArgs.Count > 0)
+        {
+            var containerCs = CommonEmitter.ResolveType(baseType);
+            sb.AppendLine($"{ind}{containerCs} {assignTo} = default!;");
+            sb.AppendLine($"{ind}bool __covok = false;");
+            EmitParseValue(sb, ind, rawExpr, "path", baseType, assignTo,
+                registry, new HashSet<string>(StringComparer.Ordinal), redact: false, "__covok", new Ctr());
+            // EmitParseValue already accumulated the specific element/format errors.
+            sb.AppendLine($"{ind}if (!__covok) return ParseResult.Failure<{resultTypeName}>(errors);");
+            return;
+        }
         var ct = CommonEmitter.ResolveType(baseType);
         sb.AppendLine($"{ind}if ({rawExpr} is not {ct} {assignTo}) {{ {onFail} }}");
     }
