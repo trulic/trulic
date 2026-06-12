@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Reflection;
+using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
@@ -42,6 +43,12 @@ public sealed class BoundaryParserCoercionTests
         shape OptBag {
           Amounts: List<Option<Decimal>>
           Labels: Map<String, Option<Decimal>>
+        }
+
+        shape Misc {
+          N: Integer
+          Flag: Boolean
+          Label: String
         }
 
         type Amount: Decimal
@@ -271,6 +278,123 @@ public sealed class BoundaryParserCoercionTests
         Assert.False(ok);
         var err = Assert.Single(errors, e => e.Path == "[1]");
         Assert.Equal("InvalidAmount", err.Code);
+    }
+
+    // -------------------------------------------------------------------------
+    // Integer coercion: accept integral numeric boxings (double/decimal/long),
+    // reject non-integral and out-of-range without throwing.
+    // -------------------------------------------------------------------------
+
+    private static Dictionary<string, object?> Misc(object? n) =>
+        new() { ["N"] = n, ["Flag"] = true, ["Label"] = "x" };
+
+    [Theory]
+    [InlineData(5)]            // int
+    [InlineData(5L)]           // long
+    [InlineData(5.0)]          // integral double (common JSON/Newtonsoft boxing)
+    public void IntField_AcceptsIntegralNumericBoxings(object n)
+    {
+        var (ok, errors) = Parse("Misc", Misc(n));
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void IntField_AcceptsIntegralDecimal()
+    {
+        var (ok, errors) = Parse("Misc", Misc(5m));
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void IntField_RejectsNonIntegralDouble()
+    {
+        var (ok, errors) = Parse("Misc", Misc(5.5));
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "N" && e.Code == "InvalidFormat");
+    }
+
+    [Fact]
+    public void IntField_OverflowingLong_IsInvalidFormatNotThrow()
+    {
+        var (ok, errors) = Parse("Misc", Misc((long)int.MaxValue + 1));
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "N" && e.Code == "InvalidFormat");
+    }
+
+    // -------------------------------------------------------------------------
+    // Strict coercions: numbers aren't stringified, non-bool isn't booleanized,
+    // present-but-null is treated as a missing required field.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void StringField_DoesNotStringifyNumbers()
+    {
+        var input = Misc(1);
+        input["Label"] = 42; // a number is not a String
+        var (ok, errors) = Parse("Misc", input);
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "Label" && e.Code == "InvalidFormat");
+    }
+
+    [Fact]
+    public void BoolField_AcceptsBoolAndStringButNotInteger()
+    {
+        Assert.True(Parse("Misc", Misc(1)).IsSuccess);
+        var asString = Misc(1); asString["Flag"] = "true";
+        Assert.True(Parse("Misc", asString).IsSuccess);
+        var asInt = Misc(1); asInt["Flag"] = 1; // 1 is not a Boolean
+        var (ok, errors) = Parse("Misc", asInt);
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "Flag" && e.Code == "InvalidFormat");
+    }
+
+    [Fact]
+    public void PresentButNullRequiredField_IsMissingRequired()
+    {
+        var input = Misc(1);
+        input["Flag"] = null; // present key, null value
+        var (ok, errors) = Parse("Misc", input);
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "Flag" && e.Code == "MissingRequired");
+    }
+
+    // -------------------------------------------------------------------------
+    // System.Text.Json: JsonElement values (scalars, nested object, array)
+    // are unwrapped, so STJ-to-object input parses like boxed primitives.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void JsonElementScalars_AreUnwrapped()
+    {
+        using var doc = JsonDocument.Parse(
+            """{ "When": "2026-06-11T09:30:00Z", "Day": "2026-06-11", "At": "09:30:00", "Price": 12.5 }""");
+        var input = new Dictionary<string, object?>();
+        foreach (var p in doc.RootElement.EnumerateObject()) input[p.Name] = p.Value;
+        var (ok, errors) = Parse("Event", input);
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void JsonElementNestedObject_IsUnwrappedAsMap()
+    {
+        using var doc = JsonDocument.Parse(
+            """{ "Inner": { "When": "2026-06-11T09:30:00Z", "Day": "2026-06-11", "At": "09:30:00", "Price": 1 } }""");
+        var input = new Dictionary<string, object?> { ["Inner"] = doc.RootElement.GetProperty("Inner") };
+        var (ok, errors) = Parse("Wrapper", input);
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void JsonElementArray_IsUnwrappedAsList()
+    {
+        using var doc = JsonDocument.Parse("""{ "Amounts": [1, 2.5, 3], "Labels": {} }""");
+        var input = new Dictionary<string, object?>
+        {
+            ["Amounts"] = doc.RootElement.GetProperty("Amounts"),
+            ["Labels"] = doc.RootElement.GetProperty("Labels"),
+        };
+        var (ok, errors) = Parse("Bag", input);
+        Assert.True(ok, string.Join("; ", errors));
     }
 
     private static Assembly CompileFixture()

@@ -19,7 +19,6 @@ between versions; `Code` is the handle to branch on.
 | `InvalidLength` | A string or list length is outside the permitted bounds. |
 | `EmptyList` | A required non-empty list is empty. |
 | `UnknownUnionTag` | A union discriminator value matches no declared variant. The `Meta.availableTags` payload lists the legal tags. |
-| `InvalidEnum` | An enum-like alias value is not in the permitted set. |
 | `Invalid<TypeName>` | A typed alias whose dedicated semantics failed — the code matches the alias name (`Email` → `InvalidEmail`, `Url` → `InvalidUrl`). Produced when the alias's `check` rejection kind is named to match. |
 
 ## Mapping a `check` to a code

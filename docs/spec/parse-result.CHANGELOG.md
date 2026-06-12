@@ -46,7 +46,7 @@ both conform to:
   unrecognized `$type` is an `UnknownUnionTag` at the union's path, with
   `Meta.availableTags` listing the declared variants.
 - **Standard error codes & mapping** — `MissingRequired`, `InvalidFormat`,
-  `OutOfRange`, `InvalidLength`, `EmptyList`, `UnknownUnionTag`, `InvalidEnum`,
+  `OutOfRange`, `InvalidLength`, `EmptyList`, `UnknownUnionTag`,
   the `Invalid<TypeName>` family for typed aliases (e.g. `InvalidEmail`), and
   `Custom:<Kind>`. The mapping from a `check` rejection kind to a code is
   deterministic, total, and **hybrid**: an explicit recognized name (standard

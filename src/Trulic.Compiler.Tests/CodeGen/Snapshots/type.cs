@@ -153,15 +153,52 @@ internal static class __TrulicParseSupport
                 if (kv.Key is string sk) copy[sk] = kv.Value;
             map = copy; return true;
         }
+        // System.Text.Json object: project its properties into a boxed map.
+        if (raw is System.Text.Json.JsonElement jo && jo.ValueKind == System.Text.Json.JsonValueKind.Object)
+        {
+            var copy = new System.Collections.Generic.Dictionary<string, object?>();
+            foreach (var prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
+            map = copy; return true;
+        }
         map = System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty; return false;
+    }
+
+    // Normalizes a System.Text.Json scalar to a boxed CLR primitive (or
+    // null), so the Try* coercions and null checks see the same shapes a
+    // Newtonsoft/form/CSV host produces. Objects and arrays pass through
+    // as JsonElement for AsMap/AsList to recurse into.
+    internal static object? Unwrap(object? raw)
+    {
+        if (raw is not System.Text.Json.JsonElement je) return raw;
+        switch (je.ValueKind)
+        {
+            case System.Text.Json.JsonValueKind.String: return je.GetString();
+            case System.Text.Json.JsonValueKind.True: return true;
+            case System.Text.Json.JsonValueKind.False: return false;
+            case System.Text.Json.JsonValueKind.Null:
+            case System.Text.Json.JsonValueKind.Undefined: return null;
+            case System.Text.Json.JsonValueKind.Number:
+                if (je.TryGetInt64(out var __l)) return __l;
+                if (je.TryGetDecimal(out var __m)) return __m;
+                return je.GetDouble();
+            default: return je;
+        }
     }
 
     internal static bool AsList(object? raw, out System.Collections.Generic.IReadOnlyList<object?> list)
     {
         if (raw is System.Collections.Generic.IReadOnlyList<object?> rl) { list = rl; return true; }
-        // A string is IEnumerable<char> and a dictionary is IEnumerable of
-        // entries; neither is a list. Reject both before the general case.
-        if (raw is string || raw is System.Collections.IDictionary) { list = System.Array.Empty<object?>(); return false; }
+        // System.Text.Json array: project its elements (scalars boxed).
+        if (raw is System.Text.Json.JsonElement je)
+        {
+            if (je.ValueKind != System.Text.Json.JsonValueKind.Array) { list = System.Array.Empty<object?>(); return false; }
+            var jl = new System.Collections.Generic.List<object?>();
+            foreach (var __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
+            list = jl; return true;
+        }
+        // A string is IEnumerable<char>, a dictionary is IEnumerable of
+        // entries, and byte[] is IEnumerable<byte>; none of these is a list.
+        if (raw is string || raw is System.Collections.IDictionary || raw is byte[]) { list = System.Array.Empty<object?>(); return false; }
         if (raw is System.Collections.IEnumerable e)
         {
             var tmp = new System.Collections.Generic.List<object?>();
@@ -173,18 +210,28 @@ internal static class __TrulicParseSupport
 
     internal static bool TryString(object? raw, out string value)
     {
-        if (raw is string s) { value = s; return true; }
+        if (Unwrap(raw) is string s) { value = s; return true; }
         value = ""; return false;
     }
 
     internal static bool TryInt(object? raw, out int value)
     {
+        raw = Unwrap(raw);
         switch (raw)
         {
             case int i: value = i; return true;
             case long l when l >= int.MinValue && l <= int.MaxValue: value = (int)l; return true;
             case short sh: value = sh; return true;
             case byte b: value = b; return true;
+            case sbyte sb: value = sb; return true;
+            case ushort us: value = us; return true;
+            case uint ui when ui <= int.MaxValue: value = (int)ui; return true;
+            case ulong ul when ul <= int.MaxValue: value = (int)ul; return true;
+            // Numeric values boxed as decimal/double by JSON and dynamic
+            // hosts: accept only when integral and within Int32 range —
+            // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
+            case decimal d when d >= int.MinValue && d <= int.MaxValue && decimal.Truncate(d) == d: value = (int)d; return true;
+            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= int.MinValue && db <= int.MaxValue && System.Math.Floor(db) == db: value = (int)db; return true;
         }
         if (raw is string s && int.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
         value = 0; return false;
@@ -192,6 +239,7 @@ internal static class __TrulicParseSupport
 
     internal static bool TryDecimal(object? raw, out decimal value)
     {
+        raw = Unwrap(raw);
         switch (raw)
         {
             case decimal d: value = d; return true;
@@ -212,6 +260,7 @@ internal static class __TrulicParseSupport
 
     internal static bool TryBool(object? raw, out bool value)
     {
+        raw = Unwrap(raw);
         if (raw is bool b) { value = b; return true; }
         if (raw is string s && bool.TryParse(s, out var p)) { value = p; return true; }
         value = false; return false;
@@ -219,6 +268,7 @@ internal static class __TrulicParseSupport
 
     internal static bool TryGuid(object? raw, out System.Guid value)
     {
+        raw = Unwrap(raw);
         if (raw is System.Guid g) { value = g; return true; }
         if (raw is string s && System.Guid.TryParse(s, out var p)) { value = p; return true; }
         value = default; return false;
@@ -226,6 +276,7 @@ internal static class __TrulicParseSupport
 
     internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value)
     {
+        raw = Unwrap(raw);
         if (raw is System.DateTimeOffset d) { value = d; return true; }
         // JSON deserializers and DB drivers commonly hand back DateTime.
         if (raw is System.DateTime dt) { value = dt; return true; }
@@ -235,6 +286,7 @@ internal static class __TrulicParseSupport
 
     internal static bool TryDateOnly(object? raw, out System.DateOnly value)
     {
+        raw = Unwrap(raw);
         if (raw is System.DateOnly d) { value = d; return true; }
         if (raw is System.DateTime dt) { value = System.DateOnly.FromDateTime(dt); return true; }
         if (raw is System.DateTimeOffset dto) { value = System.DateOnly.FromDateTime(dto.DateTime); return true; }
@@ -244,6 +296,7 @@ internal static class __TrulicParseSupport
 
     internal static bool TryTimeOnly(object? raw, out System.TimeOnly value)
     {
+        raw = Unwrap(raw);
         if (raw is System.TimeOnly t) { value = t; return true; }
         if (raw is System.DateTime dt) { value = System.TimeOnly.FromDateTime(dt); return true; }
         if (raw is System.DateTimeOffset dto) { value = System.TimeOnly.FromDateTime(dto.DateTime); return true; }
@@ -253,6 +306,7 @@ internal static class __TrulicParseSupport
 
     internal static bool TryBytes(object? raw, out byte[] value)
     {
+        raw = Unwrap(raw);
         if (raw is byte[] b) { value = b; return true; }
         if (raw is string s)
         {

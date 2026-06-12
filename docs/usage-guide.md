@@ -759,7 +759,7 @@ Each top-level type gets two accumulating parsers alongside its fail-fast `Valid
 - `Parse(input) → ParseResult<T>` — all errors at once.
 - `ParseDraft(input) → ParseResult<T>` — draft mode: present-field validation only.
 
-The `input` is framework-agnostic untyped data — an `IReadOnlyDictionary<string, object?>` for a shape, `object?` for a scalar alias, `IReadOnlyList<object?>` for a list. JSON deserializers, form collections, and CSV rows all map onto it.
+The `input` is framework-agnostic untyped data — an `IReadOnlyDictionary<string, object?>` for a shape, `object?` for a scalar alias, `IReadOnlyList<object?>` for a list. JSON deserializers, form collections, and CSV rows all map onto it. Values may be boxed CLR primitives (as Newtonsoft, form, and CSV layers produce) or `System.Text.Json.JsonElement` (as `System.Text.Json` produces when deserializing to `object`) — the generated parser unwraps `JsonElement` scalars, objects, and arrays automatically. Numeric coercion is forgiving but lossless: a `Decimal` field accepts any boxed integer or floating value in range; an `Integer` field accepts any value that is integral and within `Int32` range (e.g. `5` or `5.0`), and rejects a non-integral value (`5.5`) as `InvalidFormat` rather than truncating.
 
 #### The contract
 

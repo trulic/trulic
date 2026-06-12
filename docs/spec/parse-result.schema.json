@@ -33,7 +33,7 @@
         },
         "Code": {
           "type": "string",
-          "pattern": "^(MissingRequired|InvalidFormat|OutOfRange|InvalidLength|EmptyList|UnknownUnionTag|InvalidEnum|Invalid[A-Z][A-Za-z0-9]*|Custom:[A-Za-z_][A-Za-z0-9_]*)$",
+          "pattern": "^(MissingRequired|InvalidFormat|OutOfRange|InvalidLength|EmptyList|UnknownUnionTag|Invalid[A-Z][A-Za-z0-9]*|Custom:[A-Za-z_][A-Za-z0-9_]*)$",
           "description": "Stable error code. Either a standard vocabulary entry (see docs/parse-codes.md) or a user rejection kind prefixed `Custom:`. The `Code` is the contract handle a host pattern-matches on; `Message` is not."
         },
         "Message": {
