@@ -1,0 +1,128 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// Flags field types whose accumulating boundary parser cannot be generated: a
+/// field typed as a generic instantiation of a user shape/entity/union whose
+/// type argument is not composable as an element parser — a container
+/// (<c>List</c>/<c>Map</c>/<c>Option</c>), a type parameter, or another such
+/// nesting (e.g. <c>Page&lt;List&lt;Order&gt;&gt;</c>). The generated parser
+/// composes one element parser per type argument (see
+/// <c>ParserEmitter.TryBuildElementParsers</c>) and can only do so for scalars
+/// and other named parseable types; without this analyzer the emitter falls back
+/// to a raw C# <c>#error</c> that surfaces as an opaque host-compile failure.
+/// Reported here as <c>TRULIC2052</c>, it fails the Trulic build with a precise
+/// field location instead.
+/// </summary>
+public static class BoundaryParserTypeAnalyzer
+{
+    private static readonly HashSet<string> Scalars = new(System.StringComparer.Ordinal)
+    {
+        "Integer", "Decimal", "String", "Boolean", "Uuid", "DateTime", "Date", "Time", "Bytes",
+    };
+
+    public static IReadOnlyList<Diagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
+    {
+        // Arity of every declared parseable type across the visible modules,
+        // mirroring the codegen Registry (alias / shape / entity / union).
+        var arity = new Dictionary<string, int>(System.StringComparer.Ordinal);
+        foreach (var module in modules)
+            foreach (var decl in module.Declarations)
+                switch (decl)
+                {
+                    case TypeAliasDecl a: arity[a.Name] = 0; break;
+                    case ShapeDecl s: arity[s.Name] = s.TypeParams.Count; break;
+                    case EntityDecl e: arity[e.Name] = e.TypeParams.Count; break;
+                    case UnionDecl u: arity[u.Name] = u.TypeParams.Count; break;
+                }
+
+        var diagnostics = new List<Diagnostic>();
+        foreach (var module in modules)
+            foreach (var decl in module.Declarations)
+                switch (decl)
+                {
+                    case ShapeDecl s: CheckFields(s.Fields, Set(s.TypeParams), arity, diagnostics); break;
+                    case EntityDecl e: CheckFields(e.Fields, Set(e.TypeParams), arity, diagnostics); break;
+                    case UnionDecl u:
+                        var tps = Set(u.TypeParams);
+                        foreach (var variant in u.Variants) CheckFields(variant.Fields, tps, arity, diagnostics);
+                        break;
+                }
+        return diagnostics;
+    }
+
+    private static HashSet<string> Set(IReadOnlyList<string> typeParams) =>
+        new(typeParams, System.StringComparer.Ordinal);
+
+    private static void CheckFields(
+        IReadOnlyList<FieldDecl> fields, HashSet<string> typeParams,
+        Dictionary<string, int> arity, List<Diagnostic> diagnostics)
+    {
+        foreach (var field in fields)
+        {
+            var offending = FindUnsupported(field.Type, typeParams, arity);
+            if (offending is not null)
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.BoundaryParserUnsupportedType,
+                    $"Field '{field.Name}' has type '{Render(field.Type)}', whose boundary parser cannot be generated: " +
+                    $"the generic type argument '{Render(offending)}' is a container or type parameter, " +
+                    "which is not composable as an element parser.",
+                    DiagnosticSeverity.Error,
+                    field.Location));
+        }
+    }
+
+    /// <summary>
+    /// Returns the offending generic type argument if <paramref name="type"/>'s
+    /// boundary parser cannot be generated, else null. Recurses through
+    /// container element types (which are parsed structurally) and mirrors
+    /// <c>ParserEmitter.TryBuildElementParsers</c> at a generic instantiation.
+    /// </summary>
+    private static TypeRef? FindUnsupported(TypeRef type, HashSet<string> typeParams, Dictionary<string, int> arity)
+    {
+        if (typeParams.Contains(type.Name)) return null; // threaded element parser
+        switch (type.Name)
+        {
+            case "List" when type.TypeArgs.Count == 1:
+            case "Option" when type.TypeArgs.Count == 1:
+                return FindUnsupported(type.TypeArgs[0], typeParams, arity);
+            case "Map" when type.TypeArgs.Count == 2:
+                return FindUnsupported(type.TypeArgs[0], typeParams, arity)
+                    ?? FindUnsupported(type.TypeArgs[1], typeParams, arity);
+        }
+        if (Scalars.Contains(type.Name)) return null;
+        if (arity.TryGetValue(type.Name, out var n))
+        {
+            if (n == 0 || type.TypeArgs.Count == 0) return null; // non-generic / bare reference
+            foreach (var arg in type.TypeArgs)
+                if (!IsComposableArg(arg, typeParams, arity))
+                    return arg;
+            return null;
+        }
+        return null; // unknown type — UndefinedType (TRULIC2001) covers it
+    }
+
+    /// <summary>
+    /// A type argument is composable as an element parser iff it is a scalar or
+    /// a declared (recursively composable) named type — never a container or a
+    /// type parameter.
+    /// </summary>
+    private static bool IsComposableArg(TypeRef arg, HashSet<string> typeParams, Dictionary<string, int> arity)
+    {
+        if (Scalars.Contains(arg.Name)) return true;
+        if (typeParams.Contains(arg.Name)) return false; // no element-parser delegate for a type param
+        if (arity.TryGetValue(arg.Name, out var n))
+        {
+            if (n == 0 || arg.TypeArgs.Count == 0) return true;
+            return arg.TypeArgs.All(inner => IsComposableArg(inner, typeParams, arity));
+        }
+        return false; // List/Map/Option, or unknown
+    }
+
+    private static string Render(TypeRef type) =>
+        type.TypeArgs.Count == 0 ? type.Name : $"{type.Name}<{string.Join(", ", type.TypeArgs.Select(Render))}>";
+}
