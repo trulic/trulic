@@ -40,11 +40,20 @@ public static class ManifestEmitter
     /// (#306) so the manifest's <c>using</c>/<c>namespace</c> lines agree
     /// with the domain code's resolved emit namespace.
     /// </summary>
+    /// <param name="precomputedTargetHashes">
+    /// The project-wide transitive Logic Hash map (#207). Computing it is
+    /// O(declarations²) over the whole module set, so callers that emit every
+    /// module in a project (<see cref="CodeGenPipeline.EmitProject"/>) compute
+    /// it <b>once</b> and pass it here — otherwise it would be rebuilt for every
+    /// module, turning whole-project emission super-linear. When null (snapshot
+    /// tests, the single-module convenience overload) it is computed locally.
+    /// </param>
     public static IEnumerable<(string HintName, string SourceText)> Emit(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules,
         string sourceFile = "",
-        TrulicProjectConfig? config = null)
+        TrulicProjectConfig? config = null,
+        IReadOnlyDictionary<string, ulong>? precomputedTargetHashes = null)
     {
         module = UfcsRewriter.RewriteModule(module);
 
@@ -73,7 +82,7 @@ public static class ManifestEmitter
         // the full module set so cross-module callees fold in. When no module
         // context is supplied (snapshot/benchmark overload) the map is empty
         // and entries fall back to 0UL.
-        var targetHashes = LogicHasher.ComputeTargetHashes(importedModules);
+        var targetHashes = precomputedTargetHashes ?? LogicHasher.ComputeTargetHashes(importedModules);
 
         // Alias-over-Bytes resolution (e.g. `type Digest: Bytes`): the alias
         // can live in this module (a non-extern `rejects` function) or an
