@@ -974,7 +974,7 @@ public class ManifestEmitterTests
     [Fact]
     public void Precomputed_Target_Hashes_Are_Used_When_Supplied()
     {
-        var (lib, app, all) = TwoModuleProject();
+        var (_, _, all) = TwoModuleProject();
 
         var emptyMap = new Dictionary<string, ulong>();
         foreach (var module in all)
@@ -988,7 +988,6 @@ public class ManifestEmitterTests
             // computation — proving the parameter is honored, not ignored.
             Assert.NotEqual(withInternal, withEmptyPrecomputed);
         }
-        _ = (lib, app);
     }
 
     [Fact]
