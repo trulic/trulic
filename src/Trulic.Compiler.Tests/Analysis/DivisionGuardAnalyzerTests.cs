@@ -66,6 +66,34 @@ public class DivisionGuardAnalyzerTests
     }
 
     [Fact]
+    public void RoundedByIncrementDivision_GuardedDivisor_IsAccepted()
+    {
+        // The `by <increment>` decorated form is also a division whose divisor
+        // must be guarded.
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Snap(a: Decimal, d: Decimal): Decimal
+              rejects DivisionError
+              check d != 0 rejects DivisionError.DivideByZero
+            { return a / d rounded HalfUp by 0.05; }
+            """));
+    }
+
+    [Fact]
+    public void NonComparisonCheckFact_DoesNotGuard()
+    {
+        // A boolean precondition that is not a comparison says nothing about the
+        // divisor's value.
+        Assert.Single(Analyze("""
+            module Test.Div
+            pure Ratio(a: Integer, b: Integer, ready: Bool): Decimal
+              rejects DivisionError
+              check ready rejects DivisionError.DivideByZero
+            { return a / b; }
+            """));
+    }
+
+    [Fact]
     public void NonNegativeCheck_DoesNotGuard_BecauseZeroSatisfiesIt()
     {
         // `b >= 0` admits b == 0, so it is not a guard.
@@ -99,7 +127,12 @@ public class DivisionGuardAnalyzerTests
     [InlineData("b >= 1")]
     [InlineData("b < 0")]
     [InlineData("b <= -1")]
-    [InlineData("0 != b")] // mirrored operand order
+    [InlineData("b == 5")]   // equality to a non-zero constant
+    [InlineData("0 != b")]   // mirrored operand order
+    [InlineData("0 < b")]    // mirror: 0 < b  ≡  b > 0
+    [InlineData("0 > b")]    // mirror: 0 > b  ≡  b < 0
+    [InlineData("5 <= b")]   // mirror: 5 <= b ≡ b >= 5
+    [InlineData("-1 >= b")]  // mirror: -1 >= b ≡ b <= -1
     public void CheckPrecondition_GuardsDivisor(string condition)
     {
         Assert.Empty(Analyze($$"""
@@ -113,18 +146,50 @@ public class DivisionGuardAnalyzerTests
 
     // --- Happy path: early-return guard --------------------------------------
 
-    [Fact]
-    public void EarlyReturnGuard_EstablishesNonZero_ForLaterStatements()
+    // Each guard condition's negation must imply `b != 0` for the later division
+    // to be safe — exercising every comparison flip.
+    [Theory]
+    [InlineData("b == 0")]   // negated -> b != 0
+    [InlineData("b <= 0")]   // negated -> b > 0
+    [InlineData("b < 1")]    // negated -> b >= 1
+    [InlineData("b >= 0")]   // negated -> b < 0  (only negatives survive)
+    [InlineData("b > -1")]   // negated -> b <= -1
+    [InlineData("b != 5")]   // negated -> b == 5
+    public void EarlyReturnGuard_EstablishesNonZero_ForLaterStatements(string condition)
     {
-        Assert.Empty(Analyze("""
+        Assert.Empty(Analyze($$"""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
               rejects DivisionError
             {
-              if (b == 0) { reject DivisionError.DivideByZero; }
+              if ({{condition}}) { reject DivisionError.DivideByZero; }
               return a / b;
             }
             """));
+    }
+
+    [Fact]
+    public void GuardThatFallsThrough_DoesNotEstablishNonZero()
+    {
+        // A guard whose then-block yields a value or is empty does not diverge,
+        // so `b != 0` is not established for the division that follows.
+        var diags = Analyze("""
+            module Test.Div
+            pure Trailing(a: Integer, b: Integer): Decimal
+              rejects DivisionError
+            {
+              if (b == 0) { a }
+              return a / b;
+            }
+            pure Empty(a: Integer, b: Integer): Decimal
+              rejects DivisionError
+            {
+              if (b == 0) { }
+              return a / b;
+            }
+            """);
+
+        Assert.Equal(2, diags.Count);
     }
 
     // --- Happy path: enclosing if branch -------------------------------------
@@ -154,6 +219,212 @@ public class DivisionGuardAnalyzerTests
             {
               if (b == 0) { return a / b; }
               return a;
+            }
+            """);
+
+        Assert.Single(diags);
+    }
+
+    // --- Fact composition -----------------------------------------------------
+
+    [Fact]
+    public void ConjunctionCheck_GuardsViaEitherConjunct()
+    {
+        // `b != 0 && a > 0` splits into both conjuncts; the `b != 0` one guards.
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Ratio(a: Integer, b: Integer): Decimal
+              rejects DivisionError
+              check b != 0 && a > 0 rejects DivisionError.DivideByZero
+            { return a / b; }
+            """));
+    }
+
+    [Fact]
+    public void NegatedCheck_GuardsDivisor()
+    {
+        // `!(b == 0)` is equivalent to `b != 0`.
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Ratio(a: Integer, b: Integer): Decimal
+              rejects DivisionError
+              check !(b == 0) rejects DivisionError.DivideByZero
+            { return a / b; }
+            """));
+    }
+
+    [Fact]
+    public void DisjunctionCheck_DoesNotGuard()
+    {
+        // `b != 0 || a > 0` does not on its own establish `b != 0`.
+        Assert.Single(Analyze("""
+            module Test.Div
+            pure Ratio(a: Integer, b: Integer): Decimal
+              rejects DivisionError
+              check b != 0 || a > 0 rejects DivisionError.DivideByZero
+            { return a / b; }
+            """));
+    }
+
+    [Fact]
+    public void CheckOnDifferentValue_DoesNotGuard()
+    {
+        // A guard on `a` says nothing about the divisor `b`.
+        Assert.Single(Analyze("""
+            module Test.Div
+            pure Ratio(a: Integer, b: Integer): Decimal
+              rejects DivisionError
+              check a != 0 rejects DivisionError.DivideByZero
+            { return a / b; }
+            """));
+    }
+
+    [Fact]
+    public void DivergingDisjunctionGuard_EstablishesBothNegations()
+    {
+        // `!(b == 0 || a == 0)` ≡ `b != 0 && a != 0`, so the later division is safe.
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Ratio(a: Integer, b: Integer): Decimal
+              rejects DivisionError
+            {
+              if (b == 0 || a == 0) { reject DivisionError.DivideByZero; }
+              return a / b;
+            }
+            """));
+    }
+
+    [Fact]
+    public void NestedDivergingIfGuard_EstablishesNonZero()
+    {
+        // The guard's then-block is itself an if whose branches both diverge, so
+        // the whole guard diverges and `b != 0` holds afterwards.
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Ratio(a: Integer, b: Integer): Decimal
+              rejects DivisionError
+            {
+              if (b == 0) {
+                if (a > 0) { reject DivisionError.DivideByZero; }
+                else { reject DivisionError.DivideByZero; }
+              }
+              return a / b;
+            }
+            """));
+    }
+
+    [Fact]
+    public void IfExpression_ConditionGuardsDivisorInThenBranch()
+    {
+        // `if (b != 0) { a / b } else { 0 }` — the then-branch division is safe
+        // because the if-expression condition holds there.
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure Ratio(a: Integer, b: Integer): Decimal
+              rejects DivisionError
+            { return if (b != 0) { a / b } else { 0 }; }
+            """));
+    }
+
+    [Fact]
+    public void IfExpression_UnguardedDivisorInBranch_IsError()
+    {
+        // The condition (`a > 0`) says nothing about the divisor `b`.
+        Assert.Single(Analyze("""
+            module Test.Div
+            pure Ratio(a: Integer, b: Integer): Decimal
+              rejects DivisionError
+            { return if (a > 0) { a / b } else { 0 }; }
+            """));
+    }
+
+    // --- Structural divisor matching (member / index / sum / call) -----------
+
+    [Fact]
+    public void StructuralDivisors_GuardedByMatchingCheck_AreAccepted()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Div
+            pure ByMember(cfg: Config, a: Integer): Decimal
+              rejects DivisionError
+              check cfg.size != 0 rejects DivisionError.DivideByZero
+            { return a / cfg.size; }
+            pure ByIndex(weights: List<Integer>, a: Integer): Decimal
+              rejects DivisionError
+              check weights[0] != 0 rejects DivisionError.DivideByZero
+            { return a / weights[0]; }
+            pure BySum(a: Integer, b: Integer, c: Integer): Decimal
+              rejects DivisionError
+              check (a + b) != 0 rejects DivisionError.DivideByZero
+            { return c / (a + b); }
+            pure ByCall(items: List<Integer>, a: Integer): Decimal
+              rejects DivisionError
+              check Count(items) != 0 rejects DivisionError.DivideByZero
+            { return a / Count(items); }
+            pure ByNeg(a: Integer, b: Integer): Decimal
+              rejects DivisionError
+              check (-b) != 0 rejects DivisionError.DivideByZero
+            { return a / (-b); }
+            """));
+    }
+
+    [Fact]
+    public void StructuralDivisors_GuardedOnADifferentValue_AreErrors()
+    {
+        // Each guard pins a structurally *different* value than the divisor, so
+        // none of them prove the divisor non-zero.
+        var diags = Analyze("""
+            module Test.Div
+            pure ByMember(cfg: Config, a: Integer): Decimal
+              rejects DivisionError
+              check cfg.width != 0 rejects DivisionError.DivideByZero
+            { return a / cfg.size; }
+            pure ByIndex(weights: List<Integer>, a: Integer): Decimal
+              rejects DivisionError
+              check weights[0] != 0 rejects DivisionError.DivideByZero
+            { return a / weights[1]; }
+            pure BySum(a: Integer, b: Integer, c: Integer): Decimal
+              rejects DivisionError
+              check (a + c) != 0 rejects DivisionError.DivideByZero
+            { return c / (a + b); }
+            pure ByCall(items: List<Integer>, others: List<Integer>, a: Integer): Decimal
+              rejects DivisionError
+              check Count(items) != 0 rejects DivisionError.DivideByZero
+            { return a / Count(others); }
+            pure ByCallArity(items: List<Integer>, a: Integer): Decimal
+              rejects DivisionError
+              check Count(items, a) != 0 rejects DivisionError.DivideByZero
+            { return a / Count(items); }
+            pure ByCallTarget(items: List<Integer>, a: Integer): Decimal
+              rejects DivisionError
+              check Size(items) != 0 rejects DivisionError.DivideByZero
+            { return a / Count(items); }
+            pure ByNeg(a: Integer, b: Integer): Decimal
+              rejects DivisionError
+              check (-a) != 0 rejects DivisionError.DivideByZero
+            { return a / (-b); }
+            """);
+
+        Assert.Equal(7, diags.Count);
+        Assert.All(diags, d => Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code));
+    }
+
+    [Fact]
+    public void PartiallyDivergingGuard_DoesNotEstablishNonZero()
+    {
+        // The inner guard's else-branch falls through (a `let`, not a reject), so
+        // the outer `if (b == 0) { ... }` does not always diverge — `b` is not
+        // proven non-zero for the division that follows.
+        var diags = Analyze("""
+            module Test.Div
+            pure Ratio(a: Integer, b: Integer): Decimal
+              rejects DivisionError
+            {
+              if (b == 0) {
+                if (a > 0) { reject DivisionError.DivideByZero; }
+                else { let unused = 1; }
+              }
+              return a / b;
             }
             """);
 

@@ -102,12 +102,9 @@ public static class DivisionGuardAnalyzer
                 if (ifs.ElseBlock is { } elseBlock)
                     WalkBlock(elseBlock, Concat(facts, FactsOfNegated(ifs.Condition)), diagnostics);
                 break;
-            default:
-                // Any other statement form: walk its child expressions with no
-                // added facts (conservative).
-                foreach (var child in ChildNodes(stmt))
-                    WalkExpr(child, facts, diagnostics);
-                break;
+            // The statement set is closed; every form is handled above. A future
+            // statement kind carrying an expression must be added here so its
+            // divisions are checked.
         }
     }
 
@@ -290,9 +287,14 @@ public static class DivisionGuardAnalyzer
     // Structural equality (location-insensitive) and AST traversal
     // -------------------------------------------------------------------------
 
+    /// <summary>
+    /// Location-insensitive structural equality for the divisor shapes a guard
+    /// can name: identifiers, literals, member access, indexing, unary/binary
+    /// arithmetic, and calls. An unrecognised pairing is conservatively treated
+    /// as "not provably equal".
+    /// </summary>
     private static bool SameExpr(AstNode? a, AstNode? b)
     {
-        if (ReferenceEquals(a, b)) return true;
         if (a is null || b is null || a.GetType() != b.GetType()) return false;
 
         return (a, b) switch
@@ -303,11 +305,17 @@ public static class DivisionGuardAnalyzer
             (IndexExpr x, IndexExpr y) => SameExpr(x.Collection, y.Collection) && SameExpr(x.Index, y.Index),
             (UnaryExpr x, UnaryExpr y) => x.Operator == y.Operator && SameExpr(x.Operand, y.Operand),
             (BinaryExpr x, BinaryExpr y) => x.Operator == y.Operator && SameExpr(x.Left, y.Left) && SameExpr(x.Right, y.Right),
-            (CallExpr x, CallExpr y) => SameExpr(x.Target, y.Target)
-                && x.Arguments.Count == y.Arguments.Count
-                && x.Arguments.Zip(y.Arguments, SameExpr).All(eq => eq),
-            _ => false, // an unrecognised divisor shape is never proven equal — conservative.
+            (CallExpr x, CallExpr y) => SameExpr(x.Target, y.Target) && SameArgs(x.Arguments, y.Arguments),
+            _ => false,
         };
+    }
+
+    private static bool SameArgs(IReadOnlyList<AstNode> a, IReadOnlyList<AstNode> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+            if (!SameExpr(a[i], b[i])) return false;
+        return true;
     }
 
     private static IReadOnlyList<AstNode> Concat(IReadOnlyList<AstNode> a, IReadOnlyList<AstNode> b)
