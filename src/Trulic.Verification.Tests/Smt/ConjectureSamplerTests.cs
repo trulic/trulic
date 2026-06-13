@@ -39,6 +39,102 @@ pure Double(n: Integer): Integer
     }
 
     [Fact]
+    public void Verifies_TrueClaim_OverInt32()
+    {
+        // Exercises the Int32 sampling arm (32-bit boundary set).
+        var r = Sample(@"
+module Test.Conj
+
+pure Double(n: Int32): Int32
+  conjecture ""double is plus self"" forall (n) {
+    (n) == n + n
+  }
+{
+  return n * 2;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        Assert.Equal(50, r.CasesRun);
+    }
+
+    [Fact]
+    public void Verifies_TrueClaim_OverInt64()
+    {
+        // Exercises the Int64 sampling arm (shares the wide boundary set with Integer).
+        var r = Sample(@"
+module Test.Conj
+
+pure Double(n: Int64): Int64
+  conjecture ""double is plus self"" forall (n) {
+    (n) == n + n
+  }
+{
+  return n * 2;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        Assert.Equal(50, r.CasesRun);
+    }
+
+    [Fact]
+    public void Verifies_ComparisonOperators_OverInteger()
+    {
+        // Exercises the interpreter's comparison-expectation arms (<, <=, >, >=, !=).
+        var r = Sample(@"
+module Test.Conj
+
+pure Id(n: Integer): Integer
+  conjecture ""ordering laws"" forall (n) {
+    (n) < n + 1
+    (n) <= n
+    (n) > n - 1
+    (n) >= n
+    (n) != n + 1
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_BooleanConnectives_AndUnaryNot()
+    {
+        // Exercises Boolean sampling and the &&, ||, and ! interpreter arms.
+        var r = Sample(@"
+module Test.Conj
+
+pure Demorgan(a: Boolean, b: Boolean): Boolean
+  conjecture ""de morgan"" forall (a, b) {
+    (a, b) == (!(!a || !b))
+  }
+{
+  return a && b;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_DecimalArithmetic_AndUnaryNegation()
+    {
+        // Exercises Decimal sampling and the decimal unary-negation arm.
+        var r = Sample(@"
+module Test.Conj
+
+pure NegateTwice(x: Decimal): Decimal
+  conjecture ""double negation is identity"" forall (x) {
+    (x) == -(-x)
+  }
+{
+  return x;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
     public void Fails_OnFalseClaim_WithCounterExample()
     {
         var r = Sample(@"
