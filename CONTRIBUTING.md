@@ -83,10 +83,13 @@ can't-happen defensive guard, by annotating the site with a justified
 real gaps rather than unreachable branches.
 
 CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml) as
-a **non-blocking** job — changed-files-only on every PR, plus a weekly
-full-project sweep on `main` that records the baseline score. The
-`thresholds.break` gate is `0` (report-only) until the surviving-mutant backlog
-is triaged, then it flips to the held baseline.
+a **non-blocking** job — changed-files-only on every PR (against the unit
+suite), plus a weekly full-project sweep on `main` that also adds the E2E suite
+as a Stryker test project, so codegen mutants are checked against a real Roslyn
+compile of the emitted C# (too slow to rerun per-mutant on every PR). The weekly
+run records the baseline score. The `thresholds.break` gate is `0` (report-only)
+until the surviving-mutant backlog is triaged, then it flips to the held
+baseline.
 
 ## Doc-Emitter Golden Tests
 

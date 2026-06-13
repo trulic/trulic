@@ -10,8 +10,12 @@ name: Mutation Testing
 #   - schedule + manual: a full sweep of Trulic.Compiler on main, which records
 #     the project-wide baseline score and surfaces survivors PRs don't touch.
 #
-# Scoped to Trulic.Compiler (parser, analysis, codegen) mutated by the fast,
-# no-I/O unit suite — the surface where "executed but unchecked" bites hardest.
+# Scoped to Trulic.Compiler (parser, analysis, codegen). PR runs mutate against
+# the fast, no-I/O unit suite (stryker-config.json) — the surface where
+# "executed but unchecked" bites hardest. The scheduled sweep also adds the E2E
+# suite as a Stryker test project (--test-project), so codegen mutants that only
+# a Roslyn-compile of the emitted C# would catch can't survive unnoticed; that
+# suite is too slow to rerun per-mutant on every PR but is fine for a weekly run.
 
 on:
   pull_request:
@@ -86,8 +90,14 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore src/Trulic.sln
 
-      - name: Run mutation testing (full project)
-        run: dotnet stryker
+      - name: Run mutation testing (full project, unit + E2E suites)
+        # --test-project overrides the config's test set; list the unit suite
+        # (the default) plus E2E so codegen mutants are checked against a real
+        # Roslyn compile of the emitted C#, not just unit assertions.
+        run: >
+          dotnet stryker
+          --test-project src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj
+          --test-project src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
 
       - name: Upload mutation report
         if: always()
