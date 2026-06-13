@@ -135,6 +135,27 @@ pure NegateTwice(x: Decimal): Decimal
     }
 
     [Fact]
+    public void Verifies_OverUnboundedIntegers_WhereWrappingWouldGiveFalseCounterExample()
+    {
+        // The boundary sample n = long.MaxValue/2 makes n*3 exceed Int64 range.
+        // Under unbounded (BigInteger) semantics the product stays positive, so
+        // the property holds; 64-bit wrapping would flip it negative and report
+        // a spurious counter-example (#358).
+        var r = Sample(@"
+module Test.Conj
+
+pure Triple(n: Integer): Integer
+  conjecture ""a positive input triples to a positive result"" forall (n) where n > 0 {
+    (n) > 0
+  }
+{
+  return n * 3;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
     public void Fails_OnFalseClaim_WithCounterExample()
     {
         var r = Sample(@"
