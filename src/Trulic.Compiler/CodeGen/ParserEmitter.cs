@@ -1,0 +1,974 @@
+using System.Text;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.CodeGen;
+
+/// <summary>
+/// Emits accumulating boundary parsers (<c>Parse</c> / <c>ParseDraft</c>) for
+/// each constrained alias, shape, entity, and union, conforming to the contract
+/// locked in <c>docs/spec/parse-result.schema.json</c> (#269): structural
+/// dot-and-indexer paths, the standard error-code vocabulary, deterministic
+/// accumulation order, referenced-field-gated cross-field checks, draft-mode
+/// semantics, and <c>@PII</c> subtree redaction.
+/// <para>
+/// The parsers are emitted as <c>static</c> members <em>on the type itself</em>
+/// (<c>Customer.Parse(raw)</c>), spliced into the record/struct body by each
+/// type emitter via <see cref="EmitMembers"/>, so they sit alongside
+/// <c>Validate</c> and surface under the type in IDE completion. Input is
+/// framework-agnostic untyped data: <c>IReadOnlyDictionary&lt;string,
+/// object?&gt;</c> for a shape/entity/union, <c>object?</c> for a scalar alias,
+/// <c>IReadOnlyList&lt;object?&gt;</c> for a list field. A union is encoded
+/// internally-tagged (<c>{ "$type": "Variant", …fields }</c>). The coercion
+/// routines live in a once-per-module <c>__TrulicParseSupport</c> class.
+/// </para>
+/// </summary>
+public static class ParserEmitter
+{
+    /// <summary>The discriminator key for internally-tagged unions (collision-proof: not a legal Trulic identifier).</summary>
+    private const string UnionTag = "$type";
+
+    /// <summary>Standard error codes that are not the <c>Invalid&lt;TypeName&gt;</c> family.</summary>
+    private static readonly HashSet<string> StandardCodes = new(StringComparer.Ordinal)
+    {
+        "MissingRequired", "InvalidFormat", "OutOfRange", "InvalidLength",
+        "EmptyList", "UnknownUnionTag",
+    };
+
+    /// <summary>
+    /// Classifies the declared top-level types across the visible modules so a
+    /// field reference resolves to the right parser (alias vs nested shape vs
+    /// union), including each parseable generic type's arity for composing
+    /// element parsers at a generic-instantiation field.
+    /// </summary>
+    public sealed class Registry
+    {
+        private readonly HashSet<string> _parseable = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _arity = new(StringComparer.Ordinal);
+
+        public static Registry Build(IReadOnlyList<ModuleDecl> modules)
+        {
+            var r = new Registry();
+            foreach (var m in modules)
+                foreach (var d in m.Declarations)
+                {
+                    switch (d)
+                    {
+                        case TypeAliasDecl a: r.Add(a.Name, 0); break;
+                        case ShapeDecl s: r.Add(s.Name, s.TypeParams.Count); break;
+                        case EntityDecl e: r.Add(e.Name, e.TypeParams.Count); break;
+                        case UnionDecl u: r.Add(u.Name, u.TypeParams.Count); break;
+                    }
+                }
+            return r;
+        }
+
+        private void Add(string name, int arity)
+        {
+            _parseable.Add(name);
+            _arity[name] = arity;
+        }
+
+        public bool IsParseable(string name) => _parseable.Contains(name);
+
+        public int Arity(string name) => _arity.TryGetValue(name, out var a) ? a : 0;
+    }
+
+    /// <summary>
+    /// Emits the <c>Parse</c> / <c>ParseDraft</c> / <c>ParseAt</c> members to
+    /// splice into a type's body, or null when the declaration is not parseable.
+    /// </summary>
+    public static string? EmitMembers(AstNode decl, Registry registry) => decl switch
+    {
+        TypeAliasDecl a => EmitAlias(a, registry),
+        ShapeDecl s => EmitShapeLike(s.Name, s.TypeParams, s.Fields, s.Checks, registry),
+        EntityDecl e => EmitShapeLike(e.Name, e.TypeParams, e.Fields, e.Checks, registry),
+        UnionDecl u => EmitUnion(u, registry),
+        _ => null,
+    };
+
+    // -------------------------------------------------------------------------
+    // Constrained aliases
+    // -------------------------------------------------------------------------
+
+    private static string EmitAlias(TypeAliasDecl decl, Registry registry)
+    {
+        var name = decl.Name;
+        var sb = new StringBuilder();
+
+        sb.AppendLine($"    public static ParseResult<{name}> Parse(object? input) => ParseAt(input, \"\", false);");
+        sb.AppendLine($"    public static ParseResult<{name}> ParseDraft(object? input) => ParseAt(input, \"\", true);");
+        sb.AppendLine();
+        sb.AppendLine($"    internal static ParseResult<{name}> ParseAt(object? input, string path, bool draft)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        var errors = new List<ParseError>();");
+        sb.AppendLine($"        if (input is null) {{ errors.Add(new ParseError(path, \"MissingRequired\")); return ParseResult.Failure<{name}>(errors); }}");
+
+        EmitScalarCoercion(sb, "        ", "input", "value", decl.BaseType, registry, name,
+            onFail: $"errors.Add(new ParseError(path, \"InvalidFormat\")); return ParseResult.Failure<{name}>(errors);");
+
+        foreach (var check in decl.Checks)
+        {
+            var condition = ExpressionEmitter.Emit(check.Condition);
+            var code = ResolveCheckCode(check, aliasName: name, subjectType: decl.BaseType, allowInference: true);
+            var message = CheckMessageLiteral(check);
+            sb.AppendLine($"        if (!({condition})) errors.Add(new ParseError(path, {Quote(code)}{message}));");
+        }
+
+        sb.AppendLine($"        return errors.Count == 0 ? ParseResult.Success(new {name}(value)) : ParseResult.Failure<{name}>(errors);");
+        sb.AppendLine("    }");
+        return sb.ToString();
+    }
+
+    // -------------------------------------------------------------------------
+    // Shapes and entities
+    // -------------------------------------------------------------------------
+
+    private static string EmitShapeLike(
+        string name,
+        IReadOnlyList<string> typeParams,
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<CheckClause> checks,
+        Registry registry)
+    {
+        var fieldNames = new HashSet<string>(fields.Select(f => f.Name), StringComparer.Ordinal);
+        var fieldTypes = fields.ToDictionary(f => f.Name, f => f.Type, StringComparer.Ordinal);
+        var (singleFieldChecks, crossFieldChecks) = ClassifyChecks(checks, fieldNames);
+
+        var tpDecl = typeParams.Count > 0 ? $"<{string.Join(", ", typeParams)}>" : "";
+        var resultType = $"{name}{tpDecl}";
+        var tpSet = new HashSet<string>(typeParams, StringComparer.Ordinal);
+
+        // A generic type threads an element parser per type parameter, taken
+        // from the enclosing type's own type parameters (no method generics).
+        var delegateParams = string.Concat(typeParams
+            .Select(tp => $", Func<object?, string, bool, ParseResult<{tp}>> {DelegateName(tp)}"));
+        var delegateArgs = string.Concat(typeParams.Select(tp => $", {DelegateName(tp)}"));
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"    public static ParseResult<{resultType}> Parse(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
+        sb.AppendLine($"    public static ParseResult<{resultType}> ParseDraft(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", true{delegateArgs});");
+        sb.AppendLine();
+        sb.AppendLine($"    internal static ParseResult<{resultType}> ParseAt(object? input, string path, bool draft{delegateParams})");
+        sb.AppendLine("    {");
+        sb.AppendLine("        var errors = new List<ParseError>();");
+        sb.AppendLine("        IReadOnlyDictionary<string, object?> map;");
+        sb.AppendLine("        if (input is null) map = ImmutableDictionary<string, object?>.Empty;");
+        sb.AppendLine($"        else if (!{EmittedTypeNames.ParseSupportClass}.AsMap(input, out map)) {{ errors.Add(new ParseError(path, \"InvalidFormat\")); return ParseResult.Failure<{resultType}>(errors); }}");
+
+        foreach (var field in fields)
+        {
+            EmitFieldBinding(sb, field, registry, tpSet);
+            if (singleFieldChecks.TryGetValue(field.Name, out var fchecks))
+                foreach (var check in fchecks)
+                {
+                    var condition = ExpressionEmitter.Emit(check.Condition);
+                    var code = ResolveCheckCode(check, aliasName: null, subjectType: fieldTypes[field.Name], allowInference: true);
+                    var message = CheckMessageLiteral(check);
+                    sb.AppendLine($"        if ({OkVar(field.Name)} && !({condition})) errors.Add(new ParseError({CombineExpr("path", field.Name)}, {Quote(code)}{message}));");
+                }
+        }
+
+        // Cross-field checks: each is deferred only behind the ok-flags of the
+        // fields it actually references (not the whole shape), anchored to the
+        // shape root, and skipped in draft mode.
+        foreach (var check in crossFieldChecks)
+        {
+            var refs = new HashSet<string>(StringComparer.Ordinal);
+            CollectIdentifiers(check.Condition, fieldNames, refs);
+            var gate = refs.Count == 0 ? "true" : string.Join(" && ", refs.OrderBy(r => r, StringComparer.Ordinal).Select(OkVar));
+            var condition = ExpressionEmitter.Emit(check.Condition);
+            var code = ResolveCheckCode(check, aliasName: null, subjectType: null, allowInference: false);
+            var message = CheckMessageLiteral(check);
+            sb.AppendLine($"        if (!draft && {gate} && !({condition})) errors.Add(new ParseError(path, {Quote(code)}{message}));");
+        }
+
+        var ctorArgs = string.Join(", ", fields.Select(f => CommonEmitter.EscapeCSharpIdentifier(f.Name)));
+        sb.AppendLine($"        return errors.Count == 0 ? ParseResult.Success(new {resultType}({ctorArgs})) : ParseResult.Failure<{resultType}>(errors);");
+        sb.AppendLine("    }");
+        return sb.ToString();
+    }
+
+    private static void EmitFieldBinding(
+        StringBuilder sb,
+        FieldDecl field,
+        Registry registry,
+        HashSet<string> typeParams)
+    {
+        const string ind = "        ";
+        var ctr = new Ctr();
+        var local = CommonEmitter.EscapeCSharpIdentifier(field.Name);
+        var csType = CommonEmitter.ResolveType(field.Type);
+        var rawVar = "__raw_" + field.Name;
+        var ok = OkVar(field.Name);
+        var pathExpr = CombineExpr("path", field.Name);
+        var redact = field.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
+        var isOptional = field.Type is { Name: "Option", TypeArgs.Count: 1 };
+
+        sb.AppendLine($"{ind}// {field.Name}");
+        sb.AppendLine($"{ind}{csType} {local} = default!;");
+        sb.AppendLine($"{ind}bool {ok} = false;");
+        sb.AppendLine($"{ind}var __has_{field.Name} = map.TryGetValue({Quote(field.Name)}, out var {rawVar}) && {rawVar} is not null;");
+
+        if (isOptional)
+        {
+            var innerType = field.Type.TypeArgs[0];
+            var innerCs = CommonEmitter.ResolveType(innerType);
+            sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ {local} = Option.None<{innerCs}>(); {ok} = true; }}");
+            sb.AppendLine($"{ind}else");
+            sb.AppendLine($"{ind}{{");
+            sb.AppendLine($"{ind}    {innerCs} __opt_{field.Name} = default!;");
+            EmitParseValue(sb, ind + "    ", rawVar, pathExpr, innerType, $"__opt_{field.Name}",
+                registry, typeParams, redact, okFlag: ok, ctr);
+            sb.AppendLine($"{ind}    if ({ok}) {local} = Option.Some(__opt_{field.Name});");
+            sb.AppendLine($"{ind}}}");
+            return;
+        }
+
+        sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ if (!draft) errors.Add(new ParseError({pathExpr}, \"MissingRequired\")); }}");
+        sb.AppendLine($"{ind}else");
+        sb.AppendLine($"{ind}{{");
+        EmitParseValue(sb, ind + "    ", rawVar, pathExpr, field.Type, local,
+            registry, typeParams, redact, okFlag: ok, ctr);
+        sb.AppendLine($"{ind}}}");
+    }
+
+    /// <summary>Generates fresh, collision-free local-variable suffixes.</summary>
+    private sealed class Ctr
+    {
+        private int _n;
+        public string Next() => "_" + _n++;
+    }
+
+    /// <summary>
+    /// Emits code that parses the (known non-null) <paramref name="rawExpr"/>
+    /// into <paramref name="assignTo"/>, accumulating into <c>errors</c> and
+    /// setting <paramref name="okFlag"/> true on success. When
+    /// <paramref name="redact"/> is set (a value under a <c>@PII</c> field), the
+    /// offending value never reaches a <see cref="ParseError"/>'s Message/Meta —
+    /// for the whole subtree.
+    /// </summary>
+    private static void EmitParseValue(
+        StringBuilder sb, string ind, string rawExpr, string pathExpr, TypeRef type,
+        string assignTo, Registry registry, HashSet<string> typeParams,
+        bool redact, string okFlag, Ctr ctr)
+    {
+        var t = ctr.Next();
+
+        // Type parameter (generic) — defer to the threaded element parser.
+        if (typeParams.Contains(type.Name))
+        {
+            sb.AppendLine($"{ind}var __r{t} = {DelegateName(type.Name)}({rawExpr}, {pathExpr}, draft);");
+            EmitMerge(sb, ind, $"__r{t}", assignTo, okFlag, redact, t);
+            return;
+        }
+
+        switch (type.Name)
+        {
+            case "List" when type.TypeArgs.Count == 1:
+                EmitListParse(sb, ind, rawExpr, pathExpr, type.TypeArgs[0], assignTo, registry, typeParams, redact, okFlag, ctr);
+                return;
+            case "Map" when type.TypeArgs.Count == 2:
+                EmitMapParse(sb, ind, rawExpr, pathExpr, type.TypeArgs[0], type.TypeArgs[1], assignTo, registry, typeParams, redact, okFlag, ctr);
+                return;
+            case "Option" when type.TypeArgs.Count == 1:
+                var innerCs = CommonEmitter.ResolveType(type.TypeArgs[0]);
+                sb.AppendLine($"{ind}{innerCs} __inopt{t} = default!;");
+                sb.AppendLine($"{ind}bool __inok{t} = false;");
+                EmitParseValue(sb, ind, rawExpr, pathExpr, type.TypeArgs[0], $"__inopt{t}", registry, typeParams, redact, $"__inok{t}", ctr);
+                sb.AppendLine($"{ind}if (__inok{t}) {{ {assignTo} = Option.Some(__inopt{t}); {okFlag} = true; }}");
+                return;
+        }
+
+        // Named parseable type (alias / shape / entity / union), possibly a
+        // generic instantiation that threads element parsers for its type args.
+        if (registry.IsParseable(type.Name))
+        {
+            if (type.TypeArgs.Count > 0)
+            {
+                if (!TryBuildElementParsers(type, registry, out var elemDelegates))
+                {
+                    sb.AppendLine($"#error Trulic: cannot generate a parser for generic field type '{type.Name}' with an unsupported type argument");
+                    sb.AppendLine($"{ind}errors.Add(new ParseError({pathExpr}, \"InvalidFormat\"));");
+                    return;
+                }
+                var ct = CommonEmitter.ResolveType(type);
+                sb.AppendLine($"{ind}var __r{t} = {ct}.ParseAt({rawExpr}, {pathExpr}, draft{elemDelegates});");
+                EmitMerge(sb, ind, $"__r{t}", assignTo, okFlag, redact, t);
+                return;
+            }
+            sb.AppendLine($"{ind}var __r{t} = {type.Name}.ParseAt({rawExpr}, {pathExpr}, draft);");
+            EmitMerge(sb, ind, $"__r{t}", assignTo, okFlag, redact, t);
+            return;
+        }
+
+        // Built-in scalar.
+        if (TryScalarSupport(type.Name, out var tryMethod, out _))
+        {
+            var failMeta = redact
+                ? ""  // PII: never carry the offending value into the error.
+                : $", null, {EmittedTypeNames.ParseSupportClass}.MetaActual({rawExpr})";
+            sb.AppendLine($"{ind}if ({EmittedTypeNames.ParseSupportClass}.{tryMethod}({rawExpr}, out var __v{t})) {{ {assignTo} = __v{t}; {okFlag} = true; }}");
+            sb.AppendLine($"{ind}else errors.Add(new ParseError({pathExpr}, \"InvalidFormat\"{failMeta}));");
+            return;
+        }
+
+        // Opaque / trait-typed: accept a value already of the target CLR type.
+        var opaque = CommonEmitter.ResolveType(type);
+        sb.AppendLine($"{ind}if ({rawExpr} is {opaque} __cast{t}) {{ {assignTo} = __cast{t}; {okFlag} = true; }}");
+        sb.AppendLine($"{ind}else errors.Add(new ParseError({pathExpr}, \"InvalidFormat\"));");
+    }
+
+    /// <summary>Merges a nested ParseResult into the accumulator, redacting under PII.</summary>
+    private static void EmitMerge(StringBuilder sb, string ind, string resultVar, string assignTo, string okFlag, bool redact, string t)
+    {
+        sb.AppendLine($"{ind}if ({resultVar}.IsSuccess) {{ {assignTo} = {resultVar}.Value; {okFlag} = true; }}");
+        var add = redact
+            ? $"errors.Add({EmittedTypeNames.ParseSupportClass}.Redact(__e{t}))"
+            : $"errors.Add(__e{t})";
+        sb.AppendLine($"{ind}else foreach (var __e{t} in {resultVar}.Errors) {add};");
+    }
+
+    private static void EmitListParse(
+        StringBuilder sb, string ind, string rawExpr, string pathExpr, TypeRef elem,
+        string assignTo, Registry registry, HashSet<string> typeParams, bool redact, string okFlag, Ctr ctr)
+    {
+        var t = ctr.Next();
+        var elemCs = CommonEmitter.ResolveType(elem);
+        sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.AsList({rawExpr}, out var __list{t})) errors.Add(new ParseError({pathExpr}, \"InvalidFormat\"));");
+        sb.AppendLine($"{ind}else");
+        sb.AppendLine($"{ind}{{");
+        sb.AppendLine($"{ind}    var __acc{t} = new List<{elemCs}>();");
+        sb.AppendLine($"{ind}    bool __listOk{t} = true;");
+        sb.AppendLine($"{ind}    for (int __i{t} = 0; __i{t} < __list{t}.Count; __i{t}++)");
+        sb.AppendLine($"{ind}    {{");
+        sb.AppendLine($"{ind}        var __elemPath{t} = {EmittedTypeNames.ParseSupportClass}.Index({pathExpr}, __i{t});");
+        sb.AppendLine($"{ind}        {elemCs} __elem{t} = default!;");
+        sb.AppendLine($"{ind}        bool __elemOk{t} = false;");
+        // A null element of List<Option<T>> is None — consistent with how an
+        // Option<T> field treats null/absent — not a missing element.
+        sb.AppendLine($"{ind}        if (__list{t}[__i{t}] is null){NullElementBranch(elem, $"__elem{t}", $"__elemOk{t}", "__elemPath" + t)}");
+        sb.AppendLine($"{ind}        else");
+        sb.AppendLine($"{ind}        {{");
+        EmitParseValue(sb, ind + "            ", $"__list{t}[__i{t}]", $"__elemPath{t}", elem, $"__elem{t}", registry, typeParams, redact, $"__elemOk{t}", ctr);
+        sb.AppendLine($"{ind}        }}");
+        sb.AppendLine($"{ind}        if (__elemOk{t}) __acc{t}.Add(__elem{t}); else __listOk{t} = false;");
+        sb.AppendLine($"{ind}    }}");
+        sb.AppendLine($"{ind}    if (__listOk{t}) {{ {assignTo} = TrulicList.Of(__acc{t}.ToArray()); {okFlag} = true; }}");
+        sb.AppendLine($"{ind}}}");
+    }
+
+    private static void EmitMapParse(
+        StringBuilder sb, string ind, string rawExpr, string pathExpr, TypeRef keyType, TypeRef valType,
+        string assignTo, Registry registry, HashSet<string> typeParams, bool redact, string okFlag, Ctr ctr)
+    {
+        var t = ctr.Next();
+        var keyCs = CommonEmitter.ResolveType(keyType);
+        var valCs = CommonEmitter.ResolveType(valType);
+        sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.AsMap({rawExpr}, out var __srcMap{t})) errors.Add(new ParseError({pathExpr}, \"InvalidFormat\"));");
+        sb.AppendLine($"{ind}else");
+        sb.AppendLine($"{ind}{{");
+        sb.AppendLine($"{ind}    var __pairs{t} = new List<KeyValuePair<{keyCs}, {valCs}>>();");
+        sb.AppendLine($"{ind}    bool __mapOk{t} = true;");
+        sb.AppendLine($"{ind}    foreach (var __k{t} in System.Linq.Enumerable.OrderBy(__srcMap{t}.Keys, __kk{t} => __kk{t}, StringComparer.Ordinal))");
+        sb.AppendLine($"{ind}    {{");
+        sb.AppendLine($"{ind}        var __entryPath{t} = {EmittedTypeNames.ParseSupportClass}.Key({pathExpr}, __k{t});");
+        sb.AppendLine($"{ind}        {keyCs} __key{t} = default!;");
+        sb.AppendLine($"{ind}        bool __keyOk{t} = false;");
+        EmitParseValue(sb, ind + "        ", $"(object?)__k{t}", $"__entryPath{t}", keyType, $"__key{t}", registry, typeParams, redact, $"__keyOk{t}", ctr);
+        sb.AppendLine($"{ind}        {valCs} __val{t} = default!;");
+        sb.AppendLine($"{ind}        bool __valOk{t} = false;");
+        sb.AppendLine($"{ind}        var __rawVal{t} = __srcMap{t}[__k{t}];");
+        // A null value of Map<K, Option<V>> is None for that key — consistent
+        // with how an Option<T> field treats null/absent — not a missing entry.
+        sb.AppendLine($"{ind}        if (__rawVal{t} is null){NullElementBranch(valType, $"__val{t}", $"__valOk{t}", "__entryPath" + t)}");
+        sb.AppendLine($"{ind}        else");
+        sb.AppendLine($"{ind}        {{");
+        EmitParseValue(sb, ind + "            ", $"__rawVal{t}", $"__entryPath{t}", valType, $"__val{t}", registry, typeParams, redact, $"__valOk{t}", ctr);
+        sb.AppendLine($"{ind}        }}");
+        sb.AppendLine($"{ind}        if (__keyOk{t} && __valOk{t}) __pairs{t}.Add(new KeyValuePair<{keyCs}, {valCs}>(__key{t}, __val{t})); else __mapOk{t} = false;");
+        sb.AppendLine($"{ind}    }}");
+        sb.AppendLine($"{ind}    if (__mapOk{t}) {{ var __mb{t} = TrulicMap.Empty<{keyCs}, {valCs}>(); foreach (var __p{t} in __pairs{t}) __mb{t} = __mb{t}.Set(__p{t}.Key, __p{t}.Value); {assignTo} = __mb{t}; {okFlag} = true; }}");
+        sb.AppendLine($"{ind}}}");
+    }
+
+    /// <summary>
+    /// Builds the comma-prefixed element-parser delegate arguments for a generic
+    /// instantiation field (e.g. <c>Page&lt;Order&gt;</c> → <c>, Order.ParseAt</c>).
+    /// Returns false when a type argument is not composable (deep/opaque), so the
+    /// caller can emit a build-time diagnostic instead of broken C#.
+    /// </summary>
+    private static bool TryBuildElementParsers(TypeRef type, Registry registry, out string args)
+    {
+        var sb = new StringBuilder();
+        foreach (var arg in type.TypeArgs)
+        {
+            if (!TryBuildElementParser(arg, registry, out var expr))
+            {
+                args = "";
+                return false;
+            }
+            sb.Append(", ").Append(expr);
+        }
+        args = sb.ToString();
+        return true;
+    }
+
+    private static bool TryBuildElementParser(TypeRef arg, Registry registry, out string expr)
+    {
+        var cs = CommonEmitter.ResolveType(arg);
+        if (registry.IsParseable(arg.Name) && arg.TypeArgs.Count == 0)
+        {
+            expr = $"{arg.Name}.ParseAt";
+            return true;
+        }
+        if (registry.IsParseable(arg.Name) && arg.TypeArgs.Count > 0)
+        {
+            if (!TryBuildElementParsers(arg, registry, out var nested))
+            {
+                expr = "";
+                return false;
+            }
+            expr = $"(__o, __p, __d) => {cs}.ParseAt(__o, __p, __d{nested})";
+            return true;
+        }
+        if (TryScalarSupport(arg.Name, out var tryMethod, out _))
+        {
+            expr = $"(__o, __p, __d) => {EmittedTypeNames.ParseSupportClass}.{tryMethod}(__o, out var __sv) "
+                + $"? ParseResult.Success<{cs}>(__sv) : ParseResult.Failure<{cs}>(new ParseError(__p, \"InvalidFormat\"))";
+            return true;
+        }
+        expr = "";
+        return false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Unions (internally-tagged)
+    // -------------------------------------------------------------------------
+
+    private static string EmitUnion(UnionDecl decl, Registry registry)
+    {
+        var name = decl.Name;
+        var tpDecl = decl.TypeParams.Count > 0 ? $"<{string.Join(", ", decl.TypeParams)}>" : "";
+        var resultType = $"{name}{tpDecl}";
+        var tpSet = new HashSet<string>(decl.TypeParams, StringComparer.Ordinal);
+
+        var delegateParams = string.Concat(decl.TypeParams
+            .Select(tp => $", Func<object?, string, bool, ParseResult<{tp}>> {DelegateName(tp)}"));
+        var delegateArgs = string.Concat(decl.TypeParams.Select(tp => $", {DelegateName(tp)}"));
+        var available = string.Join(", ", decl.Variants.Select(v => v.Name));
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"    public static ParseResult<{resultType}> Parse(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
+        sb.AppendLine($"    public static ParseResult<{resultType}> ParseDraft(IReadOnlyDictionary<string, object?> input{delegateParams}) => ParseAt(input, \"\", true{delegateArgs});");
+        sb.AppendLine();
+        sb.AppendLine($"    internal static ParseResult<{resultType}> ParseAt(object? input, string path, bool draft{delegateParams})");
+        sb.AppendLine("    {");
+        sb.AppendLine("        var errors = new List<ParseError>();");
+        sb.AppendLine($"        if (!{EmittedTypeNames.ParseSupportClass}.AsMap(input, out var map)) {{ errors.Add(new ParseError(path, \"InvalidFormat\")); return ParseResult.Failure<{resultType}>(errors); }}");
+        sb.AppendLine($"        if (!map.TryGetValue({Quote(UnionTag)}, out var __tagObj) || __tagObj is not string __tag)");
+        sb.AppendLine($"        {{ errors.Add(new ParseError(path, \"UnknownUnionTag\", null, new Dictionary<string, string> {{ [\"availableTags\"] = {Quote(available)} }})); return ParseResult.Failure<{resultType}>(errors); }}");
+        sb.AppendLine("        switch (__tag)");
+        sb.AppendLine("        {");
+        foreach (var variant in decl.Variants)
+        {
+            sb.AppendLine($"            case {Quote(variant.Name)}:");
+            sb.AppendLine("            {");
+            if (variant.Fields.Count == 0)
+            {
+                sb.AppendLine($"                return ParseResult.Success<{resultType}>({name}{tpDecl}.{variant.Name});");
+            }
+            else
+            {
+                // Internally-tagged: payload fields are siblings of `$type` in
+                // `map`; the variant name is synthesized into the error path.
+                sb.AppendLine($"                var __vp = {EmittedTypeNames.ParseSupportClass}.Combine(path, {Quote(variant.Name)});");
+                var ctr = new Ctr();
+                foreach (var f in variant.Fields)
+                {
+                    var fLocal = CommonEmitter.EscapeCSharpIdentifier(f.Name);
+                    var fCs = CommonEmitter.ResolveType(f.Type);
+                    var fPath = $"{EmittedTypeNames.ParseSupportClass}.Combine(__vp, {Quote(f.Name)})";
+                    var redact = f.Tags.Any(tg => string.Equals(tg.Name, "PII", StringComparison.Ordinal));
+                    sb.AppendLine($"                {fCs} {fLocal} = default!;");
+                    sb.AppendLine($"                bool {OkVar(f.Name)} = false;");
+                    sb.AppendLine($"                map.TryGetValue({Quote(f.Name)}, out var __raw_{f.Name});");
+                    if (f.Type is { Name: "Option", TypeArgs.Count: 1 })
+                    {
+                        // An absent optional variant field is None, not MissingRequired.
+                        var fInner = CommonEmitter.ResolveType(f.Type.TypeArgs[0]);
+                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ {fLocal} = Option.None<{fInner}>(); {OkVar(f.Name)} = true; }}");
+                    }
+                    else
+                    {
+                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ if (!draft) errors.Add(new ParseError({fPath}, \"MissingRequired\")); }}");
+                    }
+                    sb.AppendLine("                else");
+                    sb.AppendLine("                {");
+                    EmitParseValue(sb, "                    ", $"__raw_{f.Name}", fPath, f.Type, fLocal, registry, tpSet, redact, OkVar(f.Name), ctr);
+                    sb.AppendLine("                }");
+                }
+                var ctorArgs = string.Join(", ", variant.Fields.Select(f => CommonEmitter.EscapeCSharpIdentifier(f.Name)));
+                sb.AppendLine($"                return errors.Count == 0 ? ParseResult.Success<{resultType}>({name}{tpDecl}.{variant.Name}({ctorArgs})) : ParseResult.Failure<{resultType}>(errors);");
+            }
+            sb.AppendLine("            }");
+        }
+        sb.AppendLine("            default:");
+        sb.AppendLine($"                errors.Add(new ParseError(path, \"UnknownUnionTag\", null, new Dictionary<string, string> {{ [\"availableTags\"] = {Quote(available)} }}));");
+        sb.AppendLine($"                return ParseResult.Failure<{resultType}>(errors);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
+        return sb.ToString();
+    }
+
+    // -------------------------------------------------------------------------
+    // Support class (once per module)
+    // -------------------------------------------------------------------------
+
+    public static string EmitSupportClass() => SupportClassBody;
+
+    // -------------------------------------------------------------------------
+    // Check-code resolution (hybrid: explicit name first, then rescue-inference)
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Maps a <c>check</c> rejection kind to a parse code. An explicit signal
+    /// wins: a recognized standard name, or the <c>Invalid&lt;AliasName&gt;</c>
+    /// family for an alias. Otherwise — only when <paramref name="allowInference"/>
+    /// is set (a single-subject check, never a cross-field one) — the predicate
+    /// shape is inspected to rescue a would-be <c>Custom:</c> to a standard code.
+    /// Falls back to <c>Custom:&lt;Kind&gt;</c>.
+    /// </summary>
+    private static string ResolveCheckCode(CheckClause check, string? aliasName, TypeRef? subjectType, bool allowInference)
+    {
+        var kind = CommonEmitter.ResolveVariantName(check.RejectsExpr);
+        if (StandardCodes.Contains(kind))
+            return kind;
+        if (aliasName is not null && string.Equals(kind, "Invalid" + aliasName, StringComparison.Ordinal))
+            return kind;
+        if (allowInference && InferCode(check.Condition, subjectType) is { } inferred)
+            return inferred;
+        return "Custom:" + kind;
+    }
+
+    /// <summary>Rescue-inference: a recognized, unambiguous predicate shape → a standard code, else null.</summary>
+    private static string? InferCode(AstNode condition, TypeRef? subjectType)
+    {
+        if (IsLengthCheck(condition, out var nonEmpty))
+            return nonEmpty && subjectType is { Name: "List" } ? "EmptyList" : "InvalidLength";
+        if (IsRangeComparison(condition))
+            return "OutOfRange";
+        return null;
+    }
+
+    /// <summary>A numeric range comparison (or an &amp;&amp; of them) — not a length check.</summary>
+    private static bool IsRangeComparison(AstNode node) => node switch
+    {
+        BinaryExpr { Operator: ">=" or "<=" or ">" or "<" } b => !ReferencesLength(b),
+        BinaryExpr { Operator: "&&" or "and" } b => IsRangeComparison(b.Left) && IsRangeComparison(b.Right),
+        _ => false,
+    };
+
+    /// <summary>A comparison whose subject is a <c>.length</c> access; <paramref name="nonEmpty"/> when it asserts a non-empty collection.</summary>
+    private static bool IsLengthCheck(AstNode node, out bool nonEmpty)
+    {
+        nonEmpty = false;
+        if (node is not BinaryExpr { Operator: ">=" or "<=" or ">" or "<" or "==" } b)
+            return false;
+        if (!IsLengthAccess(b.Left))
+            return false;
+        // `length > 0` or `length >= 1` asserts a non-empty collection.
+        nonEmpty = (b.Operator == ">" && IsZero(b.Right)) || (b.Operator == ">=" && IsOne(b.Right));
+        return true;
+    }
+
+    private static bool ReferencesLength(AstNode node) => node switch
+    {
+        BinaryExpr b => ReferencesLength(b.Left) || ReferencesLength(b.Right),
+        _ => IsLengthAccess(node),
+    };
+
+    private static bool IsLengthAccess(AstNode node) =>
+        node is MemberAccessExpr { MemberName: "length" };
+
+    private static bool IsZero(AstNode node) => node is LiteralExpr { RawValue: "0" };
+    private static bool IsOne(AstNode node) => node is LiteralExpr { RawValue: "1" };
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private static (Dictionary<string, List<CheckClause>> Single, List<CheckClause> Cross) ClassifyChecks(
+        IReadOnlyList<CheckClause> checks, HashSet<string> fieldNames)
+    {
+        var single = new Dictionary<string, List<CheckClause>>(StringComparer.Ordinal);
+        var cross = new List<CheckClause>();
+        foreach (var check in checks)
+        {
+            var refs = new HashSet<string>(StringComparer.Ordinal);
+            CollectIdentifiers(check.Condition, fieldNames, refs);
+            if (refs.Count == 1)
+            {
+                var f = refs.First();
+                if (!single.TryGetValue(f, out var list)) single[f] = list = new List<CheckClause>();
+                list.Add(check);
+            }
+            else
+            {
+                cross.Add(check);
+            }
+        }
+        return (single, cross);
+    }
+
+    private static void CollectIdentifiers(AstNode node, HashSet<string> fieldNames, HashSet<string> acc)
+    {
+        switch (node)
+        {
+            case IdentifierExpr id when fieldNames.Contains(id.Name): acc.Add(id.Name); break;
+            case BinaryExpr b: CollectIdentifiers(b.Left, fieldNames, acc); CollectIdentifiers(b.Right, fieldNames, acc); break;
+            case UnaryExpr u: CollectIdentifiers(u.Operand, fieldNames, acc); break;
+            case MemberAccessExpr m: CollectIdentifiers(m.Object, fieldNames, acc); break;
+            case IndexExpr ix: CollectIdentifiers(ix.Collection, fieldNames, acc); CollectIdentifiers(ix.Index, fieldNames, acc); break;
+            case CallExpr c:
+                CollectIdentifiers(c.Target, fieldNames, acc);
+                foreach (var a in c.Arguments) CollectIdentifiers(a, fieldNames, acc);
+                break;
+            case IfExpr ife:
+                CollectIdentifiers(ife.Condition, fieldNames, acc);
+                CollectIdentifiers(ife.ThenBranch, fieldNames, acc);
+                CollectIdentifiers(ife.ElseBranch, fieldNames, acc);
+                break;
+            case RoundedDivisionExpr rd:
+                CollectIdentifiers(rd.Left, fieldNames, acc); CollectIdentifiers(rd.Right, fieldNames, acc);
+                break;
+            case ListExpr le: foreach (var el in le.Elements) CollectIdentifiers(el, fieldNames, acc); break;
+            case SomeExpr se: CollectIdentifiers(se.Value, fieldNames, acc); break;
+            case WithExpr we:
+                CollectIdentifiers(we.Base, fieldNames, acc);
+                foreach (var asg in we.Assignments) CollectIdentifiers(asg, fieldNames, acc);
+                break;
+            case FieldAssignment fa: CollectIdentifiers(fa.Value, fieldNames, acc); break;
+            case IndexedFieldAssignment ifa:
+                foreach (var seg in ifa.Segments) if (seg.Index is not null) CollectIdentifiers(seg.Index, fieldNames, acc);
+                CollectIdentifiers(ifa.Value, fieldNames, acc);
+                break;
+            case ConstructExpr ce:
+                foreach (var asg in ce.Assignments) CollectIdentifiers(asg.Value, fieldNames, acc);
+                break;
+            case MatchExpr me:
+                CollectIdentifiers(me.Subject, fieldNames, acc);
+                foreach (var arm in me.Arms)
+                {
+                    if (arm.Guard is not null) CollectIdentifiers(arm.Guard, fieldNames, acc);
+                    CollectIdentifiers(arm.Body, fieldNames, acc);
+                }
+                break;
+            case LambdaExpr la: CollectIdentifiers(la.Body, fieldNames, acc); break;
+        }
+    }
+
+    private static string CheckMessageLiteral(CheckClause check)
+    {
+        var text = check.Because ?? FirstStringArg(check.RejectsExpr);
+        return text is null ? "" : $", {Quote(text)}";
+    }
+
+    private static string? FirstStringArg(AstNode rejects) =>
+        rejects is CallExpr { Arguments: { Count: > 0 } args } && args[0] is LiteralExpr { Kind: LiteralKind.String } lit
+            ? lit.RawValue
+            : null;
+
+    private static void EmitScalarCoercion(
+        StringBuilder sb, string ind, string rawExpr, string assignTo, TypeRef baseType,
+        Registry registry, string resultTypeName, string onFail)
+    {
+        if (registry.IsParseable(baseType.Name))
+        {
+            // A generic alias base (e.g. `type X: Page<Order>`) threads an element
+            // parser per type argument, exactly like a generic field; a
+            // non-composable instantiation is rejected up front by
+            // BoundaryParserTypeAnalyzer (TRULIC2052), with this #error as a backstop.
+            var callTarget = baseType.Name;
+            var elemArgs = "";
+            if (baseType.TypeArgs.Count > 0)
+            {
+                if (!TryBuildElementParsers(baseType, registry, out elemArgs))
+                {
+                    sb.AppendLine($"#error Trulic: cannot generate a parser for generic alias base '{baseType.Name}' with an unsupported type argument");
+                    sb.AppendLine($"{ind}{onFail}");
+                    return;
+                }
+                callTarget = CommonEmitter.ResolveType(baseType);
+            }
+            sb.AppendLine($"{ind}var __bv = {callTarget}.ParseAt({rawExpr}, path, draft{elemArgs});");
+            sb.AppendLine($"{ind}if (!__bv.IsSuccess) {{ foreach (var __e in __bv.Errors) errors.Add(__e); return ParseResult.Failure<{resultTypeName}>(errors); }}");
+            sb.AppendLine($"{ind}var {assignTo} = __bv.Value;");
+            return;
+        }
+        if (TryScalarSupport(baseType.Name, out var tryMethod, out _))
+        {
+            sb.AppendLine($"{ind}if (!{EmittedTypeNames.ParseSupportClass}.{tryMethod}({rawExpr}, out var {assignTo})) {{ {onFail} }}");
+            return;
+        }
+        // Container base type (e.g. `type NonEmptyItems: List<Item>`): coerce the
+        // untyped boundary input (IReadOnlyList / IReadOnlyDictionary) structurally
+        // — parsing each element — so the alias accepts the same shape as a field
+        // of that type and its own checks (e.g. value.length > 0) can run.
+        if (baseType.Name is "List" or "Map" && baseType.TypeArgs.Count > 0)
+        {
+            var containerCs = CommonEmitter.ResolveType(baseType);
+            sb.AppendLine($"{ind}{containerCs} {assignTo} = default!;");
+            sb.AppendLine($"{ind}bool __covok = false;");
+            EmitParseValue(sb, ind, rawExpr, "path", baseType, assignTo,
+                registry, new HashSet<string>(StringComparer.Ordinal), redact: false, "__covok", new Ctr());
+            // EmitParseValue already accumulated the specific element/format errors.
+            sb.AppendLine($"{ind}if (!__covok) return ParseResult.Failure<{resultTypeName}>(errors);");
+            return;
+        }
+        var ct = CommonEmitter.ResolveType(baseType);
+        sb.AppendLine($"{ind}if ({rawExpr} is not {ct} {assignTo}) {{ {onFail} }}");
+    }
+
+    private static bool TryScalarSupport(string trulicType, out string tryMethod, out string csType)
+    {
+        (tryMethod, csType) = trulicType switch
+        {
+            "Integer" => ("TryInt", "int"),
+            "Decimal" => ("TryDecimal", "decimal"),
+            "String" => ("TryString", "string"),
+            "Boolean" => ("TryBool", "bool"),
+            "Uuid" => ("TryGuid", "System.Guid"),
+            "DateTime" => ("TryDateTimeOffset", "System.DateTimeOffset"),
+            "Date" => ("TryDateOnly", "System.DateOnly"),
+            "Time" => ("TryTimeOnly", "System.TimeOnly"),
+            "Bytes" => ("TryBytes", "byte[]"),
+            _ => ("", ""),
+        };
+        return tryMethod.Length > 0;
+    }
+
+    /// <summary>
+    /// The body for a null collection element/value. An <c>Option&lt;T&gt;</c>
+    /// element binds to <c>None</c> (null is the untyped encoding of absence,
+    /// matching how an <c>Option&lt;T&gt;</c> field treats null); anything else
+    /// is a <c>MissingRequired</c> at the element/entry path.
+    /// </summary>
+    private static string NullElementBranch(TypeRef elem, string assignTo, string okFlag, string pathVar)
+    {
+        if (elem is { Name: "Option", TypeArgs.Count: 1 })
+        {
+            var innerCs = CommonEmitter.ResolveType(elem.TypeArgs[0]);
+            return $" {{ {assignTo} = Option.None<{innerCs}>(); {okFlag} = true; }}";
+        }
+        return $" errors.Add(new ParseError({pathVar}, \"MissingRequired\"));";
+    }
+
+    private static string DelegateName(string typeParam) => "__parse_" + typeParam;
+
+    private static string OkVar(string fieldName) => "__ok_" + fieldName;
+
+    private static string CombineExpr(string pathVar, string segment) =>
+        $"{EmittedTypeNames.ParseSupportClass}.Combine({pathVar}, {Quote(segment)})";
+
+    private static string Quote(string s) => "\"" + CommonEmitter.EscapeStringLiteral(s) + "\"";
+
+    private const string SupportClassBody = """
+        internal static class __TrulicParseSupport
+        {
+            internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;
+            internal static string Index(string path, int i) => path + "[" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
+            internal static string Key(string path, string key) => path + "[\"" + key.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"]";
+
+            internal static ParseError Redact(ParseError e) => new ParseError(e.Path, e.Code);
+
+            internal static System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
+                new System.Collections.Generic.Dictionary<string, string>
+                {
+                    // Convert.ToString returns "" (not null) for a null input, so guard it explicitly.
+                    ["actual"] = raw is null ? "null" : (System.Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture) ?? "null"),
+                };
+
+            internal static bool AsMap(object? raw, out System.Collections.Generic.IReadOnlyDictionary<string, object?> map)
+            {
+                if (raw is System.Collections.Generic.IReadOnlyDictionary<string, object?> ro) { map = ro; return true; }
+                if (raw is System.Collections.Generic.IDictionary<string, object?> d)
+                {
+                    var copy = new System.Collections.Generic.Dictionary<string, object?>();
+                    foreach (var kv in d) copy[kv.Key] = kv.Value;
+                    map = copy; return true;
+                }
+                // Value-type dictionaries (e.g. Dictionary<string, int>, Hashtable,
+                // form collections) satisfy neither generic interface above because
+                // IReadOnlyDictionary<,> is covariant only over reference types.
+                if (raw is System.Collections.IDictionary ng)
+                {
+                    var copy = new System.Collections.Generic.Dictionary<string, object?>();
+                    foreach (System.Collections.DictionaryEntry kv in ng)
+                        if (kv.Key is string sk) copy[sk] = kv.Value;
+                    map = copy; return true;
+                }
+                // System.Text.Json object: project its properties into a boxed map.
+                if (raw is System.Text.Json.JsonElement jo && jo.ValueKind == System.Text.Json.JsonValueKind.Object)
+                {
+                    var copy = new System.Collections.Generic.Dictionary<string, object?>();
+                    foreach (var prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
+                    map = copy; return true;
+                }
+                map = System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty; return false;
+            }
+
+            // Normalizes a System.Text.Json scalar to a boxed CLR primitive (or
+            // null), so the Try* coercions and null checks see the same shapes a
+            // Newtonsoft/form/CSV host produces. Objects and arrays pass through
+            // as JsonElement for AsMap/AsList to recurse into.
+            internal static object? Unwrap(object? raw)
+            {
+                if (raw is not System.Text.Json.JsonElement je) return raw;
+                switch (je.ValueKind)
+                {
+                    case System.Text.Json.JsonValueKind.String: return je.GetString();
+                    case System.Text.Json.JsonValueKind.True: return true;
+                    case System.Text.Json.JsonValueKind.False: return false;
+                    case System.Text.Json.JsonValueKind.Null:
+                    case System.Text.Json.JsonValueKind.Undefined: return null;
+                    case System.Text.Json.JsonValueKind.Number:
+                        if (je.TryGetInt64(out var __l)) return __l;
+                        if (je.TryGetDecimal(out var __m)) return __m;
+                        return je.GetDouble();
+                    default: return je;
+                }
+            }
+
+            internal static bool AsList(object? raw, out System.Collections.Generic.IReadOnlyList<object?> list)
+            {
+                if (raw is System.Collections.Generic.IReadOnlyList<object?> rl) { list = rl; return true; }
+                // System.Text.Json array: project its elements (scalars boxed).
+                if (raw is System.Text.Json.JsonElement je)
+                {
+                    if (je.ValueKind != System.Text.Json.JsonValueKind.Array) { list = System.Array.Empty<object?>(); return false; }
+                    var jl = new System.Collections.Generic.List<object?>();
+                    foreach (var __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
+                    list = jl; return true;
+                }
+                // A string is IEnumerable<char>, a dictionary is IEnumerable of
+                // entries, and byte[] is IEnumerable<byte>; none of these is a list.
+                if (raw is string || raw is System.Collections.IDictionary || raw is byte[]) { list = System.Array.Empty<object?>(); return false; }
+                if (raw is System.Collections.IEnumerable e)
+                {
+                    var tmp = new System.Collections.Generic.List<object?>();
+                    foreach (var x in e) tmp.Add(x);
+                    list = tmp; return true;
+                }
+                list = System.Array.Empty<object?>(); return false;
+            }
+
+            internal static bool TryString(object? raw, out string value)
+            {
+                if (Unwrap(raw) is string s) { value = s; return true; }
+                value = ""; return false;
+            }
+
+            internal static bool TryInt(object? raw, out int value)
+            {
+                raw = Unwrap(raw);
+                switch (raw)
+                {
+                    case int i: value = i; return true;
+                    case long l when l >= int.MinValue && l <= int.MaxValue: value = (int)l; return true;
+                    case short sh: value = sh; return true;
+                    case byte b: value = b; return true;
+                    case sbyte sb: value = sb; return true;
+                    case ushort us: value = us; return true;
+                    case uint ui when ui <= int.MaxValue: value = (int)ui; return true;
+                    case ulong ul when ul <= int.MaxValue: value = (int)ul; return true;
+                    // Numeric values boxed as decimal/double by JSON and dynamic
+                    // hosts: accept only when integral and within Int32 range —
+                    // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
+                    case decimal d when d >= int.MinValue && d <= int.MaxValue && decimal.Truncate(d) == d: value = (int)d; return true;
+                    case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= int.MinValue && db <= int.MaxValue && System.Math.Floor(db) == db: value = (int)db; return true;
+                }
+                if (raw is string s && int.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+                value = 0; return false;
+            }
+
+            internal static bool TryDecimal(object? raw, out decimal value)
+            {
+                raw = Unwrap(raw);
+                switch (raw)
+                {
+                    case decimal d: value = d; return true;
+                    case int i: value = i; return true;
+                    case long l: value = l; return true;
+                    // Guard the decimal conversion: NaN/Infinity and out-of-range
+                    // magnitudes throw OverflowException rather than coerce, which
+                    // would crash the parser instead of yielding InvalidFormat.
+                    // Bounds are strict: (double)decimal.MaxValue rounds up to 2^96
+                    // (> decimal.MaxValue), so `<=` would let exactly 2^96 through
+                    // and the cast would still throw.
+                    case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db > (double)decimal.MinValue && db < (double)decimal.MaxValue: value = (decimal)db; return true;
+                    case float f when !float.IsNaN(f) && !float.IsInfinity(f) && f > (float)decimal.MinValue && f < (float)decimal.MaxValue: value = (decimal)f; return true;
+                }
+                if (raw is string s && decimal.TryParse(s, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+                value = 0m; return false;
+            }
+
+            internal static bool TryBool(object? raw, out bool value)
+            {
+                raw = Unwrap(raw);
+                if (raw is bool b) { value = b; return true; }
+                if (raw is string s && bool.TryParse(s, out var p)) { value = p; return true; }
+                value = false; return false;
+            }
+
+            internal static bool TryGuid(object? raw, out System.Guid value)
+            {
+                raw = Unwrap(raw);
+                if (raw is System.Guid g) { value = g; return true; }
+                if (raw is string s && System.Guid.TryParse(s, out var p)) { value = p; return true; }
+                value = default; return false;
+            }
+
+            internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value)
+            {
+                raw = Unwrap(raw);
+                if (raw is System.DateTimeOffset d) { value = d; return true; }
+                // JSON deserializers and DB drivers commonly hand back DateTime.
+                if (raw is System.DateTime dt) { value = dt; return true; }
+                if (raw is string s && System.DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
+                value = default; return false;
+            }
+
+            internal static bool TryDateOnly(object? raw, out System.DateOnly value)
+            {
+                raw = Unwrap(raw);
+                if (raw is System.DateOnly d) { value = d; return true; }
+                if (raw is System.DateTime dt) { value = System.DateOnly.FromDateTime(dt); return true; }
+                if (raw is System.DateTimeOffset dto) { value = System.DateOnly.FromDateTime(dto.DateTime); return true; }
+                if (raw is string s && System.DateOnly.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
+                value = default; return false;
+            }
+
+            internal static bool TryTimeOnly(object? raw, out System.TimeOnly value)
+            {
+                raw = Unwrap(raw);
+                if (raw is System.TimeOnly t) { value = t; return true; }
+                if (raw is System.DateTime dt) { value = System.TimeOnly.FromDateTime(dt); return true; }
+                if (raw is System.DateTimeOffset dto) { value = System.TimeOnly.FromDateTime(dto.DateTime); return true; }
+                if (raw is string s && System.TimeOnly.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
+                value = default; return false;
+            }
+
+            internal static bool TryBytes(object? raw, out byte[] value)
+            {
+                raw = Unwrap(raw);
+                if (raw is byte[] b) { value = b; return true; }
+                if (raw is string s)
+                {
+                    try { value = System.Convert.FromBase64String(s); return true; }
+                    catch (System.FormatException) { }
+                }
+                value = System.Array.Empty<byte>(); return false;
+            }
+        }
+        """;
+}

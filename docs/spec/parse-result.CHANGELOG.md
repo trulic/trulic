@@ -1,0 +1,72 @@
+# Parse-Result Schema Changelog
+
+Changes to the accumulating boundary-parse contract: the `ParseError` /
+`ParseResult` shape locked in `docs/spec/parse-result.schema.json`, the path
+format, the standard error-code vocabulary (`docs/parse-codes.md`), the
+draft-mode semantics, the accumulation order, and the cross-field check
+handling. Hosts — whether they hand-write a conforming wrapper or use the
+generated `Parse` / `ParseDraft` parsers — can rely on the contract for a given
+version; anything not listed in the schema or this changelog is not part of the
+stable contract.
+
+When the contract changes:
+
+1. Bump the schema version in the `description` of
+   `docs/spec/parse-result.schema.json`.
+2. Update the schema to describe the new shape.
+3. Update `docs/parse-codes.md` if the error-code vocabulary changes.
+4. Add an entry below describing what changed and why.
+
+## 0.1 — 2026-06 (current)
+
+### 2026-06 — Initial accumulating boundary-parser contract (#269)
+
+Locks the contract that generated parsers (#270) and hand-written wrappers
+both conform to:
+
+- **`ParseError`** — `Path` (dot-and-indexer notation), `Code` (standard
+  vocabulary or `Custom:`-prefixed user kind), optional `Message`, optional
+  `Meta` (flat string→string map). `Code` is the stable handle; `Message` is
+  not contract text.
+- **`ParseResult`** — `Value` (populated iff `Errors` is empty), `Errors`
+  (accumulated in deterministic order), `IsSuccess` (`Errors.length == 0`), and
+  `ToErrorMap()` — a pure, framework-agnostic projection grouping errors by
+  `Path` into the shape ASP.NET `ValidationProblemDetails` / `ModelStateDictionary`,
+  RFC 7807 ProblemDetails, and GraphQL error extensions consume.
+- **Path format** — dot-notation with bracket indexers, mirroring the
+  language's deep-path syntax (language-reference §5.2). The path is **type-
+  structural**, not a literal index into the raw input: `""` is the root,
+  list elements use `[i]`, map entries `["key"]`, and a union payload carries
+  the variant name as a path segment (`payment.Card.Number`) even though the
+  raw input is internally-tagged and flat. JSON Pointer was rejected on
+  consistency grounds.
+- **Union input encoding** — internally-tagged: `{ "$type": "Variant", …fields }`.
+  The `$type` value selects the variant and payload fields are its siblings.
+  `$type` is collision-proof (not a legal Trulic identifier). A missing or
+  unrecognized `$type` is an `UnknownUnionTag` at the union's path, with
+  `Meta.availableTags` listing the declared variants.
+- **Standard error codes & mapping** — `MissingRequired`, `InvalidFormat`,
+  `OutOfRange`, `InvalidLength`, `EmptyList`, `UnknownUnionTag`,
+  the `Invalid<TypeName>` family for typed aliases (e.g. `InvalidEmail`), and
+  `Custom:<Kind>`. The mapping from a `check` rejection kind to a code is
+  deterministic, total, and **hybrid**: an explicit recognized name (standard
+  or `Invalid<AliasName>`) wins; otherwise, for a single-subject check only,
+  an unambiguous predicate shape rescues a would-be `Custom:` to a standard
+  code (range → `OutOfRange`, `.length` → `InvalidLength`, non-empty-list →
+  `EmptyList`); else `Custom:<Kind>`. Documented in `docs/parse-codes.md`.
+- **Draft mode** — `ParseDraft` skips `MissingRequired` for absent fields, any
+  cross-field shape-level check, and any check on an absent field; it still
+  enforces every check on present fields, nested-shape validation (recursively
+  in draft mode), and union discriminator validation.
+- **Accumulation order** — declaration order of fields, depth-first through
+  nested shapes, index order through lists, lexicographic key order through
+  maps; cross-field shape-level checks accumulate after all per-field checks
+  for that shape.
+- **Cross-field checks** — a shape-level `check` referencing more than one
+  field is deferred until the fields **it references** have parsed
+  successfully; a failure on an unrelated field does not suppress it. A
+  failing cross-field check anchors its `Path` to the shape root.
+- **PII redaction** — a `ParseError` for an `@PII`-tagged field redacts the
+  offending value from `Message` and `Meta`, and the redaction **propagates
+  through the subtree** (nested shapes, lists, maps, union payloads under the
+  tagged field), keeping each error's path and code (governance rules, §9.3).

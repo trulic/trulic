@@ -24,8 +24,12 @@ public class CSharpEmitterTests
             type Money: Decimal
             """);
 
+        // The alias's accumulating parser is emitted on the type itself; only
+        // the per-module parse-support file is added alongside (#270).
         Assert.NotEmpty(results);
-        Assert.Single(results);
+        var alias = Assert.Single(results, r => r.HintName == "Money.g.cs");
+        Assert.Contains("ParseResult<Money> Parse(", alias.SourceText);
+        Assert.Contains(results, r => r.HintName == "__TrulicParseSupport.g.cs");
     }
 
     [Fact]
@@ -39,8 +43,9 @@ public class CSharpEmitterTests
             }
             """);
 
-        Assert.Single(results);
-        Assert.Contains("Product", results[0].SourceText);
+        var shapeFile = Assert.Single(results, r => r.HintName == "Product.g.cs");
+        Assert.Contains("Product", shapeFile.SourceText);
+        Assert.Contains("ParseResult<Product> Parse(", shapeFile.SourceText);
     }
 
     [Fact]
@@ -54,8 +59,9 @@ public class CSharpEmitterTests
             }
             """);
 
-        Assert.Single(results);
-        Assert.Contains("OrderStatus", results[0].SourceText);
+        var unionFile = Assert.Single(results, r => r.HintName == "OrderStatus.g.cs");
+        Assert.Contains("OrderStatus", unionFile.SourceText);
+        Assert.Contains("ParseResult<OrderStatus> Parse(", unionFile.SourceText);
     }
 
     [Fact]
@@ -128,7 +134,13 @@ public class CSharpEmitterTests
             }
             """);
 
-        Assert.Equal(3, results.Count);
+        // Three declaration files (parsers are members on each) plus the shared
+        // parse-support file.
+        Assert.Equal(4, results.Count);
+        Assert.Contains(results, r => r.HintName == "Money.g.cs");
+        Assert.Contains(results, r => r.HintName == "OrderStatus.g.cs");
+        Assert.Contains(results, r => r.HintName == "Product.g.cs");
+        Assert.Contains(results, r => r.HintName == "__TrulicParseSupport.g.cs");
     }
 
     [Fact]

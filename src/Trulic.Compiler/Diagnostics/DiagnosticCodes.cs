@@ -302,6 +302,16 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ExamplesImportRestriction = "TRULIC2051";
 
+    /// <summary>
+    /// A field is typed as a generic instantiation of a user shape/entity/union
+    /// whose type argument is not composable as a boundary-parser element parser
+    /// — a container (<c>List</c>/<c>Map</c>/<c>Option</c>) or type parameter,
+    /// e.g. <c>Page&lt;List&lt;Order&gt;&gt;</c>. Caught here as a Trulic error
+    /// with a precise field location rather than as an opaque downstream C#
+    /// <c>#error</c> from the generated parser.
+    /// </summary>
+    public const string BoundaryParserUnsupportedType = "TRULIC2052";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

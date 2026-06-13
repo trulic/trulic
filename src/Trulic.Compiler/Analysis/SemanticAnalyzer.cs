@@ -91,6 +91,11 @@ public sealed class SemanticAnalyzer
         // AST — collision identity is declaration-level, not body-level.
         diagnostics.AddRange(EmitNamespaceCollisionAnalyzer.Analyze(modules, config));
 
+        // Phase 2.7: field types whose boundary parser can't be generated
+        // (non-composable generic instantiation, TRULIC2052) — fail in Trulic
+        // rather than as a downstream C# #error from the emitter.
+        diagnostics.AddRange(BoundaryParserTypeAnalyzer.Analyze(modules));
+
         var rewrittenModules = modules
             .Select(m => UfcsRewriter.RewriteModule(m, tables[m.Name]))
             .ToList();

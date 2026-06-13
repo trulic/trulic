@@ -1634,6 +1634,8 @@ To preserve host ergonomics without overload explosion, tooling can introduce an
 - **Trulic Code**: Function signatures remain clean. An internal wrapper mechanism handles validation at the boundary; this is transparent to Trulic code.
 - **Benefit**: Host code can call functions ergonomically (e.g., `Process("12345")`) while maintaining the guarantee that all values inside Trulic are valid by construction.
 
+This input-binding phase is **fail-fast**. Boundaries that need *all* errors at once — API responses, form rendering, batch imports — use the accumulating parsers (`Parse` / `ParseDraft`) instead. Their `ParseError` / `ParseResult` shape, path format, error-code vocabulary, and draft-mode semantics are a versioned contract: see `docs/spec/parse-result.schema.json`, `docs/parse-codes.md`, and the "Accumulating boundary validation" section of the usage guide.
+
 ```trulic
 // Clean Trulic signature
 pure ShipOrder(order: Order): Receipt rejects OrderError

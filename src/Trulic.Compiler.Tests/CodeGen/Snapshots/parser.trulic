@@ -1,0 +1,34 @@
+module Snapshot.Parsers
+
+// Pins the emitted accumulating parsers (Parse / ParseDraft) across a
+// representative mix: a constrained alias, a union, a nested shape, and a
+// shape with list / map / optional fields, a @PII field, a single-field
+// check, and a cross-field check.
+
+tag PII
+
+type Code: String
+  check value.length == 3 rejects InvalidCode("Code must be 3 characters")
+
+union Method {
+  Cash
+  Card(Last4: String)
+}
+
+shape Line {
+  Code: Code
+  Qty: Integer
+}
+
+shape Basket {
+  @PII
+  Owner: String
+  Lines: List<Line>
+  Labels: Map<String, String>
+  Note: Option<String>
+  Pay: Method
+  Count: Integer
+  Capacity: Integer
+  check Count >= 0 rejects NegativeCount because "Count cannot be negative"
+  check Count <= Capacity rejects OverCapacity because "Count cannot exceed capacity"
+}

@@ -72,39 +72,18 @@ This prevents under-specified or "happy-path-only" domain logic from evolving un
 
 Trulic's fail-fast validation is correct for the domain core but problematic at boundaries where UX forms, APIs, and batch imports need accumulated error reporting.
 
-The language model distinguishes two distinct validation artifacts for each type. Tooling may provide both:
+The language model distinguishes two validation artifacts for each type:
 
 - **Core Validator (`Validate`)**: Fail-fast validation used by Trulic constructors, function boundaries, and the domain core. It stops at the first failure to keep the domain model pure and efficient.
-- **Host Helper (`ValidateAll` / `ParseAccumulating`)**: Accumulates all validation errors across object graphs and returns a full error list. This helper is intended for host-layer UX and API needs and never changes the core execution model.
+- **Accumulating Parser (`Parse` / `ParseDraft`)**: Gathers *all* validation errors across an object graph and returns a full error list anchored to structural paths. Intended for host-layer UX, API, and batch-import needs; it never changes the core execution model.
 
-**Proposed host artifacts (illustrative):**
+Both surfaces are generated from the same Trulic source. The accumulating shape — `ParseError` (`Path`, `Code`, `Message`, `Meta`) and `ParseResult` (`Value`, `Errors`, `IsSuccess`) — is a binding contract:
 
-```csharp
-public sealed record ParseError(
-    string Path,     // JSONPath-style: "customer.email", "items[2].price"
-    string Code,     // e.g. "InvalidEmail", "OutOfRange", "MissingRequired"
-    string? Message,
-    object? Meta
-);
+- **Schema**: `docs/spec/parse-result.schema.json`, versioned in `docs/spec/parse-result.CHANGELOG.md`.
+- **Error-code vocabulary**: `docs/parse-codes.md`.
+- **Usage**: the "Accumulating boundary validation" section of `docs/usage-guide.md`.
 
-public sealed record ParseResult<T>(
-    T? Value,
-    IReadOnlyList<ParseError> Errors
-)
-{
-    public bool IsSuccess => Errors.Count == 0;
-}
-```
-
-**Proposed host parsers/helpers:**
-
-- `ParseX(dto)` / `ParseAccumulatingX(dto)` for each exported type - accumulates all errors
-- `ParseXDraft(dto)` for draft mode - validates only present fields
-- `ValidateAll()` - host helper for accumulating all check failures
-
-**Standard error codes:** `MissingRequired`, `InvalidFormat`, `OutOfRange`, `InvalidEmail`, `UnknownUnionTag`, `EmptyList`
-
-This enables better UX (all errors at once), stable API contracts (consistent error paths/codes), and operational efficiency (complete error reports for imports/config) without compromising domain correctness.
+`Parse(input)` accumulates every error; `ParseDraft(input)` validates only present fields for in-progress form input. This enables better UX (all errors at once), stable API contracts (consistent error paths/codes), and complete error reports for imports — without compromising domain correctness. The cross-aggregate-facts half of the boundary story (the Preconditions pattern) is covered in the usage guide §15.1.
 
 ---
 
