@@ -45,8 +45,13 @@ public class DocumentationMarkdownBenchmarks
         // and JSON multi-module renders are directly comparable.
         _fiveModules = BenchmarkHelpers.GenerateModules(5).Select(TrulicParser.Parse).ToList();
 
+        // Resolve examples/ relative to the build output (where the csproj
+        // copies it) via AppContext.BaseDirectory rather than the process
+        // working directory, matching VerificationRuntimeBenchmarks /
+        // LspLiveVerificationBenchmarks and keeping the --smoke gate robust to
+        // how the host launches the process.
         _exampleModules = Directory.GetFiles(
-                Path.Combine("examples"), "*.trulic", SearchOption.AllDirectories)
+                Path.Combine(AppContext.BaseDirectory, "examples"), "*.trulic", SearchOption.AllDirectories)
             .OrderBy(f => f, StringComparer.Ordinal)
             .Select(f => TrulicParser.Parse(File.ReadAllText(f)))
             .ToList();
@@ -59,9 +64,9 @@ public class DocumentationMarkdownBenchmarks
         // an empty page would mean the benchmark measures the early-out, not
         // the grouping work it claims to.
         _governanceModules = GovernanceCorpus();
-        if (DocumentationMarkdownEmitter.EmitRequirements(_governanceModules) is null)
+        if (string.IsNullOrWhiteSpace(DocumentationMarkdownEmitter.EmitRequirements(_governanceModules)))
             throw new InvalidOperationException("Governance corpus produced no Requirements page; benchmark would measure the empty early-out.");
-        if (DocumentationMarkdownEmitter.EmitTagGovernance(_governanceModules) is null)
+        if (string.IsNullOrWhiteSpace(DocumentationMarkdownEmitter.EmitTagGovernance(_governanceModules)))
             throw new InvalidOperationException("Governance corpus produced no Tag Governance page; benchmark would measure the empty early-out.");
 
         // Tracker-link substitution (#212): TrackerLinkSubstitution.Apply scans
