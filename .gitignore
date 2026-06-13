@@ -74,3 +74,6 @@ artifacts/
 # ./domain writes domain/.trulic/proof-cache/) are ignored too, not just the
 # repository-root cache.
 **/.trulic/proof-cache/
+
+# Stryker.NET mutation-testing output (#337) — reports are CI artifacts, never committed.
+StrykerOutput/

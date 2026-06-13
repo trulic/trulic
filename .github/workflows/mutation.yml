@@ -1,0 +1,132 @@
+name: Mutation Testing
+
+# Mutation testing (Stryker.NET) gates *assertion quality* — it changes the
+# compiler source and fails if no test notices, catching the "executed but
+# never asserted" class of bug that line/branch coverage is blind to (#337).
+#
+# Two complementary triggers, both non-blocking for now (continue-on-error):
+#   - pull_request: mutate only files changed vs the merge base (`--since`),
+#     keeping per-PR runs to minutes.
+#   - schedule + manual: a full sweep of Trulic.Compiler on main, which records
+#     the project-wide baseline score and surfaces survivors PRs don't touch.
+#
+# Scoped to Trulic.Compiler (parser, analysis, codegen). PR runs mutate against
+# the fast, no-I/O unit suite (stryker-config.json) — the surface where
+# "executed but unchecked" bites hardest. The scheduled sweep adds every other
+# suite that exercises Trulic.Compiler (E2E, verification, LSP) as Stryker test
+# projects, so a mutant has to survive all of them; those suites are too slow to
+# rerun per-mutant on every PR but are fine for a weekly run.
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly full sweep, Mondays 04:17 UTC (off the hour to dodge cron spikes).
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  # Per-PR: mutate only what the PR changed, against the merge base.
+  mutation-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Stryker's `--since` diffs against a target branch; we need its tip.
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore tools
+        run: dotnet tool restore
+
+      - name: Restore dependencies
+        run: dotnet restore src/Trulic.sln
+
+      - name: Run mutation testing (changed files only)
+        run: dotnet stryker --since:origin/${{ github.base_ref }}
+
+      - name: Upload mutation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report-pr
+          path: StrykerOutput/**/reports/
+          if-no-files-found: ignore
+
+      - name: Publish score to summary
+        if: always()
+        run: |
+          # Stryker may produce no output (e.g. it errored before writing
+          # reports); guard on the directory so this step no-ops cleanly instead
+          # of emitting a `find: 'StrykerOutput': No such file or directory` error.
+          if [ -d StrykerOutput ]; then
+            MD=$(find StrykerOutput -name 'mutation-report.md' | head -1)
+            if [ -n "$MD" ]; then cat "$MD" >> "$GITHUB_STEP_SUMMARY"; fi
+          fi
+
+  # Scheduled / manual: full-project baseline sweep on main.
+  mutation-full:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore tools
+        run: dotnet tool restore
+
+      - name: Restore dependencies
+        run: dotnet restore src/Trulic.sln
+
+      - name: Run mutation testing (full project, all covering suites)
+        # --test-project overrides the config's test set; list every suite that
+        # directly exercises Trulic.Compiler so a mutant has to survive *all* of
+        # them, not just unit assertions:
+        #   unit          - the fast default
+        #   E2E           - real Roslyn compile of the emitted C# (codegen)
+        #   verification  - mutants that only surface when a `verify` discharges
+        #   LSP           - parser/analysis mutants reached via tooling output
+        # Cli.Tests is omitted: it only references the CLI (compiler is
+        # transitive) and asserts CLI output formatting, not compiler internals.
+        run: >
+          dotnet stryker
+          --test-project src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj
+          --test-project src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
+          --test-project src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
+          --test-project src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj
+
+      - name: Upload mutation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report-full
+          path: StrykerOutput/**/reports/
+          if-no-files-found: ignore
+
+      - name: Publish score to summary
+        if: always()
+        run: |
+          # Stryker may produce no output (e.g. it errored before writing
+          # reports); guard on the directory so this step no-ops cleanly instead
+          # of emitting a `find: 'StrykerOutput': No such file or directory` error.
+          if [ -d StrykerOutput ]; then
+            MD=$(find StrykerOutput -name 'mutation-report.md' | head -1)
+            if [ -n "$MD" ]; then cat "$MD" >> "$GITHUB_STEP_SUMMARY"; fi
+          fi
