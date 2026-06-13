@@ -151,6 +151,33 @@ public class TrulicMathTests
         Assert.Equal("mode", ex.ParamName);
     }
 
+    // ---- Increment rounding (`rounded <Mode> by <increment>`) ----
+
+    [Theory]
+    [InlineData(2.07, 0.05, TrulicRounding.HalfUp, 2.05)]   // nearest nickel
+    [InlineData(2.08, 0.05, TrulicRounding.HalfUp, 2.10)]
+    [InlineData(2.02, 0.05, TrulicRounding.HalfUp, 2.00)]
+    [InlineData(2.025, 0.05, TrulicRounding.HalfUp, 2.05)]  // tie: away from zero
+    [InlineData(2.025, 0.05, TrulicRounding.HalfEven, 2.00)] // tie: to even (40 increments)
+    [InlineData(2.02, 0.05, TrulicRounding.Ceiling, 2.05)]  // directed up to grid
+    [InlineData(2.08, 0.05, TrulicRounding.Floor, 2.05)]    // directed down to grid
+    [InlineData(13, 5, TrulicRounding.HalfUp, 15)]          // integer increment
+    public void RoundToIncrement_SnapsToNearestMultiple(
+        double value, double increment, TrulicRounding mode, double expected)
+    {
+        Assert.Equal((decimal)expected, TrulicMath.RoundToIncrement((decimal)value, (decimal)increment, mode));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-0.05)]
+    public void RoundToIncrement_NonPositiveIncrement_Throws(double increment)
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(
+            () => TrulicMath.RoundToIncrement(1m, (decimal)increment, TrulicRounding.HalfUp));
+        Assert.Equal("increment", ex.ParamName);
+    }
+
     // HalfDown and Away differ only at — and only because of — the tie: away
     // lifts the magnitude, half-down drops it. Pinning the pair guards against
     // a future refactor collapsing one into the other.

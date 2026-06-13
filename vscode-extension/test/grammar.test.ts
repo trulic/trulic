@@ -191,4 +191,18 @@ describe("keyword highlighting", () => {
       expect(modeTexts).toContain(mode);
     }
   });
+
+  it("highlights the increment ('by') rounding target", () => {
+    const lines = tokenize("  return rawPrice / 1 rounded HalfUp by 0.05;");
+    const flat = lines.flat();
+    const roundingKeywords = flat
+      .filter((t) => t.scopes.some((s) => s.startsWith("keyword.operator.rounding")))
+      .map((t) => t.text.trim());
+    expect(roundingKeywords).toContain("rounded");
+    expect(roundingKeywords).toContain("by");
+    const modeTexts = flat
+      .filter((t) => t.scopes.includes("support.constant.rounding-mode.trulic"))
+      .map((t) => t.text.trim());
+    expect(modeTexts).toContain("HalfUp");
+  });
 });

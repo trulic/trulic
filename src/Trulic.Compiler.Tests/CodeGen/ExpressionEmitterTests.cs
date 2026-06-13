@@ -144,6 +144,16 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
+    public void RoundedDivision_ByIncrement_EmitsRoundToIncrement()
+    {
+        // `by <increment>` snaps to the nearest multiple and stays Decimal.
+        var code = EmitRoundedBody("Decimal", "return x / y rounded HalfUp by 0.05;");
+
+        Assert.Contains("TrulicMath.RoundToIncrement((decimal)(x) / (y), 0.05m, TrulicRounding.HalfUp)", code);
+        Assert.DoesNotContain("TrulicMath.Round(", code);
+    }
+
+    [Fact]
     public void BooleanLiteralTrue_EmitsLowercase()
     {
         var source = """

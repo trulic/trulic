@@ -88,6 +88,12 @@ public class CodeGenCompilationTests
             pure PageCount(x: Integer, y: Integer): Integer
               verify "page count" { (105, 10) == 11 }
             { return x / y rounded Ceiling to 0; }
+            pure NearestNickel(price: Decimal): Decimal
+              verify "snaps to 0.05 grid" {
+                (2.07) == 2.05
+                (2.08) == 2.10
+              }
+            { return price / 1 rounded HalfUp by 0.05; }
             """);
     }
 

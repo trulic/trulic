@@ -96,6 +96,29 @@ public static class TrulicMath
         }
     }
 
+    /// <summary>
+    /// Rounds <paramref name="value"/> to the nearest multiple of
+    /// <paramref name="increment"/> using the given <paramref name="mode"/>.
+    /// Backs the <c>rounded &lt;Mode&gt; by &lt;increment&gt;</c> target, e.g.
+    /// rounding a price to the nearest nickel (<c>by 0.05</c>).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="increment"/> is not positive, or <paramref name="mode"/>
+    /// is not a defined <see cref="TrulicRounding"/>.
+    /// </exception>
+    public static decimal RoundToIncrement(decimal value, decimal increment, TrulicRounding mode)
+    {
+        if (increment <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(increment), increment, "Rounding increment must be positive.");
+        }
+
+        // Count whole increments (rounded per the mode), then scale back. The
+        // multiplication restores the increment's grid exactly in decimal.
+        return Round(value / increment, 0, mode) * increment;
+    }
+
     // Directed toward zero: keep the integer part of the scaled magnitude.
     private static decimal DirectedToZero(decimal value, int decimals)
     {

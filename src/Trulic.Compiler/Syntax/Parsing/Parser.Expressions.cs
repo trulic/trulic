@@ -107,22 +107,35 @@ public sealed partial class Parser
     {
         var expr = ParseMulDiv();
 
-        // rounded-division suffix: a / b rounded HalfUp to 2
+        // rounded-division suffix: `a / b rounded <Mode> to <places>` (scale)
+        // or `a / b rounded <Mode> by <increment>` (nearest multiple).
         if (Kind == TokenKind.Rounded)
         {
             Advance();
             var mode = ParseRoundingMode();
-            Expect(TokenKind.To, "after the rounding mode (`rounded <Mode> to <places>`)");
-            var places = Expect(TokenKind.IntegerLiteral, "for the number of decimal places");
 
-            // Decimal supports at most 28 fractional digits; this also rejects
-            // literals too large for Int32 instead of crashing on overflow.
-            if (!int.TryParse(places.Value, out var placesValue) || placesValue > 28)
+            var placesValue = 0;
+            AstNode? increment = null;
+
+            if (Kind == TokenKind.By)
             {
-                throw Error(
-                    $"the number of decimal places must be between 0 and 28, found `{places.Value}`",
-                    places,
-                    help: "use at most 28 decimal places, e.g. `rounded HalfUp to 2`");
+                Advance();
+                increment = ParseRoundingIncrement();
+            }
+            else
+            {
+                Expect(TokenKind.To, "after the rounding mode (`rounded <Mode> to <places>` or `rounded <Mode> by <increment>`)");
+                var places = Expect(TokenKind.IntegerLiteral, "for the number of decimal places");
+
+                // Decimal supports at most 28 fractional digits; this also rejects
+                // literals too large for Int32 instead of crashing on overflow.
+                if (!int.TryParse(places.Value, out placesValue) || placesValue > 28)
+                {
+                    throw Error(
+                        $"the number of decimal places must be between 0 and 28, found `{places.Value}`",
+                        places,
+                        help: "use at most 28 decimal places, e.g. `rounded HalfUp to 2`");
+                }
             }
 
             // The suffix only applies to a division; on anything else it is
@@ -131,7 +144,7 @@ public sealed partial class Parser
             {
                 return Spanned(new RoundedDivisionExpr(
                     division.Left, division.Right, mode,
-                    placesValue, expr.Location));
+                    placesValue, expr.Location, increment));
             }
         }
 
@@ -151,6 +164,26 @@ public sealed partial class Parser
             $"expected a rounding mode after `rounded`, found {DescribeActual(Current)}",
             Current,
             help: "valid modes are Ceiling, Floor, HalfUp, HalfDown, HalfEven, Truncate, and Away");
+    }
+
+    /// <summary>
+    /// Parses the increment after <c>by</c> in <c>rounded &lt;Mode&gt; by
+    /// &lt;increment&gt;</c>: a positive numeric literal (the grid the result
+    /// snaps to, e.g. <c>0.05</c> for the nearest nickel).
+    /// </summary>
+    private LiteralExpr ParseRoundingIncrement()
+    {
+        var loc = Loc;
+        if (Kind is TokenKind.DecimalLiteral or TokenKind.IntegerLiteral)
+        {
+            var kind = Kind == TokenKind.DecimalLiteral ? LiteralKind.Decimal : LiteralKind.Integer;
+            return Spanned(new LiteralExpr(kind, Advance().Value, loc));
+        }
+
+        throw Error(
+            $"expected a positive number after `by`, found {DescribeActual(Current)}",
+            Current,
+            help: "the increment is the grid to round to, e.g. `rounded HalfUp by 0.05`");
     }
 
     private AstNode ParseMulDiv()

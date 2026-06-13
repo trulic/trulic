@@ -115,6 +115,33 @@ public class ParserErrorPathTests
     }
 
     [Fact]
+    public void RoundedDivision_ByIncrement_ParsesIncrementLiteral()
+    {
+        var module = TrulicParser.Parse(WrapInFunction("  return a / b rounded HalfUp by 0.05;"));
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var ret = Assert.IsType<ReturnStatement>(fn.Body!.Statements[0]);
+        var div = Assert.IsType<RoundedDivisionExpr>(ret.Value);
+        var increment = Assert.IsType<LiteralExpr>(div.Increment);
+        Assert.Equal(LiteralKind.Decimal, increment.Kind);
+        Assert.Equal("0.05", increment.RawValue);
+    }
+
+    [Fact]
+    public void RoundedDivision_ByMissingIncrement_Fails()
+    {
+        var errors = ParseErrors(WrapInFunction("  return a / b rounded HalfUp by;"));
+        AssertMessageContains(errors, "positive number");
+        AssertHelpContains(errors, "0.05");
+    }
+
+    [Fact]
+    public void RoundedDivision_ByNonNumericIncrement_Fails()
+    {
+        var errors = ParseErrors(WrapInFunction("  return a / b rounded HalfUp by x;"));
+        AssertMessageContains(errors, "positive number");
+    }
+
+    [Fact]
     public void RoundedSuffix_OnNonDivision_IsConsumedAndDropped()
     {
         // Matches the previous parser: the suffix only rewrites divisions.

@@ -1890,9 +1890,12 @@ let progress = paidAmount / totalAmount  // Returns 0.666... for 2/3
 
 For operations where the result must fit into a specific grid, use **Decorated Division** with an explicit rounding strategy.
 
-**Syntax:** `Left / Right rounded <Mode> to <Places>`
+**Syntax:** `Left / Right rounded <Mode> <Target>`
 
-`to <Places>` sets the **scale** — the number of fractional digits to keep, from `0` to `28` (the `Decimal` limit). The result type follows the scale: `to 0` yields a whole number (usable where an `Integer` is expected, such as a page count); `to N` for `N > 0` yields a `Decimal` at `N` places.
+The **Target** defines the rounding grid:
+
+- **Scale:** `to <Places>` — round to N fractional digits, from `0` to `28` (the `Decimal` limit). The result type follows the scale: `to 0` yields a whole number (usable where an `Integer` is expected, such as a page count); `to N` for `N > 0` yields a `Decimal` at `N` places.
+- **Increment:** `by <Number>` — round to the nearest multiple of a positive number. Always yields a `Decimal` on that grid.
 
 ```trulic
 // Decimal division with rounding to 4 decimal places
@@ -1904,6 +1907,9 @@ let pages = totalItems / itemsPerPage rounded Ceiling to 0
 
 // Money allocation with rounding
 let perPerson = totalBill / guestCount rounded HalfUp to 2
+
+// Rounding to the nearest increment (e.g., nearest nickel)
+let roundedPrice = rawPrice / 1 rounded HalfUp by 0.05
 ```
 
 ### 4.8.6 Rounding Modes

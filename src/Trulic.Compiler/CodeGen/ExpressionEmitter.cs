@@ -958,12 +958,20 @@ public static class ExpressionEmitter
         // operand types (mirrors EmitBinary's `/` handling), then round through
         // the single runtime implementation so every mode behaves identically
         // to its documented semantics.
-        var rounded = $"TrulicMath.Round((decimal)({left}) / ({right}), {rd.DecimalPlaces}, {mode})";
+        var quotient = $"(decimal)({left}) / ({right})";
 
-        // The scale decides the result type: `to 0` yields a whole number
-        // (usable where an Integer is expected, e.g. a page count), `to N` a
-        // Decimal at N places. The decimal -> Integer cast is checked by the
-        // runtime, so an out-of-range result throws rather than wrapping.
+        // `by <increment>` snaps to the nearest multiple and is always a
+        // Decimal (a point on the increment grid), so no integer cast applies.
+        if (rd.Increment is not null)
+            return $"TrulicMath.RoundToIncrement({quotient}, {Emit(rd.Increment)}, {mode})";
+
+        var rounded = $"TrulicMath.Round({quotient}, {rd.DecimalPlaces}, {mode})";
+
+        // For the `to <places>` form the scale decides the result type: `to 0`
+        // yields a whole number (usable where an Integer is expected, e.g. a
+        // page count), `to N` a Decimal at N places. The decimal -> Integer
+        // cast is checked by the runtime, so an out-of-range result throws
+        // rather than wrapping.
         return rd.DecimalPlaces == 0
             ? $"({CommonEmitter.MapType("Integer")}){rounded}"
             : rounded;
