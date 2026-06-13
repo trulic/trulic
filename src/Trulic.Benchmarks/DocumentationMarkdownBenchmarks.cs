@@ -28,15 +28,22 @@ namespace Trulic.Benchmarks;
 public class DocumentationMarkdownBenchmarks
 {
     private ModuleDecl _singleModule = null!;
+    private IReadOnlyList<ModuleDecl> _fiveModules = null!;
     private IReadOnlyList<ModuleDecl> _exampleModules = null!;
     private ExternTaintAnalyzer _exampleTaint = null!;
     private IReadOnlyList<ModuleDecl> _governanceModules = null!;
+    private IReadOnlyList<ModuleDecl> _trackerModules = null!;
+    private TrulicProjectConfig _trackerConfig = null!;
 
     [GlobalSetup]
     public void Setup()
     {
         _singleModule = TrulicParser.Parse(BenchmarkHelpers.GenerateModule("Bench.Doc",
             types: 5, shapes: 3, unions: 2, functions: 5, traits: 1, tags: 2));
+
+        // Five modules, mirroring DocumentationJsonBenchmarks so the Markdown
+        // and JSON multi-module renders are directly comparable.
+        _fiveModules = BenchmarkHelpers.GenerateModules(5).Select(TrulicParser.Parse).ToList();
 
         _exampleModules = Directory.GetFiles(
                 Path.Combine("examples"), "*.trulic", SearchOption.AllDirectories)
@@ -56,10 +63,40 @@ public class DocumentationMarkdownBenchmarks
             throw new InvalidOperationException("Governance corpus produced no Requirements page; benchmark would measure the empty early-out.");
         if (DocumentationMarkdownEmitter.EmitTagGovernance(_governanceModules) is null)
             throw new InvalidOperationException("Governance corpus produced no Tag Governance page; benchmark would measure the empty early-out.");
+
+        // Tracker-link substitution (#212): TrackerLinkSubstitution.Apply scans
+        // every rendered doc string for `PREFIX-id` tokens — but short-circuits
+        // when the tracker map is empty, so the Empty-config renders above never
+        // exercise the regex. This corpus carries tokens in its rationale/doc
+        // comments and a non-empty tracker map so the substitution path is
+        // actually measured. Guard that the rendered output contains a
+        // substituted link, else the benchmark measures nothing.
+        _trackerConfig = new TrulicProjectConfig(
+            new Dictionary<string, string>
+            {
+                ["REQ"] = "https://tracker.example/req/{id}",
+                ["GH"] = "https://github.com/trulic/trulic/issues/{id}",
+                ["SPEC"] = "https://spec.example/{id}",
+            },
+            new Dictionary<string, ConfigSeverityOverride>());
+        _trackerModules = TrackerCorpus();
+        var probe = DocumentationMarkdownEmitter.Emit(_trackerModules[0], _trackerConfig, externTaint: null, out _);
+        if (!probe.Contains("](https://", StringComparison.Ordinal))
+            throw new InvalidOperationException("Tracker corpus produced no substituted links; benchmark would measure the empty early-out.");
     }
 
     [Benchmark(Baseline = true, Description = "Markdown: single module")]
     public string SingleModule() => DocumentationMarkdownEmitter.Emit(_singleModule);
+
+    /// <summary>Five-module render (mirrors the JSON 5-module benchmark).</summary>
+    [Benchmark(Description = "Markdown: 5 modules")]
+    public int MultiModule()
+    {
+        var total = 0;
+        foreach (var module in _fiveModules)
+            total += DocumentationMarkdownEmitter.Emit(module).Length;
+        return total;
+    }
 
     /// <summary>
     /// The realistic <c>compile docs</c> Markdown loop over the examples corpus:
@@ -81,6 +118,48 @@ public class DocumentationMarkdownBenchmarks
     /// <summary>Aggregate Tag Governance page — Markdown-only.</summary>
     [Benchmark(Description = "Markdown: Tag Governance page")]
     public string? TagGovernance() => DocumentationMarkdownEmitter.EmitTagGovernance(_governanceModules);
+
+    /// <summary>
+    /// Render with an active tracker map so the per-doc-string
+    /// <c>TrackerLinkSubstitution</c> regex scan (#212) is on the measured path.
+    /// </summary>
+    [Benchmark(Description = "Markdown: tracker-link substitution")]
+    public int TrackerSubstitution()
+    {
+        var total = 0;
+        foreach (var module in _trackerModules)
+            total += DocumentationMarkdownEmitter.Emit(module, _trackerConfig, externTaint: null, out _).Length;
+        return total;
+    }
+
+    /// <summary>
+    /// Modules whose rationale and doc comments carry tracker tokens (some
+    /// mapped, some not) so the substitution regex does real scan-and-replace
+    /// work rather than hitting the empty-map early-out.
+    /// </summary>
+    private static IReadOnlyList<ModuleDecl> TrackerCorpus()
+    {
+        var modules = new List<ModuleDecl>();
+        for (var i = 0; i < 5; i++)
+        {
+            var source = $$"""
+                module Bench.Track{{i}}
+
+                rationale {
+                  Implements REQ-{{i}} and GH-{{100 + i}}; see SPEC-{{i}} for context.
+                  Also touches REQ-{{i + 1}}, JIRA-{{i}} and TICKET-{{200 + i}} (unmapped).
+                }
+
+                /// Computes per REQ-{{i}} and GH-{{300 + i}}; supersedes SPEC-{{i + 1}}.
+                pure Compute{{i}}(n: Integer): Integer
+                {
+                  return n + n;
+                }
+                """;
+            modules.Add(TrulicParser.Parse(source));
+        }
+        return modules;
+    }
 
     /// <summary>
     /// Several modules sharing tags and fulfilling overlapping requirement ids,
