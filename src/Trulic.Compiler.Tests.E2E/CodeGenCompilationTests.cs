@@ -69,6 +69,22 @@ public class CodeGenCompilationTests
     }
 
     /// <summary>
+    /// #359: a `rounded ... to 0` whole-number result used in an Int32-returning
+    /// function casts to `int`, so the generated method compiles and verifies
+    /// rather than emitting a `long` into an `int` method.
+    /// </summary>
+    [Fact]
+    public void RoundedToZero_InInt32Function_CompilesAndVerifies()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.RoundInt32
+            pure Pages(items: Int32, perPage: Int32): Int32
+              verify "page count" { (105, 10) == 11 }
+            { return items / perPage rounded Ceiling to 0; }
+            """);
+    }
+
+    /// <summary>
     /// The explicit-width integer types compile to their C# counterparts
     /// (`Int32`→`int`, `Int64`→`long`) and `Integer` is the 64-bit default, so a
     /// module mixing all three — including width-preserving arithmetic — builds.

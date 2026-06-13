@@ -151,6 +151,17 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
+    public void RoundedDivision_ToZero_InInt32Function_CastsToInt()
+    {
+        // #359: the whole-number cast follows the function's integer return
+        // width, so an Int32 result emits `(int)`, not a hard-coded `(long)`.
+        var code = EmitRoundedBody("Int32", "return x / y rounded Ceiling to 0;");
+
+        Assert.Contains("(int)TrulicMath.Round((decimal)(x) / (y), 0, TrulicRounding.Ceiling)", code);
+        Assert.DoesNotContain("(long)TrulicMath.Round", code);
+    }
+
+    [Fact]
     public void RoundedDivision_ToNonZero_StaysDecimal()
     {
         // `to N` (N > 0) is a Decimal: no integer cast, scale preserved.

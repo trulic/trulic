@@ -118,6 +118,19 @@ public static class ExpressionEmitter
     /// <summary>Resets the per-function binding-ID counter.</summary>
     public static void ResetBindingCounter() => _bindingIdCounter = 0;
 
+    /// <summary>
+    /// The C# integer type a `rounded ... to 0` whole-number result must cast
+    /// to, taken from the enclosing function's (success) return type (#359).
+    /// When the return type is not an integer this is <see langword="null"/>
+    /// and the cast defaults to the 64-bit <c>Integer</c> type. Thread-static
+    /// for the same reason as the tracking flags above.
+    /// </summary>
+    [System.ThreadStatic]
+    private static string? _integerResultType;
+
+    /// <summary>Sets the integer C# type for `to 0` rounded-division results.</summary>
+    public static void SetIntegerResultType(string? csType) => _integerResultType = csType;
+
     private static int NextBindingId() => _bindingIdCounter++;
 
     /// <summary>
@@ -988,11 +1001,14 @@ public static class ExpressionEmitter
 
         // For the `to <places>` form the scale decides the result type: `to 0`
         // yields a whole number (usable where an Integer is expected, e.g. a
-        // page count), `to N` a Decimal at N places. The decimal -> Integer
-        // cast is checked by the runtime, so an out-of-range result throws
-        // rather than wrapping.
+        // page count), `to N` a Decimal at N places. The cast targets the
+        // enclosing function's integer return width (#359) so an `Int32` result
+        // context gets `(int)` rather than a hard-coded `(long)`; it defaults to
+        // the 64-bit `Integer` type otherwise. The decimal -> integer cast is
+        // checked by the runtime, so an out-of-range result throws rather than
+        // wrapping.
         return rd.DecimalPlaces == 0
-            ? $"({CommonEmitter.MapType("Integer")}){rounded}"
+            ? $"({_integerResultType ?? CommonEmitter.MapType("Integer")}){rounded}"
             : rounded;
     }
 
