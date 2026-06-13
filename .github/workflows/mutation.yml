@@ -12,10 +12,10 @@ name: Mutation Testing
 #
 # Scoped to Trulic.Compiler (parser, analysis, codegen). PR runs mutate against
 # the fast, no-I/O unit suite (stryker-config.json) — the surface where
-# "executed but unchecked" bites hardest. The scheduled sweep also adds the E2E
-# suite as a Stryker test project (--test-project), so codegen mutants that only
-# a Roslyn-compile of the emitted C# would catch can't survive unnoticed; that
-# suite is too slow to rerun per-mutant on every PR but is fine for a weekly run.
+# "executed but unchecked" bites hardest. The scheduled sweep adds every other
+# suite that exercises Trulic.Compiler (E2E, verification, LSP) as Stryker test
+# projects, so a mutant has to survive all of them; those suites are too slow to
+# rerun per-mutant on every PR but are fine for a weekly run.
 
 on:
   pull_request:
@@ -90,14 +90,22 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore src/Trulic.sln
 
-      - name: Run mutation testing (full project, unit + E2E suites)
-        # --test-project overrides the config's test set; list the unit suite
-        # (the default) plus E2E so codegen mutants are checked against a real
-        # Roslyn compile of the emitted C#, not just unit assertions.
+      - name: Run mutation testing (full project, all covering suites)
+        # --test-project overrides the config's test set; list every suite that
+        # directly exercises Trulic.Compiler so a mutant has to survive *all* of
+        # them, not just unit assertions:
+        #   unit          - the fast default
+        #   E2E           - real Roslyn compile of the emitted C# (codegen)
+        #   verification  - mutants that only surface when a `verify` discharges
+        #   LSP           - parser/analysis mutants reached via tooling output
+        # Cli.Tests is omitted: it only references the CLI (compiler is
+        # transitive) and asserts CLI output formatting, not compiler internals.
         run: >
           dotnet stryker
           --test-project src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj
           --test-project src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
+          --test-project src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
+          --test-project src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj
 
       - name: Upload mutation report
         if: always()

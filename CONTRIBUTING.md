@@ -84,10 +84,10 @@ real gaps rather than unreachable branches.
 
 CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml) as
 a **non-blocking** job — changed-files-only on every PR (against the unit
-suite), plus a weekly full-project sweep on `main` that also adds the E2E suite
-as a Stryker test project, so codegen mutants are checked against a real Roslyn
-compile of the emitted C# (too slow to rerun per-mutant on every PR). The weekly
-run records the baseline score. The `thresholds.break` gate is `0` (report-only)
+suite), plus a weekly full-project sweep on `main` that adds every other suite
+exercising `Trulic.Compiler` (E2E, verification, LSP) as Stryker test projects,
+so a mutant must survive all of them — too slow to rerun per-mutant on every PR
+but fine for a weekly run. The weekly run records the baseline score. The `thresholds.break` gate is `0` (report-only)
 until the surviving-mutant backlog is triaged, then it flips to the held
 baseline.
 
