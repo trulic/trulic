@@ -211,8 +211,12 @@ pure ApplyDiscount(item: Billable, rate: Rate): Money
 
 pure SplitEvenly(total: Money, parts: Quantity): Money
   rejects DivisionError
+  check parts != 0 rejects DivisionError.DivideByZero
   verify "Exact division" {
     (20.00, 2) == 10.00
+  }
+  verify "Rejects division by zero" {
+    (20.00, 0) rejects DivisionError.DivideByZero
   }
 {
   return total / parts;
@@ -220,7 +224,11 @@ pure SplitEvenly(total: Money, parts: Quantity): Money
 
 /// Calculates completion percentage as a decimal ratio.
 /// Note: Integer/Integer division returns Decimal (0.25 = 1/4).
+/// A divisor must be guarded against zero (`check planned != 0`); the rejection
+/// carries the author's chosen error.
 pure CompletionRatio(done: Quantity, planned: Quantity): Decimal
+  rejects DivisionError
+  check planned != 0 rejects DivisionError.DivideByZero
   verify "Integer division returns Decimal" {
     (1, 4) == 0.25
   }
@@ -229,6 +237,8 @@ pure CompletionRatio(done: Quantity, planned: Quantity): Decimal
 }
 
 pure PageCount(totalItems: Quantity, itemsPerPage: Quantity): Integer
+  rejects DivisionError
+  check itemsPerPage != 0 rejects DivisionError.DivideByZero
   verify "Decorated division with Ceiling" {
     (105, 10) == 11
     (100, 10) == 10
@@ -238,6 +248,8 @@ pure PageCount(totalItems: Quantity, itemsPerPage: Quantity): Integer
 }
 
 pure SplitBill(totalBill: Money, guestCount: Quantity): Money
+  rejects DivisionError
+  check guestCount != 0 rejects DivisionError.DivideByZero
   verify "Decorated division with HalfUp" {
     (10.00, 3) == 3.33
   }

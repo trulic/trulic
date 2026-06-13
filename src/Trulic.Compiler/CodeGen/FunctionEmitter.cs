@@ -162,6 +162,12 @@ public static class FunctionEmitter
         // `#line N "path"`; synthetic scaffolding below emits `#line default`.
         ExpressionEmitter.SetSourceFile(sourceFile);
 
+        // #359: a `rounded ... to 0` whole-number result casts to the function's
+        // integer return width. Only int/long targets matter; for any other
+        // return type the cast defaults to the 64-bit `Integer`.
+        var successCs = CommonEmitter.ResolveType(ExternContracts.GetSuccessType(decl), context);
+        ExpressionEmitter.SetIntegerResultType(successCs is "int" or "long" ? successCs : null);
+
         try
         {
             EmitFunctionBodyCore(sb, decl, indent, rejectingFunctions, emitsType, context);
@@ -171,6 +177,7 @@ public static class FunctionEmitter
             ExpressionEmitter.SetBranchTrackingEnabled(false);
             ExpressionEmitter.SetBindingTrackingEnabled(false);
             ExpressionEmitter.SetSourceFile(null);
+            ExpressionEmitter.SetIntegerResultType(null);
         }
     }
 
@@ -310,7 +317,7 @@ public static class FunctionEmitter
     /// </summary>
     private static bool IsEligibleForThisModifier(string resolvedCSharpType) => resolvedCSharpType switch
     {
-        "int" or "decimal" or "string" or "bool"
+        "int" or "long" or "decimal" or "string" or "bool"
             or "Guid" or "DateTimeOffset" or "DateOnly" or "TimeOnly"
             or "byte[]" => false,
         _ => true

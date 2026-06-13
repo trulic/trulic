@@ -237,10 +237,10 @@ public class CodegenPathParityTests
         // could emit it into different namespaces in production.
         var alpha = (Path: "/p/Alpha.trulic",
             Source: "module Alpha.M\n\npure Div(total: Integer, parts: Integer): Decimal\n" +
-                    "  rejects DivisionError\n  verify \"exact\" {\n    (20, 2) == 10\n  }\n{\n  return total / parts;\n}\n");
+                    "  rejects DivisionError\n  check parts != 0 rejects DivisionError.DivideByZero\n  verify \"exact\" {\n    (20, 2) == 10\n  }\n{\n  return total / parts;\n}\n");
         var zeta = (Path: "/p/Zeta.trulic",
             Source: "module Zeta.M\n\npure Div(total: Integer, parts: Integer): Decimal\n" +
-                    "  rejects DivisionError\n  verify \"exact\" {\n    (20, 2) == 10\n  }\n{\n  return total / parts;\n}\n");
+                    "  rejects DivisionError\n  check parts != 0 rejects DivisionError.DivideByZero\n  verify \"exact\" {\n    (20, 2) == 10\n  }\n{\n  return total / parts;\n}\n");
 
         var (forward, fDiags) = RunCliEmit(new[] { alpha, zeta }, config: null);
         var (reverse, rDiags) = RunCliEmit(new[] { zeta, alpha }, config: null);

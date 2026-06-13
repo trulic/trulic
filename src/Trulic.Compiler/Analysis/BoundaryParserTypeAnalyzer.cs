@@ -22,7 +22,7 @@ public static class BoundaryParserTypeAnalyzer
 {
     private static readonly HashSet<string> Scalars = new(System.StringComparer.Ordinal)
     {
-        "Integer", "Decimal", "String", "Boolean", "Uuid", "DateTime", "Date", "Time", "Bytes",
+        "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Uuid", "DateTime", "Date", "Time", "Bytes",
     };
 
     public static IReadOnlyList<Diagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)

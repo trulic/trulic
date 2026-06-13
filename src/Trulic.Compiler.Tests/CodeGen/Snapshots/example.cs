@@ -18,7 +18,7 @@ namespace Snapshot.Examples;
 /// </remarks>
 public sealed record LineItem(
     string Sku,
-    int Quantity)
+    long Quantity)
 {
     /// <summary>Example: Standard</summary>
     public static readonly LineItem Standard = new(
@@ -47,13 +47,13 @@ public sealed record LineItem(
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Sku"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Sku)));
         }
         // Quantity
-        int Quantity = default!;
+        long Quantity = default!;
         bool __ok_Quantity = false;
         var __has_Quantity = map.TryGetValue("Quantity", out var __raw_Quantity) && __raw_Quantity is not null;
         if (!__has_Quantity) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Quantity"), "MissingRequired")); }
         else
         {
-            if (__TrulicParseSupport.TryInt(__raw_Quantity, out var __v_0)) { Quantity = __v_0; __ok_Quantity = true; }
+            if (__TrulicParseSupport.TryLong(__raw_Quantity, out var __v_0)) { Quantity = __v_0; __ok_Quantity = true; }
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Quantity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Quantity)));
         }
         return errors.Count == 0 ? ParseResult.Success(new LineItem(Sku, Quantity)) : ParseResult.Failure<LineItem>(errors);
@@ -187,6 +187,32 @@ internal static class __TrulicParseSupport
             case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= int.MinValue && db <= int.MaxValue && System.Math.Floor(db) == db: value = (int)db; return true;
         }
         if (raw is string s && int.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+        value = 0; return false;
+    }
+
+    internal static bool TryLong(object? raw, out long value)
+    {
+        raw = Unwrap(raw);
+        switch (raw)
+        {
+            case long l: value = l; return true;
+            case int i: value = i; return true;
+            case short sh: value = sh; return true;
+            case byte b: value = b; return true;
+            case sbyte sb: value = sb; return true;
+            case ushort us: value = us; return true;
+            case uint ui: value = ui; return true;
+            case ulong ul when ul <= long.MaxValue: value = (long)ul; return true;
+            // Numeric values boxed as decimal/double by JSON and dynamic
+            // hosts: accept only when integral and within Int64 range —
+            // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
+            case decimal d when d >= long.MinValue && d <= long.MaxValue && decimal.Truncate(d) == d: value = (long)d; return true;
+            // long.MaxValue (2^63-1) is not representable as double; it rounds
+            // up to 2^63, so a strict upper bound is required — `<= long.MaxValue`
+            // would admit exactly 2^63, whose cast to long overflows.
+            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= long.MinValue && db < 9223372036854775808.0 && System.Math.Floor(db) == db: value = (long)db; return true;
+        }
+        if (raw is string s && long.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
         value = 0; return false;
     }
 

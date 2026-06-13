@@ -15,7 +15,11 @@ public static class CommonEmitter
     /// <summary>Maps a Trulic type name to its C# equivalent.</summary>
     public static string MapType(string trulicType) => trulicType switch
     {
-        "Integer" => "int",
+        // `Integer` is the 64-bit default; `Int64` is its explicit-width
+        // spelling and `Int32` the narrow option. All are guarded (checked
+        // arithmetic) at the emit sites in ExpressionEmitter.
+        "Integer" or "Int64" => "long",
+        "Int32" => "int",
         "Decimal" => "decimal",
         "String" => "string",
         "Boolean" => "bool",

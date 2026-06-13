@@ -47,7 +47,7 @@ public class TokenTests
             "match", "if", "else", "let", "table", "with", "using", "because",
             "rationale", "foreach", "in", "when", "init", "private",
             "handles", "on", "propagates", "blocks", "is", "not", "tagged",
-            "fulfills", "rounded", "to", "and", "or", "forall", "exists",
+            "fulfills", "rounded", "to", "by", "and", "or", "forall", "exists",
             "forbidden"
         };
 

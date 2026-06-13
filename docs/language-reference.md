@@ -534,7 +534,9 @@ Example C# mapping:
 
 | Trulic Type | Example C# Type        | Notes                                              |
 | :---------- | :--------------------- | :------------------------------------------------- |
-| `Integer`   | `long`                 | 64-bit signed. Guarded arithmetic.                 |
+| `Integer`   | `long`                 | 64-bit signed; the default integer type. Guarded arithmetic — `+`, `-`, `*` are `checked`, so overflow throws rather than wrapping. |
+| `Int64`     | `long`                 | 64-bit signed, explicit-width spelling. Same representation as `Integer`, but a distinct (nominal) type name — the two are not interchangeable in type positions. Guarded arithmetic. |
+| `Int32`     | `int`                  | 32-bit signed, for values that must stay narrow (e.g. CRC32, iteration counts). Guarded arithmetic. |
 | `Decimal`   | `decimal`              | 128-bit financial precision. In `proof` discharge: encoded as Z3 `Real`; non-exact division and rounding-bearing ops are statically refused (see #268). |
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
@@ -1864,11 +1866,10 @@ The standard `/` operator defaults to **Exact Division** for compatible operands
 
 - If the result is not exact, triggers **Domain Rejection** (`DivisionError`)
 - Functions using this **must declare `rejects DivisionError`**
-- Division by zero is a runtime defect (not a domain error), consistent with Trulic's philosophy
 
 ```trulic
-// Money / Integer (Exact)
-pure SplitBill(total: Money): Money
+// Money / Integer (Exact) — divisor is a non-zero literal, so no guard is needed
+pure HalfBill(total: Money): Money
   rejects DivisionError {
   return total / 2;  // Rejects if total is 10.01
 }
@@ -1877,6 +1878,24 @@ pure SplitBill(total: Money): Money
 pure Average(a: Integer, b: Integer): Decimal
   rejects DivisionError {
   return (a + b) / 2;  // Returns 3.0 for (2+4), 2.5 for (2+3)
+}
+```
+
+#### Divisor guards (no implicit division by zero)
+
+A divisor must be **provably non-zero at compile time** — Trulic does not let `/` throw `DivideByZeroException` behind the Result contract. A divisor is accepted when it is a non-zero literal, or when a guard in scope pins it away from zero:
+
+- a function-level precondition — `check d != 0 rejects <Error>`;
+- an enclosing `if` branch whose condition implies `d != 0`;
+- an early-return guard before the division — `if d == 0 { reject <Error> }`.
+
+The author chooses the rejection error, so a divisor guard composes with any domain error the function already rejects. An unguarded divisor is a compile-time error (`TRULIC2053`).
+
+```trulic
+pure SplitEvenly(total: Money, parts: Quantity): Money
+  rejects DivisionError
+  check parts != 0 rejects DivisionError.DivideByZero {
+  return total / parts;  // `parts` is guaranteed non-zero here
 }
 ```
 
@@ -1903,8 +1922,8 @@ For operations where the result must fit into a specific grid, use **Decorated D
 
 The **Target** defines the rounding grid:
 
-- **Scale:** `to <Integer>` — Rounds to N decimal places
-- **Increment:** `by <Number>` — Rounds to the nearest multiple
+- **Scale:** `to <Places>` — round to N fractional digits, from `0` to `28` (the `Decimal` limit). The result type follows the scale: `to 0` yields a whole number (usable where an `Integer` is expected, such as a page count); `to N` for `N > 0` yields a `Decimal` at `N` places.
+- **Increment:** `by <number-literal>` — round to the nearest multiple of a positive numeric literal (e.g. `0.05`). The increment is a literal, not an arbitrary expression, and must be greater than zero. Always yields a `Decimal` on that grid.
 
 ```trulic
 // Decimal division with rounding to 4 decimal places
@@ -1917,23 +1936,23 @@ let pages = totalItems / itemsPerPage rounded Ceiling to 0
 // Money allocation with rounding
 let perPerson = totalBill / guestCount rounded HalfUp to 2
 
-// Rounding to nearest increment (e.g., nearest nickel)
+// Rounding to the nearest increment (e.g., nearest nickel)
 let roundedPrice = rawPrice / 1 rounded HalfUp by 0.05
 ```
 
 ### 4.8.6 Rounding Modes
 
-Trulic supports the following rounding modes for Decorated Division:
+Trulic supports the following rounding modes for Decorated Division. Each maps to one verified implementation, so behavior is identical across every place the mode is used:
 
-| Mode             | Behavior                                  | Use Case                         |
-| ---------------- | ----------------------------------------- | -------------------------------- |
-| **HalfUp**       | Nearest neighbor; ties away from zero     | Standard tax calculations        |
-| **HalfEven**     | Nearest neighbor; ties to even (Banker's) | Financial statistics             |
-| **AwayFromZero** | Rounds magnitude up                       | Symmetric markup                 |
-| **TowardsZero**  | Rounds magnitude down (truncate)          | Symmetric truncation             |
-| **Ceiling**      | Towards positive infinity                 | Mathematical bounds, page counts |
-| **Floor**        | Towards negative infinity                 | Tax brackets                     |
-| **Euclidean**    | Remainder always non-negative             | Mathematical modulo              |
+| Mode         | Behavior                                  | Use Case                         |
+| ------------ | ----------------------------------------- | -------------------------------- |
+| **HalfUp**   | Nearest; ties away from zero              | Standard tax calculations        |
+| **HalfEven** | Nearest; ties to even (Banker's)          | Financial statistics             |
+| **HalfDown** | Nearest; ties toward zero                 | Conservative rounding            |
+| **Away**     | Directed away from zero (magnitude up)    | Symmetric markup                 |
+| **Truncate** | Directed toward zero (drops the fraction) | Symmetric truncation             |
+| **Ceiling**  | Directed toward positive infinity         | Page counts, upper bounds        |
+| **Floor**    | Directed toward negative infinity         | Tax brackets                     |
 
 ### 4.8.7 Edge Cases & Gotchas
 
@@ -1962,10 +1981,10 @@ let result = 5 / 2 rounded Floor to 0  // = 2
 **Scale vs. Precision:**
 `to 2` refers to decimal places (scale), not significant figures. `0.001 / 1 rounded HalfUp to 2` becomes `0.00`.
 
-**Negative Zero:**
+**Sign at the boundary:**
 
-- `(-0.001) / 1 rounded TowardsZero to 2` results in `0.00` (truncates toward zero)
-- `(-0.001) / 1 rounded AwayFromZero to 2` results in `-0.01` (rounds away from zero)
+- `(-0.001) / 1 rounded Truncate to 2` results in `0.00` (truncates toward zero)
+- `(-0.001) / 1 rounded Away to 2` results in `-0.01` (rounds away from zero)
 
 ### 4.8.8 SMT Discharge Boundary (Decimal in `proof`)
 

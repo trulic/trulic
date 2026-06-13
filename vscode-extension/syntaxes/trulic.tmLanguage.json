@@ -1240,6 +1240,16 @@
           "match": "\\b(if|else|match|return|reject|rejects|check|because|forall|exists|foreach|in|with|emit|emits|where)\\b"
         },
         {
+          "comment": "Decorated division: `a / b rounded <Mode> to <places>` or `... by <increment>`",
+          "name": "keyword.operator.rounding.trulic",
+          "match": "\\b(rounded)\\s+(HalfUp|HalfEven|HalfDown|Truncate|Floor|Ceiling|Away)\\b\\s+(to|by)\\b",
+          "captures": {
+            "1": { "name": "keyword.operator.rounding.trulic" },
+            "2": { "name": "support.constant.rounding-mode.trulic" },
+            "3": { "name": "keyword.operator.rounding.trulic" }
+          }
+        },
+        {
           "name": "keyword.declaration.trulic",
           "match": "\\b(verify|proof|conjecture|example|rationale|transitions|init|when|handles|implement|forbidden)\\b"
         },

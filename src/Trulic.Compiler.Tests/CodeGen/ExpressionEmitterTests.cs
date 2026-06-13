@@ -74,6 +74,23 @@ public class ExpressionEmitterTests
         Assert.Contains("42", code);
     }
 
+    [Theory]
+    [InlineData("return x + x;", "checked(x + x)")]
+    [InlineData("return x - x;", "checked(x - x)")]
+    [InlineData("return x * x;", "checked(x * x)")]
+    public void IntegerArithmetic_IsGuardedWithChecked(string body, string expected)
+    {
+        // Overflow must throw, not silently wrap (the "guarded arithmetic"
+        // contract). The `/` operator is excluded — it is real (decimal) division.
+        Assert.Contains(expected, EmitFunction(body));
+    }
+
+    [Fact]
+    public void UnaryNegation_IsGuardedWithChecked()
+    {
+        Assert.Contains("checked(-(x))", EmitFunction("return -x;"));
+    }
+
     [Fact]
     public void DecimalLiteral_EmitsMSuffix()
     {
@@ -88,6 +105,80 @@ public class ExpressionEmitterTests
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.Contains("3.14m", code);
+    }
+
+    // ---- Decorated division (rounded) emission -----------------------------
+
+    private static string EmitRoundedBody(string returnType, string body)
+    {
+        var source = $$"""
+            module Test.Expr
+            pure Fn(x: Integer, y: Integer): {{returnType}}
+            {
+              {{body}}
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        return string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+    }
+
+    [Theory]
+    [InlineData("HalfUp")]
+    [InlineData("HalfEven")]
+    [InlineData("HalfDown")]
+    [InlineData("Truncate")]
+    [InlineData("Floor")]
+    [InlineData("Ceiling")]
+    [InlineData("Away")]
+    public void RoundedDivision_EveryMode_EmitsRunnableCall(string mode)
+    {
+        var code = EmitRoundedBody("Decimal", $"return x / y rounded {mode} to 2;");
+
+        // The bug this guards: unmapped modes used to emit a `/* Mode */`
+        // comment in place of the rounding argument, producing C# that does
+        // not compile. Every mode must route through the runtime helper.
+        Assert.Contains($"TrulicMath.Round((decimal)(x) / (y), 2, TrulicRounding.{mode})", code);
+        Assert.DoesNotContain("/*", code);
+    }
+
+    [Fact]
+    public void RoundedDivision_ToZero_CastsToIntegerType()
+    {
+        // `to 0` yields a whole number usable where an Integer is expected.
+        var code = EmitRoundedBody("Integer", "return x / y rounded Ceiling to 0;");
+
+        Assert.Contains("(long)TrulicMath.Round((decimal)(x) / (y), 0, TrulicRounding.Ceiling)", code);
+    }
+
+    [Fact]
+    public void RoundedDivision_ToZero_InInt32Function_CastsToInt()
+    {
+        // #359: the whole-number cast follows the function's integer return
+        // width, so an Int32 result emits `(int)`, not a hard-coded `(long)`.
+        var code = EmitRoundedBody("Int32", "return x / y rounded Ceiling to 0;");
+
+        Assert.Contains("(int)TrulicMath.Round((decimal)(x) / (y), 0, TrulicRounding.Ceiling)", code);
+        Assert.DoesNotContain("(long)TrulicMath.Round", code);
+    }
+
+    [Fact]
+    public void RoundedDivision_ToNonZero_StaysDecimal()
+    {
+        // `to N` (N > 0) is a Decimal: no integer cast, scale preserved.
+        var code = EmitRoundedBody("Decimal", "return x / y rounded HalfUp to 4;");
+
+        Assert.Contains("TrulicMath.Round((decimal)(x) / (y), 4, TrulicRounding.HalfUp)", code);
+        Assert.DoesNotContain("(long)TrulicMath.Round", code);
+    }
+
+    [Fact]
+    public void RoundedDivision_ByIncrement_EmitsRoundToIncrement()
+    {
+        // `by <increment>` snaps to the nearest multiple and stays Decimal.
+        var code = EmitRoundedBody("Decimal", "return x / y rounded HalfUp by 0.05;");
+
+        Assert.Contains("TrulicMath.RoundToIncrement((decimal)(x) / (y), 0.05m, TrulicRounding.HalfUp)", code);
+        Assert.DoesNotContain("TrulicMath.Round(", code);
     }
 
     [Fact]
@@ -399,7 +490,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("Result.Error<int, TestError>(", code);
+        Assert.Contains("Result.Error<long, TestError>(", code);
     }
 
     [Fact]
@@ -547,7 +638,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains(".Aggregate(100, (acc, x) => (acc + x))", code);
+        Assert.Contains(".Aggregate(100, (acc, x) => checked(acc + x))", code);
         Assert.DoesNotContain("acc => x =>", code);
     }
 
@@ -568,7 +659,7 @@ public class ExpressionEmitterTests
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.DoesNotContain(".Aggregate(0, (x, x)", code);
-        Assert.Contains(".Aggregate(0, (@__trulic_unused, x) => (x * 2))", code);
+        Assert.Contains(".Aggregate(0, (@__trulic_unused, x) => checked(x * 2))", code);
     }
 
     [Fact]
@@ -584,7 +675,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains(".Aggregate((acc, x) => (acc + x))", code);
+        Assert.Contains(".Aggregate((acc, x) => checked(acc + x))", code);
         Assert.DoesNotContain("acc => x =>", code);
     }
 
@@ -627,7 +718,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("Result.Ok<int, TestError>(", code);
+        Assert.Contains("Result.Ok<long, TestError>(", code);
     }
 
     [Fact]
@@ -758,7 +849,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("Result.Ok<int, TestError>(", code);
+        Assert.Contains("Result.Ok<long, TestError>(", code);
     }
 
     // -- #340: CanEmit classifier + fail-closed Emit ------------------------

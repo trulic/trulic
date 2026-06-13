@@ -849,6 +849,12 @@
             }
           ],
           "rejects": "DivisionError",
+          "checks": [
+            {
+              "condition": "parts != 0",
+              "rejects": "DivisionError.DivideByZero"
+            }
+          ],
           "verifications": [
             {
               "name": "Exact division",
@@ -864,12 +870,27 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "Rejects division by zero",
+              "assertions": [
+                {
+                  "inputs": [
+                    "20.00",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "DivisionError.DivideByZero"
+                  }
+                }
+              ]
             }
           ]
         },
         {
           "name": "CompletionRatio",
-          "docs": "Calculates completion percentage as a decimal ratio.\nNote: Integer/Integer division returns Decimal (0.25 = 1/4).",
+          "docs": "Calculates completion percentage as a decimal ratio.\nNote: Integer/Integer division returns Decimal (0.25 = 1/4).\nA divisor must be guarded against zero (`check planned != 0`); the rejection\ncarries the author's chosen error.",
           "kind": "pure",
           "returns": "Decimal",
           "params": [
@@ -880,6 +901,13 @@
             {
               "name": "planned",
               "type": "Quantity"
+            }
+          ],
+          "rejects": "DivisionError",
+          "checks": [
+            {
+              "condition": "planned != 0",
+              "rejects": "DivisionError.DivideByZero"
             }
           ],
           "verifications": [
@@ -912,6 +940,13 @@
             {
               "name": "itemsPerPage",
               "type": "Quantity"
+            }
+          ],
+          "rejects": "DivisionError",
+          "checks": [
+            {
+              "condition": "itemsPerPage != 0",
+              "rejects": "DivisionError.DivideByZero"
             }
           ],
           "verifications": [
@@ -954,6 +989,13 @@
             {
               "name": "guestCount",
               "type": "Quantity"
+            }
+          ],
+          "rejects": "DivisionError",
+          "checks": [
+            {
+              "condition": "guestCount != 0",
+              "rejects": "DivisionError.DivideByZero"
             }
           ],
           "verifications": [

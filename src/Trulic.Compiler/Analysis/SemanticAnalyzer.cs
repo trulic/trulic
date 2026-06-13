@@ -206,6 +206,13 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             diagnostics.AddRange(ExpressionPositionMatchAnalyzer.Analyze(module));
 
+        // Phase 15: every divisor must be provably non-zero (#355). `/` is total
+        // in codegen; the author guards the divisor (check / if / early-return)
+        // and the rejection carries their chosen error. Runs on the rewritten
+        // AST that codegen sees, so guard conditions match the emitted divisions.
+        foreach (var module in rewrittenModules)
+            diagnostics.AddRange(DivisionGuardAnalyzer.Analyze(module));
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no

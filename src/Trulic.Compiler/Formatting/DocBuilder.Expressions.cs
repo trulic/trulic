@@ -119,7 +119,10 @@ internal sealed partial class DocBuilder
     {
         var left = ParenIf(r.Left, Prec(r.Left) < 6);
         var right = ParenIf(r.Right, Prec(r.Right) <= 6);
-        return Doc.Concat(left, T(" / "), right, T($" rounded {r.RoundingMode} to {r.DecimalPlaces}"));
+        var target = r.Increment is not null
+            ? Doc.Concat(T($" rounded {r.RoundingMode} by "), Expr(r.Increment))
+            : T($" rounded {r.RoundingMode} to {r.DecimalPlaces}");
+        return Doc.Concat(left, T(" / "), right, target);
     }
 
     private Doc BuildList(ListExpr list)

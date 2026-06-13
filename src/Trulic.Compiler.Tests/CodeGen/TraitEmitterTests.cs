@@ -45,7 +45,7 @@ public class TraitEmitterTests
     }
 
     [Fact]
-    public void Trait_IntegerField_MapsToInt()
+    public void Trait_IntegerField_MapsToLong()
     {
         var code = EmitTrait("""
             module Test.T
@@ -54,7 +54,7 @@ public class TraitEmitterTests
             }
             """);
 
-        Assert.Contains("int Count { get; }", code);
+        Assert.Contains("long Count { get; }", code);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public class TraitEmitterTests
 
         Assert.Contains("Guid Id { get; }", code);
         Assert.Contains("string Name { get; }", code);
-        Assert.Contains("int Count { get; }", code);
+        Assert.Contains("long Count { get; }", code);
         Assert.Contains("decimal Price { get; }", code);
         Assert.Contains("bool Active { get; }", code);
         Assert.Contains("DateTimeOffset CreatedAt { get; }", code);

@@ -62,6 +62,7 @@ public class LexerTests
     [InlineData("forbidden", TokenKind.Forbidden)]
     [InlineData("rounded", TokenKind.Rounded)]
     [InlineData("to", TokenKind.To)]
+    [InlineData("by", TokenKind.By)]
     [InlineData("and", TokenKind.And)]
     [InlineData("or", TokenKind.Or)]
     [InlineData("forall", TokenKind.Forall)]

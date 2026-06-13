@@ -137,7 +137,7 @@ namespace Snapshot.Parsers;
 
 public sealed record Line(
     Code Code,
-    int Qty)
+    long Qty)
 {
 
     public static ParseResult<Line> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
@@ -161,13 +161,13 @@ public sealed record Line(
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         // Qty
-        int Qty = default!;
+        long Qty = default!;
         bool __ok_Qty = false;
         var __has_Qty = map.TryGetValue("Qty", out var __raw_Qty) && __raw_Qty is not null;
         if (!__has_Qty) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Qty"), "MissingRequired")); }
         else
         {
-            if (__TrulicParseSupport.TryInt(__raw_Qty, out var __v_0)) { Qty = __v_0; __ok_Qty = true; }
+            if (__TrulicParseSupport.TryLong(__raw_Qty, out var __v_0)) { Qty = __v_0; __ok_Qty = true; }
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Qty"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Qty)));
         }
         return errors.Count == 0 ? ParseResult.Success(new Line(Code, Qty)) : ParseResult.Failure<Line>(errors);
@@ -199,8 +199,8 @@ public sealed record Basket(
     TrulicMap<string, string> Labels,
     Option<string> Note,
     Method Pay,
-    int Count,
-    int Capacity)
+    long Count,
+    long Capacity)
 {
     public IReadOnlyList<string> Validate()
     {
@@ -316,24 +316,24 @@ public sealed record Basket(
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         // Count
-        int Count = default!;
+        long Count = default!;
         bool __ok_Count = false;
         var __has_Count = map.TryGetValue("Count", out var __raw_Count) && __raw_Count is not null;
         if (!__has_Count) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Count"), "MissingRequired")); }
         else
         {
-            if (__TrulicParseSupport.TryInt(__raw_Count, out var __v_0)) { Count = __v_0; __ok_Count = true; }
+            if (__TrulicParseSupport.TryLong(__raw_Count, out var __v_0)) { Count = __v_0; __ok_Count = true; }
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Count"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Count)));
         }
         if (__ok_Count && !((Count >= 0))) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Count"), "OutOfRange", "Count cannot be negative"));
         // Capacity
-        int Capacity = default!;
+        long Capacity = default!;
         bool __ok_Capacity = false;
         var __has_Capacity = map.TryGetValue("Capacity", out var __raw_Capacity) && __raw_Capacity is not null;
         if (!__has_Capacity) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Capacity"), "MissingRequired")); }
         else
         {
-            if (__TrulicParseSupport.TryInt(__raw_Capacity, out var __v_0)) { Capacity = __v_0; __ok_Capacity = true; }
+            if (__TrulicParseSupport.TryLong(__raw_Capacity, out var __v_0)) { Capacity = __v_0; __ok_Capacity = true; }
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Capacity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Capacity)));
         }
         if (!draft && __ok_Capacity && __ok_Count && !((Count <= Capacity))) errors.Add(new ParseError(path, "Custom:OverCapacity", "Count cannot exceed capacity"));
@@ -485,6 +485,32 @@ internal static class __TrulicParseSupport
             case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= int.MinValue && db <= int.MaxValue && System.Math.Floor(db) == db: value = (int)db; return true;
         }
         if (raw is string s && int.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+        value = 0; return false;
+    }
+
+    internal static bool TryLong(object? raw, out long value)
+    {
+        raw = Unwrap(raw);
+        switch (raw)
+        {
+            case long l: value = l; return true;
+            case int i: value = i; return true;
+            case short sh: value = sh; return true;
+            case byte b: value = b; return true;
+            case sbyte sb: value = sb; return true;
+            case ushort us: value = us; return true;
+            case uint ui: value = ui; return true;
+            case ulong ul when ul <= long.MaxValue: value = (long)ul; return true;
+            // Numeric values boxed as decimal/double by JSON and dynamic
+            // hosts: accept only when integral and within Int64 range —
+            // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
+            case decimal d when d >= long.MinValue && d <= long.MaxValue && decimal.Truncate(d) == d: value = (long)d; return true;
+            // long.MaxValue (2^63-1) is not representable as double; it rounds
+            // up to 2^63, so a strict upper bound is required — `<= long.MaxValue`
+            // would admit exactly 2^63, whose cast to long overflows.
+            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= long.MinValue && db < 9223372036854775808.0 && System.Math.Floor(db) == db: value = (long)db; return true;
+        }
+        if (raw is string s && long.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
         value = 0; return false;
     }
 

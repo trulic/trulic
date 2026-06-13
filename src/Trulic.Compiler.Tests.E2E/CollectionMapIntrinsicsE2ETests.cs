@@ -58,7 +58,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Append(items: List<Integer>, x: Integer): List<Integer>
+            pure Append(items: List<Int32>, x: Int32): List<Int32>
             {
               return items.add(x);
             }
@@ -76,7 +76,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Has(items: List<Integer>, x: Integer): Boolean
+            pure Has(items: List<Int32>, x: Int32): Boolean
             {
               return items.contains(x);
             }
@@ -94,7 +94,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Has(m: Map<String, Integer>, k: String): Boolean
+            pure Has(m: Map<String, Int32>, k: String): Boolean
             {
               return m.containsKey(k);
             }
@@ -112,7 +112,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Lookup(m: Map<String, Integer>, k: String): Option<Integer>
+            pure Lookup(m: Map<String, Int32>, k: String): Option<Int32>
             {
               return m.get(k);
             }
@@ -134,7 +134,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Put(m: Map<String, Integer>, k: String, v: Integer): Map<String, Integer>
+            pure Put(m: Map<String, Int32>, k: String, v: Int32): Map<String, Int32>
             {
               return m.set(k, v);
             }
@@ -158,7 +158,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Asc(items: List<Integer>): List<Integer>
+            pure Asc(items: List<Int32>): List<Int32>
             {
               return items.sort(x => x);
             }
@@ -180,7 +180,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure SumWithBase(items: List<Integer>): Integer
+            pure SumWithBase(items: List<Int32>): Int32
             {
               return items.fold(100, acc => x => acc + x);
             }
@@ -198,7 +198,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Sum(items: List<Integer>): Integer
+            pure Sum(items: List<Int32>): Int32
             {
               return items.reduce(acc => x => acc + x);
             }
@@ -219,7 +219,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly($$"""
             module Test.Coll
-            pure HasPositive(items: List<Integer>): Boolean
+            pure HasPositive(items: List<Int32>): Boolean
             {
               return items.{{opName}}(x => x > 0);
             }
@@ -239,7 +239,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly($$"""
             module Test.Coll
-            pure AllPositive(items: List<Integer>): Boolean
+            pure AllPositive(items: List<Int32>): Boolean
             {
               return items.{{opName}}(x => x > 0);
             }
@@ -264,7 +264,7 @@ public class CollectionMapIntrinsicsE2ETests
         // codegen gap; see follow-up issue.
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Take(items: List<Integer>): Option<Integer>
+            pure Take(items: List<Int32>): Option<Int32>
             {
               return items.head();
             }
@@ -285,7 +285,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Take(items: List<Integer>): Option<Integer>
+            pure Take(items: List<Int32>): Option<Int32>
             {
               return items.firstOrNone();
             }
@@ -310,7 +310,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Size(items: List<Integer>): Integer
+            pure Size(items: List<Int32>): Int32
             {
               return items.length;
             }
@@ -327,7 +327,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Size(m: Map<String, Integer>): Integer
+            pure Size(m: Map<String, Int32>): Int32
             {
               return m.length;
             }

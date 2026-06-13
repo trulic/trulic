@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Verification.Smt;
@@ -117,7 +118,7 @@ public sealed class ConjectureSampler
                     $"binding `{b.Name}` is `String`; raw String is not in the day-one generator set (#279)",
                     seed, 0);
             }
-            if (baseName is not ("Integer" or "Decimal" or "Boolean"))
+            if (baseName is not ("Integer" or "Int32" or "Int64" or "Decimal" or "Boolean"))
             {
                 return new Result(Outcome.Refused,
                     $"binding `{b.Name}` is of type `{typeRef.Name}` for which no generator exists yet",
@@ -238,13 +239,17 @@ public sealed class ConjectureSampler
 
     private static int ValueCompare(object a, object b)
     {
-        var da = ToDecimal(a);
-        var db = ToDecimal(b);
-        return da.CompareTo(db);
+        // `Integer` values are unbounded BigInteger (matching the proof tier's
+        // unbounded-ℤ model, #358). Compare them in their own domain — a product
+        // like n*n can exceed the Decimal range, so routing through ToDecimal
+        // would overflow.
+        if (a is BigInteger ba && b is BigInteger bb) return ba.CompareTo(bb);
+        return ToDecimal(a).CompareTo(ToDecimal(b));
     }
 
     private static decimal ToDecimal(object v) => v switch
     {
+        BigInteger bi => BigIntegerToDecimal(bi),
         long l => l,
         decimal d => d,
         int i => i,
@@ -256,6 +261,16 @@ public sealed class ConjectureSampler
         _ => throw new InterpreterUnknownException($"cannot compare value of type {v?.GetType().Name ?? "null"}"),
     };
 
+    // A value only reaches Decimal when an Integer crosses into decimal/division
+    // territory. An unbounded BigInteger can exceed the Decimal range; treat that
+    // as outside the verifiable domain (the outer loop maps it to Unverified)
+    // rather than letting an OverflowException escape the interpreter.
+    private static decimal BigIntegerToDecimal(BigInteger value)
+    {
+        try { return (decimal)value; }
+        catch (OverflowException) { throw new InterpreterUnknownException($"value {value} is outside the Decimal range"); }
+    }
+
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
     private static object Sample(string typeName, Random rng, int caseIdx)
@@ -265,14 +280,26 @@ public sealed class ConjectureSampler
         // random territory.
         return typeName switch
         {
-            "Integer" => caseIdx switch
+            // `Integer` and its explicit 64-bit spelling `Int64` share the wide
+            // boundary set; `Int32` uses the narrower 32-bit boundaries so a
+            // sampled value stays faithful to the declared width.
+            "Integer" or "Int64" => caseIdx switch
             {
-                0 => 0L,
-                1 => 1L,
-                2 => -1L,
-                3 => long.MaxValue / 2,
-                4 => long.MinValue / 2,
-                _ => (long)(rng.Next(-1024, 1025)),
+                0 => (BigInteger)0,
+                1 => (BigInteger)1,
+                2 => (BigInteger)(-1),
+                3 => (BigInteger)(long.MaxValue / 2),
+                4 => (BigInteger)(long.MinValue / 2),
+                _ => (BigInteger)(rng.Next(-1024, 1025)),
+            },
+            "Int32" => caseIdx switch
+            {
+                0 => (BigInteger)0,
+                1 => (BigInteger)1,
+                2 => (BigInteger)(-1),
+                3 => (BigInteger)(int.MaxValue / 2),
+                4 => (BigInteger)(int.MinValue / 2),
+                _ => (BigInteger)(rng.Next(-1024, 1025)),
             },
             "Decimal" => caseIdx switch
             {
@@ -387,7 +414,7 @@ public sealed class ConjectureSampler
 
         private static object EvalLiteral(LiteralExpr lit) => lit.Kind switch
         {
-            LiteralKind.Integer => (object)long.Parse(lit.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture),
+            LiteralKind.Integer => (object)BigInteger.Parse(lit.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture),
             LiteralKind.Decimal => decimal.Parse(lit.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture),
             LiteralKind.Boolean => lit.RawValue is "true" or "True",
             _ => throw new InterpreterUnknownException($"literal kind {lit.Kind}"),
@@ -482,17 +509,20 @@ public sealed class ConjectureSampler
 
         private static object Add(object a, object b)
         {
-            if (a is long la && b is long lb) return la + lb;
+            // `Integer` is unbounded BigInteger (#358), so integer arithmetic
+            // never overflows — the conjecture is checked as a pure mathematical
+            // property, matching the proof tier. Decimal operands stay decimal.
+            if (a is BigInteger ba && b is BigInteger bb) return ba + bb;
             return ToDecimal(a) + ToDecimal(b);
         }
         private static object Sub(object a, object b)
         {
-            if (a is long la && b is long lb) return la - lb;
+            if (a is BigInteger ba && b is BigInteger bb) return ba - bb;
             return ToDecimal(a) - ToDecimal(b);
         }
         private static object Mul(object a, object b)
         {
-            if (a is long la && b is long lb) return la * lb;
+            if (a is BigInteger ba && b is BigInteger bb) return ba * bb;
             return ToDecimal(a) * ToDecimal(b);
         }
         private static object Div(object a, object b)
@@ -508,7 +538,7 @@ public sealed class ConjectureSampler
         }
         private static object Neg(object v)
         {
-            if (v is long l) return -l;
+            if (v is BigInteger bi) return -bi;
             if (v is decimal d) return -d;
             throw new InterpreterUnknownException($"cannot negate {v.GetType().Name}");
         }

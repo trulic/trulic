@@ -24,6 +24,42 @@ public class SemanticAnalyzerTests
         Assert.Empty(result.Diagnostics);
     }
 
+    [Fact]
+    public void UnguardedDivision_IsRejected_ByFullPipeline()
+    {
+        // Locks DivisionGuardAnalyzer into the analysis pipeline (#355): an
+        // unguarded divisor surfaces as TRULIC2053 through SemanticAnalyzer, not
+        // just when the analyzer is invoked in isolation.
+        var module = ParseModule("""
+            module Test.Div
+            pure Ratio(a: Integer, b: Integer): Decimal
+            { return a / b; }
+            """);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module });
+
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == DiagnosticCodes.DivisionByZeroNotGuarded &&
+            d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void GuardedDivision_PassesFullPipeline()
+    {
+        var module = ParseModule("""
+            module Test.Div
+            pure Ratio(a: Integer, b: Integer): Decimal
+              rejects DivisionError
+              check b != 0 rejects DivisionError.DivideByZero
+            { return a / b; }
+            """);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module });
+
+        Assert.DoesNotContain(result.Diagnostics, d =>
+            d.Code == DiagnosticCodes.DivisionByZeroNotGuarded);
+    }
+
     // =========================================================================
     // Single valid module
     // =========================================================================
