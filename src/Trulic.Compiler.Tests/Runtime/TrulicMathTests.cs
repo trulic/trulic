@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using Trulic.Runtime;
 using Xunit;
 
@@ -15,45 +16,51 @@ namespace Trulic.Compiler.Tests.Runtime;
 /// </summary>
 public class TrulicMathTests
 {
+    // Inputs are exact decimal literals supplied as strings: `decimal` is not a
+    // valid attribute-argument type, and a `double` like 2.005 is not exactly
+    // representable — casting it to decimal would test binary-float artifacts
+    // rather than the exact decimal ties these cases are about.
+    private static decimal D(string s) => decimal.Parse(s, NumberStyles.Number, CultureInfo.InvariantCulture);
+
     // ---- Ties at two decimal places (the rounding-mode-defining case) ----
 
     [Theory]
     // HalfUp: nearest, ties away from zero.
-    [InlineData(TrulicRounding.HalfUp, 2.005, 2.01)]
-    [InlineData(TrulicRounding.HalfUp, -2.005, -2.01)]
-    [InlineData(TrulicRounding.HalfUp, 2.004, 2.00)]
+    [InlineData(TrulicRounding.HalfUp, "2.005", "2.01")]
+    [InlineData(TrulicRounding.HalfUp, "-2.005", "-2.01")]
+    [InlineData(TrulicRounding.HalfUp, "2.004", "2.00")]
     // HalfEven: nearest, ties to even.
-    [InlineData(TrulicRounding.HalfEven, 2.005, 2.00)]
-    [InlineData(TrulicRounding.HalfEven, 2.015, 2.02)]
-    [InlineData(TrulicRounding.HalfEven, -2.005, -2.00)]
+    [InlineData(TrulicRounding.HalfEven, "2.005", "2.00")]
+    [InlineData(TrulicRounding.HalfEven, "2.015", "2.02")]
+    [InlineData(TrulicRounding.HalfEven, "-2.005", "-2.00")]
     // HalfDown: nearest, ties toward zero.
-    [InlineData(TrulicRounding.HalfDown, 2.005, 2.00)]
-    [InlineData(TrulicRounding.HalfDown, -2.005, -2.00)]
-    [InlineData(TrulicRounding.HalfDown, 2.006, 2.01)]
-    public void Ties_RoundPerMode(TrulicRounding mode, double value, double expected)
+    [InlineData(TrulicRounding.HalfDown, "2.005", "2.00")]
+    [InlineData(TrulicRounding.HalfDown, "-2.005", "-2.00")]
+    [InlineData(TrulicRounding.HalfDown, "2.006", "2.01")]
+    public void Ties_RoundPerMode(TrulicRounding mode, string value, string expected)
     {
-        Assert.Equal((decimal)expected, TrulicMath.Round((decimal)value, 2, mode));
+        Assert.Equal(D(expected), TrulicMath.Round(D(value), 2, mode));
     }
 
     // ---- Directed modes: the > vs >= / sign-sensitive cases ----
 
     [Theory]
     // Truncate: toward zero (drops the fraction on both signs).
-    [InlineData(TrulicRounding.Truncate, 2.009, 2.00)]
-    [InlineData(TrulicRounding.Truncate, -2.009, -2.00)]
+    [InlineData(TrulicRounding.Truncate, "2.009", "2.00")]
+    [InlineData(TrulicRounding.Truncate, "-2.009", "-2.00")]
     // Floor: toward negative infinity (a negative value rounds *down*).
-    [InlineData(TrulicRounding.Floor, 2.009, 2.00)]
-    [InlineData(TrulicRounding.Floor, -2.001, -2.01)]
+    [InlineData(TrulicRounding.Floor, "2.009", "2.00")]
+    [InlineData(TrulicRounding.Floor, "-2.001", "-2.01")]
     // Ceiling: toward positive infinity (a negative value rounds *up*).
-    [InlineData(TrulicRounding.Ceiling, 2.001, 2.01)]
-    [InlineData(TrulicRounding.Ceiling, -2.009, -2.00)]
+    [InlineData(TrulicRounding.Ceiling, "2.001", "2.01")]
+    [InlineData(TrulicRounding.Ceiling, "-2.009", "-2.00")]
     // Away: magnitude up on both signs (not just at ties).
-    [InlineData(TrulicRounding.Away, 2.001, 2.01)]
-    [InlineData(TrulicRounding.Away, -2.001, -2.01)]
-    [InlineData(TrulicRounding.Away, 2.000, 2.00)]
-    public void DirectedModes_RespectSign(TrulicRounding mode, double value, double expected)
+    [InlineData(TrulicRounding.Away, "2.001", "2.01")]
+    [InlineData(TrulicRounding.Away, "-2.001", "-2.01")]
+    [InlineData(TrulicRounding.Away, "2.000", "2.00")]
+    public void DirectedModes_RespectSign(TrulicRounding mode, string value, string expected)
     {
-        Assert.Equal((decimal)expected, TrulicMath.Round((decimal)value, 2, mode));
+        Assert.Equal(D(expected), TrulicMath.Round(D(value), 2, mode));
     }
 
     // ---- Off-by-one boundaries: exact multiple vs one unit over ----
@@ -154,18 +161,18 @@ public class TrulicMathTests
     // ---- Increment rounding (`rounded <Mode> by <increment>`) ----
 
     [Theory]
-    [InlineData(2.07, 0.05, TrulicRounding.HalfUp, 2.05)]   // nearest nickel
-    [InlineData(2.08, 0.05, TrulicRounding.HalfUp, 2.10)]
-    [InlineData(2.02, 0.05, TrulicRounding.HalfUp, 2.00)]
-    [InlineData(2.025, 0.05, TrulicRounding.HalfUp, 2.05)]  // tie: away from zero
-    [InlineData(2.025, 0.05, TrulicRounding.HalfEven, 2.00)] // tie: to even (40 increments)
-    [InlineData(2.02, 0.05, TrulicRounding.Ceiling, 2.05)]  // directed up to grid
-    [InlineData(2.08, 0.05, TrulicRounding.Floor, 2.05)]    // directed down to grid
-    [InlineData(13, 5, TrulicRounding.HalfUp, 15)]          // integer increment
+    [InlineData("2.07", "0.05", TrulicRounding.HalfUp, "2.05")]   // nearest nickel
+    [InlineData("2.08", "0.05", TrulicRounding.HalfUp, "2.10")]
+    [InlineData("2.02", "0.05", TrulicRounding.HalfUp, "2.00")]
+    [InlineData("2.025", "0.05", TrulicRounding.HalfUp, "2.05")]  // tie: away from zero
+    [InlineData("2.025", "0.05", TrulicRounding.HalfEven, "2.00")] // tie: to even (40 increments)
+    [InlineData("2.02", "0.05", TrulicRounding.Ceiling, "2.05")]  // directed up to grid
+    [InlineData("2.08", "0.05", TrulicRounding.Floor, "2.05")]    // directed down to grid
+    [InlineData("13", "5", TrulicRounding.HalfUp, "15")]          // integer increment
     public void RoundToIncrement_SnapsToNearestMultiple(
-        double value, double increment, TrulicRounding mode, double expected)
+        string value, string increment, TrulicRounding mode, string expected)
     {
-        Assert.Equal((decimal)expected, TrulicMath.RoundToIncrement((decimal)value, (decimal)increment, mode));
+        Assert.Equal(D(expected), TrulicMath.RoundToIncrement(D(value), D(increment), mode));
     }
 
     [Theory]

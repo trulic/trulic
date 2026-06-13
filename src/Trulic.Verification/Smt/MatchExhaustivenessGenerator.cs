@@ -61,13 +61,14 @@ internal static class MatchExhaustivenessGenerator
         // pass already cleared the match.
         if (HasUnconditionalArm(match)) return;
 
-        // Day-1 sort gating: only Integer / Decimal subjects (resolved
+        // Day-1 sort gating: only integer / Decimal subjects (resolved
         // through the alias chain so refined types like `PositiveInt`
-        // count). Unions go through the structural pass; widening to
-        // encoded unions is a follow-up.
+        // count). The explicit integer widths encode to the same SMT sort
+        // as `Integer`, so they get the same exhaustiveness VC. Unions go
+        // through the structural pass; widening to encoded unions is a follow-up.
         var subjectType = ResolveSubjectType(match, fn, analysis);
         if (subjectType is null) return;
-        if (subjectType != "Integer" && subjectType != "Decimal") return;
+        if (subjectType is not ("Integer" or "Int32" or "Int64" or "Decimal")) return;
 
         // Skip matches with no guards — they cannot be the under-guards case.
         var anyGuard = false;
