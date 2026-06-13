@@ -56,6 +56,10 @@ public sealed partial class Parser
     public static (ModuleDecl? Module, IReadOnlyList<Diagnostic> Diagnostics) ParseModule(
         IReadOnlyList<Token> tokens)
     {
+        // Defensive null-guard on a public entry point; callers (the lexer
+        // pipeline) never pass null, so it has no test and none should be written
+        // to exercise an unreachable contract violation.
+        // Stryker disable once Statement : intentionally-unreachable defensive guard
         if (tokens == null) throw new ArgumentNullException(nameof(tokens));
         var parser = new Parser(tokens);
         ModuleDecl? module;
@@ -114,6 +118,10 @@ public sealed partial class Parser
     /// </summary>
     private static T RunIsolated<T>(IReadOnlyList<Token> tokens, Func<Parser, T> production)
     {
+        // Defensive null-guard on the single-production entry points; every caller
+        // passes a real lexer token list, so this contract violation is unreachable
+        // and intentionally untested.
+        // Stryker disable once Statement : intentionally-unreachable defensive guard
         if (tokens == null) throw new ArgumentNullException(nameof(tokens));
         var parser = new Parser(tokens);
         try

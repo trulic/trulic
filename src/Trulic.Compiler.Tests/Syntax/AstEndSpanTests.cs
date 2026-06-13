@@ -163,4 +163,41 @@ public class AstEndSpanTests
         Assert.Equal((1, 1), Start(ctor.Type));
         Assert.Equal((1, 4), End(ctor.Type)); // `Foo` ends at col 4, well before `}`
     }
+
+    [Fact]
+    public void TransitionVerifyCallee_EndStopsAtTransitionName_NotClosingParen()
+    {
+        // A transition verify-case calls the transition: `Confirm(Order.Draft)`.
+        // The callee identifier is stamped with its own end at the transition
+        // name, not the call's closing `)` (which `Spanned` would otherwise give).
+        // Mutation testing flagged this stamp as a survivor (#337): the line ran
+        // under existing tests but nothing asserted the callee's end, so the
+        // #335 end-span work could have shipped a wrong/absent value here green.
+        const string source =
+            "module M\n" +
+            "entity Order {\n" +
+            "  Status: OrderStatus\n" +
+            "  transitions on Status {\n" +
+            "    Confirm() {\n" +
+            "      Draft => Confirmed\n" +
+            "    }\n" +
+            "    verify \"lifecycle\" {\n" +
+            "      Confirm(Order.Draft) is { Status: OrderStatus.Confirmed }\n" +
+            "    }\n" +
+            "  }\n" +
+            "}\n";
+        var module = TrulicParser.Parse(source);
+        var entity = Assert.IsType<EntityDecl>(module.Declarations[0]);
+        Assert.NotNull(entity.Transitions);
+        var verify = Assert.Single(entity.Transitions!.VerifyBlocks);
+        var call = Assert.IsType<CallExpr>(verify.Assertions[0].Inputs[0]);
+        var callee = Assert.IsType<IdentifierExpr>(call.Target);
+
+        Assert.Equal("Confirm", callee.Name);
+        Assert.Equal((9, 7), Start(callee));  // `Confirm` at line 9 col 7
+        Assert.Equal((9, 14), End(callee));   // 7 chars -> end col 14 (the `(`)
+        // The callee's end stops before the call's own end at the `)`.
+        Assert.NotNull(call.End);
+        Assert.True(call.End!.Column > callee.End!.Column);
+    }
 }
