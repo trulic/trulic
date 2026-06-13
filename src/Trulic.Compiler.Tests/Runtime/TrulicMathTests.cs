@@ -1,0 +1,163 @@
+using System;
+using Trulic.Runtime;
+using Xunit;
+
+namespace Trulic.Compiler.Tests.Runtime;
+
+/// <summary>
+/// Behavioral coverage for <see cref="TrulicMath.Round"/>, the single
+/// implementation behind decorated division (<c>a / b rounded &lt;Mode&gt; to
+/// &lt;n&gt;</c>). The matrix targets exactly what the review flagged: tie
+/// behavior (HalfUp vs HalfEven vs HalfDown vs Away), directed-mode sign
+/// handling (Floor vs Ceiling vs Truncate), off-by-one boundaries at exact
+/// multiples, and scale/argument limits. All math is over <see cref="decimal"/>,
+/// so equality is exact — there is no epsilon.
+/// </summary>
+public class TrulicMathTests
+{
+    // ---- Ties at two decimal places (the rounding-mode-defining case) ----
+
+    [Theory]
+    // HalfUp: nearest, ties away from zero.
+    [InlineData(TrulicRounding.HalfUp, 2.005, 2.01)]
+    [InlineData(TrulicRounding.HalfUp, -2.005, -2.01)]
+    [InlineData(TrulicRounding.HalfUp, 2.004, 2.00)]
+    // HalfEven: nearest, ties to even.
+    [InlineData(TrulicRounding.HalfEven, 2.005, 2.00)]
+    [InlineData(TrulicRounding.HalfEven, 2.015, 2.02)]
+    [InlineData(TrulicRounding.HalfEven, -2.005, -2.00)]
+    // HalfDown: nearest, ties toward zero.
+    [InlineData(TrulicRounding.HalfDown, 2.005, 2.00)]
+    [InlineData(TrulicRounding.HalfDown, -2.005, -2.00)]
+    [InlineData(TrulicRounding.HalfDown, 2.006, 2.01)]
+    public void Ties_RoundPerMode(TrulicRounding mode, double value, double expected)
+    {
+        Assert.Equal((decimal)expected, TrulicMath.Round((decimal)value, 2, mode));
+    }
+
+    // ---- Directed modes: the > vs >= / sign-sensitive cases ----
+
+    [Theory]
+    // Truncate: toward zero (drops the fraction on both signs).
+    [InlineData(TrulicRounding.Truncate, 2.009, 2.00)]
+    [InlineData(TrulicRounding.Truncate, -2.009, -2.00)]
+    // Floor: toward negative infinity (a negative value rounds *down*).
+    [InlineData(TrulicRounding.Floor, 2.009, 2.00)]
+    [InlineData(TrulicRounding.Floor, -2.001, -2.01)]
+    // Ceiling: toward positive infinity (a negative value rounds *up*).
+    [InlineData(TrulicRounding.Ceiling, 2.001, 2.01)]
+    [InlineData(TrulicRounding.Ceiling, -2.009, -2.00)]
+    // Away: magnitude up on both signs (not just at ties).
+    [InlineData(TrulicRounding.Away, 2.001, 2.01)]
+    [InlineData(TrulicRounding.Away, -2.001, -2.01)]
+    [InlineData(TrulicRounding.Away, 2.000, 2.00)]
+    public void DirectedModes_RespectSign(TrulicRounding mode, double value, double expected)
+    {
+        Assert.Equal((decimal)expected, TrulicMath.Round((decimal)value, 2, mode));
+    }
+
+    // ---- Off-by-one boundaries: exact multiple vs one unit over ----
+
+    [Theory]
+    [InlineData(TrulicRounding.Ceiling, 100, 10, 10)] // exactly divisible: no lift
+    [InlineData(TrulicRounding.Ceiling, 101, 10, 11)] // one over: lifts to next
+    [InlineData(TrulicRounding.Ceiling, 105, 10, 11)] // canonical page-count case
+    [InlineData(TrulicRounding.Floor, 109, 10, 10)]   // floor never lifts a positive
+    [InlineData(TrulicRounding.Floor, 110, 10, 11)]
+    [InlineData(TrulicRounding.Truncate, 119, 10, 11)]
+    public void IntegerBoundaries_AtScaleZero(TrulicRounding mode, int num, int den, int expected)
+    {
+        Assert.Equal(expected, TrulicMath.Round((decimal)num / den, 0, mode));
+    }
+
+    // A Ceiling at exactly the multiple must NOT lift (the >= vs > boundary).
+    [Fact]
+    public void Ceiling_AtExactMultiple_DoesNotOverCount()
+    {
+        Assert.Equal(10m, TrulicMath.Round(100m / 10m, 0, TrulicRounding.Ceiling));
+        // One unit past the multiple is the first value that lifts.
+        Assert.Equal(11m, TrulicMath.Round(101m / 10m, 0, TrulicRounding.Ceiling));
+    }
+
+    // ---- Scale is honored by every mode (the old Ceiling/Floor bug) ----
+
+    [Fact]
+    public void Ceiling_HonorsDecimalPlaces()
+    {
+        // 1/3 = 0.3333... ; Ceiling to 4 places must keep four digits, not
+        // collapse to an integer.
+        Assert.Equal(0.3334m, TrulicMath.Round(1m / 3m, 4, TrulicRounding.Ceiling));
+        Assert.Equal(0.3333m, TrulicMath.Round(1m / 3m, 4, TrulicRounding.Floor));
+    }
+
+    [Theory]
+    [InlineData(TrulicRounding.HalfUp)]
+    [InlineData(TrulicRounding.HalfEven)]
+    [InlineData(TrulicRounding.HalfDown)]
+    [InlineData(TrulicRounding.Truncate)]
+    [InlineData(TrulicRounding.Floor)]
+    [InlineData(TrulicRounding.Ceiling)]
+    [InlineData(TrulicRounding.Away)]
+    public void AllModes_AreValueEqual_ForAnExactValue(TrulicRounding mode)
+    {
+        // A value already at the target scale is unchanged by every mode.
+        Assert.Equal(3.33m, TrulicMath.Round(3.33m, 2, mode));
+    }
+
+    // ---- Zero and negative-zero behavior ----
+
+    [Theory]
+    [InlineData(TrulicRounding.HalfUp)]
+    [InlineData(TrulicRounding.HalfDown)]
+    [InlineData(TrulicRounding.Truncate)]
+    [InlineData(TrulicRounding.Floor)]
+    [InlineData(TrulicRounding.Ceiling)]
+    [InlineData(TrulicRounding.Away)]
+    public void Zero_RoundsToZero(TrulicRounding mode)
+    {
+        Assert.Equal(0m, TrulicMath.Round(0m, 2, mode));
+        // A sub-scale magnitude that rounds toward zero collapses to 0.
+        Assert.Equal(0m, TrulicMath.Round(-0.001m, 2, TrulicRounding.Truncate));
+    }
+
+    // ---- Scale limits mirror the parser's 0..28 contract ----
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(28)]
+    public void DecimalPlaces_WithinRange_Succeeds(int places)
+    {
+        // Does not throw; result is value-equal to the input at that scale.
+        var result = TrulicMath.Round(1m, places, TrulicRounding.HalfUp);
+        Assert.Equal(1m, result);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(29)]
+    [InlineData(int.MaxValue)]
+    public void DecimalPlaces_OutOfRange_Throws(int places)
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(
+            () => TrulicMath.Round(1m, places, TrulicRounding.HalfUp));
+        Assert.Equal("decimals", ex.ParamName);
+    }
+
+    [Fact]
+    public void UndefinedMode_Throws()
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(
+            () => TrulicMath.Round(1m, 2, (TrulicRounding)999));
+        Assert.Equal("mode", ex.ParamName);
+    }
+
+    // HalfDown and Away differ only at — and only because of — the tie: away
+    // lifts the magnitude, half-down drops it. Pinning the pair guards against
+    // a future refactor collapsing one into the other.
+    [Fact]
+    public void HalfDown_And_Away_DivergeAtTie()
+    {
+        Assert.Equal(2.00m, TrulicMath.Round(2.005m, 2, TrulicRounding.HalfDown));
+        Assert.Equal(2.01m, TrulicMath.Round(2.005m, 2, TrulicRounding.Away));
+    }
+}

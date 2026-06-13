@@ -172,4 +172,23 @@ describe("keyword highlighting", () => {
       .map((t) => t.text.trim());
     expect(operatorTexts.filter((t) => t === ">").length).toBeGreaterThanOrEqual(2);
   });
+
+  it("highlights the decorated-division rounding mode for every keyword", () => {
+    const modes = ["HalfUp", "HalfEven", "HalfDown", "Truncate", "Floor", "Ceiling", "Away"];
+    for (const mode of modes) {
+      const lines = tokenize(`  return totalItems / perPage rounded ${mode} to 2;`);
+      const flat = lines.flat();
+      // `rounded` and the trailing `to` are operator keywords...
+      const roundingKeywords = flat
+        .filter((t) => t.scopes.some((s) => s.startsWith("keyword.operator.rounding")))
+        .map((t) => t.text.trim());
+      expect(roundingKeywords).toContain("rounded");
+      expect(roundingKeywords).toContain("to");
+      // ...and the mode itself carries the rounding-mode constant scope.
+      const modeTexts = flat
+        .filter((t) => t.scopes.includes("support.constant.rounding-mode.trulic"))
+        .map((t) => t.text.trim());
+      expect(modeTexts).toContain(mode);
+    }
+  });
 });

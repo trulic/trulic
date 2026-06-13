@@ -1890,12 +1890,9 @@ let progress = paidAmount / totalAmount  // Returns 0.666... for 2/3
 
 For operations where the result must fit into a specific grid, use **Decorated Division** with an explicit rounding strategy.
 
-**Syntax:** `Left / Right rounded <Mode> <Target>`
+**Syntax:** `Left / Right rounded <Mode> to <Places>`
 
-The **Target** defines the rounding grid:
-
-- **Scale:** `to <Integer>` — Rounds to N decimal places
-- **Increment:** `by <Number>` — Rounds to the nearest multiple
+`to <Places>` sets the **scale** — the number of fractional digits to keep, from `0` to `28` (the `Decimal` limit). The result type follows the scale: `to 0` yields a whole number (usable where an `Integer` is expected, such as a page count); `to N` for `N > 0` yields a `Decimal` at `N` places.
 
 ```trulic
 // Decimal division with rounding to 4 decimal places
@@ -1907,24 +1904,21 @@ let pages = totalItems / itemsPerPage rounded Ceiling to 0
 
 // Money allocation with rounding
 let perPerson = totalBill / guestCount rounded HalfUp to 2
-
-// Rounding to nearest increment (e.g., nearest nickel)
-let roundedPrice = rawPrice / 1 rounded HalfUp by 0.05
 ```
 
 ### 4.8.6 Rounding Modes
 
-Trulic supports the following rounding modes for Decorated Division:
+Trulic supports the following rounding modes for Decorated Division. Each maps to one verified implementation, so behavior is identical across every place the mode is used:
 
-| Mode             | Behavior                                  | Use Case                         |
-| ---------------- | ----------------------------------------- | -------------------------------- |
-| **HalfUp**       | Nearest neighbor; ties away from zero     | Standard tax calculations        |
-| **HalfEven**     | Nearest neighbor; ties to even (Banker's) | Financial statistics             |
-| **AwayFromZero** | Rounds magnitude up                       | Symmetric markup                 |
-| **TowardsZero**  | Rounds magnitude down (truncate)          | Symmetric truncation             |
-| **Ceiling**      | Towards positive infinity                 | Mathematical bounds, page counts |
-| **Floor**        | Towards negative infinity                 | Tax brackets                     |
-| **Euclidean**    | Remainder always non-negative             | Mathematical modulo              |
+| Mode         | Behavior                                  | Use Case                         |
+| ------------ | ----------------------------------------- | -------------------------------- |
+| **HalfUp**   | Nearest; ties away from zero              | Standard tax calculations        |
+| **HalfEven** | Nearest; ties to even (Banker's)          | Financial statistics             |
+| **HalfDown** | Nearest; ties toward zero                 | Conservative rounding            |
+| **Away**     | Directed away from zero (magnitude up)    | Symmetric markup                 |
+| **Truncate** | Directed toward zero (drops the fraction) | Symmetric truncation             |
+| **Ceiling**  | Directed toward positive infinity         | Page counts, upper bounds        |
+| **Floor**    | Directed toward negative infinity         | Tax brackets                     |
 
 ### 4.8.7 Edge Cases & Gotchas
 
@@ -1953,10 +1947,10 @@ let result = 5 / 2 rounded Floor to 0  // = 2
 **Scale vs. Precision:**
 `to 2` refers to decimal places (scale), not significant figures. `0.001 / 1 rounded HalfUp to 2` becomes `0.00`.
 
-**Negative Zero:**
+**Sign at the boundary:**
 
-- `(-0.001) / 1 rounded TowardsZero to 2` results in `0.00` (truncates toward zero)
-- `(-0.001) / 1 rounded AwayFromZero to 2` results in `-0.01` (rounds away from zero)
+- `(-0.001) / 1 rounded Truncate to 2` results in `0.00` (truncates toward zero)
+- `(-0.001) / 1 rounded Away to 2` results in `-0.01` (rounds away from zero)
 
 ### 4.8.8 SMT Discharge Boundary (Decimal in `proof`)
 

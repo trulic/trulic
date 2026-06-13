@@ -935,25 +935,38 @@ public static class ExpressionEmitter
         return $"TrulicList.Of({elements})";
     }
 
+    /// <summary>
+    /// Maps a Trulic rounding-mode keyword to its <c>TrulicRounding</c> enum
+    /// member. Every keyword the parser accepts has a member, so an unmapped
+    /// mode is a compiler bug rather than a malformed program — fail closed
+    /// with a clear message instead of emitting code that will not compile.
+    /// </summary>
+    private static string MapRoundingMode(string mode) => mode switch
+    {
+        "HalfUp" or "HalfEven" or "HalfDown" or "Truncate"
+            or "Floor" or "Ceiling" or "Away" => $"TrulicRounding.{mode}",
+        _ => throw new InvalidOperationException($"Unknown rounding mode '{mode}'."),
+    };
+
     private static string EmitRoundedDivision(RoundedDivisionExpr rd)
     {
         var left = Emit(rd.Left);
         var right = Emit(rd.Right);
-        var mode = rd.RoundingMode switch
-        {
-            "HalfUp" => "MidpointRounding.AwayFromZero",
-            "HalfEven" => "MidpointRounding.ToEven",
-            "Ceiling" => "/* Ceiling */",
-            "Floor" => "/* Floor */",
-            _ => $"/* {rd.RoundingMode} */"
-        };
+        var mode = MapRoundingMode(rd.RoundingMode);
 
-        if (rd.RoundingMode == "Ceiling")
-            return $"(int)Math.Ceiling((decimal){left} / {right})";
-        if (rd.RoundingMode == "Floor")
-            return $"(int)Math.Floor((decimal){left} / {right})";
+        // Trulic `/` is real division, so divide in decimal regardless of the
+        // operand types (mirrors EmitBinary's `/` handling), then round through
+        // the single runtime implementation so every mode behaves identically
+        // to its documented semantics.
+        var rounded = $"TrulicMath.Round((decimal)({left}) / ({right}), {rd.DecimalPlaces}, {mode})";
 
-        return $"Math.Round((decimal){left} / {right}, {rd.DecimalPlaces}, {mode})";
+        // The scale decides the result type: `to 0` yields a whole number
+        // (usable where an Integer is expected, e.g. a page count), `to N` a
+        // Decimal at N places. The decimal -> Integer cast is checked by the
+        // runtime, so an out-of-range result throws rather than wrapping.
+        return rd.DecimalPlaces == 0
+            ? $"({CommonEmitter.MapType("Integer")}){rounded}"
+            : rounded;
     }
 
     private static string EmitFieldAssignment(FieldAssignment fa)

@@ -47,3 +47,13 @@ static Trulic.Runtime.Verification.VerificationContext.SetCurrent(Trulic.Runtime
 static Trulic.Runtime.Verification.VerificationContext.WithBinding<T>(int bindingId, string! name, T value) -> T
 static Trulic.Runtime.Verification.VerificationContext.WithBranch<T>(int branchId, int outcomeId, T value) -> T
 Trulic.Runtime.Verification.VerificationContext
+Trulic.Runtime.TrulicMath
+Trulic.Runtime.TrulicRounding
+Trulic.Runtime.TrulicRounding.Away = 6 -> Trulic.Runtime.TrulicRounding
+Trulic.Runtime.TrulicRounding.Ceiling = 5 -> Trulic.Runtime.TrulicRounding
+Trulic.Runtime.TrulicRounding.Floor = 4 -> Trulic.Runtime.TrulicRounding
+Trulic.Runtime.TrulicRounding.HalfDown = 2 -> Trulic.Runtime.TrulicRounding
+Trulic.Runtime.TrulicRounding.HalfEven = 1 -> Trulic.Runtime.TrulicRounding
+Trulic.Runtime.TrulicRounding.HalfUp = 0 -> Trulic.Runtime.TrulicRounding
+Trulic.Runtime.TrulicRounding.Truncate = 3 -> Trulic.Runtime.TrulicRounding
+static Trulic.Runtime.TrulicMath.Round(decimal value, int decimals, Trulic.Runtime.TrulicRounding mode) -> decimal

@@ -51,6 +51,47 @@ public class CodeGenCompilationTests
     }
 
     /// <summary>
+    /// Every rounding-mode keyword the parser accepts must emit C# that
+    /// compiles. Three modes (HalfDown, Truncate, Away) previously emitted a
+    /// `/* Mode */` comment in place of the rounding argument and never
+    /// compiled; this exercises all seven through the full pipeline, in both
+    /// the Decimal (`to N`) and Integer (`to 0`) result shapes.
+    /// </summary>
+    [Fact]
+    public void DecoratedDivision_AllRoundingModes_Compile()
+    {
+        // 10 / 3 = 3.3333... — chosen so the directed modes (Ceiling, Away)
+        // diverge from the nearest/truncating ones, which would all be 3.33.
+        AssertEmittedCodeCompiles("""
+            module Test.Rounding
+            pure RHalfUp(x: Integer, y: Integer): Decimal
+              verify "rounds" { (10, 3) == 3.33 }
+            { return x / y rounded HalfUp to 2; }
+            pure RHalfEven(x: Integer, y: Integer): Decimal
+              verify "rounds" { (10, 3) == 3.33 }
+            { return x / y rounded HalfEven to 2; }
+            pure RHalfDown(x: Integer, y: Integer): Decimal
+              verify "rounds" { (10, 3) == 3.33 }
+            { return x / y rounded HalfDown to 2; }
+            pure RTruncate(x: Integer, y: Integer): Decimal
+              verify "truncates" { (10, 3) == 3.33 }
+            { return x / y rounded Truncate to 2; }
+            pure RFloor(x: Integer, y: Integer): Decimal
+              verify "floors" { (10, 3) == 3.33 }
+            { return x / y rounded Floor to 2; }
+            pure RCeiling(x: Integer, y: Integer): Decimal
+              verify "ceils up" { (10, 3) == 3.34 }
+            { return x / y rounded Ceiling to 2; }
+            pure RAway(x: Integer, y: Integer): Decimal
+              verify "away from zero" { (10, 3) == 3.34 }
+            { return x / y rounded Away to 2; }
+            pure PageCount(x: Integer, y: Integer): Integer
+              verify "page count" { (105, 10) == 11 }
+            { return x / y rounded Ceiling to 0; }
+            """);
+    }
+
+    /// <summary>
     /// #344 — emitting WITH a source path threads `#line` directives into the
     /// generated C#. Roslyn must still compile the directive-laden output, and
     /// the directives must actually be present (otherwise the mapping is a no-op).

@@ -90,6 +90,59 @@ public class ExpressionEmitterTests
         Assert.Contains("3.14m", code);
     }
 
+    // ---- Decorated division (rounded) emission -----------------------------
+
+    private static string EmitRoundedBody(string returnType, string body)
+    {
+        var source = $$"""
+            module Test.Expr
+            pure Fn(x: Integer, y: Integer): {{returnType}}
+            {
+              {{body}}
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        return string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+    }
+
+    [Theory]
+    [InlineData("HalfUp")]
+    [InlineData("HalfEven")]
+    [InlineData("HalfDown")]
+    [InlineData("Truncate")]
+    [InlineData("Floor")]
+    [InlineData("Ceiling")]
+    [InlineData("Away")]
+    public void RoundedDivision_EveryMode_EmitsRunnableCall(string mode)
+    {
+        var code = EmitRoundedBody("Decimal", $"return x / y rounded {mode} to 2;");
+
+        // The bug this guards: unmapped modes used to emit a `/* Mode */`
+        // comment in place of the rounding argument, producing C# that does
+        // not compile. Every mode must route through the runtime helper.
+        Assert.Contains($"TrulicMath.Round((decimal)(x) / (y), 2, TrulicRounding.{mode})", code);
+        Assert.DoesNotContain("/*", code);
+    }
+
+    [Fact]
+    public void RoundedDivision_ToZero_CastsToIntegerType()
+    {
+        // `to 0` yields a whole number usable where an Integer is expected.
+        var code = EmitRoundedBody("Integer", "return x / y rounded Ceiling to 0;");
+
+        Assert.Contains("(int)TrulicMath.Round((decimal)(x) / (y), 0, TrulicRounding.Ceiling)", code);
+    }
+
+    [Fact]
+    public void RoundedDivision_ToNonZero_StaysDecimal()
+    {
+        // `to N` (N > 0) is a Decimal: no integer cast, scale preserved.
+        var code = EmitRoundedBody("Decimal", "return x / y rounded HalfUp to 4;");
+
+        Assert.Contains("TrulicMath.Round((decimal)(x) / (y), 4, TrulicRounding.HalfUp)", code);
+        Assert.DoesNotContain("(int)TrulicMath.Round", code);
+    }
+
     [Fact]
     public void BooleanLiteralTrue_EmitsLowercase()
     {
