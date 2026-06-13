@@ -67,8 +67,13 @@ jobs:
       - name: Publish score to summary
         if: always()
         run: |
-          MD=$(find StrykerOutput -name 'mutation-report.md' | head -1)
-          if [ -n "$MD" ]; then cat "$MD" >> "$GITHUB_STEP_SUMMARY"; fi
+          # Stryker may produce no output (e.g. it errored before writing
+          # reports); guard on the directory so this step no-ops cleanly instead
+          # of emitting a `find: 'StrykerOutput': No such file or directory` error.
+          if [ -d StrykerOutput ]; then
+            MD=$(find StrykerOutput -name 'mutation-report.md' | head -1)
+            if [ -n "$MD" ]; then cat "$MD" >> "$GITHUB_STEP_SUMMARY"; fi
+          fi
 
   # Scheduled / manual: full-project baseline sweep on main.
   mutation-full:
@@ -118,5 +123,10 @@ jobs:
       - name: Publish score to summary
         if: always()
         run: |
-          MD=$(find StrykerOutput -name 'mutation-report.md' | head -1)
-          if [ -n "$MD" ]; then cat "$MD" >> "$GITHUB_STEP_SUMMARY"; fi
+          # Stryker may produce no output (e.g. it errored before writing
+          # reports); guard on the directory so this step no-ops cleanly instead
+          # of emitting a `find: 'StrykerOutput': No such file or directory` error.
+          if [ -d StrykerOutput ]; then
+            MD=$(find StrykerOutput -name 'mutation-report.md' | head -1)
+            if [ -n "$MD" ]; then cat "$MD" >> "$GITHUB_STEP_SUMMARY"; fi
+          fi
