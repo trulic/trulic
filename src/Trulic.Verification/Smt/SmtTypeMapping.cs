@@ -33,7 +33,7 @@ internal static class SmtTypeMapping
 {
     public static Sort SortFor(Context ctx, string typeName) => typeName switch
     {
-        "Integer" => ctx.IntSort,
+        "Integer" or "Int32" or "Int64" => ctx.IntSort,
         "Boolean" => ctx.BoolSort,
         "Decimal" => ctx.RealSort,
         "Money" => ctx.RealSort,

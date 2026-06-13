@@ -757,7 +757,7 @@
             },
             {
               "name": "iterations",
-              "type": "Integer"
+              "type": "Int32"
             },
             {
               "name": "hashAlgorithm",
@@ -802,7 +802,7 @@
             },
             {
               "name": "iterations",
-              "type": "Integer"
+              "type": "Int32"
             },
             {
               "name": "hashAlgorithm",
@@ -851,7 +851,7 @@
             },
             {
               "name": "iterations",
-              "type": "Integer"
+              "type": "Int32"
             },
             {
               "name": "hashAlgorithm",
@@ -898,7 +898,7 @@
           "docs": "Computes CRC32 checksum for data integrity checks.\nNot cryptographically secure - use for error detection only.",
           "kind": "extern",
           "visibility": "public",
-          "returns": "Integer",
+          "returns": "Int32",
           "params": [
             {
               "name": "data",

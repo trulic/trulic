@@ -139,6 +139,14 @@ public class TrulicListTests
         Assert.Equal(300, list.Get(2));
     }
 
+    [Fact]
+    public void UpdateItem_NullUpdate_ThrowsArgumentNullException()
+    {
+        var ex = Assert.Throws<ArgumentNullException>(
+            () => TrulicList.Of(1, 2, 3).UpdateItem(0, null!));
+        Assert.Equal("update", ex.ParamName);
+    }
+
     // --- Defensive edge cases ---
 
     [Fact]

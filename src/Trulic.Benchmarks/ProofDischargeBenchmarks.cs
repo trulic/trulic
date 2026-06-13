@@ -186,6 +186,8 @@ public class ProofDischargeBenchmarks : IDisposable
         }
 
         pure SplitBill(total: Decimal, parts: Integer): Decimal
+          rejects DivisionError
+          check parts != 0 rejects DivisionError.DivideByZero
           proof "splitting never increases the total" forall (total) where total >= 0.0 {
             (total, 2) <= total
           }

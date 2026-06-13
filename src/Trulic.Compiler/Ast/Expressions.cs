@@ -216,13 +216,22 @@ public record LambdaExpr(
 // ---------------------------------------------------------------------------
 
 /// <summary>
-/// Rounded division: left / right rounded Mode to DecimalPlaces.
-/// Example: totalBill / guestCount rounded HalfUp to 2.
+/// Rounded division: <c>left / right rounded Mode &lt;target&gt;</c>. The target
+/// is one of two forms, distinguished by <see cref="Increment"/>:
+/// <list type="bullet">
+///   <item><b>Scale</b> — <c>to DecimalPlaces</c>: round to N decimal places
+///   (<see cref="Increment"/> is <see langword="null"/>). Example:
+///   <c>totalBill / guestCount rounded HalfUp to 2</c>.</item>
+///   <item><b>Increment</b> — <c>by Increment</c>: round to the nearest multiple
+///   of a number (<see cref="DecimalPlaces"/> is unused). Example:
+///   <c>rawPrice / 1 rounded HalfUp by 0.05</c> (nearest nickel).</item>
+/// </list>
 /// </summary>
 public record RoundedDivisionExpr(
     AstNode Left,
     AstNode Right,
     string RoundingMode,
     int DecimalPlaces,
-    SourceLocation Location
+    SourceLocation Location,
+    AstNode? Increment = null
 ) : AstNode(Location);

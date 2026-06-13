@@ -173,4 +173,25 @@ public class FormatterTests
         var output = Fmt("module M\ntrait A { X: Integer }\n");
         Assert.DoesNotContain('\r', output);
     }
+
+    [Fact]
+    public void DecoratedDivision_ScaleTarget_IsFormatted()
+    {
+        var output = Fmt("module M\npure Ratio(a: Integer, b: Integer): Decimal\n{ return a / b rounded HalfUp to 2; }\n");
+        Assert.Contains("rounded HalfUp to 2", output);
+    }
+
+    [Fact]
+    public void DecoratedDivision_IncrementTarget_IsFormatted()
+    {
+        var output = Fmt("module M\npure Price(raw: Decimal): Decimal\n{ return raw / 1 rounded HalfUp by 0.05; }\n");
+        Assert.Contains("rounded HalfUp by 0.05", output);
+    }
+
+    [Fact]
+    public void EmptyList_IsFormatted()
+    {
+        var output = Fmt("module M\npure Empty(): List<Integer>\n{ return []; }\n");
+        Assert.Contains("[]", output);
+    }
 }

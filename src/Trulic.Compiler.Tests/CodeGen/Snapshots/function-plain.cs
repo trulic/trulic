@@ -18,11 +18,11 @@ public static class FunctionsFunctions
     ///   <item><description>sums its operands: (2, 3) == 5</description></item>
     /// </list>
     /// </remarks>
-    public static int Add(int a, int b)
+    public static long Add(long a, long b)
     {
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
-        return (a + b);
+        return checked(a + b);
     }
 
 }

@@ -25,7 +25,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("public static int Add(int a, int b)", code);
+        Assert.Contains("public static long Add(long a, long b)", code);
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("Result<int, DivisionError>", code);
+        Assert.Contains("Result<long, DivisionError>", code);
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("public static int Add(int a, int b)", code);
+        Assert.Contains("public static long Add(long a, long b)", code);
         Assert.DoesNotContain("DomainOutcome", code);
         Assert.DoesNotContain("__intents", code);
     }
@@ -200,7 +200,7 @@ public class FunctionEmitterTests
             """);
 
         Assert.Contains("Guid orderId", code);
-        Assert.Contains("int itemCount", code);
+        Assert.Contains("long itemCount", code);
     }
 
     [Fact]
@@ -247,7 +247,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("return Result.Error<int, CalcError>(", code);
+        Assert.Contains("return Result.Error<long, CalcError>(", code);
     }
 
     [Fact]
@@ -278,7 +278,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("int a", code);
+        Assert.Contains("long a", code);
         Assert.Contains("string b", code);
         Assert.Contains("bool c", code);
         Assert.Contains("decimal d", code);
@@ -353,7 +353,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("public static int Add(int a, int b)", code);
+        Assert.Contains("public static long Add(long a, long b)", code);
         Assert.Contains("return", code);
     }
 
@@ -368,7 +368,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("Result<int, CalcError>", code);
+        Assert.Contains("Result<long, CalcError>", code);
     }
 
     [Fact]
@@ -430,7 +430,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.DoesNotContain("this int", code);
+        Assert.DoesNotContain("this long", code);
     }
 
     [Fact]
@@ -510,9 +510,9 @@ public class FunctionEmitterTests
             extern Helper(x: Integer): Integer
             """);
 
-        Assert.Contains("private static partial int Helper__Impl(int x);", code);
-        Assert.Contains("internal static Result<int, ExternFault> Helper(int x)", code);
-        Assert.DoesNotContain("public static Result<int, ExternFault> Helper", code);
+        Assert.Contains("private static partial long Helper__Impl(long x);", code);
+        Assert.Contains("internal static Result<long, ExternFault> Helper(long x)", code);
+        Assert.DoesNotContain("public static Result<long, ExternFault> Helper", code);
     }
 
     [Fact]

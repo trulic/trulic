@@ -46,7 +46,8 @@ public sealed class BoundaryParserCoercionTests
         }
 
         shape Misc {
-          N: Integer
+          N: Int32
+          Big: Int64
           Flag: Boolean
           Label: String
         }
@@ -304,7 +305,7 @@ public sealed class BoundaryParserCoercionTests
     // -------------------------------------------------------------------------
 
     private static Dictionary<string, object?> Misc(object? n) =>
-        new() { ["N"] = n, ["Flag"] = true, ["Label"] = "x" };
+        new() { ["N"] = n, ["Big"] = 1L, ["Flag"] = true, ["Label"] = "x" };
 
     [Theory]
     [InlineData(5)]            // int
@@ -337,6 +338,28 @@ public sealed class BoundaryParserCoercionTests
         var (ok, errors) = Parse("Misc", Misc((long)int.MaxValue + 1));
         Assert.False(ok);
         Assert.Single(errors, e => e.Path == "N" && e.Code == "InvalidFormat");
+    }
+
+    [Fact]
+    public void Int64Field_AcceptsIntegralDouble()
+    {
+        var input = Misc(1);
+        input["Big"] = 5.0; // integral double within Int64 range
+        var (ok, errors) = Parse("Misc", input);
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void Int64Field_DoubleAtTwoPow63_IsInvalidFormatNotOverflow()
+    {
+        // long.MaxValue is not representable as double; the nearest double is
+        // 2^63 (one past the range). It must be InvalidFormat, never cast to
+        // long (which would silently wrap to long.MinValue).
+        var input = Misc(1);
+        input["Big"] = 9223372036854775808.0; // 2^63 as a double
+        var (ok, errors) = Parse("Misc", input);
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "Big" && e.Code == "InvalidFormat");
     }
 
     // -------------------------------------------------------------------------

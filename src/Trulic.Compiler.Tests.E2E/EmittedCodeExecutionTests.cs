@@ -21,7 +21,7 @@ public class EmittedCodeExecutionTests
         var module = TrulicParser.Parse("""
             module Test.Exec
 
-            pure Add(a: Integer, b: Integer): Integer
+            pure Add(a: Int32, b: Int32): Int32
               verify "Add sums its operands" {
                 (17, 25) == 42
               }
@@ -72,5 +72,67 @@ public class EmittedCodeExecutionTests
 
         Assert.NotNull(result);
         Assert.Equal(42, (int)result!);
+    }
+
+    [Fact]
+    public void IntegerOverflow_Throws_RatherThanWrapping()
+    {
+        // The "guarded arithmetic" contract: an Int64 sum past long.MaxValue
+        // must throw OverflowException, not silently wrap to a negative value.
+        // This is what makes a verified-over-unbounded-integers function safe
+        // at the generated-code boundary.
+        var add = LoadFunction("""
+            module Test.Guard
+
+            pure AddOne(x: Integer): Integer
+              verify "adds one" { (1) == 2 }
+            {
+              return x + 1;
+            }
+            """, "Test.Guard.GuardFunctions", "AddOne");
+
+        // A non-overflowing call returns normally.
+        Assert.Equal(2L, (long)add.Invoke(null, new object[] { 1L })!);
+
+        // Overflow surfaces as OverflowException (unwrapped from reflection).
+        var ex = Assert.Throws<TargetInvocationException>(
+            () => add.Invoke(null, new object[] { long.MaxValue }));
+        Assert.IsType<OverflowException>(ex.InnerException);
+    }
+
+    private static MethodInfo LoadFunction(string source, string functionsTypeName, string methodName)
+    {
+        var module = TrulicParser.Parse(source);
+        var analysisErrors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        Assert.NotEmpty(emitted);
+
+        var compilation = CSharpCompilation.Create(
+            "ExecAssembly_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var peStream = new MemoryStream();
+        var emitResult = compilation.Emit(peStream);
+        Assert.True(emitResult.Success,
+            "Emitted code failed to compile:\n" + string.Join(
+                Environment.NewLine,
+                emitResult.Diagnostics
+                    .Where(d => d.Severity == DiagnosticSeverity.Error)
+                    .Select(d => $"  {d.Location}: {d.GetMessage()}")));
+
+        var assembly = Assembly.Load(peStream.ToArray());
+        var functionsType = assembly.GetType(functionsTypeName);
+        Assert.NotNull(functionsType);
+        var method = functionsType!.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(method);
+        return method!;
     }
 }

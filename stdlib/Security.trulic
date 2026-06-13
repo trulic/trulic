@@ -65,7 +65,7 @@ public extern HmacSha512(key: Bytes, data: Bytes): Bytes
 public extern Pbkdf2(
   password: String,
   salt: Bytes,
-  iterations: Integer,
+  iterations: Int32,
   hashAlgorithm: HashAlgorithm
 ): String
   verify "PBKDF2-HMAC-SHA256, 1 iteration" {
@@ -77,7 +77,7 @@ public extern Pbkdf2(
 public extern Pbkdf2Bytes(
   password: String,
   salt: Bytes,
-  iterations: Integer,
+  iterations: Int32,
   hashAlgorithm: HashAlgorithm
 ): Bytes
   verify "PBKDF2-HMAC-SHA256, 1 iteration" {
@@ -89,7 +89,7 @@ public extern VerifyPbkdf2Bytes(
   storedHash: Bytes,
   password: String,
   salt: Bytes,
-  iterations: Integer,
+  iterations: Int32,
   hashAlgorithm: HashAlgorithm
 ): Boolean
   verify "matching hash accepts, mismatching hash rejects" {
@@ -103,7 +103,7 @@ public extern VerifyPbkdf2Bytes(
 
 /// Computes CRC32 checksum for data integrity checks.
 /// Not cryptographically secure - use for error detection only.
-public extern Crc32(data: Bytes): Integer
+public extern Crc32(data: Bytes): Int32
   verify "canonical check value (0xCBF43926)" {
     (Bytes.FromString("123456789")) == -873187034
   }

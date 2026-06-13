@@ -13,16 +13,16 @@ namespace Snapshot.Events;
 /// <remarks>
 /// <para><strong>Variants:</strong></para>
 /// <list type="bullet">
-///   <item><description><c>ItemAdded(Sku: string, Quantity: int)</c></description></item>
+///   <item><description><c>ItemAdded(Sku: string, Quantity: long)</c></description></item>
 /// </list>
 /// </remarks>
 public abstract record OrderEvent : IDomainEvent
 {
     private OrderEvent() { }
 
-    public sealed record ItemAdded_(string Sku, int Quantity) : OrderEvent;
+    public sealed record ItemAdded_(string Sku, long Quantity) : OrderEvent;
 
-    public static OrderEvent ItemAdded(string sku, int quantity) => new ItemAdded_(sku, quantity);
+    public static OrderEvent ItemAdded(string sku, long quantity) => new ItemAdded_(sku, quantity);
 
     public static ParseResult<OrderEvent> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<OrderEvent> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -47,13 +47,13 @@ public abstract record OrderEvent : IDomainEvent
                     if (__TrulicParseSupport.TryString(__raw_Sku, out var __v_0)) { Sku = __v_0; __ok_Sku = true; }
                     else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Sku"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Sku)));
                 }
-                int Quantity = default!;
+                long Quantity = default!;
                 bool __ok_Quantity = false;
                 map.TryGetValue("Quantity", out var __raw_Quantity);
                 if (__raw_Quantity is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Quantity"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryInt(__raw_Quantity, out var __v_1)) { Quantity = __v_1; __ok_Quantity = true; }
+                    if (__TrulicParseSupport.TryLong(__raw_Quantity, out var __v_1)) { Quantity = __v_1; __ok_Quantity = true; }
                     else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Quantity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Quantity)));
                 }
                 return errors.Count == 0 ? ParseResult.Success<OrderEvent>(OrderEvent.ItemAdded(Sku, Quantity)) : ParseResult.Failure<OrderEvent>(errors);
@@ -85,7 +85,7 @@ public static class EventsFunctions
     ///   <item><description>adds an item: (&quot;SKU-1&quot;, 2) == &quot;SKU-1&quot; emits [OrderEvent.ItemAdded { Sku: &quot;SKU-1&quot;, Quantity: 2 }]</description></item>
     /// </list>
     /// </remarks>
-    public static DomainOutcome<string> AddItem(string sku, int quantity)
+    public static DomainOutcome<string> AddItem(string sku, long quantity)
     {
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "sku", sku);
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "quantity", quantity);
@@ -229,6 +229,32 @@ internal static class __TrulicParseSupport
             case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= int.MinValue && db <= int.MaxValue && System.Math.Floor(db) == db: value = (int)db; return true;
         }
         if (raw is string s && int.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+        value = 0; return false;
+    }
+
+    internal static bool TryLong(object? raw, out long value)
+    {
+        raw = Unwrap(raw);
+        switch (raw)
+        {
+            case long l: value = l; return true;
+            case int i: value = i; return true;
+            case short sh: value = sh; return true;
+            case byte b: value = b; return true;
+            case sbyte sb: value = sb; return true;
+            case ushort us: value = us; return true;
+            case uint ui: value = ui; return true;
+            case ulong ul when ul <= long.MaxValue: value = (long)ul; return true;
+            // Numeric values boxed as decimal/double by JSON and dynamic
+            // hosts: accept only when integral and within Int64 range —
+            // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
+            case decimal d when d >= long.MinValue && d <= long.MaxValue && decimal.Truncate(d) == d: value = (long)d; return true;
+            // long.MaxValue (2^63-1) is not representable as double; it rounds
+            // up to 2^63, so a strict upper bound is required — `<= long.MaxValue`
+            // would admit exactly 2^63, whose cast to long overflows.
+            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= long.MinValue && db < 9223372036854775808.0 && System.Math.Floor(db) == db: value = (long)db; return true;
+        }
+        if (raw is string s && long.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
         value = 0; return false;
     }
 

@@ -51,6 +51,119 @@ public class CodeGenCompilationTests
     }
 
     /// <summary>
+    /// A user-defined parseable generic instantiated with the new scalar widths
+    /// must pass boundary-parser analysis (no TRULIC2052) — the analyzer's scalar
+    /// set has to recognize Int32/Int64 the same way the emitter does.
+    /// </summary>
+    [Fact]
+    public void GenericInstantiation_WithInt32AndInt64_PassesBoundaryAnalysis()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.GenWidths
+            shape Box<T> { Value: T }
+            shape Holder {
+              Narrow: Box<Int32>
+              Wide: Box<Int64>
+            }
+            """);
+    }
+
+    /// <summary>
+    /// #359: a `rounded ... to 0` whole-number result used in an Int32-returning
+    /// function casts to `int`, so the generated method compiles and verifies
+    /// rather than emitting a `long` into an `int` method.
+    /// </summary>
+    [Fact]
+    public void RoundedToZero_InInt32Function_CompilesAndVerifies()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.RoundInt32
+            pure Pages(items: Int32, perPage: Int32): Int32
+              rejects DivisionError check perPage != 0 rejects DivisionError.DivideByZero
+              verify "page count" { (105, 10) == 11 }
+            { return items / perPage rounded Ceiling to 0; }
+            """);
+    }
+
+    /// <summary>
+    /// The explicit-width integer types compile to their C# counterparts
+    /// (`Int32`→`int`, `Int64`→`long`) and `Integer` is the 64-bit default, so a
+    /// module mixing all three — including width-preserving arithmetic — builds.
+    /// </summary>
+    [Fact]
+    public void IntegerWidths_Int32AndInt64_Compile()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Widths
+            shape Counts { Small: Int32, Big: Int64, Default: Integer }
+            pure SumSmall(a: Int32, b: Int32): Int32
+              verify "adds" { (2, 3) == 5 }
+            { return a + b; }
+            pure SumBig(a: Int64, b: Int64): Int64
+              verify "adds" { (2, 3) == 5 }
+            { return a + b; }
+            pure SumDefault(a: Integer, b: Integer): Integer
+              verify "adds" { (2, 3) == 5 }
+            { return a + b; }
+            """);
+    }
+
+    /// <summary>
+    /// Every rounding-mode keyword the parser accepts must emit C# that
+    /// compiles. Three modes (HalfDown, Truncate, Away) previously emitted a
+    /// `/* Mode */` comment in place of the rounding argument and never
+    /// compiled; this exercises all seven through the full pipeline, in both
+    /// the Decimal (`to N`) and Integer (`to 0`) result shapes.
+    /// </summary>
+    [Fact]
+    public void DecoratedDivision_AllRoundingModes_Compile()
+    {
+        // 10 / 3 = 3.3333... — chosen so the directed modes (Ceiling, Away)
+        // diverge from the nearest/truncating ones, which would all be 3.33.
+        AssertEmittedCodeCompiles("""
+            module Test.Rounding
+            pure RHalfUp(x: Integer, y: Integer): Decimal
+              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              verify "rounds" { (10, 3) == 3.33 }
+            { return x / y rounded HalfUp to 2; }
+            pure RHalfEven(x: Integer, y: Integer): Decimal
+              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              verify "rounds" { (10, 3) == 3.33 }
+            { return x / y rounded HalfEven to 2; }
+            pure RHalfDown(x: Integer, y: Integer): Decimal
+              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              verify "rounds" { (10, 3) == 3.33 }
+            { return x / y rounded HalfDown to 2; }
+            pure RTruncate(x: Integer, y: Integer): Decimal
+              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              verify "truncates" { (10, 3) == 3.33 }
+            { return x / y rounded Truncate to 2; }
+            pure RFloor(x: Integer, y: Integer): Decimal
+              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              verify "floors" { (10, 3) == 3.33 }
+            { return x / y rounded Floor to 2; }
+            pure RCeiling(x: Integer, y: Integer): Decimal
+              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              verify "ceils up" { (10, 3) == 3.34 }
+            { return x / y rounded Ceiling to 2; }
+            pure RAway(x: Integer, y: Integer): Decimal
+              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              verify "away from zero" { (10, 3) == 3.34 }
+            { return x / y rounded Away to 2; }
+            pure PageCount(x: Integer, y: Integer): Integer
+              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              verify "page count" { (105, 10) == 11 }
+            { return x / y rounded Ceiling to 0; }
+            pure NearestNickel(price: Decimal): Decimal
+              verify "snaps to 0.05 grid" {
+                (2.07) == 2.05
+                (2.08) == 2.10
+              }
+            { return price / 1 rounded HalfUp by 0.05; }
+            """);
+    }
+
+    /// <summary>
     /// #344 — emitting WITH a source path threads `#line` directives into the
     /// generated C#. Roslyn must still compile the directive-laden output, and
     /// the directives must actually be present (otherwise the mapping is a no-op).
@@ -662,7 +775,7 @@ public class CodeGenCompilationTests
     {
         AssertEmittedCodeCompiles("""
             module Test.Lambda
-            pure Zeros(items: List<Integer>): List<Integer>
+            pure Zeros(items: List<Int32>): List<Int32>
               verify "zeroes each item" {
                 ([1, 2]) == [0, 0]
               }
@@ -716,8 +829,8 @@ public class CodeGenCompilationTests
             using Test.Ext;
 
             var order = new Order(42);
-            int r1 = ExtFunctions.GetTotal(order);
-            int r2 = order.GetTotal();
+            long r1 = ExtFunctions.GetTotal(order);
+            long r2 = order.GetTotal();
             """;
 
         var allTrees = emitted
@@ -771,17 +884,17 @@ public class CodeGenCompilationTests
             ulong seed = 7UL;
 
             // Static form, capabilities omitted (defaults to null).
-            int r1 = CtxFunctions.Process(order);
+            long r1 = CtxFunctions.Process(order);
             // Static form, capabilities passed positionally.
-            int r2 = CtxFunctions.Process(order, now, seed);
+            long r2 = CtxFunctions.Process(order, now, seed);
             // Static form, capabilities passed by name.
-            int r3 = CtxFunctions.Process(order, moment: now, seed: seed);
+            long r3 = CtxFunctions.Process(order, moment: now, seed: seed);
             // Extension form, capabilities omitted.
-            int r4 = order.Process();
+            long r4 = order.Process();
             // Extension form, capabilities passed positionally.
-            int r5 = order.Process(now, seed);
+            long r5 = order.Process(now, seed);
             // Extension form, capabilities passed by name.
-            int r6 = order.Process(moment: now, seed: seed);
+            long r6 = order.Process(moment: now, seed: seed);
             """;
 
         var allTrees = emitted

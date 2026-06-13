@@ -62,7 +62,7 @@ public class CodeGenExecutionTests
     {
         var asm = CompileToAssembly("""
             module Test.Lambda
-            pure Transform(items: List<Integer>): List<Integer>
+            pure Transform(items: List<Int32>): List<Int32>
             {
               return items.map(x => x + 1);
             }
@@ -80,7 +80,7 @@ public class CodeGenExecutionTests
     {
         var asm = CompileToAssembly("""
             module Test.Lambda
-            pure Positives(items: List<Integer>): List<Integer>
+            pure Positives(items: List<Int32>): List<Int32>
             {
               return items.filter(x => x > 0);
             }
@@ -98,7 +98,7 @@ public class CodeGenExecutionTests
     {
         var asm = CompileToAssembly("""
             module Test.Lambda
-            pure Zeros(items: List<Integer>): List<Integer>
+            pure Zeros(items: List<Int32>): List<Int32>
             {
               return items.map(_ => 0);
             }
@@ -146,7 +146,7 @@ public class CodeGenExecutionTests
             extern module Test.Ext impl "Ext.impl.cs"
 
             error DecodeError {
-              Bad(Position: Integer)
+              Bad(Position: Int32)
             }
 
             public extern FromHex(text: String): Result<Bytes, DecodeError>
@@ -180,7 +180,7 @@ public class CodeGenExecutionTests
         // reference inside the body for the generated code to run.
         var asm = CompileToAssembly("""
             module Test.Lambda
-            pure Shift(items: List<Integer>): List<Integer>
+            pure Shift(items: List<Int32>): List<Int32>
             {
               return items.map(params => params + 1);
             }
@@ -205,8 +205,8 @@ public class CodeGenExecutionTests
     {
         var asm = CompileToAssembly("""
             module Test.Ufcs
-            pure Double(n: Integer): Integer { return n * 2; }
-            pure Run(x: Integer): Integer {
+            pure Double(n: Int32): Int32 { return n * 2; }
+            pure Run(x: Int32): Int32 {
               return x.Double();
             }
             """);
@@ -225,8 +225,8 @@ public class CodeGenExecutionTests
         // produce the wrong answer for non-commutative functions.
         var asm = CompileToAssembly("""
             module Test.Ufcs
-            pure Subtract(a: Integer, b: Integer): Integer { return a - b; }
-            pure Run(x: Integer, y: Integer): Integer {
+            pure Subtract(a: Int32, b: Int32): Int32 { return a - b; }
+            pure Run(x: Int32, y: Int32): Int32 {
               return x.Subtract(y);
             }
             """);
@@ -246,9 +246,9 @@ public class CodeGenExecutionTests
         // value, not with a literal method call on an int.
         var asm = CompileToAssembly("""
             module Test.Ufcs
-            shape Box { Value: Integer }
-            pure Triple(n: Integer): Integer { return n * 3; }
-            pure Make(i: Integer): Box {
+            shape Box { Value: Int32 }
+            pure Triple(n: Int32): Int32 { return n * 3; }
+            pure Make(i: Int32): Box {
               return Box { Value: i.Triple() };
             }
             """);
@@ -291,10 +291,10 @@ public class CodeGenExecutionTests
 
         shape Vault {
           State: Light
-          Pin: Integer
+          Pin: Int32
 
           transitions on State {
-            Open(attempt: Integer) {
+            Open(attempt: Int32) {
               Red => Green
                 check attempt == Pin rejects AccessError.WrongPin
                   because "the attempt must match the stored pin"
@@ -475,12 +475,12 @@ public class CodeGenExecutionTests
         module Test.Proj
 
         union CountEvent {
-          Incremented(By: Integer)
+          Incremented(By: Int32)
           Reset
         }
 
         shape Counter {
-          Total: Integer
+          Total: Int32
         }
 
         projection Counter handles CountEvent {

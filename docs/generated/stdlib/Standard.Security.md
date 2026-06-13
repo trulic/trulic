@@ -73,7 +73,7 @@ Used for enhanced message authentication.
 - **RFC 4231 test case 1**
   - `(Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), Bytes.FromString("Hi There"))` == Bytes.FromHex("87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854")
 
-### `public extern Pbkdf2(password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): String`
+### `public extern Pbkdf2(password: String, salt: Bytes, iterations: Int32, hashAlgorithm: HashAlgorithm): String`
 
 Derives a password hash using PBKDF2 (FIPS-compliant).
 Returns the derived key as a Base64 string.
@@ -87,7 +87,7 @@ Iterations are provided by the caller for determinism.
 - **PBKDF2-HMAC-SHA256, 1 iteration**
   - `("password", Bytes.FromString("saltsalt"), 1, HashAlgorithm.SHA256)` == "O+xIxXdlOv3CQzuTp9jujq55iV7ZO/Yn6XZ0x/Rfikw="
 
-### `public extern Pbkdf2Bytes(password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Bytes`
+### `public extern Pbkdf2Bytes(password: String, salt: Bytes, iterations: Int32, hashAlgorithm: HashAlgorithm): Bytes`
 
 Derives a password hash using PBKDF2 returning raw bytes.
 For applications that need the raw hash bytes for custom encoding.
@@ -99,7 +99,7 @@ For applications that need the raw hash bytes for custom encoding.
 - **PBKDF2-HMAC-SHA256, 1 iteration**
   - `("password", Bytes.FromString("saltsalt"), 1, HashAlgorithm.SHA256)` == Bytes.FromHex("3bec48c577653afdc2433b93a7d8ee8eae79895ed93bf627e97674c7f45f8a4c")
 
-### `public extern VerifyPbkdf2Bytes(storedHash: Bytes, password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Boolean`
+### `public extern VerifyPbkdf2Bytes(storedHash: Bytes, password: String, salt: Bytes, iterations: Int32, hashAlgorithm: HashAlgorithm): Boolean`
 
 Verifies a PBKDF2-derived key against stored bytes in constant time.
 
@@ -111,7 +111,7 @@ Verifies a PBKDF2-derived key against stored bytes in constant time.
   - `(Bytes.FromHex("3bec48c577653afdc2433b93a7d8ee8eae79895ed93bf627e97674c7f45f8a4c"), "password", Bytes.FromString("saltsalt"), 1, HashAlgorithm.SHA256)` == true
   - `(Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000"), "password", Bytes.FromString("saltsalt"), 1, HashAlgorithm.SHA256)` == false
 
-### `public extern Crc32(data: Bytes): Integer`
+### `public extern Crc32(data: Bytes): Int32`
 
 Computes CRC32 checksum for data integrity checks.
 Not cryptographically secure - use for error detection only.
