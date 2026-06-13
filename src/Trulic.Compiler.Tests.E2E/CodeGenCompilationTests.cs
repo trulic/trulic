@@ -51,6 +51,29 @@ public class CodeGenCompilationTests
     }
 
     /// <summary>
+    /// The explicit-width integer types compile to their C# counterparts
+    /// (`Int32`→`int`, `Int64`→`long`) and `Integer` is the 64-bit default, so a
+    /// module mixing all three — including width-preserving arithmetic — builds.
+    /// </summary>
+    [Fact]
+    public void IntegerWidths_Int32AndInt64_Compile()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.Widths
+            shape Counts { Small: Int32, Big: Int64, Default: Integer }
+            pure SumSmall(a: Int32, b: Int32): Int32
+              verify "adds" { (2, 3) == 5 }
+            { return a + b; }
+            pure SumBig(a: Int64, b: Int64): Int64
+              verify "adds" { (2, 3) == 5 }
+            { return a + b; }
+            pure SumDefault(a: Integer, b: Integer): Integer
+              verify "adds" { (2, 3) == 5 }
+            { return a + b; }
+            """);
+    }
+
+    /// <summary>
     /// Every rounding-mode keyword the parser accepts must emit C# that
     /// compiles. Three modes (HalfDown, Truncate, Away) previously emitted a
     /// `/* Mode */` comment in place of the rounding argument and never
@@ -709,7 +732,7 @@ public class CodeGenCompilationTests
     {
         AssertEmittedCodeCompiles("""
             module Test.Lambda
-            pure Zeros(items: List<Integer>): List<Integer>
+            pure Zeros(items: List<Int32>): List<Int32>
               verify "zeroes each item" {
                 ([1, 2]) == [0, 0]
               }
@@ -763,8 +786,8 @@ public class CodeGenCompilationTests
             using Test.Ext;
 
             var order = new Order(42);
-            int r1 = ExtFunctions.GetTotal(order);
-            int r2 = order.GetTotal();
+            long r1 = ExtFunctions.GetTotal(order);
+            long r2 = order.GetTotal();
             """;
 
         var allTrees = emitted
@@ -818,17 +841,17 @@ public class CodeGenCompilationTests
             ulong seed = 7UL;
 
             // Static form, capabilities omitted (defaults to null).
-            int r1 = CtxFunctions.Process(order);
+            long r1 = CtxFunctions.Process(order);
             // Static form, capabilities passed positionally.
-            int r2 = CtxFunctions.Process(order, now, seed);
+            long r2 = CtxFunctions.Process(order, now, seed);
             // Static form, capabilities passed by name.
-            int r3 = CtxFunctions.Process(order, moment: now, seed: seed);
+            long r3 = CtxFunctions.Process(order, moment: now, seed: seed);
             // Extension form, capabilities omitted.
-            int r4 = order.Process();
+            long r4 = order.Process();
             // Extension form, capabilities passed positionally.
-            int r5 = order.Process(now, seed);
+            long r5 = order.Process(now, seed);
             // Extension form, capabilities passed by name.
-            int r6 = order.Process(moment: now, seed: seed);
+            long r6 = order.Process(moment: now, seed: seed);
             """;
 
         var allTrees = emitted

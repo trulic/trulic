@@ -117,7 +117,7 @@ public sealed class ConjectureSampler
                     $"binding `{b.Name}` is `String`; raw String is not in the day-one generator set (#279)",
                     seed, 0);
             }
-            if (baseName is not ("Integer" or "Decimal" or "Boolean"))
+            if (baseName is not ("Integer" or "Int32" or "Int64" or "Decimal" or "Boolean"))
             {
                 return new Result(Outcome.Refused,
                     $"binding `{b.Name}` is of type `{typeRef.Name}` for which no generator exists yet",
@@ -265,13 +265,25 @@ public sealed class ConjectureSampler
         // random territory.
         return typeName switch
         {
-            "Integer" => caseIdx switch
+            // `Integer` and its explicit 64-bit spelling `Int64` share the wide
+            // boundary set; `Int32` uses the narrower 32-bit boundaries so a
+            // sampled value stays faithful to the declared width.
+            "Integer" or "Int64" => caseIdx switch
             {
                 0 => 0L,
                 1 => 1L,
                 2 => -1L,
                 3 => long.MaxValue / 2,
                 4 => long.MinValue / 2,
+                _ => (long)(rng.Next(-1024, 1025)),
+            },
+            "Int32" => caseIdx switch
+            {
+                0 => 0L,
+                1 => 1L,
+                2 => -1L,
+                3 => (long)(int.MaxValue / 2),
+                4 => (long)(int.MinValue / 2),
                 _ => (long)(rng.Next(-1024, 1025)),
             },
             "Decimal" => caseIdx switch

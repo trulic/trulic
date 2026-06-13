@@ -194,7 +194,7 @@ public static class ExpressionEmitter
         IdentifierExpr id => EmitIdentifier(id),
         QualifiedIdentifierExpr qid => EmitQualifiedIdentifier(qid),
         BinaryExpr bin => EmitBinary(bin),
-        UnaryExpr un => $"{CommonEmitter.MapOperator(un.Operator)}({Emit(un.Operand)})",
+        UnaryExpr un => EmitUnary(un),
         CallExpr call => EmitCall(call),
         MemberAccessExpr ma => $"{Emit(ma.Object)}.{MapMemberName(ma.MemberName)}",
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
@@ -465,7 +465,26 @@ public static class ExpressionEmitter
         // cast the left operand so C# does not perform integer division.
         if (bin.Operator == "/")
             return $"((decimal)({left}) / ({right}))";
+        // Integer arithmetic is guarded (language reference, "Integer" / Int32 /
+        // Int64): `checked` turns an overflow into a thrown OverflowException
+        // rather than a silent wraparound. It is a no-op for `decimal` (which
+        // always throws on overflow) and for string concatenation, so it is
+        // safe to apply without static operand types. `checked(...)` is a
+        // primary expression, so no outer parentheses are needed.
+        if (bin.Operator is "+" or "-" or "*")
+            return $"checked({left} {op} {right})";
         return $"({left} {op} {right})";
+    }
+
+    private static string EmitUnary(UnaryExpr un)
+    {
+        var operand = Emit(un.Operand);
+        var op = CommonEmitter.MapOperator(un.Operator);
+        // Guard unary negation: `checked(-x)` throws on the single overflowing
+        // case (negating the minimum value) instead of returning it unchanged.
+        if (un.Operator == "-")
+            return $"checked(-({operand}))";
+        return $"{op}({operand})";
     }
 
     private static string MapMemberName(string name) => name switch

@@ -18,11 +18,15 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
 
     public TrulicList<T> Add(T item) => new(Items.Add(item));
 
-    public T Get(int index) => Items[index];
+    // Indices are Trulic `Integer` (64-bit). A list cannot hold more than
+    // int.MaxValue elements, so any index outside int range is out of bounds:
+    // the checked cast throws OverflowException rather than wrapping a large
+    // index into a valid-looking position.
+    public T Get(long index) => Items[checked((int)index)];
 
-    public TrulicList<T> SetItem(int index, T value) => new(Items.SetItem(index, value));
+    public TrulicList<T> SetItem(long index, T value) => new(Items.SetItem(checked((int)index), value));
 
-    public TrulicList<T> UpdateItem(int index, Func<T, T> update) => SetItem(index, update(Get(index)));
+    public TrulicList<T> UpdateItem(long index, Func<T, T> update) => SetItem(index, update(Get(index)));
 
     public bool Contains(T item) => Items.Contains(item);
 

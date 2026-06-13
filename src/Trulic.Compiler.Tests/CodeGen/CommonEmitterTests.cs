@@ -6,7 +6,9 @@ namespace Trulic.Compiler.Tests.CodeGen;
 public class CommonEmitterTests
 {
     [Theory]
-    [InlineData("Integer", "int")]
+    [InlineData("Integer", "long")]
+    [InlineData("Int64", "long")]
+    [InlineData("Int32", "int")]
     [InlineData("Decimal", "decimal")]
     [InlineData("String", "string")]
     [InlineData("Boolean", "bool")]
@@ -32,7 +34,7 @@ public class CommonEmitterTests
     public void ResolveType_SimpleType()
     {
         var typeRef = TypeRef.Simple("Integer");
-        Assert.Equal("int", CommonEmitter.ResolveType(typeRef));
+        Assert.Equal("long", CommonEmitter.ResolveType(typeRef));
     }
 
     [Fact]
@@ -55,7 +57,7 @@ public class CommonEmitterTests
         var typeRef = new TypeRef("Result",
             [TypeRef.Simple("String"), TypeRef.Simple("Integer")],
             new SourceLocation(0, 0));
-        Assert.Equal("Result<string, int>", CommonEmitter.ResolveType(typeRef));
+        Assert.Equal("Result<string, long>", CommonEmitter.ResolveType(typeRef));
     }
 
     [Fact]
@@ -64,7 +66,7 @@ public class CommonEmitterTests
         var typeRef = new TypeRef("Map",
             [TypeRef.Simple("String"), TypeRef.Simple("Integer")],
             new SourceLocation(0, 0));
-        Assert.Equal("TrulicMap<string, int>", CommonEmitter.ResolveType(typeRef));
+        Assert.Equal("TrulicMap<string, long>", CommonEmitter.ResolveType(typeRef));
     }
 
     [Fact]

@@ -13,16 +13,16 @@ namespace Snapshot.Functions;
 /// <remarks>
 /// <para><strong>Variants:</strong></para>
 /// <list type="bullet">
-///   <item><description><c>DivideByZero(Attempted: int)</c></description></item>
+///   <item><description><c>DivideByZero(Attempted: long)</c></description></item>
 /// </list>
 /// </remarks>
 public abstract record DivisionError
 {
     private DivisionError() { }
 
-    public sealed record DivideByZero_(int Attempted) : DivisionError;
+    public sealed record DivideByZero_(long Attempted) : DivisionError;
 
-    public static DivisionError DivideByZero(int attempted) => new DivideByZero_(attempted);
+    public static DivisionError DivideByZero(long attempted) => new DivideByZero_(attempted);
 }
 
 // ==========================================================================
@@ -46,7 +46,7 @@ public static class FunctionsFunctions
     ///   <item><description>rejects division by zero: (10, 0) rejects DivisionError.DivideByZero(10)</description></item>
     /// </list>
     /// </remarks>
-    public static Result<decimal, DivisionError> Divide(int numerator, int denominator)
+    public static Result<decimal, DivisionError> Divide(long numerator, long denominator)
     {
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "numerator", numerator);
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "denominator", denominator);

@@ -18,7 +18,7 @@ namespace Snapshot.Examples;
 /// </remarks>
 public sealed record LineItem(
     string Sku,
-    int Quantity)
+    long Quantity)
 {
     /// <summary>Example: Standard</summary>
     public static readonly LineItem Standard = new(

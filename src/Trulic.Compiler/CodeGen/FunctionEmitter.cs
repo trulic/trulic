@@ -310,7 +310,7 @@ public static class FunctionEmitter
     /// </summary>
     private static bool IsEligibleForThisModifier(string resolvedCSharpType) => resolvedCSharpType switch
     {
-        "int" or "decimal" or "string" or "bool"
+        "int" or "long" or "decimal" or "string" or "bool"
             or "Guid" or "DateTimeOffset" or "DateOnly" or "TimeOnly"
             or "byte[]" => false,
         _ => true

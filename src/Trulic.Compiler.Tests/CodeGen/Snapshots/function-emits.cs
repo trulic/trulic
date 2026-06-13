@@ -13,16 +13,16 @@ namespace Snapshot.Events;
 /// <remarks>
 /// <para><strong>Variants:</strong></para>
 /// <list type="bullet">
-///   <item><description><c>ItemAdded(Sku: string, Quantity: int)</c></description></item>
+///   <item><description><c>ItemAdded(Sku: string, Quantity: long)</c></description></item>
 /// </list>
 /// </remarks>
 public abstract record OrderEvent : IDomainEvent
 {
     private OrderEvent() { }
 
-    public sealed record ItemAdded_(string Sku, int Quantity) : OrderEvent;
+    public sealed record ItemAdded_(string Sku, long Quantity) : OrderEvent;
 
-    public static OrderEvent ItemAdded(string sku, int quantity) => new ItemAdded_(sku, quantity);
+    public static OrderEvent ItemAdded(string sku, long quantity) => new ItemAdded_(sku, quantity);
 }
 
 // ==========================================================================
@@ -45,7 +45,7 @@ public static class EventsFunctions
     ///   <item><description>adds an item: (&quot;SKU-1&quot;, 2) == &quot;SKU-1&quot; emits [OrderEvent.ItemAdded { Sku: &quot;SKU-1&quot;, Quantity: 2 }]</description></item>
     /// </list>
     /// </remarks>
-    public static DomainOutcome<string> AddItem(string sku, int quantity)
+    public static DomainOutcome<string> AddItem(string sku, long quantity)
     {
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "sku", sku);
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "quantity", quantity);

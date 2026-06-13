@@ -534,7 +534,9 @@ Example C# mapping:
 
 | Trulic Type | Example C# Type        | Notes                                              |
 | :---------- | :--------------------- | :------------------------------------------------- |
-| `Integer`   | `long`                 | 64-bit signed. Guarded arithmetic.                 |
+| `Integer`   | `long`                 | 64-bit signed; the default integer. Alias of `Int64`. Guarded arithmetic — `+`, `-`, `*` are `checked`, so overflow throws rather than wrapping. |
+| `Int64`     | `long`                 | 64-bit signed, explicit width. Same as `Integer`. |
+| `Int32`     | `int`                  | 32-bit signed, for values that must stay narrow (e.g. CRC32, iteration counts). Guarded arithmetic. |
 | `Decimal`   | `decimal`              | 128-bit financial precision. In `proof` discharge: encoded as Z3 `Real`; non-exact division and rounding-bearing ops are statically refused (see #268). |
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |

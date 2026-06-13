@@ -15,7 +15,7 @@ public sealed class SymbolTable
 {
     private static readonly HashSet<string> BuiltInTypeNames = new()
     {
-        "Integer", "Decimal", "String", "Boolean", "Byte",
+        "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Byte",
         "Date", "Time", "DateTime", "Uuid", "Duration",
         "Money", "Quantity", "Sku", "Email", "Bytes", "ExternFault",
         "Weight", "Length", "Volume"

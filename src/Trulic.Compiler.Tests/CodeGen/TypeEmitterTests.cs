@@ -86,14 +86,14 @@ public class TypeEmitterTests
     }
 
     [Fact]
-    public void IntegerBaseType_UsesInt()
+    public void IntegerBaseType_UsesLong()
     {
         var code = EmitType("""
             module Test.T
             type Count: Integer
             """);
 
-        Assert.Contains("int Value", code);
+        Assert.Contains("long Value", code);
     }
 
     [Fact]

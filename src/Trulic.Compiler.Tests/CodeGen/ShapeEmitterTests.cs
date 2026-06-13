@@ -89,7 +89,7 @@ public class ShapeEmitterTests
 
         Assert.Contains("Guid Id", code);
         Assert.Contains("string Name", code);
-        Assert.Contains("int Count", code);
+        Assert.Contains("long Count", code);
         Assert.Contains("bool Active", code);
         Assert.Contains("DateTimeOffset CreatedAt", code);
         Assert.Contains("decimal Price", code);
