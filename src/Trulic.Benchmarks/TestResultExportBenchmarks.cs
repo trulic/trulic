@@ -58,25 +58,31 @@ public class TestResultExportBenchmarks
                 7 => VerificationState.Unverified,
                 _ => VerificationState.Verified,
             };
+            var moduleIndex = i % 20;
+            var entryName = $"Module{moduleIndex}.Function{i}_verify_case{i % 3}";
+            var sourceFile = $"src/Module{moduleIndex}.trulic";
+            var line = 10 + (i % 40);
+            var targetFunction = $"Module{moduleIndex}.Function{i}";
+
             results[i] = state == VerificationState.Failed
                 ? new VerificationResult(
-                    EntryName: $"Module{i % 20}.Function{i}_verify_case{i % 3}",
-                    SourceFile: $"src/Module{i % 20}.trulic",
-                    Line: 10 + (i % 40),
+                    EntryName: entryName,
+                    SourceFile: sourceFile,
+                    Line: line,
                     Column: 5,
                     State: state,
                     Message: "assertion did not hold",
                     Actual: (i * 2).ToString(System.Globalization.CultureInfo.InvariantCulture),
                     Expected: (i * 2 + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    TargetFunction: $"Module{i % 20}.Function{i}")
+                    TargetFunction: targetFunction)
                 : new VerificationResult(
-                    EntryName: $"Module{i % 20}.Function{i}_verify_case{i % 3}",
-                    SourceFile: $"src/Module{i % 20}.trulic",
-                    Line: 10 + (i % 40),
+                    EntryName: entryName,
+                    SourceFile: sourceFile,
+                    Line: line,
                     Column: 5,
                     State: state,
                     Message: state == VerificationState.Refused ? "decimal rounding refusal" : null,
-                    TargetFunction: $"Module{i % 20}.Function{i}");
+                    TargetFunction: targetFunction);
         }
         return results;
     }
