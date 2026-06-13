@@ -177,7 +177,21 @@ public sealed partial class Parser
         if (Kind is TokenKind.DecimalLiteral or TokenKind.IntegerLiteral)
         {
             var kind = Kind == TokenKind.DecimalLiteral ? LiteralKind.Decimal : LiteralKind.Integer;
-            return Spanned(new LiteralExpr(kind, Advance().Value, loc));
+            var tok = Advance();
+            // The increment is the grid to round to; a non-positive grid is
+            // meaningless and the runtime helper rejects it. The literal is
+            // known at parse time (the lexer strips any sign), so fail here
+            // rather than deferring to a runtime throw.
+            if (!decimal.TryParse(tok.Value, System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.InvariantCulture, out var increment) || increment <= 0m)
+            {
+                throw Error(
+                    $"the rounding increment must be positive, found `{tok.Value}`",
+                    tok,
+                    help: "the increment is the grid to round to, e.g. `rounded HalfUp by 0.05`");
+            }
+
+            return Spanned(new LiteralExpr(kind, tok.Value, loc));
         }
 
         throw Error(

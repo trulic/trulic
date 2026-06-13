@@ -141,6 +141,15 @@ public class ParserErrorPathTests
         AssertMessageContains(errors, "positive number");
     }
 
+    [Theory]
+    [InlineData("0")]
+    [InlineData("0.00")]
+    public void RoundedDivision_ByNonPositiveIncrement_Fails(string increment)
+    {
+        var errors = ParseErrors(WrapInFunction($"  return a / b rounded HalfUp by {increment};"));
+        AssertMessageContains(errors, "increment must be positive", $"`{increment}`");
+    }
+
     [Fact]
     public void RoundedSuffix_OnNonDivision_IsConsumedAndDropped()
     {

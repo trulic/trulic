@@ -157,15 +157,22 @@ public static class TrulicMath
         return Math.Sign(value) * Math.Ceiling(Math.Abs(value) * scale) / scale;
     }
 
-    private static decimal Pow10(int exponent)
+    // 10^0 .. 10^28 (10^28 < decimal.MaxValue ≈ 7.9e28). Built once so each
+    // rounding call is an O(1) lookup rather than an iterated multiply.
+    private static readonly decimal[] PowersOf10 = BuildPowersOf10();
+
+    private static decimal[] BuildPowersOf10()
     {
-        // exponent is already range-checked to 0..28 by Round.
-        decimal result = 1m;
-        for (var i = 0; i < exponent; i++)
+        var table = new decimal[29];
+        table[0] = 1m;
+        for (var i = 1; i < table.Length; i++)
         {
-            result *= 10m;
+            table[i] = table[i - 1] * 10m;
         }
 
-        return result;
+        return table;
     }
+
+    // exponent is already range-checked to 0..28 by Round.
+    private static decimal Pow10(int exponent) => PowersOf10[exponent];
 }

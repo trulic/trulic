@@ -534,8 +534,8 @@ Example C# mapping:
 
 | Trulic Type | Example C# Type        | Notes                                              |
 | :---------- | :--------------------- | :------------------------------------------------- |
-| `Integer`   | `long`                 | 64-bit signed; the default integer. Alias of `Int64`. Guarded arithmetic — `+`, `-`, `*` are `checked`, so overflow throws rather than wrapping. |
-| `Int64`     | `long`                 | 64-bit signed, explicit width. Same as `Integer`. |
+| `Integer`   | `long`                 | 64-bit signed; the default integer type. Guarded arithmetic — `+`, `-`, `*` are `checked`, so overflow throws rather than wrapping. |
+| `Int64`     | `long`                 | 64-bit signed, explicit-width spelling. Same representation as `Integer`, but a distinct (nominal) type name — the two are not interchangeable in type positions. Guarded arithmetic. |
 | `Int32`     | `int`                  | 32-bit signed, for values that must stay narrow (e.g. CRC32, iteration counts). Guarded arithmetic. |
 | `Decimal`   | `decimal`              | 128-bit financial precision. In `proof` discharge: encoded as Z3 `Real`; non-exact division and rounding-bearing ops are statically refused (see #268). |
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
@@ -1906,7 +1906,7 @@ For operations where the result must fit into a specific grid, use **Decorated D
 The **Target** defines the rounding grid:
 
 - **Scale:** `to <Places>` — round to N fractional digits, from `0` to `28` (the `Decimal` limit). The result type follows the scale: `to 0` yields a whole number (usable where an `Integer` is expected, such as a page count); `to N` for `N > 0` yields a `Decimal` at `N` places.
-- **Increment:** `by <Number>` — round to the nearest multiple of a positive number. Always yields a `Decimal` on that grid.
+- **Increment:** `by <number-literal>` — round to the nearest multiple of a positive numeric literal (e.g. `0.05`). The increment is a literal, not an arbitrary expression, and must be greater than zero. Always yields a `Decimal` on that grid.
 
 ```trulic
 // Decimal division with rounding to 4 decimal places

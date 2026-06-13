@@ -271,7 +271,10 @@ internal static class __TrulicParseSupport
             // hosts: accept only when integral and within Int64 range —
             // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
             case decimal d when d >= long.MinValue && d <= long.MaxValue && decimal.Truncate(d) == d: value = (long)d; return true;
-            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= long.MinValue && db <= long.MaxValue && System.Math.Floor(db) == db: value = (long)db; return true;
+            // long.MaxValue (2^63-1) is not representable as double; it rounds
+            // up to 2^63, so a strict upper bound is required — `<= long.MaxValue`
+            // would admit exactly 2^63, whose cast to long overflows.
+            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= long.MinValue && db < 9223372036854775808.0 && System.Math.Floor(db) == db: value = (long)db; return true;
         }
         if (raw is string s && long.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
         value = 0; return false;

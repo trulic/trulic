@@ -51,6 +51,24 @@ public class CodeGenCompilationTests
     }
 
     /// <summary>
+    /// A user-defined parseable generic instantiated with the new scalar widths
+    /// must pass boundary-parser analysis (no TRULIC2052) — the analyzer's scalar
+    /// set has to recognize Int32/Int64 the same way the emitter does.
+    /// </summary>
+    [Fact]
+    public void GenericInstantiation_WithInt32AndInt64_PassesBoundaryAnalysis()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.GenWidths
+            shape Box<T> { Value: T }
+            shape Holder {
+              Narrow: Box<Int32>
+              Wide: Box<Int64>
+            }
+            """);
+    }
+
+    /// <summary>
     /// The explicit-width integer types compile to their C# counterparts
     /// (`Int32`→`int`, `Int64`→`long`) and `Integer` is the 64-bit default, so a
     /// module mixing all three — including width-preserving arithmetic — builds.
