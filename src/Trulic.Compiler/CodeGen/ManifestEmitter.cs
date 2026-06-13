@@ -32,6 +32,20 @@ public static class ManifestEmitter
         Emit(module, Array.Empty<ModuleDecl>(), sourceFile: string.Empty);
 
     /// <summary>
+    /// True when <paramref name="module"/> has any verify-bearing function,
+    /// transition, or projection — i.e. <see cref="Emit"/> will produce a
+    /// manifest rather than yielding nothing (the early-out below). Lets a
+    /// whole-project caller (<see cref="CodeGenPipeline.EmitProject"/>) skip the
+    /// O(declarations²) transitive Logic Hash computation entirely when no
+    /// module in the project emits a manifest — e.g. a domain-types-only project
+    /// with no <c>verify</c> blocks, which paid nothing before that hoist.
+    /// </summary>
+    internal static bool HasVerifiableContent(ModuleDecl module) =>
+        module.Declarations.OfType<FunctionDecl>().Any(f => f.VerifyBlocks.Count > 0)
+        || TransitionDeclsWithVerify(module).Any()
+        || module.Declarations.OfType<ProjectionDecl>().Any(p => p.VerifyBlocks.Count > 0);
+
+    /// <summary>
     /// Emits the per-module manifest. <paramref name="sourceFile"/> is
     /// stamped onto every <c>VerifyEntry</c> so failures can be located
     /// in the originating <c>.trulic</c> file. Callers that don't have a
