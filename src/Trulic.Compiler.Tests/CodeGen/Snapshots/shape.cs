@@ -17,4 +17,342 @@ public sealed record Product(
     TrulicList<string> Tags,
     TrulicMap<string, string> Attributes)
 {
+
+    public static ParseResult<Product> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
+    public static ParseResult<Product> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
+
+    internal static ParseResult<Product> ParseAt(object? input, string path, bool draft)
+    {
+        var errors = new List<ParseError>();
+        IReadOnlyDictionary<string, object?> map;
+        if (input is null) map = ImmutableDictionary<string, object?>.Empty;
+        else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Product>(errors); }
+        // Name
+        string Name = default!;
+        bool __ok_Name = false;
+        var __has_Name = map.TryGetValue("Name", out var __raw_Name) && __raw_Name is not null;
+        if (!__has_Name) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Name"), "MissingRequired")); }
+        else
+        {
+            if (__TrulicParseSupport.TryString(__raw_Name, out var __v_0)) { Name = __v_0; __ok_Name = true; }
+            else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Name"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Name)));
+        }
+        // Price
+        decimal Price = default!;
+        bool __ok_Price = false;
+        var __has_Price = map.TryGetValue("Price", out var __raw_Price) && __raw_Price is not null;
+        if (!__has_Price) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Price"), "MissingRequired")); }
+        else
+        {
+            if (__TrulicParseSupport.TryDecimal(__raw_Price, out var __v_0)) { Price = __v_0; __ok_Price = true; }
+            else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Price"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Price)));
+        }
+        // Discount
+        Option<decimal> Discount = default!;
+        bool __ok_Discount = false;
+        var __has_Discount = map.TryGetValue("Discount", out var __raw_Discount) && __raw_Discount is not null;
+        if (!__has_Discount) { Discount = Option.None<decimal>(); __ok_Discount = true; }
+        else
+        {
+            decimal __opt_Discount = default!;
+            if (__TrulicParseSupport.TryDecimal(__raw_Discount, out var __v_0)) { __opt_Discount = __v_0; __ok_Discount = true; }
+            else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Discount"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Discount)));
+            if (__ok_Discount) Discount = Option.Some(__opt_Discount);
+        }
+        // Tags
+        TrulicList<string> Tags = default!;
+        bool __ok_Tags = false;
+        var __has_Tags = map.TryGetValue("Tags", out var __raw_Tags) && __raw_Tags is not null;
+        if (!__has_Tags) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Tags"), "MissingRequired")); }
+        else
+        {
+            if (!__TrulicParseSupport.AsList(__raw_Tags, out var __list_1)) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Tags"), "InvalidFormat"));
+            else
+            {
+                var __acc_1 = new List<string>();
+                bool __listOk_1 = true;
+                for (int __i_1 = 0; __i_1 < __list_1.Count; __i_1++)
+                {
+                    var __elemPath_1 = __TrulicParseSupport.Index(__TrulicParseSupport.Combine(path, "Tags"), __i_1);
+                    string __elem_1 = default!;
+                    bool __elemOk_1 = false;
+                    if (__list_1[__i_1] is null) errors.Add(new ParseError(__elemPath_1, "MissingRequired"));
+                    else
+                    {
+                        if (__TrulicParseSupport.TryString(__list_1[__i_1], out var __v_2)) { __elem_1 = __v_2; __elemOk_1 = true; }
+                        else errors.Add(new ParseError(__elemPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual(__list_1[__i_1])));
+                    }
+                    if (__elemOk_1) __acc_1.Add(__elem_1); else __listOk_1 = false;
+                }
+                if (__listOk_1) { Tags = TrulicList.Of(__acc_1.ToArray()); __ok_Tags = true; }
+            }
+        }
+        // Attributes
+        TrulicMap<string, string> Attributes = default!;
+        bool __ok_Attributes = false;
+        var __has_Attributes = map.TryGetValue("Attributes", out var __raw_Attributes) && __raw_Attributes is not null;
+        if (!__has_Attributes) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Attributes"), "MissingRequired")); }
+        else
+        {
+            if (!__TrulicParseSupport.AsMap(__raw_Attributes, out var __srcMap_1)) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Attributes"), "InvalidFormat"));
+            else
+            {
+                var __pairs_1 = new List<KeyValuePair<string, string>>();
+                bool __mapOk_1 = true;
+                foreach (var __k_1 in System.Linq.Enumerable.OrderBy(__srcMap_1.Keys, __kk_1 => __kk_1, StringComparer.Ordinal))
+                {
+                    var __entryPath_1 = __TrulicParseSupport.Key(__TrulicParseSupport.Combine(path, "Attributes"), __k_1);
+                    string __key_1 = default!;
+                    bool __keyOk_1 = false;
+                    if (__TrulicParseSupport.TryString((object?)__k_1, out var __v_2)) { __key_1 = __v_2; __keyOk_1 = true; }
+                    else errors.Add(new ParseError(__entryPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual((object?)__k_1)));
+                    string __val_1 = default!;
+                    bool __valOk_1 = false;
+                    var __rawVal_1 = __srcMap_1[__k_1];
+                    if (__rawVal_1 is null) errors.Add(new ParseError(__entryPath_1, "MissingRequired"));
+                    else
+                    {
+                        if (__TrulicParseSupport.TryString(__rawVal_1, out var __v_3)) { __val_1 = __v_3; __valOk_1 = true; }
+                        else errors.Add(new ParseError(__entryPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual(__rawVal_1)));
+                    }
+                    if (__keyOk_1 && __valOk_1) __pairs_1.Add(new KeyValuePair<string, string>(__key_1, __val_1)); else __mapOk_1 = false;
+                }
+                if (__mapOk_1) { var __mb_1 = TrulicMap.Empty<string, string>(); foreach (var __p_1 in __pairs_1) __mb_1 = __mb_1.Set(__p_1.Key, __p_1.Value); Attributes = __mb_1; __ok_Attributes = true; }
+            }
+        }
+        return errors.Count == 0 ? ParseResult.Success(new Product(Name, Price, Discount, Tags, Attributes)) : ParseResult.Failure<Product>(errors);
+    }
+}
+
+// ==========================================================================
+// __TrulicParseSupport.g.cs
+// ==========================================================================
+// <auto-generated/>
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Trulic.Runtime;
+
+namespace Snapshot.Shapes;
+
+internal static class __TrulicParseSupport
+{
+    internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;
+    internal static string Index(string path, int i) => path + "[" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
+    internal static string Key(string path, string key) => path + "[\"" + key.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"]";
+
+    internal static ParseError Redact(ParseError e) => new ParseError(e.Path, e.Code);
+
+    internal static System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
+        new System.Collections.Generic.Dictionary<string, string>
+        {
+            // Convert.ToString returns "" (not null) for a null input, so guard it explicitly.
+            ["actual"] = raw is null ? "null" : (System.Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture) ?? "null"),
+        };
+
+    internal static bool AsMap(object? raw, out System.Collections.Generic.IReadOnlyDictionary<string, object?> map)
+    {
+        if (raw is System.Collections.Generic.IReadOnlyDictionary<string, object?> ro) { map = ro; return true; }
+        if (raw is System.Collections.Generic.IDictionary<string, object?> d)
+        {
+            var copy = new System.Collections.Generic.Dictionary<string, object?>();
+            foreach (var kv in d) copy[kv.Key] = kv.Value;
+            map = copy; return true;
+        }
+        // Value-type dictionaries (e.g. Dictionary<string, int>, Hashtable,
+        // form collections) satisfy neither generic interface above because
+        // IReadOnlyDictionary<,> is covariant only over reference types.
+        if (raw is System.Collections.IDictionary ng)
+        {
+            var copy = new System.Collections.Generic.Dictionary<string, object?>();
+            foreach (System.Collections.DictionaryEntry kv in ng)
+                if (kv.Key is string sk) copy[sk] = kv.Value;
+            map = copy; return true;
+        }
+        // System.Text.Json object: project its properties into a boxed map.
+        if (raw is System.Text.Json.JsonElement jo && jo.ValueKind == System.Text.Json.JsonValueKind.Object)
+        {
+            var copy = new System.Collections.Generic.Dictionary<string, object?>();
+            foreach (var prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
+            map = copy; return true;
+        }
+        map = System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty; return false;
+    }
+
+    // Normalizes a System.Text.Json scalar to a boxed CLR primitive (or
+    // null), so the Try* coercions and null checks see the same shapes a
+    // Newtonsoft/form/CSV host produces. Objects and arrays pass through
+    // as JsonElement for AsMap/AsList to recurse into.
+    internal static object? Unwrap(object? raw)
+    {
+        if (raw is not System.Text.Json.JsonElement je) return raw;
+        switch (je.ValueKind)
+        {
+            case System.Text.Json.JsonValueKind.String: return je.GetString();
+            case System.Text.Json.JsonValueKind.True: return true;
+            case System.Text.Json.JsonValueKind.False: return false;
+            case System.Text.Json.JsonValueKind.Null:
+            case System.Text.Json.JsonValueKind.Undefined: return null;
+            case System.Text.Json.JsonValueKind.Number:
+                if (je.TryGetInt64(out var __l)) return __l;
+                if (je.TryGetDecimal(out var __m)) return __m;
+                return je.GetDouble();
+            default: return je;
+        }
+    }
+
+    internal static bool AsList(object? raw, out System.Collections.Generic.IReadOnlyList<object?> list)
+    {
+        if (raw is System.Collections.Generic.IReadOnlyList<object?> rl) { list = rl; return true; }
+        // System.Text.Json array: project its elements (scalars boxed).
+        if (raw is System.Text.Json.JsonElement je)
+        {
+            if (je.ValueKind != System.Text.Json.JsonValueKind.Array) { list = System.Array.Empty<object?>(); return false; }
+            var jl = new System.Collections.Generic.List<object?>();
+            foreach (var __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
+            list = jl; return true;
+        }
+        // A string is IEnumerable<char>, a dictionary is IEnumerable of
+        // entries, and byte[] is IEnumerable<byte>; none of these is a list.
+        if (raw is string || raw is System.Collections.IDictionary || raw is byte[]) { list = System.Array.Empty<object?>(); return false; }
+        if (raw is System.Collections.IEnumerable e)
+        {
+            var tmp = new System.Collections.Generic.List<object?>();
+            foreach (var x in e) tmp.Add(x);
+            list = tmp; return true;
+        }
+        list = System.Array.Empty<object?>(); return false;
+    }
+
+    internal static bool TryString(object? raw, out string value)
+    {
+        if (Unwrap(raw) is string s) { value = s; return true; }
+        value = ""; return false;
+    }
+
+    internal static bool TryInt(object? raw, out int value)
+    {
+        raw = Unwrap(raw);
+        switch (raw)
+        {
+            case int i: value = i; return true;
+            case long l when l >= int.MinValue && l <= int.MaxValue: value = (int)l; return true;
+            case short sh: value = sh; return true;
+            case byte b: value = b; return true;
+            case sbyte sb: value = sb; return true;
+            case ushort us: value = us; return true;
+            case uint ui when ui <= int.MaxValue: value = (int)ui; return true;
+            case ulong ul when ul <= int.MaxValue: value = (int)ul; return true;
+            // Numeric values boxed as decimal/double by JSON and dynamic
+            // hosts: accept only when integral and within Int32 range —
+            // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
+            case decimal d when d >= int.MinValue && d <= int.MaxValue && decimal.Truncate(d) == d: value = (int)d; return true;
+            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= int.MinValue && db <= int.MaxValue && System.Math.Floor(db) == db: value = (int)db; return true;
+        }
+        if (raw is string s && int.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+        value = 0; return false;
+    }
+
+    internal static bool TryLong(object? raw, out long value)
+    {
+        raw = Unwrap(raw);
+        switch (raw)
+        {
+            case long l: value = l; return true;
+            case int i: value = i; return true;
+            case short sh: value = sh; return true;
+            case byte b: value = b; return true;
+            case sbyte sb: value = sb; return true;
+            case ushort us: value = us; return true;
+            case uint ui: value = ui; return true;
+            case ulong ul when ul <= long.MaxValue: value = (long)ul; return true;
+            // Numeric values boxed as decimal/double by JSON and dynamic
+            // hosts: accept only when integral and within Int64 range —
+            // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
+            case decimal d when d >= long.MinValue && d <= long.MaxValue && decimal.Truncate(d) == d: value = (long)d; return true;
+            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= long.MinValue && db <= long.MaxValue && System.Math.Floor(db) == db: value = (long)db; return true;
+        }
+        if (raw is string s && long.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+        value = 0; return false;
+    }
+
+    internal static bool TryDecimal(object? raw, out decimal value)
+    {
+        raw = Unwrap(raw);
+        switch (raw)
+        {
+            case decimal d: value = d; return true;
+            case int i: value = i; return true;
+            case long l: value = l; return true;
+            // Guard the decimal conversion: NaN/Infinity and out-of-range
+            // magnitudes throw OverflowException rather than coerce, which
+            // would crash the parser instead of yielding InvalidFormat.
+            // Bounds are strict: (double)decimal.MaxValue rounds up to 2^96
+            // (> decimal.MaxValue), so `<=` would let exactly 2^96 through
+            // and the cast would still throw.
+            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db > (double)decimal.MinValue && db < (double)decimal.MaxValue: value = (decimal)db; return true;
+            case float f when !float.IsNaN(f) && !float.IsInfinity(f) && f > (float)decimal.MinValue && f < (float)decimal.MaxValue: value = (decimal)f; return true;
+        }
+        if (raw is string s && decimal.TryParse(s, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+        value = 0m; return false;
+    }
+
+    internal static bool TryBool(object? raw, out bool value)
+    {
+        raw = Unwrap(raw);
+        if (raw is bool b) { value = b; return true; }
+        if (raw is string s && bool.TryParse(s, out var p)) { value = p; return true; }
+        value = false; return false;
+    }
+
+    internal static bool TryGuid(object? raw, out System.Guid value)
+    {
+        raw = Unwrap(raw);
+        if (raw is System.Guid g) { value = g; return true; }
+        if (raw is string s && System.Guid.TryParse(s, out var p)) { value = p; return true; }
+        value = default; return false;
+    }
+
+    internal static bool TryDateTimeOffset(object? raw, out System.DateTimeOffset value)
+    {
+        raw = Unwrap(raw);
+        if (raw is System.DateTimeOffset d) { value = d; return true; }
+        // JSON deserializers and DB drivers commonly hand back DateTime.
+        if (raw is System.DateTime dt) { value = dt; return true; }
+        if (raw is string s && System.DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
+        value = default; return false;
+    }
+
+    internal static bool TryDateOnly(object? raw, out System.DateOnly value)
+    {
+        raw = Unwrap(raw);
+        if (raw is System.DateOnly d) { value = d; return true; }
+        if (raw is System.DateTime dt) { value = System.DateOnly.FromDateTime(dt); return true; }
+        if (raw is System.DateTimeOffset dto) { value = System.DateOnly.FromDateTime(dto.DateTime); return true; }
+        if (raw is string s && System.DateOnly.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
+        value = default; return false;
+    }
+
+    internal static bool TryTimeOnly(object? raw, out System.TimeOnly value)
+    {
+        raw = Unwrap(raw);
+        if (raw is System.TimeOnly t) { value = t; return true; }
+        if (raw is System.DateTime dt) { value = System.TimeOnly.FromDateTime(dt); return true; }
+        if (raw is System.DateTimeOffset dto) { value = System.TimeOnly.FromDateTime(dto.DateTime); return true; }
+        if (raw is string s && System.TimeOnly.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
+        value = default; return false;
+    }
+
+    internal static bool TryBytes(object? raw, out byte[] value)
+    {
+        raw = Unwrap(raw);
+        if (raw is byte[] b) { value = b; return true; }
+        if (raw is string s)
+        {
+            try { value = System.Convert.FromBase64String(s); return true; }
+            catch (System.FormatException) { }
+        }
+        value = System.Array.Empty<byte>(); return false;
+    }
 }

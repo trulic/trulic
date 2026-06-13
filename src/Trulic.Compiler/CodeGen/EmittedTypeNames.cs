@@ -23,6 +23,14 @@ public static class EmittedTypeNames
     public static string ForTag(string tagName) => tagName + "Attribute";
 
     /// <summary>
+    /// The per-module helper class hosting the untyped-input coercion routines
+    /// the generated boundary parsers (#269/#270) call. Emitted once per module
+    /// that has any parseable type. The parsers themselves are emitted as
+    /// <c>static</c> members on each type.
+    /// </summary>
+    public const string ParseSupportClass = "__TrulicParseSupport";
+
+    /// <summary>
     /// A shape/entity transitions block emits as a static
     /// <c>{Name}Transitions</c> class alongside the shape/entity record.
     /// </summary>

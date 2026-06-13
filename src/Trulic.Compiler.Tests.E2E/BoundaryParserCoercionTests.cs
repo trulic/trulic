@@ -1,0 +1,495 @@
+using System.Collections;
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Boundary-hardening coverage for the emitted <c>__TrulicParseSupport</c>
+/// coercion helpers: untyped temporal inputs (a <see cref="DateTime"/> where a
+/// <c>DateTime</c>/<c>Date</c>/<c>Time</c> field is declared), out-of-range and
+/// non-finite floating-point inputs on a <c>Decimal</c> field (which must yield
+/// <c>InvalidFormat</c> rather than throw <see cref="OverflowException"/>), and
+/// value-type / non-generic dictionaries that satisfy neither generic dictionary
+/// interface but should still bind as a shape's input map.
+/// </summary>
+public sealed class BoundaryParserCoercionTests
+{
+    private const string Fixture = """
+        module Test.Coercion
+
+        shape Event {
+          When: DateTime
+          Day: Date
+          At: Time
+          Price: Decimal
+        }
+
+        shape Wrapper {
+          Inner: Event
+        }
+
+        shape Bag {
+          Amounts: List<Decimal>
+          Labels: Map<String, String>
+        }
+
+        shape OptBag {
+          Amounts: List<Option<Decimal>>
+          Labels: Map<String, Option<Decimal>>
+        }
+
+        shape Misc {
+          N: Int32
+          Flag: Boolean
+          Label: String
+        }
+
+        type Amount: Decimal
+          check value > 0 rejects InvalidAmount("amount must be positive")
+
+        type NonEmptyAmounts: List<Amount>
+          check value.length > 0 rejects EmptyList("at least one amount required")
+
+        union Note {
+          Plain
+          Tagged(Text: String, Label: Option<String>)
+        }
+
+        shape Ratio {
+          Total: Decimal
+          Count: Integer
+          check (Total / Count rounded HalfUp to 2) >= 0.0 rejects BadRatio because "ratio must be non-negative"
+        }
+
+        shape Page<T> {
+          Items: List<T>
+          Total: Integer
+        }
+
+        type AmountPage: Page<Amount>
+        """;
+
+    private static readonly Assembly Compiled = CompileFixture();
+
+    private static (bool IsSuccess, IReadOnlyList<ParseError> Errors) Parse(
+        string typeName, IReadOnlyDictionary<string, object?> input)
+    {
+        var type = Compiled.GetType($"Test.Coercion.{typeName}")
+            ?? throw new InvalidOperationException($"{typeName} not emitted");
+        var method = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"{typeName}.Parse not found");
+        var result = method.Invoke(null, new object?[] { input })!;
+        var isSuccess = (bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!;
+        var errorsObj = result.GetType().GetProperty("Errors")!.GetValue(result)!;
+        var errors = ((IEnumerable)errorsObj).Cast<ParseError>().ToList();
+        return (isSuccess, errors);
+    }
+
+    private static Dictionary<string, object?> ValidEvent() => new()
+    {
+        ["When"] = new DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Utc),
+        ["Day"] = new DateTime(2026, 6, 11),
+        ["At"] = new DateTime(2026, 6, 11, 9, 30, 0),
+        ["Price"] = 12.5m,
+    };
+
+    // -------------------------------------------------------------------------
+    // Temporal coercion: a raw DateTime / DateTimeOffset satisfies the temporal
+    // fields (JSON and DB layers routinely hand back DateTime).
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void TemporalFields_AcceptRawDateTime()
+    {
+        var (ok, errors) = Parse("Event", ValidEvent());
+        Assert.True(ok, string.Join("; ", errors));
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void TemporalFields_AcceptRawDateTimeOffset()
+    {
+        var input = ValidEvent();
+        input["When"] = new DateTimeOffset(2026, 6, 11, 9, 30, 0, TimeSpan.Zero);
+        input["Day"] = new DateTimeOffset(2026, 6, 11, 0, 0, 0, TimeSpan.Zero);
+        input["At"] = new DateTimeOffset(2026, 6, 11, 9, 30, 0, TimeSpan.Zero);
+        var (ok, errors) = Parse("Event", input);
+        Assert.True(ok, string.Join("; ", errors));
+        Assert.Empty(errors);
+    }
+
+    // -------------------------------------------------------------------------
+    // Decimal coercion: out-of-range / non-finite doubles must NOT throw
+    // OverflowException — they degrade to InvalidFormat.
+    // -------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(double.MaxValue)]
+    [InlineData(double.MinValue)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void DecimalField_NonCoercibleDouble_IsInvalidFormat(double value)
+    {
+        var input = ValidEvent();
+        input["Price"] = value;
+        var (ok, errors) = Parse("Event", input);
+        Assert.False(ok);
+        var priceErr = Assert.Single(errors, e => e.Path == "Price");
+        Assert.Equal("InvalidFormat", priceErr.Code);
+    }
+
+    [Fact]
+    public void DecimalField_InRangeDouble_Coerces()
+    {
+        var input = ValidEvent();
+        input["Price"] = 19.99d;
+        var (ok, errors) = Parse("Event", input);
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void DecimalField_ExactlyTwoTo96Double_IsInvalidFormat()
+    {
+        // (double)decimal.MaxValue rounds up to 2^96, which is > decimal.MaxValue.
+        // A `<=` bound would admit exactly 2^96 and the cast would still throw —
+        // the strict bound must reject it as InvalidFormat instead of crashing.
+        var input = ValidEvent();
+        input["Price"] = Math.Pow(2, 96);
+        var (ok, errors) = Parse("Event", input);
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "Price" && e.Code == "InvalidFormat");
+    }
+
+    // -------------------------------------------------------------------------
+    // List coercion: a dictionary is IEnumerable but is not a list.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void ListField_RejectsDictionary()
+    {
+        var input = new Dictionary<string, object?>
+        {
+            ["Amounts"] = new Dictionary<string, object?> { ["a"] = 1m },
+            ["Labels"] = new Dictionary<string, object?>(),
+        };
+        var (ok, errors) = Parse("Bag", input);
+        Assert.False(ok);
+        var err = Assert.Single(errors, e => e.Path == "Amounts");
+        Assert.Equal("InvalidFormat", err.Code);
+    }
+
+    // -------------------------------------------------------------------------
+    // Map-key path escaping: a key with quotes/backslashes stays well-formed.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void MapKey_WithQuote_IsEscapedInPath()
+    {
+        var input = new Dictionary<string, object?>
+        {
+            ["Amounts"] = new List<object?>(),
+            ["Labels"] = new Dictionary<string, object?> { ["a\"b"] = 5 }, // non-string value fails
+        };
+        var (ok, errors) = Parse("Bag", input);
+        Assert.False(ok);
+        // The quote in the key is backslash-escaped so the path is unambiguous.
+        var err = Assert.Single(errors, e => e.Code == "InvalidFormat" && e.Path.StartsWith("Labels["));
+        Assert.Equal("Labels[\"a\\\"b\"]", err.Path);
+    }
+
+    // -------------------------------------------------------------------------
+    // Map coercion: a non-generic / value-type dictionary still binds as a
+    // shape's input map (IReadOnlyDictionary<,> is covariant only over refs).
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void NestedShape_AcceptsNonGenericDictionary()
+    {
+        var inner = new Hashtable
+        {
+            ["When"] = new DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Utc),
+            ["Day"] = new DateTime(2026, 6, 11),
+            ["At"] = new DateTime(2026, 6, 11, 9, 30, 0),
+            ["Price"] = 12.5m,
+        };
+        var (ok, errors) = Parse("Wrapper", new Dictionary<string, object?> { ["Inner"] = inner });
+        Assert.True(ok, string.Join("; ", errors));
+        Assert.Empty(errors);
+    }
+
+    // -------------------------------------------------------------------------
+    // Option inside a collection: a null element/value parses as None, not a
+    // missing element/entry.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void ListOfOption_NullElement_IsNoneNotMissing()
+    {
+        var input = new Dictionary<string, object?>
+        {
+            ["Amounts"] = new List<object?> { 1m, null, 3m },
+            ["Labels"] = new Dictionary<string, object?>(),
+        };
+        var (ok, errors) = Parse("OptBag", input);
+        Assert.True(ok, string.Join("; ", errors));
+        Assert.DoesNotContain(errors, e => e.Code == "MissingRequired");
+    }
+
+    [Fact]
+    public void MapOfOption_NullValue_IsNoneNotMissing()
+    {
+        var input = new Dictionary<string, object?>
+        {
+            ["Amounts"] = new List<object?>(),
+            ["Labels"] = new Dictionary<string, object?> { ["a"] = 1m, ["b"] = null },
+        };
+        var (ok, errors) = Parse("OptBag", input);
+        Assert.True(ok, string.Join("; ", errors));
+        Assert.DoesNotContain(errors, e => e.Code == "MissingRequired");
+    }
+
+    // -------------------------------------------------------------------------
+    // Container aliases: `type X: List<Y>` accepts untyped boundary input and
+    // runs its own length check, instead of demanding a pre-built TrulicList.
+    // -------------------------------------------------------------------------
+
+    private static (bool IsSuccess, IReadOnlyList<ParseError> Errors) ParseScalar(string typeName, object? input)
+    {
+        var type = Compiled.GetType($"Test.Coercion.{typeName}")
+            ?? throw new InvalidOperationException($"{typeName} not emitted");
+        var method = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"{typeName}.Parse not found");
+        var result = method.Invoke(null, new[] { input })!;
+        var isSuccess = (bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!;
+        var errorsObj = result.GetType().GetProperty("Errors")!.GetValue(result)!;
+        return (isSuccess, ((IEnumerable)errorsObj).Cast<ParseError>().ToList());
+    }
+
+    [Fact]
+    public void ContainerAlias_AcceptsListBoundaryInput()
+    {
+        var (ok, errors) = ParseScalar("NonEmptyAmounts", new List<object?> { 1m, 2m });
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void ContainerAlias_EmptyList_FailsOwnCheck()
+    {
+        var (ok, errors) = ParseScalar("NonEmptyAmounts", new List<object?>());
+        Assert.False(ok);
+        var err = Assert.Single(errors);
+        Assert.Equal("EmptyList", err.Code);
+    }
+
+    [Fact]
+    public void ContainerAlias_ElementFailure_IsIndexAnchored()
+    {
+        var (ok, errors) = ParseScalar("NonEmptyAmounts", new List<object?> { 1m, -5m });
+        Assert.False(ok);
+        var err = Assert.Single(errors, e => e.Path == "[1]");
+        Assert.Equal("InvalidAmount", err.Code);
+    }
+
+    // -------------------------------------------------------------------------
+    // Integer coercion: accept integral numeric boxings (double/decimal/long),
+    // reject non-integral and out-of-range without throwing.
+    // -------------------------------------------------------------------------
+
+    private static Dictionary<string, object?> Misc(object? n) =>
+        new() { ["N"] = n, ["Flag"] = true, ["Label"] = "x" };
+
+    [Theory]
+    [InlineData(5)]            // int
+    [InlineData(5L)]           // long
+    [InlineData(5.0)]          // integral double (common JSON/Newtonsoft boxing)
+    public void IntField_AcceptsIntegralNumericBoxings(object n)
+    {
+        var (ok, errors) = Parse("Misc", Misc(n));
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void IntField_AcceptsIntegralDecimal()
+    {
+        var (ok, errors) = Parse("Misc", Misc(5m));
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void IntField_RejectsNonIntegralDouble()
+    {
+        var (ok, errors) = Parse("Misc", Misc(5.5));
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "N" && e.Code == "InvalidFormat");
+    }
+
+    [Fact]
+    public void IntField_OverflowingLong_IsInvalidFormatNotThrow()
+    {
+        var (ok, errors) = Parse("Misc", Misc((long)int.MaxValue + 1));
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "N" && e.Code == "InvalidFormat");
+    }
+
+    // -------------------------------------------------------------------------
+    // Strict coercions: numbers aren't stringified, non-bool isn't booleanized,
+    // present-but-null is treated as a missing required field.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void StringField_DoesNotStringifyNumbers()
+    {
+        var input = Misc(1);
+        input["Label"] = 42; // a number is not a String
+        var (ok, errors) = Parse("Misc", input);
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "Label" && e.Code == "InvalidFormat");
+    }
+
+    [Fact]
+    public void BoolField_AcceptsBoolAndStringButNotInteger()
+    {
+        Assert.True(Parse("Misc", Misc(1)).IsSuccess);
+        var asString = Misc(1); asString["Flag"] = "true";
+        Assert.True(Parse("Misc", asString).IsSuccess);
+        var asInt = Misc(1); asInt["Flag"] = 1; // 1 is not a Boolean
+        var (ok, errors) = Parse("Misc", asInt);
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "Flag" && e.Code == "InvalidFormat");
+    }
+
+    [Fact]
+    public void PresentButNullRequiredField_IsMissingRequired()
+    {
+        var input = Misc(1);
+        input["Flag"] = null; // present key, null value
+        var (ok, errors) = Parse("Misc", input);
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "Flag" && e.Code == "MissingRequired");
+    }
+
+    // -------------------------------------------------------------------------
+    // System.Text.Json: JsonElement values (scalars, nested object, array)
+    // are unwrapped, so STJ-to-object input parses like boxed primitives.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void JsonElementScalars_AreUnwrapped()
+    {
+        using var doc = JsonDocument.Parse(
+            """{ "When": "2026-06-11T09:30:00Z", "Day": "2026-06-11", "At": "09:30:00", "Price": 12.5 }""");
+        var input = new Dictionary<string, object?>();
+        foreach (var p in doc.RootElement.EnumerateObject()) input[p.Name] = p.Value;
+        var (ok, errors) = Parse("Event", input);
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void JsonElementNestedObject_IsUnwrappedAsMap()
+    {
+        using var doc = JsonDocument.Parse(
+            """{ "Inner": { "When": "2026-06-11T09:30:00Z", "Day": "2026-06-11", "At": "09:30:00", "Price": 1 } }""");
+        var input = new Dictionary<string, object?> { ["Inner"] = doc.RootElement.GetProperty("Inner") };
+        var (ok, errors) = Parse("Wrapper", input);
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void JsonElementArray_IsUnwrappedAsList()
+    {
+        using var doc = JsonDocument.Parse("""{ "Amounts": [1, 2.5, 3], "Labels": {} }""");
+        var input = new Dictionary<string, object?>
+        {
+            ["Amounts"] = doc.RootElement.GetProperty("Amounts"),
+            ["Labels"] = doc.RootElement.GetProperty("Labels"),
+        };
+        var (ok, errors) = Parse("Bag", input);
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    // -------------------------------------------------------------------------
+    // Union variant with an Option field: absent => None, not MissingRequired.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void UnionVariant_AbsentOptionalField_IsNoneNotMissing()
+    {
+        var (ok, errors) = Parse("Note", new Dictionary<string, object?>
+        {
+            ["$type"] = "Tagged",
+            ["Text"] = "hi", // Label (Option<String>) absent
+        });
+        Assert.True(ok, string.Join("; ", errors));
+        Assert.DoesNotContain(errors, e => e.Code == "MissingRequired");
+    }
+
+    // -------------------------------------------------------------------------
+    // Cross-field check using a rounded-division expression: the check must be
+    // gated on the fields it references, so an invalid Count defers it (and
+    // avoids evaluating Total / Count with Count's default 0).
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void RoundedDivisionCrossFieldCheck_IsGatedOnReferencedFields()
+    {
+        var (ok, errors) = Parse("Ratio", new Dictionary<string, object?>
+        {
+            ["Total"] = 10m,
+            ["Count"] = "nan", // invalid -> the check must not fire on a default Count
+        });
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "Count" && e.Code == "InvalidFormat");
+        Assert.DoesNotContain(errors, e => e.Code == "Custom:BadRatio");
+    }
+
+    // -------------------------------------------------------------------------
+    // Generic alias base: `type AmountPage: Page<Amount>` accepts boundary input
+    // (threads the element parser) instead of emitting uncompilable C#.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void GenericAliasBase_ParsesBoundaryInput()
+    {
+        var (ok, errors) = ParseScalar("AmountPage", new Dictionary<string, object?>
+        {
+            ["Items"] = new List<object?> { 1m, 2m },
+            ["Total"] = 2,
+        });
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    private static Assembly CompileFixture()
+    {
+        var module = TrulicParser.Parse(Fixture);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        var errors = analysis.Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
+        if (errors.Count > 0)
+            throw new InvalidOperationException(
+                "Fixture failed analysis:\n" + string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var compilation = CSharpCompilation.Create(
+            "Coercion_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var pe = new MemoryStream();
+        var result = compilation.Emit(pe);
+        if (!result.Success)
+            throw new InvalidOperationException(
+                "Fixture failed to compile:\n" + string.Join("\n",
+                    result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+                        .Select(d => $"  {d.Location}: {d.GetMessage()}")));
+        return Assembly.Load(pe.ToArray());
+    }
+}

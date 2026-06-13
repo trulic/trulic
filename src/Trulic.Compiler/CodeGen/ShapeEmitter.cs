@@ -8,7 +8,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class ShapeEmitter
 {
-    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null)
+    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null)
     {
         var sb = new StringBuilder();
         var name = decl.Name;
@@ -48,6 +48,13 @@ public static class ShapeEmitter
         foreach (var example in decl.Examples)
         {
             EmitExample(sb, name, example, decl.Fields);
+        }
+
+        // Accumulating boundary parsers (#269/#270)
+        if (parserRegistry is not null && ParserEmitter.EmitMembers(decl, parserRegistry) is { } parsers)
+        {
+            sb.AppendLine();
+            sb.Append(parsers);
         }
 
         sb.AppendLine("}");

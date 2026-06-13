@@ -56,6 +56,7 @@ TRULIC2048	TagAssertionImpossible
 TRULIC2049	UnreachableMatchArm
 TRULIC2050	NonExpressionMatchArm
 TRULIC2051	ExamplesImportRestriction
+TRULIC2052	BoundaryParserUnsupportedType
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

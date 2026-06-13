@@ -1,0 +1,65 @@
+# Parse Error Codes
+
+The `Code` field of a `ParseError` (see `docs/spec/parse-result.schema.json`)
+is a stable contract between the boundary parsers and their hosts. These are
+**not** `TRULIC` diagnostic codes — they never appear in compiler output — but
+they carry the same stability guarantee: a host pattern-matches on `Code`, so a
+code's meaning never changes and a code is never reused for a different failure.
+
+`Message` is not part of this contract. It is rendered English that may change
+between versions; `Code` is the handle to branch on.
+
+## Standard vocabulary
+
+| Code | Meaning |
+|---|---|
+| `MissingRequired` | A required field is absent from the input. |
+| `InvalidFormat` | A value is present but is not the expected primitive shape (e.g. a string where a number was expected, an unparseable date). |
+| `OutOfRange` | A value is present and well-formed but outside the type's `check`-defined range. |
+| `InvalidLength` | A string or list length is outside the permitted bounds. |
+| `EmptyList` | A required non-empty list is empty. |
+| `UnknownUnionTag` | A union discriminator value matches no declared variant. The `Meta.availableTags` payload lists the legal tags. |
+| `Invalid<TypeName>` | A typed alias whose dedicated semantics failed — the code matches the alias name (`Email` → `InvalidEmail`, `Url` → `InvalidUrl`). Produced when the alias's `check` rejection kind is named to match. |
+
+## Mapping a `check` to a code
+
+Every `rejects` kind on a `check` predicate maps deterministically and totally
+to a code, in this order:
+
+1. **Explicit name wins.** If the rejection kind name is a recognized standard
+   name from the table above, or — for a constrained alias — matches the
+   `Invalid<AliasName>` family, the `Code` is that name.
+2. **Rescue-inference** (single-subject checks only — an alias check or a
+   shape/entity check that references exactly one field; **never** a cross-field
+   check). When the kind name would otherwise fall to `Custom:`, an unambiguous
+   predicate shape upgrades it to a standard code:
+   - a numeric range comparison on the value (`>=`, `<=`, `>`, `<`, or an `&&`
+     of them) → `OutOfRange`;
+   - a `.length` bound → `InvalidLength`, except `length > 0` / `length >= 1` on
+     a list-typed value → `EmptyList`.
+   Ambiguous or compound predicates (e.g. `contains`, membership, regex) are not
+   inferred.
+3. **Custom fallback.** Otherwise the `Code` is the rejection kind prefixed with
+   `Custom:` — e.g. a shape `check … rejects InvalidTotal` (a cross-field
+   invariant) produces `Custom:InvalidTotal`.
+
+Because an explicit standard/alias-family name always wins, the author retains
+full control of the emitted code by naming the kind; inference only ever
+*rescues* a kind that would otherwise be `Custom:`. The `Custom:` prefix keeps
+user-declared kinds distinguishable from the standard vocabulary in a single
+string field, so a host switches on the prefix without a second `IsCustom` flag.
+
+## Structural vs. check-derived codes
+
+`MissingRequired`, `InvalidFormat`, `UnknownUnionTag`, and `EmptyList` are
+**structural** — the parser emits them from the shape of the input before any
+user `check` runs. The remaining codes are **check-derived** — they come from a
+`check` predicate's rejection kind via the mapping above. This split is what
+makes the mapping total and deterministic: every failure has exactly one code.
+
+## Relationship to the spec
+
+This vocabulary is locked alongside the `ParseError` / `ParseResult` shape in
+`docs/spec/parse-result.schema.json` and versioned in
+`docs/spec/parse-result.CHANGELOG.md`. The `Code` pattern in the schema accepts
+exactly the names described here.

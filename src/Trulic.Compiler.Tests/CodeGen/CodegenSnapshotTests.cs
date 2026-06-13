@@ -81,6 +81,7 @@ public class CodegenSnapshotTests
     [InlineData("capabilities")]
     [InlineData("example")]
     [InlineData("tag")]
+    [InlineData("parser")]
     public void CodegenForm_MatchesGolden(string form)
     {
         var module = ParseAndAnalyze(ReadFixture(form));
@@ -106,7 +107,9 @@ public class CodegenSnapshotTests
     public void ModuleName_MapsToNamespace(string moduleName)
     {
         var module = ParseAndAnalyze($"module {moduleName}\ntype Marker: String\n");
-        var emitted = CSharpEmitter.Emit(module).Single().SourceText;
+        // A type alias now also emits its parser and the per-module parse-support
+        // file; every emitted file lands in the module's namespace.
+        var emitted = string.Concat(CSharpEmitter.Emit(module).Select(e => e.SourceText));
         Assert.Contains($"namespace {moduleName};", emitted, StringComparison.Ordinal);
     }
 

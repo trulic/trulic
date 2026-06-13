@@ -550,6 +550,13 @@ Example C# mapping:
 | `Uuid`      | `Guid`                 | Canonical RFC 4122.                                |
 | `Seed`      | `TrulicSeed`           | Opaque 64-bit state for PRNG.                      |
 
+There is no `float` / `double`. `Decimal` is the only fractional type, because
+IEEE 754 cannot be soundly encoded against the narrow SMT tier — admitting it
+would force every proof that touched it into `refused` / `unverified` and leak
+platform non-determinism into domain logic. Floating-point values are accepted
+only at the boundary parser, where they are validated and coerced into `Integer`
+or `Decimal`. See [ADR-0007](adr/0007-no-floating-point-types.md).
+
 ## 3.2 Physical Units
 
 Trulic provides type-safe physical units to prevent conversion errors. The backing implementation is a lightweight native subset inspired by `UnitsNet`, ensuring portability without external dependencies.
@@ -1635,6 +1642,8 @@ To preserve host ergonomics without overload explosion, tooling can introduce an
   3. Returns a deterministic error on the first validation failure (fail-fast)
 - **Trulic Code**: Function signatures remain clean. An internal wrapper mechanism handles validation at the boundary; this is transparent to Trulic code.
 - **Benefit**: Host code can call functions ergonomically (e.g., `Process("12345")`) while maintaining the guarantee that all values inside Trulic are valid by construction.
+
+This input-binding phase is **fail-fast**. Boundaries that need *all* errors at once — API responses, form rendering, batch imports — use the accumulating parsers (`Parse` / `ParseDraft`) instead. Their `ParseError` / `ParseResult` shape, path format, error-code vocabulary, and draft-mode semantics are a versioned contract: see `docs/spec/parse-result.schema.json`, `docs/parse-codes.md`, and the "Accumulating boundary validation" section of the usage guide.
 
 ```trulic
 // Clean Trulic signature
