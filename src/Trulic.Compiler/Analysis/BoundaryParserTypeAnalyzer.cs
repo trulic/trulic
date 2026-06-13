@@ -40,6 +40,7 @@ public static class BoundaryParserTypeAnalyzer
                     case UnionDecl u: arity[u.Name] = u.TypeParams.Count; break;
                 }
 
+        var noTypeParams = new HashSet<string>(System.StringComparer.Ordinal);
         var diagnostics = new List<Diagnostic>();
         foreach (var module in modules)
             foreach (var decl in module.Declarations)
@@ -50,6 +51,17 @@ public static class BoundaryParserTypeAnalyzer
                     case UnionDecl u:
                         var tps = Set(u.TypeParams);
                         foreach (var variant in u.Variants) CheckFields(variant.Fields, tps, arity, diagnostics);
+                        break;
+                    case TypeAliasDecl a:
+                        var bad = FindUnsupported(a.BaseType, noTypeParams, arity);
+                        if (bad is not null)
+                            diagnostics.Add(new Diagnostic(
+                                DiagnosticCodes.BoundaryParserUnsupportedType,
+                                $"Alias '{a.Name}' has base type '{Render(a.BaseType)}', whose boundary parser cannot be generated: " +
+                                $"the generic type argument '{Render(bad)}' is a container or type parameter, " +
+                                "which is not composable as an element parser.",
+                                DiagnosticSeverity.Error,
+                                a.Location));
                         break;
                 }
         return diagnostics;

@@ -491,8 +491,17 @@ public static class ParserEmitter
                     var redact = f.Tags.Any(tg => string.Equals(tg.Name, "PII", StringComparison.Ordinal));
                     sb.AppendLine($"                {fCs} {fLocal} = default!;");
                     sb.AppendLine($"                bool {OkVar(f.Name)} = false;");
-                    sb.AppendLine($"                var __raw_{f.Name} = map.TryGetValue({Quote(f.Name)}, out var __pv_{f.Name}) ? __pv_{f.Name} : null;");
-                    sb.AppendLine($"                if (__raw_{f.Name} is null) {{ if (!draft) errors.Add(new ParseError({fPath}, \"MissingRequired\")); }}");
+                    sb.AppendLine($"                map.TryGetValue({Quote(f.Name)}, out var __raw_{f.Name});");
+                    if (f.Type is { Name: "Option", TypeArgs.Count: 1 })
+                    {
+                        // An absent optional variant field is None, not MissingRequired.
+                        var fInner = CommonEmitter.ResolveType(f.Type.TypeArgs[0]);
+                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ {fLocal} = Option.None<{fInner}>(); {OkVar(f.Name)} = true; }}");
+                    }
+                    else
+                    {
+                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ if (!draft) errors.Add(new ParseError({fPath}, \"MissingRequired\")); }}");
+                    }
                     sb.AppendLine("                else");
                     sb.AppendLine("                {");
                     EmitParseValue(sb, "                    ", $"__raw_{f.Name}", fPath, f.Type, fLocal, registry, tpSet, redact, OkVar(f.Name), ctr);
@@ -629,6 +638,32 @@ public static class ParserEmitter
                 CollectIdentifiers(ife.ThenBranch, fieldNames, acc);
                 CollectIdentifiers(ife.ElseBranch, fieldNames, acc);
                 break;
+            case RoundedDivisionExpr rd:
+                CollectIdentifiers(rd.Left, fieldNames, acc); CollectIdentifiers(rd.Right, fieldNames, acc);
+                break;
+            case ListExpr le: foreach (var el in le.Elements) CollectIdentifiers(el, fieldNames, acc); break;
+            case SomeExpr se: CollectIdentifiers(se.Value, fieldNames, acc); break;
+            case WithExpr we:
+                CollectIdentifiers(we.Base, fieldNames, acc);
+                foreach (var asg in we.Assignments) CollectIdentifiers(asg, fieldNames, acc);
+                break;
+            case FieldAssignment fa: CollectIdentifiers(fa.Value, fieldNames, acc); break;
+            case IndexedFieldAssignment ifa:
+                foreach (var seg in ifa.Segments) if (seg.Index is not null) CollectIdentifiers(seg.Index, fieldNames, acc);
+                CollectIdentifiers(ifa.Value, fieldNames, acc);
+                break;
+            case ConstructExpr ce:
+                foreach (var asg in ce.Assignments) CollectIdentifiers(asg.Value, fieldNames, acc);
+                break;
+            case MatchExpr me:
+                CollectIdentifiers(me.Subject, fieldNames, acc);
+                foreach (var arm in me.Arms)
+                {
+                    if (arm.Guard is not null) CollectIdentifiers(arm.Guard, fieldNames, acc);
+                    CollectIdentifiers(arm.Body, fieldNames, acc);
+                }
+                break;
+            case LambdaExpr la: CollectIdentifiers(la.Body, fieldNames, acc); break;
         }
     }
 
@@ -649,8 +684,23 @@ public static class ParserEmitter
     {
         if (registry.IsParseable(baseType.Name))
         {
-            var parser = baseType.Name;
-            sb.AppendLine($"{ind}var __bv = {parser}.ParseAt({rawExpr}, path, draft);");
+            // A generic alias base (e.g. `type X: Page<Order>`) threads an element
+            // parser per type argument, exactly like a generic field; a
+            // non-composable instantiation is rejected up front by
+            // BoundaryParserTypeAnalyzer (TRULIC2052), with this #error as a backstop.
+            var callTarget = baseType.Name;
+            var elemArgs = "";
+            if (baseType.TypeArgs.Count > 0)
+            {
+                if (!TryBuildElementParsers(baseType, registry, out elemArgs))
+                {
+                    sb.AppendLine($"#error Trulic: cannot generate a parser for generic alias base '{baseType.Name}' with an unsupported type argument");
+                    sb.AppendLine($"{ind}{onFail}");
+                    return;
+                }
+                callTarget = CommonEmitter.ResolveType(baseType);
+            }
+            sb.AppendLine($"{ind}var __bv = {callTarget}.ParseAt({rawExpr}, path, draft{elemArgs});");
             sb.AppendLine($"{ind}if (!__bv.IsSuccess) {{ foreach (var __e in __bv.Errors) errors.Add(__e); return ParseResult.Failure<{resultTypeName}>(errors); }}");
             sb.AppendLine($"{ind}var {assignTo} = __bv.Value;");
             return;
@@ -734,7 +784,8 @@ public static class ParserEmitter
             internal static System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
                 new System.Collections.Generic.Dictionary<string, string>
                 {
-                    ["actual"] = System.Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture) ?? "null",
+                    // Convert.ToString returns "" (not null) for a null input, so guard it explicitly.
+                    ["actual"] = raw is null ? "null" : (System.Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture) ?? "null"),
                 };
 
             internal static bool AsMap(object? raw, out System.Collections.Generic.IReadOnlyDictionary<string, object?> map)

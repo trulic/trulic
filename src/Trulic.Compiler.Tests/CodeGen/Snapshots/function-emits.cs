@@ -40,7 +40,7 @@ public abstract record OrderEvent : IDomainEvent
                 var __vp = __TrulicParseSupport.Combine(path, "ItemAdded");
                 string Sku = default!;
                 bool __ok_Sku = false;
-                var __raw_Sku = map.TryGetValue("Sku", out var __pv_Sku) ? __pv_Sku : null;
+                map.TryGetValue("Sku", out var __raw_Sku);
                 if (__raw_Sku is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Sku"), "MissingRequired")); }
                 else
                 {
@@ -49,7 +49,7 @@ public abstract record OrderEvent : IDomainEvent
                 }
                 int Quantity = default!;
                 bool __ok_Quantity = false;
-                var __raw_Quantity = map.TryGetValue("Quantity", out var __pv_Quantity) ? __pv_Quantity : null;
+                map.TryGetValue("Quantity", out var __raw_Quantity);
                 if (__raw_Quantity is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Quantity"), "MissingRequired")); }
                 else
                 {
@@ -125,7 +125,8 @@ internal static class __TrulicParseSupport
     internal static System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
         new System.Collections.Generic.Dictionary<string, string>
         {
-            ["actual"] = System.Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture) ?? "null",
+            // Convert.ToString returns "" (not null) for a null input, so guard it explicitly.
+            ["actual"] = raw is null ? "null" : (System.Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture) ?? "null"),
         };
 
     internal static bool AsMap(object? raw, out System.Collections.Generic.IReadOnlyDictionary<string, object?> map)

@@ -83,7 +83,8 @@ internal static class __TrulicParseSupport
     internal static System.Collections.Generic.IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
         new System.Collections.Generic.Dictionary<string, string>
         {
-            ["actual"] = System.Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture) ?? "null",
+            // Convert.ToString returns "" (not null) for a null input, so guard it explicitly.
+            ["actual"] = raw is null ? "null" : (System.Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture) ?? "null"),
         };
 
     internal static bool AsMap(object? raw, out System.Collections.Generic.IReadOnlyDictionary<string, object?> map)

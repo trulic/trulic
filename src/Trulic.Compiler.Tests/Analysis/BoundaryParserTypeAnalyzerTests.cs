@@ -56,6 +56,27 @@ public class BoundaryParserTypeAnalyzerTests
     }
 
     [Fact]
+    public void NonComposableGenericAliasBase_IsReported()
+    {
+        var diagnostics = Analyze("""
+            module Test.AliasGen
+            shape Order { Id: String }
+            shape Page<T> {
+              Items: List<T>
+              Total: Integer
+            }
+            type Bad: Page<List<Order>>
+            type Good: Page<Order>
+            """)
+            .Where(d => d.Code == DiagnosticCodes.BoundaryParserUnsupportedType)
+            .ToList();
+
+        var only = Assert.Single(diagnostics);
+        Assert.Contains("Alias 'Bad'", only.Message);
+        Assert.Contains("List<Order>", only.Message);
+    }
+
+    [Fact]
     public void GenericTypeUsingItsOwnTypeParameter_IsNotReported()
     {
         // Page<T>'s own `items: List<T>` references the type parameter, which is

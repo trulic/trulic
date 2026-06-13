@@ -56,6 +56,24 @@ public sealed class BoundaryParserCoercionTests
 
         type NonEmptyAmounts: List<Amount>
           check value.length > 0 rejects EmptyList("at least one amount required")
+
+        union Note {
+          Plain
+          Tagged(Text: String, Label: Option<String>)
+        }
+
+        shape Ratio {
+          Total: Decimal
+          Count: Integer
+          check (Total / Count rounded HalfUp to 2) >= 0.0 rejects BadRatio because "ratio must be non-negative"
+        }
+
+        shape Page<T> {
+          Items: List<T>
+          Total: Integer
+        }
+
+        type AmountPage: Page<Amount>
         """;
 
     private static readonly Assembly Compiled = CompileFixture();
@@ -394,6 +412,57 @@ public sealed class BoundaryParserCoercionTests
             ["Labels"] = doc.RootElement.GetProperty("Labels"),
         };
         var (ok, errors) = Parse("Bag", input);
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    // -------------------------------------------------------------------------
+    // Union variant with an Option field: absent => None, not MissingRequired.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void UnionVariant_AbsentOptionalField_IsNoneNotMissing()
+    {
+        var (ok, errors) = Parse("Note", new Dictionary<string, object?>
+        {
+            ["$type"] = "Tagged",
+            ["Text"] = "hi", // Label (Option<String>) absent
+        });
+        Assert.True(ok, string.Join("; ", errors));
+        Assert.DoesNotContain(errors, e => e.Code == "MissingRequired");
+    }
+
+    // -------------------------------------------------------------------------
+    // Cross-field check using a rounded-division expression: the check must be
+    // gated on the fields it references, so an invalid Count defers it (and
+    // avoids evaluating Total / Count with Count's default 0).
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void RoundedDivisionCrossFieldCheck_IsGatedOnReferencedFields()
+    {
+        var (ok, errors) = Parse("Ratio", new Dictionary<string, object?>
+        {
+            ["Total"] = 10m,
+            ["Count"] = "nan", // invalid -> the check must not fire on a default Count
+        });
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "Count" && e.Code == "InvalidFormat");
+        Assert.DoesNotContain(errors, e => e.Code == "Custom:BadRatio");
+    }
+
+    // -------------------------------------------------------------------------
+    // Generic alias base: `type AmountPage: Page<Amount>` accepts boundary input
+    // (threads the element parser) instead of emitting uncompilable C#.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void GenericAliasBase_ParsesBoundaryInput()
+    {
+        var (ok, errors) = ParseScalar("AmountPage", new Dictionary<string, object?>
+        {
+            ["Items"] = new List<object?> { 1m, 2m },
+            ["Total"] = 2,
+        });
         Assert.True(ok, string.Join("; ", errors));
     }
 
