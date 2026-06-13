@@ -16,7 +16,7 @@
     <!-- Referenced for direct use (driving TrulicGenerator through a Roslyn
          GeneratorDriver), not as an analyzer applied to this project. -->
     <ProjectReference Include="..\Trulic.SourceGenerator\Trulic.SourceGenerator.csproj"
-                      OutputItemType="" ReferenceOutputAssembly="true" />
+                      ReferenceOutputAssembly="true" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
