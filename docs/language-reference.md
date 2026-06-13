@@ -1866,11 +1866,10 @@ The standard `/` operator defaults to **Exact Division** for compatible operands
 
 - If the result is not exact, triggers **Domain Rejection** (`DivisionError`)
 - Functions using this **must declare `rejects DivisionError`**
-- Division by zero is a runtime defect (not a domain error), consistent with Trulic's philosophy
 
 ```trulic
-// Money / Integer (Exact)
-pure SplitBill(total: Money): Money
+// Money / Integer (Exact) — divisor is a non-zero literal, so no guard is needed
+pure HalfBill(total: Money): Money
   rejects DivisionError {
   return total / 2;  // Rejects if total is 10.01
 }
@@ -1879,6 +1878,24 @@ pure SplitBill(total: Money): Money
 pure Average(a: Integer, b: Integer): Decimal
   rejects DivisionError {
   return (a + b) / 2;  // Returns 3.0 for (2+4), 2.5 for (2+3)
+}
+```
+
+#### Divisor guards (no implicit division by zero)
+
+A divisor must be **provably non-zero at compile time** — Trulic does not let `/` throw `DivideByZeroException` behind the Result contract. A divisor is accepted when it is a non-zero literal, or when a guard in scope pins it away from zero:
+
+- a function-level precondition — `check d != 0 rejects <Error>`;
+- an enclosing `if` branch whose condition implies `d != 0`;
+- an early-return guard before the division — `if d == 0 { reject <Error> }`.
+
+The author chooses the rejection error, so a divisor guard composes with any domain error the function already rejects. An unguarded divisor is a compile-time error (`TRULIC2053`).
+
+```trulic
+pure SplitEvenly(total: Money, parts: Quantity): Money
+  rejects DivisionError
+  check parts != 0 rejects DivisionError.DivideByZero {
+  return total / parts;  // `parts` is guaranteed non-zero here
 }
 ```
 

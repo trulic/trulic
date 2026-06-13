@@ -312,6 +312,16 @@ public static class DiagnosticCodes
     /// </summary>
     public const string BoundaryParserUnsupportedType = "TRULIC2052";
 
+    /// <summary>
+    /// A divisor in a function body is not provably non-zero (#355). Trulic does
+    /// not make <c>/</c> implicitly fallible; the author guards the divisor with
+    /// a <c>check d != 0 rejects E</c> precondition, an enclosing <c>if</c>, or an
+    /// early-return guard before dividing (or uses a non-zero literal). An
+    /// unguarded divisor would throw <c>DivideByZeroException</c> at runtime,
+    /// outside the Result contract, so it is rejected at compile time.
+    /// </summary>
+    public const string DivisionByZeroNotGuarded = "TRULIC2053";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

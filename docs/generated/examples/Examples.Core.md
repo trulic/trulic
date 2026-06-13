@@ -201,15 +201,29 @@ stateDiagram-v2
 
 **Rejects:** `DivisionError`
 
+**Preconditions:**
+
+- `parts != 0` rejects `DivisionError.DivideByZero`
+
 **Verified behaviors:**
 
 - **Exact division**
   - `(20.00, 2)` == 10.00
+- **Rejects division by zero**
+  - `(20.00, 0)` rejects DivisionError.DivideByZero
 
 ### `pure CompletionRatio(done: Quantity, planned: Quantity): Decimal`
 
 Calculates completion percentage as a decimal ratio.
 Note: Integer/Integer division returns Decimal (0.25 = 1/4).
+A divisor must be guarded against zero (`check planned != 0`); the rejection
+carries the author's chosen error.
+
+**Rejects:** `DivisionError`
+
+**Preconditions:**
+
+- `planned != 0` rejects `DivisionError.DivideByZero`
 
 **Verified behaviors:**
 
@@ -218,6 +232,12 @@ Note: Integer/Integer division returns Decimal (0.25 = 1/4).
 
 ### `pure PageCount(totalItems: Quantity, itemsPerPage: Quantity): Integer`
 
+**Rejects:** `DivisionError`
+
+**Preconditions:**
+
+- `itemsPerPage != 0` rejects `DivisionError.DivideByZero`
+
 **Verified behaviors:**
 
 - **Decorated division with Ceiling**
@@ -225,6 +245,12 @@ Note: Integer/Integer division returns Decimal (0.25 = 1/4).
   - `(100, 10)` == 10
 
 ### `pure SplitBill(totalBill: Money, guestCount: Quantity): Money`
+
+**Rejects:** `DivisionError`
+
+**Preconditions:**
+
+- `guestCount != 0` rejects `DivisionError.DivideByZero`
 
 **Verified behaviors:**
 
