@@ -457,7 +457,10 @@ public sealed partial class Parser
     // Token descriptions for error messages
     // -------------------------------------------------------------------------
 
-    private static string Describe(TokenKind kind) => kind switch
+    // internal (not private) so the full TokenKind -> description mapping can be
+    // asserted directly; these strings are the parser's user-facing error-message
+    // vocabulary.
+    internal static string Describe(TokenKind kind) => kind switch
     {
         TokenKind.Semicolon => "`;`",
         TokenKind.Colon => "`:`",
@@ -487,7 +490,7 @@ public sealed partial class Parser
         _ => $"`{kind.ToString().ToLowerInvariant()}`",
     };
 
-    private static string DescribeActual(Token token) => token.Kind switch
+    internal static string DescribeActual(Token token) => token.Kind switch
     {
         TokenKind.Eof => "end of file",
         TokenKind.Newline => "end of line",
