@@ -62,9 +62,10 @@ public class SourceGeneratorBenchmarks
 
         // The edit: replace the body of one module's function. A content change
         // invalidates exactly that file's parse; everything else stays cached.
-        _editTarget = _texts50[_texts50.Length / 2];
+        var editIndex = _texts50.Length / 2;
+        _editTarget = _texts50[editIndex];
         _editedText = new InMemoryAdditionalText(_editTarget.Path,
-            ModuleSource(_texts50.Length / 2, edited: true));
+            ModuleSource(editIndex, edited: true));
 
         // Fail loudly (CI smoke gate) if the corpus errors or emits nothing —
         // a generator that bailed on a diagnostic would measure the early-out,
