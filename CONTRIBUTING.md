@@ -47,7 +47,46 @@ dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj
 dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
 ```
 
-CI enforces **95% line coverage** and **92% branch coverage**.
+CI enforces **97% line coverage** and **92.5% branch coverage**.
+
+## Mutation Testing
+
+Coverage proves a line *ran*; it can't prove a test would *notice* if that line
+produced the wrong value. [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/)
+closes that gap — it changes the compiler source (e.g. `>` → `>=`, `+` → `-`,
+returning `null`) and fails when no test catches the change, directly measuring
+assertion quality rather than execution.
+
+Stryker is pinned as a local `dotnet tool`; restore it once, then run from the
+repo root (config lives in [`stryker-config.json`](stryker-config.json), scoped
+to `Trulic.Compiler` mutated by the fast unit suite):
+
+```bash
+dotnet tool restore
+
+# Mutate only files changed vs main — minutes, what PR CI runs:
+dotnet stryker --since:origin/main
+
+# Full project sweep — the baseline; tens of minutes, what scheduled CI runs:
+dotnet stryker
+
+# Iterate on one area while writing assertions:
+dotnet stryker --mutate "**/Syntax/Parsing/**/*.cs"
+```
+
+The HTML report lands in `StrykerOutput/**/reports/mutation-report.html` —
+open it to see each surviving mutant and the line it changed. A **survivor**
+means some test ran that line but no assertion distinguished the mutated value;
+fix it by adding the missing assertion (the goal) or, for a genuinely
+can't-happen defensive guard, by annotating the site with a justified
+`// Stryker disable once <mutator> : <reason>` comment so the score reflects
+real gaps rather than unreachable branches.
+
+CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml) as
+a **non-blocking** job — changed-files-only on every PR, plus a weekly
+full-project sweep on `main` that records the baseline score. The
+`thresholds.break` gate is `0` (report-only) until the surviving-mutant backlog
+is triaged, then it flips to the held baseline.
 
 ## Doc-Emitter Golden Tests
 
