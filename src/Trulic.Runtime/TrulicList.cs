@@ -26,7 +26,14 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
 
     public TrulicList<T> SetItem(long index, T value) => new(Items.SetItem(checked((int)index), value));
 
-    public TrulicList<T> UpdateItem(long index, Func<T, T> update) => SetItem(index, update(Get(index)));
+    public TrulicList<T> UpdateItem(long index, Func<T, T> update)
+    {
+        // Guard the public boundary: a null delegate from a caller without
+        // nullable-reference-types enabled should fail with a named argument
+        // error, not an opaque NullReferenceException.
+        if (update is null) throw new ArgumentNullException(nameof(update));
+        return SetItem(index, update(Get(index)));
+    }
 
     public bool Contains(T item) => Items.Contains(item);
 
