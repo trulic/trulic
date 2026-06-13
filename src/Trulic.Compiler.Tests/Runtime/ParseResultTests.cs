@@ -206,4 +206,40 @@ public class ParseResultTests
         var ex = Assert.Throws<ArgumentNullException>(() => new ParseError(path!, code!));
         Assert.Equal(path is null ? "Path" : "Code", ex.ParamName);
     }
+
+    [Fact]
+    public void Match_NullDelegates_Throw()
+    {
+        var ok = ParseResult.Success(1);
+        Assert.Equal("success", Assert.Throws<ArgumentNullException>(
+            () => ok.Match<int>(null!, _ => 0)).ParamName);
+        Assert.Equal("failure", Assert.Throws<ArgumentNullException>(
+            () => ok.Match<int>(_ => 0, null!)).ParamName);
+    }
+
+    [Fact]
+    public void ParseError_SnapshotsMeta_SoLaterMutationDoesNotDesyncHashOrEquals()
+    {
+        var meta = new Dictionary<string, string> { ["expected"] = "1", ["actual"] = "2" };
+        var error = new ParseError("p", "InvalidFormat", null, meta);
+        var hashBefore = error.GetHashCode();
+        var twin = new ParseError("p", "InvalidFormat", null,
+            new Dictionary<string, string> { ["expected"] = "1", ["actual"] = "2" });
+
+        meta["actual"] = "999"; // mutate the dictionary that was passed in
+        meta.Clear();
+
+        Assert.Equal("2", error.Meta!["actual"]); // snapshot is unaffected
+        Assert.Equal(hashBefore, error.GetHashCode()); // cached hash stays valid
+        Assert.Equal(twin, error); // and still equals an equivalent error
+        Assert.Equal(twin.GetHashCode(), error.GetHashCode());
+    }
+
+    [Fact]
+    public void ToErrorMap_ValueLists_AreNotDowncastMutable()
+    {
+        var result = ParseResult.Failure<int>(new ParseError("email", "MissingRequired"));
+        var map = result.ToErrorMap();
+        Assert.IsNotType<List<string>>(map["email"]);
+    }
 }

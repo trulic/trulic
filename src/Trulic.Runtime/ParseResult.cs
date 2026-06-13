@@ -47,8 +47,12 @@ public readonly struct ParseResult<T> : IEquatable<ParseResult<T>>
 
     public TResult Match<TResult>(
         Func<T, TResult> success,
-        Func<IReadOnlyList<ParseError>, TResult> failure) =>
-        IsSuccess ? success(_value) : failure(Errors);
+        Func<IReadOnlyList<ParseError>, TResult> failure)
+    {
+        if (success is null) throw new ArgumentNullException(nameof(success));
+        if (failure is null) throw new ArgumentNullException(nameof(failure));
+        return IsSuccess ? success(_value) : failure(Errors);
+    }
 
     /// <summary>
     /// Projects the accumulated <see cref="Errors"/> into a path-keyed error
@@ -82,7 +86,7 @@ public readonly struct ParseResult<T> : IEquatable<ParseResult<T>>
         }
         var result = new Dictionary<string, IReadOnlyList<string>>(order.Count, StringComparer.Ordinal);
         foreach (var key in order)
-            result[key] = groups[key];
+            result[key] = groups[key].AsReadOnly(); // not downcast-mutable
         return result;
     }
 

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace Trulic.Runtime;
 
@@ -59,9 +58,20 @@ public sealed class ParseError : IEquatable<ParseError>
         this.Path = Path ?? throw new ArgumentNullException(nameof(Path));
         this.Code = Code ?? throw new ArgumentNullException(nameof(Code));
         this.Message = Message;
-        this.Meta = Meta;
-        // Immutable, so compute the content hash once at construction.
+        // Snapshot Meta into a read-only copy so a caller mutating the passed
+        // dictionary can't desync the cached hash / Equals. Null stays null.
+        this.Meta = Snapshot(Meta);
+        // Now immutable, so compute the content hash once at construction.
         _hashCode = ComputeHashCode(this.Path, this.Code, this.Message, this.Meta);
+    }
+
+    private static System.Collections.ObjectModel.ReadOnlyDictionary<string, string>? Snapshot(
+        IReadOnlyDictionary<string, string>? meta)
+    {
+        if (meta is null) return null;
+        var copy = new Dictionary<string, string>(meta.Count);
+        foreach (var kvp in meta) copy[kvp.Key] = kvp.Value;
+        return new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(copy);
     }
 
     public bool Equals(ParseError? other)
@@ -85,14 +95,16 @@ public sealed class ParseError : IEquatable<ParseError>
         hash = (hash * 31) + path.GetHashCode();
         hash = (hash * 31) + code.GetHashCode();
         hash = (hash * 31) + (message?.GetHashCode() ?? 0);
-        // Order-independent: Meta equality is by content, so sort keys before
-        // folding to keep the hash insensitive to insertion order.
+        // Order-independent without sorting: each entry's hash binds its key to
+        // its value, and the per-entry hashes are combined commutatively (sum),
+        // so the result is insensitive to enumeration order with no allocation.
         if (meta is not null)
-            foreach (var kvp in meta.OrderBy(e => e.Key, System.StringComparer.Ordinal))
-            {
-                hash = (hash * 31) + kvp.Key.GetHashCode();
-                hash = (hash * 31) + (kvp.Value?.GetHashCode() ?? 0);
-            }
+        {
+            var metaHash = 0;
+            foreach (var kvp in meta)
+                metaHash = unchecked(metaHash + ((kvp.Key.GetHashCode() * 397) ^ (kvp.Value?.GetHashCode() ?? 0)));
+            hash = (hash * 31) + metaHash;
+        }
         return hash;
     }
 
