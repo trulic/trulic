@@ -67,11 +67,21 @@ dotnet tool restore
 # Mutate only files changed vs main — minutes, what PR CI runs:
 dotnet stryker --since:origin/main
 
-# Full project sweep — the baseline; tens of minutes, what scheduled CI runs:
+# Full project against the unit suite — the weekly baseline:
 dotnet stryker
 
 # Iterate on one area while writing assertions:
 dotnet stryker --mutate "**/Syntax/Parsing/**/*.cs"
+
+# Deep sweep: full project against every suite that exercises the compiler, so a
+# mutant must survive all of them. Multi-hour — run it overnight (a many-core
+# machine beats CI's 4 vCPUs severalfold). This is *not* scheduled in CI; trigger
+# the `deep` workflow_dispatch input or run it here:
+dotnet stryker \
+  --test-project src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj \
+  --test-project src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
+  --test-project src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj \
+  --test-project src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj
 ```
 
 The HTML report lands in `StrykerOutput/**/reports/mutation-report.html` —
@@ -83,13 +93,18 @@ can't-happen defensive guard, by annotating the site with a justified
 real gaps rather than unreachable branches.
 
 CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml) as
-a **non-blocking** job — changed-files-only on every PR (against the unit
-suite), plus a weekly full-project sweep on `main` that adds every other suite
-exercising `Trulic.Compiler` (E2E, verification, LSP) as Stryker test projects,
-so a mutant must survive all of them — too slow to rerun per-mutant on every PR
-but fine for a weekly run. The weekly run records the baseline score. The `thresholds.break` gate is `0` (report-only)
-until the surviving-mutant backlog is triaged, then it flips to the held
-baseline.
+a **non-blocking** job, in three cost tiers:
+
+- **Every PR** — changed-files-only (`--since`) against the unit suite. Minutes.
+- **Weekly** (and the default `workflow_dispatch`) — full project against the
+  unit suite. Records the project-wide baseline score; bounded by a job timeout.
+- **Deep, manual only** — full project against *every* suite exercising
+  `Trulic.Compiler` (E2E, verification, LSP), so a mutant must survive all of
+  them. This is a multi-hour run, so it is **never scheduled**: trigger it with
+  the `deep` input on `workflow_dispatch`, or run it locally (command above).
+
+The `thresholds.break` gate is `0` (report-only) until the surviving-mutant
+backlog is triaged, then it flips to the held baseline.
 
 ## Doc-Emitter Golden Tests
 
