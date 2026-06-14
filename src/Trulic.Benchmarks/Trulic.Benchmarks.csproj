@@ -13,6 +13,10 @@
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
     <ProjectReference Include="..\Trulic.Lsp\Trulic.Lsp.csproj" />
     <ProjectReference Include="..\Trulic.Verification\Trulic.Verification.csproj" />
+    <!-- Referenced for direct use (driving TrulicGenerator through a Roslyn
+         GeneratorDriver), not as an analyzer applied to this project. -->
+    <ProjectReference Include="..\Trulic.SourceGenerator\Trulic.SourceGenerator.csproj"
+                      ReferenceOutputAssembly="true" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 
@@ -95,6 +96,20 @@ public static class CodeGenPipeline
         // ordered list) so the per-module Emit calls don't rebuild them.
         var moduleLookup = CSharpEmitter.BuildModuleLookup(orderedModules);
         var eventUnionNames = CSharpEmitter.BuildEventUnionNames(orderedModules);
+        // The transitive Logic Hash map (#207) is O(declarations²) over the whole
+        // module set; compute it once here rather than letting every per-module
+        // ManifestEmitter.Emit rebuild it (which made whole-project emission
+        // super-linear — the dominant cost of source-generator/CLI emit on large
+        // projects). The map is a function of the module *set*, so one instance
+        // is correct for every module's manifest.
+        //
+        // Skip it entirely when no module has verifiable content: every
+        // ManifestEmitter.Emit then early-outs without consulting the map, so a
+        // domain-types-only project pays nothing for hashing (restoring the
+        // pre-hoist behavior, where the per-module early-out ran before hashing).
+        var targetHashes = orderedModules.Any(ManifestEmitter.HasVerifiableContent)
+            ? Analysis.LogicHasher.ComputeTargetHashes(orderedModules)
+            : (IReadOnlyDictionary<string, ulong>)new Dictionary<string, ulong>(0);
 
         // First pass: emit every file, tagging each domain file with the module
         // that produced it and counting how many modules emit each hint name.
@@ -114,7 +129,7 @@ public static class CodeGenPipeline
                 domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
             }
 
-            foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, orderedModules, sourceFile, config))
+            foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes))
                 emitted.Add((module.Name, false, hintName, sourceText));
         }
 

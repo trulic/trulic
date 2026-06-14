@@ -327,4 +327,84 @@ public class LogicHasherTests
             LogicHasher.CapabilityDefaultsFingerprint(),
             LogicHasher.CapabilityDefaultsFingerprint());
     }
+
+    // ----- Transitive closure over the SCC-condensed reference graph (#362).
+    // The transitive hash is computed by condensing the reference graph into
+    // strongly-connected components and folding each component's reachable
+    // closure once. These pin the behaviors that condensation/topological
+    // ordering must get right: cycles collapse, edits propagate along the
+    // closure, unreachable declarations stay put, and the result is independent
+    // of input order.
+
+    [Fact]
+    public void ComputeTargetHashes_MutuallyRecursiveFunctions_ShareTransitiveHash()
+    {
+        // A -> B and B -> A form one SCC, so both have the closure {A, B} and
+        // must fold to the identical transitive hash.
+        var hashes = LogicHasher.ComputeTargetHashes(Parse("""
+            module M
+            pure A(n: Integer): Integer { return B(n); }
+            pure B(n: Integer): Integer { return A(n); }
+            """));
+        Assert.Equal(hashes["M.A"], hashes["M.B"]);
+    }
+
+    [Fact]
+    public void ComputeTargetHashes_DeepChain_PropagatesEditAlongClosure()
+    {
+        static string Chain(string leaf) => $$"""
+            module M
+            pure A(n: Integer): Integer { return B(n); }
+            pure B(n: Integer): Integer { return C(n); }
+            pure C(n: Integer): Integer { return {{leaf}}; }
+            """;
+        var before = LogicHasher.ComputeTargetHashes(Parse(Chain("n")));
+        var after = LogicHasher.ComputeTargetHashes(Parse(Chain("n + 1")));
+
+        // Editing leaf C moves C and every declaration that transitively reaches it.
+        Assert.NotEqual(before["M.A"], after["M.A"]);
+        Assert.NotEqual(before["M.B"], after["M.B"]);
+        Assert.NotEqual(before["M.C"], after["M.C"]);
+    }
+
+    [Fact]
+    public void ComputeTargetHashes_Diamond_OnlyAncestorsOfEditMove()
+    {
+        // A -> {B, C}; B -> D; C -> D. Editing B's body must move B and its
+        // ancestor A, but leave C and the shared sink D untouched.
+        static string Diamond(string bExtra) => $$"""
+            module M
+            pure A(n: Integer): Integer { return B(n) + C(n); }
+            pure B(n: Integer): Integer { return D(n) + {{bExtra}}; }
+            pure C(n: Integer): Integer { return D(n); }
+            pure D(n: Integer): Integer { return n; }
+            """;
+        var before = LogicHasher.ComputeTargetHashes(Parse(Diamond("0")));
+        var after = LogicHasher.ComputeTargetHashes(Parse(Diamond("1")));
+
+        Assert.NotEqual(before["M.A"], after["M.A"]);
+        Assert.NotEqual(before["M.B"], after["M.B"]);
+        Assert.Equal(before["M.C"], after["M.C"]);
+        Assert.Equal(before["M.D"], after["M.D"]);
+    }
+
+    [Fact]
+    public void ComputeTargetHashes_IsIndependentOfModuleInputOrder()
+    {
+        const string m1 = """
+            module M1
+            pure F(n: Integer): Integer { return G(n); }
+            pure G(n: Integer): Integer { return n; }
+            """;
+        const string m2 = """
+            module M2
+            pure H(n: Integer): Integer { return F(n); }
+            """;
+        var forward = LogicHasher.ComputeTargetHashes(Parse(m1, m2));
+        var reversed = LogicHasher.ComputeTargetHashes(Parse(m2, m1));
+
+        Assert.Equal(forward["M1.F"], reversed["M1.F"]);
+        Assert.Equal(forward["M1.G"], reversed["M1.G"]);
+        Assert.Equal(forward["M2.H"], reversed["M2.H"]);
+    }
 }

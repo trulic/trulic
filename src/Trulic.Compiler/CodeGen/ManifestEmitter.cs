@@ -32,6 +32,20 @@ public static class ManifestEmitter
         Emit(module, Array.Empty<ModuleDecl>(), sourceFile: string.Empty);
 
     /// <summary>
+    /// True when <paramref name="module"/> has any verify-bearing function,
+    /// transition, or projection — i.e. <see cref="Emit"/> will produce a
+    /// manifest rather than yielding nothing (the early-out below). Lets a
+    /// whole-project caller (<see cref="CodeGenPipeline.EmitProject"/>) skip the
+    /// O(declarations²) transitive Logic Hash computation entirely when no
+    /// module in the project emits a manifest — e.g. a domain-types-only project
+    /// with no <c>verify</c> blocks, which paid nothing before that hoist.
+    /// </summary>
+    internal static bool HasVerifiableContent(ModuleDecl module) =>
+        module.Declarations.OfType<FunctionDecl>().Any(f => f.VerifyBlocks.Count > 0)
+        || TransitionDeclsWithVerify(module).Any()
+        || module.Declarations.OfType<ProjectionDecl>().Any(p => p.VerifyBlocks.Count > 0);
+
+    /// <summary>
     /// Emits the per-module manifest. <paramref name="sourceFile"/> is
     /// stamped onto every <c>VerifyEntry</c> so failures can be located
     /// in the originating <c>.trulic</c> file. Callers that don't have a
@@ -40,11 +54,20 @@ public static class ManifestEmitter
     /// (#306) so the manifest's <c>using</c>/<c>namespace</c> lines agree
     /// with the domain code's resolved emit namespace.
     /// </summary>
+    /// <param name="precomputedTargetHashes">
+    /// The project-wide transitive Logic Hash map (#207). Computing it is
+    /// O(declarations²) over the whole module set, so callers that emit every
+    /// module in a project (<see cref="CodeGenPipeline.EmitProject"/>) compute
+    /// it <b>once</b> and pass it here — otherwise it would be rebuilt for every
+    /// module, turning whole-project emission super-linear. When null (snapshot
+    /// tests, the single-module convenience overload) it is computed locally.
+    /// </param>
     public static IEnumerable<(string HintName, string SourceText)> Emit(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules,
         string sourceFile = "",
-        TrulicProjectConfig? config = null)
+        TrulicProjectConfig? config = null,
+        IReadOnlyDictionary<string, ulong>? precomputedTargetHashes = null)
     {
         module = UfcsRewriter.RewriteModule(module);
 
@@ -73,7 +96,7 @@ public static class ManifestEmitter
         // the full module set so cross-module callees fold in. When no module
         // context is supplied (snapshot/benchmark overload) the map is empty
         // and entries fall back to 0UL.
-        var targetHashes = LogicHasher.ComputeTargetHashes(importedModules);
+        var targetHashes = precomputedTargetHashes ?? LogicHasher.ComputeTargetHashes(importedModules);
 
         // Alias-over-Bytes resolution (e.g. `type Digest: Bytes`): the alias
         // can live in this module (a non-extern `rejects` function) or an

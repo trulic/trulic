@@ -1,3 +1,4 @@
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
@@ -961,5 +962,81 @@ public class ManifestEmitterTests
         // The factory call uses the resolved variant's positional form.
         Assert.Contains("OrderEvent.Submitted(", code);
         Assert.Contains("DashboardProjection.Apply", code);
+    }
+
+    // The transitive Logic Hash map (#207) is O(declarations²) over the whole
+    // module set. CodeGenPipeline.EmitProject computes it once and passes it to
+    // every module's ManifestEmitter.Emit rather than letting each call rebuild
+    // it (which made whole-project emission super-linear). These two tests pin
+    // that the hoist is (a) actually wired through — an empty precomputed map
+    // changes the emitted hashes — and (b) output-preserving — a matching
+    // precomputed map yields byte-identical output to the internal computation.
+    [Fact]
+    public void Precomputed_Target_Hashes_Are_Used_When_Supplied()
+    {
+        var (_, _, all) = TwoModuleProject();
+
+        var emptyMap = new Dictionary<string, ulong>();
+        foreach (var module in all)
+        {
+            var withInternal = Texts(ManifestEmitter.Emit(module, all, "x.trulic"));
+            var withEmptyPrecomputed = Texts(
+                ManifestEmitter.Emit(module, all, "x.trulic", config: null, precomputedTargetHashes: emptyMap));
+
+            // An empty map forces every entry's Logic Hash to its 0UL fallback,
+            // so the supplied map must override the internal (non-zero)
+            // computation — proving the parameter is honored, not ignored.
+            Assert.NotEqual(withInternal, withEmptyPrecomputed);
+        }
+    }
+
+    [Fact]
+    public void Precomputed_Target_Hashes_Match_Internal_Computation()
+    {
+        var (_, _, all) = TwoModuleProject();
+        var precomputed = Trulic.Compiler.Analysis.LogicHasher.ComputeTargetHashes(all);
+        Assert.NotEmpty(precomputed);
+
+        foreach (var module in all)
+        {
+            var withInternal = Texts(ManifestEmitter.Emit(module, all, "x.trulic"));
+            var withPrecomputed = Texts(
+                ManifestEmitter.Emit(module, all, "x.trulic", config: null, precomputedTargetHashes: precomputed));
+            Assert.Equal(withInternal, withPrecomputed);
+        }
+    }
+
+    private static List<string> Texts(IEnumerable<(string HintName, string SourceText)> outputs) =>
+        outputs.Select(o => o.SourceText).ToList();
+
+    // Two modules with a cross-module call, so the transitive Logic Hash folds
+    // a callee from another module and is non-trivial / non-zero.
+    private static (ModuleDecl Lib, ModuleDecl App, ModuleDecl[] All) TwoModuleProject()
+    {
+        var lib = TrulicParser.Parse("""
+            module Test.Lib
+
+            pure Base(n: Integer): Integer
+              verify "base" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var app = TrulicParser.Parse("""
+            module Test.App
+
+            import Test.Lib { Base }
+
+            pure Derived(n: Integer): Integer
+              verify "derived" {
+                (3) == 12
+              }
+            {
+              return Base(n) * 2;
+            }
+            """);
+        return (lib, app, [lib, app]);
     }
 }
