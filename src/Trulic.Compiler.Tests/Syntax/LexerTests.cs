@@ -357,6 +357,17 @@ public class LexerTests
     }
 
     [Fact]
+    public void UnknownCharacter_NonBmp_ReportsFullCodePoint()
+    {
+        // A non-BMP character (emoji) is a UTF-16 surrogate pair: it must report
+        // one diagnostic with the real code point, not a split lone surrogate.
+        var result = Lexer.Tokenize("\U0001F600");
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnexpectedCharacter, diag.Code);
+        Assert.Contains("U+1F600", diag.Message);
+    }
+
+    [Fact]
     public void UnknownCharacters_ContiguousRun_CollapseToOneDiagnostic()
     {
         // A run of garbage reports once, not per character (cascade suppression).

@@ -373,18 +373,26 @@ public static class Lexer
 
             // Unknown character: report it (so pasted invisibles / stray symbols
             // surface at the cause) and skip to recover. A contiguous run of
-            // unknown characters collapses to one diagnostic.
+            // unknown characters collapses to one diagnostic. A non-BMP character
+            // is a UTF-16 surrogate pair: consume both code units and decode the
+            // full code point so the diagnostic reports the real character.
+            int charLength =
+                char.IsHighSurrogate(c) && pos + 1 < source.Length
+                && char.IsLowSurrogate(source[pos + 1])
+                    ? 2 : 1;
             if (lastUnknownCharPos != pos - 1)
             {
+                var charStr = source.Substring(pos, charLength);
+                int codePoint = charLength == 2 ? char.ConvertToUtf32(c, source[pos + 1]) : c;
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UnexpectedCharacter,
-                    $"Unexpected character '{c}' (U+{(int)c:X4})",
+                    $"Unexpected character '{charStr}' (U+{codePoint:X4})",
                     DiagnosticSeverity.Error,
                     new SourceLocation(line, col)));
             }
-            lastUnknownCharPos = pos;
-            pos++;
-            col++;
+            lastUnknownCharPos = pos + charLength - 1;
+            pos += charLength;
+            col += charLength;
         }
 
         tokens.Add(new Token(TokenKind.Eof, "", line, col, line, col));
