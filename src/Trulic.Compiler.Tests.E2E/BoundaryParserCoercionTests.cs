@@ -187,8 +187,9 @@ public sealed class BoundaryParserCoercionTests
     };
 
     [Theory]
-    [InlineData(9.2e18)]                    // ~2^63, well past 2^53
+    [InlineData(9.2e18)]                    // ~2^63, well past the safe range
     [InlineData(9007199254740994.0)]        // 2^53 + 2: first even integer past the exact range
+    [InlineData(9007199254740992.0)]        // 2^53 itself: unsafe — 2^53 + 1 also rounds to this double
     public void Int64Field_LossyIntegralDouble_IsInvalidFormat(double value)
     {
         var input = ValidMisc();
@@ -201,7 +202,7 @@ public sealed class BoundaryParserCoercionTests
 
     [Theory]
     [InlineData(1000.0)]                    // small, exact
-    [InlineData(9007199254740992.0)]        // exactly 2^53, the largest exactly-representable integer
+    [InlineData(9007199254740991.0)]        // 2^53 - 1, the largest safe (bijective) integer
     public void Int64Field_ExactIntegralDouble_Coerces(double value)
     {
         var input = ValidMisc();

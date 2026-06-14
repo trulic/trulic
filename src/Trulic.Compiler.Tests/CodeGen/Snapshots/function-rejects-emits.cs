@@ -274,15 +274,17 @@ internal static class __TrulicParseSupport
             // hosts: accept only when integral and within Int64 range —
             // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
             case decimal d when d >= long.MinValue && d <= long.MaxValue && decimal.Truncate(d) == d: value = (long)d; return true;
-            // A double represents integers exactly only up to 2^53
-            // (9007199254740992). A larger integral double cannot
-            // faithfully carry the source integer — e.g. 9223372036854775000
-            // arrives as 9223372036854774784.0 — so casting it to long would
-            // silently yield a different value. Bound the magnitude at 2^53:
-            // genuine large integers arrive as long/decimal (handled above)
-            // and bind exactly, while a double past 2^53 is unfaithful input
-            // and falls through to InvalidFormat rather than truncating.
-            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && System.Math.Abs(db) <= 9007199254740992.0 && System.Math.Floor(db) == db: value = (long)db; return true;
+            // A double carries integers losslessly only within the
+            // safe-integer range |n| <= 2^53 - 1 (9007199254740991). 2^53
+            // is representable, but 2^53 + 1 rounds to 2^53.0 under
+            // round-to-nearest-even, so accepting 2^53.0 could not tell the
+            // two apart — a source integer of 9007199254740993 arrives as
+            // 9007199254740992.0 and would coerce to the wrong long. Bound
+            // the magnitude at 2^53 - 1: genuine large integers arrive as
+            // long/decimal (handled above) and bind exactly, while a double
+            // past the safe range is unfaithful input and falls through to
+            // InvalidFormat rather than truncating.
+            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && System.Math.Abs(db) <= 9007199254740991.0 && System.Math.Floor(db) == db: value = (long)db; return true;
         }
         if (raw is string s && long.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
         value = 0; return false;
