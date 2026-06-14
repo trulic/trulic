@@ -415,6 +415,12 @@ public static class LogicHasher
         // always ready when its predecessor is processed.
         var words = (n + 63) / 64;
         var reach = new ulong[componentCount][];
+        // Each successor component is OR-ed in at most once per component, even
+        // when several of c's vertices point into it. mergedInto[cw] == c marks
+        // "already merged during this c" — a reused timestamp array, so no
+        // per-component allocation.
+        var mergedInto = new int[componentCount];
+        for (var i = 0; i < componentCount; i++) mergedInto[i] = -1;
         for (var c = 0; c < componentCount; c++)
         {
             var bits = new ulong[words];
@@ -424,7 +430,8 @@ public static class LogicHasher
                 foreach (var w in adj[v])
                 {
                     var cw = comp[w];
-                    if (cw == c) continue; // same component — already seeded
+                    if (cw == c || mergedInto[cw] == c) continue; // same component or already merged
+                    mergedInto[cw] = c;
                     var succ = reach[cw];
                     for (var k = 0; k < words; k++) bits[k] |= succ[k];
                 }
