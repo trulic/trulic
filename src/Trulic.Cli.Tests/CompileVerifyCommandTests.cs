@@ -1,0 +1,165 @@
+using System;
+using System.IO;
+using System.Linq;
+using Trulic.Cli.Commands;
+using Xunit;
+
+namespace Trulic.Cli.Tests;
+
+/// <summary>
+/// End-to-end coverage for <c>compile verify</c>'s verification-state → exit-code
+/// mapping and the <c>--fail-on</c> selector (#405). The four states map to exit
+/// codes through <see cref="CompileVerifyCommand"/>: <c>Verified</c> → 0,
+/// <c>Failed</c>/<c>Unverified</c> → 1 (default <c>--fail-on</c>), <c>Refused</c>
+/// → 0 by default but 1 under <c>--fail-on refused</c>. These run the real
+/// command against on-disk fixtures; the mapping itself is unit-tested in
+/// Trulic.Verification, but the command boundary users actually invoke was not.
+/// </summary>
+[Collection("CliConsole")]
+public sealed class CompileVerifyCommandTests
+{
+    // A passing verify row: Double(3) == 6.
+    private const string PassingModule = """
+        module Test.Verify.Pass
+
+        pure Double(n: Integer): Integer
+          verify "concrete case" {
+            (3) == 6
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    // Structurally the same happy-path verify, but the asserted value is wrong,
+    // so the row executes and fails (a Failed result, not a compile error).
+    private const string FailingModule = """
+        module Test.Verify.Fail
+
+        pure Double(n: Integer): Integer
+          verify "wrong expectation" {
+            (3) == 7
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    // The proof body reaches a `rounded` operation, which the SMT tier refuses
+    // (TRULIC3006). The verify row still passes, so the module yields one
+    // Verified and one Refused.
+    private const string RefusedModule = """
+        module Test.Verify.Refused
+
+        pure Half(n: Decimal): Decimal
+          verify "concrete case" {
+            (10.0) == 5.00
+          }
+          proof "refused: rounding is not SMT-encodable" forall (n) {
+            (n) == n / 2.0 rounded HalfUp to 2
+          }
+        {
+          return n / 2.0 rounded HalfUp to 2;
+        }
+        """;
+
+    private static string WorkspaceWith(string? moduleSource)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-verify-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        if (moduleSource is not null)
+            File.WriteAllText(Path.Combine(dir, "Module.trulic"), moduleSource);
+        return dir;
+    }
+
+    private static (int ExitCode, string Output) RunVerify(string dir, params string[] extra)
+    {
+        // --no-cache keeps each run hermetic (no .trulic/proof-cache written into
+        // the fixture dir between cases).
+        var args = new[] { "--input", dir, "--no-cache" }.Concat(extra).ToArray();
+        return CliCommandHarness.Run<CompileVerifyCommand>("verify", args);
+    }
+
+    private static void InTempWorkspace(string? source, Action<string> body)
+    {
+        var dir = WorkspaceWith(source);
+        try { body(dir); }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
+    public void Verified_ExitsZero()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(0, exit);
+            Assert.Contains("All verifications passed", output);
+        });
+    }
+
+    [Fact]
+    public void Failed_ExitsOne()
+    {
+        InTempWorkspace(FailingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            Assert.Contains("Verification failed", output);
+        });
+    }
+
+    [Fact]
+    public void Refused_DefaultFailOn_ExitsZero()
+    {
+        InTempWorkspace(RefusedModule, dir =>
+        {
+            // Refused is warning-level by default: the build passes but the
+            // summary flags the refused count rather than claiming a clean pass.
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(0, exit);
+            Assert.Contains("refused", output, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    [Fact]
+    public void Refused_FailOnRefused_ExitsOne()
+    {
+        InTempWorkspace(RefusedModule, dir =>
+        {
+            var (exit, _) = RunVerify(dir, "--fail-on", "refused");
+            Assert.Equal(1, exit);
+        });
+    }
+
+    [Fact]
+    public void EmptyWorkspace_ExitsZero()
+    {
+        InTempWorkspace(source: null, dir =>
+        {
+            var (exit, _) = RunVerify(dir);
+            Assert.Equal(0, exit);
+        });
+    }
+
+    [Fact]
+    public void InvalidFailOnToken_ExitsOne()
+    {
+        InTempWorkspace(source: null, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "--fail-on", "bogus");
+            Assert.Equal(1, exit);
+            Assert.Contains("Unknown --fail-on state", output);
+        });
+    }
+
+    [Fact]
+    public void MissingInputDirectory_ExitsOne()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), "trulic-absent-" + Guid.NewGuid().ToString("N"));
+        var (exit, output) = CliCommandHarness.Run<CompileVerifyCommand>(
+            "verify", "--input", missing, "--no-cache");
+        Assert.Equal(1, exit);
+        Assert.Contains("Input directory not found", output);
+    }
+}
