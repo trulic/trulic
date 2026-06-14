@@ -157,9 +157,12 @@ jobs:
       - name: Download shard reports
         uses: actions/download-artifact@v4
         with:
+          # No merge-multiple: each shard's report lives at the same relative
+          # path (StrykerOutput/<ts>/reports/mutation-report.json), so merging
+          # into one tree would overwrite all but one shard. Keep them in
+          # per-artifact subdirs; the aggregation glob recurses into each.
           pattern: mutation-report-*
           path: shards
-          merge-multiple: true
 
       - name: Aggregate mutation score
         run: |
