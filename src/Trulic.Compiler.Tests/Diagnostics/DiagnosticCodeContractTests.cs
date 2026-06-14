@@ -98,6 +98,17 @@ public class DiagnosticCodeContractTests
     }
 
     [Fact]
+    public void EveryAllocatedRange_HasABandLabel()
+    {
+        foreach (var band in AllocatedRanges)
+        {
+            Assert.True(BandLabels.ContainsKey(band),
+                $"Band {band}xxx is allocated but has no entry in BandLabels — " +
+                "add one so the generated reference categorizes its codes.");
+        }
+    }
+
+    [Fact]
     public void ReferenceDoc_MatchesCommittedList()
     {
         var docPath = Path.Combine(
@@ -128,8 +139,12 @@ public class DiagnosticCodeContractTests
             if (inBand.Count == 0)
                 continue;
 
+            // A band without a label is a developer slip (EveryAllocatedRange_
+            // HasABandLabel asserts against it); fall back rather than throwing
+            // a KeyNotFoundException mid-generation.
+            var label = BandLabels.TryGetValue(band, out var l) ? l : "(uncategorized)";
             sb.Append('\n').Append("## ").Append(band).Append("xxx — ")
-                .Append(BandLabels[band]).Append("\n\n");
+                .Append(label).Append("\n\n");
             sb.Append("| Code | Name |\n| ---- | ---- |\n");
             foreach (var (name, code) in inBand)
             {
