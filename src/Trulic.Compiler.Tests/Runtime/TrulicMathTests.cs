@@ -194,4 +194,40 @@ public class TrulicMathTests
         Assert.Equal(2.00m, TrulicMath.Round(2.005m, 2, TrulicRounding.HalfDown));
         Assert.Equal(2.01m, TrulicMath.Round(2.005m, 2, TrulicRounding.Away));
     }
+
+    // ---- Large-magnitude values already at/below target scale (#381) ----
+
+    // A value whose scale is already <= the requested decimals is unchanged by
+    // rounding under EVERY mode — it is already representable at that precision.
+    // The directed modes (Truncate/Floor/Ceiling/HalfDown/Away) used to scale the
+    // value up by a power of ten before truncating, which overflows near the
+    // decimal range and threw OverflowException, whereas HalfUp/HalfEven route
+    // through BCL Math.Round and returned the value. Same input, divergent
+    // outcome across modes. A no-op round must never throw.
+    [Theory]
+    [InlineData(TrulicRounding.HalfUp)]
+    [InlineData(TrulicRounding.HalfEven)]
+    [InlineData(TrulicRounding.HalfDown)]
+    [InlineData(TrulicRounding.Truncate)]
+    [InlineData(TrulicRounding.Floor)]
+    [InlineData(TrulicRounding.Ceiling)]
+    [InlineData(TrulicRounding.Away)]
+    public void LargeMagnitude_AlreadyAtScale_IsNoOpForEveryMode(TrulicRounding mode)
+    {
+        // decimal.MaxValue/MinValue have scale 0, well within 2 decimals: every
+        // mode returns the value unchanged rather than overflowing the scale-up.
+        Assert.Equal(decimal.MaxValue, TrulicMath.Round(decimal.MaxValue, 2, mode));
+        Assert.Equal(decimal.MinValue, TrulicMath.Round(decimal.MinValue, 2, mode));
+    }
+
+    // The short-circuit must not swallow a genuine rounding: a large magnitude
+    // that still carries more fractional digits than the target rounds normally
+    // (and cannot overflow — a value with scale > decimals has a mantissa small
+    // enough that scaling up by 10^decimals stays within range).
+    [Fact]
+    public void LargeMagnitude_WithExtraFraction_StillRounds()
+    {
+        Assert.Equal(123456.79m, TrulicMath.Round(123456.789m, 2, TrulicRounding.Away));
+        Assert.Equal(123456.78m, TrulicMath.Round(123456.789m, 2, TrulicRounding.Floor));
+    }
 }
