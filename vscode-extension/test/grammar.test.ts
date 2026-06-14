@@ -205,4 +205,33 @@ describe("keyword highlighting", () => {
       .map((t) => t.text.trim());
     expect(modeTexts).toContain("HalfUp");
   });
+
+  it("highlights 'table' as a control keyword", () => {
+    const lines = tokenize("  return table (zip, subtotal) {");
+    const keywordTexts = lines
+      .flat()
+      .filter((t) => t.scopes.some((s) => s.startsWith("keyword.control")))
+      .map((t) => t.text.trim());
+    expect(keywordTexts).toContain("table");
+  });
+});
+
+describe("grammar coverage (drift regression)", () => {
+  it("highlights the 'Bytes' primitive type", () => {
+    const lines = tokenize("x: Bytes");
+    const typeTexts = lines
+      .flat()
+      .filter((t) => t.scopes.includes("support.type.primitive.trulic"))
+      .map((t) => t.text.trim());
+    expect(typeTexts).toContain("Bytes");
+  });
+
+  it("highlights hex literals", () => {
+    const lines = tokenize("let b = 0xDEADBEEF");
+    const hexTexts = lines
+      .flat()
+      .filter((t) => t.scopes.includes("constant.numeric.hex.trulic"))
+      .map((t) => t.text.trim());
+    expect(hexTexts).toContain("0xDEADBEEF");
+  });
 });
