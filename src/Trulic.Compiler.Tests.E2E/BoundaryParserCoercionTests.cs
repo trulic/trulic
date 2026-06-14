@@ -170,6 +170,58 @@ public sealed class BoundaryParserCoercionTests
     }
 
     // -------------------------------------------------------------------------
+    // Int64 coercion from double: a double represents integers exactly only up
+    // to 2^53. A larger integral double cannot faithfully carry the source
+    // integer (e.g. 9223372036854775000 arrives as 9223372036854774784.0), so
+    // coercing it to Int64 would silently yield a different value. Such inputs
+    // must degrade to InvalidFormat, never truncate to a wrong long. Genuine
+    // large integers arrive as long/decimal and are handled exactly.
+    // -------------------------------------------------------------------------
+
+    private static Dictionary<string, object?> ValidMisc() => new()
+    {
+        ["N"] = 7,
+        ["Big"] = 100L,
+        ["Flag"] = true,
+        ["Label"] = "ok",
+    };
+
+    [Theory]
+    [InlineData(9.2e18)]                    // ~2^63, well past 2^53
+    [InlineData(9007199254740994.0)]        // 2^53 + 2: first even integer past the exact range
+    public void Int64Field_LossyIntegralDouble_IsInvalidFormat(double value)
+    {
+        var input = ValidMisc();
+        input["Big"] = value;
+        var (ok, errors) = Parse("Misc", input);
+        Assert.False(ok);
+        var bigErr = Assert.Single(errors, e => e.Path == "Big");
+        Assert.Equal("InvalidFormat", bigErr.Code);
+    }
+
+    [Theory]
+    [InlineData(1000.0)]                    // small, exact
+    [InlineData(9007199254740992.0)]        // exactly 2^53, the largest exactly-representable integer
+    public void Int64Field_ExactIntegralDouble_Coerces(double value)
+    {
+        var input = ValidMisc();
+        input["Big"] = value;
+        var (ok, errors) = Parse("Misc", input);
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    [Fact]
+    public void Int64Field_GenuineLargeLong_CoercesExactly()
+    {
+        // A real long beyond 2^53 arrives as `long`, not `double`, and binds
+        // exactly — the precision guard only affects the double path.
+        var input = ValidMisc();
+        input["Big"] = 9223372036854775000L;
+        var (ok, errors) = Parse("Misc", input);
+        Assert.True(ok, string.Join("; ", errors));
+    }
+
+    // -------------------------------------------------------------------------
     // List coercion: a dictionary is IEnumerable but is not a list.
     // -------------------------------------------------------------------------
 
