@@ -4,24 +4,30 @@ name: Mutation Testing
 # compiler source and fails if no test notices, catching the "executed but
 # never asserted" class of bug that line/branch coverage is blind to (#337).
 #
-# Two complementary triggers, both non-blocking for now (continue-on-error):
-#   - pull_request: mutate only files changed vs the merge base (`--since`),
-#     keeping per-PR runs to minutes.
-#   - schedule + manual: a full sweep of Trulic.Compiler on main, which records
-#     the project-wide baseline score and surfaces survivors PRs don't touch.
+# Cost shape: a full-project sweep mutates ~15k mutants across Trulic.Compiler,
+# and the cost is mutants × covering-suites. A single-job full sweep does NOT
+# fit GitHub's hard 6h job limit — a manual all-suites run was *killed at exactly
+# 6h with no report written*. So CI never runs a single full-project job:
 #
-# Scoped to Trulic.Compiler (parser, analysis, codegen). PR runs mutate against
-# the fast, no-I/O unit suite (stryker-config.json) — the surface where
-# "executed but unchecked" bites hardest. The scheduled sweep adds every other
-# suite that exercises Trulic.Compiler (E2E, verification, LSP) as Stryker test
-# projects, so a mutant has to survive all of them; those suites are too slow to
-# rerun per-mutant on every PR but are fine for a weekly run.
+#   pull_request      — `--since` mutates only files changed vs the merge base,
+#                       against the fast no-I/O unit suite. Minutes. The
+#                       continuous gate on every PR.
+#   schedule/manual   — full-project baseline, but SHARDED by source subtree
+#                       (matrix) against the unit suite only, so no shard can
+#                       approach 6h; an aggregation job sums the per-shard
+#                       reports into one project-wide score.
+#
+# The deep, all-suites sweep (E2E + verification + LSP, so a mutant must survive
+# every suite) is NOT in CI — it cannot finish within 6h on a hosted runner.
+# Run it locally/overnight on a many-core machine (see CONTRIBUTING).
+#
+# Every job is continue-on-error (non-blocking) and uploads its report artifact.
 
 on:
   pull_request:
     branches: [main]
   schedule:
-    # Weekly full sweep, Mondays 04:17 UTC (off the hour to dodge cron spikes).
+    # Weekly sharded baseline, Mondays 04:17 UTC (off the hour to dodge cron spikes).
     - cron: '17 4 * * 1'
   workflow_dispatch:
 
@@ -35,6 +41,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     continue-on-error: true
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v4
@@ -75,11 +82,30 @@ jobs:
             if [ -n "$MD" ]; then cat "$MD" >> "$GITHUB_STEP_SUMMARY"; fi
           fi
 
-  # Scheduled / manual: full-project baseline sweep on main.
-  mutation-full:
+  # Scheduled / manual: full-project baseline, sharded by source subtree so no
+  # single shard approaches the 6h limit. Unit suite only (the config default).
+  mutation-baseline:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     continue-on-error: true
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - name: analysis
+            mutate: --mutate "**/Analysis/**/*.cs"
+          # Doc/manifest emitters are ~2.5k mutants on their own — isolate them.
+          - name: codegen-docs
+            mutate: --mutate "**/CodeGen/Documentation*.cs" --mutate "**/CodeGen/Manifest*.cs"
+          - name: codegen-core
+            mutate: --mutate "**/CodeGen/**/*.cs" --mutate "!**/CodeGen/Documentation*.cs" --mutate "!**/CodeGen/Manifest*.cs"
+          - name: syntax
+            mutate: --mutate "**/Syntax/**/*.cs"
+          - name: formatting
+            mutate: --mutate "**/Formatting/**/*.cs"
+          - name: misc
+            mutate: --mutate "**/Ast/**/*.cs" --mutate "**/Config/**/*.cs" --mutate "**/Diagnostics/**/*.cs"
 
     steps:
       - uses: actions/checkout@v4
@@ -95,38 +121,85 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore src/Trulic.sln
 
-      - name: Run mutation testing (full project, all covering suites)
-        # --test-project overrides the config's test set; list every suite that
-        # directly exercises Trulic.Compiler so a mutant has to survive *all* of
-        # them, not just unit assertions:
-        #   unit          - the fast default
-        #   E2E           - real Roslyn compile of the emitted C# (codegen)
-        #   verification  - mutants that only surface when a `verify` discharges
-        #   LSP           - parser/analysis mutants reached via tooling output
-        # Cli.Tests is omitted: it only references the CLI (compiler is
-        # transitive) and asserts CLI output formatting, not compiler internals.
-        run: >
-          dotnet stryker
-          --test-project src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj
-          --test-project src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
-          --test-project src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
-          --test-project src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj
+      - name: Run mutation testing (${{ matrix.shard.name }}, unit suite)
+        # --mutate restricts this shard to its subtree; the unit suite from
+        # stryker-config.json still runs in full for coverage.
+        run: dotnet stryker ${{ matrix.shard.mutate }}
 
       - name: Upload mutation report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mutation-report-full
+          name: mutation-report-${{ matrix.shard.name }}
           path: StrykerOutput/**/reports/
           if-no-files-found: ignore
 
-      - name: Publish score to summary
+      - name: Publish shard score to summary
         if: always()
         run: |
-          # Stryker may produce no output (e.g. it errored before writing
-          # reports); guard on the directory so this step no-ops cleanly instead
-          # of emitting a `find: 'StrykerOutput': No such file or directory` error.
           if [ -d StrykerOutput ]; then
             MD=$(find StrykerOutput -name 'mutation-report.md' | head -1)
-            if [ -n "$MD" ]; then cat "$MD" >> "$GITHUB_STEP_SUMMARY"; fi
+            if [ -n "$MD" ]; then
+              echo "## Shard: ${{ matrix.shard.name }}" >> "$GITHUB_STEP_SUMMARY"
+              cat "$MD" >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
+
+  # Sum the per-shard JSON reports into one project-wide score. Runs even if some
+  # shards failed/timed out (those simply don't contribute); non-blocking.
+  mutation-aggregate:
+    if: github.event_name != 'pull_request'
+    needs: mutation-baseline
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    steps:
+      - name: Download shard reports
+        uses: actions/download-artifact@v4
+        with:
+          # No merge-multiple: each shard's report lives at the same relative
+          # path (StrykerOutput/<ts>/reports/mutation-report.json), so merging
+          # into one tree would overwrite all but one shard. Keep them in
+          # per-artifact subdirs; the aggregation glob recurses into each.
+          pattern: mutation-report-*
+          path: shards
+
+      - name: Aggregate mutation score
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, json, os
+
+          # Stryker JSON: { "files": { path: { "mutants": [ {"status": ...} ] } } }
+          # Score = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage).
+          detected_states = {"Killed", "Timeout"}
+          scored_states = {"Killed", "Timeout", "Survived", "NoCoverage"}
+          totals = {}
+          files = 0
+          for path in glob.glob("shards/**/mutation-report.json", recursive=True):
+              try:
+                  with open(path, encoding="utf-8") as fh:
+                      data = json.load(fh)
+              except (OSError, ValueError):
+                  continue
+              for finfo in (data.get("files") or {}).values():
+                  files += 1
+                  for m in finfo.get("mutants") or []:
+                      s = m.get("status", "Unknown")
+                      totals[s] = totals.get(s, 0) + 1
+
+          detected = sum(v for k, v in totals.items() if k in detected_states)
+          scored = sum(v for k, v in totals.items() if k in scored_states)
+          score = (detected / scored * 100) if scored else float("nan")
+
+          print("# Mutation baseline (aggregated, unit suite)")
+          print()
+          if scored:
+              print(f"**Score: {score:.2f}%**  ({detected} detected / {scored} scored mutants, {files} files)")
+          else:
+              print("No scored mutants found across shards (all shards failed or produced no report).")
+          print()
+          print("| Status | Count |")
+          print("|---|---|")
+          for k in sorted(totals):
+              print(f"| {k} | {totals[k]} |")
+          PY

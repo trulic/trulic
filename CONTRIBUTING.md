@@ -67,11 +67,20 @@ dotnet tool restore
 # Mutate only files changed vs main — minutes, what PR CI runs:
 dotnet stryker --since:origin/main
 
-# Full project sweep — the baseline; tens of minutes, what scheduled CI runs:
+# Full project against the unit suite — the weekly baseline:
 dotnet stryker
 
 # Iterate on one area while writing assertions:
 dotnet stryker --mutate "**/Syntax/Parsing/**/*.cs"
+
+# Deep sweep: full project against every suite that exercises the compiler, so a
+# mutant must survive all of them. Exceeds CI's 6h runner limit, so run it here —
+# overnight, ideally on a many-core machine (beats CI's 4 vCPUs severalfold):
+dotnet stryker \
+  --test-project src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj \
+  --test-project src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
+  --test-project src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj \
+  --test-project src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj
 ```
 
 The HTML report lands in `StrykerOutput/**/reports/mutation-report.html` —
@@ -83,13 +92,21 @@ can't-happen defensive guard, by annotating the site with a justified
 real gaps rather than unreachable branches.
 
 CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml) as
-a **non-blocking** job — changed-files-only on every PR (against the unit
-suite), plus a weekly full-project sweep on `main` that adds every other suite
-exercising `Trulic.Compiler` (E2E, verification, LSP) as Stryker test projects,
-so a mutant must survive all of them — too slow to rerun per-mutant on every PR
-but fine for a weekly run. The weekly run records the baseline score. The `thresholds.break` gate is `0` (report-only)
-until the surviving-mutant backlog is triaged, then it flips to the held
-baseline.
+**non-blocking** jobs:
+
+- **Every PR** — changed-files-only (`--since`) against the unit suite. Minutes.
+- **Weekly** (and `workflow_dispatch`) — full project against the unit suite, but
+  **sharded by source subtree** (a matrix), because a single full-project job
+  does not fit GitHub's hard 6h job limit. An aggregation job sums the per-shard
+  reports into one project-wide baseline score.
+
+The **deep, all-suites sweep** (every suite exercising `Trulic.Compiler`, so a
+mutant must survive all of them) is **not in CI** — it exceeds the 6h runner
+limit. Run it locally/overnight (the all-suites command above), ideally on a
+many-core machine.
+
+The `thresholds.break` gate is `0` (report-only) until the surviving-mutant
+backlog is triaged, then it flips to the held baseline.
 
 ## Doc-Emitter Golden Tests
 
