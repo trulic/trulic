@@ -7,6 +7,10 @@ Codes are the contract between the compiler and anything that filters
 diagnostics — `trulic.json` severity overrides, `.editorconfig` rules, CI log
 filters. This document defines that contract.
 
+For a complete, generated index of every code by number and name, see the
+[Diagnostic Code Reference](diagnostic-codes.md) (kept in lockstep with the
+compiler by a snapshot test).
+
 ## Range contract
 
 Codes are grouped by category into numeric ranges:

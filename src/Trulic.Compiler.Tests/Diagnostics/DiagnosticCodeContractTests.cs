@@ -27,6 +27,27 @@ public class DiagnosticCodeContractTests
     /// </summary>
     private static readonly int[] AllocatedRanges = [1, 2, 3, 4, 5, 6, 8, 9];
 
+    /// <summary>Human-readable label for each allocated thousands range.</summary>
+    private static readonly Dictionary<int, string> BandLabels = new()
+    {
+        [1] = "Syntax (lexer, parser, structural token-stream errors)",
+        [2] = "Semantic analysis (types, traits, transitions, entities, units)",
+        [3] = "Verification & contracts (obligations, proof, conjecture, extern purity)",
+        [4] = "Configuration (trulic.json)",
+        [5] = "Refactoring refusals (rename / move / extract)",
+        [6] = "Refactoring suggestions (lints)",
+        [8] = "Tool-internal errors",
+        [9] = "Formatter / style",
+    };
+
+    /// <summary>
+    /// Codes that are defined but have no emit site yet (reserved). Flagged in
+    /// the generated reference so readers aren't misled into thinking they fire.
+    /// Keep in sync with emission; retire (never reuse) the number if dropped.
+    /// </summary>
+    private static readonly HashSet<string> ReservedCodes =
+        ["TRULIC2007", "TRULIC2016", "TRULIC2017", "TRULIC2018"];
+
     // Reflection over DiagnosticCodes is deterministic; compute once and reuse.
     private static readonly List<(string Name, string Code)> AllCodes =
         typeof(DiagnosticCodes)
@@ -74,6 +95,53 @@ public class DiagnosticCodeContractTests
             snapshotPath, BuildSnapshot(),
             "Diagnostic-code snapshot drift: a code was added, renamed, or renumbered. " +
             "Codes are append-only and never renumbered — see docs/diagnostics.md.");
+    }
+
+    [Fact]
+    public void ReferenceDoc_MatchesCommittedList()
+    {
+        var docPath = Path.Combine(
+            GoldenFile.RepoRoot(), "docs", "diagnostic-codes.md");
+
+        GoldenFile.AssertMatches(
+            docPath, BuildReferenceDoc(),
+            "Diagnostic-code reference drift: a code was added, renamed, or " +
+            "renumbered without updating docs/diagnostic-codes.md. The reference " +
+            "is generated from DiagnosticCodes — every code must appear there.");
+    }
+
+    private static string BuildReferenceDoc()
+    {
+        var sb = new StringBuilder();
+        sb.Append("# Diagnostic Code Reference\n\n");
+        sb.Append("> Generated from `DiagnosticCodes` — do not edit by hand.\n");
+        sb.Append("> Regenerate after an intentional change: `UPDATE_GOLDENS=1 dotnet test`.\n");
+        sb.Append("> Codes are append-only; never renumber or reuse. See ");
+        sb.Append("[diagnostics.md](diagnostics.md) for the range contract.\n");
+
+        foreach (var band in AllocatedRanges)
+        {
+            var inBand = AllCodes
+                .Where(c => c.Code["TRULIC".Length] - '0' == band)
+                .OrderBy(c => c.Code, StringComparer.Ordinal)
+                .ToList();
+            if (inBand.Count == 0)
+                continue;
+
+            sb.Append('\n').Append("## ").Append(band).Append("xxx — ")
+                .Append(BandLabels[band]).Append("\n\n");
+            sb.Append("| Code | Name |\n| ---- | ---- |\n");
+            foreach (var (name, code) in inBand)
+            {
+                var suffix = ReservedCodes.Contains(code)
+                    ? " _(reserved — no emit site yet)_"
+                    : "";
+                sb.Append("| ").Append(code).Append(" | ").Append(name)
+                    .Append(suffix).Append(" |\n");
+            }
+        }
+
+        return sb.ToString();
     }
 
     private static string BuildSnapshot()
