@@ -349,40 +349,200 @@ public static class LogicHasher
             refs[qualified] = edges;
         }
 
-        var result = new Dictionary<string, ulong>(StringComparer.Ordinal);
-        foreach (var (qualified, _) in decls)
-            result[qualified] = TransitiveHash(qualified, ownHash, refs);
-        return result;
+        return TransitiveHashes(ownHash, refs);
     }
 
-    private static ulong TransitiveHash(
-        string start,
+    /// <summary>
+    /// For every declaration, the fold of own-hashes over its transitive
+    /// reference closure (including itself) in Ordinal name order — the value
+    /// the old per-node walk produced, but shared across the graph instead of
+    /// recomputed from scratch for each declaration.
+    ///
+    /// <para>Declarations are condensed into strongly-connected components (a
+    /// reference cycle between types is one component); each component's
+    /// reachable-declaration set is built once by OR-ing its successors' sets in
+    /// reverse-topological order, and the fold is evaluated once per component
+    /// and shared by its members. The closure is a bitset indexed by
+    /// Ordinal-sorted declaration position, so enumerating its set bits
+    /// low-to-high reproduces the old <c>OrderBy(Ordinal)</c> fold order
+    /// exactly. The output is byte-identical to the per-node walk — it keys the
+    /// #207 proof cache and #276's affected-target selection, so it must not
+    /// drift — but the per-node BFS + sort (O(declarations²)) is gone.</para>
+    /// </summary>
+    private static Dictionary<string, ulong> TransitiveHashes(
         Dictionary<string, ulong> ownHash,
         Dictionary<string, HashSet<string>> refs)
     {
-        // Collect the reachable closure (including the start node). The
-        // reference graph may contain cycles between *types*, so a visited set
-        // is required for termination.
-        var reachable = new HashSet<string>(StringComparer.Ordinal);
-        var stack = new Stack<string>();
-        stack.Push(start);
-        while (stack.Count > 0)
+        // Declarations indexed in Ordinal order; the index doubles as the fold
+        // order, so a closure bitset enumerated low-to-high folds in name order.
+        var ordered = ownHash.Keys.OrderBy(q => q, StringComparer.Ordinal).ToArray();
+        var n = ordered.Length;
+        var result = new Dictionary<string, ulong>(n, StringComparer.Ordinal);
+        if (n == 0) return result;
+
+        var indexOf = new Dictionary<string, int>(n, StringComparer.Ordinal);
+        for (var i = 0; i < n; i++) indexOf[ordered[i]] = i;
+
+        // Adjacency in index space. Every edge target is a declaration name (the
+        // edges are built from the same name table), so all resolve.
+        var adj = new int[n][];
+        for (var i = 0; i < n; i++)
         {
-            var node = stack.Pop();
-            if (!reachable.Add(node)) continue;
-            if (refs.TryGetValue(node, out var edges))
-                foreach (var edge in edges)
-                    stack.Push(edge);
+            if (refs.TryGetValue(ordered[i], out var edges) && edges.Count > 0)
+            {
+                var list = new List<int>(edges.Count);
+                foreach (var e in edges)
+                    if (indexOf.TryGetValue(e, out var j)) list.Add(j);
+                adj[i] = list.ToArray();
+            }
+            else
+            {
+                adj[i] = Array.Empty<int>();
+            }
         }
 
-        // Fold the own-hashes in sorted order so the result is independent of
-        // traversal order.
-        ulong acc = 0UL;
-        foreach (var node in reachable.OrderBy(n => n, StringComparer.Ordinal))
-            if (ownHash.TryGetValue(node, out var h))
-                acc = Combine(acc, h);
-        return acc;
+        // Condense into SCCs. Component ids are assigned in reverse-topological
+        // order: a component is finalized only after every component it points
+        // to, so a successor always has a smaller id than its predecessor.
+        var (comp, componentCount) = StronglyConnectedComponents(adj);
+
+        var members = new List<int>[componentCount];
+        for (var c = 0; c < componentCount; c++) members[c] = new List<int>();
+        for (var v = 0; v < n; v++) members[comp[v]].Add(v);
+
+        // Build each component's closure bitset and fold it. Ascending component
+        // id is a valid reverse-topological order, so a successor's closure is
+        // always ready when its predecessor is processed.
+        var words = (n + 63) / 64;
+        var reach = new ulong[componentCount][];
+        for (var c = 0; c < componentCount; c++)
+        {
+            var bits = new ulong[words];
+            foreach (var v in members[c])
+                bits[v >> 6] |= 1UL << (v & 63);
+            foreach (var v in members[c])
+                foreach (var w in adj[v])
+                {
+                    var cw = comp[w];
+                    if (cw == c) continue; // same component — already seeded
+                    var succ = reach[cw];
+                    for (var k = 0; k < words; k++) bits[k] |= succ[k];
+                }
+            reach[c] = bits;
+
+            // Fold own-hashes over the closure, enumerating set bits ascending
+            // (== Ordinal name order), matching the old OrderBy(Ordinal) fold.
+            var acc = 0UL;
+            for (var k = 0; k < words; k++)
+            {
+                var w = bits[k];
+                while (w != 0)
+                {
+                    var idx = (k << 6) + TrailingZeroCount(w);
+                    acc = Combine(acc, ownHash[ordered[idx]]);
+                    w &= w - 1; // clear lowest set bit
+                }
+            }
+
+            foreach (var v in members[c]) result[ordered[v]] = acc;
+        }
+
+        return result;
     }
+
+    /// <summary>
+    /// Iterative Tarjan SCC over an index-space adjacency list. Returns the
+    /// component id per vertex and the component count. Iterative (explicit
+    /// stack) so a deep reference chain cannot overflow the call stack.
+    /// Component ids are assigned in reverse-topological order of the
+    /// condensation (successors before predecessors).
+    /// </summary>
+    private static (int[] Comp, int Count) StronglyConnectedComponents(int[][] adj)
+    {
+        var n = adj.Length;
+        var index = new int[n];        // 1-based discovery order; 0 = unvisited
+        var low = new int[n];
+        var onStack = new bool[n];
+        var comp = new int[n];
+        for (var i = 0; i < n; i++) comp[i] = -1;
+
+        var sccStack = new Stack<int>();
+        var callStack = new Stack<(int Node, int Edge)>();
+        var nextIndex = 1;
+        var componentCount = 0;
+
+        for (var start = 0; start < n; start++)
+        {
+            if (index[start] != 0) continue;
+            callStack.Push((start, 0));
+            while (callStack.Count > 0)
+            {
+                var (v, ei) = callStack.Pop();
+                if (ei == 0)
+                {
+                    index[v] = low[v] = nextIndex++;
+                    sccStack.Push(v);
+                    onStack[v] = true;
+                }
+
+                var edges = adj[v];
+                var descended = false;
+                for (var i = ei; i < edges.Length; i++)
+                {
+                    var w = edges[i];
+                    if (index[w] == 0)
+                    {
+                        callStack.Push((v, i + 1)); // resume v after w returns
+                        callStack.Push((w, 0));     // descend into w
+                        descended = true;
+                        break;
+                    }
+                    if (onStack[w] && index[w] < low[v])
+                        low[v] = index[w];
+                }
+                if (descended) continue;
+
+                if (low[v] == index[v])
+                {
+                    int w;
+                    do
+                    {
+                        w = sccStack.Pop();
+                        onStack[w] = false;
+                        comp[w] = componentCount;
+                    } while (w != v);
+                    componentCount++;
+                }
+
+                // Propagate v's low-link to its parent (now on top of the stack).
+                if (callStack.Count > 0)
+                {
+                    var parent = callStack.Peek().Node;
+                    if (low[v] < low[parent]) low[parent] = low[v];
+                }
+            }
+        }
+
+        return (comp, componentCount);
+    }
+
+    /// <summary>
+    /// Index of the lowest set bit of <paramref name="value"/> (which must be
+    /// non-zero). A binary-search fallback for netstandard2.0, which has no
+    /// <c>System.Numerics.BitOperations</c>.
+    /// </summary>
+    private static int TrailingZeroCount(ulong value)
+    {
+        var c = 0;
+        if ((value & 0xFFFFFFFFUL) == 0) { c += 32; value >>= 32; }
+        if ((value & 0xFFFFUL) == 0) { c += 16; value >>= 16; }
+        if ((value & 0xFFUL) == 0) { c += 8; value >>= 8; }
+        if ((value & 0xFUL) == 0) { c += 4; value >>= 4; }
+        if ((value & 0x3UL) == 0) { c += 2; value >>= 2; }
+        if ((value & 0x1UL) == 0) { c += 1; }
+        return c;
+    }
+
 
     private static string? DeclName(AstNode decl) => decl switch
     {
