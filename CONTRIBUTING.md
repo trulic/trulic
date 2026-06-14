@@ -74,9 +74,8 @@ dotnet stryker
 dotnet stryker --mutate "**/Syntax/Parsing/**/*.cs"
 
 # Deep sweep: full project against every suite that exercises the compiler, so a
-# mutant must survive all of them. Multi-hour — run it overnight (a many-core
-# machine beats CI's 4 vCPUs severalfold). This is *not* scheduled in CI; trigger
-# the `deep` workflow_dispatch input or run it here:
+# mutant must survive all of them. Exceeds CI's 6h runner limit, so run it here —
+# overnight, ideally on a many-core machine (beats CI's 4 vCPUs severalfold):
 dotnet stryker \
   --test-project src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj \
   --test-project src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
@@ -93,15 +92,18 @@ can't-happen defensive guard, by annotating the site with a justified
 real gaps rather than unreachable branches.
 
 CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml) as
-a **non-blocking** job, in three cost tiers:
+**non-blocking** jobs:
 
 - **Every PR** — changed-files-only (`--since`) against the unit suite. Minutes.
-- **Weekly** (and the default `workflow_dispatch`) — full project against the
-  unit suite. Records the project-wide baseline score; bounded by a job timeout.
-- **Deep, manual only** — full project against *every* suite exercising
-  `Trulic.Compiler` (E2E, verification, LSP), so a mutant must survive all of
-  them. This is a multi-hour run, so it is **never scheduled**: trigger it with
-  the `deep` input on `workflow_dispatch`, or run it locally (command above).
+- **Weekly** (and `workflow_dispatch`) — full project against the unit suite, but
+  **sharded by source subtree** (a matrix), because a single full-project job
+  does not fit GitHub's hard 6h job limit. An aggregation job sums the per-shard
+  reports into one project-wide baseline score.
+
+The **deep, all-suites sweep** (every suite exercising `Trulic.Compiler`, so a
+mutant must survive all of them) is **not in CI** — it exceeds the 6h runner
+limit. Run it locally/overnight (the all-suites command above), ideally on a
+many-core machine.
 
 The `thresholds.break` gate is `0` (report-only) until the surviving-mutant
 backlog is triaged, then it flips to the held baseline.
