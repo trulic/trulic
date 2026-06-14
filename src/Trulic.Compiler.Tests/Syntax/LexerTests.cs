@@ -298,6 +298,68 @@ public class LexerTests
         Assert.Equal(input, token.Value);
     }
 
+    [Theory]
+    [InlineData("0x")]
+    [InlineData("0X")]
+    [InlineData("0xZZ")]
+    public void HexLiteral_WithNoDigits_ReportsDiagnostic(string input)
+    {
+        var result = Lexer.Tokenize(input);
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.InvalidLiteral, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(1, diag.Location.Column);
+    }
+
+    [Fact]
+    public void HexLiteral_WithDigits_ReportsNoDiagnostic()
+    {
+        var result = Lexer.Tokenize("0xFF");
+        Assert.Empty(result.Diagnostics);
+    }
+
+    // -----------------------------------------------------------------------
+    // Unknown characters
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("§")]
+    [InlineData("#")]
+    [InlineData("​")] // zero-width space
+    public void UnknownCharacter_ReportsDiagnostic(string input)
+    {
+        var result = Lexer.Tokenize(input);
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnexpectedCharacter, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    [Fact]
+    public void UnknownCharacter_StillRecoversAndLexesRest()
+    {
+        var result = Lexer.Tokenize("§ 42");
+        Assert.Single(result.Diagnostics);
+        var intToken = result.Tokens.First(t => t.Kind == TokenKind.IntegerLiteral);
+        Assert.Equal("42", intToken.Value);
+    }
+
+    [Fact]
+    public void UnknownCharacters_ContiguousRun_CollapseToOneDiagnostic()
+    {
+        // A run of garbage reports once, not per character (cascade suppression).
+        var result = Lexer.Tokenize("§§§");
+        Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnexpectedCharacter, result.Diagnostics[0].Code);
+    }
+
+    [Fact]
+    public void UnknownCharacters_SeparatedRuns_ReportPerRun()
+    {
+        // Two runs split by whitespace report once each.
+        var result = Lexer.Tokenize("§§§ %%%");
+        Assert.Equal(2, result.Diagnostics.Count);
+    }
+
     // -----------------------------------------------------------------------
     // Operators
     // -----------------------------------------------------------------------

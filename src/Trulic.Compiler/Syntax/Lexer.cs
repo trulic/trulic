@@ -14,6 +14,10 @@ public static class Lexer
         int pos = 0;
         int line = 1;
         int col = 1;
+        // Position of the most recently skipped unknown character. A contiguous
+        // run of unknown characters reports a single diagnostic, not one per
+        // character (matches the parser's cascade-suppression behaviour).
+        int lastUnknownCharPos = int.MinValue;
         // Newlines seen since the last non-whitespace content; the second one
         // in a run marks a blank line. Reset below for anything that isn't
         // whitespace or a newline — including comments, which break a run.
@@ -215,10 +219,22 @@ public static class Lexer
                 {
                     pos += 2;
                     col += 2;
+                    int hexDigitsStart = pos;
                     while (pos < source.Length && IsHexDigit(source[pos]))
                     {
                         pos++;
                         col++;
+                    }
+                    if (pos == hexDigitsStart)
+                    {
+                        // `0x` with no hex digits (or followed by a non-hex char):
+                        // a malformed literal. Report it here rather than emitting
+                        // a "0x" token that fails confusingly downstream.
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.InvalidLiteral,
+                            "Hexadecimal literal needs at least one digit after '0x'",
+                            DiagnosticSeverity.Error,
+                            new SourceLocation(line, startCol)));
                     }
                     tokens.Add(new Token(TokenKind.HexLiteral, source.Substring(startPos, pos - startPos), line, startCol, line, col));
                     continue;
@@ -350,7 +366,18 @@ public static class Lexer
                 continue;
             }
 
-            // Unknown character - skip
+            // Unknown character: report it (so pasted invisibles / stray symbols
+            // surface at the cause) and skip to recover. A contiguous run of
+            // unknown characters collapses to one diagnostic.
+            if (lastUnknownCharPos != pos - 1)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UnexpectedCharacter,
+                    $"Unexpected character '{c}' (U+{(int)c:X4})",
+                    DiagnosticSeverity.Error,
+                    new SourceLocation(line, col)));
+            }
+            lastUnknownCharPos = pos;
             pos++;
             col++;
         }
