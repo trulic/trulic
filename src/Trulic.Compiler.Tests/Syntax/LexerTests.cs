@@ -311,6 +311,19 @@ public class LexerTests
         Assert.Equal(1, diag.Location.Column);
     }
 
+    [Theory]
+    [InlineData("0x")]
+    [InlineData("0X")]
+    [InlineData("0xZZ")]
+    public void HexLiteral_WithNoDigits_SuppressesToken(string input)
+    {
+        // A digit-less hex literal must not produce a HexLiteral token: a "0x"
+        // value violates the token contract and fails downstream (codegen emits
+        // the raw text). The diagnostic is the only signal.
+        var result = Lexer.Tokenize(input);
+        Assert.DoesNotContain(result.Tokens, t => t.Kind == TokenKind.HexLiteral);
+    }
+
     [Fact]
     public void HexLiteral_WithDigits_ReportsNoDiagnostic()
     {

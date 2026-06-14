@@ -228,15 +228,20 @@ public static class Lexer
                     if (pos == hexDigitsStart)
                     {
                         // `0x` with no hex digits (or followed by a non-hex char):
-                        // a malformed literal. Report it here rather than emitting
-                        // a "0x" token that fails confusingly downstream.
+                        // a malformed literal. Report it and suppress the token —
+                        // emitting a digit-less `HexLiteral` would violate the
+                        // token's contract and fail confusingly in later phases
+                        // (constant folding / codegen emit the raw `0x` text).
                         diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.InvalidLiteral,
                             "Hexadecimal literal needs at least one digit after '0x'",
                             DiagnosticSeverity.Error,
                             new SourceLocation(line, startCol)));
                     }
-                    tokens.Add(new Token(TokenKind.HexLiteral, source.Substring(startPos, pos - startPos), line, startCol, line, col));
+                    else
+                    {
+                        tokens.Add(new Token(TokenKind.HexLiteral, source.Substring(startPos, pos - startPos), line, startCol, line, col));
+                    }
                     continue;
                 }
 
