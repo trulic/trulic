@@ -1,5 +1,8 @@
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -7,18 +10,20 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// Compiles the first <c>```trulic</c> code block in the onboarding docs
-/// (README, getting-started). Those "first example" snippets are meant to be
-/// complete, copy-pasteable modules — but docs aren't otherwise run through the
-/// compiler by CI, so they had silently drifted into non-compiling source
-/// (#409: a reserved-word parameter and a missing statement terminator). This
-/// guards the exact path a newcomer follows.
+/// (README, getting-started) end to end — parse, semantic analysis, C# emit,
+/// and Roslyn compile. Those "first example" snippets are meant to be complete,
+/// copy-pasteable modules, but docs aren't otherwise run through the compiler by
+/// CI, so they had drifted into non-compiling source (#409). The emit+compile
+/// step matters: an undeclared rejection (e.g. an alias <c>rejects</c> naming an
+/// error the module never defines) is not flagged by semantic analysis today, so
+/// only feeding the emitted C# to Roslyn catches it.
 /// </summary>
 public class DocExampleCompilationTests
 {
     [Theory]
     [InlineData("README.md")]
     [InlineData("docs/getting-started.md")]
-    public void OnboardingExample_ParsesAndAnalyzesWithoutErrors(string relativePath)
+    public void OnboardingExample_CompilesEndToEnd(string relativePath)
     {
         var source = FirstTrulicBlock(Path.Combine(GoldenFile.RepoRoot(), relativePath));
 
@@ -28,13 +33,28 @@ public class DocExampleCompilationTests
 
         var analysis = SemanticAnalyzer.Analyze([module!]);
         AssertNoErrors(analysis.Diagnostics, relativePath, "semantic analysis");
+
+        var emitted = CSharpEmitter.Emit(module!).ToList();
+        Assert.NotEmpty(emitted);
+        var trees = emitted
+            .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .ToList();
+        var compilation = CSharpCompilation.Create(
+            "DocExampleAssembly",
+            trees,
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        RoslynCompilationAssert.NoErrors(
+            compilation, emitted,
+            $"The first `trulic` block in {relativePath} emitted C# that does not compile");
     }
 
     private static void AssertNoErrors(
-        IReadOnlyList<Diagnostic> diagnostics, string path, string phase)
+        IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> diagnostics, string path, string phase)
     {
         var errors = diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
             .Select(d => $"  {d.Code} @ {d.Location.Line}:{d.Location.Column}: {d.Message}")
             .ToList();
         Assert.True(errors.Count == 0,
