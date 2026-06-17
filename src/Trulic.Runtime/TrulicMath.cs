@@ -46,9 +46,10 @@ public enum TrulicRounding
 /// (<c>ToZero</c>, <c>ToNegativeInfinity</c>, <c>ToPositiveInfinity</c>) do not
 /// exist there, so directed modes are expressed with
 /// <see cref="Math.Floor(decimal)"/>, <see cref="Math.Ceiling(decimal)"/>, and
-/// <see cref="Math.Truncate(decimal)"/> over a scaled value. Scaling can throw
-/// <see cref="OverflowException"/> for values near the <see cref="decimal"/>
-/// range — a loud failure, never a silent wrap.
+/// <see cref="Math.Truncate(decimal)"/> over a scaled value. <see cref="Round"/>
+/// short-circuits when the value is already at or below the requested scale, so
+/// that scale-up never runs for a no-op round — a large-magnitude value (which
+/// has few fractional digits) is returned unchanged instead of overflowing.
 /// </remarks>
 public static class TrulicMath
 {
@@ -72,6 +73,29 @@ public static class TrulicMath
         {
             throw new ArgumentOutOfRangeException(
                 nameof(decimals), decimals, "Decimal places must be between 0 and 28.");
+        }
+
+        // Validate the mode up front (the enum is contiguous HalfUp..Away) so an
+        // undefined mode is rejected even when the round below is a no-op and
+        // short-circuits before reaching the dispatch switch.
+        if (mode < TrulicRounding.HalfUp || mode > TrulicRounding.Away)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(mode), mode, "Unknown rounding mode.");
+        }
+
+        // A value already at or below the requested scale is unchanged by
+        // rounding under every mode — it is exactly representable at that
+        // precision. Returning it directly also keeps every mode consistent
+        // (HalfUp/HalfEven via BCL Math.Round never overflowed here; the
+        // directed modes' scale-up multiply did) and makes that overflow
+        // unreachable: a large-magnitude decimal necessarily has few
+        // fractional digits, so it is caught here, and any value that does
+        // reach the scale-up has scale > decimals and therefore a mantissa
+        // small enough that multiplying by 10^decimals stays in range.
+        if (DecimalScale(value) <= decimals)
+        {
+            return value;
         }
 
         switch (mode)
@@ -118,6 +142,10 @@ public static class TrulicMath
         // multiplication restores the increment's grid exactly in decimal.
         return Round(value / increment, 0, mode) * increment;
     }
+
+    // The scale (count of fractional digits) of a decimal, read from the flags
+    // word of its bit representation (bits 16-23). Available on netstandard2.0.
+    private static int DecimalScale(decimal value) => (decimal.GetBits(value)[3] >> 16) & 0xFF;
 
     // Directed toward zero: keep the integer part of the scaled magnitude.
     private static decimal DirectedToZero(decimal value, int decimals)
