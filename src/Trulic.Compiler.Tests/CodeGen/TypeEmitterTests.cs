@@ -157,6 +157,38 @@ public class TypeEmitterTests
     }
 
     [Fact]
+    public void CheckedAlias_ImplicitConversionFromBaseType_Validates(){
+        // #371: a constrained alias must not be constructible through the
+        // implicit conversion without running its checks — otherwise host code
+        // (or a re-wrapped arithmetic result) can materialise an invalid value.
+        var code = EmitType("""
+            module Test.T
+            type Money: Decimal
+              check value >= 0.0 rejects InvalidMoney("negative")
+            """);
+
+        // The from-base conversion is no longer a bare `new`; it guards on
+        // Validate and throws on violation.
+        Assert.DoesNotContain("implicit operator Money(decimal value) => new Money(value);", code);
+        Assert.Contains("public static implicit operator Money(decimal value)", code);
+        Assert.Contains("if (!Validate(value))", code);
+        Assert.Contains("throw new ArgumentException(", code);
+    }
+
+    [Fact]
+    public void UncheckedAlias_ImplicitConversion_StaysAllocationOnly()
+    {
+        // No checks → no guard; the conversion is the original allocation-only
+        // form so the common case pays nothing.
+        var code = EmitType("""
+            module Test.T
+            type Money: Decimal
+            """);
+
+        Assert.Contains("implicit operator Money(decimal value) => new Money(value);", code);
+    }
+
+    [Fact]
     public void Alias_GeneratesComparisonOperators()
     {
         var code = EmitType("""

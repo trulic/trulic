@@ -28,9 +28,27 @@ public static class TypeEmitter
         // Implicit conversion to the underlying type, and from it — the
         // latter lets an underlying-typed literal or expression (e.g. a
         // `decimal` total, a `string` code) flow into an alias-typed field,
-        // parameter, or arithmetic result without an explicit wrap.
+        // parameter, or arithmetic result without an explicit wrap. The
+        // from-base conversion *validates*: a constrained alias whose
+        // invariant is violated must not be constructible through any public
+        // path, or "valid by construction" is defeated at the host seam where
+        // untrusted input enters (#371). When the alias has no checks,
+        // Validate is a constant `true`, so the guard is free.
         sb.AppendLine($"    public static implicit operator {baseType}({name} self) => self.Value;");
-        sb.AppendLine($"    public static implicit operator {name}({baseType} value) => new {name}(value);");
+        if (decl.Checks.Count == 0)
+        {
+            sb.AppendLine($"    public static implicit operator {name}({baseType} value) => new {name}(value);");
+        }
+        else
+        {
+            sb.AppendLine($"    public static implicit operator {name}({baseType} value)");
+            sb.AppendLine("    {");
+            sb.AppendLine("        if (!Validate(value))");
+            sb.AppendLine($"            throw new ArgumentException(");
+            sb.AppendLine($"                $\"Value '{{value}}' is not a valid {name}\", nameof(value));");
+            sb.AppendLine($"        return new {name}(value);");
+            sb.AppendLine("    }");
+        }
         sb.AppendLine();
 
         // IComparable

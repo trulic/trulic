@@ -100,7 +100,53 @@ public class EmittedCodeExecutionTests
         Assert.IsType<OverflowException>(ex.InnerException);
     }
 
+    [Fact]
+    public void ConstrainedAlias_ImplicitConversion_RejectsInvalidValue()
+    {
+        // #371: "valid by construction" must hold at every public path. The
+        // implicit `decimal -> Money` conversion is the back door host code
+        // (and re-wrapped arithmetic) takes; it must run Money's check and
+        // throw on a value the invariant forbids, not silently materialise an
+        // invalid Money.
+        var assembly = LoadAssembly("""
+            module Test.Alias
+
+            type Money: Decimal
+              check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
+            """);
+
+        var moneyType = assembly.GetType("Test.Alias.Money");
+        Assert.NotNull(moneyType);
+
+        // The base -> alias implicit conversion: op_Implicit(decimal) -> Money.
+        var fromDecimal = moneyType!
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "op_Implicit"
+                && m.ReturnType == moneyType
+                && m.GetParameters() is [{ ParameterType: var p }] && p == typeof(decimal));
+
+        // A valid value converts.
+        var ok = fromDecimal.Invoke(null, new object[] { 100m });
+        Assert.NotNull(ok);
+
+        // An invariant-violating value cannot be obtained through the implicit
+        // path — it throws rather than constructing an invalid Money.
+        var ex = Assert.Throws<TargetInvocationException>(
+            () => fromDecimal.Invoke(null, new object[] { -100m }));
+        Assert.IsType<ArgumentException>(ex.InnerException);
+    }
+
     private static MethodInfo LoadFunction(string source, string functionsTypeName, string methodName)
+    {
+        var assembly = LoadAssembly(source);
+        var functionsType = assembly.GetType(functionsTypeName);
+        Assert.NotNull(functionsType);
+        var method = functionsType!.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(method);
+        return method!;
+    }
+
+    private static Assembly LoadAssembly(string source)
     {
         var module = TrulicParser.Parse(source);
         var analysisErrors = SemanticAnalyzer.Analyze([module]).Diagnostics
@@ -128,11 +174,6 @@ public class EmittedCodeExecutionTests
                     .Where(d => d.Severity == DiagnosticSeverity.Error)
                     .Select(d => $"  {d.Location}: {d.GetMessage()}")));
 
-        var assembly = Assembly.Load(peStream.ToArray());
-        var functionsType = assembly.GetType(functionsTypeName);
-        Assert.NotNull(functionsType);
-        var method = functionsType!.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static);
-        Assert.NotNull(method);
-        return method!;
+        return Assembly.Load(peStream.ToArray());
     }
 }
