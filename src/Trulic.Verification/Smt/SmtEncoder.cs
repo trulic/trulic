@@ -69,8 +69,10 @@ internal sealed class SmtEncoder : IDisposable
 
         // Fallback handles the node forms the shared substrate doesn't
         // touch: call inlining (proof-only) and ReturnStatement unwrapping
-        // for body inlining.
-        _exprEncoder = new SmtExprEncoder(_ctx, EncodeProofOnlyNode);
+        // for body inlining. The member-type resolver feeds the projection
+        // encoder the declared field type so a member's range sort is sound
+        // (#364) rather than guessed from the field name.
+        _exprEncoder = new SmtExprEncoder(_ctx, EncodeProofOnlyNode, analysis.MemberBaseTypeName);
     }
 
     public Context Context => _ctx;
@@ -385,14 +387,45 @@ internal sealed class SmtEncoder : IDisposable
         return SmtTypeMapping.SortFor(_ctx, typeRef.Name);
     }
 
+    // Cap the rendered bindings so a wide counter-example doesn't flood the
+    // diagnostic, but make the truncation visible: a silently-dropped binding
+    // can be exactly the witness the author needs to reproduce the failure
+    // (#424), so the omitted count is appended rather than vanishing.
+    private const int MaxModelBindings = 8;
+
     private static string FormatModel(Model model)
     {
-        var entries = model.Decls
-            .Select(d => $"{d.Name} = {model.ConstInterp(d)}")
-            .Take(8)
+        var all = new List<string>();
+        // Zero-arity decls are plain constants (the forall-bound witnesses).
+        foreach (var c in model.ConstDecls)
+            all.Add($"{c.Name} = {model.ConstInterp(c)}");
+        // Member projections are encoded as uninterpreted functions; their
+        // model is a FunctionInterpretation, so calling ConstInterp on them
+        // throws ("Non-zero arity functions have FunctionInterpretations").
+        // Render the interpretation instead — that's where a witness value
+        // like `Field_Rate(o) = 1/2` actually lives.
+        foreach (var f in model.FuncDecls)
+            all.Add($"{f.Name} = {FormatFuncInterp(model.FuncInterp(f))}");
+
+        if (all.Count == 0) return "counter-example (no named witnesses)";
+
+        var shown = all.Take(MaxModelBindings).ToList();
+        var rendered = "counter-example: " + string.Join(", ", shown);
+        var omitted = all.Count - shown.Count;
+        return omitted == 0
+            ? rendered
+            : $"{rendered} … and {omitted} more binding{(omitted == 1 ? "" : "s")}";
+    }
+
+    private static string FormatFuncInterp(FuncInterp interp)
+    {
+        // A projection over a single witness usually collapses to the `else`
+        // value; explicit point entries (if any) are rendered first.
+        var parts = interp.Entries
+            .Select(e => $"({string.Join(", ", e.Args.Select(a => a.ToString()))}) -> {e.Value}")
             .ToList();
-        return entries.Count == 0 ? "counter-example (no named witnesses)"
-            : "counter-example: " + string.Join(", ", entries);
+        parts.Add($"else {interp.Else}");
+        return string.Join(" ", parts);
     }
 
     public void Dispose() => _ctx.Dispose();

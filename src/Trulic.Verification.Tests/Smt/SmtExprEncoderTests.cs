@@ -225,6 +225,52 @@ public class SmtExprEncoderTests
     }
 
     [Fact]
+    public void MemberAccess_DeclaredDecimalField_EncodesAsReal_NotNameGuess()
+    {
+        // #364: a Decimal field whose name isn't in the value-projection
+        // allow-list (Total/Amount/Value) was encoded as Int, which can
+        // discharge a proof false over the reals. With a member-type resolver
+        // the range sort follows the declared type — Real.
+        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        var enc = new SmtExprEncoder(ctx, fallback: null,
+            memberType: (type, member) => type == "Order" && member == "Rate" ? "Decimal" : null);
+        var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Order"));
+        var env = new Dictionary<string, Expr> { ["o"] = obj };
+        var encoded = enc.Encode(new MemberAccessExpr(Id("o"), "Rate", Loc), env);
+        Assert.IsAssignableFrom<RealExpr>(encoded);
+        ctx.Dispose();
+    }
+
+    [Fact]
+    public void MemberAccess_DeclaredIntegerField_EncodesAsInt()
+    {
+        // A field declared Integer encodes as Int even if its name would
+        // otherwise hit the Real allow-list — the declared type wins.
+        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        var enc = new SmtExprEncoder(ctx, fallback: null,
+            memberType: (type, member) => type == "Order" && member == "Value" ? "Integer" : null);
+        var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Order"));
+        var env = new Dictionary<string, Expr> { ["o"] = obj };
+        var encoded = enc.Encode(new MemberAccessExpr(Id("o"), "Value", Loc), env);
+        Assert.IsAssignableFrom<IntExpr>(encoded);
+        ctx.Dispose();
+    }
+
+    [Fact]
+    public void MemberAccess_ResolverReturnsNull_FallsBackToNameHeuristic()
+    {
+        // When the resolver can't classify the member (e.g. a built-in
+        // projection), the name heuristic still applies: Value → Real.
+        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        var enc = new SmtExprEncoder(ctx, fallback: null, memberType: (_, _) => null);
+        var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Money"));
+        var env = new Dictionary<string, Expr> { ["o"] = obj };
+        var encoded = enc.Encode(new MemberAccessExpr(Id("o"), "Value", Loc), env);
+        Assert.IsAssignableFrom<RealExpr>(encoded);
+        ctx.Dispose();
+    }
+
+    [Fact]
     public void MemberAccess_OtherMember_CachedAcrossCalls()
     {
         // Hit the cache path: same (sort, member) reuses the FuncDecl.

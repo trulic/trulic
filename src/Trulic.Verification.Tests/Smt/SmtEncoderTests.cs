@@ -93,6 +93,84 @@ pure Ratio(n: Integer): Decimal
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
+    // ----------------------------------------------------------------------
+    // #364: member-projection range sort follows the declared field type.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void DecimalField_NotInNameAllowList_FailsOverReals_NotSpuriousVerified()
+    {
+        // `Rate: Decimal` — its name isn't Total/Amount/Value, so the old
+        // name heuristic encoded it as an unbounded Integer, over which
+        // `2 * n == 1` has no solution and the false claim discharged as
+        // Verified. With the declared type (Real), Rate = 0.5 is a witness,
+        // so the proof must report Failed with a counter-example.
+        var r = Discharge(@"
+module T
+
+shape Order {
+  Rate: Decimal
+}
+
+pure DoubleRate(o: Order): Decimal
+  proof ""rate doubled is never one"" forall (o) {
+    (o) != 1.0
+  }
+{
+  return o.Rate * 2.0;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+    }
+
+    [Fact]
+    public void DecimalField_TrueOverReals_StaysVerified()
+    {
+        // The positive direction must still discharge: doubling distributes
+        // over addition, which holds for any real Rate.
+        var r = Discharge(@"
+module T
+
+shape Order {
+  Rate: Decimal
+}
+
+pure DoubleRate(o: Order): Decimal
+  proof ""doubling distributes over addition"" forall (o) {
+    (o) == o.Rate + o.Rate
+  }
+{
+  return o.Rate * 2.0;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // #424: a wide counter-example reports how many bindings were omitted.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void FailedProof_WithManyBindings_ReportsOmittedCount()
+    {
+        // Nine universally-quantified parameters → the SAT model carries more
+        // than the eight-binding render cap, so the detail must say how many
+        // were dropped instead of silently truncating.
+        var r = Discharge(@"
+module T
+
+pure Sum9(a: Integer, b: Integer, c: Integer, d: Integer, e: Integer, f: Integer, g: Integer, h: Integer, i: Integer): Integer
+  proof ""sum is always one"" forall (a, b, c, d, e, f, g, h, i) {
+    (a, b, c, d, e, f, g, h, i) == 1
+  }
+{
+  return a + b + c + d + e + f + g + h + i;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+        Assert.Contains("more binding", r.Detail);
+    }
+
     [Fact]
     public void Callee_Does_Not_See_Caller_Forall_Bindings()
     {
