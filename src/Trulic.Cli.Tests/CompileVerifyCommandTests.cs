@@ -187,9 +187,28 @@ public sealed class CompileVerifyCommandTests
             File.WriteAllText(
                 Path.Combine(dir, "trulic.json"),
                 """{ "diagnostics": { "TRULIC3007": "warning" } }""");
-            var (exit, _) = RunVerify(dir, "--fail-on", "failed");
+            var (exit, output) = RunVerify(dir, "--fail-on", "failed");
             Assert.Equal(0, exit);
+            // Non-vacuous: the fixture must still produce exactly one Unverified
+            // result and no Failed/Refused, or exit 0 wouldn't exercise the
+            // "Unverified excluded from --fail-on" path. Each non-Verified result
+            // prints a state-labelled detail line (see CompileVerifyCommand).
+            Assert.Equal(1, Occurrences(output, "UNV "));
+            Assert.DoesNotContain("FAIL", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("REF ", output, StringComparison.Ordinal);
+            Assert.Contains("All verifications passed", output);
         });
+    }
+
+    // Counts non-overlapping occurrences of a state label in captured output so
+    // a result-count assertion can't be satisfied by an absent or extra row.
+    private static int Occurrences(string haystack, string needle)
+    {
+        var count = 0;
+        for (var i = haystack.IndexOf(needle, StringComparison.Ordinal); i >= 0;
+             i = haystack.IndexOf(needle, i + needle.Length, StringComparison.Ordinal))
+            count++;
+        return count;
     }
 
     [Fact]
