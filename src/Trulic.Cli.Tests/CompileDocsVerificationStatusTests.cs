@@ -46,23 +46,13 @@ public sealed class CompileDocsVerificationStatusTests
     }
 
     [Fact]
-    public void WithoutFlag_NoStatusBadge_InMarkdown()
+    public void ByDefault_RefusedProof_IsMarkedRefused_InMarkdownAndJson()
     {
+        // Default-on (#407): verification runs and the refused proof is annotated
+        // in both artifacts without any extra flag.
         var (input, output) = Workspace();
         var (exit, _) = CliCommandHarness.Run<CompileDocsCommand>(
-            "docs", "--input", input, "--output", output, "--format", "markdown", "--deterministic");
-        Assert.Equal(0, exit);
-        var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Refused.md"));
-        Assert.DoesNotContain("_[refused]_", md);
-    }
-
-    [Fact]
-    public void WithFlag_RefusedProof_IsMarkedRefused_InMarkdownAndJson()
-    {
-        var (input, output) = Workspace();
-        var (exit, _) = CliCommandHarness.Run<CompileDocsCommand>(
-            "docs", "--input", input, "--output", output, "--format", "all",
-            "--deterministic", "--include-verification-status");
+            "docs", "--input", input, "--output", output, "--format", "all", "--deterministic");
         Assert.Equal(0, exit);
 
         var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Refused.md"));
@@ -73,5 +63,25 @@ public sealed class CompileDocsVerificationStatusTests
         var proof = doc.RootElement.GetProperty("modules")[0]
             .GetProperty("functions")[0].GetProperty("proofs")[0];
         Assert.Equal("refused", proof.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public void WithNoVerificationStatus_OmitsStatus_InMarkdownAndJson()
+    {
+        // The opt-out generates AST-only docs: no Z3 run, no status badge/field.
+        var (input, output) = Workspace();
+        var (exit, _) = CliCommandHarness.Run<CompileDocsCommand>(
+            "docs", "--input", input, "--output", output, "--format", "all",
+            "--deterministic", "--no-verification-status");
+        Assert.Equal(0, exit);
+
+        var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Refused.md"));
+        Assert.DoesNotContain("_[refused]_", md);
+
+        var json = File.ReadAllText(Path.Combine(output, "docs.json"));
+        using var doc = JsonDocument.Parse(json);
+        var proof = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0].GetProperty("proofs")[0];
+        Assert.False(proof.TryGetProperty("status", out _));
     }
 }

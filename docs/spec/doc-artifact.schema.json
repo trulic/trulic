@@ -343,7 +343,7 @@
     "verificationStatus": {
       "type": "string",
       "enum": ["verified", "failed", "refused", "unverified"],
-      "description": "Per-claim verification outcome (#407), present only when the artifact was generated with verification status threaded in (`compile docs --include-verification-status`). Absent on an AST-only artifact. `refused`/`unverified` claims are surfaced distinctly so docs never present them as verified behavior."
+      "description": "Per-claim verification outcome (#407). `compile docs` runs verification and includes this by default; it is absent on an AST-only artifact generated with `--no-verification-status`. `refused`/`unverified` claims are surfaced distinctly so docs never present them as verified behavior."
     },
     "propertyBlock": {
       "type": "object",

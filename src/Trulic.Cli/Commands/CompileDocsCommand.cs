@@ -48,9 +48,9 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         [Description("Emit reproducible output: omit `generatedAt` from docs.json so regeneration produces identical bytes")]
         public bool Deterministic { get; init; }
 
-        [CommandOption("--include-verification-status")]
-        [Description("Run verification and annotate each verify/proof/conjecture claim with its outcome (verified/failed/refused/unverified) so docs never present a refused or unverified claim as established behavior")]
-        public bool IncludeVerificationStatus { get; init; }
+        [CommandOption("--no-verification-status")]
+        [Description("Skip verification when generating docs. By default `compile docs` runs verification and annotates each verify/proof/conjecture claim with its outcome (verified/failed/refused/unverified) so docs never present a refused or unverified claim as established behavior; pass this to generate AST-only docs without running verification")]
+        public bool NoVerificationStatus { get; init; }
 
         [CommandOption("-v|--verbose")]
         [Description("Show detailed output")]
@@ -148,12 +148,13 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         Directory.CreateDirectory(settings.OutputDir);
 
-        // Optionally run verification and thread each claim's outcome into the
-        // emitters (#407). Without this, a refused proof — warning-level, exit 0
-        // — renders identically to a verified one, contradicting "Refuse Rather
-        // Than Pretend". Null when not requested, so emitters render AST-only.
+        // Run verification and thread each claim's outcome into the emitters by
+        // default (#407): a refused proof — warning-level, exit 0 — would
+        // otherwise render identically to a verified one, contradicting "Refuse
+        // Rather Than Pretend". `--no-verification-status` opts out to AST-only
+        // docs (no Z3, no annotation), leaving verificationStatus null.
         IReadOnlyDictionary<string, string>? verificationStatus = null;
-        if (settings.IncludeVerificationStatus)
+        if (!settings.NoVerificationStatus)
         {
             var run = VerifyRunner.Run(
                 settings.InputDir,

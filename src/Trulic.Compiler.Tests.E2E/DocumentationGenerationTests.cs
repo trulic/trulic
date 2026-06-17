@@ -137,7 +137,7 @@ public class DocumentationGenerationTests
             Assert.True(
                 File.Exists(committedMdPath),
                 $"Missing committed Markdown for module '{module.Name}': {committedMdPath}. " +
-                $"Regenerate with: dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid");
+                $"Regenerate with: dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid --no-verification-status");
 
             var freshMd = NormalizeLineEndings(DocumentationMarkdownEmitter.Emit(module));
             var committedMd = NormalizeLineEndings(File.ReadAllText(committedMdPath));
@@ -158,7 +158,7 @@ public class DocumentationGenerationTests
             $"Generated documentation drift in {committedPath}: " +
             "the committed file no longer matches what the emitter produces from current source. " +
             "Regenerate with:\n\n" +
-            $"  dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid\n\n" +
+            $"  dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid --no-verification-status\n\n" +
             "Then commit the diff. See docs/generated/README.md.");
     }
 
