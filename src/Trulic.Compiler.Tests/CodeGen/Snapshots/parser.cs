@@ -34,7 +34,13 @@ public readonly record struct Code(
     }
 
     public static implicit operator string(Code self) => self.Value;
-    public static implicit operator Code(string value) => new Code(value);
+    public static implicit operator Code(string value)
+    {
+        if (!Validate(value))
+            throw new ArgumentException(
+                $"Value '{value}' is not a valid Code", nameof(value));
+        return new Code(value);
+    }
 
     public int CompareTo(Code other) => 
         Comparer<string>.Default.Compare(Value, other.Value);
