@@ -63,6 +63,36 @@ public sealed class CompileVerifyCommandTests
         }
         """;
 
+    // The proof quantifies a `rejects` expectation over a body whose `reject`
+    // statement the SMT encoder can't translate, so the proof lands Unverified
+    // (and reports TRULIC3007). The two verify rows pass, so the module yields
+    // Verified results plus one Unverified and no Failed.
+    private const string UnverifiedModule = """
+        module Test.Verify.Unverified
+
+        error GuardError {
+          Negative
+        }
+
+        pure Guarded(n: Integer): Integer
+          rejects GuardError
+          verify "passes through" {
+            (5) == 5
+          }
+          verify "rejects negative" {
+            (-1) rejects GuardError.Negative
+          }
+          proof "rejects is not SMT-encodable" forall (n) where n < 0 {
+            (n) rejects GuardError.Negative
+          }
+        {
+          if (n < 0) {
+            reject GuardError.Negative;
+          }
+          return n;
+        }
+        """;
+
     private static string WorkspaceWith(string? moduleSource)
     {
         var dir = Path.Combine(Path.GetTempPath(), "trulic-verify-" + Guid.NewGuid().ToString("N"));
@@ -129,6 +159,36 @@ public sealed class CompileVerifyCommandTests
         {
             var (exit, _) = RunVerify(dir, "--fail-on", "refused");
             Assert.Equal(1, exit);
+        });
+    }
+
+    [Fact]
+    public void Unverified_DefaultFailOn_ExitsOne()
+    {
+        InTempWorkspace(UnverifiedModule, dir =>
+        {
+            // An undischargeable proof surfaces Unverified and reports TRULIC3007
+            // (error severity by default), so the build fails by default.
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            Assert.Contains("TRULIC3007", output);
+        });
+    }
+
+    [Fact]
+    public void Unverified_ExcludedFromFailOn_ExitsZero()
+    {
+        InTempWorkspace(UnverifiedModule, dir =>
+        {
+            // Demote the undischarged-proof diagnostic to a warning so it no
+            // longer gates the build, then drop unverified from --fail-on. The
+            // Unverified *result* remains but no longer trips the exit code,
+            // exercising the result-state side of the mapping.
+            File.WriteAllText(
+                Path.Combine(dir, "trulic.json"),
+                """{ "diagnostics": { "TRULIC3007": "warning" } }""");
+            var (exit, _) = RunVerify(dir, "--fail-on", "failed");
+            Assert.Equal(0, exit);
         });
     }
 
