@@ -106,8 +106,11 @@ public static class ProofConjectureDispatcher
             // Build per-module lookups once; every proof and conjecture in
             // this module reuses them. Without this hoist the dispatcher
             // rebuilt the same dictionaries inside each `Discharge` /
-            // `Sample` call — O(N·K) for N declarations and K blocks.
-            var analysis = ModuleAnalysis.Build(module);
+            // `Sample` call — O(N·K) for N declarations and K blocks. The full
+            // module set is passed so member projections on imported
+            // shapes/entities are typed correctly (#364, cross-module);
+            // field types are rewrite-invariant, so the original modules serve.
+            var analysis = ModuleAnalysis.Build(module, modules);
 
             foreach (var decl in module.Declarations)
             {

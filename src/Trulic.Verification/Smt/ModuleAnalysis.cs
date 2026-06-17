@@ -20,22 +20,43 @@ internal sealed class ModuleAnalysis
 
     // Declared field type per (shape/entity name, field name). Lets the SMT
     // encoder pick a member projection's range sort from the field's *declared
-    // type* rather than guessing by field name (#364).
+    // type* rather than guessing by field name (#364). Indexed across every
+    // module in scope so a projection on an imported shape/entity resolves too
+    // — otherwise the cross-module case would silently fall back to the unsound
+    // name heuristic.
     private readonly IReadOnlyDictionary<(string Type, string Field), TypeRef> _fieldTypes;
+
+    // Alias chains across every module in scope, used to resolve an imported
+    // field's alias type to its primitive base (the per-module AliasesByName
+    // only sees the current module).
+    private readonly IReadOnlyDictionary<string, string> _fieldAliasBase;
 
     private ModuleAnalysis(
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
-        IReadOnlyDictionary<(string, string), TypeRef> fieldTypes)
+        IReadOnlyDictionary<(string, string), TypeRef> fieldTypes,
+        IReadOnlyDictionary<string, string> fieldAliasBase)
     {
         FunctionsByName = functions;
         AliasesByName = aliases;
         _fieldTypes = fieldTypes;
+        _fieldAliasBase = fieldAliasBase;
     }
 
-    public static ModuleAnalysis Build(ModuleDecl module)
+    public static ModuleAnalysis Build(ModuleDecl module) => Build(module, new[] { module });
+
+    /// <summary>
+    /// Build per-module analysis. <paramref name="allModules"/> is the full set
+    /// in scope: function and alias resolution stays scoped to
+    /// <paramref name="module"/> (existing behavior), but member-projection
+    /// field types and their alias chains are indexed across every module so a
+    /// proof projecting a field on an imported shape/entity is typed correctly
+    /// (#364, cross-module).
+    /// </summary>
+    public static ModuleAnalysis Build(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         ArgumentNullException.ThrowIfNull(module);
+        ArgumentNullException.ThrowIfNull(allModules);
         var functions = module.Declarations
             .OfType<FunctionDecl>()
             .GroupBy(f => f.Name)
@@ -45,33 +66,43 @@ internal sealed class ModuleAnalysis
             .ToDictionary(a => a.Name, a => a, StringComparer.Ordinal);
 
         var fieldTypes = new Dictionary<(string, string), TypeRef>();
+        var fieldAliasBase = new Dictionary<string, string>(StringComparer.Ordinal);
         void Index(string typeName, IReadOnlyList<FieldDecl> fields)
         {
             foreach (var f in fields)
                 fieldTypes[(typeName, f.Name)] = f.Type;
         }
-        foreach (var shape in module.Declarations.OfType<ShapeDecl>())
-            Index(shape.Name, shape.Fields);
-        foreach (var entity in module.Declarations.OfType<EntityDecl>())
-            Index(entity.Name, entity.Fields);
+        foreach (var m in allModules)
+        {
+            foreach (var shape in m.Declarations.OfType<ShapeDecl>())
+                Index(shape.Name, shape.Fields);
+            foreach (var entity in m.Declarations.OfType<EntityDecl>())
+                Index(entity.Name, entity.Fields);
+            foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
+                fieldAliasBase[alias.Name] = alias.BaseType.Name; // last-wins on name clash, mirroring the encoder's by-name sorts
+        }
 
-        return new ModuleAnalysis(functions, aliases, fieldTypes);
+        return new ModuleAnalysis(functions, aliases, fieldTypes, fieldAliasBase);
     }
 
     /// <summary>
     /// The declared base-type name of a member projection — e.g. the field
     /// <c>Rate: Decimal</c> on shape <c>Order</c> resolves
     /// <c>("Order", "Rate")</c> to <c>"Decimal"</c>, and an alias-typed field
-    /// resolves through its alias chain to the underlying primitive. Returns
-    /// <see langword="null"/> when the type isn't a known shape/entity or the
-    /// member isn't a declared field (e.g. a built-in projection like
-    /// <c>String.length</c>), so the caller can fall back to its heuristic.
+    /// resolves through its alias chain (across modules) to the underlying
+    /// primitive. Returns <see langword="null"/> when the type isn't a known
+    /// shape/entity or the member isn't a declared field (e.g. a built-in
+    /// projection like <c>String.length</c>), so the caller can fall back to
+    /// its heuristic.
     /// </summary>
     public string? MemberBaseTypeName(string typeName, string memberName)
     {
         if (!_fieldTypes.TryGetValue((typeName, memberName), out var fieldType))
             return null;
-        return ResolveBaseTypeName(fieldType.Name);
+        var current = fieldType.Name;
+        for (int i = 0; i < 32 && _fieldAliasBase.TryGetValue(current, out var next); i++)
+            current = next;
+        return current;
     }
 
     /// <summary>
