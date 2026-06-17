@@ -860,31 +860,6 @@ public static class DocumentationJsonEmitter
     /// surfaced via the optional <c>comparisonOp</c> field on
     /// <c>expected</c> (omitted when <c>==</c> for compactness).
     /// </summary>
-    /// <summary>
-    /// The verification status for a claim, or null when no status map is
-    /// supplied or it has no entry — so an AST-only artifact omits the field
-    /// and stays byte-identical to before (#407).
-    /// </summary>
-    private static string? StatusFor(
-        IReadOnlyDictionary<string, string>? verificationStatus,
-        string targetFunction, string claimKind, SourceLocation location)
-    {
-        if (verificationStatus is null) return null;
-        return verificationStatus.TryGetValue(
-            DocVerificationStatus.KeyFor(targetFunction, claimKind, location.Line, location.Column),
-            out var status) ? status : null;
-    }
-
-    private static void WriteStatus(
-        Utf8JsonWriter w,
-        IReadOnlyDictionary<string, string>? verificationStatus,
-        string targetFunction, string claimKind, SourceLocation location)
-    {
-        var status = StatusFor(verificationStatus, targetFunction, claimKind, location);
-        if (status is not null)
-            w.WriteString("status", status);
-    }
-
     private static void WritePropertyBlock(
         Utf8JsonWriter w,
         string name,
@@ -927,6 +902,32 @@ public static class DocumentationJsonEmitter
         }
 
         w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// The verification status for a claim, or null when no status map is
+    /// supplied or it has no entry — so an AST-only artifact omits the field
+    /// and stays byte-identical to before (#407).
+    /// </summary>
+    private static string? StatusFor(
+        IReadOnlyDictionary<string, string>? verificationStatus,
+        string targetFunction, string claimKind, SourceLocation location)
+    {
+        if (verificationStatus is null) return null;
+        verificationStatus.TryGetValue(
+            DocVerificationStatus.KeyFor(targetFunction, claimKind, location.Line, location.Column),
+            out var status);
+        return status;
+    }
+
+    private static void WriteStatus(
+        Utf8JsonWriter w,
+        IReadOnlyDictionary<string, string>? verificationStatus,
+        string targetFunction, string claimKind, SourceLocation location)
+    {
+        var status = StatusFor(verificationStatus, targetFunction, claimKind, location);
+        if (status is not null)
+            w.WriteString("status", status);
     }
 
     /// <summary>
