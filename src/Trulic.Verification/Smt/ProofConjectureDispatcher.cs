@@ -139,16 +139,7 @@ public static class ProofConjectureDispatcher
                     else
                     {
                         var dischargeResult = ProofDischargeEngine.Discharge(proof, fn, module, analysis, externTaint);
-                        var state = dischargeResult.Outcome switch
-                        {
-                            ProofDischargeEngine.Outcome.Verified => VerificationState.Verified,
-                            ProofDischargeEngine.Outcome.Failed => VerificationState.Failed,
-                            ProofDischargeEngine.Outcome.Refused => VerificationState.Refused,
-                            // Extern taint is a permanently-undischargeable proof:
-                            // exactly Unverified's documented meaning (ADR-0002).
-                            ProofDischargeEngine.Outcome.ExternTainted => VerificationState.Unverified,
-                            _ => VerificationState.Unverified,
-                        };
+                        var state = MapProofOutcome(dischargeResult.Outcome);
                         var reason = dischargeResult.Outcome == ProofDischargeEngine.Outcome.ExternTainted
                             ? (VerificationFailureReason?)VerificationFailureReason.ExternTaint
                             : null;
@@ -161,7 +152,8 @@ public static class ProofConjectureDispatcher
                             Message: dischargeResult.Detail,
                             TargetFunction: targetFunction,
                             Reason: reason);
-                        cache?.PutClaim(module.Name, claimKey, ToCache(result, blockName));
+                        if (IsCacheable(result.State))
+                            cache?.PutClaim(module.Name, claimKey, ToCache(result, blockName));
                     }
 
                     results.Add(result);
@@ -199,13 +191,7 @@ public static class ProofConjectureDispatcher
                             ? claimKey
                             : SeedFor(module.Name, fn.Name, conjecture.Name);
                         var sampleResult = ConjectureSampler.Sample(conjecture, fn, module, analysis, seed);
-                        var state = sampleResult.Outcome switch
-                        {
-                            ConjectureSampler.Outcome.Verified => VerificationState.Verified,
-                            ConjectureSampler.Outcome.Failed => VerificationState.Failed,
-                            ConjectureSampler.Outcome.Refused => VerificationState.Refused,
-                            _ => VerificationState.Unverified,
-                        };
+                        var state = MapConjectureOutcome(sampleResult.Outcome);
                         result = new VerificationResult(
                             EntryName: entryName,
                             SourceFile: sourceFile,
@@ -214,7 +200,8 @@ public static class ProofConjectureDispatcher
                             State: state,
                             Message: sampleResult.Detail,
                             TargetFunction: targetFunction);
-                        cache?.PutClaim(module.Name, claimKey, ToCache(result, blockName));
+                        if (IsCacheable(result.State))
+                            cache?.PutClaim(module.Name, claimKey, ToCache(result, blockName));
                     }
 
                     results.Add(result);
@@ -226,6 +213,43 @@ public static class ProofConjectureDispatcher
 
         return new Output(results, diagnostics);
     }
+
+    /// <summary>
+    /// Map a proof-discharge <see cref="ProofDischargeEngine.Outcome"/> onto the
+    /// four-state <see cref="VerificationState"/> vocabulary. Exhaustive by
+    /// design: a new engine outcome added later must be classified here
+    /// explicitly rather than silently bucketing into <c>Unverified</c> with no
+    /// diagnostic. The unmatched arm throws so the gap surfaces as a test/CI
+    /// failure (the N→M mapping rule in CLAUDE.md), not as a misreported claim.
+    /// </summary>
+    internal static VerificationState MapProofOutcome(ProofDischargeEngine.Outcome outcome) => outcome switch
+    {
+        ProofDischargeEngine.Outcome.Verified => VerificationState.Verified,
+        ProofDischargeEngine.Outcome.Failed => VerificationState.Failed,
+        ProofDischargeEngine.Outcome.Refused => VerificationState.Refused,
+        ProofDischargeEngine.Outcome.Unverified => VerificationState.Unverified,
+        // Extern taint is a permanently-undischargeable proof:
+        // exactly Unverified's documented meaning (ADR-0002).
+        ProofDischargeEngine.Outcome.ExternTainted => VerificationState.Unverified,
+        _ => throw new System.ArgumentOutOfRangeException(
+            nameof(outcome), outcome, "unmapped proof-discharge outcome"),
+    };
+
+    /// <summary>
+    /// Map a conjecture-sampling <see cref="ConjectureSampler.Outcome"/> onto the
+    /// four-state <see cref="VerificationState"/> vocabulary. Exhaustive for the
+    /// same reason as <see cref="MapProofOutcome"/>: a new sampler outcome must
+    /// be classified explicitly, not absorbed by a catch-all.
+    /// </summary>
+    internal static VerificationState MapConjectureOutcome(ConjectureSampler.Outcome outcome) => outcome switch
+    {
+        ConjectureSampler.Outcome.Verified => VerificationState.Verified,
+        ConjectureSampler.Outcome.Failed => VerificationState.Failed,
+        ConjectureSampler.Outcome.Refused => VerificationState.Refused,
+        ConjectureSampler.Outcome.Unverified => VerificationState.Unverified,
+        _ => throw new System.ArgumentOutOfRangeException(
+            nameof(outcome), outcome, "unmapped conjecture-sampling outcome"),
+    };
 
     /// <summary>
     /// Build the TRULIC3006/3007/3008 diagnostic for a non-verified proof /
@@ -261,6 +285,21 @@ public static class ProofConjectureDispatcher
             _ => null,
         };
     }
+
+    /// <summary>
+    /// Whether a claim outcome may be cached. <c>Unverified</c> is excluded
+    /// because it can be transient/environment-dependent — a Z3 timeout under
+    /// load yields <c>Unverified</c>, and freezing that under the logic-hash
+    /// key would stop an idle machine ever retrying it until the logic changes
+    /// (#392). The deterministic Unverified cases (extern taint, encoder/
+    /// interpreter can't translate) fail fast, so recomputing them is cheap;
+    /// only <c>Verified</c>/<c>Failed</c>/<c>Refused</c> are stable enough to
+    /// cache.
+    /// </summary>
+    internal static bool IsCacheable(VerificationState state) =>
+        state is VerificationState.Verified
+            or VerificationState.Failed
+            or VerificationState.Refused;
 
     private static CachedClaim ToCache(VerificationResult r, string blockName) =>
         new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName, r.Reason);
