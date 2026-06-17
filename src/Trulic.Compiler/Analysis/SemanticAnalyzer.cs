@@ -217,8 +217,10 @@ public sealed class SemanticAnalyzer
         // verification tiers reason over unbounded ℤ, but codegen lowers to
         // fixed-width integers; a check comparing a bounded-integer operand
         // against an out-of-range or boundary literal is dead in the emitted
-        // code, so flag it at the source.
-        foreach (var module in modules)
+        // code, so flag it at the source. Runs on the rewritten AST that
+        // codegen sees, matching the other codegen-sensitivity analyzers, so a
+        // check desugared by the rewrite is analyzed in its emitted form.
+        foreach (var module in rewrittenModules)
             diagnostics.AddRange(IntegerRangeAnalyzer.Analyze(module));
 
         // Return the symbol table for the first module in input order, or

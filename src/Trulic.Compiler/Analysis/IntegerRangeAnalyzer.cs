@@ -27,9 +27,15 @@ public static class IntegerRangeAnalyzer
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
 
-        var aliasBase = module.Declarations
-            .OfType<TypeAliasDecl>()
-            .ToDictionary(a => a.Name, a => a.BaseType.Name, System.StringComparer.Ordinal);
+        // Build the alias map defensively: duplicate declarations are reported
+        // as TRULIC2003 in an earlier phase but remain in the AST, and this
+        // analyzer runs unconditionally — `ToDictionary` would throw on the
+        // duplicate key and crash the compiler instead of letting the
+        // diagnostic surface. Last-wins is fine; the duplicate is already an
+        // error.
+        var aliasBase = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        foreach (var a in module.Declarations.OfType<TypeAliasDecl>())
+            aliasBase[a.Name] = a.BaseType.Name;
 
         var diagnostics = new List<Diagnostic>();
 
@@ -53,8 +59,9 @@ public static class IntegerRangeAnalyzer
                     WalkChecks(entity.Checks, FieldScope(entity.Fields, aliasBase), diagnostics);
                     break;
                 case FunctionDecl func:
-                    var paramScope = func.Params.ToDictionary(
-                        p => p.Name, p => ResolveBase(p.Type.Name, aliasBase), System.StringComparer.Ordinal);
+                    var paramScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+                    foreach (var p in func.Params)
+                        paramScope[p.Name] = ResolveBase(p.Type.Name, aliasBase);
                     WalkChecks(func.Checks, paramScope, diagnostics);
                     break;
             }
@@ -64,8 +71,15 @@ public static class IntegerRangeAnalyzer
     }
 
     private static Dictionary<string, string> FieldScope(
-        IReadOnlyList<FieldDecl> fields, IReadOnlyDictionary<string, string> aliasBase) =>
-        fields.ToDictionary(f => f.Name, f => ResolveBase(f.Type.Name, aliasBase), System.StringComparer.Ordinal);
+        IReadOnlyList<FieldDecl> fields, IReadOnlyDictionary<string, string> aliasBase)
+    {
+        // Defensive against duplicate field names (reported elsewhere); see the
+        // alias-map note in Analyze.
+        var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        foreach (var f in fields)
+            scope[f.Name] = ResolveBase(f.Type.Name, aliasBase);
+        return scope;
+    }
 
     private static string ResolveBase(string typeName, IReadOnlyDictionary<string, string> aliasBase)
     {
@@ -107,6 +121,14 @@ public static class IntegerRangeAnalyzer
                 Walk(ife.Condition, scope, diagnostics);
                 Walk(ife.ThenBranch, scope, diagnostics);
                 Walk(ife.ElseBranch, scope, diagnostics);
+                return;
+            default:
+                // Any other expression form a check condition may contain
+                // (match arms/guards, calls, indexing, list/table, with, …)
+                // is traversed generically so a nested comparison is not
+                // silently skipped.
+                foreach (var child in AstWalk.Children(node))
+                    Walk(child, scope, diagnostics);
                 return;
         }
     }

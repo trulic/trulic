@@ -109,6 +109,56 @@ shape Counter {
     }
 
     [Fact]
+    public void Flags_ComparisonNestedInCall()
+    {
+        // The comparison is buried inside a call argument — the analyzer must
+        // traverse generically (not only Binary/Unary/If) or it under-reports.
+        var d = Analyze(@"
+module T
+type Big: Integer
+  check Valid(value > 9223372036854775807) rejects E(""x"")
+");
+        Assert.Single(d);
+    }
+
+    [Fact]
+    public void Flags_ComparisonNestedInMatchArm()
+    {
+        var d = Analyze(@"
+module T
+type Big: Integer
+  check (match value { _ => value > 9223372036854775807 }) rejects E(""x"")
+");
+        Assert.Single(d);
+    }
+
+    [Fact]
+    public void DoesNotThrow_OnDuplicateAliasDeclarations()
+    {
+        // Duplicate declarations are TRULIC2003 (flagged elsewhere) but remain
+        // in the AST; this analyzer runs unconditionally and must not crash on
+        // the duplicate dictionary key.
+        var d = Analyze(@"
+module T
+type Foo: Integer
+type Foo: Integer
+");
+        Assert.NotNull(d);
+    }
+
+    [Fact]
+    public void DoesNotThrow_OnDuplicateParameterNames()
+    {
+        var d = Analyze(@"
+module T
+pure F(n: Integer, n: Integer): Integer
+  check n > 0 rejects E(""x"")
+{ return n; }
+");
+        Assert.NotNull(d);
+    }
+
+    [Fact]
     public void DoesNotFlag_DecimalAliasLiteral()
     {
         // A large integer literal flowing into a Decimal-backed alias is valid

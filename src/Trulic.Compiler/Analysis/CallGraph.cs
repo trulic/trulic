@@ -317,9 +317,10 @@ public sealed class CallGraph
         Dictionary<string, HashSet<string>> graph)
     {
         if (node is null) return;
-        foreach (var typeName in CollectConstructedTypeRefs(node))
+        foreach (var (qualifier, typeName) in CollectConstructedTypeRefs(node))
         {
-            var owner = ResolveConstrainedType(typeName, callerModule, importedModules, typeByShortName);
+            var owner = ResolveConstrainedType(
+                qualifier, typeName, callerModule, importedModules, importAliases, typeByShortName);
             if (owner is null) continue;
             var key = CheckNodeKey(owner, typeName);
             if (graph.ContainsKey(key))
@@ -328,18 +329,36 @@ public sealed class CallGraph
     }
 
     /// <summary>
-    /// Resolve a constructed type's short name to the module that declares it as
-    /// a constrained type, preferring the caller's own module then its imports —
-    /// the same first-wins discipline as function resolution.
+    /// Resolve a constructed type to the module that declares it as a
+    /// constrained type. A qualified construction (<c>Mod.T.Create(...)</c>)
+    /// resolves <paramref name="qualifier"/> through the import aliases / module
+    /// paths first — the same discipline as <see cref="ResolveCallee"/> — so a
+    /// type name shared across modules is attributed to the right one rather
+    /// than first-wins. An unqualified construction falls through to the
+    /// caller's own module, then its imports.
     /// </summary>
     private static string? ResolveConstrainedType(
+        string? qualifier,
         string typeName,
         string callerModule,
         HashSet<string> importedModules,
+        Dictionary<string, string> importAliases,
         Dictionary<string, List<string>> typeByShortName)
     {
         if (!typeByShortName.TryGetValue(typeName, out var owners) || owners.Count == 0)
             return null;
+
+        if (qualifier is not null)
+        {
+            // Resolve the qualifier to a concrete module (alias → module, or a
+            // direct module path / the caller's own module), then require that
+            // module to actually declare the constrained type.
+            string? module = importAliases.TryGetValue(qualifier, out var aliased) ? aliased
+                : (importedModules.Contains(qualifier) || string.Equals(qualifier, callerModule, StringComparison.Ordinal)) ? qualifier
+                : null;
+            return module is not null && owners.Contains(module) ? module : null;
+        }
+
         if (owners.Contains(callerModule)) return callerModule;
         foreach (var owner in owners)
             if (importedModules.Contains(owner)) return owner;
@@ -347,16 +366,19 @@ public sealed class CallGraph
     }
 
     /// <summary>
-    /// Walk the AST and yield the short name of every constructed type: a
-    /// <see cref="ConstructExpr"/> target, or the receiver of a <c>.Create</c> /
-    /// <c>.Parse</c> call (how constrained aliases are constructed).
+    /// Walk the AST and yield <c>(qualifier?, typeName)</c> for every
+    /// constructed type: a <see cref="ConstructExpr"/> target, or the receiver
+    /// of a <c>.Create</c> / <c>.Parse</c> call (how constrained aliases are
+    /// constructed). For <c>Mod.T.Create(...)</c> the qualifier is the module
+    /// path (everything before the type segment); a bare <c>T.Create(...)</c>
+    /// yields a null qualifier.
     /// </summary>
-    private static IEnumerable<string> CollectConstructedTypeRefs(AstNode node)
+    private static IEnumerable<(string? Qualifier, string TypeName)> CollectConstructedTypeRefs(AstNode node)
     {
         switch (node)
         {
             case ConstructExpr ctor:
-                yield return ctor.Type.Name;
+                yield return (null, ctor.Type.Name);
                 foreach (var a in ctor.Assignments)
                     foreach (var r in CollectConstructedTypeRefs(a.Value))
                         yield return r;
@@ -365,9 +387,14 @@ public sealed class CallGraph
                 if (call.Target is QualifiedIdentifierExpr qid && qid.Parts.Count >= 2
                     && qid.Parts[^1] is "Create" or "Parse")
                 {
-                    // `T.Create(...)` / `Mod.T.Create(...)` — the type is the
-                    // segment before the factory name.
-                    yield return qid.Parts[^2];
+                    // `T.Create(...)` → (null, T); `Mod.T.Create(...)` →
+                    // (Mod, T), with the module path being everything before
+                    // the type segment so multi-segment paths resolve.
+                    var typeName = qid.Parts[^2];
+                    var qualifier = qid.Parts.Count >= 3
+                        ? string.Join(".", qid.Parts.Take(qid.Parts.Count - 2))
+                        : null;
+                    yield return (qualifier, typeName);
                 }
                 foreach (var r in CollectConstructedTypeRefs(call.Target))
                     yield return r;
@@ -376,78 +403,10 @@ public sealed class CallGraph
                         yield return r;
                 break;
             default:
-                foreach (var child in ChildNodes(node))
+                foreach (var child in AstWalk.Children(node))
                     foreach (var r in CollectConstructedTypeRefs(child))
                         yield return r;
                 break;
-        }
-    }
-
-    /// <summary>
-    /// Immediate AST children of <paramref name="node"/> that may contain
-    /// further expressions — the traversal surface
-    /// <see cref="CollectConstructedTypeRefs"/> recurses over. Mirrors the node
-    /// shapes <see cref="CollectCalleeRefs"/> walks so a construction site is
-    /// never missed.
-    /// </summary>
-    private static IEnumerable<AstNode> ChildNodes(AstNode node)
-    {
-        switch (node)
-        {
-            case Block block:
-                foreach (var s in block.Statements) yield return s;
-                if (block.TrailingExpr is not null) yield return block.TrailingExpr;
-                break;
-            case ExprStatement expr: yield return expr.Expression; break;
-            case ReturnStatement ret: yield return ret.Value; break;
-            case LetStatement let: yield return let.Value; break;
-            case IfStatement ifs:
-                yield return ifs.Condition;
-                yield return ifs.ThenBlock;
-                if (ifs.ElseBlock is not null) yield return ifs.ElseBlock;
-                break;
-            case MemberAccessExpr member: yield return member.Object; break;
-            case BinaryExpr bin: yield return bin.Left; yield return bin.Right; break;
-            case UnaryExpr una: yield return una.Operand; break;
-            case IfExpr ife:
-                yield return ife.Condition; yield return ife.ThenBranch; yield return ife.ElseBranch;
-                break;
-            case IndexExpr idx: yield return idx.Collection; yield return idx.Index; break;
-            case ListExpr list:
-                foreach (var e in list.Elements) yield return e;
-                break;
-            case TableExpr table:
-                foreach (var v in table.InputVars) yield return v;
-                foreach (var row in table.Rows)
-                {
-                    foreach (var p in row.Patterns) yield return p;
-                    yield return row.Result;
-                }
-                break;
-            case SomeExpr some: yield return some.Value; break;
-            case RoundedDivisionExpr rd: yield return rd.Left; yield return rd.Right; break;
-            case WithExpr with:
-                yield return with.Base;
-                foreach (var a in with.Assignments) yield return a;
-                break;
-            case FieldAssignment field: yield return field.Value; break;
-            case IndexedFieldAssignment indexed:
-                foreach (var seg in indexed.Segments)
-                    if (seg.Index is not null) yield return seg.Index;
-                yield return indexed.Value;
-                break;
-            case EmitStatement emit: yield return emit.Event; break;
-            case RejectStatement rej: yield return rej.Error; break;
-            case MatchExpr match:
-                yield return match.Subject;
-                foreach (var arm in match.Arms)
-                {
-                    yield return arm.Pattern;
-                    if (arm.Guard is not null) yield return arm.Guard;
-                    yield return arm.Body;
-                }
-                break;
-            case LambdaExpr lambda: yield return lambda.Body; break;
         }
     }
 
