@@ -1,0 +1,123 @@
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Xunit;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// Tests for <see cref="IntegerRangeAnalyzer"/> (#372): a <c>check</c> comparing
+/// a bounded-integer operand against an out-of-range or boundary integer literal
+/// is dead in the emitted 64-bit code even though the unbounded-ℤ verification
+/// tiers see it as satisfiable.
+/// </summary>
+public class IntegerRangeAnalyzerTests
+{
+    private static System.Collections.Generic.IReadOnlyList<Diagnostic> Analyze(string src) =>
+        IntegerRangeAnalyzer.Analyze(TrulicParser.Parse(src));
+
+    [Fact]
+    public void Flags_GreaterThan_LongMax_OnIntegerAlias_AsDead()
+    {
+        // The exact #372 example: `value > long.MaxValue` can never hold for an
+        // Integer (lowered to long), so the constraint is dead.
+        var d = Analyze(@"
+module T
+type Big: Integer
+  check value > 9223372036854775807 rejects E(""x"")
+");
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, hit.Severity);
+        Assert.Contains("value", hit.Message);
+    }
+
+    [Fact]
+    public void Flags_LiteralBeyondLongRange_AsOutOfRange()
+    {
+        var d = Analyze(@"
+module T
+type Huge: Integer
+  check value < 99999999999999999999999999 rejects E(""x"")
+");
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
+        Assert.Contains("outside that range", hit.Message);
+    }
+
+    [Fact]
+    public void Flags_Int32_BoundaryAgainstInt32Max()
+    {
+        // 2147483647 == int.MaxValue, so `value > int.MaxValue` is dead for Int32.
+        var d = Analyze(@"
+module T
+type Narrow: Int32
+  check value > 2147483647 rejects E(""x"")
+");
+        Assert.Single(d);
+    }
+
+    [Fact]
+    public void Flags_LessThan_LongMin_ViaNegativeLiteral()
+    {
+        var d = Analyze(@"
+module T
+type Lo: Integer
+  check value < -9223372036854775808 rejects E(""x"")
+");
+        Assert.Single(d);
+    }
+
+    [Fact]
+    public void DoesNotFlag_InRangeComparison()
+    {
+        // `value > 0` is the ordinary positive-quantity invariant — never flagged.
+        var d = Analyze(@"
+module T
+type Quantity: Integer
+  check value > 0 rejects E(""x"")
+");
+        Assert.Empty(d);
+    }
+
+    [Fact]
+    public void DoesNotFlag_Int32LiteralWithinInt32Range()
+    {
+        // int.MaxValue is representable; `value <= int.MaxValue` is always true
+        // but the literal is in range, so we don't flag (only out-of-range and
+        // never-holds boundary forms are dead).
+        var d = Analyze(@"
+module T
+type Narrow: Int32
+  check value <= 2147483647 rejects E(""x"")
+");
+        Assert.Empty(d);
+    }
+
+    [Fact]
+    public void Flags_ShapeFieldComparison()
+    {
+        var d = Analyze(@"
+module T
+shape Counter {
+  Count: Int32
+  check Count > 2147483647 rejects E(""x"")
+}
+");
+        Assert.Single(d);
+    }
+
+    [Fact]
+    public void DoesNotFlag_DecimalAliasLiteral()
+    {
+        // A large integer literal flowing into a Decimal-backed alias is valid
+        // (decimal holds it); only bounded-integer operands are in scope.
+        var d = Analyze(@"
+module T
+type Price: Decimal
+  check value < 99999999999999999999999999 rejects E(""x"")
+");
+        Assert.Empty(d);
+    }
+}
