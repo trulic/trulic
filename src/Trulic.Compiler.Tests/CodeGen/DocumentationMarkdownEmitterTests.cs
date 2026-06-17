@@ -25,6 +25,32 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void VerificationStatus_RendersBadge_OnProofAndOmitsWhenAbsent()
+    {
+        // #407: a refused proof must render distinctly from a verified one.
+        var src = """
+            module Test.Doc
+            pure Id(n: Integer): Integer
+              proof "identity" forall (n) { (n) == n }
+            { return n; }
+            """;
+        var module = TrulicParser.Parse(src);
+        var proof = module.Declarations.OfType<FunctionDecl>().Single().ProofBlocks.Single();
+        var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Proof,
+            proof.Location.Line, proof.Location.Column);
+
+        // Without a status map the badge is absent (AST-only docs unchanged).
+        var plain = DocumentationMarkdownEmitter.Emit(module, config: null, externTaint: null, out _);
+        Assert.DoesNotContain("_[", plain);
+
+        // With a status map the proof carries its outcome.
+        var withStatus = DocumentationMarkdownEmitter.Emit(
+            module, config: null, externTaint: null, out _,
+            new Dictionary<string, string> { [key] = "refused" });
+        Assert.Contains("_[refused]_", withStatus);
+    }
+
+    [Fact]
     public void ReachesExtern_RendersFlag_OnExternReachingFunction()
     {
         var modules = ParseModules("""

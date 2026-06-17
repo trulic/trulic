@@ -8,6 +8,7 @@ using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Verification;
 
 namespace Trulic.Cli.Commands;
 
@@ -46,6 +47,10 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         [CommandOption("--deterministic")]
         [Description("Emit reproducible output: omit `generatedAt` from docs.json so regeneration produces identical bytes")]
         public bool Deterministic { get; init; }
+
+        [CommandOption("--include-verification-status")]
+        [Description("Run verification and annotate each verify/proof/conjecture claim with its outcome (verified/failed/refused/unverified) so docs never present a refused or unverified claim as established behavior")]
+        public bool IncludeVerificationStatus { get; init; }
 
         [CommandOption("-v|--verbose")]
         [Description("Show detailed output")]
@@ -143,6 +148,21 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         Directory.CreateDirectory(settings.OutputDir);
 
+        // Optionally run verification and thread each claim's outcome into the
+        // emitters (#407). Without this, a refused proof — warning-level, exit 0
+        // — renders identically to a verified one, contradicting "Refuse Rather
+        // Than Pretend". Null when not requested, so emitters render AST-only.
+        IReadOnlyDictionary<string, string>? verificationStatus = null;
+        if (settings.IncludeVerificationStatus)
+        {
+            var run = VerifyRunner.Run(
+                settings.InputDir,
+                cacheRoot: null,
+                config: config,
+                cancellationToken: cancellationToken);
+            verificationStatus = BuildVerificationStatus(parsedModules, run.Results);
+        }
+
         // Track every file we write this run. At the end, we compare this
         // against the manifest from the previous run so we can delete files
         // that were emitted before but are no longer produced (e.g. a module
@@ -166,7 +186,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 parsedModules,
                 result,
                 omitTimestamp: settings.Deterministic,
-                config: config);
+                config: config,
+                verificationStatus: verificationStatus);
             var jsonPath = Path.Combine(settings.OutputDir, "docs.json");
             File.WriteAllText(jsonPath, json);
             writtenPaths.Add(Path.GetFullPath(jsonPath));
@@ -184,7 +205,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             foreach (var module in parsedModules)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var md = DocumentationMarkdownEmitter.Emit(module, config, externTaint, out var mdDiagnostics);
+                var md = DocumentationMarkdownEmitter.Emit(module, config, externTaint, out var mdDiagnostics, verificationStatus);
                 foreach (var diag in mdDiagnostics) RenderDiagnostic(diag);
                 var mdPath = Path.Combine(settings.OutputDir, module.Name + ".md");
                 File.WriteAllText(mdPath, md);
@@ -283,6 +304,102 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         AnsiConsole.MarkupLine("[green]Documentation complete.[/]");
         return 0;
     }
+
+    /// <summary>
+    /// Build the <c>claim → status</c> map the doc emitters consume (#407) from
+    /// a verification run's result rows. Proof and conjecture rows carry the
+    /// block's own location, so they key directly; verify rows are per-assertion,
+    /// so a verify block's badge is the worst outcome across its assertions
+    /// (failed &gt; unverified &gt; refused &gt; verified). Keys are computed with
+    /// the same <see cref="DocVerificationStatus.KeyFor"/> the emitters use.
+    /// </summary>
+    private static Dictionary<string, string> BuildVerificationStatus(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<VerificationResult> results)
+    {
+        // Index claim/property rows by target function for quick per-function
+        // lookup. Module-VC rows (Claim != None) are not verify/proof/conjecture
+        // claims, so they're excluded.
+        var byTarget = results
+            .Where(r => r.Claim == ModuleVcClaim.None)
+            .ToLookup(r => r.TargetFunction, StringComparer.Ordinal);
+
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var module in modules)
+        {
+            foreach (var f in module.Declarations.OfType<FunctionDecl>())
+            {
+                var target = module.Name + "." + f.Name;
+                var rows = byTarget[target].ToList();
+                if (rows.Count == 0) continue;
+
+                // Proof / conjecture: the row's (Line, Column) is the block's
+                // own location (the dispatcher stamps block.Location).
+                foreach (var p in f.ProofBlocks)
+                    Record(map, target, DocVerificationStatus.Proof, p.Location,
+                        rows.Where(r => IsKind(r, DocVerificationStatus.Proof) && At(r, p.Location)));
+                foreach (var c in f.ConjectureBlocks)
+                    Record(map, target, DocVerificationStatus.Conjecture, c.Location,
+                        rows.Where(r => IsKind(r, DocVerificationStatus.Conjecture) && At(r, c.Location)));
+
+                // Verify: rows are per-assertion, so collect every row landing on
+                // one of the block's assertion locations and fold to a badge.
+                foreach (var v in f.VerifyBlocks)
+                {
+                    var lines = v.Assertions.Select(a => (a.Location.Line, a.Location.Column)).ToHashSet();
+                    Record(map, target, DocVerificationStatus.Verify, v.Location,
+                        rows.Where(r => IsKind(r, DocVerificationStatus.Verify)
+                            && lines.Contains((r.Line, r.Column))));
+                }
+            }
+        }
+
+        return map;
+    }
+
+    private static bool IsKind(VerificationResult r, string kind)
+    {
+        var name = r.EntryName;
+        if (name.StartsWith("proof_", StringComparison.Ordinal)) return kind == DocVerificationStatus.Proof;
+        if (name.StartsWith("conjecture_", StringComparison.Ordinal)) return kind == DocVerificationStatus.Conjecture;
+        return kind == DocVerificationStatus.Verify;
+    }
+
+    private static bool At(VerificationResult r, SourceLocation loc) =>
+        r.Line == loc.Line && r.Column == loc.Column;
+
+    private static void Record(
+        Dictionary<string, string> map, string target, string kind, SourceLocation loc,
+        IEnumerable<VerificationResult> matches)
+    {
+        VerificationState? worst = null;
+        foreach (var r in matches)
+            worst = worst is null ? r.State : Worse(worst.Value, r.State);
+        if (worst is null) return;
+        map[DocVerificationStatus.KeyFor(target, kind, loc.Line, loc.Column)] = StatusString(worst.Value);
+    }
+
+    // Precedence for folding a verify block's per-assertion outcomes into one
+    // badge: a single failed assertion makes the block failed, and so on down.
+    private static VerificationState Worse(VerificationState a, VerificationState b)
+    {
+        int Rank(VerificationState s) => s switch
+        {
+            VerificationState.Failed => 3,
+            VerificationState.Unverified => 2,
+            VerificationState.Refused => 1,
+            _ => 0,
+        };
+        return Rank(a) >= Rank(b) ? a : b;
+    }
+
+    private static string StatusString(VerificationState s) => s switch
+    {
+        VerificationState.Verified => "verified",
+        VerificationState.Failed => "failed",
+        VerificationState.Refused => "refused",
+        _ => "unverified",
+    };
 
     private static void RenderDiagnostic(Diagnostic diag, string? fileName = null)
     {

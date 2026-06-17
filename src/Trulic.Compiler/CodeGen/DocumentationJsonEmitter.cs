@@ -43,7 +43,8 @@ public static class DocumentationJsonEmitter
         AnalysisResult result,
         DateTimeOffset? timestamp = null,
         bool omitTimestamp = false,
-        Config.TrulicProjectConfig? config = null)
+        Config.TrulicProjectConfig? config = null,
+        IReadOnlyDictionary<string, string>? verificationStatus = null)
     {
         _ = result;
         var ts = timestamp ?? DateTimeOffset.UtcNow;
@@ -63,7 +64,7 @@ public static class DocumentationJsonEmitter
 
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module, externTaint, config);
+                WriteModule(w, module, externTaint, config, verificationStatus);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -193,7 +194,8 @@ public static class DocumentationJsonEmitter
 
     private static void WriteModule(
         Utf8JsonWriter w, ModuleDecl module, ExternTaintAnalyzer externTaint,
-        Config.TrulicProjectConfig? config)
+        Config.TrulicProjectConfig? config,
+        IReadOnlyDictionary<string, string>? verificationStatus = null)
     {
         w.WriteStartObject();
         w.WriteString("name", module.Name);
@@ -282,7 +284,7 @@ public static class DocumentationJsonEmitter
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         w.WriteStartArray("functions");
         foreach (var f in functions)
-            WriteFunction(w, f, externTaint.ReachesExtern(module.Name + "." + f.Name));
+            WriteFunction(w, f, externTaint.ReachesExtern(module.Name + "." + f.Name), module.Name, verificationStatus);
         w.WriteEndArray();
 
         // Projections (read-side state computed from event streams)
@@ -713,8 +715,12 @@ public static class DocumentationJsonEmitter
         w.WriteEndObject();
     }
 
-    private static void WriteFunction(Utf8JsonWriter w, FunctionDecl func, bool reachesExtern)
+    private static void WriteFunction(
+        Utf8JsonWriter w, FunctionDecl func, bool reachesExtern,
+        string moduleName = "",
+        IReadOnlyDictionary<string, string>? verificationStatus = null)
     {
+        var targetFunction = moduleName.Length == 0 ? func.Name : moduleName + "." + func.Name;
         w.WriteStartObject();
         w.WriteString("name", func.Name);
         WriteDoc(w, func.Doc);
@@ -807,6 +813,7 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartObject();
             w.WriteString("name", v.Name);
+            WriteStatus(w, verificationStatus, targetFunction, DocVerificationStatus.Verify, v.Location);
             w.WriteStartArray("assertions");
             foreach (var a in v.Assertions)
                 WriteVerifyAssertion(w, a);
@@ -829,14 +836,16 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartArray("proofs");
             foreach (var p in func.ProofBlocks)
-                WritePropertyBlock(w, p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills);
+                WritePropertyBlock(w, p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills,
+                    StatusFor(verificationStatus, targetFunction, DocVerificationStatus.Proof, p.Location));
             w.WriteEndArray();
         }
         if (func.ConjectureBlocks.Count > 0)
         {
             w.WriteStartArray("conjectures");
             foreach (var c in func.ConjectureBlocks)
-                WritePropertyBlock(w, c.Name, c.Bindings, c.Where, c.Assertions, c.Fulfills);
+                WritePropertyBlock(w, c.Name, c.Bindings, c.Where, c.Assertions, c.Fulfills,
+                    StatusFor(verificationStatus, targetFunction, DocVerificationStatus.Conjecture, c.Location));
             w.WriteEndArray();
         }
 
@@ -851,16 +860,44 @@ public static class DocumentationJsonEmitter
     /// surfaced via the optional <c>comparisonOp</c> field on
     /// <c>expected</c> (omitted when <c>==</c> for compactness).
     /// </summary>
+    /// <summary>
+    /// The verification status for a claim, or null when no status map is
+    /// supplied or it has no entry — so an AST-only artifact omits the field
+    /// and stays byte-identical to before (#407).
+    /// </summary>
+    private static string? StatusFor(
+        IReadOnlyDictionary<string, string>? verificationStatus,
+        string targetFunction, string claimKind, SourceLocation location)
+    {
+        if (verificationStatus is null) return null;
+        return verificationStatus.TryGetValue(
+            DocVerificationStatus.KeyFor(targetFunction, claimKind, location.Line, location.Column),
+            out var status) ? status : null;
+    }
+
+    private static void WriteStatus(
+        Utf8JsonWriter w,
+        IReadOnlyDictionary<string, string>? verificationStatus,
+        string targetFunction, string claimKind, SourceLocation location)
+    {
+        var status = StatusFor(verificationStatus, targetFunction, claimKind, location);
+        if (status is not null)
+            w.WriteString("status", status);
+    }
+
     private static void WritePropertyBlock(
         Utf8JsonWriter w,
         string name,
         IReadOnlyList<ForallBinding> bindings,
         AstNode? whereClause,
         IReadOnlyList<VerifyAssertion> assertions,
-        IReadOnlyList<string> fulfills)
+        IReadOnlyList<string> fulfills,
+        string? status = null)
     {
         w.WriteStartObject();
         w.WriteString("name", name);
+        if (status is not null)
+            w.WriteString("status", status);
 
         w.WriteStartArray("bindings");
         foreach (var binding in bindings)

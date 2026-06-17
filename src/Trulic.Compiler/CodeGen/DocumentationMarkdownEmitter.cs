@@ -191,15 +191,16 @@ public static class DocumentationMarkdownEmitter
         ModuleDecl module,
         TrulicProjectConfig? config,
         ExternTaintAnalyzer? externTaint,
-        out IReadOnlyList<Diagnostic> diagnostics)
+        out IReadOnlyList<Diagnostic> diagnostics,
+        IReadOnlyDictionary<string, string>? verificationStatus = null)
     {
         var collected = new List<Diagnostic>();
-        var result = EmitCore(module, config ?? TrulicProjectConfig.Empty, externTaint, collected);
+        var result = EmitCore(module, config ?? TrulicProjectConfig.Empty, externTaint, collected, verificationStatus);
         diagnostics = collected;
         return result;
     }
 
-    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics)
+    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus = null)
     {
         var sb = new StringBuilder();
         var header = module.IsExtern ? "# Extern module: " : "# Module: ";
@@ -260,7 +261,7 @@ public static class DocumentationMarkdownEmitter
 
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         if (functions.Count > 0)
-            WriteFunctionsSection(sb, functions, module.Name, externTaint, config, diagnostics);
+            WriteFunctionsSection(sb, functions, module.Name, externTaint, config, diagnostics, verificationStatus);
 
         var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
         if (projections.Count > 0)
@@ -432,7 +433,7 @@ public static class DocumentationMarkdownEmitter
             ? string.Empty
             : string.Concat(tags.Select(t => TrulicExpressionFormatter.FormatTag(t) + " "));
 
-    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics)
+    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus = null)
     {
         sb.Append("## Functions\n\n");
         foreach (var f in functions)
@@ -487,12 +488,15 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("**Fulfills:** ").Append(string.Join(", ", rendered)).Append("\n\n");
             }
 
+            var targetFunction = moduleName + "." + f.Name;
+
             if (f.VerifyBlocks.Count > 0)
             {
                 sb.Append("**Verified behaviors:**\n\n");
                 foreach (var v in f.VerifyBlocks)
                 {
                     sb.Append("- **").Append(v.Name).Append("**");
+                    AppendStatus(sb, verificationStatus, targetFunction, DocVerificationStatus.Verify, v.Location);
                     if (v.Fulfills.Count > 0)
                     {
                         var rendered = v.Fulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, v.Location));
@@ -511,12 +515,12 @@ public static class DocumentationMarkdownEmitter
             if (f.ProofBlocks.Count > 0)
                 WritePropertyBlockSection(sb, "Proofs", f.ProofBlocks
                     .Select(p => new PropertyBlockView(p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills, p.Location)),
-                    config, diagnostics);
+                    config, diagnostics, verificationStatus, targetFunction, DocVerificationStatus.Proof);
 
             if (f.ConjectureBlocks.Count > 0)
                 WritePropertyBlockSection(sb, "Conjectures", f.ConjectureBlocks
                     .Select(c => new PropertyBlockView(c.Name, c.Bindings, c.Where, c.Assertions, c.Fulfills, c.Location)),
-                    config, diagnostics);
+                    config, diagnostics, verificationStatus, targetFunction, DocVerificationStatus.Conjecture);
         }
     }
 
@@ -547,15 +551,20 @@ public static class DocumentationMarkdownEmitter
         string heading,
         IEnumerable<PropertyBlockView> blocks,
         TrulicProjectConfig config,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        IReadOnlyDictionary<string, string>? verificationStatus = null,
+        string? targetFunction = null,
+        string? claimKind = null)
     {
         sb.Append("**").Append(heading).Append(":**\n\n");
         foreach (var block in blocks)
         {
             var bindingList = string.Join(", ", block.Bindings.Select(b =>
                 b.Type is null ? b.Name : $"{b.Name}: {b.Type.Format()}"));
-            sb.Append("- **").Append(block.Name).Append("** — `forall (")
-              .Append(bindingList).Append(')');
+            sb.Append("- **").Append(block.Name).Append("**");
+            if (targetFunction is not null && claimKind is not null)
+                AppendStatus(sb, verificationStatus, targetFunction, claimKind, block.Location);
+            sb.Append(" — `forall (").Append(bindingList).Append(')');
             if (block.Where is not null)
                 sb.Append(" where ").Append(TrulicExpressionFormatter.Format(block.Where));
             sb.Append('`');
@@ -569,6 +578,25 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
         }
         sb.Append('\n');
+    }
+
+    /// <summary>
+    /// Append a per-claim verification status badge (<c> _[verified]_</c>,
+    /// <c> _[refused]_</c>, …) when a status map is supplied and carries an
+    /// entry for this claim. Omitted entirely when no verification was run, so
+    /// an AST-only <c>compile docs</c> renders exactly as before (#407).
+    /// </summary>
+    private static void AppendStatus(
+        StringBuilder sb,
+        IReadOnlyDictionary<string, string>? verificationStatus,
+        string targetFunction,
+        string claimKind,
+        SourceLocation location)
+    {
+        if (verificationStatus is null) return;
+        var key = DocVerificationStatus.KeyFor(targetFunction, claimKind, location.Line, location.Column);
+        if (verificationStatus.TryGetValue(key, out var status))
+            sb.Append(" _[").Append(status).Append("]_");
     }
 
     /// <summary>
