@@ -114,7 +114,16 @@ public sealed class CompileVerifyCommandTests
     {
         var dir = WorkspaceWith(source);
         try { body(dir); }
-        finally { Directory.Delete(dir, recursive: true); }
+        finally
+        {
+            // Best-effort cleanup: a transient file lock in CI must not fail the
+            // run or mask a real assertion failure thrown from the body.
+            if (Directory.Exists(dir))
+            {
+                try { Directory.Delete(dir, recursive: true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
     }
 
     [Fact]
