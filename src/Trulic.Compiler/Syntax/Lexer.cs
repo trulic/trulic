@@ -14,6 +14,10 @@ public static class Lexer
         int pos = 0;
         int line = 1;
         int col = 1;
+        // Position of the most recently skipped unknown character. A contiguous
+        // run of unknown characters reports a single diagnostic, not one per
+        // character (matches the parser's cascade-suppression behaviour).
+        int lastUnknownCharPos = int.MinValue;
         // Newlines seen since the last non-whitespace content; the second one
         // in a run marks a blank line. Reset below for anything that isn't
         // whitespace or a newline — including comments, which break a run.
@@ -215,12 +219,29 @@ public static class Lexer
                 {
                     pos += 2;
                     col += 2;
+                    int hexDigitsStart = pos;
                     while (pos < source.Length && IsHexDigit(source[pos]))
                     {
                         pos++;
                         col++;
                     }
-                    tokens.Add(new Token(TokenKind.HexLiteral, source.Substring(startPos, pos - startPos), line, startCol, line, col));
+                    if (pos == hexDigitsStart)
+                    {
+                        // `0x` with no hex digits (or followed by a non-hex char):
+                        // a malformed literal. Report it and suppress the token —
+                        // emitting a digit-less `HexLiteral` would violate the
+                        // token's contract and fail confusingly in later phases
+                        // (constant folding / codegen emit the raw `0x` text).
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.InvalidLiteral,
+                            "Hexadecimal literal needs at least one digit after '0x'",
+                            DiagnosticSeverity.Error,
+                            new SourceLocation(line, startCol)));
+                    }
+                    else
+                    {
+                        tokens.Add(new Token(TokenKind.HexLiteral, source.Substring(startPos, pos - startPos), line, startCol, line, col));
+                    }
                     continue;
                 }
 
@@ -350,9 +371,28 @@ public static class Lexer
                 continue;
             }
 
-            // Unknown character - skip
-            pos++;
-            col++;
+            // Unknown character: report it (so pasted invisibles / stray symbols
+            // surface at the cause) and skip to recover. A contiguous run of
+            // unknown characters collapses to one diagnostic. A non-BMP character
+            // is a UTF-16 surrogate pair: consume both code units and decode the
+            // full code point so the diagnostic reports the real character.
+            int charLength =
+                char.IsHighSurrogate(c) && pos + 1 < source.Length
+                && char.IsLowSurrogate(source[pos + 1])
+                    ? 2 : 1;
+            if (lastUnknownCharPos != pos - 1)
+            {
+                var charStr = source.Substring(pos, charLength);
+                int codePoint = charLength == 2 ? char.ConvertToUtf32(c, source[pos + 1]) : c;
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UnexpectedCharacter,
+                    $"Unexpected character '{charStr}' (U+{codePoint:X4})",
+                    DiagnosticSeverity.Error,
+                    new SourceLocation(line, col)));
+            }
+            lastUnknownCharPos = pos + charLength - 1;
+            pos += charLength;
+            col += charLength;
         }
 
         tokens.Add(new Token(TokenKind.Eof, "", line, col, line, col));

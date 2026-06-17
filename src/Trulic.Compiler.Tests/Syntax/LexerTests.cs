@@ -298,6 +298,92 @@ public class LexerTests
         Assert.Equal(input, token.Value);
     }
 
+    [Theory]
+    [InlineData("0x")]
+    [InlineData("0X")]
+    [InlineData("0xZZ")]
+    public void HexLiteral_WithNoDigits_ReportsDiagnostic(string input)
+    {
+        var result = Lexer.Tokenize(input);
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.InvalidLiteral, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(1, diag.Location.Column);
+    }
+
+    [Theory]
+    [InlineData("0x")]
+    [InlineData("0X")]
+    [InlineData("0xZZ")]
+    public void HexLiteral_WithNoDigits_SuppressesToken(string input)
+    {
+        // A digit-less hex literal must not produce a HexLiteral token: a "0x"
+        // value violates the token contract and fails downstream (codegen emits
+        // the raw text). The diagnostic is the only signal.
+        var result = Lexer.Tokenize(input);
+        Assert.DoesNotContain(result.Tokens, t => t.Kind == TokenKind.HexLiteral);
+    }
+
+    [Fact]
+    public void HexLiteral_WithDigits_ReportsNoDiagnostic()
+    {
+        var result = Lexer.Tokenize("0xFF");
+        Assert.Empty(result.Diagnostics);
+    }
+
+    // -----------------------------------------------------------------------
+    // Unknown characters
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("§")]
+    [InlineData("#")]
+    [InlineData("​")] // zero-width space
+    public void UnknownCharacter_ReportsDiagnostic(string input)
+    {
+        var result = Lexer.Tokenize(input);
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnexpectedCharacter, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    [Fact]
+    public void UnknownCharacter_StillRecoversAndLexesRest()
+    {
+        var result = Lexer.Tokenize("§ 42");
+        Assert.Single(result.Diagnostics);
+        var intToken = result.Tokens.First(t => t.Kind == TokenKind.IntegerLiteral);
+        Assert.Equal("42", intToken.Value);
+    }
+
+    [Fact]
+    public void UnknownCharacter_NonBmp_ReportsFullCodePoint()
+    {
+        // A non-BMP character (emoji) is a UTF-16 surrogate pair: it must report
+        // one diagnostic with the real code point, not a split lone surrogate.
+        var result = Lexer.Tokenize("\U0001F600");
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnexpectedCharacter, diag.Code);
+        Assert.Contains("U+1F600", diag.Message);
+    }
+
+    [Fact]
+    public void UnknownCharacters_ContiguousRun_CollapseToOneDiagnostic()
+    {
+        // A run of garbage reports once, not per character (cascade suppression).
+        var result = Lexer.Tokenize("§§§");
+        Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnexpectedCharacter, result.Diagnostics[0].Code);
+    }
+
+    [Fact]
+    public void UnknownCharacters_SeparatedRuns_ReportPerRun()
+    {
+        // Two runs split by whitespace report once each.
+        var result = Lexer.Tokenize("§§§ %%%");
+        Assert.Equal(2, result.Diagnostics.Count);
+    }
+
     // -----------------------------------------------------------------------
     // Operators
     // -----------------------------------------------------------------------

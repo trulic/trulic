@@ -1,0 +1,142 @@
+# Diagnostic Code Reference
+
+> Generated from `DiagnosticCodes` — do not edit by hand.
+> Regenerate after an intentional change: `UPDATE_GOLDENS=1 dotnet test`.
+> Codes are append-only; never renumber or reuse. See [diagnostics.md](diagnostics.md) for the range contract.
+
+## 1xxx — Syntax (lexer, parser, structural token-stream errors)
+
+| Code | Name |
+| ---- | ---- |
+| TRULIC1001 | UnexpectedToken |
+| TRULIC1002 | UnterminatedString |
+| TRULIC1003 | InvalidLiteral |
+| TRULIC1004 | ExpectedDeclaration |
+| TRULIC1005 | TagOnComparisonExpectation |
+| TRULIC1006 | UnexpectedCharacter |
+
+## 2xxx — Semantic analysis (types, traits, transitions, entities, units)
+
+| Code | Name |
+| ---- | ---- |
+| TRULIC2001 | UndefinedType |
+| TRULIC2002 | UndefinedSymbol |
+| TRULIC2003 | DuplicateDeclaration |
+| TRULIC2004 | TypeMismatch |
+| TRULIC2005 | TraitNotSatisfied |
+| TRULIC2006 | InvalidTransitionState |
+| TRULIC2007 | UndeclaredRejection _(reserved — no emit site yet)_ |
+| TRULIC2008 | InvalidCapability |
+| TRULIC2009 | UnresolvedImport |
+| TRULIC2010 | InvalidFieldAccess |
+| TRULIC2011 | TransitionNotExhaustive |
+| TRULIC2013 | UnreachableTableRow |
+| TRULIC2014 | NonExhaustiveTable |
+| TRULIC2015 | InvalidTraitFieldAlias |
+| TRULIC2016 | MissingImplementBlock _(reserved — no emit site yet)_ |
+| TRULIC2017 | InvalidUnitLiteral _(reserved — no emit site yet)_ |
+| TRULIC2018 | UnitTypeMismatch _(reserved — no emit site yet)_ |
+| TRULIC2019 | GenericArityMismatch |
+| TRULIC2020 | ForbiddenTransition |
+| TRULIC2021 | UnreachableState |
+| TRULIC2022 | DeadEndState |
+| TRULIC2023 | TagPropagationViolation |
+| TRULIC2024 | TagBlockingViolation |
+| TRULIC2025 | FulfillsWithoutVerify |
+| TRULIC2026 | TransitiveForbiddenPath |
+| TRULIC2027 | UnhandledRejection |
+| TRULIC2028 | IncompatibleRejection |
+| TRULIC2029 | NonExhaustiveProjection |
+| TRULIC2030 | NonExhaustiveMatch |
+| TRULIC2031 | EntityAmbiguousIdentity |
+| TRULIC2032 | EntityNoIdentityField |
+| TRULIC2033 | EntityIdentityFieldNotFound |
+| TRULIC2034 | EntityOptionalIdentityField |
+| TRULIC2035 | EntityCollectionIdentityField |
+| TRULIC2036 | DuplicateFieldName |
+| TRULIC2037 | UnknownTransitionState |
+| TRULIC2038 | RecursiveCallGraph |
+| TRULIC2039 | ExternOutsideExternModule |
+| TRULIC2040 | ExternModuleHasNonExternMember |
+| TRULIC2041 | ImplClauseOnNonExternModule |
+| TRULIC2042 | InvalidBytesLiteral |
+| TRULIC2043 | ProofClauseOnExtern |
+| TRULIC2044 | ResultReturnOnNonExtern |
+| TRULIC2045 | CrossModuleTypeCollision |
+| TRULIC2046 | TagDeclassificationViolation |
+| TRULIC2047 | UnknownTagReference |
+| TRULIC2048 | TagAssertionImpossible |
+| TRULIC2049 | UnreachableMatchArm |
+| TRULIC2050 | NonExpressionMatchArm |
+| TRULIC2051 | ExamplesImportRestriction |
+| TRULIC2052 | BoundaryParserUnsupportedType |
+| TRULIC2053 | DivisionByZeroNotGuarded |
+
+## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
+
+| Code | Name |
+| ---- | ---- |
+| TRULIC3001 | MissingHappyPathVerification |
+| TRULIC3002 | MissingRejectionVerification |
+| TRULIC3003 | DeadContractMember |
+| TRULIC3004 | ClosedRejectionSetViolation |
+| TRULIC3005 | InsufficientHappyPathDistinctTraces |
+| TRULIC3006 | ProofRefusedNonExactOperation |
+| TRULIC3007 | ProofUndischarged |
+| TRULIC3008 | ConjectureRefusedDomain |
+| TRULIC3009 | ForallBindingUnresolved |
+| TRULIC3010 | VerifyFailed |
+| TRULIC3011 | ImpureExternImplementation |
+| TRULIC3012 | ExternImplFileNotFound |
+| TRULIC3013 | ProofTaintedByExtern |
+| TRULIC3014 | ExternMissingTestVectors |
+
+## 4xxx — Configuration (trulic.json)
+
+| Code | Name |
+| ---- | ---- |
+| TRULIC4001 | ConfigJsonParseError |
+| TRULIC4002 | ConfigUnknownField |
+| TRULIC4003 | ConfigTrackerMissingIdPlaceholder |
+| TRULIC4004 | ConfigInvalidSeverityValue |
+| TRULIC4005 | ConfigUnknownDiagnosticCode |
+| TRULIC4006 | ConfigNonOverridableDiagnosticCode |
+| TRULIC4007 | FulfillsUnknownTracker |
+| TRULIC4008 | ConfigInvalidNamespacePrefix |
+
+## 5xxx — Refactoring refusals (rename / move / extract)
+
+| Code | Name |
+| ---- | ---- |
+| TRULIC5001 | RenameBuiltInSymbol |
+| TRULIC5002 | RenameOutsideWorkspace |
+| TRULIC5003 | RenameInformationalSymbol |
+| TRULIC5004 | RenameConflict |
+| TRULIC5005 | RenameInvalidName |
+| TRULIC5006 | MoveCreatesImportCycle |
+| TRULIC5007 | MoveTargetIsExternModule |
+| TRULIC5008 | RefactorRequiresFileOperations |
+| TRULIC5009 | ExtractInvalidSelection |
+| TRULIC5010 | RenameAmbiguousSymbol |
+
+## 6xxx — Refactoring suggestions (lints)
+
+| Code | Name |
+| ---- | ---- |
+| TRULIC6001 | IfRejectShouldBePrecondition |
+| TRULIC6002 | LetBoundIfRejectShouldBePrecondition |
+| TRULIC6003 | CompoundIfRejectShouldBePrecondition |
+| TRULIC6004 | IfRejectChainShouldBePreconditions |
+
+## 8xxx — Tool-internal errors
+
+| Code | Name |
+| ---- | ---- |
+| TRULIC8001 | EncoderInternalFailure |
+
+## 9xxx — Formatter / style
+
+| Code | Name |
+| ---- | ---- |
+| TRULIC9001 | FileNotFormatted |
+| TRULIC9002 | FormatterWouldDropComment |

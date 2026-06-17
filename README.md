@@ -94,6 +94,10 @@ union OrderStatus {
   Paid
 }
 
+error OrderError {
+  InvalidStateTransition
+}
+
 shape Order {
   Id: Uuid
   Email: Email
@@ -102,7 +106,7 @@ shape Order {
   example Standard {
     Id: "11111111-1111-1111-1111-111111111111"
     Email: "test@example.com"
-    Status: Draft
+    Status: OrderStatus.Draft
   }
 }
 
@@ -116,19 +120,19 @@ shape User {
   }
 }
 
-pure Submit(order: Order, by: User): Order rejects OrderError
+pure Submit(order: Order, actor: User): Order rejects OrderError
   verify "Order Submission" {
     // Success case - implicit Ok() unwrapping
-    (Order.Standard, User.Standard) == Order.Standard with { Status: Submitted }
+    (Order.Standard, User.Standard) == Order.Standard with { Status: OrderStatus.Submitted }
 
     // Error case - using rejects operator
-    (Order.Standard with { Status: Submitted }, User.Standard) rejects InvalidStateTransition
+    (Order.Standard with { Status: OrderStatus.Submitted }, User.Standard) rejects OrderError.InvalidStateTransition
   }
 {
   match order.Status {
-    Draft => return order with { Status: Submitted }
-    _     => reject InvalidStateTransition
-  }
+    Draft => return order with { Status: OrderStatus.Submitted }
+    _     => reject OrderError.InvalidStateTransition
+  };
 }
 ```
 

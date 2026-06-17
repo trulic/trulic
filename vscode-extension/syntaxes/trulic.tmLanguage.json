@@ -177,6 +177,10 @@
     "numbers": {
       "patterns": [
         {
+          "name": "constant.numeric.hex.trulic",
+          "match": "(?<![\\w.])0[xX][0-9a-fA-F]+"
+        },
+        {
           "name": "constant.numeric.decimal.trulic",
           "match": "(?<![\\w.])(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?"
         }
@@ -1237,7 +1241,7 @@
         },
         {
           "name": "keyword.control.trulic",
-          "match": "\\b(if|else|match|return|reject|rejects|check|because|forall|exists|foreach|in|with|emit|emits|where)\\b"
+          "match": "\\b(if|else|match|table|return|reject|rejects|check|because|forall|exists|foreach|in|with|emit|emits|where)\\b"
         },
         {
           "comment": "Decorated division: `a / b rounded <Mode> to <places>` or `... by <increment>`",
@@ -1365,7 +1369,7 @@
         },
         {
           "name": "support.type.primitive.trulic",
-          "match": "\\b(Integer|Decimal|Byte|Date|Time|DateTime|Uuid|Duration|Boolean|String|Money|Quantity|Sku|Email)\\b"
+          "match": "\\b(Integer|Int64|Int32|Decimal|Bytes|Byte|Date|Time|DateTime|Uuid|Duration|Boolean|String|Weight|Length|Volume|Money|Quantity|Sku|Email)\\b"
         },
         {
           "name": "support.type.generic.trulic",

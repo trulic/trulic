@@ -8,6 +8,7 @@ public static class DiagnosticCodes
     public const string InvalidLiteral = "TRULIC1003";
     public const string ExpectedDeclaration = "TRULIC1004";
     public const string TagOnComparisonExpectation = "TRULIC1005";
+    public const string UnexpectedCharacter = "TRULIC1006";
 
     // Semantic errors (TRULIC2xxx)
     public const string UndefinedType = "TRULIC2001";
