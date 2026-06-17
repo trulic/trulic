@@ -83,6 +83,14 @@ dotnet stryker \
   --test-project src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj
 ```
 
+> **Local `--since`/diff gotcha (Claude Code users):** the diff-based modes
+> (`--since`, `--with-baseline`) use LibGit2Sharp, which throws
+> `requested file is a directory` if `.claude/skills/*` are symlinks (Claude Code
+> installs them so, while git tracks the real files). Plain `dotnet stryker` is
+> unaffected (no git diff). To run the diff modes locally, use a fresh clone the
+> agent hasn't touched, or restore the real files first (`git checkout -- .claude`).
+> CI is immune — fresh checkouts have no such symlinks.
+
 The HTML report lands in `StrykerOutput/**/reports/mutation-report.html` —
 open it to see each surviving mutant and the line it changed. A **survivor**
 means some test ran that line but no assertion distinguished the mutated value;
@@ -106,7 +114,12 @@ limit. Run it locally/overnight (the all-suites command above), ideally on a
 many-core machine.
 
 The `thresholds.break` gate is `0` (report-only) until the surviving-mutant
-backlog is triaged, then it flips to the held baseline.
+backlog is triaged, then it flips to the held baseline. The full unit-suite
+sweep scores **~64%** as of June 2026 (the documented baseline to beat).
+
+The aggregation job is the one **blocking** signal here: it fails the run when
+*no* shard produced a scored report, so a total outage (e.g. an Actions billing
+block) surfaces as a red run instead of a silently green one.
 
 ## Doc-Emitter Golden Tests
 

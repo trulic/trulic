@@ -145,17 +145,24 @@ jobs:
             fi
           fi
 
-  # Sum the per-shard JSON reports into one project-wide score. Runs even if some
-  # shards failed/timed out (those simply don't contribute); non-blocking.
+  # Sum the per-shard JSON reports into one project-wide score. Tolerates a few
+  # missing shards (they simply don't contribute, surfaced as a warning), but —
+  # unlike the shards — is NOT continue-on-error and FAILS when *no* shard
+  # produced a scored report. That makes a total outage (e.g. an Actions billing
+  # block, which once made every shard fail in ~2s while the run still showed
+  # green) turn the run red instead of masking it.
   mutation-aggregate:
     if: github.event_name != 'pull_request'
     needs: mutation-baseline
     runs-on: ubuntu-latest
-    continue-on-error: true
 
     steps:
       - name: Download shard reports
         uses: actions/download-artifact@v4
+        # Tolerate zero artifacts here (download-artifact errors when nothing
+        # matches); the aggregate step below is the single authority on pass/fail
+        # so the empty case still produces a clear annotation before failing.
+        continue-on-error: true
         with:
           # No merge-multiple: each shard's report lives at the same relative
           # path (StrykerOutput/<ts>/reports/mutation-report.json), so merging
@@ -165,9 +172,12 @@ jobs:
           path: shards
 
       - name: Aggregate mutation score
+        # EXPECTED_SHARDS must match the mutation-baseline matrix length below.
         run: |
-          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import glob, json, os
+          python3 <<'PY'
+          import glob, json, os, sys
+
+          EXPECTED_SHARDS = 6
 
           # Stryker JSON: { "files": { path: { "mutants": [ {"status": ...} ] } } }
           # Score = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage).
@@ -175,7 +185,8 @@ jobs:
           scored_states = {"Killed", "Timeout", "Survived", "NoCoverage"}
           totals = {}
           files = 0
-          for path in glob.glob("shards/**/mutation-report.json", recursive=True):
+          reports = glob.glob("shards/**/mutation-report.json", recursive=True)
+          for path in reports:
               try:
                   with open(path, encoding="utf-8") as fh:
                       data = json.load(fh)
@@ -187,19 +198,40 @@ jobs:
                       s = m.get("status", "Unknown")
                       totals[s] = totals.get(s, 0) + 1
 
+          # Each shard uploads one artifact -> shards/<artifact-name>/...; count the
+          # distinct artifact dirs that yielded a report.
+          shard_count = len({p.split(os.sep)[1] for p in reports if os.sep in p})
+
           detected = sum(v for k, v in totals.items() if k in detected_states)
           scored = sum(v for k, v in totals.items() if k in scored_states)
-          score = (detected / scored * 100) if scored else float("nan")
+          score = (detected / scored * 100) if scored else None
 
-          print("# Mutation baseline (aggregated, unit suite)")
-          print()
-          if scored:
-              print(f"**Score: {score:.2f}%**  ({detected} detected / {scored} scored mutants, {files} files)")
+          lines = ["# Mutation baseline (aggregated, unit suite)", ""]
+          if score is not None:
+              lines.append(
+                  f"**Score: {score:.2f}%**  ({detected} detected / {scored} scored mutants, "
+                  f"{files} files, {shard_count}/{EXPECTED_SHARDS} shards)")
           else:
-              print("No scored mutants found across shards (all shards failed or produced no report).")
-          print()
-          print("| Status | Count |")
-          print("|---|---|")
-          for k in sorted(totals):
-              print(f"| {k} | {totals[k]} |")
+              lines.append("**No scored mutants found** across shards — every shard "
+                           "failed or produced no report (e.g. an Actions billing/runner outage).")
+          lines += ["", "| Status | Count |", "|---|---|"]
+          lines += [f"| {k} | {totals[k]} |" for k in sorted(totals)]
+          summary = "\n".join(lines) + "\n"
+
+          # Annotations/exit code go to stdout (the job log); the table goes to the
+          # step summary. Keeping them separate is why this no longer pipes the
+          # heredoc straight into $GITHUB_STEP_SUMMARY.
+          step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if step_summary:
+              with open(step_summary, "a", encoding="utf-8") as fh:
+                  fh.write(summary)
+          print(summary)
+
+          if score is None:
+              print("::error::Mutation baseline produced no scored mutants — every shard "
+                    "failed or uploaded no report. Check runner/billing status and shard logs.")
+              sys.exit(1)
+          if shard_count < EXPECTED_SHARDS:
+              print(f"::warning::Only {shard_count}/{EXPECTED_SHARDS} mutation shards reported; "
+                    "the aggregated score is partial.")
           PY
