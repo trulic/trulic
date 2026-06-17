@@ -156,6 +156,28 @@ pure Triple(n: Integer): Integer
     }
 
     [Fact]
+    public void Verifies_SquareIsNonNegative_EvenWhenProductOverflowsInt64()
+    {
+        // The boundary sample n = long.MaxValue/2 makes n*n roughly
+        // 2.1e37 — about 18 orders of magnitude past Int64.MaxValue. Under
+        // 64-bit wrapping the product can land negative and report a spurious
+        // counter-example; under the sampler's unbounded-BigInteger model
+        // (#358) the square is always non-negative, so the claim holds.
+        var r = Sample(@"
+module Test.Conj
+
+pure Square(n: Integer): Integer
+  conjecture ""a square is never negative"" forall (n) {
+    (n) >= 0
+  }
+{
+  return n * n;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
     public void Fails_OnFalseClaim_WithCounterExample()
     {
         var r = Sample(@"
