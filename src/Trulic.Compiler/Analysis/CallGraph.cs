@@ -116,6 +116,12 @@ public sealed class CallGraph
         // not seed extern taint, so callers of one classify as out-of-module
         // rather than being mislabelled as crossing the extern boundary.
         var byShortName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        // Constrained types (aliases / shapes / entities with `check` clauses)
+        // get a synthetic "check node": constructing the type re-runs its
+        // checks, so a check that (transitively) constructs the type is a real
+        // recursion vector the call graph must see (#432).
+        var constrainedTypes = new List<(string Module, string TypeName, string Key, IReadOnlyList<CheckClause> Checks)>();
+        var typeByShortName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
@@ -134,6 +140,29 @@ public sealed class CallGraph
                     byShortName[func.Name] = owners;
                 }
                 owners.Add(module.Name);
+            }
+
+            foreach (var decl in module.Declarations)
+            {
+                var typeName = TypeDeclName(decl);
+                var checks = ChecksOf(decl);
+                if (typeName is null || checks is null || checks.Count == 0) continue;
+
+                // Check nodes live only in the recursion graph (Edges), not in
+                // BodyEdges — extern-taint reachability reasons over function
+                // bodies, and a type's checks are not a function-body edge.
+                var key = CheckNodeKey(module.Name, typeName);
+                graph[key] = new HashSet<string>(StringComparer.Ordinal);
+                locations[key] = decl.Location;
+                displayNames[key] = typeName + " (check)";
+                constrainedTypes.Add((module.Name, typeName, key, checks));
+
+                if (!typeByShortName.TryGetValue(typeName, out var towners))
+                {
+                    towners = [];
+                    typeByShortName[typeName] = towners;
+                }
+                towners.Add(module.Name);
             }
         }
 
@@ -167,6 +196,31 @@ public sealed class CallGraph
 
                 var qualified = module.Name + "." + func.Name;
                 CollectFromFunction(func, qualified, module.Name, importedModules, importAliases, byShortName, graph, bodyGraph);
+
+                // Construction edges: a function that constructs a constrained
+                // type T runs T's checks, so it depends on T's check node.
+                CollectConstructionEdges(func.Body, qualified, module.Name, importedModules, importAliases, typeByShortName, graph);
+                foreach (var check in func.Checks)
+                {
+                    CollectConstructionEdges(check.Condition, qualified, module.Name, importedModules, importAliases, typeByShortName, graph);
+                    CollectConstructionEdges(check.RejectsExpr, qualified, module.Name, importedModules, importAliases, typeByShortName, graph);
+                }
+            }
+        }
+
+        // Check-node edges: a constrained type's checks may call functions and
+        // may themselves construct constrained types. Both edges originate at
+        // the type's check node, so a check → function → constructs-T → check
+        // cycle is visible to recursion detection (#432).
+        foreach (var (typeModule, _, key, checks) in constrainedTypes)
+        {
+            var imports = importsByModule[typeModule];
+            foreach (var check in checks)
+            {
+                CollectCallEdges(check.Condition, key, typeModule, imports.Modules, imports.Aliases, byShortName, graph, alsoInto: null);
+                CollectCallEdges(check.RejectsExpr, key, typeModule, imports.Modules, imports.Aliases, byShortName, graph, alsoInto: null);
+                CollectConstructionEdges(check.Condition, key, typeModule, imports.Modules, imports.Aliases, typeByShortName, graph);
+                CollectConstructionEdges(check.RejectsExpr, key, typeModule, imports.Modules, imports.Aliases, typeByShortName, graph);
             }
         }
 
@@ -223,6 +277,177 @@ public sealed class CallGraph
                     foreach (var emit in expected.EmitsValues)
                         WalkVerify(emit);
             }
+        }
+    }
+
+    /// <summary>The synthetic graph-node key for a constrained type's checks.</summary>
+    private static string CheckNodeKey(string module, string typeName) =>
+        "check:" + module + "." + typeName;
+
+    private static string? TypeDeclName(AstNode decl) => decl switch
+    {
+        TypeAliasDecl a => a.Name,
+        ShapeDecl s => s.Name,
+        EntityDecl e => e.Name,
+        _ => null,
+    };
+
+    private static IReadOnlyList<CheckClause>? ChecksOf(AstNode decl) => decl switch
+    {
+        TypeAliasDecl a => a.Checks,
+        ShapeDecl s => s.Checks,
+        EntityDecl e => e.Checks,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Add an edge from <paramref name="callerQualified"/> to the check node of
+    /// every constrained type constructed anywhere in <paramref name="node"/> —
+    /// a shape/entity literal (<c>T { ... }</c>) or a <c>T.Create</c> /
+    /// <c>T.Parse</c> call. Constructing a type re-runs its checks, so this edge
+    /// makes construction-mediated recursion visible to cycle detection (#432).
+    /// </summary>
+    private static void CollectConstructionEdges(
+        AstNode? node,
+        string callerQualified,
+        string callerModule,
+        HashSet<string> importedModules,
+        Dictionary<string, string> importAliases,
+        Dictionary<string, List<string>> typeByShortName,
+        Dictionary<string, HashSet<string>> graph)
+    {
+        if (node is null) return;
+        foreach (var typeName in CollectConstructedTypeRefs(node))
+        {
+            var owner = ResolveConstrainedType(typeName, callerModule, importedModules, typeByShortName);
+            if (owner is null) continue;
+            var key = CheckNodeKey(owner, typeName);
+            if (graph.ContainsKey(key))
+                graph[callerQualified].Add(key);
+        }
+    }
+
+    /// <summary>
+    /// Resolve a constructed type's short name to the module that declares it as
+    /// a constrained type, preferring the caller's own module then its imports —
+    /// the same first-wins discipline as function resolution.
+    /// </summary>
+    private static string? ResolveConstrainedType(
+        string typeName,
+        string callerModule,
+        HashSet<string> importedModules,
+        Dictionary<string, List<string>> typeByShortName)
+    {
+        if (!typeByShortName.TryGetValue(typeName, out var owners) || owners.Count == 0)
+            return null;
+        if (owners.Contains(callerModule)) return callerModule;
+        foreach (var owner in owners)
+            if (importedModules.Contains(owner)) return owner;
+        return null;
+    }
+
+    /// <summary>
+    /// Walk the AST and yield the short name of every constructed type: a
+    /// <see cref="ConstructExpr"/> target, or the receiver of a <c>.Create</c> /
+    /// <c>.Parse</c> call (how constrained aliases are constructed).
+    /// </summary>
+    private static IEnumerable<string> CollectConstructedTypeRefs(AstNode node)
+    {
+        switch (node)
+        {
+            case ConstructExpr ctor:
+                yield return ctor.Type.Name;
+                foreach (var a in ctor.Assignments)
+                    foreach (var r in CollectConstructedTypeRefs(a.Value))
+                        yield return r;
+                break;
+            case CallExpr call:
+                if (call.Target is QualifiedIdentifierExpr qid && qid.Parts.Count >= 2
+                    && qid.Parts[^1] is "Create" or "Parse")
+                {
+                    // `T.Create(...)` / `Mod.T.Create(...)` — the type is the
+                    // segment before the factory name.
+                    yield return qid.Parts[^2];
+                }
+                foreach (var r in CollectConstructedTypeRefs(call.Target))
+                    yield return r;
+                foreach (var arg in call.Arguments)
+                    foreach (var r in CollectConstructedTypeRefs(arg))
+                        yield return r;
+                break;
+            default:
+                foreach (var child in ChildNodes(node))
+                    foreach (var r in CollectConstructedTypeRefs(child))
+                        yield return r;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Immediate AST children of <paramref name="node"/> that may contain
+    /// further expressions — the traversal surface
+    /// <see cref="CollectConstructedTypeRefs"/> recurses over. Mirrors the node
+    /// shapes <see cref="CollectCalleeRefs"/> walks so a construction site is
+    /// never missed.
+    /// </summary>
+    private static IEnumerable<AstNode> ChildNodes(AstNode node)
+    {
+        switch (node)
+        {
+            case Block block:
+                foreach (var s in block.Statements) yield return s;
+                if (block.TrailingExpr is not null) yield return block.TrailingExpr;
+                break;
+            case ExprStatement expr: yield return expr.Expression; break;
+            case ReturnStatement ret: yield return ret.Value; break;
+            case LetStatement let: yield return let.Value; break;
+            case IfStatement ifs:
+                yield return ifs.Condition;
+                yield return ifs.ThenBlock;
+                if (ifs.ElseBlock is not null) yield return ifs.ElseBlock;
+                break;
+            case MemberAccessExpr member: yield return member.Object; break;
+            case BinaryExpr bin: yield return bin.Left; yield return bin.Right; break;
+            case UnaryExpr una: yield return una.Operand; break;
+            case IfExpr ife:
+                yield return ife.Condition; yield return ife.ThenBranch; yield return ife.ElseBranch;
+                break;
+            case IndexExpr idx: yield return idx.Collection; yield return idx.Index; break;
+            case ListExpr list:
+                foreach (var e in list.Elements) yield return e;
+                break;
+            case TableExpr table:
+                foreach (var v in table.InputVars) yield return v;
+                foreach (var row in table.Rows)
+                {
+                    foreach (var p in row.Patterns) yield return p;
+                    yield return row.Result;
+                }
+                break;
+            case SomeExpr some: yield return some.Value; break;
+            case RoundedDivisionExpr rd: yield return rd.Left; yield return rd.Right; break;
+            case WithExpr with:
+                yield return with.Base;
+                foreach (var a in with.Assignments) yield return a;
+                break;
+            case FieldAssignment field: yield return field.Value; break;
+            case IndexedFieldAssignment indexed:
+                foreach (var seg in indexed.Segments)
+                    if (seg.Index is not null) yield return seg.Index;
+                yield return indexed.Value;
+                break;
+            case EmitStatement emit: yield return emit.Event; break;
+            case RejectStatement rej: yield return rej.Error; break;
+            case MatchExpr match:
+                yield return match.Subject;
+                foreach (var arm in match.Arms)
+                {
+                    yield return arm.Pattern;
+                    if (arm.Guard is not null) yield return arm.Guard;
+                    yield return arm.Body;
+                }
+                break;
+            case LambdaExpr lambda: yield return lambda.Body; break;
         }
     }
 

@@ -402,4 +402,67 @@ public class RecursionAnalyzerTests
         Assert.Contains("A → B → C → A", path);
         Assert.All(diags, d => Assert.Contains("A → B → C → A", d.Message));
     }
+
+    // -------------------------------------------------------------------------
+    // #432: construction re-runs a type's checks, so a check that (transitively)
+    // constructs the type is a recursion vector the call graph must see.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void CheckMediatedCycle_ViaAliasCreate_IsRejected()
+    {
+        // T's check calls Reenter; Reenter constructs T via T.Create, which
+        // re-runs T's check → unbounded recursion the detector must catch.
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            type T: Integer
+              check Reenter(value) rejects E
+            pure Reenter(d: Integer): Boolean {
+              let x = T.Create(d);
+              return true;
+            }
+            """);
+
+        Assert.NotEmpty(diags);
+        Assert.Contains(diags, d => d.Message.Contains("Reenter"));
+        Assert.All(diags, d => Assert.Equal(DiagnosticSeverity.Error, d.Severity));
+    }
+
+    [Fact]
+    public void CheckMediatedCycle_ViaShapeLiteral_IsRejected()
+    {
+        // The shape-literal construction form (`S { ... }`) re-runs S's checks
+        // exactly as a factory call does, so the same cycle must be caught.
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            shape S {
+              Count: Integer
+              check Valid(Count) rejects E
+            }
+            pure Valid(n: Integer): Boolean {
+              let x = S { Count: n };
+              return true;
+            }
+            """);
+
+        Assert.NotEmpty(diags);
+    }
+
+    [Fact]
+    public void Construction_WithoutCheckCallback_IsNotRecursion()
+    {
+        // Make constructs T, but T's check does not call back into Make, so
+        // there is no cycle — the construction edge must not over-report.
+        var diags = AnalyzeSources("""
+            module Test.Rec
+            type T: Integer
+              check value > 0 rejects E
+            pure Make(d: Integer): Boolean {
+              let x = T.Create(d);
+              return true;
+            }
+            """);
+
+        Assert.Empty(diags);
+    }
 }
