@@ -105,8 +105,16 @@ jobs:
   mutation-aggregate:
     needs: mutation-baseline
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # commit the refreshed README badge back to main
+      actions: read    # download-artifact reads this run's artifacts via the API
 
     steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
       - name: Download shard reports
         uses: actions/download-artifact@v4
         # Tolerate zero artifacts here (download-artifact errors when nothing
@@ -177,6 +185,32 @@ jobs:
                   fh.write(summary)
           print(summary)
 
+          # Refresh the README mutation badge. A Shields *static* badge bakes the
+          # % into the URL, so it renders without Shields reading this private
+          # repo (an `endpoint` badge pointing at a private raw URL would not).
+          # The commit step below pushes the change; if the score is unchanged the
+          # README diff is empty and nothing is committed.
+          if score is not None:
+              import re
+              pct = f"{round(score, 1):g}"
+              color = ("red" if score < 50 else "orange" if score < 60
+                       else "yellow" if score < 70 else "yellowgreen" if score < 80
+                       else "brightgreen")
+              repo = os.environ.get("GITHUB_REPOSITORY", "trulic/trulic")
+              badge = (f"[![Mutation score]"
+                       f"(https://img.shields.io/badge/mutation-{pct}%25-{color})]"
+                       f"(https://github.com/{repo}/actions/workflows/mutation.yml)")
+              with open("README.md", encoding="utf-8") as fh:
+                  readme = fh.read()
+              updated = re.sub(
+                  r"(<!-- mutation-score:start -->).*?(<!-- mutation-score:end -->)",
+                  lambda m: f"{m.group(1)}\n{badge}\n{m.group(2)}",
+                  readme, count=1, flags=re.S)
+              if "<!-- mutation-score:start -->" not in readme:
+                  print("::warning::README mutation-score markers not found; badge not updated.")
+              with open("README.md", "w", encoding="utf-8") as fh:
+                  fh.write(updated)
+
           if score is None:
               print("::error::Mutation baseline produced no scored mutants — every shard "
                     "failed or uploaded no report. Check runner/billing status and shard logs.")
@@ -185,3 +219,18 @@ jobs:
               print(f"::warning::Only {shard_count}/{EXPECTED_SHARDS} mutation shards reported; "
                     "the aggregated score is partial.")
           PY
+
+      - name: Commit refreshed badge to main
+        # Only reached when the aggregate step succeeded (score computed). Commits
+        # solely if the badge value actually changed. `[skip ci]` keeps the other
+        # push-to-main workflows (tests, docs-drift, extension) from firing on it.
+        run: |
+          if git diff --quiet -- README.md; then
+            echo "Mutation badge unchanged; nothing to commit."
+          else
+            git config user.name  "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add README.md
+            git commit -m "docs: refresh weekly mutation score badge [skip ci]"
+            git push origin HEAD:main
+          fi

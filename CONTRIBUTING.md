@@ -108,7 +108,9 @@ gating anything. Run a changed-files sweep locally instead
 - **Weekly** (and `workflow_dispatch`) — full project against the unit suite, but
   **sharded by source subtree** (a matrix), because a single full-project job
   does not fit GitHub's hard 6h job limit. An aggregation job sums the per-shard
-  reports into one project-wide baseline score.
+  reports into one project-wide baseline score and commits it to the README
+  mutation badge (between the `<!-- mutation-score:start/end -->` markers) with a
+  `[skip ci]` commit when the score changes.
 
 The **deep, all-suites sweep** (every suite exercising `Trulic.Compiler`, so a
 mutant must survive all of them) is **not in CI** — it exceeds the 6h runner
