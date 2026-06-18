@@ -198,11 +198,10 @@ jobs:
                   fh.write(summary)
           print(summary)
 
-          # Refresh the README mutation badge. A Shields *static* badge bakes the
-          # % into the URL, so it renders without Shields reading this private
-          # repo (an `endpoint` badge pointing at a private raw URL would not).
-          # The commit step below pushes the change; if the score is unchanged the
-          # README diff is empty and nothing is committed.
+          # Refresh the README mutation badge and per-shard table. A Shields
+          # *static* badge bakes the % into the URL, so it renders without Shields
+          # reading this private repo (an `endpoint` badge on a private raw URL
+          # would not). The commit step below pushes any change.
           if score is not None:
               import re
               pct = f"{round(score, 1):g}"
@@ -213,21 +212,11 @@ jobs:
               badge = (f"[![Mutation score]"
                        f"(https://img.shields.io/badge/mutation-{pct}%25-{color})]"
                        f"(https://github.com/{repo}/actions/workflows/mutation.yml)")
-              with open("README.md", encoding="utf-8") as fh:
-                  readme = fh.read()
-              updated = re.sub(
-                  r"(<!-- mutation-score:start -->).*?(<!-- mutation-score:end -->)",
-                  lambda m: f"{m.group(1)}\n{badge}\n{m.group(2)}",
-                  readme, count=1, flags=re.S)
-              if "<!-- mutation-score:start -->" not in readme:
-                  print("::warning::README mutation-score markers not found; badge not updated.")
-              with open("README.md", "w", encoding="utf-8") as fh:
-                  fh.write(updated)
 
-              # Refresh the CONTRIBUTING per-shard table + labeled semantic-core
-              # figure. Targets are aspirational (the `break` gate is still 0);
-              # SHARD_TARGETS is the single source of truth for them — keep it in
-              # step with any per-shard `--break-at` if the gate is ever enabled.
+              # Per-shard table + labeled semantic-core figure. Targets are
+              # aspirational (the `break` gate is still 0); SHARD_TARGETS is the
+              # single source of truth for them — keep it in step with any
+              # per-shard `--break-at` if the gate is ever enabled.
               CORE_SHARDS = ("analysis", "syntax", "codegen-core")
               SHARD_TARGETS = [
                   ("analysis", 90), ("syntax", 90), ("codegen-core", 85),
@@ -245,18 +234,22 @@ jobs:
                   sc = score_of(shard_totals.get(sh, {}))
                   status = "" if sc is None else ("🟢" if sc >= target else "🔴")
                   rows.append(f"| `{sh}` | {fmt(sc)} | {target}% | {status} |")
-              block = header + "\n\n" + "\n".join(rows)
-              with open("CONTRIBUTING.md", encoding="utf-8") as fh:
-                  contributing = fh.read()
-              if "<!-- mutation-shards:start -->" not in contributing:
-                  print("::warning::CONTRIBUTING mutation-shards markers not found; table not updated.")
-              else:
-                  contributing = re.sub(
-                      r"(<!-- mutation-shards:start -->).*?(<!-- mutation-shards:end -->)",
-                      lambda m: f"{m.group(1)}\n{block}\n{m.group(2)}",
-                      contributing, count=1, flags=re.S)
-                  with open("CONTRIBUTING.md", "w", encoding="utf-8") as fh:
-                      fh.write(contributing)
+              table = header + "\n\n" + "\n".join(rows)
+
+              # Both blocks live in the README; rewrite each in one pass. A function
+              # replacement keeps the payload literal (no backreference escaping).
+              with open("README.md", encoding="utf-8") as fh:
+                  readme = fh.read()
+              for marker, payload in (("mutation-score", badge), ("mutation-shards", table)):
+                  if f"<!-- {marker}:start -->" not in readme:
+                      print(f"::warning::README {marker} markers not found; not updated.")
+                      continue
+                  readme = re.sub(
+                      rf"(<!-- {marker}:start -->).*?(<!-- {marker}:end -->)",
+                      lambda m, p=payload: f"{m.group(1)}\n{p}\n{m.group(2)}",
+                      readme, count=1, flags=re.S)
+              with open("README.md", "w", encoding="utf-8") as fh:
+                  fh.write(readme)
 
           if score is None:
               print("::error::Mutation baseline produced no scored mutants — every shard "
@@ -272,12 +265,12 @@ jobs:
         # solely if the badge/table actually changed. `[skip ci]` keeps the other
         # push-to-main workflows (tests, docs-drift, extension) from firing on it.
         run: |
-          if git diff --quiet -- README.md CONTRIBUTING.md; then
+          if git diff --quiet -- README.md; then
             echo "Mutation badge/table unchanged; nothing to commit."
           else
             git config user.name  "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add README.md CONTRIBUTING.md
+            git add README.md
             git commit -m "docs: refresh weekly mutation score badge and per-shard table [skip ci]"
             git push origin HEAD:main
           fi

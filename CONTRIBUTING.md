@@ -108,27 +108,15 @@ gating anything. Run a changed-files sweep locally instead
 An aggregation job runs **weekly** (and on `workflow_dispatch`): the full project
 against the unit suite, but **sharded by source subtree** (a matrix), because a
 single full-project job does not fit GitHub's hard 6h job limit. It sums the
-per-shard reports into one project-wide baseline score and commits it to the
-README mutation badge (between the `<!-- mutation-score:start/end -->` markers)
-with a `[skip ci]` commit when the score changes.
+per-shard reports into one project-wide baseline score and, with a `[skip ci]`
+commit when anything changes, refreshes the README mutation badge and the
+per-shard table there (between the `<!-- mutation-score -->` / `<!-- mutation-shards -->`
+markers).
 
-The same job refreshes the per-shard breakdown below. **Targets are aspirational**
-— the `break` gate is still `0`, so they are not enforced; they mark where each
-subtree should land (the semantic core held to a higher bar than output-shape
-emitters). 🟢 means a shard is at or above its target, 🔴 below.
-
-<!-- mutation-shards:start -->
-**All shards: 64%** · **Semantic core (analysis + syntax + codegen-core): 65%**
-
-| Shard | Score | Target | |
-|---|---|---:|:--:|
-| `analysis` | 60% | 90% | 🔴 |
-| `syntax` | 74% | 90% | 🔴 |
-| `codegen-core` | 64% | 85% | 🔴 |
-| `codegen-docs` | 64% | 70% | 🔴 |
-| `formatting` | 47% | 70% | 🔴 |
-| `misc` | 78% | 80% | 🔴 |
-<!-- mutation-shards:end -->
+In that table, **targets are aspirational** — the `break` gate is still `0`, so
+they are not enforced; they mark where each subtree should land (the semantic
+core held to a higher bar than output-shape emitters). 🟢 means a shard is at or
+above its target, 🔴 below.
 
 The **deep, all-suites sweep** (every suite exercising `Trulic.Compiler`, so a
 mutant must survive all of them) is **not in CI** — it exceeds the 6h runner
