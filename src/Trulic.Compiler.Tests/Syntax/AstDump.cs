@@ -48,7 +48,7 @@ internal static class AstDump
                 break;
 
             case string s:
-                sb.Append(pad).Append(name).Append(": ").Append(Quote(s)).Append('\n');
+                sb.Append(pad).Append(name).Append(": ").Append(DumpText.Quote(s)).Append('\n');
                 break;
 
             case bool b:
@@ -78,7 +78,7 @@ internal static class AstDump
             case IEnumerable scalars:
             {
                 var items = scalars.Cast<object?>()
-                    .Select(x => x is string str ? Quote(str) : Convert.ToString(x, CultureInfo.InvariantCulture) ?? "<null>");
+                    .Select(x => x is string str ? DumpText.Quote(str) : Convert.ToString(x, CultureInfo.InvariantCulture) ?? "<null>");
                 sb.Append(pad).Append(name).Append(": [").Append(string.Join(", ", items)).Append("]\n");
                 break;
             }
@@ -108,16 +108,5 @@ internal static class AstDump
     {
         var start = $"{node.Location.Line}:{node.Location.Column}";
         return node.End is { } end ? $"@{start}-{end.Line}:{end.Column}" : $"@{start}";
-    }
-
-    private static string Quote(string s)
-    {
-        var escaped = s
-            .Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("\"", "\\\"", StringComparison.Ordinal)
-            .Replace("\n", "\\n", StringComparison.Ordinal)
-            .Replace("\r", "\\r", StringComparison.Ordinal)
-            .Replace("\t", "\\t", StringComparison.Ordinal);
-        return $"\"{escaped}\"";
     }
 }

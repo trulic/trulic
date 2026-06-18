@@ -53,21 +53,10 @@ public class TokenStreamGoldenTests
             var span = string.Create(CultureInfo.InvariantCulture,
                 $"{t.Line}:{t.Column}-{t.EndLine}:{t.EndColumn}");
             sb.Append(t.Kind.ToString().PadRight(16))
-              .Append(' ').Append(Quote(t.Value))
+              .Append(' ').Append(DumpText.Quote(t.Value))
               .Append(" @ ").Append(span)
               .Append('\n');
         }
         return sb.ToString();
-    }
-
-    private static string Quote(string s)
-    {
-        var escaped = s
-            .Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("\"", "\\\"", StringComparison.Ordinal)
-            .Replace("\n", "\\n", StringComparison.Ordinal)
-            .Replace("\r", "\\r", StringComparison.Ordinal)
-            .Replace("\t", "\\t", StringComparison.Ordinal);
-        return $"\"{escaped}\"";
     }
 }
