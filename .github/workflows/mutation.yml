@@ -7,15 +7,15 @@ name: Mutation Testing
 # Cost shape: a full-project sweep mutates ~15k mutants across Trulic.Compiler,
 # and the cost is mutants × covering-suites. A single-job full sweep does NOT
 # fit GitHub's hard 6h job limit — a manual all-suites run was *killed at exactly
-# 6h with no report written*. So CI never runs a single full-project job:
+# 6h with no report written*. So CI never runs a single full-project job; instead
+# the scheduled/manual baseline is SHARDED by source subtree (matrix) against the
+# unit suite only, so no shard can approach 6h, and an aggregation job sums the
+# per-shard reports into one project-wide score.
 #
-#   pull_request      — `--since` mutates only files changed vs the merge base,
-#                       against the fast no-I/O unit suite. Minutes. The
-#                       continuous gate on every PR.
-#   schedule/manual   — full-project baseline, but SHARDED by source subtree
-#                       (matrix) against the unit suite only, so no shard can
-#                       approach 6h; an aggregation job sums the per-shard
-#                       reports into one project-wide score.
+# There is deliberately NO per-PR or per-merge job: a non-blocking, unread sweep
+# on every push only spends Actions minutes without gating anything. Run a
+# changed-files sweep locally instead (`dotnet stryker --since:origin/main`, see
+# CONTRIBUTING).
 #
 # The deep, all-suites sweep (E2E + verification + LSP, so a mutant must survive
 # every suite) is NOT in CI — it cannot finish within 6h on a hosted runner.
@@ -24,8 +24,6 @@ name: Mutation Testing
 # Every job is continue-on-error (non-blocking) and uploads its report artifact.
 
 on:
-  pull_request:
-    branches: [main]
   schedule:
     # Weekly sharded baseline, Mondays 04:17 UTC (off the hour to dodge cron spikes).
     - cron: '17 4 * * 1'
@@ -36,56 +34,9 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  # Per-PR: mutate only what the PR changed, against the merge base.
-  mutation-pr:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    timeout-minutes: 30
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # Stryker's `--since` diffs against a target branch; we need its tip.
-          fetch-depth: 0
-
-      - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Restore tools
-        run: dotnet tool restore
-
-      - name: Restore dependencies
-        run: dotnet restore src/Trulic.sln
-
-      - name: Run mutation testing (changed files only)
-        run: dotnet stryker --since:origin/${{ github.base_ref }}
-
-      - name: Upload mutation report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: mutation-report-pr
-          path: StrykerOutput/**/reports/
-          if-no-files-found: ignore
-
-      - name: Publish score to summary
-        if: always()
-        run: |
-          # Stryker may produce no output (e.g. it errored before writing
-          # reports); guard on the directory so this step no-ops cleanly instead
-          # of emitting a `find: 'StrykerOutput': No such file or directory` error.
-          if [ -d StrykerOutput ]; then
-            MD=$(find StrykerOutput -name 'mutation-report.md' | head -1)
-            if [ -n "$MD" ]; then cat "$MD" >> "$GITHUB_STEP_SUMMARY"; fi
-          fi
-
   # Scheduled / manual: full-project baseline, sharded by source subtree so no
   # single shard approaches the 6h limit. Unit suite only (the config default).
   mutation-baseline:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 240
@@ -152,11 +103,18 @@ jobs:
   # block, which once made every shard fail in ~2s while the run still showed
   # green) turn the run red instead of masking it.
   mutation-aggregate:
-    if: github.event_name != 'pull_request'
     needs: mutation-baseline
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # commit the refreshed README badge back to main
+      actions: read    # download-artifact reads this run's artifacts via the API
 
     steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
       - name: Download shard reports
         uses: actions/download-artifact@v4
         # Tolerate zero artifacts here (download-artifact errors when nothing
@@ -227,6 +185,32 @@ jobs:
                   fh.write(summary)
           print(summary)
 
+          # Refresh the README mutation badge. A Shields *static* badge bakes the
+          # % into the URL, so it renders without Shields reading this private
+          # repo (an `endpoint` badge pointing at a private raw URL would not).
+          # The commit step below pushes the change; if the score is unchanged the
+          # README diff is empty and nothing is committed.
+          if score is not None:
+              import re
+              pct = f"{round(score, 1):g}"
+              color = ("red" if score < 50 else "orange" if score < 60
+                       else "yellow" if score < 70 else "yellowgreen" if score < 80
+                       else "brightgreen")
+              repo = os.environ.get("GITHUB_REPOSITORY", "trulic/trulic")
+              badge = (f"[![Mutation score]"
+                       f"(https://img.shields.io/badge/mutation-{pct}%25-{color})]"
+                       f"(https://github.com/{repo}/actions/workflows/mutation.yml)")
+              with open("README.md", encoding="utf-8") as fh:
+                  readme = fh.read()
+              updated = re.sub(
+                  r"(<!-- mutation-score:start -->).*?(<!-- mutation-score:end -->)",
+                  lambda m: f"{m.group(1)}\n{badge}\n{m.group(2)}",
+                  readme, count=1, flags=re.S)
+              if "<!-- mutation-score:start -->" not in readme:
+                  print("::warning::README mutation-score markers not found; badge not updated.")
+              with open("README.md", "w", encoding="utf-8") as fh:
+                  fh.write(updated)
+
           if score is None:
               print("::error::Mutation baseline produced no scored mutants — every shard "
                     "failed or uploaded no report. Check runner/billing status and shard logs.")
@@ -235,3 +219,18 @@ jobs:
               print(f"::warning::Only {shard_count}/{EXPECTED_SHARDS} mutation shards reported; "
                     "the aggregated score is partial.")
           PY
+
+      - name: Commit refreshed badge to main
+        # Only reached when the aggregate step succeeded (score computed). Commits
+        # solely if the badge value actually changed. `[skip ci]` keeps the other
+        # push-to-main workflows (tests, docs-drift, extension) from firing on it.
+        run: |
+          if git diff --quiet -- README.md; then
+            echo "Mutation badge unchanged; nothing to commit."
+          else
+            git config user.name  "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add README.md
+            git commit -m "docs: refresh weekly mutation score badge [skip ci]"
+            git push origin HEAD:main
+          fi

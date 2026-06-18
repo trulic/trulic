@@ -99,14 +99,18 @@ can't-happen defensive guard, by annotating the site with a justified
 `// Stryker disable once <mutator> : <reason>` comment so the score reflects
 real gaps rather than unreachable branches.
 
-CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml) as
-**non-blocking** jobs:
+CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml) as a
+**non-blocking, scheduled** job — there is deliberately no per-PR or per-merge
+run, since a non-blocking sweep on every push only spends Actions minutes without
+gating anything. Run a changed-files sweep locally instead
+(`dotnet stryker --since:origin/main`, above).
 
-- **Every PR** — changed-files-only (`--since`) against the unit suite. Minutes.
-- **Weekly** (and `workflow_dispatch`) — full project against the unit suite, but
-  **sharded by source subtree** (a matrix), because a single full-project job
-  does not fit GitHub's hard 6h job limit. An aggregation job sums the per-shard
-  reports into one project-wide baseline score.
+An aggregation job runs **weekly** (and on `workflow_dispatch`): the full project
+against the unit suite, but **sharded by source subtree** (a matrix), because a
+single full-project job does not fit GitHub's hard 6h job limit. It sums the
+per-shard reports into one project-wide baseline score and commits it to the
+README mutation badge (between the `<!-- mutation-score:start/end -->` markers)
+with a `[skip ci]` commit when the score changes.
 
 The **deep, all-suites sweep** (every suite exercising `Trulic.Compiler`, so a
 mutant must survive all of them) is **not in CI** — it exceeds the 6h runner
