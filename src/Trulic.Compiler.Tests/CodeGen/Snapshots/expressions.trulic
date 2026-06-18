@@ -1,0 +1,48 @@
+module Test.ExprSnapshot
+
+// Pins the emitted C# text for a spread of expression forms: arithmetic with
+// precedence, comparison + logical, unary, an if-expression, and a lambda
+// collection intrinsic. Complements the behavioural round-trip in
+// ExpressionEvaluationTests by catching string mutations in ExpressionEmitter
+// (emitted operators, parentheses, identifiers) that change the text without
+// changing the result on the sampled inputs.
+
+pure Calc(a: Int32, b: Int32, c: Int32): Int32
+  verify "precedence" {
+    (2, 3, 4) == 14
+  }
+{
+  return a + b * c;
+}
+
+pure Between(x: Int32, lo: Int32, hi: Int32): Boolean
+  verify "in range" {
+    (5, 1, 10) == true
+  }
+{
+  return x >= lo && x <= hi;
+}
+
+pure Negate(a: Int32): Int32
+  verify "negation" {
+    (7) == -7
+  }
+{
+  return -a;
+}
+
+pure Max(a: Int32, b: Int32): Int32
+  verify "max picks larger" {
+    (9, 4) == 9
+  }
+{
+  return if (a > b) { a } else { b };
+}
+
+pure Incr(items: List<Int32>): List<Int32>
+  verify "increments each" {
+    ([1, 2, 3]) == [2, 3, 4]
+  }
+{
+  return items.map(x => x + 1);
+}

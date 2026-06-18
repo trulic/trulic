@@ -82,6 +82,8 @@ public class CodegenSnapshotTests
     [InlineData("example")]
     [InlineData("tag")]
     [InlineData("parser")]
+    [InlineData("entity")]
+    [InlineData("expressions")]
     public void CodegenForm_MatchesGolden(string form)
     {
         var module = ParseAndAnalyze(ReadFixture(form));

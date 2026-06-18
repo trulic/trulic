@@ -1,0 +1,43 @@
+module Test.EntitySnapshot
+
+// Pins EntityEmitter (+ CommonEmitter) output: identity field, trait impl,
+// a transitions block with a forbidden edge, and an example. Mutation run #32
+// left EntityEmitter at 75 surviving mutants with no direct C# snapshot.
+
+type Money: Decimal
+  check value >= 0.0 rejects InvalidMoney("must be non-negative")
+
+trait Billable {
+  Total: Money
+}
+
+union OrderStatus {
+  Draft
+  Confirmed
+  Paid
+}
+
+entity Order : Billable {
+  Id: Uuid
+  Status: OrderStatus
+  Total: Money
+
+  transitions on Status {
+    Confirm() {
+      Draft => Confirmed
+    }
+    Pay() {
+      Confirmed => Paid
+    }
+
+    forbidden {
+      Paid => Draft because "Payment cannot be undone"
+    }
+  }
+
+  example Draft {
+    Id: "11111111-1111-1111-1111-111111111111"
+    Status: OrderStatus.Draft
+    Total: 20.00
+  }
+}
