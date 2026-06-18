@@ -1,0 +1,689 @@
+ModuleDecl @1:1-188:3
+  Name: "Test.FullCoverage"
+  Imports: []
+  Declarations: [17]
+    [0] TagDecl @18:1-18:11
+      Name: "Public"
+      Propagates: false
+      Blocks: []
+      Fields: []
+    [1] TagDecl @19:1-19:36
+      Name: "PII"
+      Propagates: true
+      Blocks: ["Logging"]
+      Fields: []
+    [2] TagDecl @21:1-23:2
+      Name: "Owner"
+      Propagates: false
+      Blocks: []
+      Fields: [1]
+        [0] FieldDecl @22:3-22:15
+          Name: "Team"
+          Type: TypeRef @22:9-22:15
+            Name: "String"
+            TypeArgs: []
+          Tags: []
+          Doc: <null>
+          Default: <null>
+    [3] TypeAliasDecl @30:1-31:102
+      Name: "Money"
+      BaseType: TypeRef @30:13-30:20
+        Name: "Decimal"
+        TypeArgs: []
+      Checks: [1]
+        [0] CheckClause @31:3-31:101
+          Condition: BinaryExpr @31:9-31:21
+            Left: IdentifierExpr @31:9-31:14
+              Name: "value"
+            Operator: ">="
+            Right: LiteralExpr @31:18-31:21
+              Kind: Decimal
+              RawValue: "0.0"
+          RejectsExpr: CallExpr @31:30-31:66
+            Target: IdentifierExpr @31:30-31:42
+              Name: "InvalidMoney"
+            Arguments: [1]
+              [0] LiteralExpr @31:43-31:65
+                Kind: String
+                RawValue: "must be non-negative"
+          Because: "orders can't be negative"
+      RejectsType: <null>
+      Doc: DocComment @29:1-29:35
+        Text: "Non-negative monetary amount."
+    [4] TypeAliasDecl @33:1-34:63
+      Name: "Quantity"
+      BaseType: TypeRef @33:16-33:23
+        Name: "Integer"
+        TypeArgs: []
+      Checks: [1]
+        [0] CheckClause @34:3-34:62
+          Condition: BinaryExpr @34:9-34:18
+            Left: IdentifierExpr @34:9-34:14
+              Name: "value"
+            Operator: ">"
+            Right: LiteralExpr @34:17-34:18
+              Kind: Integer
+              RawValue: "0"
+          RejectsExpr: CallExpr @34:27-34:62
+            Target: IdentifierExpr @34:27-34:42
+              Name: "InvalidQuantity"
+            Arguments: [1]
+              [0] LiteralExpr @34:43-34:61
+                Kind: String
+                RawValue: "must be positive"
+          Because: <null>
+      RejectsType: <null>
+      Doc: <null>
+    [5] TraitDecl @41:1-43:2
+      Name: "Billable"
+      Fields: [1]
+        [0] FieldDecl @42:3-42:15
+          Name: "Total"
+          Type: TypeRef @42:10-42:15
+            Name: "Money"
+            TypeArgs: []
+          Tags: []
+          Doc: <null>
+          Default: <null>
+      Doc: DocComment @40:1-40:50
+        Text: "Anything priceable carries a monetary total."
+    [6] UnionDecl @50:1-57:2
+      Name: "OrderStatus"
+      TypeParams: []
+      Variants: [4]
+        [0] UnionVariant @52:3-52:8
+          Name: "Draft"
+          Fields: []
+          Doc: DocComment @51:3-51:34
+            Text: "Customer is still editing."
+        [1] UnionVariant @54:3-54:12
+          Name: "Confirmed"
+          Fields: []
+          Doc: DocComment @53:3-53:50
+            Text: "Order has been confirmed but not yet paid."
+        [2] UnionVariant @55:3-55:7
+          Name: "Paid"
+          Fields: []
+          Doc: <null>
+        [3] UnionVariant @56:3-56:28
+          Name: "Cancelled"
+          Fields: [1]
+            [0] FieldDecl @56:13-56:27
+              Name: "Reason"
+              Type: TypeRef @56:21-56:27
+                Name: "String"
+                TypeArgs: []
+              Tags: []
+              Doc: <null>
+              Default: <null>
+          Doc: <null>
+      Doc: DocComment @49:1-49:44
+        Text: "Possible lifecycle states of an order."
+    [7] ErrorDecl @59:1-63:2
+      Name: "OrderError"
+      Variants: [2]
+        [0] UnionVariant @61:3-61:51
+          Name: "InvalidStateTransition"
+          Fields: [2]
+            [0] FieldDecl @61:26-61:38
+              Name: "From"
+              Type: TypeRef @61:32-61:38
+                Name: "String"
+                TypeArgs: []
+              Tags: []
+              Doc: <null>
+              Default: <null>
+            [1] FieldDecl @61:40-61:50
+              Name: "To"
+              Type: TypeRef @61:44-61:50
+                Name: "String"
+                TypeArgs: []
+              Tags: []
+              Doc: <null>
+              Default: <null>
+          Doc: DocComment @60:3-60:59
+            Text: "Tried to move between states the lifecycle forbids."
+        [1] UnionVariant @62:3-62:50
+          Name: "InvalidAmount"
+          Fields: [2]
+            [0] FieldDecl @62:17-62:32
+              Name: "Expected"
+              Type: TypeRef @62:27-62:32
+                Name: "Money"
+                TypeArgs: []
+              Tags: []
+              Doc: <null>
+              Default: <null>
+            [1] FieldDecl @62:34-62:49
+              Name: "Received"
+              Type: TypeRef @62:44-62:49
+                Name: "Money"
+                TypeArgs: []
+              Tags: []
+              Doc: <null>
+              Default: <null>
+          Doc: <null>
+      Doc: <null>
+    [8] ShapeDecl @70:1-79:2
+      Name: "LineItem"
+      TypeParams: []
+      TraitImpls: []
+      Fields: [2]
+        [0] FieldDecl @72:3-72:14
+          Name: "Sku"
+          Type: TypeRef @72:8-72:14
+            Name: "String"
+            TypeArgs: []
+          Tags: []
+          Doc: DocComment @71:3-71:26
+            Text: "Stock keeping unit"
+          Default: <null>
+        [1] FieldDecl @73:3-73:21
+          Name: "Quantity"
+          Type: TypeRef @73:13-73:21
+            Name: "Quantity"
+            TypeArgs: []
+          Tags: []
+          Doc: <null>
+          Default: <null>
+      Checks: []
+      Transitions: <null>
+      Examples: [1]
+        [0] ExampleBlock @75:3-78:4
+          Name: "Standard"
+          Assignments: [2]
+            [0] FieldAssignment @76:5-76:22
+              Path: ["Sku"]
+              Value: LiteralExpr @76:10-76:22
+                Kind: String
+                RawValue: "WIDGET-001"
+            [1] FieldAssignment @77:5-77:16
+              Path: ["Quantity"]
+              Value: LiteralExpr @77:15-77:16
+                Kind: Integer
+                RawValue: "2"
+          Description: <null>
+      Tags: []
+      ImplementBlocks: []
+      Doc: DocComment @69:1-69:28
+        Text: "A line item in a cart."
+    [9] EntityDecl @85:1-110:2
+      Name: "Order"
+      TypeParams: []
+      TraitImpls: [1]
+        [0] TypeRef @85:16-85:24
+          Name: "Billable"
+          TypeArgs: []
+      Fields: [4]
+        [0] FieldDecl @86:3-86:11
+          Name: "Id"
+          Type: TypeRef @86:7-86:11
+            Name: "Uuid"
+            TypeArgs: []
+          Tags: []
+          Doc: <null>
+          Default: <null>
+        [1] FieldDecl @87:3-87:22
+          Name: "Status"
+          Type: TypeRef @87:11-87:22
+            Name: "OrderStatus"
+            TypeArgs: []
+          Tags: []
+          Doc: <null>
+          Default: <null>
+        [2] FieldDecl @88:3-88:15
+          Name: "Total"
+          Type: TypeRef @88:10-88:15
+            Name: "Money"
+            TypeArgs: []
+          Tags: []
+          Doc: <null>
+          Default: <null>
+        [3] FieldDecl @89:3-89:24
+          Name: "Items"
+          Type: TypeRef @89:10-89:24
+            Name: "List"
+            TypeArgs: [1]
+              [0] TypeRef @89:15-89:23
+                Name: "LineItem"
+                TypeArgs: []
+          Tags: []
+          Doc: <null>
+          Default: <null>
+      Checks: []
+      Transitions: TransitionsBlock @91:3-102:4
+        TargetField: "Status"
+        Capabilities: []
+        Entries: [2]
+          [0] TransitionEntry @92:5-94:6
+            Name: "Confirm"
+            Params: []
+            Arrows: [1]
+              [0] TransitionArrow @93:7-93:26
+                SourceVariants: ["Draft"]
+                TargetVariant: IdentifierExpr @93:16-93:25
+                  Name: "Confirmed"
+                Checks: []
+                WithUpdates: []
+                Fulfills: []
+                WithTrailingComma: false
+          [1] TransitionEntry @95:5-97:6
+            Name: "Pay"
+            Params: []
+            Arrows: [1]
+              [0] TransitionArrow @96:7-96:25
+                SourceVariants: ["Confirmed"]
+                TargetVariant: IdentifierExpr @96:20-96:24
+                  Name: "Paid"
+                Checks: []
+                WithUpdates: []
+                Fulfills: []
+                WithTrailingComma: false
+        Forbidden: [1]
+          [0] ForbiddenTransitionEntry @100:7-100:55
+            SourceVariants: ["Paid"]
+            TargetVariant: "Draft"
+            Because: "Payment cannot be undone"
+        VerifyBlocks: []
+      Examples: [1]
+        [0] ExampleBlock @104:3-109:4
+          Name: "Draft"
+          Assignments: [4]
+            [0] FieldAssignment @105:5-105:47
+              Path: ["Id"]
+              Value: LiteralExpr @105:9-105:47
+                Kind: String
+                RawValue: "11111111-1111-1111-1111-111111111111"
+            [1] FieldAssignment @106:5-106:30
+              Path: ["Status"]
+              Value: QualifiedIdentifierExpr @106:13-106:30
+                Parts: ["OrderStatus", "Draft"]
+            [2] FieldAssignment @107:5-107:17
+              Path: ["Total"]
+              Value: LiteralExpr @107:12-107:17
+                Kind: Decimal
+                RawValue: "20.00"
+            [3] FieldAssignment @108:5-108:31
+              Path: ["Items"]
+              Value: ListExpr @108:12-108:31
+                Elements: [1]
+                  [0] QualifiedIdentifierExpr @108:13-108:30
+                    Parts: ["LineItem", "Standard"]
+                TrailingComma: false
+          Description: <null>
+      Tags: []
+      ImplementBlocks: []
+      ExplicitIdentityFields: <null>
+      Doc: <null>
+    [10] FunctionDecl @117:1-129:2
+      Kind: Pure
+      Name: "CanCancel"
+      Params: [1]
+        [0] ParamDecl @117:16-117:35
+          Name: "status"
+          Type: TypeRef @117:24-117:35
+            Name: "OrderStatus"
+            TypeArgs: []
+          Tags: []
+      ReturnType: TypeRef @117:38-117:45
+        Name: "Boolean"
+        TypeArgs: []
+      Rejects: <null>
+      Capabilities: []
+      Checks: []
+      VerifyBlocks: [1]
+        [0] VerifyBlock @119:3-122:4
+          Name: "Draft and Confirmed are cancellable"
+          Assertions: [2]
+            [0] VerifyAssertion @120:5-120:32
+              Inputs: [1]
+                [0] QualifiedIdentifierExpr @120:6-120:23
+                  Parts: ["OrderStatus", "Draft"]
+              Expected: VerifyExpectation @120:25-120:32
+                EqualityValue: LiteralExpr @120:28-120:32
+                  Kind: Boolean
+                  RawValue: "true"
+                PatternItems: <null>
+                RejectsValue: <null>
+                EmitsValues: <null>
+                TaggedWith: <null>
+                ComparisonOp: "=="
+                TrailingComma: false
+                NotTagged: false
+            [1] VerifyAssertion @121:5-121:32
+              Inputs: [1]
+                [0] QualifiedIdentifierExpr @121:6-121:22
+                  Parts: ["OrderStatus", "Paid"]
+              Expected: VerifyExpectation @121:24-121:32
+                EqualityValue: LiteralExpr @121:27-121:32
+                  Kind: Boolean
+                  RawValue: "false"
+                PatternItems: <null>
+                RejectsValue: <null>
+                EmitsValues: <null>
+                TaggedWith: <null>
+                ComparisonOp: "=="
+                TrailingComma: false
+                NotTagged: false
+          Fulfills: []
+      Body: Block @123:1-129:2
+        Statements: []
+        TrailingExpr: MatchExpr @124:3-128:4
+          Subject: IdentifierExpr @124:9-124:15
+            Name: "status"
+          Arms: [3]
+            [0] MatchArm @125:5-125:25
+              Pattern: IdentifierExpr @125:5-125:10
+                Name: "Draft"
+              Guard: <null>
+              Body: ReturnStatement @125:14-125:25
+                Value: LiteralExpr @125:21-125:25
+                  Kind: Boolean
+                  RawValue: "true"
+            [1] MatchArm @126:5-126:29
+              Pattern: IdentifierExpr @126:5-126:14
+                Name: "Confirmed"
+              Guard: <null>
+              Body: ReturnStatement @126:18-126:29
+                Value: LiteralExpr @126:25-126:29
+                  Kind: Boolean
+                  RawValue: "true"
+            [2] MatchArm @127:5-127:22
+              Pattern: IdentifierExpr @127:5-127:6
+                Name: "_"
+              Guard: <null>
+              Body: ReturnStatement @127:10-127:22
+                Value: LiteralExpr @127:17-127:22
+                  Kind: Boolean
+                  RawValue: "false"
+      Doc: DocComment @116:1-116:54
+        Text: "Returns whether an order can still be cancelled."
+      Fulfills: ["SPEC-CANCEL-001"]
+      ProofBlocks: []
+      ConjectureBlocks: []
+      ReturnTags: []
+      IsPublic: true
+    [11] UnionDecl @131:1-133:2
+      Name: "OrderEvent"
+      TypeParams: []
+      Variants: [1]
+        [0] UnionVariant @132:3-132:29
+          Name: "OrderPlaced"
+          Fields: [1]
+            [0] FieldDecl @132:15-132:28
+              Name: "OrderId"
+              Type: TypeRef @132:24-132:28
+                Name: "Uuid"
+                TypeArgs: []
+              Tags: []
+              Doc: <null>
+              Default: <null>
+          Doc: <null>
+      Doc: <null>
+    [12] FunctionDecl @136:1-147:2
+      Kind: Contextual
+      Name: "SubmitOrder"
+      Params: [1]
+        [0] ParamDecl @136:24-136:36
+          Name: "order"
+          Type: TypeRef @136:31-136:36
+            Name: "Order"
+            TypeArgs: []
+          Tags: []
+      ReturnType: TypeRef @136:39-136:44
+        Name: "Order"
+        TypeArgs: []
+      Rejects: TypeRef @137:11-137:21
+        Name: "OrderError"
+        TypeArgs: []
+      Capabilities: ["Moment"]
+      Checks: []
+      VerifyBlocks: []
+      Body: Block @139:1-147:2
+        Statements: []
+        TrailingExpr: MatchExpr @140:3-146:4
+          Subject: MemberAccessExpr @140:9-140:21
+            Object: IdentifierExpr @140:9-140:14
+              Name: "order"
+            MemberName: "Status"
+          Arms: [2]
+            [0] MatchArm @141:5-144:6
+              Pattern: IdentifierExpr @141:5-141:10
+                Name: "Draft"
+              Guard: <null>
+              Body: Block @141:14-144:6
+                Statements: [2]
+                  [0] EmitStatement @142:7-142:44
+                    Event: CallExpr @142:12-142:44
+                      Target: QualifiedIdentifierExpr @142:12-142:34
+                        Parts: ["OrderEvent", "OrderPlaced"]
+                      Arguments: [1]
+                        [0] MemberAccessExpr @142:35-142:43
+                          Object: IdentifierExpr @142:35-142:40
+                            Name: "order"
+                          MemberName: "Id"
+                  [1] ReturnStatement @143:7-143:58
+                    Value: WithExpr @143:14-143:58
+                      Base: IdentifierExpr @143:14-143:19
+                        Name: "order"
+                      Assignments: [1]
+                        [0] FieldAssignment @143:27-143:56
+                          Path: ["Status"]
+                          Value: QualifiedIdentifierExpr @143:35-143:56
+                            Parts: ["OrderStatus", "Confirmed"]
+                      TrailingComma: false
+                TrailingExpr: <null>
+            [1] MatchArm @145:5-145:75
+              Pattern: IdentifierExpr @145:5-145:6
+                Name: "_"
+              Guard: <null>
+              Body: RejectStatement @145:10-145:75
+                Error: CallExpr @145:17-145:75
+                  Target: QualifiedIdentifierExpr @145:17-145:50
+                    Parts: ["OrderError", "InvalidStateTransition"]
+                  Arguments: [2]
+                    [0] LiteralExpr @145:51-145:61
+                      Kind: String
+                      RawValue: "NonDraft"
+                    [1] LiteralExpr @145:63-145:74
+                      Kind: String
+                      RawValue: "Confirmed"
+      Doc: DocComment @135:1-135:55
+        Text: "Submits a draft order, emitting a tracking event."
+      Fulfills: []
+      ProofBlocks: []
+      ConjectureBlocks: []
+      ReturnTags: []
+      IsPublic: true
+    [13] UnionDecl @154:1-157:2
+      Name: "AuditEvent"
+      TypeParams: []
+      Variants: [1]
+        [0] UnionVariant @156:3-156:55
+          Name: "CustomerContacted"
+          Fields: [2]
+            [0] FieldDecl @156:21-156:34
+              Name: "OrderId"
+              Type: TypeRef @156:30-156:34
+                Name: "Uuid"
+                TypeArgs: []
+              Tags: []
+              Doc: <null>
+              Default: <null>
+            [1] FieldDecl @156:41-156:54
+              Name: "Email"
+              Type: TypeRef @156:48-156:54
+                Name: "String"
+                TypeArgs: []
+              Tags: [1]
+                [0] TagApplication @156:36-156:40
+                  Name: "PII"
+                  Args: []
+              Doc: <null>
+              Default: <null>
+          Doc: DocComment @155:3-155:78
+            Text: "Records contact with a customer; the address legitimately carries PII."
+      Doc: <null>
+    [14] FunctionDecl @160:1-166:2
+      Kind: Pure
+      Name: "AnonymizeEmail"
+      Params: [1]
+        [0] ParamDecl @160:21-160:39
+          Name: "email"
+          Type: TypeRef @160:33-160:39
+            Name: "String"
+            TypeArgs: []
+          Tags: [1]
+            [0] TagApplication @160:28-160:32
+              Name: "PII"
+              Args: []
+      ReturnType: TypeRef @160:50-160:56
+        Name: "String"
+        TypeArgs: []
+      Rejects: <null>
+      Capabilities: []
+      Checks: []
+      VerifyBlocks: [1]
+        [0] VerifyBlock @161:3-163:4
+          Name: "declassified output"
+          Assertions: [1]
+            [0] VerifyAssertion @162:5-162:58
+              Inputs: [1]
+                [0] LiteralExpr @162:6-162:25
+                  Kind: String
+                  RawValue: "alice@example.com"
+              Expected: VerifyExpectation @162:27-162:58
+                EqualityValue: LiteralExpr @162:30-162:40
+                  Kind: String
+                  RawValue: "REDACTED"
+                PatternItems: <null>
+                RejectsValue: <null>
+                EmitsValues: <null>
+                TaggedWith: [1]
+                  [0] TagApplication @162:53-162:57
+                    Name: "PII"
+                    Args: []
+                ComparisonOp: "=="
+                TrailingComma: false
+                NotTagged: true
+          Fulfills: []
+      Body: Block @164:1-166:2
+        Statements: [1]
+          [0] ReturnStatement @165:3-165:20
+            Value: LiteralExpr @165:10-165:20
+              Kind: String
+              RawValue: "REDACTED"
+        TrailingExpr: <null>
+      Doc: DocComment @159:1-159:75
+        Text: "Strips personal data; the return contract proves the output is clean."
+      Fulfills: []
+      ProofBlocks: []
+      ConjectureBlocks: []
+      ReturnTags: [1]
+        [0] TagApplication @160:42-160:49
+          Name: "Public"
+          Args: []
+      IsPublic: true
+    [15] ShapeDecl @172:1-174:2
+      Name: "OrderCount"
+      TypeParams: []
+      TraitImpls: []
+      Fields: [1]
+        [0] FieldDecl @173:3-173:17
+          Name: "Total"
+          Type: TypeRef @173:10-173:17
+            Name: "Integer"
+            TypeArgs: []
+          Tags: []
+          Doc: <null>
+          Default: <null>
+      Checks: []
+      Transitions: <null>
+      Examples: []
+      Tags: []
+      ImplementBlocks: []
+      Doc: <null>
+    [16] ProjectionDecl @176:1-188:2
+      Name: "OrderCount"
+      EventUnion: TypeRef @176:31-176:41
+        Name: "OrderEvent"
+        TypeArgs: []
+      InitBlock: Block @177:3
+        Statements: []
+        TrailingExpr: ConstructExpr @177:3
+          Type: TypeRef @0:0
+            Name: "_Init"
+            TypeArgs: []
+          Assignments: [1]
+            [0] FieldAssignment @178:5-178:13
+              Path: ["Total"]
+              Value: LiteralExpr @178:12-178:13
+                Kind: Integer
+                RawValue: "0"
+          TrailingComma: false
+      Handlers: [1]
+        [0] WhenHandler @181:3-183:4
+          EventVariantName: "OrderPlaced"
+          BindingName: "evt"
+          Body: Block @181:25-183:4
+            Statements: [1]
+              [0] ReturnStatement @182:5-182:49
+                Value: WithExpr @182:12-182:49
+                  Base: IdentifierExpr @182:12-182:17
+                    Name: "state"
+                  Assignments: [1]
+                    [0] FieldAssignment @182:25-182:47
+                      Path: ["Total"]
+                      Value: BinaryExpr @182:32-182:47
+                        Left: MemberAccessExpr @182:32-182:43
+                          Object: IdentifierExpr @182:32-182:37
+                            Name: "state"
+                          MemberName: "Total"
+                        Operator: "+"
+                        Right: LiteralExpr @182:46-182:47
+                          Kind: Integer
+                          RawValue: "1"
+                  TrailingComma: false
+            TrailingExpr: <null>
+      VerifyBlocks: [1]
+        [0] VerifyBlock @185:3-187:4
+          Name: "counts placements"
+          Assertions: [1]
+            [0] VerifyAssertion @186:5-186:99
+              Inputs: [1]
+                [0] ListExpr @186:5-186:83
+                  Elements: [1]
+                    [0] ConstructExpr @186:7-186:81
+                      Type: TypeRef @186:7-186:29
+                        Name: "OrderEvent.OrderPlaced"
+                        TypeArgs: []
+                      Assignments: [1]
+                        [0] FieldAssignment @186:32-186:79
+                          Path: ["OrderId"]
+                          Value: LiteralExpr @186:41-186:79
+                            Kind: String
+                            RawValue: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+                      TrailingComma: false
+                  TrailingComma: false
+              Expected: VerifyExpectation @186:84-186:99
+                EqualityValue: <null>
+                PatternItems: [1]
+                  [0] VerifyPatternItem @186:89-186:97
+                    Field: FieldAssignment @186:89-186:97
+                      Path: ["Total"]
+                      Value: LiteralExpr @186:96-186:97
+                        Kind: Integer
+                        RawValue: "1"
+                    Predicate: <null>
+                RejectsValue: <null>
+                EmitsValues: <null>
+                TaggedWith: <null>
+                ComparisonOp: "=="
+                TrailingComma: false
+                NotTagged: false
+          Fulfills: []
+  Rationale: RationaleBlock @8:1-12:2
+    Text: "Full-coverage fixture for the documentation pipeline.\nEvery construct declared below should round-trip through the emitter\nwith its docs, fields, and verify assertions intact."
+  IsExtern: false
+  ImplPaths: []
+  NamespacePrefix: <null>
