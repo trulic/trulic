@@ -845,7 +845,7 @@
             },
             {
               "name": "parts",
-              "type": "Quantity"
+              "type": "Integer"
             }
           ],
           "rejects": "DivisionError",
@@ -900,7 +900,7 @@
             },
             {
               "name": "planned",
-              "type": "Quantity"
+              "type": "Integer"
             }
           ],
           "rejects": "DivisionError",
@@ -939,7 +939,7 @@
             },
             {
               "name": "itemsPerPage",
-              "type": "Quantity"
+              "type": "Integer"
             }
           ],
           "rejects": "DivisionError",
@@ -988,7 +988,7 @@
             },
             {
               "name": "guestCount",
-              "type": "Quantity"
+              "type": "Integer"
             }
           ],
           "rejects": "DivisionError",

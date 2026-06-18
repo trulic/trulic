@@ -209,7 +209,7 @@ pure ApplyDiscount(item: Billable, rate: Rate): Money
 // Division and Rounding Strategies
 // -----------------------------------------------------------------------------
 
-pure SplitEvenly(total: Money, parts: Quantity): Money
+pure SplitEvenly(total: Money, parts: Integer): Money
   rejects DivisionError
   check parts != 0 rejects DivisionError.DivideByZero
   verify "Exact division" {
@@ -226,7 +226,7 @@ pure SplitEvenly(total: Money, parts: Quantity): Money
 /// Note: Integer/Integer division returns Decimal (0.25 = 1/4).
 /// A divisor must be guarded against zero (`check planned != 0`); the rejection
 /// carries the author's chosen error.
-pure CompletionRatio(done: Quantity, planned: Quantity): Decimal
+pure CompletionRatio(done: Quantity, planned: Integer): Decimal
   rejects DivisionError
   check planned != 0 rejects DivisionError.DivideByZero
   verify "Integer division returns Decimal" {
@@ -236,7 +236,7 @@ pure CompletionRatio(done: Quantity, planned: Quantity): Decimal
   return done / planned;
 }
 
-pure PageCount(totalItems: Quantity, itemsPerPage: Quantity): Integer
+pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer
   rejects DivisionError
   check itemsPerPage != 0 rejects DivisionError.DivideByZero
   verify "Decorated division with Ceiling" {
@@ -247,7 +247,7 @@ pure PageCount(totalItems: Quantity, itemsPerPage: Quantity): Integer
   return totalItems / itemsPerPage rounded Ceiling to 0;
 }
 
-pure SplitBill(totalBill: Money, guestCount: Quantity): Money
+pure SplitBill(totalBill: Money, guestCount: Integer): Money
   rejects DivisionError
   check guestCount != 0 rejects DivisionError.DivideByZero
   verify "Decorated division with HalfUp" {

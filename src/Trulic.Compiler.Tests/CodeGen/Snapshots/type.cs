@@ -85,7 +85,13 @@ public readonly record struct Money(
     }
 
     public static implicit operator decimal(Money self) => self.Value;
-    public static implicit operator Money(decimal value) => new Money(value);
+    public static implicit operator Money(decimal value)
+    {
+        if (!Validate(value))
+            throw new ArgumentException(
+                $"Value '{value}' is not a valid Money", nameof(value));
+        return new Money(value);
+    }
 
     public int CompareTo(Money other) => 
         Comparer<decimal>.Default.Compare(Value, other.Value);

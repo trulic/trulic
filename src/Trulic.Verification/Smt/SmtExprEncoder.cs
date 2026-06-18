@@ -27,6 +27,12 @@ internal sealed class SmtExprEncoder
     private readonly Dictionary<(Sort Sort, string Member), FuncDecl> _projections = new();
     private readonly Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? _fallback;
 
+    // Resolves (declaring-type name, member name) → the member's declared
+    // base-type name, so a projection's range sort is driven by the field's
+    // actual type instead of a field-name guess (#364). Null → no type
+    // context available; the encoder falls back to the name heuristic.
+    private readonly Func<string, string, string?>? _memberType;
+
     public SmtExprEncoder(Context ctx)
         : this(ctx, fallback: null) { }
 
@@ -41,10 +47,24 @@ internal sealed class SmtExprEncoder
     public SmtExprEncoder(
         Context ctx,
         Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback)
+        : this(ctx, fallback, memberType: null) { }
+
+    /// <summary>
+    /// Construct with both a fallback handler and a member-type resolver.
+    /// The resolver maps a value's declaring-type name plus a member name to
+    /// the member's declared base type (e.g. <c>("Order", "Rate")</c> →
+    /// <c>"Decimal"</c>), letting member-access projections pick a sound Z3
+    /// range sort from the declared type rather than the member's name.
+    /// </summary>
+    public SmtExprEncoder(
+        Context ctx,
+        Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
+        Func<string, string, string?>? memberType)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         _ctx = ctx;
         _fallback = fallback;
+        _memberType = memberType;
     }
 
     public Expr Encode(AstNode node, IReadOnlyDictionary<string, Expr> env)
@@ -159,16 +179,14 @@ internal sealed class SmtExprEncoder
     {
         // Member access on uninterpreted-sort values is encoded as an
         // uninterpreted function `Field_<Member>(obj)` with a per-name range
-        // sort. Day-one heuristic: assume the projection's range is Real for
-        // members named like value-typed projections (Total, Amount, Value),
-        // Integer otherwise. The narrow corpus we discharge today does not
-        // hinge on this distinction; widening to a type-driven mapping is
-        // straightforward when the encoder consults the symbol table.
-        Sort rangeSort = memberName switch
-        {
-            "Total" or "Amount" or "Value" => _ctx.RealSort,
-            _ => _ctx.IntSort,
-        };
+        // sort. The range is driven by the member's *declared type* when a
+        // type resolver is available (#364): the object's Z3 sort is the
+        // uninterpreted sort named after its Trulic type, so the resolver maps
+        // (typeName, member) → the field's base type and we encode that.
+        // Picking the sort by field name instead let a `Decimal` field whose
+        // name wasn't in the allow-list be reasoned about as an unbounded
+        // integer, which could discharge a proof that is false over the reals.
+        Sort rangeSort = ResolveProjectionRange(obj.Sort, memberName);
 
         var key = (obj.Sort, memberName);
         if (!_projections.TryGetValue(key, out var func))
@@ -177,6 +195,30 @@ internal sealed class SmtExprEncoder
             _projections[key] = func;
         }
         return _ctx.MkApp(func, obj);
+    }
+
+    private Sort ResolveProjectionRange(Sort objSort, string memberName)
+    {
+        // Prefer the declared field type. The object's Z3 sort is the
+        // uninterpreted sort named after its Trulic type, so its name is the
+        // declaring type; SmtTypeMapping maps the field's base type to the
+        // matching Z3 sort (Integer→Int, Decimal/Money→Real, …).
+        if (_memberType is not null)
+        {
+            var declaringType = objSort.Name.ToString();
+            var fieldBaseType = _memberType(declaringType, memberName);
+            if (fieldBaseType is not null)
+                return SmtTypeMapping.SortFor(_ctx, fieldBaseType);
+        }
+
+        // No type context: fall back to the name heuristic. Members named like
+        // value projections are Real; everything else stays Integer to keep
+        // the direct-encoder corpus (module VCs) stable.
+        return memberName switch
+        {
+            "Total" or "Amount" or "Value" => _ctx.RealSort,
+            _ => _ctx.IntSort,
+        };
     }
 
     private static ArithExpr ToArith(Expr e)

@@ -312,6 +312,14 @@ public static class LogicHasher
 
         foreach (var module in rewritten)
         {
+            // Fold the module's import set into every declaration's own hash.
+            // The reference closure is built from simple-name tokens, so it
+            // can't see a change to *which* declaration a name resolves to —
+            // flipping `import P` to `import E` (where both expose a `Call`)
+            // leaves every body token unchanged and would otherwise hit a
+            // stale cache entry (#392). Binding the imports into the hash makes
+            // a resolution change invalidate the affected module's claims.
+            var importFingerprint = ImportFingerprint(module);
             foreach (var decl in module.Declarations)
             {
                 var name = DeclName(decl);
@@ -321,6 +329,7 @@ public static class LogicHasher
                 var h = NodeHash(decl);
                 if (decl is FunctionDecl { Capabilities.Count: > 0 })
                     h = Combine(h, capabilityFingerprint);
+                h = Combine(h, importFingerprint);
 
                 ownHash[qualified] = h;
                 if (!bySimpleName.TryGetValue(name, out var list))
@@ -550,6 +559,30 @@ public static class LogicHasher
         return c;
     }
 
+
+    /// <summary>
+    /// Stable fingerprint of a module's import set — each import's resolved
+    /// module path, its binding alias, and any selective type list. Sorted so
+    /// the fingerprint is order-independent (reordering imports is not a logic
+    /// change), but any change to what is imported (or how it is aliased)
+    /// shifts the hash and invalidates that module's cached claims.
+    /// </summary>
+    private static ulong ImportFingerprint(ModuleDecl module)
+    {
+        var entries = module.Imports
+            .Select(i =>
+            {
+                var alias = string.IsNullOrEmpty(i.Alias)
+                    ? i.ModulePath.Split('.').Last()
+                    : i.Alias!;
+                var types = i.TypeList.Count == 0
+                    ? ""
+                    : "(" + string.Join(",", i.TypeList.OrderBy(t => t, StringComparer.Ordinal)) + ")";
+                return $"{alias}=>{i.ModulePath}{types}";
+            })
+            .OrderBy(s => s, StringComparer.Ordinal);
+        return XxHash64(Encoding.UTF8.GetBytes(string.Join(";", entries)));
+    }
 
     private static string? DeclName(AstNode decl) => decl switch
     {

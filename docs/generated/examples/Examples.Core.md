@@ -197,7 +197,7 @@ stateDiagram-v2
 - **10% off an Order**
   - `(Order.Draft, 0.10)` == 18.00
 
-### `pure SplitEvenly(total: Money, parts: Quantity): Money`
+### `pure SplitEvenly(total: Money, parts: Integer): Money`
 
 **Rejects:** `DivisionError`
 
@@ -212,7 +212,7 @@ stateDiagram-v2
 - **Rejects division by zero**
   - `(20.00, 0)` rejects DivisionError.DivideByZero
 
-### `pure CompletionRatio(done: Quantity, planned: Quantity): Decimal`
+### `pure CompletionRatio(done: Quantity, planned: Integer): Decimal`
 
 Calculates completion percentage as a decimal ratio.
 Note: Integer/Integer division returns Decimal (0.25 = 1/4).
@@ -230,7 +230,7 @@ carries the author's chosen error.
 - **Integer division returns Decimal**
   - `(1, 4)` == 0.25
 
-### `pure PageCount(totalItems: Quantity, itemsPerPage: Quantity): Integer`
+### `pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer`
 
 **Rejects:** `DivisionError`
 
@@ -244,7 +244,7 @@ carries the author's chosen error.
   - `(105, 10)` == 11
   - `(100, 10)` == 10
 
-### `pure SplitBill(totalBill: Money, guestCount: Quantity): Money`
+### `pure SplitBill(totalBill: Money, guestCount: Integer): Money`
 
 **Rejects:** `DivisionError`
 

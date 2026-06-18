@@ -31,6 +31,40 @@ public class DocumentationJsonEmitterTests
     // =========================================================================
 
     [Fact]
+    public void VerificationStatus_SurfacedOnProof_WhenProvided_OmittedOtherwise()
+    {
+        // #407: the JSON artifact carries a per-claim `status` so a compliance
+        // consumer can distinguish a refused/unverified claim from a verified one.
+        var src = """
+            module Test.Doc
+            pure Id(n: Integer): Integer
+              proof "identity" forall (n) { (n) == n }
+            { return n; }
+            """;
+        var module = TrulicParser.Parse(src);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var proof = module.Declarations.OfType<FunctionDecl>().Single().ProofBlocks.Single();
+        var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Proof,
+            proof.Location.Line, proof.Location.Column);
+
+        // Omitted on an AST-only artifact.
+        using (var plain = ParseJson(DocumentationJsonEmitter.Emit([module], result)))
+        {
+            var p = plain.RootElement.GetProperty("modules")[0]
+                .GetProperty("functions")[0].GetProperty("proofs")[0];
+            Assert.False(p.TryGetProperty("status", out _));
+        }
+
+        // Present when the status map is supplied.
+        var json = DocumentationJsonEmitter.Emit([module], result,
+            verificationStatus: new Dictionary<string, string> { [key] = "refused" });
+        using var doc = ParseJson(json);
+        var proofJson = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0].GetProperty("proofs")[0];
+        Assert.Equal("refused", proofJson.GetProperty("status").GetString());
+    }
+
+    [Fact]
     public void EmitNamespace_FileLevelClause_Surfaced()
     {
         var json = EmitJson("""

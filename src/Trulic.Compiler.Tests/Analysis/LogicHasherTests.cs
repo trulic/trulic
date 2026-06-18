@@ -212,6 +212,45 @@ public class LogicHasherTests
     }
 
     [Fact]
+    public void ComputeTargetHashes_FlippingImportBinding_ChangesDependentHash()
+    {
+        // #392: the closure is built from simple-name tokens, so flipping which
+        // module a name resolves to — without touching any body — must still
+        // invalidate the cache. `Call` exists in both P and E; Helper's body is
+        // byte-identical across both trees, only its import changes.
+        var before = LogicHasher.ComputeTargetHashes(Parse(
+            "module P\npure Call(): Integer { return 1; }",
+            "module E\npure Call(): Integer { return 2; }",
+            "module H\nimport P\npure Helper(): Integer { return Call(); }"));
+
+        var after = LogicHasher.ComputeTargetHashes(Parse(
+            "module P\npure Call(): Integer { return 1; }",
+            "module E\npure Call(): Integer { return 2; }",
+            "module H\nimport E\npure Helper(): Integer { return Call(); }"));
+
+        Assert.NotEqual(before["H.Helper"], after["H.Helper"]);
+    }
+
+    [Fact]
+    public void ComputeTargetHashes_ImportSetStable_AcrossReorder()
+    {
+        // Reordering imports is not a logic change — the fingerprint is sorted,
+        // so the dependent hash is unchanged when the same imports appear in a
+        // different order.
+        var a = LogicHasher.ComputeTargetHashes(Parse(
+            "module P\npure PFn(): Integer { return 1; }",
+            "module Q\npure QFn(): Integer { return 2; }",
+            "module H\nimport P\nimport Q\npure Helper(): Integer { return PFn() + QFn(); }"));
+
+        var b = LogicHasher.ComputeTargetHashes(Parse(
+            "module P\npure PFn(): Integer { return 1; }",
+            "module Q\npure QFn(): Integer { return 2; }",
+            "module H\nimport Q\nimport P\npure Helper(): Integer { return PFn() + QFn(); }"));
+
+        Assert.Equal(a["H.Helper"], b["H.Helper"]);
+    }
+
+    [Fact]
     public void ComputeTargetHashes_ChangingReferencedType_ChangesFunctionHash()
     {
         // A function whose parameter type is an entity must re-discharge when

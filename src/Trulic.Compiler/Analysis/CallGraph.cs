@@ -116,6 +116,12 @@ public sealed class CallGraph
         // not seed extern taint, so callers of one classify as out-of-module
         // rather than being mislabelled as crossing the extern boundary.
         var byShortName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        // Constrained types (aliases / shapes / entities with `check` clauses)
+        // get a synthetic "check node": constructing the type re-runs its
+        // checks, so a check that (transitively) constructs the type is a real
+        // recursion vector the call graph must see (#432).
+        var constrainedTypes = new List<(string Module, string TypeName, string Key, IReadOnlyList<CheckClause> Checks)>();
+        var typeByShortName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
@@ -134,6 +140,29 @@ public sealed class CallGraph
                     byShortName[func.Name] = owners;
                 }
                 owners.Add(module.Name);
+            }
+
+            foreach (var decl in module.Declarations)
+            {
+                var typeName = TypeDeclName(decl);
+                var checks = ChecksOf(decl);
+                if (typeName is null || checks is null || checks.Count == 0) continue;
+
+                // Check nodes live only in the recursion graph (Edges), not in
+                // BodyEdges — extern-taint reachability reasons over function
+                // bodies, and a type's checks are not a function-body edge.
+                var key = CheckNodeKey(module.Name, typeName);
+                graph[key] = new HashSet<string>(StringComparer.Ordinal);
+                locations[key] = decl.Location;
+                displayNames[key] = typeName + " (check)";
+                constrainedTypes.Add((module.Name, typeName, key, checks));
+
+                if (!typeByShortName.TryGetValue(typeName, out var towners))
+                {
+                    towners = [];
+                    typeByShortName[typeName] = towners;
+                }
+                towners.Add(module.Name);
             }
         }
 
@@ -167,6 +196,31 @@ public sealed class CallGraph
 
                 var qualified = module.Name + "." + func.Name;
                 CollectFromFunction(func, qualified, module.Name, importedModules, importAliases, byShortName, graph, bodyGraph);
+
+                // Construction edges: a function that constructs a constrained
+                // type T runs T's checks, so it depends on T's check node.
+                CollectConstructionEdges(func.Body, qualified, module.Name, importedModules, importAliases, typeByShortName, graph);
+                foreach (var check in func.Checks)
+                {
+                    CollectConstructionEdges(check.Condition, qualified, module.Name, importedModules, importAliases, typeByShortName, graph);
+                    CollectConstructionEdges(check.RejectsExpr, qualified, module.Name, importedModules, importAliases, typeByShortName, graph);
+                }
+            }
+        }
+
+        // Check-node edges: a constrained type's checks may call functions and
+        // may themselves construct constrained types. Both edges originate at
+        // the type's check node, so a check → function → constructs-T → check
+        // cycle is visible to recursion detection (#432).
+        foreach (var (typeModule, _, key, checks) in constrainedTypes)
+        {
+            var imports = importsByModule[typeModule];
+            foreach (var check in checks)
+            {
+                CollectCallEdges(check.Condition, key, typeModule, imports.Modules, imports.Aliases, byShortName, graph, alsoInto: null);
+                CollectCallEdges(check.RejectsExpr, key, typeModule, imports.Modules, imports.Aliases, byShortName, graph, alsoInto: null);
+                CollectConstructionEdges(check.Condition, key, typeModule, imports.Modules, imports.Aliases, typeByShortName, graph);
+                CollectConstructionEdges(check.RejectsExpr, key, typeModule, imports.Modules, imports.Aliases, typeByShortName, graph);
             }
         }
 
@@ -223,6 +277,146 @@ public sealed class CallGraph
                     foreach (var emit in expected.EmitsValues)
                         WalkVerify(emit);
             }
+        }
+    }
+
+    /// <summary>The synthetic graph-node key for a constrained type's checks.</summary>
+    private static string CheckNodeKey(string module, string typeName) =>
+        "check:" + module + "." + typeName;
+
+    private static string? TypeDeclName(AstNode decl) => decl switch
+    {
+        TypeAliasDecl a => a.Name,
+        ShapeDecl s => s.Name,
+        EntityDecl e => e.Name,
+        _ => null,
+    };
+
+    private static IReadOnlyList<CheckClause>? ChecksOf(AstNode decl) => decl switch
+    {
+        TypeAliasDecl a => a.Checks,
+        ShapeDecl s => s.Checks,
+        EntityDecl e => e.Checks,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Add an edge from <paramref name="callerQualified"/> to the check node of
+    /// every constrained type constructed anywhere in <paramref name="node"/> —
+    /// a shape/entity literal (<c>T { ... }</c>) or a <c>T.Create</c> /
+    /// <c>T.Parse</c> call. Constructing a type re-runs its checks, so this edge
+    /// makes construction-mediated recursion visible to cycle detection (#432).
+    /// </summary>
+    private static void CollectConstructionEdges(
+        AstNode? node,
+        string callerQualified,
+        string callerModule,
+        HashSet<string> importedModules,
+        Dictionary<string, string> importAliases,
+        Dictionary<string, List<string>> typeByShortName,
+        Dictionary<string, HashSet<string>> graph)
+    {
+        if (node is null) return;
+        foreach (var (qualifier, typeName) in CollectConstructedTypeRefs(node))
+        {
+            var owner = ResolveConstrainedType(
+                qualifier, typeName, callerModule, importedModules, importAliases, typeByShortName);
+            if (owner is null) continue;
+            var key = CheckNodeKey(owner, typeName);
+            if (graph.ContainsKey(key))
+                graph[callerQualified].Add(key);
+        }
+    }
+
+    /// <summary>
+    /// Resolve a constructed type to the module that declares it as a
+    /// constrained type. A qualified construction (<c>Mod.T.Create(...)</c>)
+    /// resolves <paramref name="qualifier"/> through the import aliases / module
+    /// paths first — the same discipline as <see cref="ResolveCallee"/> — so a
+    /// type name shared across modules is attributed to the right one rather
+    /// than first-wins. An unqualified construction falls through to the
+    /// caller's own module, then its imports.
+    /// </summary>
+    private static string? ResolveConstrainedType(
+        string? qualifier,
+        string typeName,
+        string callerModule,
+        HashSet<string> importedModules,
+        Dictionary<string, string> importAliases,
+        Dictionary<string, List<string>> typeByShortName)
+    {
+        if (!typeByShortName.TryGetValue(typeName, out var owners) || owners.Count == 0)
+            return null;
+
+        if (qualifier is not null)
+        {
+            // Resolve the qualifier to a concrete module (alias → module, or a
+            // direct module path / the caller's own module), then require that
+            // module to actually declare the constrained type.
+            string? module = importAliases.TryGetValue(qualifier, out var aliased) ? aliased
+                : (importedModules.Contains(qualifier) || string.Equals(qualifier, callerModule, StringComparison.Ordinal)) ? qualifier
+                : null;
+            return module is not null && owners.Contains(module) ? module : null;
+        }
+
+        if (owners.Contains(callerModule)) return callerModule;
+        foreach (var owner in owners)
+            if (importedModules.Contains(owner)) return owner;
+        return null;
+    }
+
+    /// <summary>
+    /// Walk the AST and yield <c>(qualifier?, typeName)</c> for every
+    /// constructed type: a <see cref="ConstructExpr"/> target, or the receiver
+    /// of a <c>.Create</c> / <c>.Parse</c> call (how constrained aliases are
+    /// constructed). For <c>Mod.T.Create(...)</c> the qualifier is the module
+    /// path (everything before the type segment); a bare <c>T.Create(...)</c>
+    /// yields a null qualifier.
+    /// </summary>
+    private static IEnumerable<(string? Qualifier, string TypeName)> CollectConstructedTypeRefs(AstNode node)
+    {
+        switch (node)
+        {
+            case ConstructExpr ctor:
+                // `S { ... }` → (null, S); a qualified literal `Lib.S { ... }`
+                // parses the dotted form into Type.Name, so split off the
+                // module-path qualifier (everything before the type segment)
+                // rather than looking up the dotted string as a short name.
+                {
+                    var name = ctor.Type.Name;
+                    var dot = name.LastIndexOf('.');
+                    yield return dot < 0
+                        ? (null, name)
+                        : (name.Substring(0, dot), name.Substring(dot + 1));
+                }
+                foreach (var a in ctor.Assignments)
+                    foreach (var r in CollectConstructedTypeRefs(a.Value))
+                        yield return r;
+                break;
+            case CallExpr call:
+                if (call.Target is QualifiedIdentifierExpr qid && qid.Parts.Count >= 2
+                    && qid.Parts[^1] is "Create" or "Parse")
+                {
+                    // `T.Create(...)` → (null, T); `Mod.T.Create(...)` →
+                    // (Mod, T), with the module path being everything before
+                    // the type segment so multi-segment paths resolve.
+                    var typeName = qid.Parts[^2];
+                    var qualifier = qid.Parts.Count >= 3
+                        ? string.Join(".", qid.Parts.Take(qid.Parts.Count - 2))
+                        : null;
+                    yield return (qualifier, typeName);
+                }
+                foreach (var r in CollectConstructedTypeRefs(call.Target))
+                    yield return r;
+                foreach (var arg in call.Arguments)
+                    foreach (var r in CollectConstructedTypeRefs(arg))
+                        yield return r;
+                break;
+            default:
+                foreach (var child in AstWalk.Children(node))
+                    foreach (var r in CollectConstructedTypeRefs(child))
+                        yield return r;
+                break;
         }
     }
 

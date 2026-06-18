@@ -322,6 +322,7 @@
             "additionalProperties": false,
             "properties": {
               "name": { "type": "string" },
+              "status": { "$ref": "#/$defs/verificationStatus" },
               "assertions": { "type": "array", "items": { "$ref": "#/$defs/verifyAssertion" } },
               "fulfills": { "type": "array", "items": { "type": "string" } }
             }
@@ -339,6 +340,11 @@
         }
       }
     },
+    "verificationStatus": {
+      "type": "string",
+      "enum": ["verified", "failed", "refused", "unverified"],
+      "description": "Per-claim verification outcome (#407). `compile docs` runs verification and includes this by default; it is absent on an AST-only artifact generated with `--no-verification-status`. `refused`/`unverified` claims are surfaced distinctly so docs never present them as verified behavior."
+    },
     "propertyBlock": {
       "type": "object",
       "required": ["name", "bindings", "assertions"],
@@ -346,6 +352,7 @@
       "description": "Shared shape for `proof` and `conjecture` blocks. Both bind a list of `forall` quantifiers, optionally restrict the domain via `where`, and carry one or more assertions whose `expected.comparisonOp` may be `==`, `!=`, `<`, `<=`, `>`, or `>=`.",
       "properties": {
         "name": { "type": "string", "description": "Label string written after the `proof` / `conjecture` keyword." },
+        "status": { "$ref": "#/$defs/verificationStatus" },
         "bindings": {
           "type": "array",
           "items": { "$ref": "#/$defs/forallBinding" },

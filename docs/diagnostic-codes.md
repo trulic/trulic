@@ -71,6 +71,7 @@
 | TRULIC2051 | ExamplesImportRestriction |
 | TRULIC2052 | BoundaryParserUnsupportedType |
 | TRULIC2053 | DivisionByZeroNotGuarded |
+| TRULIC2054 | IntegerCheckOutOfRange |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 
