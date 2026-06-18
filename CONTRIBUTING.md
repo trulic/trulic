@@ -112,6 +112,24 @@ per-shard reports into one project-wide baseline score and commits it to the
 README mutation badge (between the `<!-- mutation-score:start/end -->` markers)
 with a `[skip ci]` commit when the score changes.
 
+The same job refreshes the per-shard breakdown below. **Targets are aspirational**
+— the `break` gate is still `0`, so they are not enforced; they mark where each
+subtree should land (the semantic core held to a higher bar than output-shape
+emitters). 🟢 means a shard is at or above its target, 🔴 below.
+
+<!-- mutation-shards:start -->
+**All shards: —** · **Semantic core (analysis + syntax + codegen-core): —**
+
+| Shard | Score | Target | |
+|---|---|---:|:--:|
+| `analysis` | — | 90% | |
+| `syntax` | — | 90% | |
+| `codegen-core` | — | 85% | |
+| `codegen-docs` | — | 70% | |
+| `formatting` | — | 70% | |
+| `misc` | — | 80% | |
+<!-- mutation-shards:end -->
+
 The **deep, all-suites sweep** (every suite exercising `Trulic.Compiler`, so a
 mutant must survive all of them) is **not in CI** — it exceeds the 6h runner
 limit. Run it locally/overnight (the all-suites command above), ideally on a
