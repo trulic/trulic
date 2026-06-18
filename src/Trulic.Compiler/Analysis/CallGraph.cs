@@ -378,7 +378,17 @@ public sealed class CallGraph
         switch (node)
         {
             case ConstructExpr ctor:
-                yield return (null, ctor.Type.Name);
+                // `S { ... }` → (null, S); a qualified literal `Lib.S { ... }`
+                // parses the dotted form into Type.Name, so split off the
+                // module-path qualifier (everything before the type segment)
+                // rather than looking up the dotted string as a short name.
+                {
+                    var name = ctor.Type.Name;
+                    var dot = name.LastIndexOf('.');
+                    yield return dot < 0
+                        ? (null, name)
+                        : (name.Substring(0, dot), name.Substring(dot + 1));
+                }
                 foreach (var a in ctor.Assignments)
                     foreach (var r in CollectConstructedTypeRefs(a.Value))
                         yield return r;

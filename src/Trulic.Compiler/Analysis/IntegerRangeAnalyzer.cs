@@ -23,19 +23,33 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public static class IntegerRangeAnalyzer
 {
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
+    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module) =>
+        Analyze(module, [module]);
+
+    /// <summary>
+    /// Analyze <paramref name="module"/>'s checks, resolving alias base types
+    /// across <paramref name="allModules"/> so an imported bounded-integer alias
+    /// (e.g. a <c>Quantity: Integer</c> from another module used as a parameter
+    /// type) is still recognised — otherwise the same dead bounded-integer
+    /// constraint escapes whenever the alias is declared in a different module.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
+        if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
 
-        // Build the alias map defensively: duplicate declarations are reported
-        // as TRULIC2003 in an earlier phase but remain in the AST, and this
-        // analyzer runs unconditionally — `ToDictionary` would throw on the
-        // duplicate key and crash the compiler instead of letting the
-        // diagnostic surface. Last-wins is fine; the duplicate is already an
-        // error.
+        // Build the alias map across every module, keyed by the alias's short
+        // name (imports bring the name into scope unqualified or aliased; either
+        // way the type reference resolves by short name). Built defensively:
+        // duplicate declarations are reported as TRULIC2003 in an earlier phase
+        // but remain in the AST, and this analyzer runs unconditionally —
+        // `ToDictionary` would throw on the duplicate key and crash the compiler
+        // instead of letting the diagnostic surface. Last-wins is fine; the
+        // duplicate is already an error.
         var aliasBase = new Dictionary<string, string>(System.StringComparer.Ordinal);
-        foreach (var a in module.Declarations.OfType<TypeAliasDecl>())
-            aliasBase[a.Name] = a.BaseType.Name;
+        foreach (var m in allModules)
+            foreach (var a in m.Declarations.OfType<TypeAliasDecl>())
+                aliasBase[a.Name] = a.BaseType.Name;
 
         var diagnostics = new List<Diagnostic>();
 
@@ -83,12 +97,20 @@ public static class IntegerRangeAnalyzer
 
     private static string ResolveBase(string typeName, IReadOnlyDictionary<string, string> aliasBase)
     {
-        var current = typeName;
+        // The alias map is keyed by short name; a qualified reference
+        // (`Lib.Quantity`) resolves through its last segment.
+        var current = ShortName(typeName);
         // Bounded by the alias count; the semantic analyzer rejects cycles, the
         // depth cap is a defensive stop.
         for (int i = 0; i < 64 && aliasBase.TryGetValue(current, out var next); i++)
-            current = next;
+            current = ShortName(next);
         return current;
+    }
+
+    private static string ShortName(string typeName)
+    {
+        var dot = typeName.LastIndexOf('.');
+        return dot < 0 ? typeName : typeName.Substring(dot + 1);
     }
 
     private static void WalkChecks(

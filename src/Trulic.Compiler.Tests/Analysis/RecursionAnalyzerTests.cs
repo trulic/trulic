@@ -449,6 +449,34 @@ public class RecursionAnalyzerTests
     }
 
     [Fact]
+    public void CheckMediatedCycle_ViaQualifiedShapeLiteral_AcrossModules_IsRejected()
+    {
+        // Main constructs Lib's constrained shape with a qualified literal
+        // (`Lib.S { ... }`); S's check calls back into Main.Reenter. The dotted
+        // construct target must resolve to Lib's S check node, or the
+        // cross-module construction cycle is missed (#432).
+        var diags = AnalyzeSources(
+            """
+            module Lib
+            import Main
+            shape S {
+              Count: Integer
+              check Main.Reenter(Count) rejects E
+            }
+            """,
+            """
+            module Main
+            import Lib
+            pure Reenter(n: Integer): Boolean {
+              let x = Lib.S { Count: n };
+              return true;
+            }
+            """);
+
+        Assert.NotEmpty(diags);
+    }
+
+    [Fact]
     public void Construction_WithoutCheckCallback_IsNotRecursion()
     {
         // Make constructs T, but T's check does not call back into Make, so

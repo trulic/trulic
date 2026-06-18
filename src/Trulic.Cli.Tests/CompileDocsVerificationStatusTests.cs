@@ -8,12 +8,13 @@ using Xunit;
 namespace Trulic.Cli.Tests;
 
 /// <summary>
-/// End-to-end coverage for <c>compile docs --include-verification-status</c>
+/// End-to-end coverage for <c>compile docs</c> verification-status annotation
 /// (#407): a refused proof is warning-level (exit 0), so without status threading
-/// it renders in living docs identically to a verified claim. The flag runs
-/// verification and annotates each claim's outcome in both the Markdown and JSON
-/// artifacts so a refused/unverified claim is never presented as established
-/// behavior.
+/// it renders in living docs identically to a verified claim. Annotation is
+/// default-on — <c>compile docs</c> runs verification and annotates each claim's
+/// outcome in both the Markdown and JSON artifacts so a refused/unverified claim
+/// is never presented as established behavior; <c>--no-verification-status</c>
+/// opts out to AST-only docs.
 /// </summary>
 [Collection("CliConsole")]
 public sealed class CompileDocsVerificationStatusTests

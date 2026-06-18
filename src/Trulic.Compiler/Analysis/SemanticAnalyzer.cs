@@ -221,7 +221,7 @@ public sealed class SemanticAnalyzer
         // codegen sees, matching the other codegen-sensitivity analyzers, so a
         // check desugared by the rewrite is analyzed in its emitted form.
         foreach (var module in rewrittenModules)
-            diagnostics.AddRange(IntegerRangeAnalyzer.Analyze(module));
+            diagnostics.AddRange(IntegerRangeAnalyzer.Analyze(module, rewrittenModules));
 
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like

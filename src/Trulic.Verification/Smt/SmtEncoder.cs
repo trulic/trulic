@@ -403,9 +403,14 @@ internal sealed class SmtEncoder : IDisposable
         // model is a FunctionInterpretation, so calling ConstInterp on them
         // throws ("Non-zero arity functions have FunctionInterpretations").
         // Render the interpretation instead — that's where a witness value
-        // like `Field_Rate(o) = 1/2` actually lives.
+        // like `Field_Rate(o) = 1/2` actually lives. Z3 can return a null
+        // interpretation for a decl that carries none; guard so a counter-example
+        // render degrades to a placeholder rather than throwing on a failed proof.
         foreach (var f in model.FuncDecls)
-            all.Add($"{f.Name} = {FormatFuncInterp(model.FuncInterp(f))}");
+        {
+            var interp = model.FuncInterp(f);
+            all.Add($"{f.Name} = {(interp is null ? "<unknown>" : FormatFuncInterp(interp))}");
+        }
 
         if (all.Count == 0) return "counter-example (no named witnesses)";
 

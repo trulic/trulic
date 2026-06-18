@@ -159,6 +159,42 @@ pure F(n: Integer, n: Integer): Integer
     }
 
     [Fact]
+    public void Flags_ImportedBoundedAlias_FromAnotherModule()
+    {
+        // The bounded alias `Quantity: Integer` is declared in another module
+        // and used as a parameter type here. Cross-module alias resolution must
+        // still see it as bounded-integer, or the dead `> long.MaxValue` check
+        // escapes (#372 cross-module).
+        var lib = TrulicParser.Parse("module Lib\ntype Quantity: Integer\n");
+        var main = TrulicParser.Parse(@"
+module Main
+import Lib
+pure F(q: Quantity): Integer
+  check q > 9223372036854775807 rejects E(""x"")
+{ return q; }
+");
+        var d = IntegerRangeAnalyzer.Analyze(main, new[] { lib, main });
+        Assert.Single(d);
+    }
+
+    [Fact]
+    public void DoesNotFlag_ImportedBoundedAlias_WhenOtherModuleNotProvided()
+    {
+        // Single-module build can't resolve the imported alias, so it is not
+        // bounded-integer in scope and nothing is flagged — confirms the
+        // cross-module map is what closes the gap.
+        var main = TrulicParser.Parse(@"
+module Main
+import Lib
+pure F(q: Quantity): Integer
+  check q > 9223372036854775807 rejects E(""x"")
+{ return q; }
+");
+        var d = IntegerRangeAnalyzer.Analyze(main);
+        Assert.Empty(d);
+    }
+
+    [Fact]
     public void DoesNotFlag_DecimalAliasLiteral()
     {
         // A large integer literal flowing into a Decimal-backed alias is valid
