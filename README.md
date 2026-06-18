@@ -2,6 +2,10 @@
 
 <img src="logo.svg" alt="Trulic logo" width="96" align="left" />
 
+<!-- mutation-score:start -->
+[![Mutation score](https://img.shields.io/badge/mutation-64%25-yellow)](https://github.com/trulic/trulic/actions/workflows/mutation.yml)
+<!-- mutation-score:end -->
+
 > [!IMPORTANT]
 > **Trulic 0.x is an early preview.** The generated C# ABI, the `Trulic.Runtime`
 > ABI, the `trulic.json` schema, and `.trulic` source compatibility may change
