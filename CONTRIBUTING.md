@@ -99,12 +99,12 @@ can't-happen defensive guard, by annotating the site with a justified
 `// Stryker disable once <mutator> : <reason>` comment so the score reflects
 real gaps rather than unreachable branches.
 
-CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml) as
-**non-blocking** jobs:
+CI runs mutation testing in [`mutation.yml`](.github/workflows/mutation.yml) as a
+**non-blocking, scheduled** job — there is deliberately no per-PR or per-merge
+run, since a non-blocking sweep on every push only spends Actions minutes without
+gating anything. Run a changed-files sweep locally instead
+(`dotnet stryker --since:origin/main`, above).
 
-- **After each merge to `main`** — changed-files-only (`--since:HEAD~1`, the
-  just-merged commit vs the previous tip of `main`) against the unit suite.
-  Minutes. A post-merge trend signal, not a PR gate.
 - **Weekly** (and `workflow_dispatch`) — full project against the unit suite, but
   **sharded by source subtree** (a matrix), because a single full-project job
   does not fit GitHub's hard 6h job limit. An aggregation job sums the per-shard
