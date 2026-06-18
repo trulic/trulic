@@ -1,0 +1,49 @@
+# Output-validation inventory
+
+Every surface that produces user- or host-facing output must be pinned by its
+**whole output**, not by non-emptiness or a substring (see the testing
+guidelines in `CLAUDE.md`). This table is the audit of how each surface is
+validated today and the test that does it. Update it when you add an output
+surface or change how one is pinned.
+
+The audit was prompted by mutation baseline run #32 (64.17%), where String and
+Statement mutations — output text that no assertion pinned — were ~67% of all
+surviving mutants.
+
+## Pinning strategies
+
+| Strategy | What it pins | Mutation classes it kills |
+|---|---|---|
+| **Golden snapshot** | Exact emitted text, byte-for-byte | String, Statement, most others in emitted text |
+| **Structural dump** | A deterministic field-by-field dump (token stream, AST) including spans | String, Statement, Equality, span/position arithmetic |
+| **Round-trip** | Behaviour of emitted code (emit → compile → execute → assert result) | Statement, Logical, Arithmetic, Equality in emitted logic |
+| **Schema + semantic** | JSON artifact shape against `doc-artifact.schema.json` plus targeted value assertions | Structural drift; complements a golden |
+
+A substring/`Contains` assertion or a bare non-emptiness check pins **nothing**
+beyond the one fragment named — treat it as unpinned.
+
+## Inventory
+
+| Output surface | Producer | Strategy | Pinned by |
+|---|---|---|---|
+| Emitted C# (per language form) | `CSharpEmitter` and member emitters | Golden snapshot | `CodegenSnapshotTests` (`Snapshots/<form>.cs`) |
+| Emitted C# (compiles) | `CSharpEmitter` | Round-trip (compile) | `CodeGenCompilationTests` |
+| Emitted C# (behaves) | `ExpressionEmitter`, `ParserEmitter`, function emitters | Round-trip (execute) | `EmittedCodeExecutionTests`, `CodeGenExecutionTests` |
+| Generated parser (`ParserEmitter`) | `ParserEmitter` | Golden snapshot + round-trip | `CodegenSnapshotTests` (`parser.cs`), `BoundaryParser*Tests` |
+| Manifest (`compile`-discoverable surface) | `ManifestEmitter` | Golden snapshot | `ManifestEmitterGoldenTests` (`Snapshots/manifest.txt`) |
+| Markdown documentation | `DocumentationMarkdownEmitter` | Golden snapshot | `DocumentationMarkdownEmitterTests`, `CodegenSnapshotTests` (doc forms) |
+| Doc JSON artifact | `DocumentationJsonEmitter` | Schema + semantic + golden | `DocArtifactSchemaTests`, `DocArtifactGoldenTests` |
+| Mermaid diagrams | `MermaidEmitter` | Golden snapshot | `MermaidEmitterTests` |
+| Token stream | `Lexer` | Structural dump | `TokenStreamGoldenTests` (`Snapshots/Tokens/<fixture>.tokens`) |
+| AST (declarations + expressions) | `TrulicParser` | Structural dump | `AstDumpGoldenTests` (`Snapshots/Ast/<fixture>.ast`) |
+| Formatter output | `DocBuilder` family | Golden snapshot + idempotence | `FormatterSnapshotTests`, `FormatterIdempotenceTests` |
+| Rendered diagnostics | diagnostic renderer | Golden snapshot | `MessageSnapshotTests` (`MessageSnapshots/*.snap`), `samples/bad/expected/` |
+| Diagnostic-code registry | `DiagnosticCodes` | Golden snapshot + contract | `DiagnosticCodeContractTests`, `DiagnosticCodes.Snapshot.txt` |
+
+## Known gaps
+
+The formatter (`DocBuilder.Functions`, `DocBuilder.Declarations`) is pinned where
+it is exercised, but large parts are **uncovered** (mutation run #32: the
+`formatting` shard scored 46.88%, dominated by NoCoverage). That is a coverage
+gap, not an assertion gap, and is tracked separately — strengthening assertions
+does not help code that never runs.
