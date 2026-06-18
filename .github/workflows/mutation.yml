@@ -9,9 +9,10 @@ name: Mutation Testing
 # fit GitHub's hard 6h job limit — a manual all-suites run was *killed at exactly
 # 6h with no report written*. So CI never runs a single full-project job:
 #
-#   pull_request      — `--since` mutates only files changed vs the merge base,
-#                       against the fast no-I/O unit suite. Minutes. The
-#                       continuous gate on every PR.
+#   push (to main)    — `--since:HEAD~1` mutates only the files the just-merged
+#                       PR changed, against the fast no-I/O unit suite. Minutes.
+#                       Runs once per merge, NOT on every push to a PR branch, so
+#                       it is a post-merge trend signal — it cannot gate the PR.
 #   schedule/manual   — full-project baseline, but SHARDED by source subtree
 #                       (matrix) against the unit suite only, so no shard can
 #                       approach 6h; an aggregation job sums the per-shard
@@ -24,7 +25,7 @@ name: Mutation Testing
 # Every job is continue-on-error (non-blocking) and uploads its report artifact.
 
 on:
-  pull_request:
+  push:
     branches: [main]
   schedule:
     # Weekly sharded baseline, Mondays 04:17 UTC (off the hour to dodge cron spikes).
@@ -36,9 +37,11 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  # Per-PR: mutate only what the PR changed, against the merge base.
-  mutation-pr:
-    if: github.event_name == 'pull_request'
+  # Post-merge: mutate only what the just-merged commit changed, against the
+  # pre-merge tip of main. Runs once per merge — not on every PR push — so it
+  # is a trend signal, not a PR gate.
+  mutation-postmerge:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 30
@@ -46,8 +49,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Stryker's `--since` diffs against a target branch; we need its tip.
-          fetch-depth: 0
+          # Stryker's `--since:HEAD~1` diffs the merge commit against the
+          # previous tip of main; we need that parent commit, so fetch ≥2.
+          fetch-depth: 2
 
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
@@ -60,14 +64,16 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore src/Trulic.sln
 
-      - name: Run mutation testing (changed files only)
-        run: dotnet stryker --since:origin/${{ github.base_ref }}
+      - name: Run mutation testing (merged files only)
+        # HEAD~1 is the first parent — the tip of main before this merge —
+        # so the diff is exactly the files the merged PR touched.
+        run: dotnet stryker --since:HEAD~1
 
       - name: Upload mutation report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mutation-report-pr
+          name: mutation-report-postmerge
           path: StrykerOutput/**/reports/
           if-no-files-found: ignore
 
@@ -85,7 +91,7 @@ jobs:
   # Scheduled / manual: full-project baseline, sharded by source subtree so no
   # single shard approaches the 6h limit. Unit suite only (the config default).
   mutation-baseline:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 240
@@ -152,7 +158,7 @@ jobs:
   # block, which once made every shard fail in ~2s while the run still showed
   # green) turn the run red instead of masking it.
   mutation-aggregate:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: mutation-baseline
     runs-on: ubuntu-latest
 
