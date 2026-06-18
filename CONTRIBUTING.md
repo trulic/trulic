@@ -118,16 +118,16 @@ subtree should land (the semantic core held to a higher bar than output-shape
 emitters). 🟢 means a shard is at or above its target, 🔴 below.
 
 <!-- mutation-shards:start -->
-**All shards: —** · **Semantic core (analysis + syntax + codegen-core): —**
+**All shards: 64%** · **Semantic core (analysis + syntax + codegen-core): 65%**
 
 | Shard | Score | Target | |
 |---|---|---:|:--:|
-| `analysis` | — | 90% | |
-| `syntax` | — | 90% | |
-| `codegen-core` | — | 85% | |
-| `codegen-docs` | — | 70% | |
-| `formatting` | — | 70% | |
-| `misc` | — | 80% | |
+| `analysis` | 60% | 90% | 🔴 |
+| `syntax` | 74% | 90% | 🔴 |
+| `codegen-core` | 64% | 85% | 🔴 |
+| `codegen-docs` | 64% | 70% | 🔴 |
+| `formatting` | 47% | 70% | 🔴 |
+| `misc` | 78% | 80% | 🔴 |
 <!-- mutation-shards:end -->
 
 The **deep, all-suites sweep** (every suite exercising `Trulic.Compiler`, so a

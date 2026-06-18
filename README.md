@@ -3,7 +3,7 @@
 <img src="logo.svg" alt="Trulic logo" width="96" align="left" />
 
 <!-- mutation-score:start -->
-[![Mutation score](https://img.shields.io/badge/mutation-64%25-yellow)](https://github.com/trulic/trulic/actions/workflows/mutation.yml)
+[![Mutation score](https://img.shields.io/badge/mutation-64.2%25-yellow)](https://github.com/trulic/trulic/actions/workflows/mutation.yml)
 <!-- mutation-score:end -->
 
 > [!IMPORTANT]
