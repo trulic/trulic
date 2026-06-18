@@ -5,7 +5,7 @@ TypeIdentifier   "FullCoverage" @ 1:13-1:25
 Newline          "\n" @ 1:25-1:26
 Rationale        "rationale" @ 8:1-8:10
 LBrace           "{" @ 8:11-8:12
-RationaleText    "\r\n  Full-coverage fixture for the documentation pipeline.\r\n  Every construct declared below should round-trip through the emitter\r\n  with its docs, fields, and verify assertions intact.\r\n" @ 8:12-12:1
+RationaleText    "\n  Full-coverage fixture for the documentation pipeline.\n  Every construct declared below should round-trip through the emitter\n  with its docs, fields, and verify assertions intact.\n" @ 8:12-12:1
 RBrace           "}" @ 12:1-12:2
 Newline          "\n" @ 12:2-12:3
 Tag              "tag" @ 18:1-18:4

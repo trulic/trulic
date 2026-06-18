@@ -26,7 +26,12 @@ public class TokenStreamGoldenTests
     [InlineData("expressions")]
     public void TokenStream_MatchesGolden(string fixture)
     {
-        var source = File.ReadAllText(Path.Combine(FixturesDir, fixture + ".trulic"));
+        // Normalize to LF so the golden is platform-independent: the
+        // RationaleText token captures source verbatim, and the lexer counts
+        // columns over raw characters, so a CRLF checkout would otherwise leak
+        // \r into token values and shift spans relative to an LF checkout.
+        var source = File.ReadAllText(Path.Combine(FixturesDir, fixture + ".trulic"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
         var result = Lexer.Tokenize(source);
 
         Assert.True(result.Diagnostics.Count == 0,

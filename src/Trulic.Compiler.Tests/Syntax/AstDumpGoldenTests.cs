@@ -24,7 +24,10 @@ public class AstDumpGoldenTests
     [InlineData("expressions")]
     public void Ast_MatchesGolden(string fixture)
     {
-        var source = File.ReadAllText(Path.Combine(FixturesDir, fixture + ".trulic"));
+        // Normalize to LF so spans and verbatim-captured text (e.g. rationale
+        // bodies) don't depend on the checkout's line endings.
+        var source = File.ReadAllText(Path.Combine(FixturesDir, fixture + ".trulic"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
         var (module, diagnostics) = TrulicParser.TryParse(source);
 
         Assert.True(diagnostics.Count == 0,

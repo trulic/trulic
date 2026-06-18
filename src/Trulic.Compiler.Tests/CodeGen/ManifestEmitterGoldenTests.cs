@@ -32,7 +32,10 @@ public class ManifestEmitterGoldenTests
     [Fact]
     public void Manifest_MatchesGolden()
     {
-        var source = File.ReadAllText(Path.Combine(SyntaxSnapshotsDir, "language-tour.trulic"));
+        // Normalize to LF so emitted verify-entry line/column positions don't
+        // depend on the checkout's line endings.
+        var source = File.ReadAllText(Path.Combine(SyntaxSnapshotsDir, "language-tour.trulic"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
         var module = TrulicParser.Parse(source);
 
         var outputs = ManifestEmitter.Emit(module).ToList();
