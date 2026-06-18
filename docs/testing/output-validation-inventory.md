@@ -2,7 +2,7 @@
 
 Every surface that produces user- or host-facing output must be pinned by its
 **whole output**, not by non-emptiness or a substring (see the testing
-guidelines in `CLAUDE.md`). This table is the audit of how each surface is
+guidelines in `.claude/CLAUDE.md`). This table is the audit of how each surface is
 validated today and the test that does it. Update it when you add an output
 surface or change how one is pinned.
 
@@ -30,12 +30,12 @@ beyond the one fragment named — treat it as unpinned.
 | Emitted C# (compiles) | `CSharpEmitter` | Round-trip (compile) | `CodeGenCompilationTests` |
 | Emitted C# (behaves) | `ExpressionEmitter`, `ParserEmitter`, function emitters | Round-trip (execute) | `EmittedCodeExecutionTests`, `CodeGenExecutionTests` |
 | Generated parser (`ParserEmitter`) | `ParserEmitter` | Golden snapshot + round-trip | `CodegenSnapshotTests` (`parser.cs`), `BoundaryParser*Tests` |
-| Manifest (`compile`-discoverable surface) | `ManifestEmitter` | Golden snapshot | `ManifestEmitterGoldenTests` (`Snapshots/manifest.txt`) |
+| Manifest (`compile`-discoverable surface) | `ManifestEmitter` | Golden snapshot | `ManifestEmitterGoldenTests` (`Snapshots/manifest-language-tour.txt`) |
 | Markdown documentation | `DocumentationMarkdownEmitter` | Golden snapshot | `DocumentationMarkdownEmitterTests`, `CodegenSnapshotTests` (doc forms) |
 | Doc JSON artifact | `DocumentationJsonEmitter` | Schema + semantic + golden | `DocArtifactSchemaTests`, `DocArtifactGoldenTests` |
 | Mermaid diagrams | `MermaidEmitter` | Golden snapshot | `MermaidEmitterTests` |
-| Token stream | `Lexer` | Structural dump | `TokenStreamGoldenTests` (`Snapshots/Tokens/<fixture>.tokens`) |
-| AST (declarations + expressions) | `TrulicParser` | Structural dump | `AstDumpGoldenTests` (`Snapshots/Ast/<fixture>.ast`) |
+| Token stream | `Lexer` | Structural dump | `TokenStreamGoldenTests` (`Syntax/Snapshots/<fixture>.tokens`) |
+| AST (declarations + expressions) | `TrulicParser` | Structural dump | `AstDumpGoldenTests` (`Syntax/Snapshots/<fixture>.ast`) |
 | Formatter output | `DocBuilder` family | Golden snapshot + idempotence | `FormatterSnapshotTests`, `FormatterIdempotenceTests` |
 | Rendered diagnostics | diagnostic renderer | Golden snapshot | `MessageSnapshotTests` (`MessageSnapshots/*.snap`), `samples/bad/expected/` |
 | Diagnostic-code registry | `DiagnosticCodes` | Golden snapshot + contract | `DiagnosticCodeContractTests`, `DiagnosticCodes.Snapshot.txt` |
