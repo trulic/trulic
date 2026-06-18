@@ -1,0 +1,112 @@
+using System.Collections;
+using System.Globalization;
+using System.Reflection;
+using System.Text;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Tests.Syntax;
+
+/// <summary>
+/// Renders an <see cref="AstNode"/> tree to a deterministic, indented text dump
+/// — node type, every field value, and the source span of each node. The dump
+/// is the golden artifact for <see cref="AstDumpGoldenTests"/>: because it pins
+/// every field and span, a parser mutation that changes any node kind, field
+/// value, or position fails the golden instead of surviving.
+/// </summary>
+internal static class AstDump
+{
+    public static string Render(AstNode root)
+    {
+        var sb = new StringBuilder();
+        RenderNode(root, sb, 0);
+        return sb.ToString();
+    }
+
+    private static void RenderNode(AstNode node, StringBuilder sb, int indent)
+    {
+        sb.Append(node.GetType().Name).Append(' ').Append(Span(node)).Append('\n');
+        foreach (var prop in Properties(node.GetType()))
+        {
+            var value = prop.GetValue(node);
+            RenderProperty(prop.Name, value, sb, indent + 1);
+        }
+    }
+
+    private static void RenderProperty(string name, object? value, StringBuilder sb, int indent)
+    {
+        var pad = new string(' ', indent * 2);
+
+        switch (value)
+        {
+            case null:
+                sb.Append(pad).Append(name).Append(": <null>\n");
+                break;
+
+            case AstNode child:
+                sb.Append(pad).Append(name).Append(": ");
+                RenderNode(child, sb, indent);
+                break;
+
+            case string s:
+                sb.Append(pad).Append(name).Append(": ").Append(DumpText.Quote(s)).Append('\n');
+                break;
+
+            case bool b:
+                sb.Append(pad).Append(name).Append(": ").Append(b ? "true" : "false").Append('\n');
+                break;
+
+            case Enum e:
+                sb.Append(pad).Append(name).Append(": ").Append(e.ToString()).Append('\n');
+                break;
+
+            // A collection of AST nodes — one indented child per element so a
+            // dropped, reordered, or extra element shows up in the diff.
+            case IEnumerable nodes when IsNodeSequence(nodes):
+            {
+                var items = nodes.Cast<AstNode>().ToList();
+                sb.Append(pad).Append(name).Append(": [").Append(items.Count).Append("]\n");
+                for (var i = 0; i < items.Count; i++)
+                {
+                    sb.Append(new string(' ', (indent + 1) * 2)).Append('[').Append(i).Append("] ");
+                    RenderNode(items[i], sb, indent + 1);
+                }
+                break;
+            }
+
+            // A collection of scalars (e.g. import type lists, qualified-name
+            // parts) — rendered inline.
+            case IEnumerable scalars:
+            {
+                var items = scalars.Cast<object?>()
+                    .Select(x => x is string str ? DumpText.Quote(str) : Convert.ToString(x, CultureInfo.InvariantCulture) ?? "<null>");
+                sb.Append(pad).Append(name).Append(": [").Append(string.Join(", ", items)).Append("]\n");
+                break;
+            }
+
+            default:
+                sb.Append(pad).Append(name).Append(": ")
+                    .Append(Convert.ToString(value, CultureInfo.InvariantCulture)).Append('\n');
+                break;
+        }
+    }
+
+    // Public instance properties in declaration order, excluding the node's own
+    // span (rendered on the header) and the compiler-generated record member.
+    private static IEnumerable<PropertyInfo> Properties(Type type) =>
+        type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.Name is not ("Location" or "End" or "EqualityContract"))
+            .OrderBy(p => p.MetadataToken);
+
+    private static bool IsNodeSequence(IEnumerable seq)
+    {
+        foreach (var item in seq)
+            return item is AstNode; // decide on the first element; empty → scalar branch (renders [])
+        return false;
+    }
+
+    private static string Span(AstNode node)
+    {
+        var start = $"{node.Location.Line}:{node.Location.Column}";
+        return node.End is { } end ? $"@{start}-{end.Line}:{end.Column}" : $"@{start}";
+    }
+}

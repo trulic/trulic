@@ -1,0 +1,49 @@
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.CodeGen;
+
+/// <summary>
+/// Golden-file snapshot of the full <see cref="ManifestEmitter"/> output. The
+/// existing <see cref="ManifestEmitterTests"/> assert individual substrings of
+/// the emitted manifest; mutation run #32 found <c>ManifestEmitter.cs</c> with
+/// 283 surviving mutants — the single largest weak spot in the run — because no
+/// test pinned the whole emitted text. This golden does: every entry name,
+/// string literal, namespace, and statement in the manifest is compared
+/// byte-for-byte, so a mutation to any of them fails here.
+/// <para>
+/// The fixture is the shared <c>language-tour.trulic</c> (functions with verify
+/// blocks, an entity with transitions, and a projection — every manifest entry
+/// kind). Output is deterministic: the public <see cref="ManifestEmitter.Emit(Trulic.Compiler.Ast.ModuleDecl)"/>
+/// overload uses an empty source path and zero logic hashes (hash computation
+/// is pinned separately by the LogicHasher tests).
+/// </para>
+/// <para>Refresh after an intentional manifest change with <c>UPDATE_GOLDENS=1</c>.</para>
+/// </summary>
+public class ManifestEmitterGoldenTests
+{
+    private static readonly string SyntaxSnapshotsDir =
+        Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Syntax", "Snapshots");
+
+    private static readonly string GoldenPath =
+        Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "CodeGen", "Snapshots",
+            "manifest-language-tour.txt");
+
+    [Fact]
+    public void Manifest_MatchesGolden()
+    {
+        // Normalize to LF so emitted verify-entry line/column positions don't
+        // depend on the checkout's line endings.
+        var source = File.ReadAllText(Path.Combine(SyntaxSnapshotsDir, "language-tour.trulic"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+        var module = TrulicParser.Parse(source);
+
+        var outputs = ManifestEmitter.Emit(module).ToList();
+        Assert.Single(outputs); // one manifest file per module — pin the count too
+
+        var rendered = $"// HintName: {outputs[0].HintName}\n{outputs[0].SourceText}";
+        GoldenFile.AssertMatches(GoldenPath, rendered,
+            "Manifest emitter output drift — a verify entry, literal, namespace, " +
+            "or statement in the emitted manifest changed.");
+    }
+}
