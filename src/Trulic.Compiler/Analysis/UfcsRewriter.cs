@@ -725,11 +725,13 @@ internal static class UfcsRewriter
                     Index = RewriteExpr(index.Index, scope, functionsByName, typeFieldsByName),
                 };
             case BinaryExpr binary:
-                return binary with
-                {
-                    Left = RewriteExpr(binary.Left, scope, functionsByName, typeFieldsByName),
-                    Right = RewriteExpr(binary.Right, scope, functionsByName, typeFieldsByName),
-                };
+            {
+                var left = RewriteExpr(binary.Left, scope, functionsByName, typeFieldsByName);
+                var right = RewriteExpr(binary.Right, scope, functionsByName, typeFieldsByName);
+                (left, right) = UnwrapAliasComparisonOperands(
+                    binary, left, right, scope, functionsByName, typeFieldsByName);
+                return binary with { Left = left, Right = right };
+            }
             case UnaryExpr unary:
                 return unary with { Operand = RewriteExpr(unary.Operand, scope, functionsByName, typeFieldsByName) };
             case WithExpr withExpr:
@@ -989,6 +991,47 @@ internal static class UfcsRewriter
         for (var i = 0; i < depth; i++)
             subject = new MemberAccessExpr(subject, "Value", location);
         return subject;
+    }
+
+    private static bool IsComparisonOperator(string op) =>
+        op is "==" or "!=" or "<" or "<=" or ">" or ">=";
+
+    /// <summary>
+    /// For a comparison against a constrained alias, unwrap the alias operand to
+    /// its primitive (<c>.Value</c>) so the comparison runs in the base domain
+    /// rather than forcing the other operand through the validating
+    /// <c>base → alias</c> conversion (#371) — which throws for any value outside
+    /// the alias's domain (e.g. a <c>q != 0</c> guard on a positive-only
+    /// quantity). Two operands of the same alias are left alone: alias-to-alias
+    /// equality and ordering compare directly without constructing anything.
+    /// Only runs on the code-gen path (<see cref="_aliasBaseByName"/> populated).
+    /// </summary>
+    private static (AstNode Left, AstNode Right) UnwrapAliasComparisonOperands(
+        BinaryExpr binary,
+        AstNode left,
+        AstNode right,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        if (_aliasBaseByName is null || !IsComparisonOperator(binary.Operator))
+            return (left, right);
+
+        var leftType = TryResolveExprType(binary.Left, scope, functionsByName, typeFieldsByName);
+        var rightType = TryResolveExprType(binary.Right, scope, functionsByName, typeFieldsByName);
+        var leftAlias = leftType is not null && _aliasBaseByName.ContainsKey(leftType.Name);
+        var rightAlias = rightType is not null && _aliasBaseByName.ContainsKey(rightType.Name);
+
+        // Same alias on both sides: compare directly (no construction involved).
+        if (leftAlias && rightAlias
+            && string.Equals(leftType!.Name, rightType!.Name, StringComparison.Ordinal))
+            return (left, right);
+
+        if (leftAlias)
+            left = UnwrapAlias(left, AliasUnwrapDepth(leftType!.Name), binary.Left.Location);
+        if (rightAlias)
+            right = UnwrapAlias(right, AliasUnwrapDepth(rightType!.Name), binary.Right.Location);
+        return (left, right);
     }
 
     /// <summary>A comparison-predicate (<c>&gt;= 100.00</c>), literal, or
