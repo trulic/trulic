@@ -47,9 +47,9 @@ Currency: "EUR"
 
 **Verified behaviors:**
 
-- **Same currency adds**
+- **Same currency adds** _[verified]_
   - `(MoneyValue.TenUsd, MoneyValue.TenUsd)` is { Amount: 20.00, Currency: "USD" }
-- **Different currency rejects**
+- **Different currency rejects** _[verified]_
   - `(MoneyValue.TenUsd, MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch("USD", "EUR")
 
 ### `pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue`
@@ -62,15 +62,15 @@ Currency: "EUR"
 
 **Verified behaviors:**
 
-- **Same currency subtracts**
+- **Same currency subtracts** _[verified]_
   - `(MoneyValue.TenUsd, MoneyValue.TenUsd)` is { Amount: 0.00, Currency: "USD" }
-- **Different currency rejects**
+- **Different currency rejects** _[verified]_
   - `(MoneyValue.TenUsd, MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch("USD", "EUR")
 
 ### `pure Multiply(money: MoneyValue, factor: Decimal): MoneyValue`
 
 **Verified behaviors:**
 
-- **Multiply by 2**
+- **Multiply by 2** _[verified]_
   - `(MoneyValue.TenUsd, 2)` is { Amount: 20.00, Currency: "USD" }
 

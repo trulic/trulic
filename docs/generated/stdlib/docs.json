@@ -88,6 +88,7 @@
           "verifications": [
             {
               "name": "RFC 4648 hex encoding",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -127,6 +128,7 @@
           "verifications": [
             {
               "name": "decodes valid hex, rejects invalid",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -166,6 +168,7 @@
           "verifications": [
             {
               "name": "RFC 4648 base64 encoding",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -205,6 +208,7 @@
           "verifications": [
             {
               "name": "decodes valid base64, rejects invalid",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -244,6 +248,7 @@
           "verifications": [
             {
               "name": "UTF-8 encoding",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -283,6 +288,7 @@
           "verifications": [
             {
               "name": "decodes valid UTF-8, rejects invalid bytes",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -417,6 +423,7 @@
           "verifications": [
             {
               "name": "Same currency adds",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -441,6 +448,7 @@
             },
             {
               "name": "Different currency rejects",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -480,6 +488,7 @@
           "verifications": [
             {
               "name": "Same currency subtracts",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -504,6 +513,7 @@
             },
             {
               "name": "Different currency rejects",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -536,6 +546,7 @@
           "verifications": [
             {
               "name": "Multiply by 2",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -608,6 +619,7 @@
           "verifications": [
             {
               "name": "NIST known-answer vectors",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -647,6 +659,7 @@
           "verifications": [
             {
               "name": "NIST known-answer vectors",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -690,6 +703,7 @@
           "verifications": [
             {
               "name": "RFC 4231 test case 1",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -725,6 +739,7 @@
           "verifications": [
             {
               "name": "RFC 4231 test case 1",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -768,6 +783,7 @@
           "verifications": [
             {
               "name": "PBKDF2-HMAC-SHA256, 1 iteration",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -813,6 +829,7 @@
           "verifications": [
             {
               "name": "PBKDF2-HMAC-SHA256, 1 iteration",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -862,6 +879,7 @@
           "verifications": [
             {
               "name": "matching hash accepts, mismatching hash rejects",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -909,6 +927,7 @@
           "verifications": [
             {
               "name": "canonical check value (0xCBF43926)",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -939,6 +958,7 @@
           "verifications": [
             {
               "name": "RFC 1321 known-answer vectors",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -978,6 +998,7 @@
           "verifications": [
             {
               "name": "known-answer vectors",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [

@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -123,9 +124,16 @@ public class DocumentationGenerationTests
         var result = SemanticAnalyzer.Analyze(modules);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
 
+        // Living docs carry per-claim verification status by default (#407), so
+        // the freshness check runs the verifier and threads the status map in —
+        // the same path `compile docs` takes — to match the committed artifacts.
+        var run = VerifyRunner.Run(sourceDir, cacheRoot: null, config: null);
+        var status = DocClaimStatusMap.Build(modules, run.Results);
+        var externTaint = ExternTaintAnalyzer.Analyze(modules);
+
         // docs.json — emitted with omitTimestamp=true to match --deterministic.
         var freshJson = NormalizeLineEndings(
-            DocumentationJsonEmitter.Emit(modules, result, omitTimestamp: true));
+            DocumentationJsonEmitter.Emit(modules, result, omitTimestamp: true, verificationStatus: status));
         var committedJsonPath = Path.Combine(generatedDir, "docs.json");
         var committedJson = NormalizeLineEndings(File.ReadAllText(committedJsonPath));
         AssertEqualWithRegenHint(committedJson, freshJson, committedJsonPath, regenInputArg, regenOutputArg);
@@ -137,9 +145,10 @@ public class DocumentationGenerationTests
             Assert.True(
                 File.Exists(committedMdPath),
                 $"Missing committed Markdown for module '{module.Name}': {committedMdPath}. " +
-                $"Regenerate with: dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid --no-verification-status");
+                $"Regenerate with: dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid");
 
-            var freshMd = NormalizeLineEndings(DocumentationMarkdownEmitter.Emit(module));
+            var freshMd = NormalizeLineEndings(
+                DocumentationMarkdownEmitter.Emit(module, config: null, externTaint, out _, status));
             var committedMd = NormalizeLineEndings(File.ReadAllText(committedMdPath));
             AssertEqualWithRegenHint(committedMd, freshMd, committedMdPath, regenInputArg, regenOutputArg);
         }
@@ -158,7 +167,7 @@ public class DocumentationGenerationTests
             $"Generated documentation drift in {committedPath}: " +
             "the committed file no longer matches what the emitter produces from current source. " +
             "Regenerate with:\n\n" +
-            $"  dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid --no-verification-status\n\n" +
+            $"  dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid\n\n" +
             "Then commit the diff. See docs/generated/README.md.");
     }
 

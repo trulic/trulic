@@ -90,14 +90,14 @@ Name: "Widget"
 
 **Verified behaviors:**
 
-- **Attachment size**
+- **Attachment size** _[verified]_
   - `Attachment.Tiny` == 2
 
 ### `pure DiscountTier(amount: Money): String`
 
 **Verified behaviors:**
 
-- **Discount tiers**
+- **Discount tiers** _[verified]_
   - `1000.00` == "platinum"
   - `100.00` == "gold"
   - `0.00` == "standard"
@@ -108,13 +108,13 @@ Name: "Widget"
 
 **Verified behaviors:**
 
-- **Audit stamp**
+- **Audit stamp** _[verified]_
   - `("user-1", moment: "2026-02-01T10:00:00Z", causeId: "10000000-0000-0000-0000-000000000001")` == "user-1"
 
 ### `pure FirstPage(products: List<Product>): Page<Product>`
 
 **Verified behaviors:**
 
-- **First page envelope**
+- **First page envelope** _[verified]_
   - `[Product.Widget]` is { PageNumber: 1, PageSize: 50, TotalCount: 1 }
 

@@ -180,21 +180,21 @@ stateDiagram-v2
 
 **Verified behaviors:**
 
-- **Add Item**
+- **Add Item** _[verified]_
   - `(Order.Draft, LineItem.Standard)` is { Items.length: 2, Total > 30.00, Items.contains(LineItem.Standard) }
 
 ### `pure MarkPriority(order: Order): Order`
 
 **Verified behaviors:**
 
-- **Mark Priority via Deep Path**
+- **Mark Priority via Deep Path** _[verified]_
   - `Order.Draft` is { Flags.Priority: true, Flags.GiftWrap: false }
 
 ### `pure ApplyDiscount(item: Billable, rate: Rate): Money`
 
 **Verified behaviors:**
 
-- **10% off an Order**
+- **10% off an Order** _[verified]_
   - `(Order.Draft, 0.10)` == 18.00
 
 ### `pure SplitEvenly(total: Money, parts: Integer): Money`
@@ -207,9 +207,9 @@ stateDiagram-v2
 
 **Verified behaviors:**
 
-- **Exact division**
+- **Exact division** _[verified]_
   - `(20.00, 2)` == 10.00
-- **Rejects division by zero**
+- **Rejects division by zero** _[verified]_
   - `(20.00, 0)` rejects DivisionError.DivideByZero
 
 ### `pure CompletionRatio(done: Quantity, planned: Integer): Decimal`
@@ -227,7 +227,7 @@ carries the author's chosen error.
 
 **Verified behaviors:**
 
-- **Integer division returns Decimal**
+- **Integer division returns Decimal** _[verified]_
   - `(1, 4)` == 0.25
 
 ### `pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer`
@@ -240,7 +240,7 @@ carries the author's chosen error.
 
 **Verified behaviors:**
 
-- **Decorated division with Ceiling**
+- **Decorated division with Ceiling** _[verified]_
   - `(105, 10)` == 11
   - `(100, 10)` == 10
 
@@ -254,14 +254,14 @@ carries the author's chosen error.
 
 **Verified behaviors:**
 
-- **Decorated division with HalfUp**
+- **Decorated division with HalfUp** _[verified]_
   - `(10.00, 3)` == 3.33
 
 ### `pure ShippingFee(zip: ZipCode, subtotal: Money): Money`
 
 **Verified behaviors:**
 
-- **Shipping Fee Grid**
+- **Shipping Fee Grid** _[verified]_
   - `("90210", 20.00)` == 15.00
   - `("10001", 120.00)` == 0.00
   - `("10001", 30.00)` == 8.00
