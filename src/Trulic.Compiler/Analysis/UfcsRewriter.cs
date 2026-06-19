@@ -41,6 +41,17 @@ internal static class UfcsRewriter
     private static bool _codeGenPath;
 
     /// <summary>
+    /// True only while rewriting for C# source emission (<see cref="CodeGen.CSharpEmitter"/>).
+    /// The symbol-less code-gen path is shared by SMT VC generation, proof/conjecture
+    /// key derivation and logic hashing, so it is too broad to gate the alias-comparison
+    /// <c>.Value</c> lowering: that lowering exists purely to dodge a C# overload-resolution
+    /// footgun (#371) and must not perturb the verification encoding or logic hash. This
+    /// flag scopes it to the one path that emits compilable C#.
+    /// </summary>
+    [ThreadStatic]
+    private static bool _csharpEmissionPath;
+
+    /// <summary>
     /// Constrained type aliases visible to the module, mapped to their declared
     /// base type. A decision table's input variable (or a <c>match</c> subject,
     /// per #289) typed by an alias is rewritten to a <c>.Value</c> access so the
@@ -84,10 +95,12 @@ internal static class UfcsRewriter
         IReadOnlyList<ModuleDecl>? allModules = null,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
         IReadOnlyDictionary<string, string>? importedFunctionClasses = null,
-        IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses = null)
+        IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses = null,
+        bool csharpEmission = false)
     {
         _importedFunctionClasses = importedFunctionClasses;
         _aliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses;
+        _csharpEmissionPath = csharpEmission;
         try
         {
             return RewriteModuleCore(module, symbols, allModules, moduleLookup);
@@ -98,6 +111,7 @@ internal static class UfcsRewriter
             _aliasQualifiedFunctionClasses = null;
             _unionVariants = null;
             _codeGenPath = false;
+            _csharpEmissionPath = false;
             _transitionFieldRefs = null;
             _aliasBaseByName = null;
         }
@@ -1004,7 +1018,9 @@ internal static class UfcsRewriter
     /// the alias's domain (e.g. a <c>q != 0</c> guard on a positive-only
     /// quantity). Two operands of the same alias are left alone: alias-to-alias
     /// equality and ordering compare directly without constructing anything.
-    /// Only runs on the code-gen path (<see cref="_aliasBaseByName"/> populated).
+    /// Scoped to C# source emission (<see cref="_csharpEmissionPath"/>): the SMT
+    /// VC encoding and logic hash compare aliases mathematically and must not see
+    /// this codegen-only lowering.
     /// </summary>
     private static (AstNode Left, AstNode Right) UnwrapAliasComparisonOperands(
         BinaryExpr binary,
@@ -1014,7 +1030,7 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
-        if (_aliasBaseByName is null || !IsComparisonOperator(binary.Operator))
+        if (!_csharpEmissionPath || _aliasBaseByName is null || !IsComparisonOperator(binary.Operator))
             return (left, right);
 
         var leftType = TryResolveExprType(binary.Left, scope, functionsByName, typeFieldsByName);

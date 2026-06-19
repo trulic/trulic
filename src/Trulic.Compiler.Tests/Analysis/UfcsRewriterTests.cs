@@ -24,7 +24,7 @@ public class UfcsRewriterTests
             { return q; }
             """);
 
-        var rewritten = UfcsRewriter.RewriteModule(module);
+        var rewritten = UfcsRewriter.RewriteModule(module, csharpEmission: true);
         var f = rewritten.Declarations.OfType<FunctionDecl>().Single(d => d.Name == "F");
         var cond = Assert.IsType<BinaryExpr>(f.Checks.Single().Condition);
         var lhs = Assert.IsType<MemberAccessExpr>(cond.Left);
@@ -32,6 +32,27 @@ public class UfcsRewriterTests
         Assert.Equal("q", Assert.IsType<IdentifierExpr>(lhs.Object).Name);
         // The literal operand stays a bare literal — not wrapped into the alias.
         Assert.IsType<LiteralExpr>(cond.Right);
+    }
+
+    [Fact]
+    public void AliasComparedToLiteral_NotUnwrappedOffCSharpEmissionPath()
+    {
+        // The `.Value` lowering dodges a C# overload-resolution footgun and must
+        // stay out of the SMT VC / logic-hash rewrite (which share the symbol-less
+        // path). Without csharpEmission the comparison is left exactly as written.
+        var module = TrulicParser.Parse("""
+            module T
+            type Quantity: Integer
+              check value > 0 rejects E("x")
+            pure F(q: Quantity): Integer
+              check q != 0 rejects E2("x")
+            { return q; }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(module);
+        var f = rewritten.Declarations.OfType<FunctionDecl>().Single(d => d.Name == "F");
+        var cond = Assert.IsType<BinaryExpr>(f.Checks.Single().Condition);
+        Assert.Equal("q", Assert.IsType<IdentifierExpr>(cond.Left).Name);
     }
 
     [Fact]
@@ -48,7 +69,7 @@ public class UfcsRewriterTests
             { return true; }
             """);
 
-        var rewritten = UfcsRewriter.RewriteModule(module);
+        var rewritten = UfcsRewriter.RewriteModule(module, csharpEmission: true);
         var f = rewritten.Declarations.OfType<FunctionDecl>().Single(d => d.Name == "F");
         var cond = Assert.IsType<BinaryExpr>(f.Checks.Single().Condition);
         Assert.IsType<IdentifierExpr>(cond.Left);
