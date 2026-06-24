@@ -21,9 +21,17 @@ public abstract record OrderEvent : IDomainEvent
 {
     private OrderEvent() { }
 
-    public sealed record ItemAdded_(string Sku, long Quantity) : OrderEvent;
+    /// <summary>
+    /// Backing records for each variant. Nested so the public surface —
+    /// factory members and <c>match</c> patterns — uses the declared
+    /// variant name (<c>Name</c>), never a decorated codegen detail.
+    /// </summary>
+    public static class Variants
+    {
+        public sealed record ItemAdded(string Sku, long Quantity) : OrderEvent;
+    }
 
-    public static OrderEvent ItemAdded(string sku, long quantity) => new ItemAdded_(sku, quantity);
+    public static OrderEvent ItemAdded(string sku, long quantity) => new Variants.ItemAdded(sku, quantity);
 
     public static ParseResult<OrderEvent> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<OrderEvent> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

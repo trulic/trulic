@@ -66,7 +66,8 @@ public class TransitionEmitterTests
             """);
 
         Assert.Contains("self.Status switch", code);
-        Assert.Contains("Draft_", code);
+        Assert.Contains("Status.Variants.Draft", code);
+        Assert.DoesNotContain("Draft_", code);
     }
 
     [Fact]
@@ -97,7 +98,8 @@ public class TransitionEmitterTests
             }
             """);
 
-        Assert.Contains("Confirmed_", code);
+        Assert.Contains("OrderStatus.Variants.Confirmed", code);
+        Assert.DoesNotContain("Confirmed_", code);
         Assert.Contains("Result.Error<Order, object>", code);
         Assert.Contains("Result.Ok<Order, object>", code);
     }

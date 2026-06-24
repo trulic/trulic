@@ -386,7 +386,7 @@ public class CSharpEmitterTests
             }
             """);
         Assert.Contains("switch (", output);
-        Assert.Contains("case Status.Draft_:", output);
+        Assert.Contains("case Status.Variants.Draft:", output);
         Assert.DoesNotContain("Draft =>", output);
     }
 
@@ -1099,7 +1099,7 @@ public class CSharpEmitterTests
 
         // SharedError gains the injected variant; an error no extern uses does not.
         Assert.Contains("public static SharedError Unexpected(", output);
-        Assert.Contains("public sealed record Unexpected_(", output);
+        Assert.Contains("public sealed record Unexpected(", output);
         Assert.DoesNotContain("public static UntouchedError Unexpected(", output);
 
         // Standalone emission (extern not visible) must not inject the variant.

@@ -930,10 +930,10 @@ internal static class UfcsRewriter
     /// <summary>
     /// Rewrites a bare identifier pattern that names a variant of the match
     /// subject's union (e.g. <c>Draft</c>) into the qualified C# type pattern
-    /// <c>OrderStatus.Draft_</c> — the variant is emitted as a nested record
-    /// named <c>&lt;Variant&gt;_</c>, so an unqualified name resolves to
-    /// nothing. The wildcard <c>_</c> and already-qualified patterns are
-    /// left untouched.
+    /// <c>OrderStatus.Variants.Draft</c> — the variant's backing record is
+    /// emitted inside a nested <c>Variants</c> holder (#402), so an unqualified
+    /// name resolves to nothing. The wildcard <c>_</c> and already-qualified
+    /// patterns are left untouched.
     /// </summary>
     private static AstNode QualifyVariantPattern(
         AstNode pattern, string? unionName, HashSet<string>? variants)
@@ -941,7 +941,7 @@ internal static class UfcsRewriter
         if (unionName is null || variants is null)
             return pattern;
         if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
-            return new QualifiedIdentifierExpr([unionName, id.Name + "_"], id.Location);
+            return new QualifiedIdentifierExpr([unionName, "Variants", id.Name], id.Location);
         return pattern;
     }
 

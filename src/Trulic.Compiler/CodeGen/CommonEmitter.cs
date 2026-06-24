@@ -338,6 +338,23 @@ public static class CommonEmitter
     public static string EscapeCSharpIdentifier(string name) =>
         CSharpKeywords.Contains(name) ? $"@{name}" : name;
 
+    /// <summary>
+    /// The nested backing-record type for a union/error variant (#402). Variant
+    /// backing records are emitted under a nested <c>Variants</c> holder so the
+    /// declared name stays free for the public factory member, so a type pattern
+    /// or <c>is</c> check must name <c>Union.Variants.Name</c> rather than the
+    /// declared <c>Union.Name</c>. Inserts <c>.Variants</c> before the final
+    /// segment: <c>OrderError.NotFound</c> → <c>OrderError.Variants.NotFound</c>,
+    /// and a bare <c>NotFound</c> → <c>Variants.NotFound</c>.
+    /// </summary>
+    public static string VariantBackingType(string qualifiedVariant)
+    {
+        var lastDot = qualifiedVariant.LastIndexOf('.');
+        return lastDot < 0
+            ? $"Variants.{qualifiedVariant}"
+            : $"{qualifiedVariant[..lastDot]}.Variants.{qualifiedVariant[(lastDot + 1)..]}";
+    }
+
     /// <summary>Converts first character to lowercase for parameter names.</summary>
     public static string ToCamelCase(string name) =>
         string.IsNullOrEmpty(name) ? name : char.ToLowerInvariant(name[0]) + name[1..];

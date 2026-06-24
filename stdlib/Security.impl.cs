@@ -56,13 +56,13 @@ public static partial class SecurityFunctions
 
     private static HashAlgorithmName HashName(HashAlgorithm algorithm) => algorithm switch
     {
-        HashAlgorithm.SHA512_ => HashAlgorithmName.SHA512,
+        HashAlgorithm.Variants.SHA512 => HashAlgorithmName.SHA512,
         _ => HashAlgorithmName.SHA256,
     };
 
     private static int KeyLength(HashAlgorithm algorithm) => algorithm switch
     {
-        HashAlgorithm.SHA512_ => 64,
+        HashAlgorithm.Variants.SHA512 => 64,
         _ => 32,
     };
 

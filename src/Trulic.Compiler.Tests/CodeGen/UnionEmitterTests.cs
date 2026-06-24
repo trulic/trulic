@@ -33,11 +33,16 @@ public class UnionEmitterTests
             """);
 
         Assert.Contains("abstract record OrderStatus", code);
-        Assert.Contains("sealed record Draft_() : OrderStatus", code);
-        Assert.Contains("sealed record Confirmed_() : OrderStatus", code);
-        Assert.Contains("sealed record Paid_() : OrderStatus", code);
-        Assert.Contains("public static readonly OrderStatus Draft = new Draft_()", code);
-        Assert.Contains("public static readonly OrderStatus Confirmed = new Confirmed_()", code);
+        // Backing records live in a nested `Variants` holder so the declared
+        // name stays free for the public factory member (#402).
+        Assert.Contains("public static class Variants", code);
+        Assert.Contains("sealed record Draft() : OrderStatus", code);
+        Assert.Contains("sealed record Confirmed() : OrderStatus", code);
+        Assert.Contains("sealed record Paid() : OrderStatus", code);
+        Assert.Contains("public static readonly OrderStatus Draft = new Variants.Draft()", code);
+        Assert.Contains("public static readonly OrderStatus Confirmed = new Variants.Confirmed()", code);
+        // The leaked, underscore-decorated name is gone from the surface.
+        Assert.DoesNotContain("Draft_", code);
     }
 
     [Fact]
@@ -51,8 +56,8 @@ public class UnionEmitterTests
             }
             """);
 
-        Assert.Contains("sealed record Cancelled_(string Reason) : OrderStatus", code);
-        Assert.Contains("public static OrderStatus Cancelled(string reason)", code);
+        Assert.Contains("sealed record Cancelled(string Reason) : OrderStatus", code);
+        Assert.Contains("public static OrderStatus Cancelled(string reason) => new Variants.Cancelled(reason)", code);
         Assert.DoesNotContain("public static readonly OrderStatus Cancelled", code);
     }
 
@@ -67,10 +72,10 @@ public class UnionEmitterTests
             }
             """);
 
-        Assert.Contains("sealed record Active_() : Status", code);
-        Assert.Contains("public static readonly Status Active = new Active_()", code);
-        Assert.Contains("sealed record Suspended_(string Reason) : Status", code);
-        Assert.Contains("public static Status Suspended(string reason)", code);
+        Assert.Contains("sealed record Active() : Status", code);
+        Assert.Contains("public static readonly Status Active = new Variants.Active()", code);
+        Assert.Contains("sealed record Suspended(string Reason) : Status", code);
+        Assert.Contains("public static Status Suspended(string reason) => new Variants.Suspended(reason)", code);
     }
 
     [Fact]
@@ -85,9 +90,9 @@ public class UnionEmitterTests
             """);
 
         Assert.Contains("abstract record PaymentError", code);
-        Assert.Contains("sealed record InsufficientFunds_(decimal Available) : PaymentError", code);
-        Assert.Contains("sealed record CardDeclined_(string Reason) : PaymentError", code);
-        Assert.Contains("public static PaymentError InsufficientFunds(decimal available)", code);
+        Assert.Contains("sealed record InsufficientFunds(decimal Available) : PaymentError", code);
+        Assert.Contains("sealed record CardDeclined(string Reason) : PaymentError", code);
+        Assert.Contains("public static PaymentError InsufficientFunds(decimal available) => new Variants.InsufficientFunds(available)", code);
     }
 
     [Fact]
@@ -147,8 +152,9 @@ public class UnionEmitterTests
         Assert.Contains("<c>Paid</c>", code);
         Assert.Contains("<c>Cancelled(Reason: string)</c>", code);
 
-        // Inner record also carries its variant doc as its own <summary>.
-        Assert.Contains("    /// Customer is still editing.", code);
-        Assert.Contains("    public sealed record Draft_()", code);
+        // Inner record also carries its variant doc as its own <summary>,
+        // now nested inside the Variants holder.
+        Assert.Contains("/// Customer is still editing.", code);
+        Assert.Contains("public sealed record Draft()", code);
     }
 }

@@ -21,9 +21,17 @@ public abstract record DivisionError
 {
     private DivisionError() { }
 
-    public sealed record DivideByZero_(long Attempted) : DivisionError;
+    /// <summary>
+    /// Backing records for each variant. Nested so the public surface —
+    /// factory members and <c>match</c> patterns — uses the declared
+    /// variant name (<c>Name</c>), never a decorated codegen detail.
+    /// </summary>
+    public static class Variants
+    {
+        public sealed record DivideByZero(long Attempted) : DivisionError;
+    }
 
-    public static DivisionError DivideByZero(long attempted) => new DivideByZero_(attempted);
+    public static DivisionError DivideByZero(long attempted) => new Variants.DivideByZero(attempted);
 }
 
 // ==========================================================================

@@ -21,9 +21,17 @@ public abstract record OrderEvent : IDomainEvent
 {
     private OrderEvent() { }
 
-    public sealed record OrderConfirmed_(string OrderId) : OrderEvent;
+    /// <summary>
+    /// Backing records for each variant. Nested so the public surface —
+    /// factory members and <c>match</c> patterns — uses the declared
+    /// variant name (<c>Name</c>), never a decorated codegen detail.
+    /// </summary>
+    public static class Variants
+    {
+        public sealed record OrderConfirmed(string OrderId) : OrderEvent;
+    }
 
-    public static OrderEvent OrderConfirmed(string orderId) => new OrderConfirmed_(orderId);
+    public static OrderEvent OrderConfirmed(string orderId) => new Variants.OrderConfirmed(orderId);
 
     public static ParseResult<OrderEvent> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<OrderEvent> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -80,9 +88,17 @@ public abstract record OrderError
 {
     private OrderError() { }
 
-    public sealed record AlreadyConfirmed_() : OrderError;
+    /// <summary>
+    /// Backing records for each variant. Nested so the public surface —
+    /// factory members and <c>match</c> patterns — uses the declared
+    /// variant name (<c>Name</c>), never a decorated codegen detail.
+    /// </summary>
+    public static class Variants
+    {
+        public sealed record AlreadyConfirmed() : OrderError;
+    }
 
-    public static readonly OrderError AlreadyConfirmed = new AlreadyConfirmed_();
+    public static readonly OrderError AlreadyConfirmed = new Variants.AlreadyConfirmed();
 }
 
 // ==========================================================================

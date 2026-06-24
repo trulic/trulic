@@ -40,7 +40,7 @@ public static class ProjectionEmitter
 
         foreach (var handler in decl.Handlers)
         {
-            sb.AppendLine($"            case {eventType}.{handler.EventVariantName}_ {handler.BindingName}:");
+            sb.AppendLine($"            case {CommonEmitter.VariantBackingType($"{eventType}.{handler.EventVariantName}")} {handler.BindingName}:");
             sb.AppendLine("            {");
             sb.Append(ExpressionEmitter.EmitBlock(handler.Body, "                "));
             sb.AppendLine("            }");

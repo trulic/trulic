@@ -108,13 +108,21 @@ public abstract record OrderStatus
 {
     private OrderStatus() { }
 
-    public sealed record Draft_() : OrderStatus;
-    public sealed record Confirmed_() : OrderStatus;
-    public sealed record Paid_() : OrderStatus;
+    /// <summary>
+    /// Backing records for each variant. Nested so the public surface —
+    /// factory members and <c>match</c> patterns — uses the declared
+    /// variant name (<c>Name</c>), never a decorated codegen detail.
+    /// </summary>
+    public static class Variants
+    {
+        public sealed record Draft() : OrderStatus;
+        public sealed record Confirmed() : OrderStatus;
+        public sealed record Paid() : OrderStatus;
+    }
 
-    public static readonly OrderStatus Draft = new Draft_();
-    public static readonly OrderStatus Confirmed = new Confirmed_();
-    public static readonly OrderStatus Paid = new Paid_();
+    public static readonly OrderStatus Draft = new Variants.Draft();
+    public static readonly OrderStatus Confirmed = new Variants.Confirmed();
+    public static readonly OrderStatus Paid = new Variants.Paid();
 
     public static ParseResult<OrderStatus> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<OrderStatus> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -247,7 +255,7 @@ public static class OrderTransitions
     {
         return self.Status switch
         {
-            OrderStatus.Draft_ => Result.Ok<Order, object>(self with { Status = OrderStatus.Confirmed }),
+            OrderStatus.Variants.Draft => Result.Ok<Order, object>(self with { Status = OrderStatus.Confirmed }),
             _ => Result.Error<Order, object>((object)"Invalid state transition"),
         };
     }
@@ -256,7 +264,7 @@ public static class OrderTransitions
     {
         return self.Status switch
         {
-            OrderStatus.Confirmed_ => Result.Ok<Order, object>(self with { Status = OrderStatus.Paid }),
+            OrderStatus.Variants.Confirmed => Result.Ok<Order, object>(self with { Status = OrderStatus.Paid }),
             _ => Result.Error<Order, object>((object)"Invalid state transition"),
         };
     }

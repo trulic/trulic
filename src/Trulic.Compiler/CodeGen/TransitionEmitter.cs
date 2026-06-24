@@ -108,13 +108,13 @@ public static class TransitionEmitter
                     if (check.Because is not null)
                         sb.AppendLine($"            // {check.Because}");
 
-                    sb.AppendLine($"            {statusUnionType}.{sourceVariant}_ => !({condition})");
+                    sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{statusUnionType}.{sourceVariant}")} => !({condition})");
                     sb.AppendLine($"                ? Result.Error<{shapeName}, object>((object){rejection})");
                     sb.AppendLine($"                : Result.Ok<{shapeName}, object>(self with {{ {updatesStr} }}),");
                 }
                 else
                 {
-                    sb.AppendLine($"            {statusUnionType}.{sourceVariant}_ => Result.Ok<{shapeName}, object>(self with {{ {updatesStr} }}),");
+                    sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{statusUnionType}.{sourceVariant}")} => Result.Ok<{shapeName}, object>(self with {{ {updatesStr} }}),");
                 }
             }
         }

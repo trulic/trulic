@@ -133,7 +133,7 @@ public class CodeGenExecutionTests
 
         Assert.True((bool)PropertyOf(result, "IsError")!);
         var error = PropertyOf(result, "Error")!;
-        Assert.Equal("Unexpected_", error.GetType().Name);
+        Assert.Equal("Unexpected", error.GetType().Name);
         Assert.Equal("Test.Ext.Sha256", PropertyOf(error, "Extern"));
         Assert.Contains("InvalidOperationException", (string)PropertyOf(error, "ExceptionType")!);
         Assert.Equal("boom", PropertyOf(error, "Detail"));
@@ -166,7 +166,7 @@ public class CodeGenExecutionTests
 
         Assert.True((bool)PropertyOf(result, "IsError")!);
         var error = PropertyOf(result, "Error")!;
-        Assert.Equal("Unexpected_", error.GetType().Name);
+        Assert.Equal("Unexpected", error.GetType().Name);
         Assert.Equal("Test.Ext.FromHex", PropertyOf(error, "Extern"));
         Assert.Contains("FormatException", (string)PropertyOf(error, "ExceptionType")!);
         Assert.Equal("bad hex", PropertyOf(error, "Detail"));

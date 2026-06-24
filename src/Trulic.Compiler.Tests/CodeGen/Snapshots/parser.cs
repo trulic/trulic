@@ -89,11 +89,19 @@ public abstract record Method
 {
     private Method() { }
 
-    public sealed record Cash_() : Method;
-    public sealed record Card_(string Last4) : Method;
+    /// <summary>
+    /// Backing records for each variant. Nested so the public surface —
+    /// factory members and <c>match</c> patterns — uses the declared
+    /// variant name (<c>Name</c>), never a decorated codegen detail.
+    /// </summary>
+    public static class Variants
+    {
+        public sealed record Cash() : Method;
+        public sealed record Card(string Last4) : Method;
+    }
 
-    public static readonly Method Cash = new Cash_();
-    public static Method Card(string last4) => new Card_(last4);
+    public static readonly Method Cash = new Variants.Cash();
+    public static Method Card(string last4) => new Variants.Card(last4);
 
     public static ParseResult<Method> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<Method> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

@@ -422,8 +422,10 @@ public static class ManifestEmitter
         sb.AppendLine("                    ctx.Pass();");
     }
 
-    /// <summary>Variants emit as nested records suffixed with <c>_</c>.</summary>
-    private static string VariantRecordType(string variantTypeName) => variantTypeName + "_";
+    /// <summary>Variants emit as records under a nested <c>Variants</c> holder
+    /// (#402); a type pattern names <c>Union.Variants.Name</c>.</summary>
+    private static string VariantRecordType(string variantTypeName) =>
+        CommonEmitter.VariantBackingType(variantTypeName);
 
     /// <summary>Resolves a union/error variant field's declared type within the module.</summary>
     private static TypeRef? ResolveVariantFieldType(
@@ -1174,21 +1176,13 @@ public static class ManifestEmitter
 
     private static string? ExtractVariantTypeName(AstNode node)
     {
-        // OrderError.NotFound → OrderError.NotFound_  (variant nested record)
+        // OrderError.NotFound → OrderError.Variants.NotFound  (nested backing record, #402)
         switch (node)
         {
             case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                {
-                    var variant = qid.Parts[^1];
-                    var prefix = string.Join(".", qid.Parts.Take(qid.Parts.Count - 1));
-                    return $"{prefix}.{variant}_";
-                }
+                return CommonEmitter.VariantBackingType(string.Join(".", qid.Parts));
             case CallExpr { Target: QualifiedIdentifierExpr cqid } when cqid.Parts.Count >= 2:
-                {
-                    var variant = cqid.Parts[^1];
-                    var prefix = string.Join(".", cqid.Parts.Take(cqid.Parts.Count - 1));
-                    return $"{prefix}.{variant}_";
-                }
+                return CommonEmitter.VariantBackingType(string.Join(".", cqid.Parts));
             default:
                 return null;
         }

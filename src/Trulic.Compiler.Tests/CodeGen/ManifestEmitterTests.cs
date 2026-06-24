@@ -741,7 +741,7 @@ public class ManifestEmitterTests
 
         Assert.Contains("__events", code);
         Assert.Contains("__evt0", code);
-        Assert.Contains("Reserved_", code);
+        Assert.Contains("Variants.Reserved", code);
         Assert.Contains("ctx.Pass()", code);
     }
 

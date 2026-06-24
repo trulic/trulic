@@ -23,13 +23,21 @@ public abstract record PaymentMethod
 {
     private PaymentMethod() { }
 
-    public sealed record Cash_() : PaymentMethod;
-    public sealed record Card_(string Last4) : PaymentMethod;
-    public sealed record BankTransfer_(string Iban, string Reference) : PaymentMethod;
+    /// <summary>
+    /// Backing records for each variant. Nested so the public surface —
+    /// factory members and <c>match</c> patterns — uses the declared
+    /// variant name (<c>Name</c>), never a decorated codegen detail.
+    /// </summary>
+    public static class Variants
+    {
+        public sealed record Cash() : PaymentMethod;
+        public sealed record Card(string Last4) : PaymentMethod;
+        public sealed record BankTransfer(string Iban, string Reference) : PaymentMethod;
+    }
 
-    public static readonly PaymentMethod Cash = new Cash_();
-    public static PaymentMethod Card(string last4) => new Card_(last4);
-    public static PaymentMethod BankTransfer(string iban, string reference) => new BankTransfer_(iban, reference);
+    public static readonly PaymentMethod Cash = new Variants.Cash();
+    public static PaymentMethod Card(string last4) => new Variants.Card(last4);
+    public static PaymentMethod BankTransfer(string iban, string reference) => new Variants.BankTransfer(iban, reference);
 
     public static ParseResult<PaymentMethod> Parse(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static ParseResult<PaymentMethod> ParseDraft(IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
