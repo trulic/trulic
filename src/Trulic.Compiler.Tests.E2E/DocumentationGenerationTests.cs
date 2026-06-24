@@ -155,8 +155,11 @@ public class DocumentationGenerationTests
                 $"Missing committed Markdown for module '{module.Name}': {committedMdPath}. " +
                 $"Regenerate with: dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid");
 
+            // Pass the full module set (as the CLI does) so injected error
+            // variants originating in another module render identically to the
+            // committed artifact.
             var freshMd = NormalizeLineEndings(
-                DocumentationMarkdownEmitter.Emit(module, config, externTaint, out _, status));
+                DocumentationMarkdownEmitter.Emit(module, config, externTaint, out _, status, modules));
             var committedMd = NormalizeLineEndings(File.ReadAllText(committedMdPath));
             AssertEqualWithRegenHint(committedMd, freshMd, committedMdPath, regenInputArg, regenOutputArg);
         }
