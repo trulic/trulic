@@ -424,6 +424,33 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
+    public void Facade_RejectingFunction_NoValidatedAlias_TypedChannel_Compiles()
+    {
+        // A facade over a rejecting function whose alias param has no checks
+        // rides the function's typed `Result<T, U>` channel (not `object`).
+        // The emitted facade must compile under NRT-strict.
+        AssertEmittedCodeCompiles("""
+            module Test.Facade
+
+            type Label: String
+
+            error OrderError {
+              TooLow
+            }
+
+            pure Process(label: Label, count: Integer): Boolean
+              rejects OrderError
+              check count > 0 rejects OrderError.TooLow
+              verify "positive count processes" {
+                ("x", 1) == true
+              }
+            {
+              return true;
+            }
+            """);
+    }
+
+    [Fact]
     public void PureFunction_WithReject_Compiles()
     {
         // Use CSharpEmitter.Emit(module) to get the full module output
@@ -450,35 +477,6 @@ public class CodeGenCompilationTests
         var module = TrulicParser.Parse(source);
         Assert.Equal(2, module.Declarations.Count);
         AssertEmittedCodeCompiles(source);
-    }
-
-    [Fact]
-    public void Facade_RejectingFunction_TypedErrorChannel_Compiles()
-    {
-        // A facade over a function that rejects a domain union returns that
-        // union (not `object`), constructing the injected `InvalidInput`
-        // variant on a validation failure. The emitted `OrderError.InvalidInput`
-        // must exist and compile under NRT-strict.
-        AssertEmittedCodeCompiles("""
-            module Test.Facade
-
-            type Amount: Decimal
-              check value > 0.0 rejects InvalidAmount("must be positive")
-
-            error OrderError {
-              TooLow
-            }
-
-            pure Process(amount: Amount): Boolean
-              rejects OrderError
-              check amount > 0.0 rejects OrderError.TooLow
-              verify "valid amount processes" {
-                (5.0) == true
-              }
-            {
-              return true;
-            }
-            """);
     }
 
     [Fact]

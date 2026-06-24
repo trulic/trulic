@@ -232,12 +232,6 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             diagnostics.AddRange(ComparisonOperatorAnalyzer.Analyze(module, rewrittenModules));
 
-        // An error union used as an input-binding facade rejection type gains an
-        // injected `InvalidInput` variant; a user declaration of that name is
-        // reserved (TRULIC2058), mirroring the transition InvalidState reservation.
-        foreach (var module in rewrittenModules)
-            diagnostics.AddRange(FacadeRejectionAnalyzer.Analyze(module, rewrittenModules));
-
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no

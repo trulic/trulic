@@ -422,10 +422,8 @@ public static class TransitionAnalyzer
                             .Where(f => f.Declaration is FunctionDecl)
                             .Select(f => (FunctionDecl)f.Declaration),
                         // #415: a transition-rejection union must cover its
-                        // injected InvalidState variant in an exhaustive match;
-                        // a facade-rejection union likewise covers InvalidInput.
-                        symbols.TransitionRejectionUnions.Contains(errorDecl.Name),
-                        symbols.FacadeRejectionUnions.Contains(errorDecl.Name))),
+                        // injected InvalidState variant in an exhaustive match.
+                        symbols.TransitionRejectionUnions.Contains(errorDecl.Name))),
                 BuiltInMarker when string.Equals(entry.Name, "ExternFault", StringComparison.Ordinal) => new MatchSubject(
                     entry.Name,
                     ExternContracts.GetEffectiveErrorVariants(

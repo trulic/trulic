@@ -114,10 +114,11 @@ public class FacadeEmitterTests
     }
 
     [Fact]
-    public void Emit_FunctionWithRejects_UsesDeclaredUnionErrorType()
+    public void Emit_FunctionWithRejects_NoValidatedAlias_UsesDeclaredUnionErrorType()
     {
-        // The facade rides the function's own typed error channel rather than
-        // erasing it to `object`.
+        // No alias param has checks, so validation can't fail — the only error
+        // source is the function's rejection, so the facade rides its typed
+        // `U` channel rather than erasing to `object`.
         var func = MakeFunction(rejects: TypeRef.Simple("OrderError"));
         var alias = MakeAlias();
         var result = FacadeEmitter.Emit([func], [alias]);
@@ -129,26 +130,22 @@ public class FacadeEmitterTests
     }
 
     [Fact]
-    public void Emit_RejectingFunction_ValidationFailure_ConstructsInvalidInput()
+    public void Emit_FunctionWithRejects_AndValidatedAlias_UsesObjectErrorType()
     {
-        // A validation failure on a rejecting function's facade is reported as
-        // the union's injected InvalidInput variant naming the bad parameter,
-        // on the same typed channel as a domain rejection.
+        // A validated alias param introduces a second, heterogeneous error
+        // source (the validation string), so the channel stays `object`.
         var check = new CheckClause(
             new LiteralExpr(LiteralKind.Boolean, "true", Loc),
             new LiteralExpr(LiteralKind.String, "invalid", Loc),
             null,
             Loc);
-        var alias = MakeAlias(checks: [check]);
         var func = MakeFunction(rejects: TypeRef.Simple("OrderError"));
+        var alias = MakeAlias(checks: [check]);
         var result = FacadeEmitter.Emit([func], [alias]);
 
         Assert.NotNull(result);
-        Assert.Contains("Money.Validate(amount)", result);
-        Assert.Contains("OrderError.InvalidInput(\"amount\")", result);
-        // No string message and no object erasure on a typed channel.
-        Assert.DoesNotContain("\"Invalid Money", result);
-        Assert.DoesNotContain(", object>", result);
+        Assert.Contains("Result<bool, object>", result);
+        Assert.Contains("Invalid Money", result);
     }
 
     [Fact]

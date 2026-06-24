@@ -40,8 +40,7 @@ internal static class ExternContracts
         string errorTypeName,
         IReadOnlyList<UnionVariant> declaredVariants,
         IEnumerable<FunctionDecl> functions,
-        bool injectInvalidState = false,
-        bool injectInvalidInput = false)
+        bool injectInvalidState = false)
     {
         var variants = declaredVariants.ToList();
         if (HasUnexpectedVariant(errorTypeName, functions)
@@ -54,13 +53,6 @@ internal static class ExternContracts
         if (injectInvalidState
             && !variants.Any(v => string.Equals(v.Name, "InvalidState", StringComparison.Ordinal)))
             variants.Add(BuildInvalidStateVariant());
-        // A union used as an input-binding facade rejection type gains an
-        // InvalidInput variant carrying the offending parameter name, so the
-        // facade can report a validation failure on the same typed channel as
-        // the function's own rejection rather than erasing it to `object`.
-        if (injectInvalidInput
-            && !variants.Any(v => string.Equals(v.Name, "InvalidInput", StringComparison.Ordinal)))
-            variants.Add(BuildInvalidInputVariant());
         return variants;
     }
 
@@ -68,9 +60,8 @@ internal static class ExternContracts
         string errorTypeName,
         IReadOnlyList<UnionVariant> declaredVariants,
         IEnumerable<FunctionDecl> functions,
-        bool injectInvalidState = false,
-        bool injectInvalidInput = false) =>
-        [.. GetEffectiveErrorVariants(errorTypeName, declaredVariants, functions, injectInvalidState, injectInvalidInput).Select(v => v.Name)];
+        bool injectInvalidState = false) =>
+        [.. GetEffectiveErrorVariants(errorTypeName, declaredVariants, functions, injectInvalidState).Select(v => v.Name)];
 
     internal static bool HasUnexpectedVariant(string errorTypeName, IEnumerable<FunctionDecl> functions) =>
         string.Equals(errorTypeName, ExternFaultType.Name, StringComparison.Ordinal)
@@ -104,15 +95,6 @@ internal static class ExternContracts
         new(
             "InvalidState",
             [],
-            null,
-            new SourceLocation(0, 0));
-
-    private static UnionVariant BuildInvalidInputVariant() =>
-        new(
-            "InvalidInput",
-            [
-                new FieldDecl("Parameter", TypeRef.Simple("String"), [], null, null, new SourceLocation(0, 0))
-            ],
             null,
             new SourceLocation(0, 0));
 

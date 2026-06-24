@@ -399,10 +399,8 @@ public sealed class ContractValidator
     {
         var entry = _symbols.ResolveType(errorTypeName);
         // #415: a union used as a transition rejection type gains an injected
-        // InvalidState variant, so a match on it must cover InvalidState too;
-        // a facade-rejection union likewise gains InvalidInput.
+        // InvalidState variant, so a match on it must cover InvalidState too.
         var injectInvalidState = _symbols.TransitionRejectionUnions.Contains(errorTypeName);
-        var injectInvalidInput = _symbols.FacadeRejectionUnions.Contains(errorTypeName);
         if (entry?.Declaration is ErrorDecl errorDecl)
             return ExternContracts.GetEffectiveErrorVariantNames(
                 errorTypeName,
@@ -410,8 +408,7 @@ public sealed class ContractValidator
                 _symbols.AllFunctions
                     .Where(f => f.Declaration is FunctionDecl)
                     .Select(f => (FunctionDecl)f.Declaration),
-                injectInvalidState,
-                injectInvalidInput);
+                injectInvalidState);
 
         if (string.Equals(errorTypeName, "ExternFault", StringComparison.Ordinal))
             return ExternContracts.GetEffectiveErrorVariantNames(

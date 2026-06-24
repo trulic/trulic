@@ -88,44 +88,6 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
-    public void FacadeRejectionUnion_SurfacesInjectedInvalidInput()
-    {
-        // A function with a validated alias parameter that rejects OrderError
-        // gets an injected `InvalidInput` variant (the facade's validation
-        // channel); the artifact must surface it, flagged injected.
-        using var doc = ParseJson(EmitJson("""
-            module App.Orders
-
-            type Amount: Decimal
-              check value > 0.0 rejects InvalidAmount("must be positive")
-
-            error OrderError {
-              TooLow
-            }
-
-            pure Process(amount: Amount): Boolean
-              rejects OrderError
-              check amount > 0.0 rejects OrderError.TooLow
-              verify "valid amount processes" {
-                (5.0) == true
-              }
-            {
-              return true;
-            }
-            """));
-
-        var variants = FindErrorVariants(doc, "OrderError");
-        var names = variants.EnumerateArray().Select(v => v.GetProperty("name").GetString()).ToList();
-
-        Assert.Equal(1, names.Count(n => n == "InvalidInput"));
-        var injected = variants.EnumerateArray().Single(v => v.GetProperty("name").GetString() == "InvalidInput");
-        Assert.True(injected.GetProperty("injected").GetBoolean());
-        // Declared variant present and NOT flagged injected.
-        var declared = variants.EnumerateArray().Single(v => v.GetProperty("name").GetString() == "TooLow");
-        Assert.False(declared.TryGetProperty("injected", out _));
-    }
-
-    [Fact]
     public void ErrorNotRejectedByAnyExtern_HasNoInjectedVariant()
     {
         using var doc = ParseJson(EmitJson("""

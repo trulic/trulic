@@ -1,5 +1,4 @@
 using System.Text;
-using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
@@ -95,14 +94,22 @@ public static class FacadeEmitter
                 parameters.Add(CommonEmitter.CapabilityParameter(cap));
         }
 
-        // Error type: when the function rejects a domain union, the facade
-        // returns that same union (a validation failure is reported as its
-        // injected `InvalidInput` variant) rather than erasing the channel to
-        // `object`. A non-rejecting function's facade has only validation
-        // failures, carried as `string`.
+        // Error channel:
+        //  * rejects U, no validatable alias param → the only error source is the
+        //    function's own rejection, so ride its typed `U` channel directly.
+        //  * rejects U *and* a validated alias param → two heterogeneous error
+        //    sources (an input-validation string and the domain rejection `U`),
+        //    so the channel stays `object`. Typing it would mean injecting a
+        //    facade-validation variant into `U`, which would pollute `U` for
+        //    every non-facade consumer's exhaustive matches — see #452 discussion.
+        //  * no rejects → validation-only errors, carried as `string`.
         var returnType = CommonEmitter.ResolveType(func.ReturnType, context);
-        var rejectsType = func.Rejects is not null ? CommonEmitter.ResolveType(func.Rejects, context) : null;
-        var errorType = rejectsType ?? "string";
+        var hasValidatedAliasParam = aliasParams.Any(ap => ap.Alias.Checks.Count > 0);
+        string errorType;
+        if (func.Rejects is not null)
+            errorType = hasValidatedAliasParam ? "object" : CommonEmitter.ResolveType(func.Rejects, context);
+        else
+            errorType = "string";
         var fullReturnType = $"Result<{returnType}, {errorType}>";
 
         sb.AppendLine($"    public static {fullReturnType} {func.Name}({string.Join(", ", parameters)})");
@@ -116,14 +123,8 @@ public static class FacadeEmitter
 
             if (alias.Checks.Count > 0)
             {
-                // A validation failure rides the same typed channel: the
-                // union's injected InvalidInput variant names the bad parameter
-                // when the function rejects, otherwise a plain string message.
-                var errorValue = rejectsType is not null
-                    ? $"{rejectsType}.{FacadeRejections.InjectedVariantName}(\"{varName}\")"
-                    : $"\"Invalid {typeName} for parameter '{varName}'\"";
                 sb.AppendLine($"        if (!{typeName}.Validate({varName}))");
-                sb.AppendLine($"            return Result.Error<{returnType}, {errorType}>({errorValue});");
+                sb.AppendLine($"            return Result.Error<{returnType}, {errorType}>(\"Invalid {typeName} for parameter '{varName}'\");");
             }
         }
 

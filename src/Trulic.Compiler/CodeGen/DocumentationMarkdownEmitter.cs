@@ -258,8 +258,7 @@ public static class DocumentationMarkdownEmitter
         if (errors.Count > 0)
             WriteErrorsSection(sb, errors,
                 visibleModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()).ToList(),
-                TransitionRejections.CollectUnions(visibleModules),
-                FacadeRejections.CollectUnions(visibleModules));
+                TransitionRejections.CollectUnions(visibleModules));
 
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         if (shapes.Count > 0)
@@ -366,8 +365,7 @@ public static class DocumentationMarkdownEmitter
 
     private static void WriteErrorsSection(
         StringBuilder sb, List<ErrorDecl> errors,
-        IReadOnlyList<FunctionDecl> functions, HashSet<string> transitionUnions,
-        HashSet<string> facadeUnions)
+        IReadOnlyList<FunctionDecl> functions, HashSet<string> transitionUnions)
     {
         sb.Append("## Errors\n\n");
         foreach (var e in errors)
@@ -375,13 +373,12 @@ public static class DocumentationMarkdownEmitter
             sb.Append("### `").Append(e.Name).Append("`\n\n");
             WriteDoc(sb, e.Doc);
             // #380: render the effective surface — declared variants plus any
-            // codegen injects (Unexpected / InvalidState / InvalidInput) —
-            // marking the injected ones, so the rendered docs match the emitted
-            // error type.
+            // codegen injects (Unexpected / InvalidState) — marking the injected
+            // ones, so the rendered docs match the emitted error type.
             var declaredNames = new HashSet<string>(
                 e.Variants.Select(v => v.Name), System.StringComparer.Ordinal);
             var effective = ExternContracts.GetEffectiveErrorVariants(
-                e.Name, e.Variants, functions, transitionUnions.Contains(e.Name), facadeUnions.Contains(e.Name));
+                e.Name, e.Variants, functions, transitionUnions.Contains(e.Name));
             var injectedNames = new HashSet<string>(
                 effective.Select(v => v.Name).Where(n => !declaredNames.Contains(n)),
                 System.StringComparer.Ordinal);

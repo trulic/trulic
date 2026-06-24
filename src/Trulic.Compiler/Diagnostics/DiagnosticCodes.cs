@@ -373,16 +373,6 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ReservedInvalidStateVariant = "TRULIC2057";
 
-    /// <summary>
-    /// An error union used as an input-binding facade rejection type declares
-    /// its own <c>InvalidInput</c> variant. The compiler injects an
-    /// <c>InvalidInput(Parameter: String)</c> variant into such a union so the
-    /// facade can report a validation failure on the function's typed error
-    /// channel; the name is therefore reserved. The fix is to rename the user
-    /// variant.
-    /// </summary>
-    public const string ReservedInvalidInputVariant = "TRULIC2058";
-
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

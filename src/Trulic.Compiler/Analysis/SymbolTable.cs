@@ -276,19 +276,6 @@ public sealed class SymbolTable
         _transitionRejectionUnions ??=
             TransitionRejections.CollectUnions(AllTypes.Select(e => e.Declaration));
 
-    private HashSet<string>? _facadeRejectionUnions;
-
-    /// <summary>
-    /// The domain error unions that are the rejection type of an input-binding
-    /// facade emitting validation, across every registered declaration; these
-    /// gain an injected <c>InvalidInput</c> variant. Computed once and cached,
-    /// for the same reason as <see cref="TransitionRejectionUnions"/>.
-    /// </summary>
-    public HashSet<string> FacadeRejectionUnions =>
-        _facadeRejectionUnions ??=
-            FacadeRejections.CollectUnions(
-                AllTypes.Concat(AllFunctions).Select(e => (e.ModuleName, e.Declaration)));
-
     // -----------------------------------------------------------------------
 
     private void RegisterType(string name, AstNode decl, string moduleName)
