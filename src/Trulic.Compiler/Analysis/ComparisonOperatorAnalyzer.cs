@@ -44,20 +44,25 @@ public static class ComparisonOperatorAnalyzer
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
 
-        // Resolve every visible alias name to its base type, following
-        // alias-of-alias chains with a cycle guard. Last-wins on duplicate keys
-        // (duplicates are reported as TRULIC2003 elsewhere; this analyzer must
-        // not crash on them).
-        var direct = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        // Resolve alias names to their base type, keyed by (declaring module
+        // segment, alias name). Keying by module prevents a same-named alias in
+        // an unrelated module from flipping resolution — e.g. `type Digest: Bytes`
+        // in one module and `type Digest: Integer` in another no longer collide
+        // (the prior flat, bare-name map was last-wins across all modules).
+        var byModule = new Dictionary<(string Module, string Name), string>();
         foreach (var m in allModules)
+        {
+            var seg = ModuleSegment(m.Name);
             foreach (var a in m.Declarations.OfType<TypeAliasDecl>())
-                direct[a.Name] = a.BaseType.Name;
+                byModule[(seg, a.Name)] = a.BaseType.Name;
+        }
 
+        var localSegment = ModuleSegment(module.Name);
         var diagnostics = new List<Diagnostic>();
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
         {
-            var successBase = ResolveBase(ExternContracts.GetSuccessType(fn).Name, direct);
+            var successBase = ResolveBase(ExternContracts.GetSuccessType(fn).Name, byModule, localSegment);
             if (!OrderlessBaseTypes.Contains(successBase))
                 continue;
 
@@ -88,12 +93,36 @@ public static class ComparisonOperatorAnalyzer
         }
     }
 
-    private static string ResolveBase(string name, Dictionary<string, string> aliasBase)
+    /// <summary>The last segment of a dotted module path — the default import
+    /// alias and the scope a qualified type reference (<c>Shared.Digest</c>)
+    /// names.</summary>
+    private static string ModuleSegment(string moduleName)
+    {
+        var dot = moduleName.LastIndexOf('.');
+        return dot >= 0 ? moduleName[(dot + 1)..] : moduleName;
+    }
+
+    /// <summary>
+    /// Resolve a (possibly module-qualified) type name to its base, following
+    /// alias-of-alias chains with a cycle guard. A bare name resolves in
+    /// <paramref name="localSegment"/>'s scope; a qualified name
+    /// (<c>Shared.Digest</c>) resolves in the named module's scope.
+    /// </summary>
+    private static string ResolveBase(
+        string name, Dictionary<(string Module, string Name), string> aliasBase, string localSegment)
     {
         var current = name;
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
-        while (aliasBase.TryGetValue(current, out var next) && seen.Add(current))
+        while (seen.Add(current))
+        {
+            var dot = current.LastIndexOf('.');
+            var key = dot >= 0
+                ? (ModuleSegment(current[..dot]), current[(dot + 1)..])
+                : (localSegment, current);
+            if (!aliasBase.TryGetValue(key, out var next))
+                break;
             current = next;
+        }
         return current;
     }
 }

@@ -97,4 +97,37 @@ public class ComparisonOperatorAnalyzerTests
         var hit = Assert.Single(d);
         Assert.Equal(DiagnosticCodes.UnsupportedComparisonOperator, hit.Code);
     }
+
+    [Fact]
+    public void CrossModuleAliasCollision_ResolvesInDeclaringModuleScope()
+    {
+        // Two modules declare a same-named alias `Digest` over different bases.
+        // Resolution is scoped per declaring module, so the Integer alias can no
+        // longer (depending on processing order) mask the Bytes one.
+        var bytesMod = TrulicParser.Parse("""
+            extern module Hashing impl "H.impl.cs"
+            type Digest: Bytes
+            public extern Hash(data: Bytes): Digest
+              verify "ordering" {
+                (Bytes.Empty) < Bytes.FromHex("0102")
+              }
+            """);
+        var intMod = TrulicParser.Parse("""
+            module Counting
+            type Digest: Integer
+            pure Count(n: Integer): Digest
+              verify "monotone" { (3) > 5 }
+            { return n; }
+            """);
+        var both = new[] { bytesMod, intMod };
+
+        // The Bytes-aliased module is still flagged for the ordering row.
+        var bytesDiags = ComparisonOperatorAnalyzer.Analyze(bytesMod, both);
+        Assert.Single(bytesDiags, d => d.Code == DiagnosticCodes.UnsupportedComparisonOperator);
+
+        // The Integer-aliased module is orderable — the foreign Bytes alias
+        // must not bleed in and produce a false positive.
+        var intDiags = ComparisonOperatorAnalyzer.Analyze(intMod, both);
+        Assert.Empty(intDiags);
+    }
 }
