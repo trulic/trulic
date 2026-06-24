@@ -53,6 +53,58 @@ public class CodeGenExecutionTests
     }
 
     // -----------------------------------------------------------------
+    // #414: capability params are nullable optionals; omitting one injects
+    // the documented runtime default rather than a valid-looking epoch.
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void ContextualFunction_OmittedMoment_InjectsNow_NotMinValue()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Cap
+            contextual Stamp(): DateTime
+              using [Moment]
+            {
+              return Moment;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Cap", "Stamp");
+        var before = DateTimeOffset.UtcNow.AddMinutes(-1);
+
+        // Caller omits `moment` — pass null for the nullable optional. The body
+        // must coalesce to the runtime default (UtcNow), not DateTimeOffset
+        // .MinValue (what `= default` produced before the fix).
+        var result = (DateTimeOffset)method.Invoke(null, new object?[] { null })!;
+
+        Assert.NotEqual(DateTimeOffset.MinValue, result);
+        Assert.True(result >= before,
+            $"Injected Moment {result:O} should be ~now, not the epoch.");
+    }
+
+    [Fact]
+    public void ContextualFunction_ProvidedMoment_IsUsedVerbatim()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Cap
+            contextual Stamp(): DateTime
+              using [Moment]
+            {
+              return Moment;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Cap", "Stamp");
+        var explicitMoment = new DateTimeOffset(2026, 1, 20, 12, 0, 0, TimeSpan.Zero);
+
+        // A supplied value flows through unchanged — the default is only for
+        // the omitted case (this is what keeps verification deterministic).
+        var result = (DateTimeOffset)method.Invoke(null, new object?[] { explicitMoment })!;
+
+        Assert.Equal(explicitMoment, result);
+    }
+
+    // -----------------------------------------------------------------
     // Lambda collection intrinsics — verify runtime behavior, not just
     // that the emitted C# compiles.
     // -----------------------------------------------------------------

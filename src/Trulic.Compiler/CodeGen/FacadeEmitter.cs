@@ -85,14 +85,13 @@ public static class FacadeEmitter
             }
         }
 
-        // Add capability params for contextual functions
+        // Add capability params for contextual functions as nullable optionals
+        // (#414); the value flows through to the underlying function, which
+        // injects the runtime default when it is null.
         if (func.Kind == FunctionKind.Contextual)
         {
             foreach (var cap in func.Capabilities)
-            {
-                var capType = MapCapabilityType(cap);
-                parameters.Add($"{capType} {CommonEmitter.ToCamelCase(cap)} = default");
-            }
+                parameters.Add(CommonEmitter.CapabilityParameter(cap));
         }
 
         // Error type: use object when function has rejects (preserves structured errors for pattern matching),
@@ -154,14 +153,4 @@ public static class FacadeEmitter
         sb.AppendLine("    }");
         sb.AppendLine();
     }
-
-    private static string MapCapabilityType(string capability) => capability switch
-    {
-        "Moment" => "DateTimeOffset",
-        "CauseId" => "Guid",
-        // ulong matches IVerificationRunContext.Seed and VerifyEntry.LogicHash
-        // so the verification runtime can forward ctx.Seed without casting.
-        "Seed" => "ulong",
-        _ => "object"
-    };
 }

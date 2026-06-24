@@ -183,6 +183,8 @@ public class TransitionEmitterTests
             }
             """);
 
-        Assert.Contains("DateTimeOffset moment = default", code);
+        // §4.1: nullable optional + injected runtime default (#414).
+        Assert.Contains("DateTimeOffset? moment = null", code);
+        Assert.Contains("var __cap_moment = moment ?? System.DateTimeOffset.UtcNow;", code);
     }
 }

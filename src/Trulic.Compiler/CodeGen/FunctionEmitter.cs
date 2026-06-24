@@ -71,13 +71,11 @@ public static class FunctionEmitter
         }
 
         // Contextual functions get capability parameters as nullable optionals
+        // (#414); the body injects the runtime default for any the caller omits.
         if (decl.Kind == FunctionKind.Contextual)
         {
             foreach (var cap in decl.Capabilities)
-            {
-                var capType = MapCapabilityType(cap);
-                parameters.Add($"{capType} {CommonEmitter.ToCamelCase(cap)} = default");
-            }
+                parameters.Add(CommonEmitter.CapabilityParameter(cap));
         }
 
         return parameters;
@@ -216,6 +214,13 @@ public static class FunctionEmitter
         // #344: record the input parameters first (binding ids 0..n-1) so the
         // failure trace shows what the function was called with.
         EmitParameterBindings(sb, decl, indent);
+
+        // #414: inject the runtime default for any capability the caller omitted,
+        // binding a non-null local the body references. Contextual only — pure
+        // and extern functions have no capabilities.
+        foreach (var cap in decl.Capabilities)
+            sb.AppendLine($"{indent}{CommonEmitter.CapabilityDefaultBinding(cap)}");
+
         if (emitsType is not null)
         {
             sb.AppendLine($"{indent}var __intents = new List<IDomainIntent>();");
@@ -299,17 +304,6 @@ public static class FunctionEmitter
         // member don't inherit the last statement's .trulic mapping.
         sb.Append(ExpressionEmitter.ResetLineMapping(indent));
     }
-
-    private static string MapCapabilityType(string capability) => capability switch
-    {
-        "Moment" => "DateTimeOffset",
-        "CauseId" => "Guid",
-        // `ulong` matches IVerificationRunContext.Seed and VerifyEntry.LogicHash
-        // (both ulong), so the runtime can forward ctx.Seed straight into
-        // emitted contextual calls without an unsafe cast.
-        "Seed" => "ulong",
-        _ => "object"
-    };
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="resolvedCSharpType"/> is eligible

@@ -60,15 +60,16 @@ public static class TransitionEmitter
             parameters.Add($"{CommonEmitter.ResolveType(p.Type)} {CommonEmitter.ToCamelCase(p.Name)}");
         }
         foreach (var cap in capabilities)
-        {
-            var capType = MapCapabilityType(cap);
-            parameters.Add($"{capType} {CommonEmitter.ToCamelCase(cap)} = default");
-        }
+            parameters.Add(CommonEmitter.CapabilityParameter(cap));
 
         var paramStr = string.Join(", ", parameters);
 
         sb.AppendLine($"    public static Result<{shapeName}, object> {entry.Name}({paramStr})");
         sb.AppendLine("    {");
+        // #414: inject the runtime default for any capability the caller omitted,
+        // binding a non-null local the `with` updates and guards reference.
+        foreach (var cap in capabilities)
+            sb.AppendLine($"        {CommonEmitter.CapabilityDefaultBinding(cap)}");
         sb.AppendLine($"        return self.{statusField} switch");
         sb.AppendLine("        {");
 
@@ -145,12 +146,4 @@ public static class TransitionEmitter
         };
     }
 
-    private static string MapCapabilityType(string capability) => capability switch
-    {
-        "Moment" => "DateTimeOffset",
-        "CauseId" => "Guid",
-        // ulong matches IVerificationRunContext.Seed and VerifyEntry.LogicHash.
-        "Seed" => "ulong",
-        _ => "object"
-    };
 }

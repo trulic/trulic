@@ -106,9 +106,11 @@ public class FacadeEmitterTests
         var result = FacadeEmitter.Emit([func], [alias]);
 
         Assert.NotNull(result);
-        Assert.Contains("DateTimeOffset moment = default", result);
-        Assert.Contains("Guid causeId = default", result);
-        Assert.Contains("long seed = default", result);
+        // Capabilities are nullable optionals (#414) so the underlying function
+        // can tell "omitted" from a real value and inject the runtime default.
+        Assert.Contains("DateTimeOffset? moment = null", result);
+        Assert.Contains("Guid? causeId = null", result);
+        Assert.Contains("ulong? seed = null", result);
     }
 
     [Fact]
@@ -193,7 +195,7 @@ public class FacadeEmitterTests
     [Theory]
     [InlineData("Moment", "DateTimeOffset")]
     [InlineData("CauseId", "Guid")]
-    [InlineData("Seed", "long")]
+    [InlineData("Seed", "ulong")]
     [InlineData("Unknown", "object")]
     public void Emit_CapabilityTypeMapping(string capability, string expectedType)
     {
@@ -202,6 +204,7 @@ public class FacadeEmitterTests
         var result = FacadeEmitter.Emit([func], [alias]);
 
         Assert.NotNull(result);
-        Assert.Contains($"{expectedType} ", result);
+        // Nullable optional (#414): `<Type>? <name> = null`.
+        Assert.Contains($"{expectedType}? ", result);
     }
 }
