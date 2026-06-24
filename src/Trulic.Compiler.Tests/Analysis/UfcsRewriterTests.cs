@@ -77,6 +77,35 @@ public class UfcsRewriterTests
     }
 
     [Fact]
+    public void AliasReturnedFromUfcsCall_ComparedToLiteral_IsUnwrappedToValue()
+    {
+        // A UFCS call returning an alias (`q.Identity()`) parses as a CallExpr
+        // with a MemberAccessExpr target, which only becomes type-resolvable once
+        // it's rewritten to `Identity(q)`. Operand types must be resolved from the
+        // rewritten nodes — otherwise the alias is missed and the comparison is
+        // left un-lowered, reintroducing the #371 out-of-domain-literal throw.
+        var module = TrulicParser.Parse("""
+            module T
+            type Quantity: Integer
+              check value > 0 rejects E("x")
+            pure Identity(q: Quantity): Quantity { return q; }
+            pure F(q: Quantity): Integer
+              check q.Identity() != 0 rejects E2("x")
+            { return q; }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(module, csharpEmission: true);
+        var f = rewritten.Declarations.OfType<FunctionDecl>().Single(d => d.Name == "F");
+        var cond = Assert.IsType<BinaryExpr>(f.Checks.Single().Condition);
+        // The UFCS call lowered to `Identity(q)`, then unwrapped to `.Value`.
+        var lhs = Assert.IsType<MemberAccessExpr>(cond.Left);
+        Assert.Equal("Value", lhs.MemberName);
+        var call = Assert.IsType<CallExpr>(lhs.Object);
+        Assert.Equal("Identity", Assert.IsType<IdentifierExpr>(call.Target).Name);
+        Assert.IsType<LiteralExpr>(cond.Right);
+    }
+
+    [Fact]
     public void TransitionFieldRewrite_RespectsLexicalShadowing()
     {
         // The codegen-path rewrite turns a bare reference to a shape field

@@ -1033,8 +1033,14 @@ internal static class UfcsRewriter
         if (!_csharpEmissionPath || _aliasBaseByName is null || !IsComparisonOperator(binary.Operator))
             return (left, right);
 
-        var leftType = TryResolveExprType(binary.Left, scope, functionsByName, typeFieldsByName);
-        var rightType = TryResolveExprType(binary.Right, scope, functionsByName, typeFieldsByName);
+        // Resolve types from the rewritten operands, not binary.Left/Right: a
+        // UFCS call (`q.Abs() != 0`) parses as a CallExpr with a MemberAccessExpr
+        // target, which TryResolveExprType cannot type, but its rewritten form
+        // (`Abs(q)`) resolves to the function's return type. Typing the pre-rewrite
+        // operand would leave such alias operands un-lowered and reintroduce the
+        // #371 footgun.
+        var leftType = TryResolveExprType(left, scope, functionsByName, typeFieldsByName);
+        var rightType = TryResolveExprType(right, scope, functionsByName, typeFieldsByName);
         var leftAlias = leftType is not null && _aliasBaseByName.ContainsKey(leftType.Name);
         var rightAlias = rightType is not null && _aliasBaseByName.ContainsKey(rightType.Name);
 
@@ -1044,9 +1050,9 @@ internal static class UfcsRewriter
             return (left, right);
 
         if (leftAlias)
-            left = UnwrapAlias(left, AliasUnwrapDepth(leftType!.Name), binary.Left.Location);
+            left = UnwrapAlias(left, AliasUnwrapDepth(leftType!.Name), left.Location);
         if (rightAlias)
-            right = UnwrapAlias(right, AliasUnwrapDepth(rightType!.Name), binary.Right.Location);
+            right = UnwrapAlias(right, AliasUnwrapDepth(rightType!.Name), right.Location);
         return (left, right);
     }
 
