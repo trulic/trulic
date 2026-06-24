@@ -337,6 +337,19 @@ public static class DiagnosticCodes
     /// </summary>
     public const string IntegerCheckOutOfRange = "TRULIC2054";
 
+    /// <summary>
+    /// A <c>verify</c> / <c>conjecture</c> row uses an ordering operator
+    /// (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>, <c>&gt;=</c>) to compare against
+    /// the result of a function whose success type has no defined ordering —
+    /// today <c>Bytes</c> (and aliases over it), an opaque byte blob whose only
+    /// meaningful comparisons are structural <c>==</c>/<c>!=</c> (#404). The
+    /// manifest emitter cannot lower such a row, so it is rejected here with the
+    /// type, operator, and source location rather than crashing codegen with an
+    /// <c>InvalidOperationException</c>. This makes the emitter's defensive
+    /// <c>throw</c> unreachable.
+    /// </summary>
+    public const string UnsupportedComparisonOperator = "TRULIC2055";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

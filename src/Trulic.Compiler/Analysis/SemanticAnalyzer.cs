@@ -223,6 +223,15 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             diagnostics.AddRange(IntegerRangeAnalyzer.Analyze(module, rewrittenModules));
 
+        // Phase 17: reject ordering operators in verify / conjecture rows whose
+        // verified function's success type has no defined ordering — today
+        // `Bytes` and aliases over it (#404). The manifest emitter throws on
+        // such a row; this surfaces it as a located TRULIC2055 instead, leaving
+        // the emitter throw as unreachable defense-in-depth. Resolves aliases
+        // across all modules, matching the other codegen-sensitivity analyzers.
+        foreach (var module in rewrittenModules)
+            diagnostics.AddRange(ComparisonOperatorAnalyzer.Analyze(module, rewrittenModules));
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no

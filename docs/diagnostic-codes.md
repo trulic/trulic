@@ -72,6 +72,7 @@
 | TRULIC2052 | BoundaryParserUnsupportedType |
 | TRULIC2053 | DivisionByZeroNotGuarded |
 | TRULIC2054 | IntegerCheckOutOfRange |
+| TRULIC2055 | UnsupportedComparisonOperator |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 
