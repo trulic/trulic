@@ -61,10 +61,10 @@
 
 **Verified behaviors:**
 
-- **below minimum is clamped up**
+- **below minimum is clamped up** _[verified]_
   - `(0, 10, 100)` == 10
-- **above maximum is clamped down**
+- **above maximum is clamped down** _[verified]_
   - `(200, 0, 100)` == 100
-- **value in range is unchanged**
+- **value in range is unchanged** _[verified]_
   - `(50, 0, 100)` == 50
 

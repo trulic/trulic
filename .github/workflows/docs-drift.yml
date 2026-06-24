@@ -5,16 +5,16 @@ name: Docs Drift Check
 # docs/generated/ honest without auto-committing — contributors regenerate
 # locally and commit the diff themselves.
 #
-# docs/generated/ are deterministic AST snapshots: per-claim verification status
-# (#407) is a runtime overlay `compile docs` adds by default, so it is omitted
-# here with --no-verification-status to keep these fixtures Z3-independent and
-# reproducible.
+# docs/generated/ carry per-claim verification status (#407): `compile docs`
+# runs verification and annotates each claim by default, so the regenerated docs
+# reflect real outcomes. The example/stdlib corpus discharges deterministically,
+# so the committed artifacts are stable.
 #
 # To resolve a failure locally:
 #   dotnet run --project src/Trulic.Cli -c Release -- \
-#     compile docs --input examples --output docs/generated/examples --deterministic --include-mermaid --no-verification-status
+#     compile docs --input examples --output docs/generated/examples --deterministic --include-mermaid
 #   dotnet run --project src/Trulic.Cli -c Release -- \
-#     compile docs --input stdlib --output docs/generated/stdlib --deterministic --include-mermaid --no-verification-status
+#     compile docs --input stdlib --output docs/generated/stdlib --deterministic --include-mermaid
 # then commit the result.
 
 on:
@@ -53,21 +53,21 @@ jobs:
         run: |
           mkdir -p /tmp/docs-check
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- \
-            compile docs --input examples --output /tmp/docs-check/examples --deterministic --include-mermaid --no-verification-status
+            compile docs --input examples --output /tmp/docs-check/examples --deterministic --include-mermaid
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- \
-            compile docs --input stdlib --output /tmp/docs-check/stdlib --deterministic --include-mermaid --no-verification-status
+            compile docs --input stdlib --output /tmp/docs-check/stdlib --deterministic --include-mermaid
 
       - name: Verify docs/generated matches source
         run: |
           if ! diff -ruN docs/generated/examples /tmp/docs-check/examples; then
             echo "::error::docs/generated/examples is out of sync with examples/ source."
-            echo "::error::Run: trulic compile docs --input examples --output docs/generated/examples --deterministic --include-mermaid --no-verification-status"
+            echo "::error::Run: trulic compile docs --input examples --output docs/generated/examples --deterministic --include-mermaid"
             echo "::error::Then commit the result."
             exit 1
           fi
           if ! diff -ruN docs/generated/stdlib /tmp/docs-check/stdlib; then
             echo "::error::docs/generated/stdlib is out of sync with stdlib/ source."
-            echo "::error::Run: trulic compile docs --input stdlib --output docs/generated/stdlib --deterministic --include-mermaid --no-verification-status"
+            echo "::error::Run: trulic compile docs --input stdlib --output docs/generated/stdlib --deterministic --include-mermaid"
             echo "::error::Then commit the result."
             exit 1
           fi

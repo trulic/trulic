@@ -54,27 +54,27 @@ PasswordHash: "hash-123"
 
 **Verified behaviors:**
 
-- **Extract domain keeps PII tag**
+- **Extract domain keeps PII tag** _[verified]_
   - `"alice@example.com"` is "example.com" tagged [@PII]
 
 ### `pure RedactEmail(email: @PII Email): @Public String`
 
 **Verified behaviors:**
 
-- **Redaction declassifies**
+- **Redaction declassifies** _[verified]_
   - `"alice@example.com"` is "***" not tagged [@PII]
 
 ### `pure RedactName(name: @PII String): @Public String`
 
 **Verified behaviors:**
 
-- **Name redaction declassifies**
+- **Name redaction declassifies** _[verified]_
   - `"Alice Smith"` is "Member" not tagged [@PII]
 
 ### `pure SanitizeForPublic(user: User): PublicProfile`
 
 **Verified behaviors:**
 
-- **Sanitize profile**
+- **Sanitize profile** _[verified]_
   - `User.Standard` is { DisplayName: "Member", EmailDomain: "***" }
 

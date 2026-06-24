@@ -70,7 +70,7 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 **Verified behaviors:**
 
-- **10% off a draft order**
+- **10% off a draft order** _[verified]_
   - `(Order.Draft, 0.10)` == 108.00
 
 ### `contextual SubmitOrder(order: Order): Order`
@@ -81,7 +81,7 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 **Verified behaviors:**
 
-- **Submit emits OrderSubmitted**
+- **Submit emits OrderSubmitted** _[verified]_
   - `(Order.Draft, moment: "2026-01-20T12:00:00Z")` == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]
 
 ## Projections

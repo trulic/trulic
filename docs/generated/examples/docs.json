@@ -184,6 +184,7 @@
           "verifications": [
             {
               "name": "Attachment size",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -211,6 +212,7 @@
           "verifications": [
             {
               "name": "Discount tiers",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -260,6 +262,7 @@
           "verifications": [
             {
               "name": "Audit stamp",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -289,6 +292,7 @@
           "verifications": [
             {
               "name": "First page envelope",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -740,6 +744,7 @@
           "verifications": [
             {
               "name": "Add Item",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -779,6 +784,7 @@
           "verifications": [
             {
               "name": "Mark Priority via Deep Path",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -819,6 +825,7 @@
           "verifications": [
             {
               "name": "10% off an Order",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -858,6 +865,7 @@
           "verifications": [
             {
               "name": "Exact division",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -873,6 +881,7 @@
             },
             {
               "name": "Rejects division by zero",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -913,6 +922,7 @@
           "verifications": [
             {
               "name": "Integer division returns Decimal",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -952,6 +962,7 @@
           "verifications": [
             {
               "name": "Decorated division with Ceiling",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1001,6 +1012,7 @@
           "verifications": [
             {
               "name": "Decorated division with HalfUp",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1033,6 +1045,7 @@
           "verifications": [
             {
               "name": "Shipping Fee Grid",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1281,6 +1294,7 @@
           "verifications": [
             {
               "name": "10% off a draft order",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1313,6 +1327,7 @@
           "verifications": [
             {
               "name": "Submit emits OrderSubmitted",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1442,6 +1457,7 @@
           "verifications": [
             {
               "name": "below range is clamped up",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1458,6 +1474,7 @@
             },
             {
               "name": "above range is clamped down",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1474,6 +1491,7 @@
             },
             {
               "name": "value in range is unchanged",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1512,6 +1530,7 @@
           "verifications": [
             {
               "name": "qualified call below range",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1689,6 +1708,7 @@
           "verifications": [
             {
               "name": "Extract domain keeps PII tag",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1725,6 +1745,7 @@
           "verifications": [
             {
               "name": "Redaction declassifies",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1762,6 +1783,7 @@
           "verifications": [
             {
               "name": "Name redaction declassifies",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1793,6 +1815,7 @@
           "verifications": [
             {
               "name": "Sanitize profile",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1846,6 +1869,7 @@
           "verifications": [
             {
               "name": "concrete case",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1862,6 +1886,7 @@
           "proofs": [
             {
               "name": "doubling equals self addition",
+              "status": "verified",
               "bindings": [
                 {
                   "name": "n"
@@ -1899,6 +1924,7 @@
           "verifications": [
             {
               "name": "concrete case",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1916,6 +1942,7 @@
           "proofs": [
             {
               "name": "addition commutes",
+              "status": "verified",
               "bindings": [
                 {
                   "name": "a"
@@ -1939,6 +1966,7 @@
             },
             {
               "name": "zero is the additive identity",
+              "status": "verified",
               "bindings": [
                 {
                   "name": "a"
@@ -1973,6 +2001,7 @@
           "verifications": [
             {
               "name": "negative input flips sign",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -1989,6 +2018,7 @@
           "proofs": [
             {
               "name": "non-negative input passes through unchanged",
+              "status": "verified",
               "bindings": [
                 {
                   "name": "n",
@@ -2028,6 +2058,7 @@
           "verifications": [
             {
               "name": "10% off 100",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -2045,6 +2076,7 @@
           "proofs": [
             {
               "name": "zero rate is the identity",
+              "status": "verified",
               "bindings": [
                 {
                   "name": "amount"
@@ -2067,6 +2099,7 @@
           "conjectures": [
             {
               "name": "non-negative rate never inflates a non-negative amount",
+              "status": "verified",
               "bindings": [
                 {
                   "name": "amount"
@@ -2190,6 +2223,7 @@
           "verifications": [
             {
               "name": "below minimum is clamped up",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -2206,6 +2240,7 @@
             },
             {
               "name": "above maximum is clamped down",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [
@@ -2222,6 +2257,7 @@
             },
             {
               "name": "value in range is unchanged",
+              "status": "verified",
               "assertions": [
                 {
                   "inputs": [

@@ -27,12 +27,12 @@ identity SMT discharges in microseconds.
 
 **Verified behaviors:**
 
-- **concrete case**
+- **concrete case** _[verified]_
   - `3` == 6
 
 **Proofs:**
 
-- **doubling equals self addition** — `forall (n)`
+- **doubling equals self addition** _[verified]_ — `forall (n)`
   - `n` == n + n
 
 ### `pure Sum(a: Decimal, b: Decimal): Decimal`
@@ -43,14 +43,14 @@ is the additive identity. Both proofs are dispatched without a
 
 **Verified behaviors:**
 
-- **concrete case**
+- **concrete case** _[verified]_
   - `(1.50, 2.50)` == 4.00
 
 **Proofs:**
 
-- **addition commutes** — `forall (a, b)`
+- **addition commutes** _[verified]_ — `forall (a, b)`
   - `(a, b)` == b + a
-- **zero is the additive identity** — `forall (a)`
+- **zero is the additive identity** _[verified]_ — `forall (a)`
   - `(a, 0.0)` == a
 
 ### `pure Abs(n: Integer): Integer`
@@ -62,12 +62,12 @@ quantify over a type that isn't a parameter of the function.
 
 **Verified behaviors:**
 
-- **negative input flips sign**
+- **negative input flips sign** _[verified]_
   - `-5` == 5
 
 **Proofs:**
 
-- **non-negative input passes through unchanged** — `forall (n: Integer) where n >= 0`
+- **non-negative input passes through unchanged** _[verified]_ — `forall (n: Integer) where n >= 0`
   - `n` == n
 
 ### `pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal`
@@ -80,16 +80,16 @@ and block name so the same counter-example surfaces on reruns.
 
 **Verified behaviors:**
 
-- **10% off 100**
+- **10% off 100** _[verified]_
   - `(100.00, 0.10)` == 90.00
 
 **Proofs:**
 
-- **zero rate is the identity** — `forall (amount)`
+- **zero rate is the identity** _[verified]_ — `forall (amount)`
   - `(amount, 0.0)` == amount
 
 **Conjectures:**
 
-- **non-negative rate never inflates a non-negative amount** — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
+- **non-negative rate never inflates a non-negative amount** _[verified]_ — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
   - `(amount, rate)` <= amount
 
