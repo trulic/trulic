@@ -9,6 +9,103 @@ public class UfcsRewriterTests
     private static SourceLocation Loc => new(0, 0);
 
     [Fact]
+    public void AliasComparedToLiteral_IsUnwrappedToValue()
+    {
+        // A comparison between an alias-typed operand and a base literal is
+        // lowered to `.Value <op> literal` so the literal isn't forced through
+        // the validating base→alias conversion (#371) — which would throw for a
+        // value outside the alias's domain (here 0 for a positive-only Quantity).
+        var module = TrulicParser.Parse("""
+            module T
+            type Quantity: Integer
+              check value > 0 rejects E("x")
+            pure F(q: Quantity): Integer
+              check q != 0 rejects E2("x")
+            { return q; }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(module, csharpEmission: true);
+        var f = rewritten.Declarations.OfType<FunctionDecl>().Single(d => d.Name == "F");
+        var cond = Assert.IsType<BinaryExpr>(f.Checks.Single().Condition);
+        var lhs = Assert.IsType<MemberAccessExpr>(cond.Left);
+        Assert.Equal("Value", lhs.MemberName);
+        Assert.Equal("q", Assert.IsType<IdentifierExpr>(lhs.Object).Name);
+        // The literal operand stays a bare literal — not wrapped into the alias.
+        Assert.IsType<LiteralExpr>(cond.Right);
+    }
+
+    [Fact]
+    public void AliasComparedToLiteral_NotUnwrappedOffCSharpEmissionPath()
+    {
+        // The `.Value` lowering dodges a C# overload-resolution footgun and must
+        // stay out of the SMT VC / logic-hash rewrite (which share the symbol-less
+        // path). Without csharpEmission the comparison is left exactly as written.
+        var module = TrulicParser.Parse("""
+            module T
+            type Quantity: Integer
+              check value > 0 rejects E("x")
+            pure F(q: Quantity): Integer
+              check q != 0 rejects E2("x")
+            { return q; }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(module);
+        var f = rewritten.Declarations.OfType<FunctionDecl>().Single(d => d.Name == "F");
+        var cond = Assert.IsType<BinaryExpr>(f.Checks.Single().Condition);
+        Assert.Equal("q", Assert.IsType<IdentifierExpr>(cond.Left).Name);
+    }
+
+    [Fact]
+    public void AliasComparedToSameAlias_IsNotUnwrapped()
+    {
+        // Two operands of the same alias compare directly (the struct's own
+        // equality / ordering), so neither is unwrapped.
+        var module = TrulicParser.Parse("""
+            module T
+            type Quantity: Integer
+              check value > 0 rejects E("x")
+            pure F(a: Quantity, b: Quantity): Boolean
+              check a == b rejects E2("x")
+            { return true; }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(module, csharpEmission: true);
+        var f = rewritten.Declarations.OfType<FunctionDecl>().Single(d => d.Name == "F");
+        var cond = Assert.IsType<BinaryExpr>(f.Checks.Single().Condition);
+        Assert.IsType<IdentifierExpr>(cond.Left);
+        Assert.IsType<IdentifierExpr>(cond.Right);
+    }
+
+    [Fact]
+    public void AliasReturnedFromUfcsCall_ComparedToLiteral_IsUnwrappedToValue()
+    {
+        // A UFCS call returning an alias (`q.Identity()`) parses as a CallExpr
+        // with a MemberAccessExpr target, which only becomes type-resolvable once
+        // it's rewritten to `Identity(q)`. Operand types must be resolved from the
+        // rewritten nodes — otherwise the alias is missed and the comparison is
+        // left un-lowered, reintroducing the #371 out-of-domain-literal throw.
+        var module = TrulicParser.Parse("""
+            module T
+            type Quantity: Integer
+              check value > 0 rejects E("x")
+            pure Identity(q: Quantity): Quantity { return q; }
+            pure F(q: Quantity): Integer
+              check q.Identity() != 0 rejects E2("x")
+            { return q; }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(module, csharpEmission: true);
+        var f = rewritten.Declarations.OfType<FunctionDecl>().Single(d => d.Name == "F");
+        var cond = Assert.IsType<BinaryExpr>(f.Checks.Single().Condition);
+        // The UFCS call lowered to `Identity(q)`, then unwrapped to `.Value`.
+        var lhs = Assert.IsType<MemberAccessExpr>(cond.Left);
+        Assert.Equal("Value", lhs.MemberName);
+        var call = Assert.IsType<CallExpr>(lhs.Object);
+        Assert.Equal("Identity", Assert.IsType<IdentifierExpr>(call.Target).Name);
+        Assert.IsType<LiteralExpr>(cond.Right);
+    }
+
+    [Fact]
     public void TransitionFieldRewrite_RespectsLexicalShadowing()
     {
         // The codegen-path rewrite turns a bare reference to a shape field

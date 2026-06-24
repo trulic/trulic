@@ -136,6 +136,48 @@ public class EmittedCodeExecutionTests
         Assert.IsType<ArgumentException>(ex.InnerException);
     }
 
+    [Fact]
+    public void ConstrainedAlias_ComparedToOutOfDomainLiteral_DoesNotThrow()
+    {
+        // A `Quantity` is `> 0`, so 0 is outside its domain. Comparing a value to
+        // the literal 0 (`q != 0`, `q > 0`) is lowered to a `.Value` comparison
+        // (#371), so it evaluates in the base domain instead of forcing 0 through
+        // the validating base→alias conversion — which throws, turning an
+        // ordinary guard into a runtime crash.
+        var assembly = LoadAssembly("""
+            module Test.Alias
+
+            error QtyError { NotPositive }
+
+            type Quantity: Integer
+              check value > 0 rejects QtyError.NotPositive
+
+            pure IsNonZero(q: Quantity): Boolean
+              verify "a positive quantity is non-zero" { (5) == true }
+            { return q != 0; }
+
+            pure ExceedsZero(q: Quantity): Boolean
+              verify "a positive quantity exceeds zero" { (5) == true }
+            { return q > 0; }
+            """);
+
+        var quantityType = assembly.GetType("Test.Alias.Quantity");
+        Assert.NotNull(quantityType);
+        var fromLong = quantityType!
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "op_Implicit"
+                && m.ReturnType == quantityType
+                && m.GetParameters() is [{ ParameterType: var p }] && p == typeof(long));
+        var five = fromLong.Invoke(null, new object[] { 5L });
+
+        var functions = assembly.GetType("Test.Alias.AliasFunctions");
+        Assert.NotNull(functions);
+        var isNonZero = functions!.GetMethod("IsNonZero", BindingFlags.Public | BindingFlags.Static)!;
+        var exceedsZero = functions.GetMethod("ExceedsZero", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.True((bool)isNonZero.Invoke(null, new[] { five })!);
+        Assert.True((bool)exceedsZero.Invoke(null, new[] { five })!);
+    }
+
     private static MethodInfo LoadFunction(string source, string functionsTypeName, string methodName)
     {
         var assembly = LoadAssembly(source);

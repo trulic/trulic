@@ -68,7 +68,8 @@ public static class CSharpEmitter
             allModules: allModules,
             moduleLookup: lookupForNamespaces,
             importedFunctionClasses: importedFunctionClasses,
-            aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses);
+            aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses,
+            csharpEmission: true);
         // The emit namespace (#306, ADR-0006): file-level `namespace` clause,
         // else trulic.json namespace_prefix, else the module name unchanged.
         var ns = EmitNamespaceResolver.Resolve(module, config);

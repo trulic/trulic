@@ -41,6 +41,17 @@ internal static class UfcsRewriter
     private static bool _codeGenPath;
 
     /// <summary>
+    /// True only while rewriting for C# source emission (<see cref="CodeGen.CSharpEmitter"/>).
+    /// The symbol-less code-gen path is shared by SMT VC generation, proof/conjecture
+    /// key derivation and logic hashing, so it is too broad to gate the alias-comparison
+    /// <c>.Value</c> lowering: that lowering exists purely to dodge a C# overload-resolution
+    /// footgun (#371) and must not perturb the verification encoding or logic hash. This
+    /// flag scopes it to the one path that emits compilable C#.
+    /// </summary>
+    [ThreadStatic]
+    private static bool _csharpEmissionPath;
+
+    /// <summary>
     /// Constrained type aliases visible to the module, mapped to their declared
     /// base type. A decision table's input variable (or a <c>match</c> subject,
     /// per #289) typed by an alias is rewritten to a <c>.Value</c> access so the
@@ -84,10 +95,12 @@ internal static class UfcsRewriter
         IReadOnlyList<ModuleDecl>? allModules = null,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
         IReadOnlyDictionary<string, string>? importedFunctionClasses = null,
-        IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses = null)
+        IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses = null,
+        bool csharpEmission = false)
     {
         _importedFunctionClasses = importedFunctionClasses;
         _aliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses;
+        _csharpEmissionPath = csharpEmission;
         try
         {
             return RewriteModuleCore(module, symbols, allModules, moduleLookup);
@@ -98,6 +111,7 @@ internal static class UfcsRewriter
             _aliasQualifiedFunctionClasses = null;
             _unionVariants = null;
             _codeGenPath = false;
+            _csharpEmissionPath = false;
             _transitionFieldRefs = null;
             _aliasBaseByName = null;
         }
@@ -725,11 +739,13 @@ internal static class UfcsRewriter
                     Index = RewriteExpr(index.Index, scope, functionsByName, typeFieldsByName),
                 };
             case BinaryExpr binary:
-                return binary with
-                {
-                    Left = RewriteExpr(binary.Left, scope, functionsByName, typeFieldsByName),
-                    Right = RewriteExpr(binary.Right, scope, functionsByName, typeFieldsByName),
-                };
+            {
+                var left = RewriteExpr(binary.Left, scope, functionsByName, typeFieldsByName);
+                var right = RewriteExpr(binary.Right, scope, functionsByName, typeFieldsByName);
+                (left, right) = UnwrapAliasComparisonOperands(
+                    binary, left, right, scope, functionsByName, typeFieldsByName);
+                return binary with { Left = left, Right = right };
+            }
             case UnaryExpr unary:
                 return unary with { Operand = RewriteExpr(unary.Operand, scope, functionsByName, typeFieldsByName) };
             case WithExpr withExpr:
@@ -989,6 +1005,55 @@ internal static class UfcsRewriter
         for (var i = 0; i < depth; i++)
             subject = new MemberAccessExpr(subject, "Value", location);
         return subject;
+    }
+
+    private static bool IsComparisonOperator(string op) =>
+        op is "==" or "!=" or "<" or "<=" or ">" or ">=";
+
+    /// <summary>
+    /// For a comparison against a constrained alias, unwrap the alias operand to
+    /// its primitive (<c>.Value</c>) so the comparison runs in the base domain
+    /// rather than forcing the other operand through the validating
+    /// <c>base → alias</c> conversion (#371) — which throws for any value outside
+    /// the alias's domain (e.g. a <c>q != 0</c> guard on a positive-only
+    /// quantity). Two operands of the same alias are left alone: alias-to-alias
+    /// equality and ordering compare directly without constructing anything.
+    /// Scoped to C# source emission (<see cref="_csharpEmissionPath"/>): the SMT
+    /// VC encoding and logic hash compare aliases mathematically and must not see
+    /// this codegen-only lowering.
+    /// </summary>
+    private static (AstNode Left, AstNode Right) UnwrapAliasComparisonOperands(
+        BinaryExpr binary,
+        AstNode left,
+        AstNode right,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        if (!_csharpEmissionPath || _aliasBaseByName is null || !IsComparisonOperator(binary.Operator))
+            return (left, right);
+
+        // Resolve types from the rewritten operands, not binary.Left/Right: a
+        // UFCS call (`q.Abs() != 0`) parses as a CallExpr with a MemberAccessExpr
+        // target, which TryResolveExprType cannot type, but its rewritten form
+        // (`Abs(q)`) resolves to the function's return type. Typing the pre-rewrite
+        // operand would leave such alias operands un-lowered and reintroduce the
+        // #371 footgun.
+        var leftType = TryResolveExprType(left, scope, functionsByName, typeFieldsByName);
+        var rightType = TryResolveExprType(right, scope, functionsByName, typeFieldsByName);
+        var leftAlias = leftType is not null && _aliasBaseByName.ContainsKey(leftType.Name);
+        var rightAlias = rightType is not null && _aliasBaseByName.ContainsKey(rightType.Name);
+
+        // Same alias on both sides: compare directly (no construction involved).
+        if (leftAlias && rightAlias
+            && string.Equals(leftType!.Name, rightType!.Name, StringComparison.Ordinal))
+            return (left, right);
+
+        if (leftAlias)
+            left = UnwrapAlias(left, AliasUnwrapDepth(leftType!.Name), left.Location);
+        if (rightAlias)
+            right = UnwrapAlias(right, AliasUnwrapDepth(rightType!.Name), right.Location);
+        return (left, right);
     }
 
     /// <summary>A comparison-predicate (<c>&gt;= 100.00</c>), literal, or
