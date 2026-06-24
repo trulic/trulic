@@ -26,6 +26,87 @@ public class DocumentationJsonEmitterTests
     private static JsonDocument ParseJson(string json) =>
         JsonDocument.Parse(json);
 
+    /// <summary>Find an error's variants array across all modules in the artifact.</summary>
+    private static JsonElement FindErrorVariants(JsonDocument doc, string errorName)
+    {
+        foreach (var module in doc.RootElement.GetProperty("modules").EnumerateArray())
+            foreach (var error in module.GetProperty("errors").EnumerateArray())
+                if (error.GetProperty("name").GetString() == errorName)
+                    return error.GetProperty("variants");
+        throw new Xunit.Sdk.XunitException($"error '{errorName}' not found in artifact");
+    }
+
+    // =========================================================================
+    // #380: codegen-injected error variants are surfaced in the artifact so the
+    // documented error surface matches what a host must actually handle.
+    // =========================================================================
+
+    [Fact]
+    public void SharedErrorUnion_AcrossTwoExterns_SurfacesSingleInjectedUnexpected()
+    {
+        // UserError is rejected by two externs and also referenced by a
+        // non-extern consumer in another module. Codegen injects exactly one
+        // `Unexpected` variant; the artifact must show it (flagged injected),
+        // and exactly once — not one per extern.
+        using var doc = ParseJson(EmitJson(
+            """
+            extern module Ext.Users impl "U.impl.cs"
+
+            error UserError {
+              NotFound
+            }
+
+            public extern Get(id: String): Result<String, UserError>
+            public extern Lookup(id: String): Result<String, UserError>
+            """,
+            """
+            module App.Consumer
+            import Ext.Users
+
+            pure Check(id: String): String
+              rejects UserError
+              check id.length > 0 rejects UserError.NotFound
+            {
+              return id;
+            }
+            """));
+
+        var variants = FindErrorVariants(doc, "UserError");
+        var names = variants.EnumerateArray()
+            .Select(v => v.GetProperty("name").GetString())
+            .ToList();
+
+        // Declared variant present and NOT flagged injected.
+        Assert.Contains("NotFound", names);
+        var declared = variants.EnumerateArray().Single(v => v.GetProperty("name").GetString() == "NotFound");
+        Assert.False(declared.TryGetProperty("injected", out _));
+
+        // Injected Unexpected present exactly once, flagged injected.
+        Assert.Equal(1, names.Count(n => n == "Unexpected"));
+        var unexpected = variants.EnumerateArray().Single(v => v.GetProperty("name").GetString() == "Unexpected");
+        Assert.True(unexpected.GetProperty("injected").GetBoolean());
+    }
+
+    [Fact]
+    public void ErrorNotRejectedByAnyExtern_HasNoInjectedVariant()
+    {
+        using var doc = ParseJson(EmitJson("""
+            module Test.Doc
+            error PlainError {
+              Bad
+            }
+            pure Fail(n: Integer): Integer
+              rejects PlainError
+              check n > 0 rejects PlainError.Bad
+            { return n; }
+            """));
+
+        var variants = FindErrorVariants(doc, "PlainError");
+        var names = variants.EnumerateArray().Select(v => v.GetProperty("name").GetString()).ToList();
+        Assert.Equal(new[] { "Bad" }, names);
+        Assert.DoesNotContain(variants.EnumerateArray(), v => v.TryGetProperty("injected", out _));
+    }
+
     // =========================================================================
     // #306: emitNamespace on the module def
     // =========================================================================
@@ -197,7 +278,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.10", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.11", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -684,7 +765,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.10", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.11", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]

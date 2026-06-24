@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.10";
+    internal const string ArtifactVersion = "0.11";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -62,9 +62,21 @@ public static class DocumentationJsonEmitter
             // TRULIC3013, undischargeable symbolically — #280).
             var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
+            // #380: the effective error surface includes variants codegen
+            // injects — `Unexpected` into any union an extern rejects, and
+            // `InvalidState` (#415) into any union a transition block rejects.
+            // Computed across all modules so a union shared by externs in
+            // different modules still shows the injected variant. The doc
+            // artifact must agree with codegen, or the verified contract
+            // understates the real error surface.
+            var allFunctions = modules
+                .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
+                .ToList();
+            var transitionUnions = TransitionRejections.CollectUnions(modules);
+
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module, externTaint, config, verificationStatus);
+                WriteModule(w, module, externTaint, config, allFunctions, transitionUnions, verificationStatus);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -195,6 +207,8 @@ public static class DocumentationJsonEmitter
     private static void WriteModule(
         Utf8JsonWriter w, ModuleDecl module, ExternTaintAnalyzer externTaint,
         Config.TrulicProjectConfig? config,
+        IReadOnlyList<FunctionDecl> allFunctions,
+        HashSet<string> transitionUnions,
         IReadOnlyDictionary<string, string>? verificationStatus = null)
     {
         w.WriteStartObject();
@@ -263,7 +277,7 @@ public static class DocumentationJsonEmitter
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         w.WriteStartArray("errors");
         foreach (var e in errors)
-            WriteError(w, e);
+            WriteError(w, e, allFunctions, transitionUnions.Contains(e.Name));
         w.WriteEndArray();
 
         // Shapes
@@ -499,7 +513,10 @@ public static class DocumentationJsonEmitter
         w.WriteEndObject();
     }
 
-    private static void WriteVariants(Utf8JsonWriter w, IReadOnlyList<UnionVariant> variants)
+    private static void WriteVariants(
+        Utf8JsonWriter w,
+        IReadOnlyList<UnionVariant> variants,
+        HashSet<string>? injectedNames = null)
     {
         w.WriteStartArray("variants");
         foreach (var v in variants)
@@ -514,6 +531,12 @@ public static class DocumentationJsonEmitter
                     WriteField(w, f);
                 w.WriteEndArray();
             }
+            // #380: a variant codegen injects (Unexpected for extern-rejected
+            // unions, InvalidState for transition-rejected unions) is part of
+            // the real error surface but not the source declaration. Flag it so
+            // consumers can tell the synthesized variant from the declared ones.
+            if (injectedNames is not null && injectedNames.Contains(v.Name))
+                w.WriteBoolean("injected", true);
             w.WriteEndObject();
         }
         w.WriteEndArray();
@@ -548,12 +571,26 @@ public static class DocumentationJsonEmitter
         w.WriteEndObject();
     }
 
-    private static void WriteError(Utf8JsonWriter w, ErrorDecl error)
+    private static void WriteError(
+        Utf8JsonWriter w,
+        ErrorDecl error,
+        IReadOnlyList<FunctionDecl> allFunctions,
+        bool injectInvalidState)
     {
+        // #380: render the *effective* variants — declared plus any codegen
+        // injects — so the doc artifact matches the emitted error surface.
+        var declaredNames = new HashSet<string>(
+            error.Variants.Select(v => v.Name), System.StringComparer.Ordinal);
+        var effectiveVariants = ExternContracts.GetEffectiveErrorVariants(
+            error.Name, error.Variants, allFunctions, injectInvalidState);
+        var injectedNames = new HashSet<string>(
+            effectiveVariants.Select(v => v.Name).Where(n => !declaredNames.Contains(n)),
+            System.StringComparer.Ordinal);
+
         w.WriteStartObject();
         w.WriteString("name", error.Name);
         WriteDoc(w, error.Doc);
-        WriteVariants(w, error.Variants);
+        WriteVariants(w, effectiveVariants, injectedNames);
         w.WriteEndObject();
     }
 

@@ -249,7 +249,8 @@ public static class DocumentationMarkdownEmitter
 
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         if (errors.Count > 0)
-            WriteErrorsSection(sb, errors);
+            WriteErrorsSection(sb, errors, module.Declarations.OfType<FunctionDecl>().ToList(),
+                TransitionRejections.CollectUnions([module]));
 
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         if (shapes.Count > 0)
@@ -354,14 +355,26 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteErrorsSection(StringBuilder sb, List<ErrorDecl> errors)
+    private static void WriteErrorsSection(
+        StringBuilder sb, List<ErrorDecl> errors,
+        IReadOnlyList<FunctionDecl> functions, HashSet<string> transitionUnions)
     {
         sb.Append("## Errors\n\n");
         foreach (var e in errors)
         {
             sb.Append("### `").Append(e.Name).Append("`\n\n");
             WriteDoc(sb, e.Doc);
-            WriteVariantList(sb, e.Variants);
+            // #380: render the effective surface — declared variants plus any
+            // codegen injects (Unexpected / InvalidState) — marking the injected
+            // ones, so the rendered docs match the emitted error type.
+            var declaredNames = new HashSet<string>(
+                e.Variants.Select(v => v.Name), System.StringComparer.Ordinal);
+            var effective = ExternContracts.GetEffectiveErrorVariants(
+                e.Name, e.Variants, functions, transitionUnions.Contains(e.Name));
+            var injectedNames = new HashSet<string>(
+                effective.Select(v => v.Name).Where(n => !declaredNames.Contains(n)),
+                System.StringComparer.Ordinal);
+            WriteVariantList(sb, effective, injectedNames);
         }
     }
 
@@ -723,7 +736,10 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    private static void WriteVariantList(StringBuilder sb, IReadOnlyList<UnionVariant> variants)
+    private static void WriteVariantList(
+        StringBuilder sb,
+        IReadOnlyList<UnionVariant> variants,
+        HashSet<string>? injectedNames = null)
     {
         foreach (var v in variants)
         {
@@ -735,6 +751,11 @@ public static class DocumentationMarkdownEmitter
                 sb.Append('(').Append(string.Join(", ", v.Fields.Select(f => $"{FormatTagPrefix(f.Tags)}{f.Name}: {f.Type.Format()}"))).Append(')');
             }
             sb.Append("**");
+            // #380: mark a codegen-injected variant (Unexpected / InvalidState)
+            // so the rendered surface matches the JSON artifact and the emitted
+            // code, distinguished from the source declaration.
+            if (injectedNames is not null && injectedNames.Contains(v.Name))
+                sb.Append(" _(injected)_");
             if (v.Doc is not null)
             {
                 sb.Append(" — ").Append(EscapeCell(SummarizeDoc(v.Doc)));
