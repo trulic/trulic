@@ -74,6 +74,7 @@
 | TRULIC2054 | IntegerCheckOutOfRange |
 | TRULIC2055 | UnsupportedComparisonOperator |
 | TRULIC2056 | MixedTransitionRejectionUnions |
+| TRULIC2057 | ReservedInvalidStateVariant |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

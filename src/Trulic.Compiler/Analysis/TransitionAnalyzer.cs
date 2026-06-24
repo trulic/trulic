@@ -45,6 +45,31 @@ public static class TransitionAnalyzer
                 transitions.Location));
         }
 
+        // #415: the compiler injects a nullary InvalidState variant into every
+        // transition-rejection union for the invalid-state fallback. A union
+        // that declares its own InvalidState would have the injection silently
+        // skipped (and, if the declared variant carries fields, the generated
+        // nullary `<Union>.InvalidState` would fail to compile). Reserve the
+        // name with a located diagnostic rather than emitting broken C#.
+        foreach (var unionName in rejectionUnions)
+        {
+            if (symbols.ResolveType(unionName, includeErrorTypes: true)?.Declaration
+                    is not ErrorDecl rejectedError)
+                continue;
+            var clash = rejectedError.Variants
+                .FirstOrDefault(v => string.Equals(v.Name, "InvalidState", StringComparison.Ordinal));
+            if (clash is not null)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ReservedInvalidStateVariant,
+                    $"Error union '{unionName}' is used as a transition rejection type and declares its " +
+                    "own 'InvalidState' variant; 'InvalidState' is reserved for the compiler-injected " +
+                    "invalid-state fallback — rename the declared variant",
+                    DiagnosticSeverity.Error,
+                    clash.Location));
+            }
+        }
+
         // Find the field type for the transition target
         var targetField = fields
             .FirstOrDefault(f => f.Name == transitions.TargetField);
@@ -398,9 +423,7 @@ public static class TransitionAnalyzer
                             .Select(f => (FunctionDecl)f.Declaration),
                         // #415: a transition-rejection union must cover its
                         // injected InvalidState variant in an exhaustive match.
-                        TransitionRejections
-                            .CollectUnions(symbols.AllTypes.Select(t => t.Declaration))
-                            .Contains(errorDecl.Name))),
+                        symbols.TransitionRejectionUnions.Contains(errorDecl.Name))),
                 BuiltInMarker when string.Equals(entry.Name, "ExternFault", StringComparison.Ordinal) => new MatchSubject(
                     entry.Name,
                     ExternContracts.GetEffectiveErrorVariants(

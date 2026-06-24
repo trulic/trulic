@@ -62,6 +62,7 @@ TRULIC2053	DivisionByZeroNotGuarded
 TRULIC2054	IntegerCheckOutOfRange
 TRULIC2055	UnsupportedComparisonOperator
 TRULIC2056	MixedTransitionRejectionUnions
+TRULIC2057	ReservedInvalidStateVariant
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

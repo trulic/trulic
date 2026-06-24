@@ -361,6 +361,18 @@ public static class DiagnosticCodes
     /// </summary>
     public const string MixedTransitionRejectionUnions = "TRULIC2056";
 
+    /// <summary>
+    /// An error union used as a transition rejection type declares its own
+    /// <c>InvalidState</c> variant (#415). The compiler injects a nullary
+    /// <c>InvalidState</c> variant into every transition-rejection union for the
+    /// invalid-state fallback (<c>Result.Error(&lt;Union&gt;.InvalidState)</c>),
+    /// so the name is reserved: a user declaration would either be silently
+    /// shadowed (its injection skipped) or — if it carries fields — make the
+    /// generated nullary access fail to compile. The fix is to rename the user
+    /// variant.
+    /// </summary>
+    public const string ReservedInvalidStateVariant = "TRULIC2057";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

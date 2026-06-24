@@ -400,9 +400,7 @@ public sealed class ContractValidator
         var entry = _symbols.ResolveType(errorTypeName);
         // #415: a union used as a transition rejection type gains an injected
         // InvalidState variant, so a match on it must cover InvalidState too.
-        var injectInvalidState = TransitionRejections
-            .CollectUnions(_symbols.AllTypes.Select(t => t.Declaration))
-            .Contains(errorTypeName);
+        var injectInvalidState = _symbols.TransitionRejectionUnions.Contains(errorTypeName);
         if (entry?.Declaration is ErrorDecl errorDecl)
             return ExternContracts.GetEffectiveErrorVariantNames(
                 errorTypeName,

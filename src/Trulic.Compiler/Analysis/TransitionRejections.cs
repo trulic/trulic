@@ -76,10 +76,18 @@ internal static class TransitionRejections
         return result;
     }
 
+    // A rejection target is `<…>.<Union>.<Variant>`: the union's *simple* name is
+    // the second-to-last segment — `OrderError` in both `OrderError.Bad` and a
+    // module-qualified `Shared.OrderError.Bad`. That simple name is what an error
+    // declaration is keyed by (CollectUnions membership vs `decl.Name`) and what
+    // the emitter references for `Result<Shape, U>`, so a qualified target resolves
+    // identically to an unqualified one. (Taking `Parts[0]` mis-read a qualified
+    // target's module segment as the union; taking the full qualified path would
+    // emit an unresolvable C# type.)
     private static string? ExtractUnion(AstNode rejectsExpr) => rejectsExpr switch
     {
-        CallExpr { Target: QualifiedIdentifierExpr q } when q.Parts.Count >= 2 => q.Parts[0],
-        QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[0],
+        CallExpr { Target: QualifiedIdentifierExpr q } when q.Parts.Count >= 2 => q.Parts[^2],
+        QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[^2],
         _ => null
     };
 }

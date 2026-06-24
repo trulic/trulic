@@ -156,9 +156,13 @@ public static class CSharpEmitter
         // module returning Result<_, ThisError> injects `Unexpected` here,
         // matching the cross-module function set the analyzers use.
         var visibleModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+        // #415: the set of transition-rejection unions is the same for every
+        // error in the compilation — collect it once rather than re-walking all
+        // modules per error declaration.
+        var transitionUnions = TransitionRejections.CollectUnions(visibleModules);
         foreach (var decl in errors)
         {
-            var body = UnionEmitter.EmitError(BuildEffectiveErrorDecl(visibleModules, decl));
+            var body = UnionEmitter.EmitError(BuildEffectiveErrorDecl(visibleModules, transitionUnions, decl));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -295,7 +299,8 @@ public static class CSharpEmitter
             yield return ($"{EmittedTypeNames.ParseSupportClass}.g.cs", Wrap(ParserEmitter.EmitSupportClass()));
     }
 
-    private static ErrorDecl BuildEffectiveErrorDecl(IReadOnlyList<ModuleDecl> visibleModules, ErrorDecl decl)
+    private static ErrorDecl BuildEffectiveErrorDecl(
+        IReadOnlyList<ModuleDecl> visibleModules, HashSet<string> transitionUnions, ErrorDecl decl)
     {
         var functions = visibleModules
             .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
@@ -304,7 +309,7 @@ public static class CSharpEmitter
         // InvalidState variant (mirrors the extern Unexpected injection) so the
         // generated `<Union>.InvalidState` the transition fallback constructs
         // actually exists on the emitted type.
-        var injectInvalidState = TransitionRejections.CollectUnions(visibleModules).Contains(decl.Name);
+        var injectInvalidState = transitionUnions.Contains(decl.Name);
         if (!ExternContracts.HasUnexpectedVariant(decl.Name, functions) && !injectInvalidState)
             return decl;
 
