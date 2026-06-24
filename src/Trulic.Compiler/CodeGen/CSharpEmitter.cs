@@ -300,12 +300,17 @@ public static class CSharpEmitter
         var functions = visibleModules
             .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
             .ToList();
-        if (!ExternContracts.HasUnexpectedVariant(decl.Name, functions))
+        // #415: a union used as a transition rejection type gains an injected
+        // InvalidState variant (mirrors the extern Unexpected injection) so the
+        // generated `<Union>.InvalidState` the transition fallback constructs
+        // actually exists on the emitted type.
+        var injectInvalidState = TransitionRejections.CollectUnions(visibleModules).Contains(decl.Name);
+        if (!ExternContracts.HasUnexpectedVariant(decl.Name, functions) && !injectInvalidState)
             return decl;
 
         return new ErrorDecl(
             decl.Name,
-            ExternContracts.GetEffectiveErrorVariants(decl.Name, decl.Variants, functions),
+            ExternContracts.GetEffectiveErrorVariants(decl.Name, decl.Variants, functions, injectInvalidState),
             decl.Doc,
             decl.Location);
     }

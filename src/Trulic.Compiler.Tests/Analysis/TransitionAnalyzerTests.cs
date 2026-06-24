@@ -878,4 +878,68 @@ public class TransitionAnalyzerTests
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UnreachableMatchArm);
     }
+
+    // -----------------------------------------------------------------
+    // #415: a transition block must reject a single error union so its
+    // helpers share one typed Result<Shape, U> error channel.
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void TransitionBlock_RejectingTwoUnions_ProducesError()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            error PayError { Bad }
+            error ShipError { Late }
+            union Status {
+              Confirmed
+              Paid
+              Shipped
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects PayError.Bad
+                }
+                Ship(amount: Decimal) {
+                  Paid => Shipped
+                    check amount == Total rejects ShipError.Late
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var hit = Assert.Single(diags, d => d.Code == DiagnosticCodes.MixedTransitionRejectionUnions);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Contains("PayError", hit.Message);
+        Assert.Contains("ShipError", hit.Message);
+    }
+
+    [Fact]
+    public void TransitionBlock_RejectingSingleUnion_NoMixedError()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            error OrderError { Bad }
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects OrderError.Bad
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.MixedTransitionRejectionUnions);
+    }
 }

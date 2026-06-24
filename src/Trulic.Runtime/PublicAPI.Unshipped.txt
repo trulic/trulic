@@ -38,6 +38,11 @@ Trulic.Runtime.ExternFault.Variants.Unexpected.ExceptionType.init -> void
 Trulic.Runtime.ExternFault.Variants.Unexpected.Extern.get -> string!
 Trulic.Runtime.ExternFault.Variants.Unexpected.Extern.init -> void
 Trulic.Runtime.ExternFault.Variants.Unexpected.Unexpected(string! Extern, string! ExceptionType, string! Detail) -> void
+Trulic.Runtime.InvalidStateError
+Trulic.Runtime.InvalidStateError.Variants
+Trulic.Runtime.InvalidStateError.Variants.InvalidState
+Trulic.Runtime.InvalidStateError.Variants.InvalidState.InvalidState() -> void
+static Trulic.Runtime.InvalidStateError.InvalidState.get -> Trulic.Runtime.InvalidStateError!
 Trulic.Runtime.Verification.IVerificationRunContext
 Trulic.Runtime.Verification.IVerificationRunContext.CancellationToken.get -> System.Threading.CancellationToken
 Trulic.Runtime.Verification.IVerificationRunContext.CapturesBindings.get -> bool

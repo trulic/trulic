@@ -29,6 +29,22 @@ public static class TransitionAnalyzer
         if (transitions is null)
             return diagnostics;
 
+        // #415: a block's helpers return a single typed Result<Shape, U>, so its
+        // arrows may reject at most one domain error union. Mixing unions has no
+        // single typed error channel — fail closed with a located diagnostic
+        // rather than emitting C# that boxes or fails to compile.
+        var rejectionUnions = TransitionRejections.BlockErrorUnions(transitions);
+        if (rejectionUnions.Count > 1)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.MixedTransitionRejectionUnions,
+                $"Transitions in {declKind} '{declName}' reject more than one error union " +
+                $"({string.Join(", ", rejectionUnions)}); a transition block must reject a single " +
+                "error union so its helpers share one typed error channel",
+                DiagnosticSeverity.Error,
+                transitions.Location));
+        }
+
         // Find the field type for the transition target
         var targetField = fields
             .FirstOrDefault(f => f.Name == transitions.TargetField);
@@ -379,7 +395,12 @@ public static class TransitionAnalyzer
                         errorDecl.Variants,
                         symbols.AllFunctions
                             .Where(f => f.Declaration is FunctionDecl)
-                            .Select(f => (FunctionDecl)f.Declaration))),
+                            .Select(f => (FunctionDecl)f.Declaration),
+                        // #415: a transition-rejection union must cover its
+                        // injected InvalidState variant in an exhaustive match.
+                        TransitionRejections
+                            .CollectUnions(symbols.AllTypes.Select(t => t.Declaration))
+                            .Contains(errorDecl.Name))),
                 BuiltInMarker when string.Equals(entry.Name, "ExternFault", StringComparison.Ordinal) => new MatchSubject(
                     entry.Name,
                     ExternContracts.GetEffectiveErrorVariants(

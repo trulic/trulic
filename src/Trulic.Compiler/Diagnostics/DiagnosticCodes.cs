@@ -350,6 +350,17 @@ public static class DiagnosticCodes
     /// </summary>
     public const string UnsupportedComparisonOperator = "TRULIC2055";
 
+    /// <summary>
+    /// A transition block's arrows <c>reject</c> more than one distinct domain
+    /// error union (#415). A block's transition helpers return a single typed
+    /// <c>Result&lt;Shape, U&gt;</c> (with an injected <c>InvalidState</c>
+    /// variant), so all of its rejections must name variants of the same union
+    /// <c>U</c>; mixing unions has no single typed error channel. The fix is to
+    /// merge the rejection variants into one error union, or split the
+    /// transitions across shapes.
+    /// </summary>
+    public const string MixedTransitionRejectionUnions = "TRULIC2056";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

@@ -1,4 +1,5 @@
 using System.Text;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
@@ -37,9 +38,14 @@ public static class TransitionEmitter
         var statusFieldType = fields
             .FirstOrDefault(f => f.Name == statusField)?.Type.Name ?? statusField;
 
+        // #415: the typed error channel — the block's single rejected domain
+        // union (with an InvalidState variant injected), or the runtime
+        // InvalidStateError when the block rejects nothing. Never `object`.
+        var errorType = TransitionRejections.BlockErrorType(trans);
+
         foreach (var entry in trans.Entries)
         {
-            EmitTransitionMethod(sb, declName, statusField, statusFieldType, entry, trans.Capabilities);
+            EmitTransitionMethod(sb, declName, statusField, statusFieldType, errorType, entry, trans.Capabilities);
         }
 
         return sb.ToString();
@@ -50,6 +56,7 @@ public static class TransitionEmitter
         string shapeName,
         string statusField,
         string statusUnionType,
+        string errorType,
         TransitionEntry entry,
         IReadOnlyList<string> capabilities)
     {
@@ -64,7 +71,7 @@ public static class TransitionEmitter
 
         var paramStr = string.Join(", ", parameters);
 
-        sb.AppendLine($"    public static Result<{shapeName}, object> {entry.Name}({paramStr})");
+        sb.AppendLine($"    public static Result<{shapeName}, {errorType}> {entry.Name}({paramStr})");
         sb.AppendLine("    {");
         // #414: inject the runtime default for any capability the caller omitted,
         // binding a non-null local the `with` updates and guards reference.
@@ -110,17 +117,17 @@ public static class TransitionEmitter
                         sb.AppendLine($"            // {check.Because}");
 
                     sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{statusUnionType}.{sourceVariant}")} => !({condition})");
-                    sb.AppendLine($"                ? Result.Error<{shapeName}, object>((object){rejection})");
-                    sb.AppendLine($"                : Result.Ok<{shapeName}, object>(self with {{ {updatesStr} }}),");
+                    sb.AppendLine($"                ? Result.Error<{shapeName}, {errorType}>({rejection})");
+                    sb.AppendLine($"                : Result.Ok<{shapeName}, {errorType}>(self with {{ {updatesStr} }}),");
                 }
                 else
                 {
-                    sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{statusUnionType}.{sourceVariant}")} => Result.Ok<{shapeName}, object>(self with {{ {updatesStr} }}),");
+                    sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{statusUnionType}.{sourceVariant}")} => Result.Ok<{shapeName}, {errorType}>(self with {{ {updatesStr} }}),");
                 }
             }
         }
 
-        sb.AppendLine($"            _ => Result.Error<{shapeName}, object>((object)\"Invalid state transition\"),");
+        sb.AppendLine($"            _ => Result.Error<{shapeName}, {errorType}>({errorType}.InvalidState),");
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();

@@ -251,21 +251,21 @@ public sealed record Order(
 
 public static class OrderTransitions
 {
-    public static Result<Order, object> Confirm(Order self)
+    public static Result<Order, InvalidStateError> Confirm(Order self)
     {
         return self.Status switch
         {
-            OrderStatus.Variants.Draft => Result.Ok<Order, object>(self with { Status = OrderStatus.Confirmed }),
-            _ => Result.Error<Order, object>((object)"Invalid state transition"),
+            OrderStatus.Variants.Draft => Result.Ok<Order, InvalidStateError>(self with { Status = OrderStatus.Confirmed }),
+            _ => Result.Error<Order, InvalidStateError>(InvalidStateError.InvalidState),
         };
     }
 
-    public static Result<Order, object> Pay(Order self)
+    public static Result<Order, InvalidStateError> Pay(Order self)
     {
         return self.Status switch
         {
-            OrderStatus.Variants.Confirmed => Result.Ok<Order, object>(self with { Status = OrderStatus.Paid }),
-            _ => Result.Error<Order, object>((object)"Invalid state transition"),
+            OrderStatus.Variants.Confirmed => Result.Ok<Order, InvalidStateError>(self with { Status = OrderStatus.Paid }),
+            _ => Result.Error<Order, InvalidStateError>(InvalidStateError.InvalidState),
         };
     }
 
