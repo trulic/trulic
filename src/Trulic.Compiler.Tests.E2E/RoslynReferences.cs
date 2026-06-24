@@ -1,4 +1,8 @@
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -10,6 +14,27 @@ namespace Trulic.Compiler.Tests.E2E;
 internal static class RoslynReferences
 {
     internal static readonly MetadataReference[] Shared = Build();
+
+    /// <summary>
+    /// Compilation options that enforce the language's null-free guarantee on
+    /// emitted host C# (#416): nullable reference types are enabled, and the
+    /// nullable warning band (CS8600–CS8655: possible null deref, null
+    /// argument/return, uninitialised non-nullable field, …) is escalated to
+    /// <see cref="ReportDiagnostic.Error"/>. Escalating to error is what makes
+    /// these fire at all here — the compiler suppresses *warnings* in
+    /// <c>&lt;auto-generated/&gt;</c> files (which every emitted file is), but
+    /// not errors. So a generated record/shape/function surface that violates
+    /// NRT fails the build instead of slipping through silently.
+    /// </summary>
+    internal static readonly CSharpCompilationOptions NrtStrictOptions =
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            .WithNullableContextOptions(NullableContextOptions.Enable)
+            .WithSpecificDiagnosticOptions(NullableWarningsAsErrors());
+
+    private static IEnumerable<KeyValuePair<string, ReportDiagnostic>> NullableWarningsAsErrors() =>
+        Enumerable.Range(8600, 56)
+            .Select(n => new KeyValuePair<string, ReportDiagnostic>(
+                $"CS{n}", ReportDiagnostic.Error));
 
     private static MetadataReference[] Build()
     {
