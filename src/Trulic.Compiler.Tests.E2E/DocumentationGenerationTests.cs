@@ -2,6 +2,7 @@ using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 
@@ -120,20 +121,27 @@ public class DocumentationGenerationTests
         string regenInputArg,
         string regenOutputArg)
     {
+        // Discover trulic.json exactly as `compile docs` does (walking up from
+        // the source dir to the repo root) and thread it through analysis,
+        // verification, and both emitters. Without this the freshness check
+        // would stop mirroring the CLI the moment config affects doc output
+        // (e.g. namespace_prefix/emitNamespace, tracker substitution).
+        var (config, _) = TrulicProjectConfigLoader.Discover(sourceDir);
+
         var modules = LoadAll(sourceDir).ToList();
-        var result = SemanticAnalyzer.Analyze(modules);
+        var result = SemanticAnalyzer.Analyze(modules, config);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
 
         // Living docs carry per-claim verification status by default (#407), so
         // the freshness check runs the verifier and threads the status map in —
         // the same path `compile docs` takes — to match the committed artifacts.
-        var run = VerifyRunner.Run(sourceDir, cacheRoot: null, config: null);
+        var run = VerifyRunner.Run(sourceDir, cacheRoot: null, config: config);
         var status = DocClaimStatusMap.Build(modules, run.Results);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
         // docs.json — emitted with omitTimestamp=true to match --deterministic.
         var freshJson = NormalizeLineEndings(
-            DocumentationJsonEmitter.Emit(modules, result, omitTimestamp: true, verificationStatus: status));
+            DocumentationJsonEmitter.Emit(modules, result, omitTimestamp: true, config: config, verificationStatus: status));
         var committedJsonPath = Path.Combine(generatedDir, "docs.json");
         var committedJson = NormalizeLineEndings(File.ReadAllText(committedJsonPath));
         AssertEqualWithRegenHint(committedJson, freshJson, committedJsonPath, regenInputArg, regenOutputArg);
@@ -148,7 +156,7 @@ public class DocumentationGenerationTests
                 $"Regenerate with: dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid");
 
             var freshMd = NormalizeLineEndings(
-                DocumentationMarkdownEmitter.Emit(module, config: null, externTaint, out _, status));
+                DocumentationMarkdownEmitter.Emit(module, config, externTaint, out _, status));
             var committedMd = NormalizeLineEndings(File.ReadAllText(committedMdPath));
             AssertEqualWithRegenHint(committedMd, freshMd, committedMdPath, regenInputArg, regenOutputArg);
         }
