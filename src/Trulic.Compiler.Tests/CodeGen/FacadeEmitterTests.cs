@@ -114,15 +114,41 @@ public class FacadeEmitterTests
     }
 
     [Fact]
-    public void Emit_FunctionWithRejects_UsesObjectErrorType()
+    public void Emit_FunctionWithRejects_UsesDeclaredUnionErrorType()
     {
+        // The facade rides the function's own typed error channel rather than
+        // erasing it to `object`.
         var func = MakeFunction(rejects: TypeRef.Simple("OrderError"));
         var alias = MakeAlias();
         var result = FacadeEmitter.Emit([func], [alias]);
 
         Assert.NotNull(result);
-        Assert.Contains("Result<bool, object>", result);
+        Assert.Contains("Result<bool, OrderError>", result);
+        Assert.DoesNotContain("Result<bool, object>", result);
         Assert.Contains("result.IsError", result);
+    }
+
+    [Fact]
+    public void Emit_RejectingFunction_ValidationFailure_ConstructsInvalidInput()
+    {
+        // A validation failure on a rejecting function's facade is reported as
+        // the union's injected InvalidInput variant naming the bad parameter,
+        // on the same typed channel as a domain rejection.
+        var check = new CheckClause(
+            new LiteralExpr(LiteralKind.Boolean, "true", Loc),
+            new LiteralExpr(LiteralKind.String, "invalid", Loc),
+            null,
+            Loc);
+        var alias = MakeAlias(checks: [check]);
+        var func = MakeFunction(rejects: TypeRef.Simple("OrderError"));
+        var result = FacadeEmitter.Emit([func], [alias]);
+
+        Assert.NotNull(result);
+        Assert.Contains("Money.Validate(amount)", result);
+        Assert.Contains("OrderError.InvalidInput(\"amount\")", result);
+        // No string message and no object erasure on a typed channel.
+        Assert.DoesNotContain("\"Invalid Money", result);
+        Assert.DoesNotContain(", object>", result);
     }
 
     [Fact]

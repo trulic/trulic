@@ -73,10 +73,11 @@ public static class DocumentationJsonEmitter
                 .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
                 .ToList();
             var transitionUnions = TransitionRejections.CollectUnions(modules);
+            var facadeUnions = FacadeRejections.CollectUnions(modules);
 
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module, externTaint, config, allFunctions, transitionUnions, verificationStatus);
+                WriteModule(w, module, externTaint, config, allFunctions, transitionUnions, facadeUnions, verificationStatus);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -209,6 +210,7 @@ public static class DocumentationJsonEmitter
         Config.TrulicProjectConfig? config,
         IReadOnlyList<FunctionDecl> allFunctions,
         HashSet<string> transitionUnions,
+        HashSet<string> facadeUnions,
         IReadOnlyDictionary<string, string>? verificationStatus = null)
     {
         w.WriteStartObject();
@@ -277,7 +279,7 @@ public static class DocumentationJsonEmitter
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         w.WriteStartArray("errors");
         foreach (var e in errors)
-            WriteError(w, e, allFunctions, transitionUnions.Contains(e.Name));
+            WriteError(w, e, allFunctions, transitionUnions.Contains(e.Name), facadeUnions.Contains(e.Name));
         w.WriteEndArray();
 
         // Shapes
@@ -575,14 +577,15 @@ public static class DocumentationJsonEmitter
         Utf8JsonWriter w,
         ErrorDecl error,
         IReadOnlyList<FunctionDecl> allFunctions,
-        bool injectInvalidState)
+        bool injectInvalidState,
+        bool injectInvalidInput)
     {
         // #380: render the *effective* variants — declared plus any codegen
         // injects — so the doc artifact matches the emitted error surface.
         var declaredNames = new HashSet<string>(
             error.Variants.Select(v => v.Name), System.StringComparer.Ordinal);
         var effectiveVariants = ExternContracts.GetEffectiveErrorVariants(
-            error.Name, error.Variants, allFunctions, injectInvalidState);
+            error.Name, error.Variants, allFunctions, injectInvalidState, injectInvalidInput);
         var injectedNames = new HashSet<string>(
             effectiveVariants.Select(v => v.Name).Where(n => !declaredNames.Contains(n)),
             System.StringComparer.Ordinal);

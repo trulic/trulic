@@ -75,6 +75,7 @@
 | TRULIC2055 | UnsupportedComparisonOperator |
 | TRULIC2056 | MixedTransitionRejectionUnions |
 | TRULIC2057 | ReservedInvalidStateVariant |
+| TRULIC2058 | ReservedInvalidInputVariant |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

@@ -156,13 +156,14 @@ public static class CSharpEmitter
         // module returning Result<_, ThisError> injects `Unexpected` here,
         // matching the cross-module function set the analyzers use.
         var visibleModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
-        // #415: the set of transition-rejection unions is the same for every
-        // error in the compilation — collect it once rather than re-walking all
-        // modules per error declaration.
+        // #415: the set of transition-rejection unions (and facade-rejection
+        // unions) is the same for every error in the compilation — collect each
+        // once rather than re-walking all modules per error declaration.
         var transitionUnions = TransitionRejections.CollectUnions(visibleModules);
+        var facadeUnions = FacadeRejections.CollectUnions(visibleModules);
         foreach (var decl in errors)
         {
-            var body = UnionEmitter.EmitError(BuildEffectiveErrorDecl(visibleModules, transitionUnions, decl));
+            var body = UnionEmitter.EmitError(BuildEffectiveErrorDecl(visibleModules, transitionUnions, facadeUnions, decl));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -300,7 +301,10 @@ public static class CSharpEmitter
     }
 
     private static ErrorDecl BuildEffectiveErrorDecl(
-        IReadOnlyList<ModuleDecl> visibleModules, HashSet<string> transitionUnions, ErrorDecl decl)
+        IReadOnlyList<ModuleDecl> visibleModules,
+        HashSet<string> transitionUnions,
+        HashSet<string> facadeUnions,
+        ErrorDecl decl)
     {
         var functions = visibleModules
             .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
@@ -308,14 +312,18 @@ public static class CSharpEmitter
         // #415: a union used as a transition rejection type gains an injected
         // InvalidState variant (mirrors the extern Unexpected injection) so the
         // generated `<Union>.InvalidState` the transition fallback constructs
-        // actually exists on the emitted type.
+        // actually exists on the emitted type. A facade-rejection union likewise
+        // gains InvalidInput for the input-validation failure it constructs.
         var injectInvalidState = transitionUnions.Contains(decl.Name);
-        if (!ExternContracts.HasUnexpectedVariant(decl.Name, functions) && !injectInvalidState)
+        var injectInvalidInput = facadeUnions.Contains(decl.Name);
+        if (!ExternContracts.HasUnexpectedVariant(decl.Name, functions)
+            && !injectInvalidState && !injectInvalidInput)
             return decl;
 
         return new ErrorDecl(
             decl.Name,
-            ExternContracts.GetEffectiveErrorVariants(decl.Name, decl.Variants, functions, injectInvalidState),
+            ExternContracts.GetEffectiveErrorVariants(
+                decl.Name, decl.Variants, functions, injectInvalidState, injectInvalidInput),
             decl.Doc,
             decl.Location);
     }

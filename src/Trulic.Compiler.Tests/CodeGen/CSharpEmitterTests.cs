@@ -218,13 +218,13 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void FacadeWithRejects_UsesObjectErrorType()
+    public void FacadeWithRejects_UsesDeclaredUnionErrorType()
     {
         var results = EmitAll("""
             module Test.Billing
 
             error CalcError {
-              InvalidInput(Reason: String)
+              Overflow
             }
 
             type Money: Decimal
@@ -239,7 +239,11 @@ public class CSharpEmitterTests
 
         var facadeFile = results.FirstOrDefault(r => r.HintName.Contains("Facade"));
         Assert.NotNull(facadeFile.SourceText);
-        Assert.Contains("Result<decimal, object>", facadeFile.SourceText);
+        // The facade rides the function's typed channel, not `object`, and a
+        // validation failure constructs the injected InvalidInput variant.
+        Assert.Contains("Result<decimal, CalcError>", facadeFile.SourceText);
+        Assert.DoesNotContain("Result<decimal, object>", facadeFile.SourceText);
+        Assert.Contains("CalcError.InvalidInput(\"amount\")", facadeFile.SourceText);
     }
 
     [Fact]

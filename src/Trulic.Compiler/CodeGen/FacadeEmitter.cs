@@ -1,4 +1,5 @@
 using System.Text;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
@@ -94,10 +95,14 @@ public static class FacadeEmitter
                 parameters.Add(CommonEmitter.CapabilityParameter(cap));
         }
 
-        // Error type: use object when function has rejects (preserves structured errors for pattern matching),
-        // string otherwise (validation-only errors)
+        // Error type: when the function rejects a domain union, the facade
+        // returns that same union (a validation failure is reported as its
+        // injected `InvalidInput` variant) rather than erasing the channel to
+        // `object`. A non-rejecting function's facade has only validation
+        // failures, carried as `string`.
         var returnType = CommonEmitter.ResolveType(func.ReturnType, context);
-        var errorType = func.Rejects is not null ? "object" : "string";
+        var rejectsType = func.Rejects is not null ? CommonEmitter.ResolveType(func.Rejects, context) : null;
+        var errorType = rejectsType ?? "string";
         var fullReturnType = $"Result<{returnType}, {errorType}>";
 
         sb.AppendLine($"    public static {fullReturnType} {func.Name}({string.Join(", ", parameters)})");
@@ -111,8 +116,14 @@ public static class FacadeEmitter
 
             if (alias.Checks.Count > 0)
             {
+                // A validation failure rides the same typed channel: the
+                // union's injected InvalidInput variant names the bad parameter
+                // when the function rejects, otherwise a plain string message.
+                var errorValue = rejectsType is not null
+                    ? $"{rejectsType}.{FacadeRejections.InjectedVariantName}(\"{varName}\")"
+                    : $"\"Invalid {typeName} for parameter '{varName}'\"";
                 sb.AppendLine($"        if (!{typeName}.Validate({varName}))");
-                sb.AppendLine($"            return Result.Error<{returnType}, {errorType}>(\"Invalid {typeName} for parameter '{varName}'\");");
+                sb.AppendLine($"            return Result.Error<{returnType}, {errorType}>({errorValue});");
             }
         }
 
