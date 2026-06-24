@@ -25,6 +25,38 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void ErrorUnion_InjectedByExternInAnotherModule_SurfacesInMarkdown()
+    {
+        // #380: an error union declared in one module but rejected by an extern
+        // in another gains an injected `Unexpected` variant. Rendering the
+        // declaring module with the full module set must surface it (matching
+        // the JSON artifact); rendering it alone cannot see the foreign extern
+        // and under-reports — the regression this guards.
+        var modules = ParseModules(
+            """
+            module App.Domain
+            error UserError {
+              NotFound
+            }
+            """,
+            """
+            extern module Ext.Users impl "U.impl.cs"
+            import App.Domain { UserError }
+            public extern Get(id: String): Result<String, UserError>
+            """);
+        var domain = modules[0];
+
+        var withFullSet = DocumentationMarkdownEmitter.Emit(
+            domain, config: null, externTaint: null, out _, verificationStatus: null, allModules: modules);
+        Assert.Contains("**`Unexpected", withFullSet);
+        Assert.Contains("_(injected)_", withFullSet);
+
+        // Single-module render cannot see Ext.Users.Get, so no injection.
+        var domainOnly = DocumentationMarkdownEmitter.Emit(domain);
+        Assert.DoesNotContain("Unexpected", domainOnly);
+    }
+
+    [Fact]
     public void VerificationStatus_RendersBadge_OnProofAndOmitsWhenAbsent()
     {
         // #407: a refused proof must render distinctly from a verified one.

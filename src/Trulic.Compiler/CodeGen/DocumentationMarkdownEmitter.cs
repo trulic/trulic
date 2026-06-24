@@ -192,16 +192,23 @@ public static class DocumentationMarkdownEmitter
         TrulicProjectConfig? config,
         ExternTaintAnalyzer? externTaint,
         out IReadOnlyList<Diagnostic> diagnostics,
-        IReadOnlyDictionary<string, string>? verificationStatus = null)
+        IReadOnlyDictionary<string, string>? verificationStatus = null,
+        IReadOnlyList<ModuleDecl>? allModules = null)
     {
         var collected = new List<Diagnostic>();
-        var result = EmitCore(module, config ?? TrulicProjectConfig.Empty, externTaint, collected, verificationStatus);
+        var result = EmitCore(module, config ?? TrulicProjectConfig.Empty, externTaint, collected, verificationStatus, allModules);
         diagnostics = collected;
         return result;
     }
 
-    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus = null)
+    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus = null, IReadOnlyList<ModuleDecl>? allModules = null)
     {
+        // Injected error variants (Unexpected / InvalidState) can originate in
+        // another module — an extern returning Result<_, ThisError> or a
+        // transition rejecting it. Resolve those over the full module set so the
+        // Markdown error surface matches the JSON artifact; fall back to this
+        // module alone when the caller renders a single module.
+        var visibleModules = allModules ?? [module];
         var sb = new StringBuilder();
         var header = module.IsExtern ? "# Extern module: " : "# Module: ";
         sb.Append(header).Append(module.Name).Append("\n\n");
@@ -249,8 +256,9 @@ public static class DocumentationMarkdownEmitter
 
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         if (errors.Count > 0)
-            WriteErrorsSection(sb, errors, module.Declarations.OfType<FunctionDecl>().ToList(),
-                TransitionRejections.CollectUnions([module]));
+            WriteErrorsSection(sb, errors,
+                visibleModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()).ToList(),
+                TransitionRejections.CollectUnions(visibleModules));
 
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         if (shapes.Count > 0)
