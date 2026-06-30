@@ -76,6 +76,7 @@
 | TRULIC2056 | MixedTransitionRejectionUnions |
 | TRULIC2057 | ReservedInvalidStateVariant |
 | TRULIC2058 | ReservedVariantsHolderName |
+| TRULIC2059 | BuiltInTransitionRejectionType |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

@@ -53,8 +53,26 @@ public static class TransitionAnalyzer
         // name with a located diagnostic rather than emitting broken C#.
         foreach (var unionName in rejectionUnions)
         {
-            if (symbols.ResolveType(unionName, includeErrorTypes: true)?.Declaration
-                    is not ErrorDecl rejectedError)
+            var rejected = symbols.ResolveType(unionName, includeErrorTypes: true)?.Declaration;
+
+            // #415: a built-in error type (ExternFault, DivisionError) has no
+            // InvalidState member, and the compiler only injects the nullary
+            // fallback into declared error unions — so the generated
+            // `<BuiltIn>.InvalidState` would fail to compile. Reject it at
+            // analysis time rather than emitting uncompilable C#.
+            if (rejected is BuiltInMarker)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.BuiltInTransitionRejectionType,
+                    $"Transition in {declKind} '{declName}' rejects built-in error type '{unionName}'; " +
+                    "built-in error types cannot be transition rejection types because the compiler-injected " +
+                    "'InvalidState' fallback cannot be added to them — reject a declared error union instead",
+                    DiagnosticSeverity.Error,
+                    transitions.Location));
+                continue;
+            }
+
+            if (rejected is not ErrorDecl rejectedError)
                 continue;
             var clash = rejectedError.Variants
                 .FirstOrDefault(v => string.Equals(v.Name, "InvalidState", StringComparison.Ordinal));

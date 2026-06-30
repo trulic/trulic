@@ -1004,6 +1004,36 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void TransitionRejectingBuiltInErrorType_ProducesTRULIC2059()
+    {
+        // A built-in error type (ExternFault) has no InvalidState member and the
+        // compiler injects the fallback only into declared unions, so the
+        // generated `ExternFault.InvalidState` would not compile. Reject it at
+        // analysis time.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects ExternFault.Unexpected("boom")
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var hit = Assert.Single(diags, d => d.Code == DiagnosticCodes.BuiltInTransitionRejectionType);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Contains("ExternFault", hit.Message);
+    }
+
+    [Fact]
     public void BlockErrorType_ModuleQualifiedReject_ResolvesUnionSimpleName()
     {
         // A module-qualified reject target (`Shared.OrderError.Bad`) must yield
