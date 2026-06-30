@@ -39,6 +39,12 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             diagnostics.AddRange(BytesConstructorAnalyzer.Analyze(module));
 
+        // Phase 0.2: reserve the variant name 'Variants' (TRULIC2058). Codegen
+        // nests each variant's backing record in a 'Variants' holder, so a
+        // user variant of that name would collide in the generated C#.
+        foreach (var module in modules)
+            diagnostics.AddRange(ReservedVariantNameAnalyzer.Analyze(module));
+
         // Phase 1: build a symbol table per module
         var tables = new Dictionary<string, SymbolTable>();
         foreach (var module in modules)

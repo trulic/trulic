@@ -373,6 +373,16 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ReservedInvalidStateVariant = "TRULIC2057";
 
+    /// <summary>
+    /// A union or error declares a variant named <c>Variants</c> (#402).
+    /// Codegen nests each variant's backing record inside a
+    /// <c>static class Variants</c> holder and emits a same-named public factory
+    /// member per variant, so a variant literally named <c>Variants</c> would
+    /// collide with that holder — producing a duplicate member/type name in the
+    /// generated C#. The name is reserved: rename the variant.
+    /// </summary>
+    public const string ReservedVariantsHolderName = "TRULIC2058";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
