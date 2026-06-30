@@ -30,39 +30,28 @@ public static class ComparisonOperatorAnalyzer
     private static readonly HashSet<string> OrderlessBaseTypes =
         new(System.StringComparer.Ordinal) { "Bytes" };
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module) =>
-        Analyze(module, [module]);
-
     /// <summary>
     /// Analyze <paramref name="module"/>'s verify / conjecture rows, resolving
-    /// alias base types across <paramref name="allModules"/> so an alias over
-    /// Bytes declared in another module (<c>type Digest: Bytes</c>) is still
-    /// recognised as orderless.
+    /// each verified function's success type to its base through
+    /// <paramref name="table"/> — the same symbol table the type checker and
+    /// importer populate. Resolving through the table (rather than a bespoke
+    /// module-name→alias map) means an imported alias over Bytes is recognised
+    /// however it is referenced: bare (<c>Digest</c>), qualified by the import
+    /// alias (<c>Shared.Digest</c> from <c>import … as Shared</c>), or as an
+    /// alias-of-alias chain. The emitter's <c>BuildAliasBaseMap</c> resolves the
+    /// same imported aliases, so a row that would crash the emitter is the same
+    /// row this pass flags.
     /// </summary>
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable table)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
-        if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
+        if (table is null) throw new System.ArgumentNullException(nameof(table));
 
-        // Resolve alias names to their base type, keyed by (declaring module
-        // segment, alias name). Keying by module prevents a same-named alias in
-        // an unrelated module from flipping resolution — e.g. `type Digest: Bytes`
-        // in one module and `type Digest: Integer` in another no longer collide
-        // (the prior flat, bare-name map was last-wins across all modules).
-        var byModule = new Dictionary<(string Module, string Name), string>();
-        foreach (var m in allModules)
-        {
-            var seg = ModuleSegment(m.Name);
-            foreach (var a in m.Declarations.OfType<TypeAliasDecl>())
-                byModule[(seg, a.Name)] = a.BaseType.Name;
-        }
-
-        var localSegment = ModuleSegment(module.Name);
         var diagnostics = new List<Diagnostic>();
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
         {
-            var successBase = ResolveBase(ExternContracts.GetSuccessType(fn).Name, byModule, localSegment);
+            var successBase = ResolveBase(ExternContracts.GetSuccessType(fn).Name, table);
             if (!OrderlessBaseTypes.Contains(successBase))
                 continue;
 
@@ -93,35 +82,25 @@ public static class ComparisonOperatorAnalyzer
         }
     }
 
-    /// <summary>The last segment of a dotted module path — the default import
-    /// alias and the scope a qualified type reference (<c>Shared.Digest</c>)
-    /// names.</summary>
-    private static string ModuleSegment(string moduleName)
-    {
-        var dot = moduleName.LastIndexOf('.');
-        return dot >= 0 ? moduleName[(dot + 1)..] : moduleName;
-    }
-
     /// <summary>
-    /// Resolve a (possibly module-qualified) type name to its base, following
-    /// alias-of-alias chains with a cycle guard. A bare name resolves in
-    /// <paramref name="localSegment"/>'s scope; a qualified name
-    /// (<c>Shared.Digest</c>) resolves in the named module's scope.
+    /// Resolve a (possibly module-qualified) type name to its base type by
+    /// walking alias declarations through <paramref name="table"/>, with a cycle
+    /// guard. Each hop re-resolves the alias's declared base name in the same
+    /// table, so a chain (<c>D2 → Shared.Digest → Bytes</c>) collapses to its
+    /// root. A name that resolves to a non-alias (a built-in, shape, union, …)
+    /// or that the table cannot resolve terminates the walk and is returned
+    /// verbatim.
     /// </summary>
-    private static string ResolveBase(
-        string name, Dictionary<(string Module, string Name), string> aliasBase, string localSegment)
+    private static string ResolveBase(string name, SymbolTable table)
     {
         var current = name;
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
         while (seen.Add(current))
         {
-            var dot = current.LastIndexOf('.');
-            var key = dot >= 0
-                ? (ModuleSegment(current[..dot]), current[(dot + 1)..])
-                : (localSegment, current);
-            if (!aliasBase.TryGetValue(key, out var next))
+            if (table.ResolveType(current)?.Declaration is TypeAliasDecl alias)
+                current = alias.BaseType.Name;
+            else
                 break;
-            current = next;
         }
         return current;
     }

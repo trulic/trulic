@@ -227,10 +227,12 @@ public sealed class SemanticAnalyzer
         // verified function's success type has no defined ordering — today
         // `Bytes` and aliases over it (#404). The manifest emitter throws on
         // such a row; this surfaces it as a located TRULIC2055 instead, leaving
-        // the emitter throw as unreachable defense-in-depth. Resolves aliases
-        // across all modules, matching the other codegen-sensitivity analyzers.
+        // the emitter throw as unreachable defense-in-depth. Resolves the success
+        // type through the module's own symbol table, so imported and
+        // import-aliased Bytes aliases resolve exactly as the emitter resolves
+        // them (canonical name resolution, not a bespoke module-segment map).
         foreach (var module in rewrittenModules)
-            diagnostics.AddRange(ComparisonOperatorAnalyzer.Analyze(module, rewrittenModules));
+            diagnostics.AddRange(ComparisonOperatorAnalyzer.Analyze(module, tables[module.Name]));
 
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
