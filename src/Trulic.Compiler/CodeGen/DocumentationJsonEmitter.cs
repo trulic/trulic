@@ -72,7 +72,7 @@ public static class DocumentationJsonEmitter
             var allFunctions = modules
                 .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
                 .ToList();
-            var transitionUnions = TransitionRejections.CollectUnions(modules);
+            var transitionUnions = TransitionRejections.CollectQualifiedUnions(modules);
 
             w.WriteStartArray("modules");
             foreach (var module in modules)
@@ -208,7 +208,7 @@ public static class DocumentationJsonEmitter
         Utf8JsonWriter w, ModuleDecl module, ExternTaintAnalyzer externTaint,
         Config.TrulicProjectConfig? config,
         IReadOnlyList<FunctionDecl> allFunctions,
-        HashSet<string> transitionUnions,
+        HashSet<(string Module, string Union)> transitionUnions,
         IReadOnlyDictionary<string, string>? verificationStatus = null)
     {
         w.WriteStartObject();
@@ -277,7 +277,7 @@ public static class DocumentationJsonEmitter
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         w.WriteStartArray("errors");
         foreach (var e in errors)
-            WriteError(w, e, allFunctions, transitionUnions.Contains(e.Name));
+            WriteError(w, e, allFunctions, transitionUnions.Contains((module.Name, e.Name)));
         w.WriteEndArray();
 
         // Shapes

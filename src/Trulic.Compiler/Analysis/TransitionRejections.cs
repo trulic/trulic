@@ -55,6 +55,66 @@ internal static class TransitionRejections
     internal static HashSet<string> CollectUnions(IEnumerable<ModuleDecl> modules) =>
         CollectUnions(modules.SelectMany(m => m.Declarations));
 
+    /// <summary>
+    /// Every <c>(declaring module, union name)</c> pair where a transition
+    /// rejects that union, resolved across <paramref name="modules"/>. A
+    /// transition rejecting a bare union name resolves it in its own module
+    /// first, then through that module's imports — so codegen injects
+    /// <c>InvalidState</c> only into the union the transition actually targets,
+    /// not into a same-named union declared in an unrelated emit namespace.
+    /// (Short, unqualified membership is correct only within a single module's
+    /// symbol-table scope; the cross-module codegen surface must qualify.)
+    /// </summary>
+    internal static HashSet<(string Module, string Union)> CollectQualifiedUnions(
+        IReadOnlyList<ModuleDecl> modules)
+    {
+        // Which modules declare an error/union of a given name.
+        var declarers = new Dictionary<string, HashSet<string>>(System.StringComparer.Ordinal);
+        foreach (var m in modules)
+            foreach (var decl in m.Declarations)
+            {
+                var name = decl switch
+                {
+                    ErrorDecl e => e.Name,
+                    UnionDecl u => u.Name,
+                    _ => null
+                };
+                if (name is null) continue;
+                if (!declarers.TryGetValue(name, out var set))
+                    declarers[name] = set = new HashSet<string>(System.StringComparer.Ordinal);
+                set.Add(m.Name);
+            }
+
+        var result = new HashSet<(string, string)>();
+        foreach (var m in modules)
+            foreach (var decl in m.Declarations)
+            {
+                var block = decl switch
+                {
+                    ShapeDecl s => s.Transitions,
+                    EntityDecl e => e.Transitions,
+                    _ => null
+                };
+                if (block is null) continue;
+
+                foreach (var union in BlockErrorUnions(block))
+                {
+                    if (!declarers.TryGetValue(union, out var declSet))
+                        continue; // built-in / undeclared — nothing to inject into
+                    if (declSet.Contains(m.Name))
+                        result.Add((m.Name, union)); // resolves to the transition's own module
+                    else
+                        foreach (var import in m.Imports)
+                            if (declSet.Contains(import.ModulePath))
+                            {
+                                result.Add((import.ModulePath, union));
+                                break;
+                            }
+                }
+            }
+        return result;
+    }
+
     /// <summary>As <see cref="CollectUnions(IEnumerable{ModuleDecl})"/>, over a
     /// flat declaration set — used by analyzers that hold a symbol table rather
     /// than the module list.</summary>

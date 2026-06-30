@@ -29,7 +29,6 @@
 ### `OrderError`
 
 - **`InvalidStateTransition`(From: String, To: String)**
-- **`InvalidState`** _(injected)_
 
 ## Shapes
 

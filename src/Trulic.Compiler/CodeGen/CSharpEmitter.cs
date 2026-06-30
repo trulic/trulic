@@ -159,10 +159,10 @@ public static class CSharpEmitter
         // #415: the set of transition-rejection unions is the same for every
         // error in the compilation — collect it once rather than re-walking all
         // modules per error declaration.
-        var transitionUnions = TransitionRejections.CollectUnions(visibleModules);
+        var transitionUnions = TransitionRejections.CollectQualifiedUnions(visibleModules);
         foreach (var decl in errors)
         {
-            var body = UnionEmitter.EmitError(BuildEffectiveErrorDecl(visibleModules, transitionUnions, decl));
+            var body = UnionEmitter.EmitError(BuildEffectiveErrorDecl(visibleModules, transitionUnions, module.Name, decl));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -300,7 +300,10 @@ public static class CSharpEmitter
     }
 
     private static ErrorDecl BuildEffectiveErrorDecl(
-        IReadOnlyList<ModuleDecl> visibleModules, HashSet<string> transitionUnions, ErrorDecl decl)
+        IReadOnlyList<ModuleDecl> visibleModules,
+        HashSet<(string Module, string Union)> transitionUnions,
+        string declaringModule,
+        ErrorDecl decl)
     {
         var functions = visibleModules
             .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
@@ -308,8 +311,10 @@ public static class CSharpEmitter
         // #415: a union used as a transition rejection type gains an injected
         // InvalidState variant (mirrors the extern Unexpected injection) so the
         // generated `<Union>.InvalidState` the transition fallback constructs
-        // actually exists on the emitted type.
-        var injectInvalidState = transitionUnions.Contains(decl.Name);
+        // actually exists on the emitted type. Membership is qualified by the
+        // declaring module so a same-named union in an unrelated namespace is
+        // not falsely injected.
+        var injectInvalidState = transitionUnions.Contains((declaringModule, decl.Name));
         if (!ExternContracts.HasUnexpectedVariant(decl.Name, functions) && !injectInvalidState)
             return decl;
 

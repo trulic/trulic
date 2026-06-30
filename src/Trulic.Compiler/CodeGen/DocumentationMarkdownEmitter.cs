@@ -256,9 +256,9 @@ public static class DocumentationMarkdownEmitter
 
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         if (errors.Count > 0)
-            WriteErrorsSection(sb, errors,
+            WriteErrorsSection(sb, module.Name, errors,
                 visibleModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()).ToList(),
-                TransitionRejections.CollectUnions(visibleModules));
+                TransitionRejections.CollectQualifiedUnions(visibleModules));
 
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         if (shapes.Count > 0)
@@ -364,8 +364,8 @@ public static class DocumentationMarkdownEmitter
     }
 
     private static void WriteErrorsSection(
-        StringBuilder sb, List<ErrorDecl> errors,
-        IReadOnlyList<FunctionDecl> functions, HashSet<string> transitionUnions)
+        StringBuilder sb, string declaringModule, List<ErrorDecl> errors,
+        IReadOnlyList<FunctionDecl> functions, HashSet<(string Module, string Union)> transitionUnions)
     {
         sb.Append("## Errors\n\n");
         foreach (var e in errors)
@@ -378,7 +378,7 @@ public static class DocumentationMarkdownEmitter
             var declaredNames = new HashSet<string>(
                 e.Variants.Select(v => v.Name), System.StringComparer.Ordinal);
             var effective = ExternContracts.GetEffectiveErrorVariants(
-                e.Name, e.Variants, functions, transitionUnions.Contains(e.Name));
+                e.Name, e.Variants, functions, transitionUnions.Contains((declaringModule, e.Name)));
             var injectedNames = new HashSet<string>(
                 effective.Select(v => v.Name).Where(n => !declaredNames.Contains(n)),
                 System.StringComparer.Ordinal);

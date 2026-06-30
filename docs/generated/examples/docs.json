@@ -1201,10 +1201,6 @@
                   "type": "String"
                 }
               ]
-            },
-            {
-              "name": "InvalidState",
-              "injected": true
             }
           ]
         }
