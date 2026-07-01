@@ -246,7 +246,12 @@ public static class Lexer
                         DiagnosticCodes.UnterminatedString,
                         "Unterminated string literal",
                         DiagnosticSeverity.Error,
-                        new SourceLocation(line, startCol)));
+                        new SourceLocation(line, startCol))
+                    {
+                        Label = "string opened here is never closed",
+                        Help = "close the string with `\"`; a newline ends it — "
+                            + "use `\\n` for a line break",
+                    });
                 }
                 tokens.Add(new Token(TokenKind.StringLiteral, sb.ToString(), line, startCol, line, col));
                 continue;
