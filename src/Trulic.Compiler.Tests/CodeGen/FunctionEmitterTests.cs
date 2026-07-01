@@ -56,14 +56,20 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("DateTimeOffset moment = default", code);
+        // §4.1: capabilities are nullable optionals (`= null`), not `= default`,
+        // so "caller omitted" is distinguishable from a real epoch value (#414).
+        Assert.Contains("DateTimeOffset? moment = null", code);
+        Assert.DoesNotContain("DateTimeOffset moment = default", code);
+        // The omitted value is filled with the documented runtime default.
+        Assert.Contains("var __cap_moment = moment ?? System.DateTimeOffset.UtcNow;", code);
     }
 
     [Fact]
-    public void ContextualFunction_CapabilityReference_MatchesCamelCasedParam()
+    public void ContextualFunction_CapabilityReference_ResolvesToInjectedLocal()
     {
         // A body reference to the capability (`Moment`) must resolve to the
-        // camel-cased parameter the emitter generates (`moment`).
+        // coalesced local (`__cap_moment`), which carries the injected default
+        // when the caller omits the argument.
         var code = EmitFunction("""
             module Test.F
             contextual Stamp(input: String): String
@@ -74,13 +80,14 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("DateTimeOffset moment = default", code);
-        Assert.Contains("= moment;", code);
+        Assert.Contains("DateTimeOffset? moment = null", code);
+        Assert.Contains("var __cap_moment = moment ?? System.DateTimeOffset.UtcNow;", code);
+        Assert.Contains("= __cap_moment;", code);
         Assert.DoesNotContain("= Moment;", code);
     }
 
     [Fact]
-    public void ContextualFunction_WithCauseId_GeneratesGuidParam()
+    public void ContextualFunction_WithCauseId_GeneratesNullableGuidParam_AndInjectsNewGuid()
     {
         var code = EmitFunction("""
             module Test.F
@@ -91,7 +98,8 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("Guid causeId = default", code);
+        Assert.Contains("Guid? causeId = null", code);
+        Assert.Contains("var __cap_causeId = causeId ?? System.Guid.NewGuid();", code);
     }
 
     [Fact]
@@ -335,7 +343,8 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("long seed = default", code);
+        Assert.Contains("ulong? seed = null", code);
+        Assert.Contains("var __cap_seed = seed ?? 0UL;", code);
     }
 
     // =========================================================================
@@ -399,8 +408,8 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("DateTimeOffset moment = default", code);
-        Assert.Contains("long seed = default", code);
+        Assert.Contains("DateTimeOffset? moment = null", code);
+        Assert.Contains("ulong? seed = null", code);
     }
 
     // =========================================================================
@@ -466,12 +475,12 @@ public class FunctionEmitterTests
             """);
 
         Assert.Contains("this Order order", code);
-        Assert.Contains("DateTimeOffset moment = default", code);
-        Assert.Contains("long seed = default", code);
+        Assert.Contains("DateTimeOffset? moment = null", code);
+        Assert.Contains("ulong? seed = null", code);
 
         // Receiver must come before any capability param in the signature.
         var thisIndex = code.IndexOf("this Order order", StringComparison.Ordinal);
-        var momentIndex = code.IndexOf("DateTimeOffset moment", StringComparison.Ordinal);
+        var momentIndex = code.IndexOf("DateTimeOffset? moment", StringComparison.Ordinal);
         Assert.True(
             thisIndex >= 0 && momentIndex >= 0 && thisIndex < momentIndex,
             $"Expected `this` receiver before capability param; got thisIndex={thisIndex}, momentIndex={momentIndex}");

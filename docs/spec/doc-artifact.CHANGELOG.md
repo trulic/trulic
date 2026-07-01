@@ -14,7 +14,20 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.10 — 2026-06 (current)
+## 0.11 — 2026-06 (current)
+
+### 2026-06 — Injected error variants surfaced in the error surface (#380)
+
+- An `error` object's `variants` array now includes variants codegen injects
+  into the emitted type: `Unexpected` on any union an `extern` rejects
+  (exception-safety boundary), and `InvalidState` on any union a transition
+  block rejects (#415). Each injected variant carries `"injected": true` so a
+  consumer can distinguish it from the source declaration. Previously the
+  artifact listed only declared variants, understating the real (and verified)
+  error surface a host must handle. Errors with no injected variants are
+  unchanged.
+
+## 0.10 — 2026-06
 
 ### 2026-06 — Boolean predicates in `is { … }` verify patterns (#290)
 

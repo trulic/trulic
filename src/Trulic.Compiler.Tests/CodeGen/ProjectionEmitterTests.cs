@@ -115,8 +115,8 @@ public class ProjectionEmitterTests
         // Apply is a switch *statement*: each handler body is a statement
         // block ending in `return`, which is not a valid switch-expression arm.
         Assert.Contains("switch (@event)", code);
-        Assert.Contains("case OrderEvent.OrderSubmitted_ evt:", code);
-        Assert.Contains("case OrderEvent.PaymentCaptured_ evt:", code);
+        Assert.Contains("case OrderEvent.Variants.OrderSubmitted evt:", code);
+        Assert.Contains("case OrderEvent.Variants.PaymentCaptured evt:", code);
     }
 
     [Fact]

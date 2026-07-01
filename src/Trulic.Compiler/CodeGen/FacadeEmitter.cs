@@ -85,20 +85,31 @@ public static class FacadeEmitter
             }
         }
 
-        // Add capability params for contextual functions
+        // Add capability params for contextual functions as nullable optionals
+        // (#414); the value flows through to the underlying function, which
+        // injects the runtime default when it is null.
         if (func.Kind == FunctionKind.Contextual)
         {
             foreach (var cap in func.Capabilities)
-            {
-                var capType = MapCapabilityType(cap);
-                parameters.Add($"{capType} {CommonEmitter.ToCamelCase(cap)} = default");
-            }
+                parameters.Add(CommonEmitter.CapabilityParameter(cap));
         }
 
-        // Error type: use object when function has rejects (preserves structured errors for pattern matching),
-        // string otherwise (validation-only errors)
+        // Error channel:
+        //  * rejects U, no validatable alias param → the only error source is the
+        //    function's own rejection, so ride its typed `U` channel directly.
+        //  * rejects U *and* a validated alias param → two heterogeneous error
+        //    sources (an input-validation string and the domain rejection `U`),
+        //    so the channel stays `object`. Typing it would mean injecting a
+        //    facade-validation variant into `U`, which would pollute `U` for
+        //    every non-facade consumer's exhaustive matches — see #452 discussion.
+        //  * no rejects → validation-only errors, carried as `string`.
         var returnType = CommonEmitter.ResolveType(func.ReturnType, context);
-        var errorType = func.Rejects is not null ? "object" : "string";
+        var hasValidatedAliasParam = aliasParams.Any(ap => ap.Alias.Checks.Count > 0);
+        string errorType;
+        if (func.Rejects is not null)
+            errorType = hasValidatedAliasParam ? "object" : CommonEmitter.ResolveType(func.Rejects, context);
+        else
+            errorType = "string";
         var fullReturnType = $"Result<{returnType}, {errorType}>";
 
         sb.AppendLine($"    public static {fullReturnType} {func.Name}({string.Join(", ", parameters)})");
@@ -154,14 +165,4 @@ public static class FacadeEmitter
         sb.AppendLine("    }");
         sb.AppendLine();
     }
-
-    private static string MapCapabilityType(string capability) => capability switch
-    {
-        "Moment" => "DateTimeOffset",
-        "CauseId" => "Guid",
-        // ulong matches IVerificationRunContext.Seed and VerifyEntry.LogicHash
-        // so the verification runtime can forward ctx.Seed without casting.
-        "Seed" => "ulong",
-        _ => "object"
-    };
 }

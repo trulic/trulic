@@ -386,7 +386,7 @@ public class CSharpEmitterTests
             }
             """);
         Assert.Contains("switch (", output);
-        Assert.Contains("case Status.Draft_:", output);
+        Assert.Contains("case Status.Variants.Draft:", output);
         Assert.DoesNotContain("Draft =>", output);
     }
 
@@ -1099,13 +1099,64 @@ public class CSharpEmitterTests
 
         // SharedError gains the injected variant; an error no extern uses does not.
         Assert.Contains("public static SharedError Unexpected(", output);
-        Assert.Contains("public sealed record Unexpected_(", output);
+        Assert.Contains("public sealed record Unexpected(", output);
         Assert.DoesNotContain("public static UntouchedError Unexpected(", output);
 
         // Standalone emission (extern not visible) must not inject the variant.
         var standalone = string.Join("\n",
             CSharpEmitter.Emit(errors).Select(o => o.SourceText));
         Assert.DoesNotContain("Unexpected", standalone);
+    }
+
+    [Fact]
+    public void TransitionInvalidState_InjectedOnlyIntoRejectingModulesUnion()
+    {
+        // Two modules declare a same-named `OrderError`; only one has a
+        // transition rejecting it. The injected InvalidState fallback must land
+        // on the rejecting module's union — not on the unrelated same-named one
+        // in another namespace.
+        var rejecting = TrulicParser.Parse("""
+            module Orders.Rejecting
+
+            error OrderError {
+              Bad
+            }
+
+            union State {
+              Open
+              Closed
+            }
+
+            shape Ticket {
+              Status: State
+              Amount: Integer
+
+              transitions on Status {
+                Close(amount: Integer) {
+                  Open => Closed
+                    check amount > 0 rejects OrderError.Bad
+                }
+              }
+            }
+            """);
+        var unrelated = TrulicParser.Parse("""
+            module Orders.Unrelated
+
+            error OrderError {
+              Bad
+            }
+            """);
+        var both = new[] { rejecting, unrelated };
+
+        var rejectingError = string.Join("\n",
+            CSharpEmitter.Emit(rejecting, allModules: both)
+                .Where(o => o.HintName == "OrderError.g.cs").Select(o => o.SourceText));
+        var unrelatedError = string.Join("\n",
+            CSharpEmitter.Emit(unrelated, allModules: both)
+                .Where(o => o.HintName == "OrderError.g.cs").Select(o => o.SourceText));
+
+        Assert.Contains("InvalidState", rejectingError);
+        Assert.DoesNotContain("InvalidState", unrelatedError);
     }
 
     [Fact]

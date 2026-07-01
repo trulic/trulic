@@ -39,7 +39,10 @@ public class TransitionEmitterTests
 
         Assert.Contains("Activate", code);
         Assert.Contains("Item self", code);
-        Assert.Contains("Result<Item, object>", code);
+        // No domain rejection in this block → the typed fallback error is the
+        // runtime InvalidStateError, never `object` (#415).
+        Assert.Contains("Result<Item, InvalidStateError>", code);
+        Assert.DoesNotContain(", object>", code);
     }
 
     [Fact]
@@ -66,7 +69,8 @@ public class TransitionEmitterTests
             """);
 
         Assert.Contains("self.Status switch", code);
-        Assert.Contains("Draft_", code);
+        Assert.Contains("Status.Variants.Draft", code);
+        Assert.DoesNotContain("Draft_", code);
     }
 
     [Fact]
@@ -97,9 +101,16 @@ public class TransitionEmitterTests
             }
             """);
 
-        Assert.Contains("Confirmed_", code);
-        Assert.Contains("Result.Error<Order, object>", code);
-        Assert.Contains("Result.Ok<Order, object>", code);
+        Assert.Contains("OrderStatus.Variants.Confirmed", code);
+        Assert.DoesNotContain("Confirmed_", code);
+        // The arrow rejects OrderError, so the helper returns the declared union
+        // typed — not boxed to `object` (#415).
+        Assert.Contains("Result.Error<Order, OrderError>", code);
+        Assert.Contains("Result.Ok<Order, OrderError>", code);
+        Assert.DoesNotContain(", object>", code);
+        // The invalid-state fallback is a typed variant, not a magic string.
+        Assert.Contains("Result.Error<Order, OrderError>(OrderError.InvalidState)", code);
+        Assert.DoesNotContain("Invalid state transition", code);
     }
 
     [Fact]
@@ -152,8 +163,10 @@ public class TransitionEmitterTests
             }
             """);
 
-        Assert.Contains("_ => Result.Error<Item, object>", code);
-        Assert.Contains("Invalid state transition", code);
+        // Invalid-state is a typed InvalidState variant, not a boxed magic
+        // string (#415).
+        Assert.Contains("_ => Result.Error<Item, InvalidStateError>(InvalidStateError.InvalidState)", code);
+        Assert.DoesNotContain("Invalid state transition", code);
     }
 
     [Fact]
@@ -181,6 +194,8 @@ public class TransitionEmitterTests
             }
             """);
 
-        Assert.Contains("DateTimeOffset moment = default", code);
+        // §4.1: nullable optional + injected runtime default (#414).
+        Assert.Contains("DateTimeOffset? moment = null", code);
+        Assert.Contains("var __cap_moment = moment ?? System.DateTimeOffset.UtcNow;", code);
     }
 }

@@ -106,21 +106,46 @@ public class FacadeEmitterTests
         var result = FacadeEmitter.Emit([func], [alias]);
 
         Assert.NotNull(result);
-        Assert.Contains("DateTimeOffset moment = default", result);
-        Assert.Contains("Guid causeId = default", result);
-        Assert.Contains("long seed = default", result);
+        // Capabilities are nullable optionals (#414) so the underlying function
+        // can tell "omitted" from a real value and inject the runtime default.
+        Assert.Contains("DateTimeOffset? moment = null", result);
+        Assert.Contains("Guid? causeId = null", result);
+        Assert.Contains("ulong? seed = null", result);
     }
 
     [Fact]
-    public void Emit_FunctionWithRejects_UsesObjectErrorType()
+    public void Emit_FunctionWithRejects_NoValidatedAlias_UsesDeclaredUnionErrorType()
     {
+        // No alias param has checks, so validation can't fail — the only error
+        // source is the function's rejection, so the facade rides its typed
+        // `U` channel rather than erasing to `object`.
         var func = MakeFunction(rejects: TypeRef.Simple("OrderError"));
         var alias = MakeAlias();
         var result = FacadeEmitter.Emit([func], [alias]);
 
         Assert.NotNull(result);
-        Assert.Contains("Result<bool, object>", result);
+        Assert.Contains("Result<bool, OrderError>", result);
+        Assert.DoesNotContain("Result<bool, object>", result);
         Assert.Contains("result.IsError", result);
+    }
+
+    [Fact]
+    public void Emit_FunctionWithRejects_AndValidatedAlias_UsesObjectErrorType()
+    {
+        // A validated alias param introduces a second, heterogeneous error
+        // source (the validation string), so the channel stays `object`.
+        var check = new CheckClause(
+            new LiteralExpr(LiteralKind.Boolean, "true", Loc),
+            new LiteralExpr(LiteralKind.String, "invalid", Loc),
+            null,
+            Loc);
+        var func = MakeFunction(rejects: TypeRef.Simple("OrderError"));
+        var alias = MakeAlias(checks: [check]);
+        var result = FacadeEmitter.Emit([func], [alias]);
+
+        Assert.NotNull(result);
+        Assert.Contains("Result<bool, object>", result);
+        Assert.Contains("Invalid Money", result);
     }
 
     [Fact]
@@ -193,7 +218,7 @@ public class FacadeEmitterTests
     [Theory]
     [InlineData("Moment", "DateTimeOffset")]
     [InlineData("CauseId", "Guid")]
-    [InlineData("Seed", "long")]
+    [InlineData("Seed", "ulong")]
     [InlineData("Unknown", "object")]
     public void Emit_CapabilityTypeMapping(string capability, string expectedType)
     {
@@ -202,6 +227,7 @@ public class FacadeEmitterTests
         var result = FacadeEmitter.Emit([func], [alias]);
 
         Assert.NotNull(result);
-        Assert.Contains($"{expectedType} ", result);
+        // Nullable optional (#414): `<Type>? <name> = null`.
+        Assert.Contains($"{expectedType}? ", result);
     }
 }

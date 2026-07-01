@@ -19,6 +19,7 @@ Errors that can occur during encoding/decoding operations.
 - **`InvalidHexLength`(Length: Integer)** — Hexadecimal string has odd length (must be even)
 - **`InvalidBase64Character`(Position: Integer, Character: String)** — Invalid Base64 character encountered
 - **`InvalidUtf8Sequence`(Position: Integer)** — Invalid UTF-8 byte sequence
+- **`Unexpected`(Extern: String, ExceptionType: String, Detail: String)** _(injected)_
 
 ## Functions
 

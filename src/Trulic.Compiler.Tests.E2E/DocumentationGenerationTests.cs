@@ -50,7 +50,7 @@ public class DocumentationGenerationTests
 
         // Validate it parses as JSON and has the expected top-level shape.
         var doc = JsonDocument.Parse(json);
-        Assert.Equal("0.10", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.11", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.GetProperty("modules").GetArrayLength() > 0);
     }
 
@@ -155,8 +155,11 @@ public class DocumentationGenerationTests
                 $"Missing committed Markdown for module '{module.Name}': {committedMdPath}. " +
                 $"Regenerate with: dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid");
 
+            // Pass the full module set (as the CLI does) so injected error
+            // variants originating in another module render identically to the
+            // committed artifact.
             var freshMd = NormalizeLineEndings(
-                DocumentationMarkdownEmitter.Emit(module, config, externTaint, out _, status));
+                DocumentationMarkdownEmitter.Emit(module, config, externTaint, out _, status, modules));
             var committedMd = NormalizeLineEndings(File.ReadAllText(committedMdPath));
             AssertEqualWithRegenHint(committedMd, freshMd, committedMdPath, regenInputArg, regenOutputArg);
         }

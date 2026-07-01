@@ -38,6 +38,7 @@ Rejections produced by the Order state machine.
 
 - **`InvalidStateTransition`(From: String, To: String)**
 - **`InvalidPayment`(Expected: Money, Received: Money)**
+- **`InvalidState`** _(injected)_
 
 ### `ItemLimitError`
 

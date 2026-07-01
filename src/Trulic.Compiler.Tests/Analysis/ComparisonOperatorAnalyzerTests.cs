@@ -1,0 +1,209 @@
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Xunit;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// Tests for <see cref="ComparisonOperatorAnalyzer"/> (#404): an ordering
+/// operator (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>, <c>&gt;=</c>) in a verify /
+/// conjecture row whose verified function's success type has no defined
+/// ordering (e.g. <c>Bytes</c>) is rejected with a located TRULIC2055
+/// diagnostic instead of crashing the manifest emitter with an
+/// <c>InvalidOperationException</c>.
+/// </summary>
+public class ComparisonOperatorAnalyzerTests
+{
+    private static System.Collections.Generic.IReadOnlyList<Diagnostic> Analyze(string src)
+    {
+        var module = TrulicParser.Parse(src);
+        return ComparisonOperatorAnalyzer.Analyze(module, BuildTable(module, module));
+    }
+
+    /// <summary>Build the symbol table for <paramref name="target"/> exactly as
+    /// <see cref="SemanticAnalyzer"/> does — register every module, then resolve
+    /// imports — so imported and import-aliased type references resolve in the
+    /// analyzer under test.</summary>
+    private static SymbolTable BuildTable(ModuleDecl target, params ModuleDecl[] all)
+    {
+        var tables = new System.Collections.Generic.Dictionary<string, SymbolTable>();
+        foreach (var m in all)
+        {
+            var t = new SymbolTable(m.Name);
+            t.Register(m);
+            tables[m.Name] = t;
+        }
+        foreach (var m in all)
+            foreach (var import in m.Imports)
+                if (tables.TryGetValue(import.ModulePath, out var source))
+                    tables[m.Name].ImportFrom(source, import);
+        return tables[target.Name];
+    }
+
+    [Theory]
+    [InlineData("<")]
+    [InlineData("<=")]
+    [InlineData(">")]
+    [InlineData(">=")]
+    public void Flags_OrderingOperator_OnBytesSuccessType(string op)
+    {
+        var d = Analyze($$"""
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Sha256(data: Bytes): Bytes
+              verify "ordering" {
+                (Bytes.Empty) {{op}} Bytes.FromHex("0102")
+              }
+            """);
+
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.UnsupportedComparisonOperator, hit.Code);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Contains("Bytes", hit.Message);
+        Assert.Contains(op, hit.Message);
+        // Location points at the offending row, not (0,0).
+        Assert.True(hit.Location.Line > 0);
+    }
+
+    [Fact]
+    public void Allows_Equality_OnBytesSuccessType()
+    {
+        // == / != are the meaningful comparisons on Bytes (structural).
+        var d = Analyze("""
+            extern module Test.Ext impl "M.impl.cs"
+
+            public extern Sha256(data: Bytes): Bytes
+              verify "vector" {
+                (Bytes.Empty) == Bytes.FromHex("00ff")
+              }
+            """);
+
+        Assert.Empty(d);
+    }
+
+    [Fact]
+    public void Allows_OrderingOperator_OnIntegerSuccessType()
+    {
+        // Integer has a defined ordering — ordering rows are fine there.
+        var d = Analyze("""
+            module T
+
+            pure Double(n: Integer): Integer
+              verify "monotone" {
+                (3) > 5
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        Assert.Empty(d);
+    }
+
+    [Fact]
+    public void Flags_OrderingOperator_OnAliasOverBytes()
+    {
+        // An alias over Bytes inherits Bytes's lack of ordering.
+        var d = Analyze("""
+            extern module Test.Ext impl "M.impl.cs"
+
+            type Digest: Bytes
+
+            public extern Hash(data: Bytes): Digest
+              verify "ordering" {
+                (Bytes.Empty) < Bytes.FromHex("0102")
+              }
+            """);
+
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.UnsupportedComparisonOperator, hit.Code);
+    }
+
+    [Fact]
+    public void CrossModuleAliasCollision_ResolvesInDeclaringModuleScope()
+    {
+        // Two unrelated modules declare a same-named alias `Digest` over
+        // different bases. Each resolves through its own symbol table, so the
+        // Integer alias can never (depending on processing order) mask the Bytes
+        // one — the foreign alias is not even visible.
+        var bytesMod = TrulicParser.Parse("""
+            module Hashing
+            type Digest: Bytes
+            pure Hash(data: Bytes): Digest
+              verify "ordering" {
+                (Bytes.Empty) < Bytes.FromHex("0102")
+              }
+            { return data; }
+            """);
+        var intMod = TrulicParser.Parse("""
+            module Counting
+            type Digest: Integer
+            pure Count(n: Integer): Digest
+              verify "monotone" { (3) > 5 }
+            { return n; }
+            """);
+
+        // The Bytes-aliased module is flagged for the ordering row.
+        var bytesDiags = ComparisonOperatorAnalyzer.Analyze(bytesMod, BuildTable(bytesMod, bytesMod, intMod));
+        Assert.Single(bytesDiags, d => d.Code == DiagnosticCodes.UnsupportedComparisonOperator);
+
+        // The Integer-aliased module is orderable — the foreign Bytes alias
+        // must not bleed in and produce a false positive.
+        var intDiags = ComparisonOperatorAnalyzer.Analyze(intMod, BuildTable(intMod, bytesMod, intMod));
+        Assert.Empty(intDiags);
+    }
+
+    [Fact]
+    public void Flags_OrderingOperator_OnImportedAliasOverBytes_UsedBare()
+    {
+        // An alias over Bytes imported from another module and referenced *bare*
+        // must still resolve to Bytes — the regression: the prior segment-keyed
+        // map looked the bare name up in the local module's scope only, missed
+        // it, and let the emitter crash on the ordering row instead.
+        var lib = TrulicParser.Parse("""
+            module Lib.Hashing
+            type Digest: Bytes
+            """);
+        var app = TrulicParser.Parse("""
+            module App
+            import Lib.Hashing { Digest }
+            pure MakeDigest(data: Bytes): Digest
+              verify "ordering" {
+                (Bytes.Empty) < Bytes.FromHex("0102")
+              }
+            { return data; }
+            """);
+
+        var diags = ComparisonOperatorAnalyzer.Analyze(app, BuildTable(app, lib, app));
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.UnsupportedComparisonOperator);
+    }
+
+    [Fact]
+    public void Flags_OrderingOperator_OnAliasImportedUnderModuleAlias()
+    {
+        // `import … as Crypto` registers the alias under the custom import-alias
+        // segment, not the source module's last segment. The prior segment-keyed
+        // map would look `Digest` up under the local module and miss it;
+        // resolving through the symbol table finds the imported entry regardless
+        // of which import-alias brought it in.
+        var lib = TrulicParser.Parse("""
+            module Lib.Hashing
+            type Digest: Bytes
+            """);
+        var app = TrulicParser.Parse("""
+            module App
+            import Lib.Hashing as Crypto { Digest }
+            pure MakeDigest(data: Bytes): Digest
+              verify "ordering" {
+                (Bytes.Empty) > Bytes.FromHex("0102")
+              }
+            { return data; }
+            """);
+
+        var diags = ComparisonOperatorAnalyzer.Analyze(app, BuildTable(app, lib, app));
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.UnsupportedComparisonOperator);
+    }
+}

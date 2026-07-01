@@ -53,6 +53,58 @@ public class CodeGenExecutionTests
     }
 
     // -----------------------------------------------------------------
+    // #414: capability params are nullable optionals; omitting one injects
+    // the documented runtime default rather than a valid-looking epoch.
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void ContextualFunction_OmittedMoment_InjectsNow_NotMinValue()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Cap
+            contextual Stamp(): DateTime
+              using [Moment]
+            {
+              return Moment;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Cap", "Stamp");
+        var before = DateTimeOffset.UtcNow.AddMinutes(-1);
+
+        // Caller omits `moment` — pass null for the nullable optional. The body
+        // must coalesce to the runtime default (UtcNow), not DateTimeOffset
+        // .MinValue (what `= default` produced before the fix).
+        var result = (DateTimeOffset)method.Invoke(null, new object?[] { null })!;
+
+        Assert.NotEqual(DateTimeOffset.MinValue, result);
+        Assert.True(result >= before,
+            $"Injected Moment {result:O} should be ~now, not the epoch.");
+    }
+
+    [Fact]
+    public void ContextualFunction_ProvidedMoment_IsUsedVerbatim()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Cap
+            contextual Stamp(): DateTime
+              using [Moment]
+            {
+              return Moment;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Cap", "Stamp");
+        var explicitMoment = new DateTimeOffset(2026, 1, 20, 12, 0, 0, TimeSpan.Zero);
+
+        // A supplied value flows through unchanged — the default is only for
+        // the omitted case (this is what keeps verification deterministic).
+        var result = (DateTimeOffset)method.Invoke(null, new object?[] { explicitMoment })!;
+
+        Assert.Equal(explicitMoment, result);
+    }
+
+    // -----------------------------------------------------------------
     // Lambda collection intrinsics — verify runtime behavior, not just
     // that the emitted C# compiles.
     // -----------------------------------------------------------------
@@ -133,7 +185,7 @@ public class CodeGenExecutionTests
 
         Assert.True((bool)PropertyOf(result, "IsError")!);
         var error = PropertyOf(result, "Error")!;
-        Assert.Equal("Unexpected_", error.GetType().Name);
+        Assert.Equal("Unexpected", error.GetType().Name);
         Assert.Equal("Test.Ext.Sha256", PropertyOf(error, "Extern"));
         Assert.Contains("InvalidOperationException", (string)PropertyOf(error, "ExceptionType")!);
         Assert.Equal("boom", PropertyOf(error, "Detail"));
@@ -166,7 +218,7 @@ public class CodeGenExecutionTests
 
         Assert.True((bool)PropertyOf(result, "IsError")!);
         var error = PropertyOf(result, "Error")!;
-        Assert.Equal("Unexpected_", error.GetType().Name);
+        Assert.Equal("Unexpected", error.GetType().Name);
         Assert.Equal("Test.Ext.FromHex", PropertyOf(error, "Extern"));
         Assert.Contains("FormatException", (string)PropertyOf(error, "ExceptionType")!);
         Assert.Equal("bad hex", PropertyOf(error, "Detail"));
@@ -350,6 +402,65 @@ public class CodeGenExecutionTests
         var right = InvokeStatic(transitions, "Open", locked, 1234)!;
         Assert.True((bool)PropertyOf(right, "IsOk")!);
         Assert.Equal(StaticMember(light, "Green"), PropertyOf(PropertyOf(right, "Value")!, "State"));
+    }
+
+    [Fact]
+    public void Transition_GuardFailure_ReturnsTypedDomainError_NotObjectOrString()
+    {
+        // #415: a failing guard returns the declared error union typed, not a
+        // boxed `object`. The error is the AccessError.WrongPin variant.
+        var asm = CompileToAssembly(TransitionSpec);
+        var light = EmittedType(asm, "Test.Trans.Light");
+        var vault = EmittedType(asm, "Test.Trans.Vault");
+        var accessError = EmittedType(asm, "Test.Trans.AccessError");
+        var transitions = EmittedType(asm, "Test.Trans.VaultTransitions");
+
+        var locked = Activator.CreateInstance(vault, StaticMember(light, "Red"), 1234);
+        var wrong = InvokeStatic(transitions, "Open", locked, 9999)!;
+
+        var error = PropertyOf(wrong, "Error")!;
+        Assert.IsAssignableFrom(accessError, error);   // typed as the declared union, not object
+        Assert.Equal("WrongPin", error.GetType().Name);
+    }
+
+    [Fact]
+    public void Transition_InvalidState_OnRejectingBlock_ReturnsInjectedTypedInvalidState()
+    {
+        // #415: the invalid-state fallback is a typed InvalidState variant
+        // injected into the block's declared union — not the old magic string.
+        var asm = CompileToAssembly(TransitionSpec);
+        var light = EmittedType(asm, "Test.Trans.Light");
+        var vault = EmittedType(asm, "Test.Trans.Vault");
+        var accessError = EmittedType(asm, "Test.Trans.AccessError");
+        var transitions = EmittedType(asm, "Test.Trans.VaultTransitions");
+
+        // Open declares only `Red => Green`; invoked on a Green vault it falls
+        // through to invalid-state.
+        var open = Activator.CreateInstance(vault, StaticMember(light, "Green"), 1234);
+        var result = InvokeStatic(transitions, "Open", open, 1234)!;
+
+        Assert.False((bool)PropertyOf(result, "IsOk")!);
+        var error = PropertyOf(result, "Error")!;
+        Assert.IsAssignableFrom(accessError, error);
+        Assert.Equal("InvalidState", error.GetType().Name);
+    }
+
+    [Fact]
+    public void Transition_InvalidState_OnNonRejectingBlock_ReturnsRuntimeInvalidStateError()
+    {
+        // #415: a block with no domain rejection uses the runtime
+        // InvalidStateError as its typed error channel, never `object`/string.
+        var asm = CompileToAssembly(TransitionSpec);
+        var light = EmittedType(asm, "Test.Trans.Light");
+        var signal = EmittedType(asm, "Test.Trans.Signal");
+
+        var greenSignal = Activator.CreateInstance(signal, StaticMember(light, "Green"));
+        var result = InvokeStatic(EmittedType(asm, "Test.Trans.SignalTransitions"), "Go", greenSignal)!;
+
+        Assert.False((bool)PropertyOf(result, "IsOk")!);
+        var error = PropertyOf(result, "Error")!;
+        Assert.IsAssignableFrom<InvalidStateError>(error);
+        Assert.Equal("InvalidState", error.GetType().Name);
     }
 
     // -----------------------------------------------------------------

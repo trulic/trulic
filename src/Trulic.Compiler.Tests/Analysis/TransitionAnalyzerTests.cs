@@ -878,4 +878,215 @@ public class TransitionAnalyzerTests
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UnreachableMatchArm);
     }
+
+    // -----------------------------------------------------------------
+    // #415: a transition block must reject a single error union so its
+    // helpers share one typed Result<Shape, U> error channel.
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void TransitionBlock_RejectingTwoUnions_ProducesError()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            error PayError { Bad }
+            error ShipError { Late }
+            union Status {
+              Confirmed
+              Paid
+              Shipped
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects PayError.Bad
+                }
+                Ship(amount: Decimal) {
+                  Paid => Shipped
+                    check amount == Total rejects ShipError.Late
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var hit = Assert.Single(diags, d => d.Code == DiagnosticCodes.MixedTransitionRejectionUnions);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Contains("PayError", hit.Message);
+        Assert.Contains("ShipError", hit.Message);
+    }
+
+    [Fact]
+    public void TransitionBlock_RejectingSingleUnion_NoMixedError()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            error OrderError { Bad }
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects OrderError.Bad
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.MixedTransitionRejectionUnions);
+    }
+
+    [Fact]
+    public void TransitionRejectionUnion_DeclaringInvalidState_ProducesTRULIC2057()
+    {
+        // 'InvalidState' is reserved for the compiler-injected fallback on a
+        // transition-rejection union; a user-declared variant (here with a
+        // field, which would also break the generated nullary access) is an
+        // error pointed at the offending variant.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            error OrderError {
+              Bad
+              InvalidState(Reason: String)
+            }
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects OrderError.Bad
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var hit = Assert.Single(diags, d => d.Code == DiagnosticCodes.ReservedInvalidStateVariant);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Contains("OrderError", hit.Message);
+        Assert.Contains("InvalidState", hit.Message);
+    }
+
+    [Fact]
+    public void TransitionRejectionUnion_WithoutInvalidState_NoTRULIC2057()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            error OrderError { Bad }
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects OrderError.Bad
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.ReservedInvalidStateVariant);
+    }
+
+    [Fact]
+    public void TransitionRejectingBuiltInErrorType_ProducesTRULIC2059()
+    {
+        // A built-in error type (ExternFault) has no InvalidState member and the
+        // compiler injects the fallback only into declared unions, so the
+        // generated `ExternFault.InvalidState` would not compile. Reject it at
+        // analysis time.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects ExternFault.Unexpected("boom")
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var hit = Assert.Single(diags, d => d.Code == DiagnosticCodes.BuiltInTransitionRejectionType);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Contains("ExternFault", hit.Message);
+    }
+
+    [Fact]
+    public void BlockErrorType_ModuleQualifiedReject_ResolvesUnionSimpleName()
+    {
+        // A module-qualified reject target (`Shared.OrderError.Bad`) must yield
+        // the union's simple name `OrderError` — the second-to-last segment —
+        // not the module alias `Shared` (the prior `Parts[0]`) and not the full
+        // qualified path. The simple name is what the error declaration is keyed
+        // by and what the emitter references for `Result<Shape, U>`.
+        var (shape, _) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects Shared.OrderError.Bad
+                }
+              }
+            }
+            """);
+        Assert.Equal("OrderError", TransitionRejections.BlockErrorType(shape.Transitions!));
+    }
+
+    [Fact]
+    public void NonRejectionUnion_DeclaringInvalidState_NoTRULIC2057()
+    {
+        // An error union that declares InvalidState but is NOT used as a
+        // transition rejection type is unaffected — the name is only reserved
+        // where the fallback is injected.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            error OrderError {
+              Bad
+              InvalidState(Reason: String)
+            }
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Advance() {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.ReservedInvalidStateVariant);
+    }
 }

@@ -29,6 +29,65 @@ public static class TransitionAnalyzer
         if (transitions is null)
             return diagnostics;
 
+        // #415: a block's helpers return a single typed Result<Shape, U>, so its
+        // arrows may reject at most one domain error union. Mixing unions has no
+        // single typed error channel — fail closed with a located diagnostic
+        // rather than emitting C# that boxes or fails to compile.
+        var rejectionUnions = TransitionRejections.BlockErrorUnions(transitions);
+        if (rejectionUnions.Count > 1)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.MixedTransitionRejectionUnions,
+                $"Transitions in {declKind} '{declName}' reject more than one error union " +
+                $"({string.Join(", ", rejectionUnions)}); a transition block must reject a single " +
+                "error union so its helpers share one typed error channel",
+                DiagnosticSeverity.Error,
+                transitions.Location));
+        }
+
+        // #415: the compiler injects a nullary InvalidState variant into every
+        // transition-rejection union for the invalid-state fallback. A union
+        // that declares its own InvalidState would have the injection silently
+        // skipped (and, if the declared variant carries fields, the generated
+        // nullary `<Union>.InvalidState` would fail to compile). Reserve the
+        // name with a located diagnostic rather than emitting broken C#.
+        foreach (var unionName in rejectionUnions)
+        {
+            var rejected = symbols.ResolveType(unionName, includeErrorTypes: true)?.Declaration;
+
+            // #415: a built-in error type (ExternFault, DivisionError) has no
+            // InvalidState member, and the compiler only injects the nullary
+            // fallback into declared error unions — so the generated
+            // `<BuiltIn>.InvalidState` would fail to compile. Reject it at
+            // analysis time rather than emitting uncompilable C#.
+            if (rejected is BuiltInMarker)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.BuiltInTransitionRejectionType,
+                    $"Transition in {declKind} '{declName}' rejects built-in error type '{unionName}'; " +
+                    "built-in error types cannot be transition rejection types because the compiler-injected " +
+                    "'InvalidState' fallback cannot be added to them — reject a declared error union instead",
+                    DiagnosticSeverity.Error,
+                    transitions.Location));
+                continue;
+            }
+
+            if (rejected is not ErrorDecl rejectedError)
+                continue;
+            var clash = rejectedError.Variants
+                .FirstOrDefault(v => string.Equals(v.Name, "InvalidState", StringComparison.Ordinal));
+            if (clash is not null)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ReservedInvalidStateVariant,
+                    $"Error union '{unionName}' is used as a transition rejection type and declares its " +
+                    "own 'InvalidState' variant; 'InvalidState' is reserved for the compiler-injected " +
+                    "invalid-state fallback — rename the declared variant",
+                    DiagnosticSeverity.Error,
+                    clash.Location));
+            }
+        }
+
         // Find the field type for the transition target
         var targetField = fields
             .FirstOrDefault(f => f.Name == transitions.TargetField);
@@ -379,7 +438,10 @@ public static class TransitionAnalyzer
                         errorDecl.Variants,
                         symbols.AllFunctions
                             .Where(f => f.Declaration is FunctionDecl)
-                            .Select(f => (FunctionDecl)f.Declaration))),
+                            .Select(f => (FunctionDecl)f.Declaration),
+                        // #415: a transition-rejection union must cover its
+                        // injected InvalidState variant in an exhaustive match.
+                        symbols.TransitionRejectionUnions.Contains(errorDecl.Name))),
                 BuiltInMarker when string.Equals(entry.Name, "ExternFault", StringComparison.Ordinal) => new MatchSubject(
                     entry.Name,
                     ExternContracts.GetEffectiveErrorVariants(

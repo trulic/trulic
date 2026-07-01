@@ -461,11 +461,13 @@ public static class ExpressionEmitter
         "None" => "default",
         "true" => "true",
         "false" => "false",
-        // Contextual capabilities (a closed, reserved set) are emitted as
-        // camel-cased function parameters; a body reference must match.
-        "Moment" => "moment",
-        "CauseId" => "causeId",
-        "Seed" => "seed",
+        // Contextual capabilities (a closed, reserved set) lower to a non-null
+        // local the body entry binds from the nullable parameter, injecting the
+        // runtime default when the caller omitted it (#414). A body reference
+        // resolves to that local, never the raw nullable parameter.
+        "Moment" => CommonEmitter.CapabilityLocalName("Moment"),
+        "CauseId" => CommonEmitter.CapabilityLocalName("CauseId"),
+        "Seed" => CommonEmitter.CapabilityLocalName("Seed"),
         _ => CommonEmitter.EscapeCSharpIdentifier(id.Name)
     };
 

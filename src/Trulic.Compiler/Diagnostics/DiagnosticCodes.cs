@@ -337,6 +337,63 @@ public static class DiagnosticCodes
     /// </summary>
     public const string IntegerCheckOutOfRange = "TRULIC2054";
 
+    /// <summary>
+    /// A <c>verify</c> / <c>conjecture</c> row uses an ordering operator
+    /// (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>, <c>&gt;=</c>) to compare against
+    /// the result of a function whose success type has no defined ordering —
+    /// today <c>Bytes</c> (and aliases over it), an opaque byte blob whose only
+    /// meaningful comparisons are structural <c>==</c>/<c>!=</c> (#404). The
+    /// manifest emitter cannot lower such a row, so it is rejected here with the
+    /// type, operator, and source location rather than crashing codegen with an
+    /// <c>InvalidOperationException</c>. This makes the emitter's defensive
+    /// <c>throw</c> unreachable.
+    /// </summary>
+    public const string UnsupportedComparisonOperator = "TRULIC2055";
+
+    /// <summary>
+    /// A transition block's arrows <c>reject</c> more than one distinct domain
+    /// error union (#415). A block's transition helpers return a single typed
+    /// <c>Result&lt;Shape, U&gt;</c> (with an injected <c>InvalidState</c>
+    /// variant), so all of its rejections must name variants of the same union
+    /// <c>U</c>; mixing unions has no single typed error channel. The fix is to
+    /// merge the rejection variants into one error union, or split the
+    /// transitions across shapes.
+    /// </summary>
+    public const string MixedTransitionRejectionUnions = "TRULIC2056";
+
+    /// <summary>
+    /// An error union used as a transition rejection type declares its own
+    /// <c>InvalidState</c> variant (#415). The compiler injects a nullary
+    /// <c>InvalidState</c> variant into every transition-rejection union for the
+    /// invalid-state fallback (<c>Result.Error(&lt;Union&gt;.InvalidState)</c>),
+    /// so the name is reserved: a user declaration would either be silently
+    /// shadowed (its injection skipped) or — if it carries fields — make the
+    /// generated nullary access fail to compile. The fix is to rename the user
+    /// variant.
+    /// </summary>
+    public const string ReservedInvalidStateVariant = "TRULIC2057";
+
+    /// <summary>
+    /// A union or error declares a variant named <c>Variants</c> (#402).
+    /// Codegen nests each variant's backing record inside a
+    /// <c>static class Variants</c> holder and emits a same-named public factory
+    /// member per variant, so a variant literally named <c>Variants</c> would
+    /// collide with that holder — producing a duplicate member/type name in the
+    /// generated C#. The name is reserved: rename the variant.
+    /// </summary>
+    public const string ReservedVariantsHolderName = "TRULIC2058";
+
+    /// <summary>
+    /// A transition arrow rejects a built-in error type (<c>ExternFault</c>,
+    /// <c>DivisionError</c>) (#415). A transition block's typed channel is
+    /// <c>Result&lt;Shape, U&gt;</c> with a compiler-injected nullary
+    /// <c>InvalidState</c> fallback, but the injection only applies to declared
+    /// error unions — a built-in runtime error type has no <c>InvalidState</c>
+    /// member, so the generated fallback would fail to compile. Reject a
+    /// declared error union instead.
+    /// </summary>
+    public const string BuiltInTransitionRejectionType = "TRULIC2059";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

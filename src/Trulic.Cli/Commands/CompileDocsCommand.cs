@@ -206,7 +206,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             foreach (var module in parsedModules)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var md = DocumentationMarkdownEmitter.Emit(module, config, externTaint, out var mdDiagnostics, verificationStatus);
+                var md = DocumentationMarkdownEmitter.Emit(module, config, externTaint, out var mdDiagnostics, verificationStatus, parsedModules);
                 foreach (var diag in mdDiagnostics) RenderDiagnostic(diag);
                 var mdPath = Path.Combine(settings.OutputDir, module.Name + ".md");
                 File.WriteAllText(mdPath, md);

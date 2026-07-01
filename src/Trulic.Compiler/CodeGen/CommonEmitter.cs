@@ -64,6 +64,55 @@ public static class CommonEmitter
         return baseName;
     }
 
+    /// <summary>
+    /// The C# value type a contextual capability lowers to (#414). The set is
+    /// closed (Moment/CauseId/Seed); <c>object</c> is an unreachable fallback.
+    /// <c>ulong</c> for Seed matches <c>IVerificationRunContext.Seed</c> and
+    /// <c>VerifyEntry.LogicHash</c>, so the verification runtime forwards
+    /// <c>ctx.Seed</c> without a cast.
+    /// </summary>
+    public static string MapCapabilityType(string capability) => capability switch
+    {
+        "Moment" => "DateTimeOffset",
+        "CauseId" => "Guid",
+        "Seed" => "ulong",
+        _ => "object"
+    };
+
+    /// <summary>
+    /// The C# parameter for a capability: a nullable optional (<c>= null</c>),
+    /// per the host mapping in §4.1 (#414). Emitting <c>= default</c> instead
+    /// would make "caller omitted" indistinguishable from a real value (e.g.
+    /// <c>DateTimeOffset.MinValue</c> for Moment), defeating default injection.
+    /// </summary>
+    public static string CapabilityParameter(string capability) =>
+        $"{MapCapabilityType(capability)}? {ToCamelCase(capability)} = null";
+
+    /// <summary>The non-null local a function/transition body references for a
+    /// capability. The parameter stays nullable; this local holds the value
+    /// after the omitted-default is injected, so body references never see
+    /// <c>null</c>.</summary>
+    public static string CapabilityLocalName(string capability) =>
+        "__cap_" + ToCamelCase(capability);
+
+    /// <summary>
+    /// The body-entry statement that injects the documented runtime default when
+    /// the caller omitted the capability (#414): <c>var __cap_moment = moment ??
+    /// System.DateTimeOffset.UtcNow;</c>. Verification always forwards an
+    /// explicit value (<c>ctx.Now</c>/<c>ctx.CauseId</c>/<c>ctx.Seed</c>), so the
+    /// injected default only governs production callers who omit the argument.
+    /// </summary>
+    public static string CapabilityDefaultBinding(string capability) =>
+        $"var {CapabilityLocalName(capability)} = {ToCamelCase(capability)} ?? {CapabilityRuntimeDefault(capability)};";
+
+    private static string CapabilityRuntimeDefault(string capability) => capability switch
+    {
+        "Moment" => "System.DateTimeOffset.UtcNow",
+        "CauseId" => "System.Guid.NewGuid()",
+        "Seed" => "0UL",
+        _ => "default!"
+    };
+
     /// <summary>Standard using directives for generated files.</summary>
     public static string EmitUsings() =>
         """
@@ -337,6 +386,23 @@ public static class CommonEmitter
     /// <summary>Escapes an identifier with <c>@</c> if it conflicts with a C# keyword.</summary>
     public static string EscapeCSharpIdentifier(string name) =>
         CSharpKeywords.Contains(name) ? $"@{name}" : name;
+
+    /// <summary>
+    /// The nested backing-record type for a union/error variant (#402). Variant
+    /// backing records are emitted under a nested <c>Variants</c> holder so the
+    /// declared name stays free for the public factory member, so a type pattern
+    /// or <c>is</c> check must name <c>Union.Variants.Name</c> rather than the
+    /// declared <c>Union.Name</c>. Inserts <c>.Variants</c> before the final
+    /// segment: <c>OrderError.NotFound</c> → <c>OrderError.Variants.NotFound</c>,
+    /// and a bare <c>NotFound</c> → <c>Variants.NotFound</c>.
+    /// </summary>
+    public static string VariantBackingType(string qualifiedVariant)
+    {
+        var lastDot = qualifiedVariant.LastIndexOf('.');
+        return lastDot < 0
+            ? $"Variants.{qualifiedVariant}"
+            : $"{qualifiedVariant[..lastDot]}.Variants.{qualifiedVariant[(lastDot + 1)..]}";
+    }
 
     /// <summary>Converts first character to lowercase for parameter names.</summary>
     public static string ToCamelCase(string name) =>

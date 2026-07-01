@@ -29,14 +29,20 @@ static Trulic.Runtime.ParseResult<T>.operator ==(Trulic.Runtime.ParseResult<T> l
 static Trulic.Runtime.ParseResult<T>.operator !=(Trulic.Runtime.ParseResult<T> left, Trulic.Runtime.ParseResult<T> right) -> bool
 Trulic.Runtime.ExternFault
 static Trulic.Runtime.ExternFault.Unexpected(string! externName, string! exceptionType, string! detail) -> Trulic.Runtime.ExternFault!
-Trulic.Runtime.ExternFault.Unexpected_
-Trulic.Runtime.ExternFault.Unexpected_.Detail.get -> string!
-Trulic.Runtime.ExternFault.Unexpected_.Detail.init -> void
-Trulic.Runtime.ExternFault.Unexpected_.ExceptionType.get -> string!
-Trulic.Runtime.ExternFault.Unexpected_.ExceptionType.init -> void
-Trulic.Runtime.ExternFault.Unexpected_.Extern.get -> string!
-Trulic.Runtime.ExternFault.Unexpected_.Extern.init -> void
-Trulic.Runtime.ExternFault.Unexpected_.Unexpected_(string! Extern, string! ExceptionType, string! Detail) -> void
+Trulic.Runtime.ExternFault.Variants
+Trulic.Runtime.ExternFault.Variants.Unexpected
+Trulic.Runtime.ExternFault.Variants.Unexpected.Detail.get -> string!
+Trulic.Runtime.ExternFault.Variants.Unexpected.Detail.init -> void
+Trulic.Runtime.ExternFault.Variants.Unexpected.ExceptionType.get -> string!
+Trulic.Runtime.ExternFault.Variants.Unexpected.ExceptionType.init -> void
+Trulic.Runtime.ExternFault.Variants.Unexpected.Extern.get -> string!
+Trulic.Runtime.ExternFault.Variants.Unexpected.Extern.init -> void
+Trulic.Runtime.ExternFault.Variants.Unexpected.Unexpected(string! Extern, string! ExceptionType, string! Detail) -> void
+Trulic.Runtime.InvalidStateError
+Trulic.Runtime.InvalidStateError.Variants
+Trulic.Runtime.InvalidStateError.Variants.InvalidState
+Trulic.Runtime.InvalidStateError.Variants.InvalidState.InvalidState() -> void
+static Trulic.Runtime.InvalidStateError.InvalidState.get -> Trulic.Runtime.InvalidStateError!
 Trulic.Runtime.Verification.IVerificationRunContext
 Trulic.Runtime.Verification.IVerificationRunContext.CancellationToken.get -> System.Threading.CancellationToken
 Trulic.Runtime.Verification.IVerificationRunContext.CapturesBindings.get -> bool

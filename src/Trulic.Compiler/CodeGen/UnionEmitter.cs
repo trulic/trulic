@@ -41,30 +41,45 @@ public static class UnionEmitter
         sb.AppendLine($"    private {name}() {{ }}");
         sb.AppendLine();
 
-        // Emit variant records, each with its own per-variant <summary> so
-        // hovering on the inner type in the IDE surfaces the variant doc
-        // (e.g. `Draft — Customer is still editing.`). Uses the
-        // XML-escaping helper so a variant doc containing `<`, `&`, or
-        // `>` (e.g. `List<T>`) can't break the host compilation.
+        // Emit the backing records inside a nested `Variants` holder (#402).
+        // Decorating the bare name with a trailing `_` (the old scheme) leaked a
+        // codegen detail into extern-impl pattern matches and error messages;
+        // nesting keeps the declared variant name free for the public factory
+        // member while giving the backing type a non-leaking, fully-qualified
+        // home (`Union.Variants.Name`). The records carry no type parameters of
+        // their own — `Variants` is nested in the (possibly generic) union, so
+        // the enclosing type's parameters are already in scope and the backing
+        // type closes over them via `Union<T>.Variants.Name`. Each record keeps
+        // its per-variant <summary> so hovering the inner type in the IDE still
+        // surfaces the variant doc; the XML-escaping helper guards docs
+        // containing `<`, `&`, or `>`.
+        sb.AppendLine("    /// <summary>");
+        sb.AppendLine("    /// Backing records for each variant. Nested so the public surface —");
+        sb.AppendLine("    /// factory members and <c>match</c> patterns — uses the declared");
+        sb.AppendLine("    /// variant name (<c>Name</c>), never a decorated codegen detail.");
+        sb.AppendLine("    /// </summary>");
+        sb.AppendLine("    public static class Variants");
+        sb.AppendLine("    {");
         foreach (var variant in variants)
         {
-            var variantClassName = $"{variant.Name}_";
-            sb.Append(CommonEmitter.EmitXmlDocWithRemarks(variant.Doc, [], "    "));
+            sb.Append(CommonEmitter.EmitXmlDocWithRemarks(variant.Doc, [], "        "));
             if (variant.Fields.Count > 0)
             {
                 var fields = string.Join(", ", variant.Fields.Select(f =>
                     $"{CommonEmitter.ResolveType(f.Type)} {f.Name}"));
-                sb.AppendLine($"    public sealed record {variantClassName}({fields}) : {name}{typeParamStr};");
+                sb.AppendLine($"        public sealed record {variant.Name}({fields}) : {name}{typeParamStr};");
             }
             else
             {
-                sb.AppendLine($"    public sealed record {variantClassName}() : {name}{typeParamStr};");
+                sb.AppendLine($"        public sealed record {variant.Name}() : {name}{typeParamStr};");
             }
         }
+        sb.AppendLine("    }");
 
         sb.AppendLine();
 
-        // Emit static factory members
+        // Emit static factory members — these keep the declared variant name and
+        // construct the nested backing record.
         foreach (var variant in variants)
         {
             if (variant.Fields.Count > 0)
@@ -73,11 +88,11 @@ public static class UnionEmitter
                     $"{CommonEmitter.ResolveType(f.Type)} {CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(f.Name))}"));
                 var argList = string.Join(", ", variant.Fields.Select(f =>
                     CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(f.Name))));
-                sb.AppendLine($"    public static {name}{typeParamStr} {variant.Name}({paramList}) => new {variant.Name}_({argList});");
+                sb.AppendLine($"    public static {name}{typeParamStr} {variant.Name}({paramList}) => new Variants.{variant.Name}({argList});");
             }
             else
             {
-                sb.AppendLine($"    public static readonly {name}{typeParamStr} {variant.Name} = new {variant.Name}_();");
+                sb.AppendLine($"    public static readonly {name}{typeParamStr} {variant.Name} = new Variants.{variant.Name}();");
             }
         }
 

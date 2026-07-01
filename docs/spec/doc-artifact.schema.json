@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.10; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.11; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.10",
-      "description": "Artifact schema version. Pinned to `0.10` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.11",
+      "description": "Artifact schema version. Pinned to `0.11` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "generatedAt": {
       "type": "string",
@@ -137,7 +137,11 @@
       "properties": {
         "name": { "type": "string" },
         "docs": { "type": "string" },
-        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } }
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
+        "injected": {
+          "type": "boolean",
+          "description": "Present and true when the variant is synthesized by codegen rather than declared in source: `Unexpected` on a union an extern rejects, or `InvalidState` on a union a transition block rejects. Part of the real error surface, so the contract does not understate it."
+        }
       }
     },
     "shape": {

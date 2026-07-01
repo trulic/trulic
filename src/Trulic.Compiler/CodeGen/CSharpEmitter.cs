@@ -156,9 +156,13 @@ public static class CSharpEmitter
         // module returning Result<_, ThisError> injects `Unexpected` here,
         // matching the cross-module function set the analyzers use.
         var visibleModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+        // #415: the set of transition-rejection unions is the same for every
+        // error in the compilation — collect it once rather than re-walking all
+        // modules per error declaration.
+        var transitionUnions = TransitionRejections.CollectQualifiedUnions(visibleModules);
         foreach (var decl in errors)
         {
-            var body = UnionEmitter.EmitError(BuildEffectiveErrorDecl(visibleModules, decl));
+            var body = UnionEmitter.EmitError(BuildEffectiveErrorDecl(visibleModules, transitionUnions, module.Name, decl));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -295,17 +299,28 @@ public static class CSharpEmitter
             yield return ($"{EmittedTypeNames.ParseSupportClass}.g.cs", Wrap(ParserEmitter.EmitSupportClass()));
     }
 
-    private static ErrorDecl BuildEffectiveErrorDecl(IReadOnlyList<ModuleDecl> visibleModules, ErrorDecl decl)
+    private static ErrorDecl BuildEffectiveErrorDecl(
+        IReadOnlyList<ModuleDecl> visibleModules,
+        HashSet<(string Module, string Union)> transitionUnions,
+        string declaringModule,
+        ErrorDecl decl)
     {
         var functions = visibleModules
             .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
             .ToList();
-        if (!ExternContracts.HasUnexpectedVariant(decl.Name, functions))
+        // #415: a union used as a transition rejection type gains an injected
+        // InvalidState variant (mirrors the extern Unexpected injection) so the
+        // generated `<Union>.InvalidState` the transition fallback constructs
+        // actually exists on the emitted type. Membership is qualified by the
+        // declaring module so a same-named union in an unrelated namespace is
+        // not falsely injected.
+        var injectInvalidState = transitionUnions.Contains((declaringModule, decl.Name));
+        if (!ExternContracts.HasUnexpectedVariant(decl.Name, functions) && !injectInvalidState)
             return decl;
 
         return new ErrorDecl(
             decl.Name,
-            ExternContracts.GetEffectiveErrorVariants(decl.Name, decl.Variants, functions),
+            ExternContracts.GetEffectiveErrorVariants(decl.Name, decl.Variants, functions, injectInvalidState),
             decl.Doc,
             decl.Location);
     }
