@@ -1,6 +1,7 @@
 # Trulic diagnostic-code snapshot — generated, do not edit by hand.
 # Regenerate after an intentional change: UPDATE_GOLDENS=1 dotnet test
 # Codes are append-only; never renumber or reuse. See docs/diagnostics.md.
+TRULIC0001	GeneratedCodeCompileFailure
 TRULIC1001	UnexpectedToken
 TRULIC1002	UnterminatedString
 TRULIC1003	InvalidLiteral

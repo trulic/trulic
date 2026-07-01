@@ -302,7 +302,7 @@ internal static class VerificationPipeline
                     var line = span.StartLinePosition.Line + 1;
                     var col = span.StartLinePosition.Character + 1;
                     return new CompilerDiagnostic(
-                        Code: "TRULIC0001",
+                        Code: Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratedCodeCompileFailure,
                         Message: $"Generated C# compilation failed in {path}({line},{col}): {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}",
                         Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
                         Location: new SourceLocation(line, col));

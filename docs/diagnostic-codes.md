@@ -4,6 +4,12 @@
 > Regenerate after an intentional change: `UPDATE_GOLDENS=1 dotnet test`.
 > Codes are append-only; never renumber or reuse. See [diagnostics.md](diagnostics.md) for the range contract.
 
+## 0xxx — Tool-internal — generated-code compile failures
+
+| Code | Name |
+| ---- | ---- |
+| TRULIC0001 | GeneratedCodeCompileFailure |
+
 ## 1xxx — Syntax (lexer, parser, structural token-stream errors)
 
 | Code | Name |
@@ -25,7 +31,7 @@
 | TRULIC2003 | DuplicateDeclaration |
 | TRULIC2004 | TypeMismatch |
 | TRULIC2005 | TraitNotSatisfied |
-| TRULIC2006 | InvalidTransitionState |
+| TRULIC2006 | InvalidTransitionState _(reserved — no emit site yet)_ |
 | TRULIC2007 | UndeclaredRejection _(reserved — no emit site yet)_ |
 | TRULIC2008 | InvalidCapability |
 | TRULIC2009 | UnresolvedImport |

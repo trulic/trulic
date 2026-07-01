@@ -17,6 +17,7 @@ Codes are grouped by category into numeric ranges:
 
 | Range         | Category       | Covers |
 |---------------|----------------|--------|
+| `0xxx`        | Tool-internal  | Generated-code compile failures — the C# the compiler emitted did not compile; a compiler defect surfaced to the user, not a domain error. Routed as tool-internal by the LSP alongside `8xxx`. |
 | `1xxx`        | Syntax         | Lexer, parser, structural token-stream errors |
 | `2xxx`        | Semantic       | Name resolution, type checking, analysis (incl. transitions, decision tables, units, entity identity) |
 | `3xxx`        | Contract       | Verification obligations — `verify` coverage, `proof` discharge outcomes, `conjecture` domain refusals |

@@ -507,6 +507,13 @@ public static class DiagnosticCodes
     /// </summary>
     public const string IfRejectChainShouldBePreconditions = "TRULIC6004";
 
+    // Tool-internal errors (TRULIC0xxx) — the generated-code channel, distinct
+    // from the encoder channel (8xxx). Reported when the C# the compiler emitted
+    // for a module fails to compile: a compiler defect surfaced to the user, not
+    // a domain error. The LSP routes 0xxx (and 8xxx) as tool-internal because no
+    // per-file domain channel publishes them.
+    public const string GeneratedCodeCompileFailure = "TRULIC0001";
+
     // Tool-internal errors (TRULIC8xxx) — ADR-0003.
     // Encoder failure escape hatch. Maps the offending VC to
     // Unverified(EncoderError) without taking the build down.
