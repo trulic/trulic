@@ -332,6 +332,76 @@ public class LexerTests
     }
 
     // -----------------------------------------------------------------------
+    // Digit separators and leading-dot decimals (#422)
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("1_000", "1000")]
+    [InlineData("1_000_000", "1000000")]
+    [InlineData("10_00", "1000")]
+    public void IntegerLiteral_WithSeparators_StripsUnderscores(string input, string expected)
+    {
+        var result = Lexer.Tokenize(input);
+        Assert.Empty(result.Diagnostics);
+        var token = result.Tokens.First(t => t.Kind == TokenKind.IntegerLiteral);
+        Assert.Equal(expected, token.Value);
+    }
+
+    [Theory]
+    [InlineData("3.141_592", "3.141592")]
+    [InlineData("1_000.000_5", "1000.0005")]
+    public void DecimalLiteral_WithSeparators_StripsUnderscores(string input, string expected)
+    {
+        var result = Lexer.Tokenize(input);
+        Assert.Empty(result.Diagnostics);
+        var token = result.Tokens.First(t => t.Kind == TokenKind.DecimalLiteral);
+        Assert.Equal(expected, token.Value);
+    }
+
+    [Fact]
+    public void HexLiteral_WithSeparators_StripsUnderscores()
+    {
+        var result = Lexer.Tokenize("0xDEAD_BEEF");
+        Assert.Empty(result.Diagnostics);
+        var token = result.Tokens.First(t => t.Kind == TokenKind.HexLiteral);
+        Assert.Equal("0xDEADBEEF", token.Value);
+    }
+
+    [Theory]
+    [InlineData(".5", "0.5")]
+    [InlineData(".001", "0.001")]
+    [InlineData(".1_5", "0.15")]
+    public void LeadingDotDecimal_Tokenizes(string input, string expected)
+    {
+        var result = Lexer.Tokenize(input);
+        Assert.Empty(result.Diagnostics);
+        var token = result.Tokens.First(t => t.Kind == TokenKind.DecimalLiteral);
+        Assert.Equal(expected, token.Value);
+    }
+
+    [Theory]
+    [InlineData("1_")]     // trailing separator
+    [InlineData("1__0")]   // doubled separator
+    [InlineData("1_.5")]   // separator before the decimal point
+    [InlineData("0x_FF")]  // leading separator in hex digits
+    public void NumericLiteral_WithBadSeparator_ReportsDiagnostic(string input)
+    {
+        var result = Lexer.Tokenize(input);
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.InvalidLiteral);
+    }
+
+    [Fact]
+    public void MemberAccess_NotConfusedWithLeadingDotDecimal()
+    {
+        // `x.field` must stay Identifier Dot Identifier — a `.` before a letter
+        // is member access, not a decimal.
+        var tokens = Lex("x.field");
+        Assert.Equal(TokenKind.Identifier, tokens[0].Kind);
+        Assert.Equal(TokenKind.Dot, tokens[1].Kind);
+        Assert.Equal(TokenKind.Identifier, tokens[2].Kind);
+    }
+
+    // -----------------------------------------------------------------------
     // Unknown characters
     // -----------------------------------------------------------------------
 
