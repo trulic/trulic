@@ -200,6 +200,21 @@ public sealed partial class Parser
         SkipNewlines();
         while (Kind != TokenKind.Eof)
         {
+            // Stray closing punctuation at module level is recovery debris left
+            // by a malformed inner construct — which already reported its own
+            // error — not a real "expected a declaration" site. Skipping it
+            // silently avoids the misleading TRULIC1004 cascade that trained
+            // users to ignore everything after the first error (#390). An
+            // opening `{` is *not* debris: a stray block signals a construct
+            // that cannot have a body, so it still surfaces as TRULIC1004.
+            if (Kind is TokenKind.RBrace or TokenKind.Semicolon
+                or TokenKind.RParen or TokenKind.RBracket or TokenKind.Comma)
+            {
+                Advance();
+                SkipNewlines();
+                continue;
+            }
+
             var before = _pos;
             try
             {
@@ -290,7 +305,7 @@ public sealed partial class Parser
         return Error(
             $"expected a declaration, found {DescribeActual(Current)}",
             Current,
-            label: "expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)",
+            label: "expected a module-level declaration here (shape, entity, union, error, trait, type, function, tag, or projection)",
             help: help,
             code: DiagnosticCodes.ExpectedDeclaration);
     }

@@ -5,9 +5,3 @@ error[TRULIC1001]: expected a string after `verify` to name the case, found `{`
   |            ^ expected a string here
   |
 help: verify blocks are named with a string: `verify "description" { ... }`
-
-error[TRULIC1004]: expected a declaration, found `}`
-  --> verify-transition-missing-name.trulic:13:1
-   |
-13 | }
-   | ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)

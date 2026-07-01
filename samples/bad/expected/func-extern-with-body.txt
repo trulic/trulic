@@ -2,6 +2,6 @@ error[TRULIC1004]: expected a declaration, found `{`
   --> func-extern-with-body.trulic:4:1
   |
 4 | {
-  | ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)
+  | ^ expected a module-level declaration here (shape, entity, union, error, trait, type, function, tag, or projection)
   |
 help: a stray block here usually means the preceding declaration cannot have a body (extern functions are host-implemented)

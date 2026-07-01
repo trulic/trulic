@@ -5,9 +5,3 @@ error[TRULIC1001]: expected a name for the forbidden transition target, found en
   |                       ^ expected a name here
   |
 help: name the state this transition must never reach
-
-error[TRULIC1004]: expected a declaration, found `}`
-  --> trans-forbidden-missing-target.trulic:10:1
-   |
-10 | }
-   | ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)

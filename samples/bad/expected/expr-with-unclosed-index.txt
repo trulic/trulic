@@ -3,9 +3,3 @@ error[TRULIC1001]: expected `]` to close the index, found `:`
   |
 7 |   return order with { Items[0.Qty: 5 };
   |                                  ^ expected `]` here
-
-error[TRULIC1004]: expected a declaration, found `;`
-  --> expr-with-unclosed-index.trulic:7:39
-  |
-7 |   return order with { Items[0.Qty: 5 };
-  |                                       ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)

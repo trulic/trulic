@@ -5,9 +5,3 @@ error[TRULIC1001]: expected a verify expectation, found `}`
    |     ^ expected `== value`, `is {{ ... }}`, or `rejects Error` here
    |
 help: every verify case states its expected outcome, e.g. `(inputs) == expected`
-
-error[TRULIC1004]: expected a declaration, found `}`
-  --> verify-transition-missing-expectation.trulic:12:3
-   |
-12 |   }
-   |   ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)

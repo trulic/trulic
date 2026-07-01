@@ -5,9 +5,3 @@ error[TRULIC1001]: expected `=>` in the forbidden transition, found `Active`
   |                     ^^^^^^ expected `=>` here
   |
 help: forbidden transitions are written `forbidden Source => Target [because "reason"]`
-
-error[TRULIC1004]: expected a declaration, found `}`
-  --> trans-forbidden-missing-arrow.trulic:10:1
-   |
-10 | }
-   | ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)
