@@ -840,11 +840,60 @@ public class LexerTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void StringWithUnknownEscape_PreservesBackslashAndCharacter()
+    public void StringWithCarriageReturnEscape_Decodes()
     {
-        var tokens = Lex("\"a\\qb\"");
-        Assert.Equal(TokenKind.StringLiteral, tokens[0].Kind);
-        Assert.Equal("a\\qb", tokens[0].Value);
+        var token = FirstNonNewline("\"a\\rb\"");
+        Assert.Equal("a\rb", token.Value);
+    }
+
+    [Fact]
+    public void StringWithNullEscape_Decodes()
+    {
+        var token = FirstNonNewline("\"a\\0b\"");
+        Assert.Equal("a\0b", token.Value);
+    }
+
+    [Fact]
+    public void StringWithHexEscape_TwoDigits_Decodes()
+    {
+        var token = FirstNonNewline("\"\\x41\\x42\"");
+        Assert.Equal("AB", token.Value);
+    }
+
+    [Fact]
+    public void StringWithUnicodeEscape_FourDigits_Decodes()
+    {
+        var token = FirstNonNewline("\"\\u0041\\u00e9\"");
+        Assert.Equal("Aé", token.Value);
+    }
+
+    [Fact]
+    public void StringWithUnknownEscape_ReportsDiagnostic()
+    {
+        var result = Lexer.Tokenize("\"a\\qb\"");
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.InvalidStringEscape, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        // The diagnostic points at the backslash, not the string start.
+        Assert.Equal(3, diag.Location.Column);
+    }
+
+    [Fact]
+    public void StringWithUnknownEscape_RecoversAndStillProducesToken()
+    {
+        var result = Lexer.Tokenize("\"a\\qb\"");
+        var token = result.Tokens.First(t => t.Kind == TokenKind.StringLiteral);
+        Assert.Equal("aqb", token.Value);
+    }
+
+    [Theory]
+    [InlineData("\"\\x4\"")]   // only one hex digit
+    [InlineData("\"\\u12\"")]  // only two hex digits
+    [InlineData("\"\\xZZ\"")]  // non-hex digits
+    public void StringWithMalformedNumericEscape_ReportsDiagnostic(string input)
+    {
+        var result = Lexer.Tokenize(input);
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.InvalidStringEscape);
     }
 
     // -----------------------------------------------------------------------

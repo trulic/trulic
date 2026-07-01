@@ -172,17 +172,60 @@ public static class Lexer
                 {
                     if (source[pos] == '\\' && pos + 1 < source.Length)
                     {
+                        int escCol = col; // column of the backslash, for diagnostics
                         char esc = source[pos + 1];
                         switch (esc)
                         {
-                            case 'n': sb.Append('\n'); break;
-                            case 't': sb.Append('\t'); break;
-                            case '\\': sb.Append('\\'); break;
-                            case '"': sb.Append('"'); break;
-                            default: sb.Append('\\'); sb.Append(esc); break;
+                            case 'n': sb.Append('\n'); pos += 2; col += 2; break;
+                            case 't': sb.Append('\t'); pos += 2; col += 2; break;
+                            case 'r': sb.Append('\r'); pos += 2; col += 2; break;
+                            case '0': sb.Append('\0'); pos += 2; col += 2; break;
+                            case '\\': sb.Append('\\'); pos += 2; col += 2; break;
+                            case '"': sb.Append('"'); pos += 2; col += 2; break;
+                            case 'x': // \xNN — exactly two hex digits
+                            case 'u': // \uXXXX — exactly four hex digits
+                            {
+                                int need = esc == 'x' ? 2 : 4;
+                                // digits start after the backslash and the x/u
+                                if (pos + 2 + need <= source.Length
+                                    && AllHexDigits(source, pos + 2, need))
+                                {
+                                    int code = ParseHex(source, pos + 2, need);
+                                    sb.Append((char)code);
+                                    pos += 2 + need;
+                                    col += 2 + need;
+                                }
+                                else
+                                {
+                                    diagnostics.Add(new Diagnostic(
+                                        DiagnosticCodes.InvalidStringEscape,
+                                        $"Invalid '\\{esc}' escape: expected {need} hex digit"
+                                        + (need == 1 ? "" : "s")
+                                        + $" after '\\{esc}'",
+                                        DiagnosticSeverity.Error,
+                                        new SourceLocation(line, escCol)));
+                                    // Recover: keep the escape letter, drop the
+                                    // backslash, and continue lexing the string.
+                                    sb.Append(esc);
+                                    pos += 2;
+                                    col += 2;
+                                }
+                                break;
+                            }
+                            default:
+                                diagnostics.Add(new Diagnostic(
+                                    DiagnosticCodes.InvalidStringEscape,
+                                    $"Unknown string escape '\\{esc}'. Supported escapes: "
+                                    + @"\n \t \r \0 \\ \"" \xNN \uXXXX",
+                                    DiagnosticSeverity.Error,
+                                    new SourceLocation(line, escCol)));
+                                // Recover: keep the intended character, drop the
+                                // backslash (the string is already in error).
+                                sb.Append(esc);
+                                pos += 2;
+                                col += 2;
+                                break;
                         }
-                        pos += 2;
-                        col += 2;
                     }
                     else
                     {
@@ -429,6 +472,33 @@ public static class Lexer
 
     private static bool IsHexDigit(char c) =>
         char.IsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+
+    /// <summary>True when <paramref name="count"/> characters starting at
+    /// <paramref name="start"/> are all hex digits (caller guarantees the span
+    /// is in bounds).</summary>
+    private static bool AllHexDigits(string source, int start, int count)
+    {
+        for (int i = 0; i < count; i++)
+            if (!IsHexDigit(source[start + i]))
+                return false;
+        return true;
+    }
+
+    /// <summary>Parses <paramref name="count"/> hex digits starting at
+    /// <paramref name="start"/> into an integer (caller guarantees they are
+    /// valid hex digits).</summary>
+    private static int ParseHex(string source, int start, int count)
+    {
+        int value = 0;
+        for (int i = 0; i < count; i++)
+        {
+            char c = source[start + i];
+            int digit = c <= '9' ? c - '0'
+                : (c <= 'F' ? c - 'A' + 10 : c - 'a' + 10);
+            value = (value << 4) | digit;
+        }
+        return value;
+    }
 
     /// <summary>
     /// After the lexer emits a <see cref="TokenKind.Rationale"/> keyword, peek

@@ -177,6 +177,28 @@ public class CommonEmitterTests
         Assert.Equal("line1\\nline2\\t\\\"quoted\\\"", CommonEmitter.EscapeStringLiteral("line1\nline2\t\"quoted\""));
     }
 
+    [Fact]
+    public void EscapeStringLiteral_Null_EmitsBackslashZero()
+    {
+        // A Trulic `\0` must lower to a C# `\0` escape, not a raw NUL byte.
+        Assert.Equal("a\\0b", CommonEmitter.EscapeStringLiteral("a\0b"));
+    }
+
+    [Fact]
+    public void EscapeStringLiteral_OtherControlChars_EmitUnicodeEscape()
+    {
+        // A bell (U+0007) has no short C# escape, so it must be emitted as
+        // \uXXXX rather than a raw control byte that breaks generated C#.
+        Assert.Equal("\\u0007", CommonEmitter.EscapeStringLiteral(((char)0x07).ToString()));
+        Assert.Equal("\\u001B", CommonEmitter.EscapeStringLiteral(((char)0x1B).ToString()));
+    }
+
+    [Fact]
+    public void EscapeStringLiteral_PrintableUnicode_PassesThrough()
+    {
+        Assert.Equal("café", CommonEmitter.EscapeStringLiteral("café"));
+    }
+
     // =========================================================================
     // Edge cases for case conversion
     // =========================================================================

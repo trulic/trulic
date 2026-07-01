@@ -10,6 +10,16 @@ public static class DiagnosticCodes
     public const string TagOnComparisonExpectation = "TRULIC1005";
     public const string UnexpectedCharacter = "TRULIC1006";
 
+    /// <summary>
+    /// A string literal contains an escape the lexer does not recognize — an
+    /// unknown letter after <c>\</c> (only <c>\n \t \r \0 \\ \"</c> and the
+    /// numeric escapes <c>\xNN</c> / <c>\uXXXX</c> are defined), or a numeric
+    /// escape with too few hex digits. Previously such escapes passed through
+    /// silently as a literal backslash, producing a silently-wrong string
+    /// (#421); they are now reported at the offending backslash.
+    /// </summary>
+    public const string InvalidStringEscape = "TRULIC1007";
+
     // Semantic errors (TRULIC2xxx)
     public const string UndefinedType = "TRULIC2001";
     public const string UndefinedSymbol = "TRULIC2002";

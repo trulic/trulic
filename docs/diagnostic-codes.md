@@ -14,6 +14,7 @@
 | TRULIC1004 | ExpectedDeclaration |
 | TRULIC1005 | TagOnComparisonExpectation |
 | TRULIC1006 | UnexpectedCharacter |
+| TRULIC1007 | InvalidStringEscape |
 
 ## 2xxx — Semantic analysis (types, traits, transitions, entities, units)
 
