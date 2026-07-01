@@ -1259,7 +1259,15 @@
         },
         {
           "name": "keyword.other.trulic",
-          "match": "\\b(let|using|from|to|by|as|is|propagates|blocks|tagged|not)\\b"
+          "match": "\\b(let|using|from|to|by|as|is|propagates|blocks|tagged|not|on)\\b"
+        },
+        {
+          "name": "keyword.operator.logical.trulic",
+          "match": "\\b(and|or)\\b"
+        },
+        {
+          "name": "storage.modifier.trulic",
+          "match": "\\b(public|private)\\b"
         }
       ]
     },
@@ -1267,11 +1275,11 @@
       "patterns": [
         {
           "name": "constant.language.boolean.trulic",
-          "match": "\\b(true|false)\\b"
+          "match": "\\b(true|false|True|False)\\b"
         },
         {
           "name": "constant.language.option.trulic",
-          "match": "\\b(Some|None)\\b"
+          "match": "\\b(Some|None|some|none)\\b"
         },
         {
           "name": "variable.language.context.trulic",
@@ -1350,7 +1358,7 @@
       "patterns": [
         {
           "name": "meta.type.generic.trulic",
-          "begin": "\\b(Option|Result|List|Map|[A-Z][A-Za-z0-9_]*)\\s*<",
+          "begin": "\\b(Option|Result|List|Map|option|result|list|map|[A-Z][A-Za-z0-9_]*)\\s*<",
           "beginCaptures": {
             "1": {
               "name": "support.type.generic.trulic"
@@ -1373,7 +1381,7 @@
         },
         {
           "name": "support.type.generic.trulic",
-          "match": "\\b(Option|Result|List|Map)\\b"
+          "match": "\\b(Option|Result|List|Map|option|result|list|map)\\b"
         },
         {
           "name": "entity.name.type.custom.trulic",
