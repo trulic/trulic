@@ -200,16 +200,23 @@ public sealed partial class Parser
         SkipNewlines();
         while (Kind != TokenKind.Eof)
         {
-            // Stray closing punctuation at module level is recovery debris left
-            // by a malformed inner construct — which already reported its own
-            // error — not a real "expected a declaration" site. Skipping it
-            // silently avoids the misleading TRULIC1004 cascade that trained
-            // users to ignore everything after the first error (#390). An
-            // opening `{` is *not* debris: a stray block signals a construct
-            // that cannot have a body, so it still surfaces as TRULIC1004.
+            // Stray closing punctuation at module level is *usually* recovery
+            // debris left by a malformed inner construct — which already reported
+            // its own error — not a real "expected a declaration" site. Skipping
+            // debris silently avoids the misleading TRULIC1004 cascade that
+            // trained users to ignore everything after the first error (#390).
+            // But a closer with no preceding error is not debris: it is genuinely
+            // invalid module syntax (e.g. a lone stray `}`), and swallowing it
+            // would let an invalid file parse clean. So report TRULIC1004 once
+            // when nothing has failed yet; any closers after that first error are
+            // treated as debris and skipped. An opening `{` is never debris: a
+            // stray block signals a construct that cannot have a body, so it
+            // still surfaces as TRULIC1004 through the normal path below.
             if (Kind is TokenKind.RBrace or TokenKind.Semicolon
                 or TokenKind.RParen or TokenKind.RBracket or TokenKind.Comma)
             {
+                if (_lastErrorPos < 0)
+                    _ = ExpectedDeclarationError();
                 Advance();
                 SkipNewlines();
                 continue;

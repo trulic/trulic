@@ -97,6 +97,39 @@ public class ParserErrorPathTests
     }
 
     [Fact]
+    public void LoneStrayCloser_WithNoPriorError_ReportsDeclarationError()
+    {
+        // A stray closer at module level with nothing else wrong is not cascade
+        // debris — it is genuinely invalid syntax and must report TRULIC1004
+        // rather than be swallowed silently (#390 follow-up).
+        var errors = ParseErrors("""
+            module Test.Stray
+
+            }
+
+            shape S { Id: String }
+            """);
+        var decl = Assert.Single(errors, e => e.Code == DiagnosticCodes.ExpectedDeclaration);
+        Assert.Contains("module-level declaration", decl.Label);
+    }
+
+    [Fact]
+    public void StrayClosers_AfterPriorError_DoNotCascade()
+    {
+        // Once an error has been reported, later closers are treated as recovery
+        // debris and skipped silently — exactly one declaration error, not one
+        // per closer (#390).
+        var errors = ParseErrors("""
+            module Test.Stray
+
+            } } ;
+
+            shape S { Id: String }
+            """);
+        Assert.Single(errors, e => e.Code == DiagnosticCodes.ExpectedDeclaration);
+    }
+
+    [Fact]
     public void Some_WithoutParentheses_Fails()
     {
         var errors = ParseErrors(WrapInFunction("  return Some 5;"));
