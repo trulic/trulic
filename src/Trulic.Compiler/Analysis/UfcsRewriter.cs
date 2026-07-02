@@ -208,9 +208,11 @@ internal static class UfcsRewriter
             _aliasBaseByName = aliasBase;
 
             var unionVariants = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-            foreach (var u in module.Declarations.OfType<UnionDecl>())
-                unionVariants[u.Name] = new HashSet<string>(
-                    u.Variants.Select(v => v.Name), StringComparer.Ordinal);
+            foreach (var m in EnumerateVisibleModules(module, allModules, moduleLookup))
+                foreach (var u in m.Declarations.OfType<UnionDecl>())
+                    if (!unionVariants.ContainsKey(u.Name))
+                        unionVariants[u.Name] = new HashSet<string>(
+                            u.Variants.Select(v => v.Name), StringComparer.Ordinal);
             _unionVariants = unionVariants;
         }
 
@@ -219,6 +221,35 @@ internal static class UfcsRewriter
             .ToList();
 
         return module with { Declarations = declarations };
+    }
+
+    private static IEnumerable<ModuleDecl> EnumerateVisibleModules(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        yield return module;
+
+        if (allModules is null && moduleLookup is null)
+            yield break;
+
+        var modulesByName = moduleLookup ?? BuildModuleLookup(allModules!);
+        var seen = new HashSet<string>(StringComparer.Ordinal) { module.Name };
+        var stack = new Stack<ModuleDecl>();
+
+        foreach (var import in module.Imports)
+            if (modulesByName.TryGetValue(import.ModulePath, out var imported) && seen.Add(imported.Name))
+                stack.Push(imported);
+
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            yield return current;
+
+            foreach (var import in current.Imports)
+                if (modulesByName.TryGetValue(import.ModulePath, out var imported) && seen.Add(imported.Name))
+                    stack.Push(imported);
+        }
     }
 
     private static AstNode RewriteDeclaration(
