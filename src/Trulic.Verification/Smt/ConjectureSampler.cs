@@ -416,7 +416,7 @@ public sealed class ConjectureSampler
         {
             LiteralKind.Integer => (object)BigInteger.Parse(lit.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture),
             LiteralKind.Decimal => decimal.Parse(lit.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture),
-            LiteralKind.Boolean => lit.RawValue is "true" or "True",
+            LiteralKind.Boolean => lit.RawValue is "true",
             _ => throw new InterpreterUnknownException($"literal kind {lit.Kind}"),
         };
 

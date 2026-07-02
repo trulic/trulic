@@ -572,6 +572,12 @@ and `\uXXXX` (four hex digits). Any other escape — or a numeric escape with to
 few hex digits — is a lexer error (`TRULIC1007`); escapes are never passed
 through silently.
 
+**Keyword casing.** Identifiers are case-sensitive and every keyword has exactly
+one canonical spelling. Type and value constructors are PascalCase (`Option`,
+`Result`, `List`, `Map`, `Some`, `None`); the boolean literals are lowercase
+(`true`, `false`). An off-casing such as `option` or `True` is an ordinary
+identifier, not a reserved word.
+
 ## 3.2 Physical Units
 
 Trulic provides type-safe physical units to prevent conversion errors. The backing implementation is a lightweight native subset inspired by `UnitsNet`, ensuring portability without external dependencies.

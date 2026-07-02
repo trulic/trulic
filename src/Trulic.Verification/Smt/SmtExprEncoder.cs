@@ -115,7 +115,7 @@ internal sealed class SmtExprEncoder
     {
         LiteralKind.Integer => _ctx.MkNumeral(lit.RawValue, _ctx.IntSort),
         LiteralKind.Decimal => _ctx.MkNumeral(lit.RawValue, _ctx.RealSort),
-        LiteralKind.Boolean => lit.RawValue is "true" or "True" ? _ctx.MkTrue() : _ctx.MkFalse(),
+        LiteralKind.Boolean => lit.RawValue is "true" ? _ctx.MkTrue() : _ctx.MkFalse(),
         _ => throw new EncoderUnknownException($"literal kind `{lit.Kind}` is not encoded"),
     };
 

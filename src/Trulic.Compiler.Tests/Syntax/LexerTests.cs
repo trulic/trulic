@@ -80,8 +80,6 @@ public class LexerTests
     [Theory]
     [InlineData("Some", TokenKind.Some)]
     [InlineData("None", TokenKind.None)]
-    [InlineData("True", TokenKind.True)]
-    [InlineData("False", TokenKind.False)]
     [InlineData("Option", TokenKind.Option)]
     [InlineData("Result", TokenKind.Result)]
     [InlineData("List", TokenKind.List)]
@@ -90,6 +88,26 @@ public class LexerTests
     {
         var token = FirstNonNewline(keyword);
         Assert.Equal(expected, token.Kind);
+    }
+
+    // Keywords have exactly one canonical casing: type and value constructors are
+    // PascalCase (`Some`, `Option`, ...), booleans are lowercase (`true`/`false`).
+    // The off-casing is a plain identifier, not a reserved word — lexing to the
+    // ordinary identifier kind for its casing (PascalCase → TypeIdentifier).
+    [Theory]
+    [InlineData("some", TokenKind.Identifier)]
+    [InlineData("none", TokenKind.Identifier)]
+    [InlineData("option", TokenKind.Identifier)]
+    [InlineData("result", TokenKind.Identifier)]
+    [InlineData("list", TokenKind.Identifier)]
+    [InlineData("map", TokenKind.Identifier)]
+    [InlineData("True", TokenKind.TypeIdentifier)]
+    [InlineData("False", TokenKind.TypeIdentifier)]
+    public void OffCasingKeyword_IsAnIdentifier(string word, TokenKind expected)
+    {
+        var token = FirstNonNewline(word);
+        Assert.Equal(expected, token.Kind);
+        Assert.Equal(word, token.Value);
     }
 
     // --- Rounding modes ---

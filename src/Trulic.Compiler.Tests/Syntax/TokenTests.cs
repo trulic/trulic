@@ -60,10 +60,24 @@ public class TokenTests
     [Fact]
     public void Keywords_ContainsPascalCaseKeywords()
     {
-        var pascalKeywords = new[] { "Some", "None", "True", "False", "Option", "Result", "List", "Map" };
+        // Type and value constructors are PascalCase only.
+        var pascalKeywords = new[] { "Some", "None", "Option", "Result", "List", "Map" };
         foreach (var kw in pascalKeywords)
         {
             Assert.True(Token.Keywords.ContainsKey(kw), $"Missing PascalCase keyword: {kw}");
+        }
+    }
+
+    [Fact]
+    public void Keywords_HaveOneCanonicalCasing()
+    {
+        // Each keyword has exactly one spelling: the off-casing of a PascalCase
+        // constructor (or of a lowercase boolean) is an ordinary identifier, not
+        // a reserved word.
+        var offCasings = new[] { "some", "none", "option", "result", "list", "map", "True", "False" };
+        foreach (var kw in offCasings)
+        {
+            Assert.False(Token.Keywords.ContainsKey(kw), $"Off-casing must not be a keyword: {kw}");
         }
     }
 
@@ -82,10 +96,8 @@ public class TokenTests
         Assert.False(Token.Keywords.ContainsKey("myVariable"));
 
     [Theory]
-    [InlineData("some", TokenKind.Some)]
-    [InlineData("none", TokenKind.None)]
     [InlineData("true", TokenKind.True)]
     [InlineData("false", TokenKind.False)]
-    public void Keywords_LowercaseVariants_AlsoMapped(string kw, TokenKind expected) =>
+    public void Keywords_BooleansAreLowercase(string kw, TokenKind expected) =>
         Assert.Equal(expected, Token.Keywords[kw]);
 }

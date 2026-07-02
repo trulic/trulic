@@ -1275,11 +1275,11 @@
       "patterns": [
         {
           "name": "constant.language.boolean.trulic",
-          "match": "\\b(true|false|True|False)\\b"
+          "match": "\\b(true|false)\\b"
         },
         {
           "name": "constant.language.option.trulic",
-          "match": "\\b(Some|None|some|none)\\b"
+          "match": "\\b(Some|None)\\b"
         },
         {
           "name": "variable.language.context.trulic",
@@ -1358,7 +1358,7 @@
       "patterns": [
         {
           "name": "meta.type.generic.trulic",
-          "begin": "\\b(Option|Result|List|Map|option|result|list|map|[A-Z][A-Za-z0-9_]*)\\s*<",
+          "begin": "\\b(Option|Result|List|Map|[A-Z][A-Za-z0-9_]*)\\s*<",
           "beginCaptures": {
             "1": {
               "name": "support.type.generic.trulic"
@@ -1381,7 +1381,7 @@
         },
         {
           "name": "support.type.generic.trulic",
-          "match": "\\b(Option|Result|List|Map|option|result|list|map)\\b"
+          "match": "\\b(Option|Result|List|Map)\\b"
         },
         {
           "name": "entity.name.type.custom.trulic",
