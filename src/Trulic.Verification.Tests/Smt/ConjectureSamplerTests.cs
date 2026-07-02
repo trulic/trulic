@@ -117,6 +117,25 @@ pure Demorgan(a: Boolean, b: Boolean): Boolean
     }
 
     [Fact]
+    public void Fails_WhenFalseBooleanClaimNeedsUncorrelatedBindings()
+    {
+        var r = Sample(@"
+module Test.Conj
+
+pure OrEqAnd(a: Boolean, b: Boolean): Boolean
+  conjecture ""or equals and"" forall (a, b) {
+    (a, b) == (a && b)
+  }
+{
+  return a || b;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains("a =", r.Detail);
+        Assert.Contains("b =", r.Detail);
+    }
+
+    [Fact]
     public void Verifies_DecimalArithmetic_AndUnaryNegation()
     {
         // Exercises Decimal sampling and the decimal unary-negation arm.
@@ -153,6 +172,8 @@ pure Triple(n: Integer): Integer
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        Assert.InRange(r.CasesRun, 1, 49);
+        Assert.Contains($"sampled {r.CasesRun} cases", r.Detail);
     }
 
     [Fact]
@@ -437,12 +458,12 @@ pure Apply(r: Rate): Rate
     }
 
     // ----------------------------------------------------------------------
-    // Where filter that's never true: the loop should drain `caseCount` runs
-    // without finding a counter-example and still report verified.
+    // Where filter that's never true: the loop should refuse instead of
+    // reporting a vacuous "verified" result with zero evaluated assertions.
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Verifies_WhenWhereFilterAlwaysFalse()
+    public void Refuses_WhenWhereFilterAlwaysFalse()
     {
         // `n == n + 1` is never true for integers, so the where filter
         // eliminates every case before the assertion is checked.
@@ -457,7 +478,9 @@ pure Echo(n: Integer): Integer
   return n;
 }
 ");
-        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
+        Assert.Equal(0, r.CasesRun);
+        Assert.Contains("no assertions were evaluated", r.Detail);
     }
 
     // ----------------------------------------------------------------------

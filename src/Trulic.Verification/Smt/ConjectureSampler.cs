@@ -136,26 +136,28 @@ public sealed class ConjectureSampler
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
         var interpreter = new Interpreter(enclosingFunction, functionsByName);
 
+        var casesRun = 0;
         for (int caseIdx = 0; caseIdx < caseCount; caseIdx++)
         {
             var assignment = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (var (name, typeName) in bindings)
+            for (int bindingIdx = 0; bindingIdx < bindings.Count; bindingIdx++)
             {
-                assignment[name] = Sample(typeName, rng, caseIdx);
+                var (name, typeName) = bindings[bindingIdx];
+                assignment[name] = Sample(typeName, rng, caseIdx, bindingIdx, bindings.Count);
             }
 
             try
             {
                 // Where clause acts as a filter: skip samples that don't
-                // satisfy it. The case count covers attempts (filtered or not)
-                // — a generator producing mostly-filtered samples is a
-                // signal the conjecture's domain is thin.
+                // satisfy it. Report only samples that actually reach the
+                // assertions so vacuous filters cannot masquerade as coverage.
                 if (conjecture.Where is not null)
                 {
                     var w = interpreter.Eval(conjecture.Where, assignment);
                     if (w is not bool wb || !wb) continue;
                 }
 
+                casesRun++;
                 foreach (var assertion in conjecture.Assertions)
                 {
                     var holds = EvaluateAssertion(assertion, enclosingFunction, assignment, interpreter);
@@ -163,20 +165,27 @@ public sealed class ConjectureSampler
                     {
                         return new Result(Outcome.Failed,
                             $"counter-example at case {caseIdx}: " + FormatAssignment(assignment),
-                            seed, caseIdx + 1);
+                            seed, casesRun);
                     }
                 }
             }
             catch (InterpreterUnknownException ex)
             {
                 return new Result(Outcome.Unverified,
-                    $"interpreter could not evaluate: {ex.Message}", seed, caseIdx);
+                    $"interpreter could not evaluate: {ex.Message}", seed, casesRun);
             }
         }
 
+        if (casesRun == 0)
+        {
+            return new Result(Outcome.Refused,
+                $"where clause rejected all {caseCount} attempted samples, seed 0x{seed:X8}; no assertions were evaluated",
+                seed, 0);
+        }
+
         return new Result(Outcome.Verified,
-            $"sampled {caseCount} cases, seed 0x{seed:X8}, no counter-example",
-            seed, caseCount);
+            $"sampled {casesRun} cases, seed 0x{seed:X8}, no counter-example",
+            seed, casesRun);
     }
 
     private static bool EvaluateAssertion(
@@ -273,17 +282,21 @@ public sealed class ConjectureSampler
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
-    private static object Sample(string typeName, Random rng, int caseIdx)
+    private static object Sample(string typeName, Random rng, int caseIdx, int bindingIdx, int bindingCount)
     {
         // Boundary-first: the first few cases hit the obvious special values
-        // so failures find them deterministically; then drift into uniform
-        // random territory.
+        // so failures find them deterministically. Preserve the original
+        // single-binding order, but offset multi-binding cases after the
+        // all-zero smoke case so mixed boundary pairs are exercised too.
+        var boundaryIdx = bindingCount == 1 || caseIdx == 0
+            ? caseIdx
+            : caseIdx + bindingIdx - 1;
         return typeName switch
         {
             // `Integer` and its explicit 64-bit spelling `Int64` share the wide
             // boundary set; `Int32` uses the narrower 32-bit boundaries so a
             // sampled value stays faithful to the declared width.
-            "Integer" or "Int64" => caseIdx switch
+            "Integer" or "Int64" => boundaryIdx switch
             {
                 0 => (BigInteger)0,
                 1 => (BigInteger)1,
@@ -292,7 +305,7 @@ public sealed class ConjectureSampler
                 4 => (BigInteger)(long.MinValue / 2),
                 _ => (BigInteger)(rng.Next(-1024, 1025)),
             },
-            "Int32" => caseIdx switch
+            "Int32" => boundaryIdx switch
             {
                 0 => (BigInteger)0,
                 1 => (BigInteger)1,
@@ -301,7 +314,7 @@ public sealed class ConjectureSampler
                 4 => (BigInteger)(int.MinValue / 2),
                 _ => (BigInteger)(rng.Next(-1024, 1025)),
             },
-            "Decimal" => caseIdx switch
+            "Decimal" => boundaryIdx switch
             {
                 0 => 0m,
                 1 => 1m,
@@ -310,7 +323,7 @@ public sealed class ConjectureSampler
                 4 => -0.5m,
                 _ => RandomDecimal(rng),
             },
-            "Boolean" => caseIdx % 2 == 0,
+            "Boolean" => rng.Next(0, 2) == 0,
             _ => throw new InvalidOperationException($"no generator for {typeName}"),
         };
     }
