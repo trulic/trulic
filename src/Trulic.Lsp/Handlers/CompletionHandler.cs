@@ -39,7 +39,7 @@ public static class CompletionProvider
     [
         "let", "return", "reject", "emit", "if", "else", "match",
         "table", "with", "check", "rejects", "because",
-        "foreach", "in", "when", "some", "none", "true", "false",
+        "foreach", "in", "when", "Some", "None", "true", "false",
         "forall", "exists"
     ];
 

@@ -45,7 +45,7 @@ pure Literals(): String {
 
 pure Updates(box: Box): Box {
   let maybe = Some(box);
-  let nothing = none;
+  let nothing = None;
   let qualified = Color.Blue(7);
   return box with { Width: box.Width + 1, Height: 0 };
 }

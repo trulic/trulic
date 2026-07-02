@@ -80,7 +80,7 @@ public class ExpressionParserTests
     [Fact]
     public void NoneLiteral()
     {
-        Assert.IsType<NoneExpr>(ParseExpr("none"));
+        Assert.IsType<NoneExpr>(ParseExpr("None"));
     }
 
     [Fact]

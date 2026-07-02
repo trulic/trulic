@@ -224,7 +224,7 @@ public class ExpressionEmitterTests
     [Fact]
     public void NoneExpression_EmitsDefault()
     {
-        var code = EmitFunction("return none;");
+        var code = EmitFunction("return None;");
 
         Assert.Contains("default", code);
     }

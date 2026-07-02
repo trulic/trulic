@@ -5,9 +5,3 @@ error[TRULIC1001]: the implement block for `Taxable` must contain at least one f
   |                       ^
   |
 help: map each trait field to a shape field: `TraitField = ShapeField`
-
-error[TRULIC1004]: expected a declaration, found `}`
-  --> implement-empty-body.trulic:7:1
-  |
-7 | }
-  | ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)

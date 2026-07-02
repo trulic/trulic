@@ -392,6 +392,8 @@ public sealed partial class Parser
             "`rejects` is declared on the function signature, not inside the body",
         TokenKind.RBrace =>
             "this block may be missing its final expression or statement",
+        TokenKind.Semicolon or TokenKind.RParen or TokenKind.Comma or TokenKind.RBracket =>
+            "a value or right-hand operand is missing here (e.g. a binary operator needs an operand: `a + b`)",
         _ => null,
     };
 

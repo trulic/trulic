@@ -234,4 +234,23 @@ describe("grammar coverage (drift regression)", () => {
       .map((t) => t.text.trim());
     expect(hexTexts).toContain("0xDEADBEEF");
   });
+
+  it("highlights word logical operators 'and' / 'or'", () => {
+    const lines = tokenize("let c = a and b or d");
+    const ops = lines
+      .flat()
+      .filter((t) => t.scopes.some((s) => s.startsWith("keyword.operator.logical")))
+      .map((t) => t.text.trim());
+    expect(ops).toContain("and");
+    expect(ops).toContain("or");
+  });
+
+  it("highlights the 'private' modifier", () => {
+    const lines = tokenize("private extern Hash(x: String): Bytes");
+    const mods = lines
+      .flat()
+      .filter((t) => t.scopes.some((s) => s.startsWith("storage.modifier")))
+      .map((t) => t.text.trim());
+    expect(mods).toContain("private");
+  });
 });

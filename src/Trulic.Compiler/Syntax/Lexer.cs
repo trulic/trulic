@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Text;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
@@ -172,17 +173,60 @@ public static class Lexer
                 {
                     if (source[pos] == '\\' && pos + 1 < source.Length)
                     {
+                        int escCol = col; // column of the backslash, for diagnostics
                         char esc = source[pos + 1];
                         switch (esc)
                         {
-                            case 'n': sb.Append('\n'); break;
-                            case 't': sb.Append('\t'); break;
-                            case '\\': sb.Append('\\'); break;
-                            case '"': sb.Append('"'); break;
-                            default: sb.Append('\\'); sb.Append(esc); break;
+                            case 'n': sb.Append('\n'); pos += 2; col += 2; break;
+                            case 't': sb.Append('\t'); pos += 2; col += 2; break;
+                            case 'r': sb.Append('\r'); pos += 2; col += 2; break;
+                            case '0': sb.Append('\0'); pos += 2; col += 2; break;
+                            case '\\': sb.Append('\\'); pos += 2; col += 2; break;
+                            case '"': sb.Append('"'); pos += 2; col += 2; break;
+                            case 'x': // \xNN — exactly two hex digits
+                            case 'u': // \uXXXX — exactly four hex digits
+                            {
+                                int need = esc == 'x' ? 2 : 4;
+                                // digits start after the backslash and the x/u
+                                if (pos + 2 + need <= source.Length
+                                    && AllHexDigits(source, pos + 2, need))
+                                {
+                                    int code = ParseHex(source, pos + 2, need);
+                                    sb.Append((char)code);
+                                    pos += 2 + need;
+                                    col += 2 + need;
+                                }
+                                else
+                                {
+                                    diagnostics.Add(new Diagnostic(
+                                        DiagnosticCodes.InvalidStringEscape,
+                                        $"Invalid '\\{esc}' escape: expected {need} hex digit"
+                                        + (need == 1 ? "" : "s")
+                                        + $" after '\\{esc}'",
+                                        DiagnosticSeverity.Error,
+                                        new SourceLocation(line, escCol)));
+                                    // Recover: keep the escape letter, drop the
+                                    // backslash, and continue lexing the string.
+                                    sb.Append(esc);
+                                    pos += 2;
+                                    col += 2;
+                                }
+                                break;
+                            }
+                            default:
+                                diagnostics.Add(new Diagnostic(
+                                    DiagnosticCodes.InvalidStringEscape,
+                                    $"Unknown string escape '\\{esc}'. Supported escapes: "
+                                    + @"\n \t \r \0 \\ \"" \xNN \uXXXX",
+                                    DiagnosticSeverity.Error,
+                                    new SourceLocation(line, escCol)));
+                                // Recover: keep the intended character, drop the
+                                // backslash (the string is already in error).
+                                sb.Append(esc);
+                                pos += 2;
+                                col += 2;
+                                break;
                         }
-                        pos += 2;
-                        col += 2;
                     }
                     else
                     {
@@ -202,17 +246,25 @@ public static class Lexer
                         DiagnosticCodes.UnterminatedString,
                         "Unterminated string literal",
                         DiagnosticSeverity.Error,
-                        new SourceLocation(line, startCol)));
+                        new SourceLocation(line, startCol))
+                    {
+                        Label = "string opened here is never closed",
+                        Help = "close the string with `\"`; a newline ends it — "
+                            + "use `\\n` for a line break",
+                    });
                 }
                 tokens.Add(new Token(TokenKind.StringLiteral, sb.ToString(), line, startCol, line, col));
                 continue;
             }
 
-            // Numbers (integer, decimal, hex)
+            // Numbers (integer, decimal, hex). Underscores may separate digits
+            // (`1_000`, `0xDEAD_BEEF`, `3.141_592`); they are stripped from the
+            // stored value so every downstream consumer (range analysis, codegen,
+            // SMT) sees a clean numeric string, while the token span still covers
+            // the separators.
             if (char.IsDigit(c))
             {
                 int startCol = col;
-                int startPos = pos;
 
                 // Hex literal
                 if (c == '0' && pos + 1 < source.Length && (source[pos + 1] == 'x' || source[pos + 1] == 'X'))
@@ -220,12 +272,13 @@ public static class Lexer
                     pos += 2;
                     col += 2;
                     int hexDigitsStart = pos;
-                    while (pos < source.Length && IsHexDigit(source[pos]))
+                    while (pos < source.Length && (IsHexDigit(source[pos]) || source[pos] == '_'))
                     {
                         pos++;
                         col++;
                     }
-                    if (pos == hexDigitsStart)
+                    string hexDigits = source.Substring(hexDigitsStart, pos - hexDigitsStart);
+                    if (hexDigits.Length == 0 || !hexDigits.Any(IsHexDigit))
                     {
                         // `0x` with no hex digits (or followed by a non-hex char):
                         // a malformed literal. Report it and suppress the token —
@@ -240,33 +293,69 @@ public static class Lexer
                     }
                     else
                     {
-                        tokens.Add(new Token(TokenKind.HexLiteral, source.Substring(startPos, pos - startPos), line, startCol, line, col));
+                        if (!ValidDigitGroup(hexDigits))
+                            diagnostics.Add(SeparatorDiagnostic(line, startCol));
+                        tokens.Add(new Token(TokenKind.HexLiteral, "0x" + hexDigits.Replace("_", ""), line, startCol, line, col));
                     }
                     continue;
                 }
 
-                // Integer or decimal
-                while (pos < source.Length && char.IsDigit(source[pos]))
+                // Integer part
+                int intStart = pos;
+                while (pos < source.Length && (char.IsDigit(source[pos]) || source[pos] == '_'))
                 {
                     pos++;
                     col++;
                 }
+                string intDigits = source.Substring(intStart, pos - intStart);
 
                 if (pos < source.Length && source[pos] == '.' && pos + 1 < source.Length && char.IsDigit(source[pos + 1]))
                 {
                     pos++;
                     col++;
-                    while (pos < source.Length && char.IsDigit(source[pos]))
+                    int fracStart = pos;
+                    while (pos < source.Length && (char.IsDigit(source[pos]) || source[pos] == '_'))
                     {
                         pos++;
                         col++;
                     }
-                    tokens.Add(new Token(TokenKind.DecimalLiteral, source.Substring(startPos, pos - startPos), line, startCol, line, col));
+                    string fracDigits = source.Substring(fracStart, pos - fracStart);
+                    if (!ValidDigitGroup(intDigits) || !ValidDigitGroup(fracDigits))
+                        diagnostics.Add(SeparatorDiagnostic(line, startCol));
+                    tokens.Add(new Token(TokenKind.DecimalLiteral,
+                        intDigits.Replace("_", "") + "." + fracDigits.Replace("_", ""),
+                        line, startCol, line, col));
                 }
                 else
                 {
-                    tokens.Add(new Token(TokenKind.IntegerLiteral, source.Substring(startPos, pos - startPos), line, startCol, line, col));
+                    if (!ValidDigitGroup(intDigits))
+                        diagnostics.Add(SeparatorDiagnostic(line, startCol));
+                    tokens.Add(new Token(TokenKind.IntegerLiteral, intDigits.Replace("_", ""), line, startCol, line, col));
                 }
+                continue;
+            }
+
+            // Leading-dot decimal (`.5` → `0.5`), but only in value position. A
+            // `.` right after something that ends a primary expression (an
+            // identifier, closer, or literal) is member/path access — e.g. the
+            // deep-path segment `X.5` in a `with` block — and must stay a `Dot`
+            // so the parser reports the real "field name after `.`" error.
+            if (c == '.' && pos + 1 < source.Length && char.IsDigit(source[pos + 1])
+                && !PrevTokenEndsPrimary(tokens))
+            {
+                int startCol = col;
+                pos++;
+                col++;
+                int fracStart = pos;
+                while (pos < source.Length && (char.IsDigit(source[pos]) || source[pos] == '_'))
+                {
+                    pos++;
+                    col++;
+                }
+                string fracDigits = source.Substring(fracStart, pos - fracStart);
+                if (!ValidDigitGroup(fracDigits))
+                    diagnostics.Add(SeparatorDiagnostic(line, startCol));
+                tokens.Add(new Token(TokenKind.DecimalLiteral, "0." + fracDigits.Replace("_", ""), line, startCol, line, col));
                 continue;
             }
 
@@ -429,6 +518,74 @@ public static class Lexer
 
     private static bool IsHexDigit(char c) =>
         char.IsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+
+    /// <summary>
+    /// True when a scanned run of digits uses digit separators legally: no
+    /// leading, trailing, or doubled underscore. The run must be non-empty.
+    /// </summary>
+    private static bool ValidDigitGroup(string digits)
+    {
+        if (digits.Length == 0 || digits[0] == '_' || digits[digits.Length - 1] == '_')
+            return false;
+        for (int i = 1; i < digits.Length; i++)
+            if (digits[i] == '_' && digits[i - 1] == '_')
+                return false;
+        return true;
+    }
+
+    /// <summary>
+    /// True when the most recent non-newline token can end a primary expression
+    /// (an identifier, a closing bracket/brace/paren, or a literal) — meaning a
+    /// following <c>.</c> is member/path access, not the start of a leading-dot
+    /// decimal.
+    /// </summary>
+    private static bool PrevTokenEndsPrimary(List<Token> tokens)
+    {
+        for (int i = tokens.Count - 1; i >= 0; i--)
+        {
+            if (tokens[i].Kind == TokenKind.Newline)
+                continue;
+            return tokens[i].Kind is
+                TokenKind.Identifier or TokenKind.TypeIdentifier
+                or TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace
+                or TokenKind.IntegerLiteral or TokenKind.DecimalLiteral
+                or TokenKind.HexLiteral or TokenKind.StringLiteral;
+        }
+        return false;
+    }
+
+    private static Diagnostic SeparatorDiagnostic(int line, int col) => new(
+        DiagnosticCodes.InvalidLiteral,
+        "Digit separator '_' may not lead, trail, double up, or sit next to the decimal point",
+        DiagnosticSeverity.Error,
+        new SourceLocation(line, col));
+
+    /// <summary>True when <paramref name="count"/> characters starting at
+    /// <paramref name="start"/> are all hex digits (caller guarantees the span
+    /// is in bounds).</summary>
+    private static bool AllHexDigits(string source, int start, int count)
+    {
+        for (int i = 0; i < count; i++)
+            if (!IsHexDigit(source[start + i]))
+                return false;
+        return true;
+    }
+
+    /// <summary>Parses <paramref name="count"/> hex digits starting at
+    /// <paramref name="start"/> into an integer (caller guarantees they are
+    /// valid hex digits).</summary>
+    private static int ParseHex(string source, int start, int count)
+    {
+        int value = 0;
+        for (int i = 0; i < count; i++)
+        {
+            char c = source[start + i];
+            int digit = c <= '9' ? c - '0'
+                : (c <= 'F' ? c - 'A' + 10 : c - 'a' + 10);
+            value = (value << 4) | digit;
+        }
+        return value;
+    }
 
     /// <summary>
     /// After the lexer emits a <see cref="TokenKind.Rationale"/> keyword, peek

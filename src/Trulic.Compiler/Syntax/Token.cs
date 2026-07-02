@@ -188,14 +188,8 @@ public sealed record Token(
         ["when"] = TokenKind.When,
         ["init"] = TokenKind.Init,
         ["private"] = TokenKind.Private,
-        ["some"] = TokenKind.Some,
-        ["none"] = TokenKind.None,
         ["true"] = TokenKind.True,
         ["false"] = TokenKind.False,
-        ["option"] = TokenKind.Option,
-        ["result"] = TokenKind.Result,
-        ["list"] = TokenKind.List,
-        ["map"] = TokenKind.Map,
         ["handles"] = TokenKind.Handles,
         ["on"] = TokenKind.On,
         ["propagates"] = TokenKind.Propagates,
@@ -220,11 +214,9 @@ public sealed record Token(
         ["public"] = TokenKind.Public,
         ["namespace"] = TokenKind.Namespace,
 
-        // Uppercase keywords
+        // Type and value constructors are PascalCase (booleans are lowercase, above).
         ["Some"] = TokenKind.Some,
         ["None"] = TokenKind.None,
-        ["True"] = TokenKind.True,
-        ["False"] = TokenKind.False,
         ["Option"] = TokenKind.Option,
         ["Result"] = TokenKind.Result,
         ["List"] = TokenKind.List,

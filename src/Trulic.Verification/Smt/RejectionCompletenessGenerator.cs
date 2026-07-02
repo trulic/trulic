@@ -131,7 +131,7 @@ internal static class RejectionCompletenessGenerator
 
     private static bool IsLiteralTrue(AstNode node)
         => node is LiteralExpr { Kind: LiteralKind.Boolean } lit
-            && lit.RawValue is "true" or "True";
+            && lit.RawValue is "true";
 
     /// <summary>
     /// Walks an AST collecting the names of every variant construction it
@@ -287,7 +287,7 @@ internal static class RejectionCompletenessGenerator
         {
             if (node is not LiteralExpr lit) return null;
             if (lit.Kind != LiteralKind.Boolean) return null;
-            return lit.RawValue is "true" or "True";
+            return lit.RawValue is "true";
         }
     }
 }

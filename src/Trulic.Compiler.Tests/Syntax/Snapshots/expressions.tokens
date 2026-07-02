@@ -156,7 +156,7 @@ Identifier       "mapped" @ 30:7-30:13
 Equals           "=" @ 30:14-30:15
 Identifier       "items" @ 30:16-30:21
 Dot              "." @ 30:21-30:22
-Map              "map" @ 30:22-30:25
+Identifier       "map" @ 30:22-30:25
 LParen           "(" @ 30:25-30:26
 Identifier       "x" @ 30:26-30:27
 Arrow            "=>" @ 30:28-30:30
@@ -199,7 +199,7 @@ GreaterThan      ">" @ 32:35-32:36
 IntegerLiteral   "0" @ 32:37-32:38
 RParen           ")" @ 32:38-32:39
 Dot              "." @ 32:39-32:40
-Map              "map" @ 32:40-32:43
+Identifier       "map" @ 32:40-32:43
 LParen           "(" @ 32:43-32:44
 Underscore       "_" @ 32:44-32:45
 Arrow            "=>" @ 32:46-32:48
@@ -294,7 +294,7 @@ Newline          "\n" @ 47:25-47:26
 Let              "let" @ 48:3-48:6
 Identifier       "nothing" @ 48:7-48:14
 Equals           "=" @ 48:15-48:16
-None             "none" @ 48:17-48:21
+None             "None" @ 48:17-48:21
 Semicolon        ";" @ 48:21-48:22
 Newline          "\n" @ 48:22-48:23
 Let              "let" @ 49:3-49:6

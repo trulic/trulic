@@ -557,6 +557,27 @@ platform non-determinism into domain logic. Floating-point values are accepted
 only at the boundary parser, where they are validated and coerced into `Integer`
 or `Decimal`. See [ADR-0007](adr/0007-no-floating-point-types.md).
 
+### 3.1.1 Literals
+
+**Numbers.** Integers (`42`), decimals (`3.14`), and hexadecimal integers
+(`0xDEADBEEF`) are supported. A decimal may omit the leading zero — `.5` means
+`0.5`. Underscores may separate digits for readability in integer, decimal, and
+hex literals (`1_000_000`, `0xDEAD_BEEF`, `3.141_592`); a separator may not lead,
+trail, double up, or sit next to the decimal point. A hex literal requires at
+least one digit after `0x`.
+
+**Strings.** String literals are double-quoted and support the escapes `\n`,
+`\t`, `\r`, `\0`, `\\`, `\"`, plus the numeric escapes `\xNN` (two hex digits)
+and `\uXXXX` (four hex digits). Any other escape — or a numeric escape with too
+few hex digits — is a lexer error (`TRULIC1007`); escapes are never passed
+through silently.
+
+**Keyword casing.** Identifiers are case-sensitive and every keyword has exactly
+one canonical spelling. Type and value constructors are PascalCase (`Option`,
+`Result`, `List`, `Map`, `Some`, `None`); the boolean literals are lowercase
+(`true`, `false`). An off-casing such as `option` or `True` is an ordinary
+identifier, not a reserved word.
+
 ## 3.2 Physical Units
 
 Trulic provides type-safe physical units to prevent conversion errors. The backing implementation is a lightweight native subset inspired by `UnitsNet`, ensuring portability without external dependencies.

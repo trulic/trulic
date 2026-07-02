@@ -5,9 +5,3 @@ error[TRULIC1001]: expected `=>` between the match pattern and its result, found
   |         ^ expected `=>` here
   |
 help: match arms are written `pattern => result`
-
-error[TRULIC1004]: expected a declaration, found `;`
-  --> match-missing-arrow.trulic:6:4
-  |
-6 |   };
-  |    ^ expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)

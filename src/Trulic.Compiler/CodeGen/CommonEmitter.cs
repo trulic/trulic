@@ -8,9 +8,36 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class CommonEmitter
 {
-    /// <summary>Escapes a string for safe embedding in a C# string literal.</summary>
-    public static string EscapeStringLiteral(string value) =>
-        value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "\\r").Replace("\t", "\\t");
+    /// <summary>
+    /// Escapes a string for safe embedding in a C# string literal. Beyond the
+    /// obvious <c>\ " \n \r \t</c>, every remaining control character is emitted
+    /// as a <c>\uXXXX</c> escape (and NUL as <c>\0</c>) so a Trulic string
+    /// carrying <c>\0</c> or a <c>\xNN</c> control character (#421) lowers to
+    /// valid, compiling C# rather than a raw control byte in the source.
+    /// </summary>
+    public static string EscapeStringLiteral(string value)
+    {
+        var sb = new StringBuilder(value.Length + 2);
+        foreach (char c in value)
+        {
+            switch (c)
+            {
+                case '\\': sb.Append("\\\\"); break;
+                case '"': sb.Append("\\\""); break;
+                case '\n': sb.Append("\\n"); break;
+                case '\r': sb.Append("\\r"); break;
+                case '\t': sb.Append("\\t"); break;
+                case '\0': sb.Append("\\0"); break;
+                default:
+                    if (char.IsControl(c))
+                        sb.Append("\\u").Append(((int)c).ToString("X4"));
+                    else
+                        sb.Append(c);
+                    break;
+            }
+        }
+        return sb.ToString();
+    }
 
     /// <summary>Maps a Trulic type name to its C# equivalent.</summary>
     public static string MapType(string trulicType) => trulicType switch

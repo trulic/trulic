@@ -25,11 +25,12 @@ public class DiagnosticCodeContractTests
     /// may not land in a reserved range until that range is allocated both here
     /// and in <c>docs/diagnostics.md</c>.
     /// </summary>
-    private static readonly int[] AllocatedRanges = [1, 2, 3, 4, 5, 6, 8, 9];
+    private static readonly int[] AllocatedRanges = [0, 1, 2, 3, 4, 5, 6, 8, 9];
 
     /// <summary>Human-readable label for each allocated thousands range.</summary>
     private static readonly Dictionary<int, string> BandLabels = new()
     {
+        [0] = "Tool-internal — generated-code compile failures",
         [1] = "Syntax (lexer, parser, structural token-stream errors)",
         [2] = "Semantic analysis (types, traits, transitions, entities, units)",
         [3] = "Verification & contracts (obligations, proof, conjecture, extern purity)",
@@ -46,7 +47,7 @@ public class DiagnosticCodeContractTests
     /// Keep in sync with emission; retire (never reuse) the number if dropped.
     /// </summary>
     private static readonly HashSet<string> ReservedCodes =
-        ["TRULIC2007", "TRULIC2016", "TRULIC2017", "TRULIC2018"];
+        ["TRULIC2006", "TRULIC2007", "TRULIC2016", "TRULIC2017", "TRULIC2018"];
 
     // Reflection over DiagnosticCodes is deterministic; compute once and reuse.
     private static readonly List<(string Name, string Code)> AllCodes =
@@ -63,7 +64,7 @@ public class DiagnosticCodeContractTests
     {
         foreach (var (_, code) in AllCodes)
         {
-            Assert.Matches("^TRULIC[1-9][0-9]{3}$", code);
+            Assert.Matches("^TRULIC[0-9]{4}$", code);
         }
     }
 
@@ -74,7 +75,7 @@ public class DiagnosticCodeContractTests
         {
             // Validate shape before indexing so a malformed code fails with a
             // clear message instead of an IndexOutOfRangeException.
-            Assert.Matches("^TRULIC[1-9][0-9]{3}$", code);
+            Assert.Matches("^TRULIC[0-9]{4}$", code);
             var thousands = code["TRULIC".Length] - '0';
             Assert.True(
                 Array.IndexOf(AllocatedRanges, thousands) >= 0,
@@ -82,6 +83,67 @@ public class DiagnosticCodeContractTests
                 "allocated. Allocate the range in docs/diagnostics.md and add it " +
                 "to AllocatedRanges before assigning codes there.");
         }
+    }
+
+    // Concatenated text of every non-test C# source file under src/, excluding
+    // the DiagnosticCodes definitions file itself and build output. Used to
+    // check that each code is actually emitted somewhere. Computed once.
+    private static readonly string ProductionSources = LoadProductionSources();
+
+    private static string LoadProductionSources()
+    {
+        var srcRoot = Path.Combine(GoldenFile.RepoRoot(), "src");
+        var sb = new StringBuilder();
+        foreach (var file in Directory.EnumerateFiles(srcRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            var rel = file.Replace('\\', '/');
+            if (rel.Contains("/obj/", StringComparison.Ordinal)
+                || rel.Contains("/bin/", StringComparison.Ordinal)
+                || rel.Contains(".Tests", StringComparison.Ordinal)
+                || rel.EndsWith("DiagnosticCodes.cs", StringComparison.Ordinal))
+                continue;
+            sb.Append(File.ReadAllText(file)).Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    [Fact]
+    public void EveryCode_IsEmittedOrExplicitlyReserved()
+    {
+        // A defined code must either be emitted somewhere in production code
+        // (referenced by its DiagnosticCodes member name, or by its raw string)
+        // or be listed in ReservedCodes. This catches dead codes — a code that
+        // implies a feature that isn't wired up (#429, #433).
+        var orphans = AllCodes
+            .Where(c => !ReservedCodes.Contains(c.Code)
+                && !ProductionSources.Contains("DiagnosticCodes." + c.Name, StringComparison.Ordinal)
+                && !ProductionSources.Contains(c.Code, StringComparison.Ordinal))
+            .Select(c => $"{c.Name} ({c.Code})")
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(orphans.Count == 0,
+            "Diagnostic codes defined but never emitted (and not in ReservedCodes): "
+            + string.Join(", ", orphans)
+            + ". Wire up an emit site, or add the code to ReservedCodes with a note.");
+    }
+
+    [Fact]
+    public void ReservedCodes_AreActuallyUnemitted()
+    {
+        // A reserved code that has since been wired up should be removed from
+        // ReservedCodes — otherwise the generated reference keeps mislabeling a
+        // live code as "reserved". Guards the reverse direction of the contract.
+        var live = ReservedCodes
+            .Where(code => ProductionSources.Contains(code, StringComparison.Ordinal)
+                || AllCodes.Any(c => c.Code == code
+                    && ProductionSources.Contains("DiagnosticCodes." + c.Name, StringComparison.Ordinal)))
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(live.Count == 0,
+            "Codes marked reserved but now emitted — remove them from ReservedCodes: "
+            + string.Join(", ", live));
     }
 
     [Fact]

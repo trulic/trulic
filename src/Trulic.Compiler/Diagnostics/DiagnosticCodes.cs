@@ -10,6 +10,16 @@ public static class DiagnosticCodes
     public const string TagOnComparisonExpectation = "TRULIC1005";
     public const string UnexpectedCharacter = "TRULIC1006";
 
+    /// <summary>
+    /// A string literal contains an escape the lexer does not recognize — an
+    /// unknown letter after <c>\</c> (only <c>\n \t \r \0 \\ \"</c> and the
+    /// numeric escapes <c>\xNN</c> / <c>\uXXXX</c> are defined), or a numeric
+    /// escape with too few hex digits. Previously such escapes passed through
+    /// silently as a literal backslash, producing a silently-wrong string
+    /// (#421); they are now reported at the offending backslash.
+    /// </summary>
+    public const string InvalidStringEscape = "TRULIC1007";
+
     // Semantic errors (TRULIC2xxx)
     public const string UndefinedType = "TRULIC2001";
     public const string UndefinedSymbol = "TRULIC2002";
@@ -496,6 +506,13 @@ public static class DiagnosticCodes
     /// sub-conditions are a judgement call). Default severity <c>info</c>.
     /// </summary>
     public const string IfRejectChainShouldBePreconditions = "TRULIC6004";
+
+    // Tool-internal errors (TRULIC0xxx) — the generated-code channel, distinct
+    // from the encoder channel (8xxx). Reported when the C# the compiler emitted
+    // for a module fails to compile: a compiler defect surfaced to the user, not
+    // a domain error. The LSP routes 0xxx (and 8xxx) as tool-internal because no
+    // per-file domain channel publishes them.
+    public const string GeneratedCodeCompileFailure = "TRULIC0001";
 
     // Tool-internal errors (TRULIC8xxx) — ADR-0003.
     // Encoder failure escape hatch. Maps the offending VC to

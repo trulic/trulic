@@ -29,7 +29,8 @@ public sealed partial class Parser
         {
             Advance();
             namespacePrefix = string.Join(".", ParseQualifiedNameParts(
-                "after `namespace` for the emit-namespace prefix"));
+                "after `namespace` for the emit-namespace prefix",
+                help: "the namespace clause takes a dotted prefix: `namespace Acme.Billing`"));
             SkipNewlines();
         }
 
@@ -92,7 +93,9 @@ public sealed partial class Parser
         }
         Advance();
 
-        var name = string.Join(".", ParseQualifiedNameParts("to name the module"));
+        var name = string.Join(".", ParseQualifiedNameParts(
+            "to name the module",
+            help: "a module is named with a dotted path: `module Orders.Billing`"));
 
         // ADR-0005: extern modules bind their host C# implementation file(s).
         var implPaths = new List<string>();
@@ -117,7 +120,9 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // import
 
-        var path = string.Join(".", ParseQualifiedNameParts("after `import` for the module path"));
+        var path = string.Join(".", ParseQualifiedNameParts(
+            "after `import` for the module path",
+            help: "imports name a module path: `import Examples.Shared`"));
 
         string? alias = null;
         if (Kind == TokenKind.As)
@@ -195,6 +200,28 @@ public sealed partial class Parser
         SkipNewlines();
         while (Kind != TokenKind.Eof)
         {
+            // Stray closing punctuation at module level is *usually* recovery
+            // debris left by a malformed inner construct — which already reported
+            // its own error — not a real "expected a declaration" site. Skipping
+            // debris silently avoids the misleading TRULIC1004 cascade that
+            // trained users to ignore everything after the first error (#390).
+            // But a closer with no preceding error is not debris: it is genuinely
+            // invalid module syntax (e.g. a lone stray `}`), and swallowing it
+            // would let an invalid file parse clean. So report TRULIC1004 once
+            // when nothing has failed yet; any closers after that first error are
+            // treated as debris and skipped. An opening `{` is never debris: a
+            // stray block signals a construct that cannot have a body, so it
+            // still surfaces as TRULIC1004 through the normal path below.
+            if (Kind is TokenKind.RBrace or TokenKind.Semicolon
+                or TokenKind.RParen or TokenKind.RBracket or TokenKind.Comma)
+            {
+                if (_lastErrorPos < 0)
+                    _ = ExpectedDeclarationError();
+                Advance();
+                SkipNewlines();
+                continue;
+            }
+
             var before = _pos;
             try
             {
@@ -285,7 +312,7 @@ public sealed partial class Parser
         return Error(
             $"expected a declaration, found {DescribeActual(Current)}",
             Current,
-            label: "expected a declaration here (shape, entity, union, error, trait, type, function, tag, or projection)",
+            label: "expected a module-level declaration here (shape, entity, union, error, trait, type, function, tag, or projection)",
             help: help,
             code: DiagnosticCodes.ExpectedDeclaration);
     }
@@ -355,7 +382,8 @@ public sealed partial class Parser
     // Names and type references
     // -------------------------------------------------------------------------
 
-    internal IReadOnlyList<string> ParseQualifiedNameParts(string context = "for the qualified name")
+    internal IReadOnlyList<string> ParseQualifiedNameParts(
+        string context = "for the qualified name", string? help = null)
     {
         var parts = new List<string>();
 
@@ -365,6 +393,7 @@ public sealed partial class Parser
                 $"expected a name {context}, found {DescribeActual(Current)}",
                 Current,
                 label: "expected a dotted name here",
+                help: help,
                 expected: ["Identifier"]);
         }
         parts.Add(Advance().Value);
@@ -398,7 +427,7 @@ public sealed partial class Parser
                 label: "expected a type here",
                 help: Kind == TokenKind.Identifier
                     ? "type names start with an uppercase letter (e.g. `String`, `Integer`, `Money`)"
-                    : null,
+                    : "a type is required here, e.g. `String`, `Integer`, or `List<Order>`",
                 expected: ["TypeIdentifier"]);
         }
         var name = Advance().Value;

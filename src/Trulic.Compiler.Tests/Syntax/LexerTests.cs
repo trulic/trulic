@@ -80,8 +80,6 @@ public class LexerTests
     [Theory]
     [InlineData("Some", TokenKind.Some)]
     [InlineData("None", TokenKind.None)]
-    [InlineData("True", TokenKind.True)]
-    [InlineData("False", TokenKind.False)]
     [InlineData("Option", TokenKind.Option)]
     [InlineData("Result", TokenKind.Result)]
     [InlineData("List", TokenKind.List)]
@@ -90,6 +88,26 @@ public class LexerTests
     {
         var token = FirstNonNewline(keyword);
         Assert.Equal(expected, token.Kind);
+    }
+
+    // Keywords have exactly one canonical casing: type and value constructors are
+    // PascalCase (`Some`, `Option`, ...), booleans are lowercase (`true`/`false`).
+    // The off-casing is a plain identifier, not a reserved word — lexing to the
+    // ordinary identifier kind for its casing (PascalCase → TypeIdentifier).
+    [Theory]
+    [InlineData("some", TokenKind.Identifier)]
+    [InlineData("none", TokenKind.Identifier)]
+    [InlineData("option", TokenKind.Identifier)]
+    [InlineData("result", TokenKind.Identifier)]
+    [InlineData("list", TokenKind.Identifier)]
+    [InlineData("map", TokenKind.Identifier)]
+    [InlineData("True", TokenKind.TypeIdentifier)]
+    [InlineData("False", TokenKind.TypeIdentifier)]
+    public void OffCasingKeyword_IsAnIdentifier(string word, TokenKind expected)
+    {
+        var token = FirstNonNewline(word);
+        Assert.Equal(expected, token.Kind);
+        Assert.Equal(word, token.Value);
     }
 
     // --- Rounding modes ---
@@ -329,6 +347,76 @@ public class LexerTests
     {
         var result = Lexer.Tokenize("0xFF");
         Assert.Empty(result.Diagnostics);
+    }
+
+    // -----------------------------------------------------------------------
+    // Digit separators and leading-dot decimals (#422)
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("1_000", "1000")]
+    [InlineData("1_000_000", "1000000")]
+    [InlineData("10_00", "1000")]
+    public void IntegerLiteral_WithSeparators_StripsUnderscores(string input, string expected)
+    {
+        var result = Lexer.Tokenize(input);
+        Assert.Empty(result.Diagnostics);
+        var token = result.Tokens.First(t => t.Kind == TokenKind.IntegerLiteral);
+        Assert.Equal(expected, token.Value);
+    }
+
+    [Theory]
+    [InlineData("3.141_592", "3.141592")]
+    [InlineData("1_000.000_5", "1000.0005")]
+    public void DecimalLiteral_WithSeparators_StripsUnderscores(string input, string expected)
+    {
+        var result = Lexer.Tokenize(input);
+        Assert.Empty(result.Diagnostics);
+        var token = result.Tokens.First(t => t.Kind == TokenKind.DecimalLiteral);
+        Assert.Equal(expected, token.Value);
+    }
+
+    [Fact]
+    public void HexLiteral_WithSeparators_StripsUnderscores()
+    {
+        var result = Lexer.Tokenize("0xDEAD_BEEF");
+        Assert.Empty(result.Diagnostics);
+        var token = result.Tokens.First(t => t.Kind == TokenKind.HexLiteral);
+        Assert.Equal("0xDEADBEEF", token.Value);
+    }
+
+    [Theory]
+    [InlineData(".5", "0.5")]
+    [InlineData(".001", "0.001")]
+    [InlineData(".1_5", "0.15")]
+    public void LeadingDotDecimal_Tokenizes(string input, string expected)
+    {
+        var result = Lexer.Tokenize(input);
+        Assert.Empty(result.Diagnostics);
+        var token = result.Tokens.First(t => t.Kind == TokenKind.DecimalLiteral);
+        Assert.Equal(expected, token.Value);
+    }
+
+    [Theory]
+    [InlineData("1_")]     // trailing separator
+    [InlineData("1__0")]   // doubled separator
+    [InlineData("1_.5")]   // separator before the decimal point
+    [InlineData("0x_FF")]  // leading separator in hex digits
+    public void NumericLiteral_WithBadSeparator_ReportsDiagnostic(string input)
+    {
+        var result = Lexer.Tokenize(input);
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.InvalidLiteral);
+    }
+
+    [Fact]
+    public void MemberAccess_NotConfusedWithLeadingDotDecimal()
+    {
+        // `x.field` must stay Identifier Dot Identifier — a `.` before a letter
+        // is member access, not a decimal.
+        var tokens = Lex("x.field");
+        Assert.Equal(TokenKind.Identifier, tokens[0].Kind);
+        Assert.Equal(TokenKind.Dot, tokens[1].Kind);
+        Assert.Equal(TokenKind.Identifier, tokens[2].Kind);
     }
 
     // -----------------------------------------------------------------------
@@ -840,11 +928,60 @@ public class LexerTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void StringWithUnknownEscape_PreservesBackslashAndCharacter()
+    public void StringWithCarriageReturnEscape_Decodes()
     {
-        var tokens = Lex("\"a\\qb\"");
-        Assert.Equal(TokenKind.StringLiteral, tokens[0].Kind);
-        Assert.Equal("a\\qb", tokens[0].Value);
+        var token = FirstNonNewline("\"a\\rb\"");
+        Assert.Equal("a\rb", token.Value);
+    }
+
+    [Fact]
+    public void StringWithNullEscape_Decodes()
+    {
+        var token = FirstNonNewline("\"a\\0b\"");
+        Assert.Equal("a\0b", token.Value);
+    }
+
+    [Fact]
+    public void StringWithHexEscape_TwoDigits_Decodes()
+    {
+        var token = FirstNonNewline("\"\\x41\\x42\"");
+        Assert.Equal("AB", token.Value);
+    }
+
+    [Fact]
+    public void StringWithUnicodeEscape_FourDigits_Decodes()
+    {
+        var token = FirstNonNewline("\"\\u0041\\u00e9\"");
+        Assert.Equal("Aé", token.Value);
+    }
+
+    [Fact]
+    public void StringWithUnknownEscape_ReportsDiagnostic()
+    {
+        var result = Lexer.Tokenize("\"a\\qb\"");
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.InvalidStringEscape, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        // The diagnostic points at the backslash, not the string start.
+        Assert.Equal(3, diag.Location.Column);
+    }
+
+    [Fact]
+    public void StringWithUnknownEscape_RecoversAndStillProducesToken()
+    {
+        var result = Lexer.Tokenize("\"a\\qb\"");
+        var token = result.Tokens.First(t => t.Kind == TokenKind.StringLiteral);
+        Assert.Equal("aqb", token.Value);
+    }
+
+    [Theory]
+    [InlineData("\"\\x4\"")]   // only one hex digit
+    [InlineData("\"\\u12\"")]  // only two hex digits
+    [InlineData("\"\\xZZ\"")]  // non-hex digits
+    public void StringWithMalformedNumericEscape_ReportsDiagnostic(string input)
+    {
+        var result = Lexer.Tokenize(input);
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.InvalidStringEscape);
     }
 
     // -----------------------------------------------------------------------
