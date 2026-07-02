@@ -163,6 +163,59 @@ public class IncrementalDriverTests : IDisposable
     }
 
     [Fact]
+    public void ExecuteEntries_ProofDispatchUsesFullModuleContext_ForSharedCache()
+    {
+        // Phase D must build its cross-module member-type index from the full
+        // workspace, even when only App was requested. If Lib is missing, the
+        // imported Rate alias is not resolved to Decimal and this claim can be
+        // cached under a key computed from the full target-hash context.
+        var libSource = """
+            module Lib
+
+            type Rate: Decimal
+            """;
+        var appSource = """
+            module App
+            import Lib
+
+            shape Order {
+              Rate: Rate
+            }
+
+            pure TwiceRate(o: Order): Decimal
+              verify "sample" {
+                (Order { Rate: 1.0 }) == 2.0
+              }
+              proof "not one" forall (o) {
+                (o) != 1.0
+              }
+            {
+              return o.Rate * 2.0;
+            }
+            """;
+        var libPath = Path.Combine(_tempDir, "lib.trulic");
+        var appPath = Path.Combine(_tempDir, "app.trulic");
+        File.WriteAllText(libPath, libSource);
+        File.WriteAllText(appPath, appSource);
+        var cacheRoot = Path.Combine(_tempDir, "cache");
+
+        using var driver = IncrementalDriver.Create(
+            new[] { (libPath, Parse(libSource)), (appPath, Parse(appSource)) },
+            cacheRoot);
+        var proofEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Proof);
+
+        var incremental = driver.ExecuteEntries(new[] { proofEntry });
+        var incrementalProof = Assert.Single(incremental.Results, r =>
+            r.EntryName == proofEntry.Name && r.TargetFunction == proofEntry.TargetFunction);
+        Assert.Equal(VerificationState.Failed, incrementalProof.State);
+
+        var cold = VerifyRunner.RunFiles(new[] { libPath, appPath }, cacheRoot);
+        var coldProof = Assert.Single(cold.Results, r =>
+            r.EntryName == proofEntry.Name && r.TargetFunction == proofEntry.TargetFunction);
+        Assert.Equal(VerificationState.Failed, coldProof.State);
+    }
+
+    [Fact]
     public void ExecuteEntries_FlagsTRULIC3005_WhenVerifyRowsShareTrace()
     {
         // Parity with the cold VerifyRunner: two verify rows that pass but
