@@ -7,7 +7,11 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>Result of semantic analysis.</summary>
 public record AnalysisResult(
     SymbolTable SymbolTable,
-    IReadOnlyList<Diagnostic> Diagnostics);
+    IReadOnlyList<Diagnostic> Diagnostics,
+    IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics);
+
+/// <summary>A semantic diagnostic with the module that produced it, when known.</summary>
+public record ModuleDiagnostic(string? ModuleName, Diagnostic Diagnostic);
 
 /// <summary>
 /// Orchestrator that builds symbol tables and runs all analysis passes.
@@ -26,24 +30,43 @@ public sealed class SemanticAnalyzer
         Config.TrulicProjectConfig? config = null)
     {
         var diagnostics = new List<Diagnostic>();
+        var moduleDiagnostics = new List<ModuleDiagnostic>();
+
+        void AddDiagnostics(IEnumerable<Diagnostic> newDiagnostics)
+        {
+            foreach (var diagnostic in newDiagnostics)
+            {
+                diagnostics.Add(diagnostic);
+                moduleDiagnostics.Add(new ModuleDiagnostic(null, diagnostic));
+            }
+        }
+
+        void AddModuleDiagnostics(string moduleName, IEnumerable<Diagnostic> newDiagnostics)
+        {
+            foreach (var diagnostic in newDiagnostics)
+            {
+                diagnostics.Add(diagnostic);
+                moduleDiagnostics.Add(new ModuleDiagnostic(moduleName, diagnostic));
+            }
+        }
 
         // Phase 0: ADR-0001 — extern declarations are only legal inside an
         // 'extern module', and an extern module may contain only extern
         // declarations plus their supporting error and union types.
         foreach (var module in modules)
-            diagnostics.AddRange(ExternModuleAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, ExternModuleAnalyzer.Analyze(module));
 
         // Phase 0.1: validate Bytes compile-time constructors (TRULIC2042).
         // Runs on the original AST — these are literal forms, independent of
         // UFCS lowering.
         foreach (var module in modules)
-            diagnostics.AddRange(BytesConstructorAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, BytesConstructorAnalyzer.Analyze(module));
 
         // Phase 0.2: reserve the variant name 'Variants' (TRULIC2058). Codegen
         // nests each variant's backing record in a 'Variants' holder, so a
         // user variant of that name would collide in the generated C#.
         foreach (var module in modules)
-            diagnostics.AddRange(ReservedVariantNameAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, ReservedVariantNameAnalyzer.Analyze(module));
 
         // Phase 1: build a symbol table per module
         var tables = new Dictionary<string, SymbolTable>();
@@ -52,7 +75,7 @@ public sealed class SemanticAnalyzer
             var table = new SymbolTable(module.Name);
             table.Register(module);
             tables[module.Name] = table;
-            diagnostics.AddRange(table.Diagnostics);
+            AddModuleDiagnostics(module.Name, table.Diagnostics);
         }
 
         // Phase 2: resolve imports across modules
@@ -69,38 +92,38 @@ public sealed class SemanticAnalyzer
                 }
                 else
                 {
-                    diagnostics.Add(new Diagnostic(
+                    AddModuleDiagnostics(module.Name, [new Diagnostic(
                         DiagnosticCodes.UnresolvedImport,
                         $"Module '{import.ModulePath}' not found",
                         DiagnosticSeverity.Error,
-                        import.Location));
+                        import.Location)]);
                 }
             }
 
             // Only collect diagnostics added during import resolution
             for (var i = diagsBefore; i < table.Diagnostics.Count; i++)
-                diagnostics.Add(table.Diagnostics[i]);
+                AddModuleDiagnostics(module.Name, [table.Diagnostics[i]]);
         }
 
         // Phase 2.1: examples-tier boundary (#277, TRULIC2051). A module
         // outside the Examples.* namespace may not import from it — examples
         // are teaching artifacts, not a dependency surface.
-        diagnostics.AddRange(ExamplesImportAnalyzer.Analyze(modules));
+        AddDiagnostics(ExamplesImportAnalyzer.Analyze(modules));
 
         // Phase 2.5: recursion detection on the original AST so the call
         // targets are still bare IdentifierExpr / QualifiedIdentifierExpr
         // before UFCS rewrites them into static method calls.
-        diagnostics.AddRange(RecursionAnalyzer.Analyze(modules));
+        AddDiagnostics(RecursionAnalyzer.Analyze(modules));
 
         // Phase 2.6: cross-module type-name collisions within a shared
         // resolved emit namespace (#306, TRULIC2045). Runs on the original
         // AST — collision identity is declaration-level, not body-level.
-        diagnostics.AddRange(EmitNamespaceCollisionAnalyzer.Analyze(modules, config));
+        AddDiagnostics(EmitNamespaceCollisionAnalyzer.Analyze(modules, config));
 
         // Phase 2.7: field types whose boundary parser can't be generated
         // (non-composable generic instantiation, TRULIC2052) — fail in Trulic
         // rather than as a downstream C# #error from the emitter.
-        diagnostics.AddRange(BoundaryParserTypeAnalyzer.Analyze(modules));
+        AddDiagnostics(BoundaryParserTypeAnalyzer.Analyze(modules));
 
         var rewrittenModules = modules
             .Select(m => UfcsRewriter.RewriteModule(m, tables[m.Name]))
@@ -110,14 +133,14 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var checker = new TypeChecker(tables[module.Name]);
-            diagnostics.AddRange(checker.Check(module));
+            AddModuleDiagnostics(module.Name, checker.Check(module));
         }
 
         // Phase 4: contract validation
         foreach (var module in rewrittenModules)
         {
             var validator = new ContractValidator(tables[module.Name]);
-            diagnostics.AddRange(validator.Validate(module));
+            AddModuleDiagnostics(module.Name, validator.Validate(module));
         }
 
         // Phase 5: transition exhaustiveness
@@ -127,12 +150,12 @@ public sealed class SemanticAnalyzer
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
             {
                 if (shape.Transitions is not null)
-                    diagnostics.AddRange(TransitionAnalyzer.CheckExhaustiveness(shape, table));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(shape, table));
             }
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
             {
                 if (entity.Transitions is not null)
-                    diagnostics.AddRange(TransitionAnalyzer.CheckExhaustiveness(entity, table));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(entity, table));
             }
         }
 
@@ -141,7 +164,7 @@ public sealed class SemanticAnalyzer
         {
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
             {
-                diagnostics.AddRange(TransitionAnalyzer.CheckTableExhaustiveness(func));
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(func));
             }
         }
 
@@ -152,12 +175,12 @@ public sealed class SemanticAnalyzer
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
             {
                 if (shape.Transitions is not null)
-                    diagnostics.AddRange(TransitionGraphAnalyzer.Analyze(shape, table));
+                    AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(shape, table));
             }
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
             {
                 if (entity.Transitions is not null)
-                    diagnostics.AddRange(TransitionGraphAnalyzer.Analyze(entity, table));
+                    AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(entity, table));
             }
         }
 
@@ -165,7 +188,7 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
-            diagnostics.AddRange(TaintAnalyzer.Analyze(module, table, tables));
+            AddModuleDiagnostics(module.Name, TaintAnalyzer.Analyze(module, table, tables));
         }
 
         // Phase 9: projection when-handler exhaustiveness
@@ -173,7 +196,7 @@ public sealed class SemanticAnalyzer
         {
             var table = tables[module.Name];
             foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
-                diagnostics.AddRange(TransitionAnalyzer.CheckProjectionExhaustiveness(projection, table));
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckProjectionExhaustiveness(projection, table));
         }
 
         // Phase 10: match expression exhaustiveness
@@ -181,13 +204,13 @@ public sealed class SemanticAnalyzer
         {
             var table = tables[module.Name];
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
-                diagnostics.AddRange(TransitionAnalyzer.CheckMatchExhaustiveness(func, table));
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(func, table));
         }
 
         // Phase 11: entity identity resolution
         foreach (var module in rewrittenModules)
         {
-            diagnostics.AddRange(EntityIdentityAnalyzer.Analyze(module, out _));
+            AddModuleDiagnostics(module.Name, EntityIdentityAnalyzer.Analyze(module, out _));
         }
 
         // Phase 12: property-based verification — validate proof / conjecture
@@ -195,7 +218,7 @@ public sealed class SemanticAnalyzer
         // (#200, TRULIC3009).
         foreach (var module in rewrittenModules)
         {
-            diagnostics.AddRange(PropertyVerificationAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, PropertyVerificationAnalyzer.Analyze(module));
         }
 
         // Phase 13: advisory `if`-reject → `check` precondition suggestions
@@ -203,21 +226,21 @@ public sealed class SemanticAnalyzer
         // author's surface syntax (e.g. `order.Items.length`), which UFCS
         // lowering would have rewritten into a static call.
         foreach (var module in modules)
-            diagnostics.AddRange(IfRejectPreconditionAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, IfRejectPreconditionAnalyzer.Analyze(module));
 
         // Phase 14: reject matches used in expression position with a
         // non-expression (block / statement) arm body — code generation cannot
         // lower them, so fail with a located diagnostic rather than a codegen
         // throw (#340, TRULIC2050). Runs on the rewritten AST that codegen sees.
         foreach (var module in rewrittenModules)
-            diagnostics.AddRange(ExpressionPositionMatchAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, ExpressionPositionMatchAnalyzer.Analyze(module));
 
         // Phase 15: every divisor must be provably non-zero (#355). `/` is total
         // in codegen; the author guards the divisor (check / if / early-return)
         // and the rejection carries their chosen error. Runs on the rewritten
         // AST that codegen sees, so guard conditions match the emitted divisions.
         foreach (var module in rewrittenModules)
-            diagnostics.AddRange(DivisionGuardAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, DivisionGuardAnalyzer.Analyze(module));
 
         // Phase 16: integer-literal range in check clauses (#372). The
         // verification tiers reason over unbounded ℤ, but codegen lowers to
@@ -227,7 +250,7 @@ public sealed class SemanticAnalyzer
         // codegen sees, matching the other codegen-sensitivity analyzers, so a
         // check desugared by the rewrite is analyzed in its emitted form.
         foreach (var module in rewrittenModules)
-            diagnostics.AddRange(IntegerRangeAnalyzer.Analyze(module, rewrittenModules));
+            AddModuleDiagnostics(module.Name, IntegerRangeAnalyzer.Analyze(module, rewrittenModules));
 
         // Phase 17: reject ordering operators in verify / conjecture rows whose
         // verified function's success type has no defined ordering — today
@@ -238,7 +261,7 @@ public sealed class SemanticAnalyzer
         // import-aliased Bytes aliases resolve exactly as the emitter resolves
         // them (canonical name resolution, not a bespoke module-segment map).
         foreach (var module in rewrittenModules)
-            diagnostics.AddRange(ComparisonOperatorAnalyzer.Analyze(module, tables[module.Name]));
+            AddModuleDiagnostics(module.Name, ComparisonOperatorAnalyzer.Analyze(module, tables[module.Name]));
 
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
@@ -247,6 +270,6 @@ public sealed class SemanticAnalyzer
         var primaryTable = modules.Count > 0
             ? tables[modules[0].Name]
             : new SymbolTable("");
-        return new AnalysisResult(primaryTable, diagnostics);
+        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics);
     }
 }
