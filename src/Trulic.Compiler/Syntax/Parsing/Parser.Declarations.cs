@@ -1119,21 +1119,27 @@ public sealed partial class Parser
         {
             if (Kind == TokenKind.Rejects)
             {
+                if (rejects is not null)
+                    throw DuplicateSignatureClause("rejects");
+
                 Advance();
-                var rejectsType = ParseTypeRefInternal();
-                rejects ??= rejectsType;
+                rejects = ParseTypeRefInternal();
             }
             else if (Kind == TokenKind.Using)
             {
+                if (capabilities.Count > 0)
+                    throw DuplicateSignatureClause("using");
+
                 var caps = ParseUsingCapabilities();
-                if (capabilities.Count == 0)
-                    capabilities = caps;
+                capabilities = caps;
             }
             else if (Kind == TokenKind.Fulfills)
             {
+                if (fulfills.Count > 0)
+                    throw DuplicateSignatureClause("fulfills");
+
                 var refs = ParseFulfillsClause();
-                if (fulfills.Count == 0)
-                    fulfills = refs;
+                fulfills = refs;
             }
             else if (Kind == TokenKind.Check)
             {
@@ -1177,6 +1183,12 @@ public sealed partial class Parser
             ReturnTags = returnTags,
         });
     }
+
+    private ParseFailureException DuplicateSignatureClause(string clause) =>
+        Error(
+            $"duplicate `{clause}` clause in function signature",
+            Current,
+            help: $"keep a single `{clause}` clause on each function signature");
 
     private FunctionDecl ParseExternFunction(DocComment? doc)
     {
