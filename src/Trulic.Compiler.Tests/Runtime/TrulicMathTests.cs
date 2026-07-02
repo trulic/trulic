@@ -176,6 +176,24 @@ public class TrulicMathTests
     }
 
     [Theory]
+    [InlineData("3.0000000000000000000000000001", "3", TrulicRounding.Ceiling, "6")]
+    [InlineData("5.9999999999999999999999999999", "3", TrulicRounding.Floor, "3")]
+    [InlineData("5.9999999999999999999999999999", "3", TrulicRounding.Truncate, "3")]
+    public void RoundToIncrement_DirectedModes_PreserveDirectionNearGridBoundary(
+        string value, string increment, TrulicRounding mode, string expected)
+    {
+        Assert.Equal(D(expected), TrulicMath.RoundToIncrement(D(value), D(increment), mode));
+    }
+
+    [Fact]
+    public void RoundToIncrement_LargeValueAlreadyOnGrid_DoesNotOverflow()
+    {
+        Assert.Equal(
+            decimal.MaxValue,
+            TrulicMath.RoundToIncrement(decimal.MaxValue, 0.1m, TrulicRounding.HalfUp));
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(-0.05)]
     public void RoundToIncrement_NonPositiveIncrement_Throws(double increment)

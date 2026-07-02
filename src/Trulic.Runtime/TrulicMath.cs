@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 
 namespace Trulic.Runtime;
 
@@ -127,8 +128,9 @@ public static class TrulicMath
     /// rounding a price to the nearest nickel (<c>by 0.05</c>).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="increment"/> is not positive, or <paramref name="mode"/>
-    /// is not a defined <see cref="TrulicRounding"/>.
+    /// <paramref name="increment"/> is not positive, <paramref name="mode"/> is
+    /// not a defined <see cref="TrulicRounding"/>, or <paramref name="value"/>
+    /// cannot be rounded to the requested increment within the decimal range.
     /// </exception>
     public static decimal RoundToIncrement(decimal value, decimal increment, TrulicRounding mode)
     {
@@ -138,14 +140,124 @@ public static class TrulicMath
                 nameof(increment), increment, "Rounding increment must be positive.");
         }
 
-        // Count whole increments (rounded per the mode), then scale back. The
-        // multiplication restores the increment's grid exactly in decimal.
-        return Round(value / increment, 0, mode) * increment;
+        if (mode < TrulicRounding.HalfUp || mode > TrulicRounding.Away)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(mode), mode, "Unknown rounding mode.");
+        }
+
+        try
+        {
+            return RoundToIncrementUnchecked(value, increment, mode);
+        }
+        catch (OverflowException)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(value), value, "Value cannot be rounded to the requested increment within the decimal range.");
+        }
+    }
+
+    private static decimal RoundToIncrementUnchecked(decimal value, decimal increment, TrulicRounding mode)
+    {
+        var remainder = value % increment;
+        if (remainder == 0m)
+        {
+            return value;
+        }
+
+        var towardZero = value - remainder;
+        var awayFromZero = value > 0m ? towardZero + increment : towardZero - increment;
+
+        switch (mode)
+        {
+            case TrulicRounding.HalfUp:
+                return RoundNearestIncrement(towardZero, awayFromZero, remainder, increment, tieAwayFromZero: true);
+            case TrulicRounding.HalfEven:
+                return RoundNearestIncrementHalfEven(towardZero, awayFromZero, remainder, increment);
+            case TrulicRounding.HalfDown:
+                return RoundNearestIncrement(towardZero, awayFromZero, remainder, increment, tieAwayFromZero: false);
+            case TrulicRounding.Truncate:
+                return towardZero;
+            case TrulicRounding.Floor:
+                return value > 0m ? towardZero : awayFromZero;
+            case TrulicRounding.Ceiling:
+                return value > 0m ? awayFromZero : towardZero;
+            case TrulicRounding.Away:
+                return awayFromZero;
+            default:
+                throw new ArgumentOutOfRangeException(
+                    nameof(mode), mode, "Unknown rounding mode.");
+        }
+    }
+
+    private static decimal RoundNearestIncrement(
+        decimal towardZero,
+        decimal awayFromZero,
+        decimal remainder,
+        decimal increment,
+        bool tieAwayFromZero)
+    {
+        var distanceToTowardZero = Math.Abs(remainder);
+        var distanceToAwayFromZero = increment - distanceToTowardZero;
+        var comparison = distanceToTowardZero.CompareTo(distanceToAwayFromZero);
+
+        if (comparison < 0)
+        {
+            return towardZero;
+        }
+
+        if (comparison > 0 || tieAwayFromZero)
+        {
+            return awayFromZero;
+        }
+
+        return towardZero;
+    }
+
+    private static decimal RoundNearestIncrementHalfEven(
+        decimal towardZero,
+        decimal awayFromZero,
+        decimal remainder,
+        decimal increment)
+    {
+        var distanceToTowardZero = Math.Abs(remainder);
+        var distanceToAwayFromZero = increment - distanceToTowardZero;
+        var comparison = distanceToTowardZero.CompareTo(distanceToAwayFromZero);
+
+        if (comparison < 0)
+        {
+            return towardZero;
+        }
+
+        if (comparison > 0)
+        {
+            return awayFromZero;
+        }
+
+        return IsEvenIncrementMultiple(towardZero, increment) ? towardZero : awayFromZero;
     }
 
     // The scale (count of fractional digits) of a decimal, read from the flags
     // word of its bit representation (bits 16-23). Available on netstandard2.0.
     private static int DecimalScale(decimal value) => (decimal.GetBits(value)[3] >> 16) & 0xFF;
+
+    private static bool IsEvenIncrementMultiple(decimal multiple, decimal increment)
+    {
+        var numerator = DecimalCoefficient(multiple) * BigInteger.Pow(10, DecimalScale(increment));
+        var denominator = DecimalCoefficient(increment) * BigInteger.Pow(10, DecimalScale(multiple));
+        return (numerator / denominator).IsEven;
+    }
+
+    private static BigInteger DecimalCoefficient(decimal value)
+    {
+        var bits = decimal.GetBits(value);
+        var coefficient = new BigInteger((uint)bits[2]);
+        coefficient <<= 32;
+        coefficient += (uint)bits[1];
+        coefficient <<= 32;
+        coefficient += (uint)bits[0];
+        return coefficient;
+    }
 
     // Directed toward zero: keep the integer part of the scaled magnitude.
     private static decimal DirectedToZero(decimal value, int decimals)
