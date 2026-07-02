@@ -100,7 +100,7 @@ public static class TransitionEmitter
                 }
                 else
                 {
-                    updates.Add($"{update.Path[0]} = self.{update.Path[0]} with {{ {update.Path[1]} = {value} }}");
+                    updates.Add(ExpressionEmitter.BuildDeepWith("self", update.Path, value));
                 }
             }
             var updatesStr = string.Join(", ", updates);
@@ -109,16 +109,23 @@ public static class TransitionEmitter
             {
                 if (arrow.Checks.Count > 0)
                 {
-                    var check = arrow.Checks[0];
-                    var condition = ExpressionEmitter.Emit(check.Condition);
-                    var rejection = ExpressionEmitter.Emit(check.RejectsExpr);
+                    foreach (var check in arrow.Checks)
+                    {
+                        if (check.Because is not null)
+                            sb.AppendLine($"            // {check.Because}");
+                    }
 
-                    if (check.Because is not null)
-                        sb.AppendLine($"            // {check.Because}");
+                    sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{statusUnionType}.{sourceVariant}")} =>");
+                    foreach (var check in arrow.Checks)
+                    {
+                        var condition = ExpressionEmitter.Emit(check.Condition);
+                        var rejection = ExpressionEmitter.Emit(check.RejectsExpr);
 
-                    sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{statusUnionType}.{sourceVariant}")} => !({condition})");
-                    sb.AppendLine($"                ? Result.Error<{shapeName}, {errorType}>({rejection})");
-                    sb.AppendLine($"                : Result.Ok<{shapeName}, {errorType}>(self with {{ {updatesStr} }}),");
+                        sb.AppendLine($"                !({condition})");
+                        sb.AppendLine($"                    ? Result.Error<{shapeName}, {errorType}>({rejection})");
+                        sb.AppendLine("                    :");
+                    }
+                    sb.AppendLine($"                Result.Ok<{shapeName}, {errorType}>(self with {{ {updatesStr} }}),");
                 }
                 else
                 {

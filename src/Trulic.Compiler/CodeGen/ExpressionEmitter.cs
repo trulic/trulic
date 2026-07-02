@@ -740,7 +740,7 @@ public static class ExpressionEmitter
         return $"{collectionName} = {root}.{collectionName} with {{ {remaining} }}";
     }
 
-    private static string BuildDeepWith(string root, IReadOnlyList<string> path, string value)
+    internal static string BuildDeepWith(string root, IReadOnlyList<string> path, string value)
     {
         if (path.Count == 2)
             return $"{path[0]} = {root}.{path[0]} with {{ {path[1]} = {value} }}";

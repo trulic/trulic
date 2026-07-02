@@ -114,6 +114,41 @@ public class TransitionEmitterTests
     }
 
     [Fact]
+    public void TransitionWithMultipleChecks_GeneratesEveryGuardCondition()
+    {
+        var code = EmitTransitions("""
+            module Test.T
+
+            union DocStatus {
+              Draft
+              Published
+            }
+
+            error DocError {
+              BadTitle
+              BadBody
+            }
+
+            shape Doc {
+              Title: String
+              Body: String
+              Status: DocStatus
+
+              transitions on Status {
+                Publish() {
+                  Draft => Published
+                    check Title != "" rejects DocError.BadTitle
+                    check Body != "" rejects DocError.BadBody
+                }
+              }
+            }
+            """);
+
+        Assert.Contains("DocError.BadTitle", code);
+        Assert.Contains("DocError.BadBody", code);
+    }
+
+    [Fact]
     public void TransitionWithWithUpdates_GeneratesWithExpression()
     {
         var code = EmitTransitions("""
@@ -138,6 +173,42 @@ public class TransitionEmitterTests
 
         Assert.Contains("self with {", code);
         Assert.Contains("Status =", code);
+    }
+
+    [Fact]
+    public void TransitionWithDeepWithUpdates_GeneratesNestedWithExpression()
+    {
+        var code = EmitTransitions("""
+            module Test.T
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Leaf {
+              Note: String
+            }
+
+            shape Nested {
+              Leaf: Leaf
+            }
+
+            shape Outer {
+              Nested: Nested
+              Status: Status
+
+              transitions on Status {
+                Complete() {
+                  Draft => Active
+                    with { Nested.Leaf.Note: "done" }
+                }
+              }
+            }
+            """);
+
+        Assert.Contains("Nested = self.Nested with { Leaf = self.Nested.Leaf with { Note = \"done\" } }", code);
+        Assert.DoesNotContain("Leaf = \"done\"", code);
     }
 
     [Fact]
