@@ -8,7 +8,9 @@ namespace Trulic.Verification;
 
 /// <summary>
 /// Computes the discharge-cache key of a <c>proof</c> / <c>conjecture</c>
-/// claim: <c>Combine(transitive function Logic Hash, block content hash)</c>.
+/// claim from the target function's transitive Logic Hash, the transitive
+/// hashes of declarations referenced by the claim itself, and the block
+/// content hash.
 /// Shared by the discharge dispatcher (which keys cache reads/writes) and
 /// <c>compile proof status</c> (which re-derives the current keys from source
 /// to detect drift) so the two can never compute keys differently.
@@ -22,10 +24,24 @@ public static class ProofClaimKeys
         AstNode block,
         IReadOnlyDictionary<string, ulong>? targetHashes)
     {
-        var fnHash = targetHashes is not null
-            && targetHashes.TryGetValue($"{moduleName}.{functionName}", out var h)
+        var targetFunction = $"{moduleName}.{functionName}";
+        var contextHash = targetHashes is not null
+            && targetHashes.TryGetValue(targetFunction, out var h)
             ? h : 0UL;
-        return LogicHasher.Combine(fnHash, LogicHasher.NodeHash(block));
+
+        if (targetHashes is not null)
+        {
+            var tokens = LogicHasher.NameTokens(block);
+            foreach (var dependency in targetHashes
+                .Where(kv => !string.Equals(kv.Key, targetFunction, StringComparison.Ordinal)
+                    && tokens.Contains(SimpleName(kv.Key)))
+                .OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                contextHash = LogicHasher.Combine(contextHash, dependency.Value);
+            }
+        }
+
+        return LogicHasher.Combine(contextHash, LogicHasher.NodeHash(block));
     }
 
     /// <summary>Identity of a claim as it appears in the cache / status table.</summary>
@@ -82,5 +98,11 @@ public static class ProofClaimKeys
         foreach (var c in name)
             sb.Append(char.IsLetterOrDigit(c) ? c : '_');
         return sb.ToString();
+    }
+
+    private static string SimpleName(string qualified)
+    {
+        var idx = qualified.LastIndexOf('.');
+        return idx >= 0 ? qualified[(idx + 1)..] : qualified;
     }
 }

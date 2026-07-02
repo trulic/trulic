@@ -442,12 +442,11 @@ public sealed class IncrementalDriver : IIncrementalDriver
         IReadOnlyDictionary<string, ulong> targetHashes)
     {
         var fqn = $"{moduleName}.{fn.Name}";
-        targetHashes.TryGetValue(fqn, out var hash);
 
-        // Claim descriptors hash the claim's own content alongside the target
-        // function's Logic Hash (mirroring ProofClaimKeys' cache-key formula):
-        // editing only the claim text must register as a change, or the live
-        // path keeps showing the previous claim's outcome.
+        // Claim descriptors mirror ProofClaimKeys' cache-key formula: editing
+        // only the claim text, or a helper referenced only by the claim, must
+        // register as a change or the live path keeps showing the previous
+        // claim's outcome.
         foreach (var proof in fn.ProofBlocks)
         {
             entries.Add(new EntryDescriptor(
@@ -458,7 +457,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 TargetFunction: fqn,
                 Kind: EntryKind.Proof,
                 Tier: VcTier.Fast,
-                LogicHash: LogicHasher.Combine(hash, LogicHasher.NodeHash(proof))));
+                LogicHash: ProofClaimKeys.For(moduleName, fn.Name, proof, targetHashes)));
         }
 
         foreach (var conjecture in fn.ConjectureBlocks)
@@ -471,7 +470,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 TargetFunction: fqn,
                 Kind: EntryKind.Conjecture,
                 Tier: VcTier.Fast,
-                LogicHash: LogicHasher.Combine(hash, LogicHasher.NodeHash(conjecture))));
+                LogicHash: ProofClaimKeys.For(moduleName, fn.Name, conjecture, targetHashes)));
         }
     }
 

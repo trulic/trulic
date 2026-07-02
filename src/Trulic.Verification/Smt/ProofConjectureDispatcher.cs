@@ -59,11 +59,12 @@ public static class ProofConjectureDispatcher
     /// <para>
     /// When <paramref name="targetHashes"/> is supplied (the transitive Logic
     /// Hash per target, from <see cref="LogicHasher.ComputeTargetHashes"/>),
-    /// each claim's cache key is <c>Combine(function Logic Hash, block content
-    /// hash)</c>, and the conjecture sampler seeds from it so sampling is
-    /// reproducible per <c>{logicHash, trulicVersion}</c> (ADR-0002). When a
-    /// non-null <paramref name="cache"/> is also supplied, a key hit returns
-    /// the cached outcome and skips re-discharge; a miss discharges and stores.
+    /// each claim's cache key combines the function's Logic Hash, helper
+    /// declarations referenced only by the claim, and the block content hash;
+    /// the conjecture sampler seeds from it so sampling is reproducible per
+    /// <c>{logicHash, trulicVersion}</c> (ADR-0002). When a non-null
+    /// <paramref name="cache"/> is also supplied, a key hit returns the cached
+    /// outcome and skips re-discharge; a miss discharges and stores.
     /// </para>
     /// </summary>
     public static Output Run(

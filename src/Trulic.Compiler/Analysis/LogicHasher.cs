@@ -223,6 +223,18 @@ public static class LogicHasher
         return XxHash64(Encoding.UTF8.GetBytes(sb.ToString()));
     }
 
+    /// <summary>
+    /// Collect simple name-like tokens from <paramref name="node"/> using the
+    /// same normalized AST surface as transitive Logic Hash dependency walks.
+    /// </summary>
+    public static IReadOnlyCollection<string> NameTokens(AstNode node)
+    {
+        if (node is null) throw new ArgumentNullException(nameof(node));
+        var tokens = new HashSet<string>(StringComparer.Ordinal);
+        CollectNameTokens(node, tokens);
+        return tokens;
+    }
+
     private static void Normalize(object? value, StringBuilder sb)
     {
         switch (value)

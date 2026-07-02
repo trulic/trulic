@@ -93,6 +93,42 @@ public sealed class ProofCacheIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void EditingHelperReferencedOnlyByClaim_InvalidatesCachedProofAndConjecture()
+    {
+        const string source = """
+            module Test.ClaimHelper
+
+            pure Spec(n: Integer): Integer
+              verify "concrete" { (3) == 6 }
+            {
+              return n + n;
+            }
+
+            pure Double(n: Integer): Integer
+              verify "concrete" { (3) == 6 }
+              proof "matches spec" forall (n) {
+                (n) == Spec(n)
+              }
+              conjecture "matches spec sampled" forall (n) {
+                (n) == Spec(n)
+              }
+            {
+              return n * 2;
+            }
+            """;
+        var files = WriteSource(source);
+        var first = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
+        Assert.Equal(VerificationState.Verified, Assert.Single(first.Results, r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal)).State);
+        Assert.Equal(VerificationState.Verified, Assert.Single(first.Results, r => r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal)).State);
+
+        File.WriteAllText(files[0], source.Replace("return n + n;", "return n + n + 1;"));
+
+        var second = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
+        Assert.NotEqual(VerificationState.Verified, Assert.Single(second.Results, r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal)).State);
+        Assert.NotEqual(VerificationState.Verified, Assert.Single(second.Results, r => r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal)).State);
+    }
+
+    [Fact]
     public void NoCacheRoot_WritesNothing()
     {
         var files = WriteSource(ProofSource);

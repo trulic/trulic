@@ -325,6 +325,58 @@ public class IncrementalDriverTests : IDisposable
     }
 
     [Fact]
+    public void ApplyEdit_ClaimOnlyHelperEdit_ChangesProofAndConjectureHashes_NotTarget()
+    {
+        // A helper referenced only inside a proof / conjecture claim is not
+        // part of the target function's executable Logic Hash. The claim
+        // descriptor still has to move when that helper's logic changes, or
+        // the live scheduler keeps serving the previous claim result.
+        var before = Parse("""
+            module Test.ClaimHelper
+
+            pure Spec(n: Integer): Integer { return n + n; }
+
+            pure Double(n: Integer): Integer
+              proof "matches spec" forall (n) {
+                (n) == Spec(n)
+              }
+              conjecture "matches spec sampled" forall (n) {
+                (n) == Spec(n)
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var after = Parse("""
+            module Test.ClaimHelper
+
+            pure Spec(n: Integer): Integer { return n + n + 1; }
+
+            pure Double(n: Integer): Integer
+              proof "matches spec" forall (n) {
+                (n) == Spec(n)
+              }
+              conjecture "matches spec sampled" forall (n) {
+                (n) == Spec(n)
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("claim-helper.trulic", before) });
+        var targetHashBefore = driver.CurrentTargetHashes()["Test.ClaimHelper.Double"];
+        var proofBefore = driver.ListEntries().Single(e => e.Kind == EntryKind.Proof).LogicHash;
+        var conjectureBefore = driver.ListEntries().Single(e => e.Kind == EntryKind.Conjecture).LogicHash;
+
+        driver.ApplyEdit("claim-helper.trulic", after);
+
+        Assert.Equal(targetHashBefore, driver.CurrentTargetHashes()["Test.ClaimHelper.Double"]);
+        Assert.NotEqual(proofBefore, driver.ListEntries().Single(e => e.Kind == EntryKind.Proof).LogicHash);
+        Assert.NotEqual(conjectureBefore, driver.ListEntries().Single(e => e.Kind == EntryKind.Conjecture).LogicHash);
+    }
+
+    [Fact]
     public void ApplyEdit_CommentOnlyEdit_LeavesEveryEntryHashUnchanged()
     {
         // Spec-content hashing must not regress the cache-hit guarantee:
