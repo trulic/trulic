@@ -224,15 +224,48 @@ public static class LogicHasher
     }
 
     /// <summary>
-    /// Collect simple name-like tokens from <paramref name="node"/> using the
-    /// same normalized AST surface as transitive Logic Hash dependency walks.
+    /// Fold into <paramref name="seed"/> the transitive Logic Hash of every
+    /// declaration in <paramref name="targetHashes"/> — other than
+    /// <paramref name="self"/> — whose simple name is referenced by a name
+    /// token inside <paramref name="block"/>, combined in Ordinal name order.
+    /// <para>
+    /// A declaration's transitive Logic Hash deliberately excludes its
+    /// specification blocks (<c>verify</c> / <c>proof</c> / <c>conjecture</c>,
+    /// see <see cref="SkippedPropertyNames"/>), so a helper referenced only
+    /// from such a block is invisible to it. Editing that helper must still
+    /// move the block's cache key / dirty-detection hash, or a stale result is
+    /// replayed. Reference detection reuses the same <see cref="CollectNameTokens"/>
+    /// surface as <see cref="ComputeTargetHashes"/>, so a block's dependency
+    /// set is resolved identically to the transitive walk — over-approximating
+    /// (a coincidental name match folds an extra declaration), never missing.
+    /// </para>
     /// </summary>
-    public static IReadOnlyCollection<string> NameTokens(AstNode node)
+    public static ulong FoldReferencedDependencies(
+        ulong seed,
+        AstNode block,
+        string self,
+        IReadOnlyDictionary<string, ulong>? targetHashes)
     {
-        if (node is null) throw new ArgumentNullException(nameof(node));
+        if (block is null) throw new ArgumentNullException(nameof(block));
+        if (targetHashes is null) return seed;
+
         var tokens = new HashSet<string>(StringComparer.Ordinal);
-        CollectNameTokens(node, tokens);
-        return tokens;
+        CollectNameTokens(block, tokens);
+
+        foreach (var dependency in targetHashes
+            .Where(kv => !string.Equals(kv.Key, self, StringComparison.Ordinal)
+                && tokens.Contains(SimpleName(kv.Key)))
+            .OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            seed = Combine(seed, dependency.Value);
+        }
+        return seed;
+    }
+
+    private static string SimpleName(string qualified)
+    {
+        var idx = qualified.LastIndexOf('.');
+        return idx >= 0 ? qualified.Substring(idx + 1) : qualified;
     }
 
     private static void Normalize(object? value, StringBuilder sb)

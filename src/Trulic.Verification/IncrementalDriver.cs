@@ -428,8 +428,14 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     // (which deliberately excludes spec blocks) makes an edit
                     // to the assertion text itself invisible to the
                     // scheduler's dirty detection — a stale "Verified"
-                    // decoration for a row the user just changed.
-                    LogicHash: LogicHasher.Combine(hash, LogicHasher.NodeHash(assertion))));
+                    // decoration for a row the user just changed. Fold in
+                    // helpers referenced only by the assertion too (mirroring
+                    // ProofClaimKeys): they are likewise outside the target's
+                    // Logic Hash, so editing one would otherwise leave this
+                    // descriptor unchanged and keep serving a stale result.
+                    LogicHash: LogicHasher.Combine(
+                        LogicHasher.FoldReferencedDependencies(hash, assertion, fqn, targetHashes),
+                        LogicHasher.NodeHash(assertion))));
             }
         }
     }

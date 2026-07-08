@@ -377,6 +377,51 @@ public class IncrementalDriverTests : IDisposable
     }
 
     [Fact]
+    public void ApplyEdit_VerifyOnlyHelperEdit_ChangesVerifyHash_NotTarget()
+    {
+        // Same class of staleness as the proof/conjecture case, but for a
+        // helper referenced only inside a verify assertion. Verify blocks are
+        // excluded from the target's transitive Logic Hash, so editing that
+        // helper must still move the verify descriptor's hash or the live
+        // scheduler keeps decorating the row with a stale "Verified".
+        var before = Parse("""
+            module Test.VerifyHelper
+
+            pure Spec(n: Integer): Integer { return n + n; }
+
+            pure Double(n: Integer): Integer
+              verify "matches spec" {
+                (3) == Spec(3)
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var after = Parse("""
+            module Test.VerifyHelper
+
+            pure Spec(n: Integer): Integer { return n + n + 1; }
+
+            pure Double(n: Integer): Integer
+              verify "matches spec" {
+                (3) == Spec(3)
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("verify-helper.trulic", before) });
+        var targetHashBefore = driver.CurrentTargetHashes()["Test.VerifyHelper.Double"];
+        var verifyBefore = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify && e.TargetFunction == "Test.VerifyHelper.Double").LogicHash;
+
+        driver.ApplyEdit("verify-helper.trulic", after);
+
+        Assert.Equal(targetHashBefore, driver.CurrentTargetHashes()["Test.VerifyHelper.Double"]);
+        Assert.NotEqual(verifyBefore, driver.ListEntries().Single(e => e.Kind == EntryKind.Verify && e.TargetFunction == "Test.VerifyHelper.Double").LogicHash);
+    }
+
+    [Fact]
     public void ApplyEdit_CommentOnlyEdit_LeavesEveryEntryHashUnchanged()
     {
         // Spec-content hashing must not regress the cache-hit guarantee:

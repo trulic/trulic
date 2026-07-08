@@ -29,17 +29,13 @@ public static class ProofClaimKeys
             && targetHashes.TryGetValue(targetFunction, out var h)
             ? h : 0UL;
 
-        if (targetHashes is not null)
-        {
-            var tokens = LogicHasher.NameTokens(block);
-            foreach (var dependency in targetHashes
-                .Where(kv => !string.Equals(kv.Key, targetFunction, StringComparison.Ordinal)
-                    && tokens.Contains(SimpleName(kv.Key)))
-                .OrderBy(kv => kv.Key, StringComparer.Ordinal))
-            {
-                contextHash = LogicHasher.Combine(contextHash, dependency.Value);
-            }
-        }
+        // Fold in helpers referenced only by the claim block itself — they are
+        // absent from the target's transitive Logic Hash (which excludes spec
+        // blocks), so without this an edit to such a helper would replay a
+        // stale result. Shared with the verify descriptor path so both resolve
+        // dependencies the same way ComputeTargetHashes does.
+        contextHash = LogicHasher.FoldReferencedDependencies(
+            contextHash, block, targetFunction, targetHashes);
 
         return LogicHasher.Combine(contextHash, LogicHasher.NodeHash(block));
     }
@@ -98,11 +94,5 @@ public static class ProofClaimKeys
         foreach (var c in name)
             sb.Append(char.IsLetterOrDigit(c) ? c : '_');
         return sb.ToString();
-    }
-
-    private static string SimpleName(string qualified)
-    {
-        var idx = qualified.LastIndexOf('.');
-        return idx >= 0 ? qualified[(idx + 1)..] : qualified;
     }
 }
