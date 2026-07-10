@@ -252,10 +252,17 @@ public static class LogicHasher
         var tokens = new HashSet<string>(StringComparer.Ordinal);
         CollectNameTokens(block, tokens);
 
-        foreach (var dependency in targetHashes
-            .Where(kv => !string.Equals(kv.Key, self, StringComparison.Ordinal)
+        var matches = new List<KeyValuePair<string, ulong>>();
+        foreach (var kv in targetHashes)
+        {
+            if (!string.Equals(kv.Key, self, StringComparison.Ordinal)
                 && tokens.Contains(SimpleName(kv.Key)))
-            .OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                matches.Add(kv);
+            }
+        }
+        matches.Sort((a, b) => string.Compare(a.Key, b.Key, StringComparison.Ordinal));
+        foreach (var dependency in matches)
         {
             seed = Combine(seed, dependency.Value);
         }
