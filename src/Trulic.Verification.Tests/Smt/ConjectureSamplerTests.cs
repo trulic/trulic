@@ -484,6 +484,35 @@ pure Echo(n: Integer): Integer
     }
 
     // ----------------------------------------------------------------------
+    // Zero evaluated samples with no `where` clause: a degenerate caseCount
+    // draws nothing, so the refusal must NOT blame an absent `where` clause.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Refuses_WhenNoSamplesDrawn_WithoutBlamingWhere()
+    {
+        var module = TrulicParser.Parse(@"
+module T
+
+pure Echo(n: Integer): Integer
+  conjecture ""no where"" forall (n) {
+    (n) == n
+  }
+{
+  return n;
+}
+");
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
+        var r = ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, 0xC0FFEE, caseCount: 0);
+
+        Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
+        Assert.Equal(0, r.CasesRun);
+        Assert.Contains("no assertions were evaluated", r.Detail);
+        Assert.Contains("caseCount = 0", r.Detail);
+        Assert.DoesNotContain("where clause", r.Detail);
+    }
+
+    // ----------------------------------------------------------------------
     // Operator surface: != , < , <= , > , >= , - (unary), ! (unary).
     // ----------------------------------------------------------------------
 

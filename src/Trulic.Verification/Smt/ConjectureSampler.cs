@@ -50,7 +50,7 @@ public sealed class ConjectureSampler
         Verified,   // No counter-example in any sample; reports evaluated case count and seed
         Failed,     // A sample produced a counter-example
         Unverified, // Interpreter could not evaluate (out-of-scope construct)
-        Refused,    // Domain refused (raw String / unknown type, or a `where` clause that rejected every sample)
+        Refused,    // Sampler declined: unsupported domain (raw String, unresolvable/unknown type), an extern or bodyless target, or no sample reached the assertions (vacuous `where`, or a caseCount that drew none)
     }
 
     public readonly record struct Result(
@@ -182,8 +182,16 @@ public sealed class ConjectureSampler
 
         if (casesRun == 0)
         {
+            // No sample reached the assertions, so nothing was actually
+            // checked — Verified would be vacuous. Report the real cause: a
+            // `where` clause that rejected every attempt, or a degenerate
+            // caseCount that drew no samples at all (don't blame a `where`
+            // clause that isn't there).
+            var cause = conjecture.Where is not null
+                ? $"where clause rejected all {caseCount} attempted samples"
+                : $"no samples were drawn (caseCount = {caseCount})";
             return new Result(Outcome.Refused,
-                $"where clause rejected all {caseCount} attempted samples, seed 0x{seed:X8}; no assertions were evaluated",
+                $"{cause}, seed 0x{seed:X8}; no assertions were evaluated",
                 seed, 0);
         }
 
