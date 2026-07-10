@@ -462,21 +462,38 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
-    public void Transition_WithMultipleGuards_RejectsWhenLaterCheckFails()
+    public void Transition_WithMultipleGuards_EnforcesEveryCheckInOrder()
     {
         var asm = CompileToAssembly(TransitionMultipleChecksSpec);
         var status = EmittedType(asm, "Test.TransChecks.DocStatus");
         var doc = EmittedType(asm, "Test.TransChecks.Doc");
         var docError = EmittedType(asm, "Test.TransChecks.DocError");
         var transitions = EmittedType(asm, "Test.TransChecks.DocTransitions");
+        var draft = StaticMember(status, "Draft");
 
-        var noBody = Activator.CreateInstance(doc, "Title", "", StaticMember(status, "Draft"));
-        var result = InvokeStatic(transitions, "Publish", noBody)!;
+        // Assert the whole guard mapping, not just the regression path: an
+        // empty title trips the first guard, a present title with an empty
+        // body trips the second, and both present succeeds. The first failing
+        // check wins even when a later one would also fail.
+        var noTitle = InvokeStatic(transitions, "Publish",
+            Activator.CreateInstance(doc, "", "", draft))!;
+        Assert.False((bool)PropertyOf(noTitle, "IsOk")!);
+        var titleError = PropertyOf(noTitle, "Error")!;
+        Assert.IsAssignableFrom(docError, titleError);
+        Assert.Equal("BadTitle", titleError.GetType().Name);
 
-        Assert.False((bool)PropertyOf(result, "IsOk")!);
-        var error = PropertyOf(result, "Error")!;
-        Assert.IsAssignableFrom(docError, error);
-        Assert.Equal("BadBody", error.GetType().Name);
+        var noBody = InvokeStatic(transitions, "Publish",
+            Activator.CreateInstance(doc, "Title", "", draft))!;
+        Assert.False((bool)PropertyOf(noBody, "IsOk")!);
+        var bodyError = PropertyOf(noBody, "Error")!;
+        Assert.IsAssignableFrom(docError, bodyError);
+        Assert.Equal("BadBody", bodyError.GetType().Name);
+
+        var ok = InvokeStatic(transitions, "Publish",
+            Activator.CreateInstance(doc, "Title", "Body", draft))!;
+        Assert.True((bool)PropertyOf(ok, "IsOk")!);
+        Assert.Equal(StaticMember(status, "Published"),
+            PropertyOf(PropertyOf(ok, "Value")!, "State"));
     }
 
     [Fact]

@@ -109,18 +109,18 @@ public static class TransitionEmitter
             {
                 if (arrow.Checks.Count > 0)
                 {
-                    foreach (var check in arrow.Checks)
-                    {
-                        if (check.Because is not null)
-                            sb.AppendLine($"            // {check.Because}");
-                    }
-
+                    // Emit one guard per `check ... rejects ...` clause as a
+                    // right-associated ternary chain: the first failing check
+                    // wins, and the update only runs once every check holds.
+                    // Each `because` note stays next to the condition it explains.
                     sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{statusUnionType}.{sourceVariant}")} =>");
                     foreach (var check in arrow.Checks)
                     {
                         var condition = ExpressionEmitter.Emit(check.Condition);
                         var rejection = ExpressionEmitter.Emit(check.RejectsExpr);
 
+                        if (check.Because is not null)
+                            sb.AppendLine($"                // {check.Because}");
                         sb.AppendLine($"                !({condition})");
                         sb.AppendLine($"                    ? Result.Error<{shapeName}, {errorType}>({rejection})");
                         sb.AppendLine("                    :");
