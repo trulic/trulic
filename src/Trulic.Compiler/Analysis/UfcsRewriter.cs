@@ -207,10 +207,28 @@ internal static class UfcsRewriter
                         aliasBase[a.Name] = a.BaseType;
             _aliasBaseByName = aliasBase;
 
+            // Index union variant names for the module itself plus its *direct*
+            // imports only. Imports are not transitive — a module does not
+            // re-export what it imports (SymbolTable.ImportFrom binds only the
+            // source module's own declarations) — so following imports-of-imports
+            // could pull an unrelated, same-named union into this first-wins map
+            // and mis-qualify a valid match arm. Each import's type filter is
+            // honored so only actually-visible unions contribute.
             var unionVariants = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-            foreach (var u in module.Declarations.OfType<UnionDecl>())
-                unionVariants[u.Name] = new HashSet<string>(
-                    u.Variants.Select(v => v.Name), StringComparer.Ordinal);
+            AddUnionVariants(unionVariants, module.Declarations, nameFilter: null);
+            if (moduleLookup is not null || allModules is not null)
+            {
+                var lookup = moduleLookup ?? BuildModuleLookup(allModules!);
+                foreach (var import in module.Imports)
+                {
+                    if (!lookup.TryGetValue(import.ModulePath, out var imported))
+                        continue;
+                    var nameFilter = import.TypeList.Count > 0
+                        ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                        : null;
+                    AddUnionVariants(unionVariants, imported.Declarations, nameFilter);
+                }
+            }
             _unionVariants = unionVariants;
         }
 
@@ -219,6 +237,17 @@ internal static class UfcsRewriter
             .ToList();
 
         return module with { Declarations = declarations };
+    }
+
+    private static void AddUnionVariants(
+        Dictionary<string, HashSet<string>> map,
+        IReadOnlyList<AstNode> declarations,
+        HashSet<string>? nameFilter)
+    {
+        foreach (var u in declarations.OfType<UnionDecl>())
+            if ((nameFilter is null || nameFilter.Contains(u.Name)) && !map.ContainsKey(u.Name))
+                map[u.Name] = new HashSet<string>(
+                    u.Variants.Select(v => v.Name), StringComparer.Ordinal);
     }
 
     private static AstNode RewriteDeclaration(

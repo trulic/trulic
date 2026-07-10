@@ -1136,6 +1136,35 @@ public class CodeGenCompilationTests
     private static readonly string ExamplesDir =
         Path.Combine(AppContext.BaseDirectory, "examples");
 
+    private static void AssertModulesCompile(
+        IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules,
+        bool includeManifests = false)
+    {
+        var analysisErrors = Analysis.SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
+        if (includeManifests)
+            emitted.AddRange(modules.SelectMany(m => ManifestEmitter.Emit(m, modules)));
+        Assert.NotEmpty(emitted);
+
+        var syntaxTrees = emitted
+            .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+            .ToList();
+
+        var compilation = CSharpCompilation.Create(
+            "TestAssembly",
+            syntaxTrees,
+            RoslynReferences.Shared,
+            RoslynReferences.NrtStrictOptions);
+
+        RoslynCompilationAssert.NoErrors(compilation, emitted, "Emitted multi-module code has compilation errors");
+    }
+
     /// <summary>
     /// Emits every module of a multi-module example set together (so
     /// cross-module function and type references are resolved against the
@@ -1190,6 +1219,123 @@ public class CodeGenCompilationTests
         // forms) must qualify with the imported module's `<Module>Functions`
         // class — see #255.
         AssertExampleSetCompiles("FunctionImports.trulic", "Shared.trulic");
+    }
+
+    [Fact]
+    public void MultiModule_ImportedUnionMatch_BarePatterns_Compile()
+    {
+        var statusModule = TrulicParser.Parse("""
+            module Test.Statuses
+
+            union Status {
+              Draft
+              Submitted
+            }
+            """);
+        var consumerModule = TrulicParser.Parse("""
+            module Test.Workflow
+
+            import Test.Statuses { Status }
+
+            pure IsDraft(s: Status): Boolean
+              verify "draft is draft" {
+                (Status.Draft) == true
+              }
+            {
+              return match s {
+                Draft => true
+                Submitted => false
+              };
+            }
+            """);
+
+        AssertModulesCompile([statusModule, consumerModule]);
+    }
+
+    [Fact]
+    public void MultiModule_VerificationManifest_WithImportedType_Compiles()
+    {
+        var colorsModule = TrulicParser.Parse("""
+            module Test.Colors
+
+            union Color {
+              Red
+              Blue
+            }
+            """);
+        var consumerModule = TrulicParser.Parse("""
+            module Test.Paint
+
+            import Test.Colors { Color }
+
+            pure IsRed(color: Color): Boolean
+              verify "red is red" {
+                (Color.Red) == true
+              }
+            {
+              return color == Color.Red;
+            }
+            """);
+
+        AssertModulesCompile([colorsModule, consumerModule], includeManifests: true);
+    }
+
+    [Fact]
+    public void MultiModule_ImportedUnionMatch_IgnoresTransitiveSameNamedUnion()
+    {
+        // Regression: imports are not transitive. `App` sees only its direct
+        // import `Draftable.Status`; the unrelated `Lifecycle.Status` reachable
+        // through `Bridge` must not shadow it in the codegen variant map — if it
+        // did, the `Draft`/`Submitted` match arms would emit as unresolved
+        // identifiers and the generated C# would fail to compile.
+        var lifecycleModule = TrulicParser.Parse("""
+            module Test.Lifecycle
+
+            union Status {
+              Active
+              Inactive
+            }
+            """);
+        var bridgeModule = TrulicParser.Parse("""
+            module Test.Bridge
+
+            import Test.Lifecycle { Status }
+
+            pure IsActive(s: Status): Boolean
+              verify "active is active" {
+                (Status.Active) == true
+              }
+            {
+              return s == Status.Active;
+            }
+            """);
+        var draftableModule = TrulicParser.Parse("""
+            module Test.Draftable
+
+            union Status {
+              Draft
+              Submitted
+            }
+            """);
+        var appModule = TrulicParser.Parse("""
+            module Test.App
+
+            import Test.Draftable { Status }
+            import Test.Bridge
+
+            pure IsDraft(s: Status): Boolean
+              verify "draft is draft" {
+                (Status.Draft) == true
+              }
+            {
+              return match s {
+                Draft => true
+                Submitted => false
+              };
+            }
+            """);
+
+        AssertModulesCompile([lifecycleModule, bridgeModule, draftableModule, appModule]);
     }
 
     public static IEnumerable<object[]> MultiModuleExampleSets()
