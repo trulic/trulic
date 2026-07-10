@@ -274,6 +274,24 @@ public class ParserErrorPathTests
     }
 
     [Fact]
+    public void DuplicateUsingClause_WithEmptyFirstClause_Fails()
+    {
+        // An empty first `using []` still marks the clause as seen, so a second
+        // clause is a duplicate rather than a silent overwrite.
+        var errors = ParseErrors("""
+            module Test.DuplicateClauses
+
+            contextual Fn(a: Integer, b: Integer): Integer
+              using []
+              using [CauseId]
+            {
+              return a;
+            }
+            """);
+        AssertMessageContains(errors, "duplicate", "`using`");
+    }
+
+    [Fact]
     public void DuplicateFulfillsClause_Fails()
     {
         var errors = ParseErrors("""

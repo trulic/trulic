@@ -1108,8 +1108,8 @@ public sealed partial class Parser
         // Signature clauses, in any order: rejects / using / fulfills / check /
         // verify / proof / conjecture.
         TypeRef? rejects = null;
-        IReadOnlyList<string> capabilities = Array.Empty<string>();
-        IReadOnlyList<string> fulfills = Array.Empty<string>();
+        IReadOnlyList<string>? capabilities = null;
+        IReadOnlyList<string>? fulfills = null;
         var checks = new List<CheckClause>();
         var verifies = new List<VerifyBlock>();
         var proofs = new List<ProofBlock>();
@@ -1127,19 +1127,17 @@ public sealed partial class Parser
             }
             else if (Kind == TokenKind.Using)
             {
-                if (capabilities.Count > 0)
+                if (capabilities is not null)
                     throw DuplicateSignatureClause("using");
 
-                var caps = ParseUsingCapabilities();
-                capabilities = caps;
+                capabilities = ParseUsingCapabilities();
             }
             else if (Kind == TokenKind.Fulfills)
             {
-                if (fulfills.Count > 0)
+                if (fulfills is not null)
                     throw DuplicateSignatureClause("fulfills");
 
-                var refs = ParseFulfillsClause();
-                fulfills = refs;
+                fulfills = ParseFulfillsClause();
             }
             else if (Kind == TokenKind.Check)
             {
@@ -1175,8 +1173,9 @@ public sealed partial class Parser
         var body = ParseBlockInternal();
 
         return Spanned(new FunctionDecl(
-            kind, name.Value, parameters, returnType, rejects, capabilities,
-            checks, verifies, body, doc, fulfills, loc)
+            kind, name.Value, parameters, returnType, rejects,
+            capabilities ?? Array.Empty<string>(),
+            checks, verifies, body, doc, fulfills ?? Array.Empty<string>(), loc)
         {
             ProofBlocks = proofs,
             ConjectureBlocks = conjectures,
