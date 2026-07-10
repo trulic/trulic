@@ -207,12 +207,28 @@ internal static class UfcsRewriter
                         aliasBase[a.Name] = a.BaseType;
             _aliasBaseByName = aliasBase;
 
+            // Index union variant names for the module itself plus its *direct*
+            // imports only. Imports are not transitive — a module does not
+            // re-export what it imports (SymbolTable.ImportFrom binds only the
+            // source module's own declarations) — so following imports-of-imports
+            // could pull an unrelated, same-named union into this first-wins map
+            // and mis-qualify a valid match arm. Each import's type filter is
+            // honored so only actually-visible unions contribute.
             var unionVariants = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-            foreach (var m in EnumerateVisibleModules(module, allModules, moduleLookup))
-                foreach (var u in m.Declarations.OfType<UnionDecl>())
-                    if (!unionVariants.ContainsKey(u.Name))
-                        unionVariants[u.Name] = new HashSet<string>(
-                            u.Variants.Select(v => v.Name), StringComparer.Ordinal);
+            AddUnionVariants(unionVariants, module.Declarations, nameFilter: null);
+            if (moduleLookup is not null || allModules is not null)
+            {
+                var lookup = moduleLookup ?? BuildModuleLookup(allModules!);
+                foreach (var import in module.Imports)
+                {
+                    if (!lookup.TryGetValue(import.ModulePath, out var imported))
+                        continue;
+                    var nameFilter = import.TypeList.Count > 0
+                        ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                        : null;
+                    AddUnionVariants(unionVariants, imported.Declarations, nameFilter);
+                }
+            }
             _unionVariants = unionVariants;
         }
 
@@ -223,33 +239,15 @@ internal static class UfcsRewriter
         return module with { Declarations = declarations };
     }
 
-    private static IEnumerable<ModuleDecl> EnumerateVisibleModules(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    private static void AddUnionVariants(
+        Dictionary<string, HashSet<string>> map,
+        IReadOnlyList<AstNode> declarations,
+        HashSet<string>? nameFilter)
     {
-        yield return module;
-
-        if (allModules is null && moduleLookup is null)
-            yield break;
-
-        var modulesByName = moduleLookup ?? BuildModuleLookup(allModules!);
-        var seen = new HashSet<string>(StringComparer.Ordinal) { module.Name };
-        var stack = new Stack<ModuleDecl>();
-
-        foreach (var import in module.Imports)
-            if (modulesByName.TryGetValue(import.ModulePath, out var imported) && seen.Add(imported.Name))
-                stack.Push(imported);
-
-        while (stack.Count > 0)
-        {
-            var current = stack.Pop();
-            yield return current;
-
-            foreach (var import in current.Imports)
-                if (modulesByName.TryGetValue(import.ModulePath, out var imported) && seen.Add(imported.Name))
-                    stack.Push(imported);
-        }
+        foreach (var u in declarations.OfType<UnionDecl>())
+            if ((nameFilter is null || nameFilter.Contains(u.Name)) && !map.ContainsKey(u.Name))
+                map[u.Name] = new HashSet<string>(
+                    u.Variants.Select(v => v.Name), StringComparer.Ordinal);
     }
 
     private static AstNode RewriteDeclaration(
