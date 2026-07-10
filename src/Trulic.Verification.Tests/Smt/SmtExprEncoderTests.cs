@@ -286,13 +286,47 @@ public class SmtExprEncoderTests
     }
 
     [Fact]
-    public void Unsupported_Node_ThrowsEncoderUnknown()
+    public void QualifiedName_UnboundHead_ThrowsEncoderUnknown()
     {
         var (ctx, enc, _) = New();
-        // QualifiedIdentifierExpr is not in the SmtExprEncoder dispatch table.
+        // A dotted name whose head is not a bound value is a qualified *name*
+        // reference (enum variant / module-qualified constant), not a value
+        // projection — the SMT tier refuses it rather than inventing a value.
         var node = new QualifiedIdentifierExpr(new[] { "X", "Y" }, Loc);
         Assert.Throws<EncoderUnknownException>(
             () => enc.Encode(node, new Dictionary<string, Expr>()));
+        ctx.Dispose();
+    }
+
+    [Fact]
+    public void QualifiedName_BoundHead_ProjectsLikeMemberAccess()
+    {
+        // A dotted name off a bound value (`o.Rate`, folded into a
+        // QualifiedIdentifierExpr by the atom parser) projects each segment,
+        // taking the range sort from the declared field type just as the
+        // MemberAccessExpr path does.
+        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        var enc = new SmtExprEncoder(ctx, fallback: null,
+            memberType: (type, member) => type == "Order" && member == "Rate" ? "Decimal" : null);
+        var obj = ctx.MkConst("o", ctx.MkUninterpretedSort("Order"));
+        var env = new Dictionary<string, Expr> { ["o"] = obj };
+        var encoded = enc.Encode(new QualifiedIdentifierExpr(new[] { "o", "Rate" }, Loc), env);
+        Assert.IsAssignableFrom<RealExpr>(encoded);
+        ctx.Dispose();
+    }
+
+    [Fact]
+    public void QualifiedName_NestedProjection_ChainsSegments()
+    {
+        // `outer.Inner.Rate`: project Inner off the bound `outer`, then Rate off
+        // the result. The resolver types the final projection as Real.
+        var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        var enc = new SmtExprEncoder(ctx, fallback: null,
+            memberType: (type, member) => member == "Rate" ? "Decimal" : null);
+        var obj = ctx.MkConst("outer", ctx.MkUninterpretedSort("Outer"));
+        var env = new Dictionary<string, Expr> { ["outer"] = obj };
+        var encoded = enc.Encode(new QualifiedIdentifierExpr(new[] { "outer", "Inner", "Rate" }, Loc), env);
+        Assert.IsAssignableFrom<RealExpr>(encoded);
         ctx.Dispose();
     }
 

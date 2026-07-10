@@ -221,14 +221,90 @@ public class ParserErrorPathTests
     }
 
     [Fact]
-    public void RoundedSuffix_OnNonDivision_IsConsumedAndDropped()
+    public void RoundedSuffix_OnNonDivision_Fails()
     {
-        // Matches the previous parser: the suffix only rewrites divisions.
-        var module = TrulicParser.Parse(WrapInFunction("  return a + b rounded HalfUp to 2;"));
-        var fn = module.Declarations.OfType<FunctionDecl>().Single();
-        var ret = Assert.IsType<ReturnStatement>(fn.Body!.Statements[0]);
-        var bin = Assert.IsType<BinaryExpr>(ret.Value);
-        Assert.Equal("+", bin.Operator);
+        var errors = ParseErrors(WrapInFunction("  return total * rate rounded HalfUp to 2;"));
+        AssertMessageContains(errors, "`rounded`", "division");
+    }
+
+    [Fact]
+    public void TypeArgsWithoutExpressionConsumer_Fail()
+    {
+        var errors = ParseErrors(WrapInFunction("  let x = Threshold<Max>;"));
+        AssertMessageContains(errors, "type argument", "Threshold");
+    }
+
+    [Fact]
+    public void TypeArgsOnCall_Fail()
+    {
+        var errors = ParseErrors(WrapInFunction("  let x = Threshold<Max>();"));
+        AssertMessageContains(errors, "type argument", "Threshold");
+    }
+
+    [Fact]
+    public void DuplicateRejectsClause_Fails()
+    {
+        var errors = ParseErrors("""
+            module Test.DuplicateClauses
+
+            pure Fn(a: Integer, b: Integer): Integer
+              rejects FirstError
+              rejects SecondError
+            {
+              return a;
+            }
+            """);
+        AssertMessageContains(errors, "duplicate", "`rejects`");
+    }
+
+    [Fact]
+    public void DuplicateUsingClause_Fails()
+    {
+        var errors = ParseErrors("""
+            module Test.DuplicateClauses
+
+            contextual Fn(a: Integer, b: Integer): Integer
+              using [Moment]
+              using [CauseId]
+            {
+              return a;
+            }
+            """);
+        AssertMessageContains(errors, "duplicate", "`using`");
+    }
+
+    [Fact]
+    public void DuplicateUsingClause_WithEmptyFirstClause_Fails()
+    {
+        // An empty first `using []` still marks the clause as seen, so a second
+        // clause is a duplicate rather than a silent overwrite.
+        var errors = ParseErrors("""
+            module Test.DuplicateClauses
+
+            contextual Fn(a: Integer, b: Integer): Integer
+              using []
+              using [CauseId]
+            {
+              return a;
+            }
+            """);
+        AssertMessageContains(errors, "duplicate", "`using`");
+    }
+
+    [Fact]
+    public void DuplicateFulfillsClause_Fails()
+    {
+        var errors = ParseErrors("""
+            module Test.DuplicateClauses
+
+            pure Fn(a: Integer, b: Integer): Integer
+              fulfills("SPEC-1")
+              fulfills("SPEC-2")
+            {
+              return a;
+            }
+            """);
+        AssertMessageContains(errors, "duplicate", "`fulfills`");
     }
 
     [Fact]

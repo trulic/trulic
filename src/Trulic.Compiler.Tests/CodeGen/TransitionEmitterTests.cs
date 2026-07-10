@@ -14,6 +14,18 @@ public class TransitionEmitterTests
         return TransitionEmitter.Emit(decl);
     }
 
+    /// <summary>
+    /// Pins an emitted transition method against its exact expected text.
+    /// Line endings are normalized to LF and the emitter's trailing
+    /// method-separator blank line is trimmed, so the comparison is about the
+    /// method body — every token, guard order, and indentation level — not the
+    /// separator or the host's newline convention.
+    /// </summary>
+    private static void AssertEmittedEquals(string expected, string actual) =>
+        Assert.Equal(
+            expected.ReplaceLineEndings("\n").TrimEnd(),
+            actual.ReplaceLineEndings("\n").TrimEnd());
+
     [Fact]
     public void SimpleTransition_GeneratesMethod()
     {
@@ -114,6 +126,118 @@ public class TransitionEmitterTests
     }
 
     [Fact]
+    public void TransitionWithMultipleChecks_EmitsEveryGuardAsRightAssociatedChain()
+    {
+        var code = EmitTransitions("""
+            module Test.T
+
+            union DocStatus {
+              Draft
+              Published
+            }
+
+            error DocError {
+              BadTitle
+              BadBody
+            }
+
+            shape Doc {
+              Title: String
+              Body: String
+              Status: DocStatus
+
+              transitions on Status {
+                Publish() {
+                  Draft => Published
+                    check Title != "" rejects DocError.BadTitle
+                    check Body != "" rejects DocError.BadBody
+                }
+              }
+            }
+            """);
+
+        // Pin the whole emitted method (not by substring): both checks become
+        // guards, chained right-to-left so the first failing check wins and the
+        // update runs only after every check holds. A reordered, dropped, or
+        // malformed guard fails this test — .claude/CLAUDE.md output-pin rule.
+        AssertEmittedEquals(
+"""
+    public static Result<Doc, DocError> Publish(Doc self)
+    {
+        return self.Status switch
+        {
+            DocStatus.Variants.Draft =>
+                !((Title != ""))
+                    ? Result.Error<Doc, DocError>(DocError.BadTitle)
+                    :
+                !((Body != ""))
+                    ? Result.Error<Doc, DocError>(DocError.BadBody)
+                    :
+                Result.Ok<Doc, DocError>(self with { Status = DocStatus.Published }),
+            _ => Result.Error<Doc, DocError>(DocError.InvalidState),
+        };
+    }
+""",
+            code);
+    }
+
+    [Fact]
+    public void TransitionWithMultipleChecks_KeepsBecauseNoteWithItsCheck()
+    {
+        var code = EmitTransitions("""
+            module Test.T
+
+            union DocStatus {
+              Draft
+              Published
+            }
+
+            error DocError {
+              BadTitle
+              BadBody
+            }
+
+            shape Doc {
+              Title: String
+              Body: String
+              Status: DocStatus
+
+              transitions on Status {
+                Publish() {
+                  Draft => Published
+                    check Title != "" rejects DocError.BadTitle
+                      because "a published doc needs a title"
+                    check Body != "" rejects DocError.BadBody
+                }
+              }
+            }
+            """);
+
+        // The `because` note is emitted immediately above the condition it
+        // explains, not hoisted away from its guard.
+        AssertEmittedEquals(
+"""
+    public static Result<Doc, DocError> Publish(Doc self)
+    {
+        return self.Status switch
+        {
+            DocStatus.Variants.Draft =>
+                // a published doc needs a title
+                !((Title != ""))
+                    ? Result.Error<Doc, DocError>(DocError.BadTitle)
+                    :
+                !((Body != ""))
+                    ? Result.Error<Doc, DocError>(DocError.BadBody)
+                    :
+                Result.Ok<Doc, DocError>(self with { Status = DocStatus.Published }),
+            _ => Result.Error<Doc, DocError>(DocError.InvalidState),
+        };
+    }
+""",
+            code);
+    }
+
+    [Fact]
     public void TransitionWithWithUpdates_GeneratesWithExpression()
     {
         var code = EmitTransitions("""
@@ -138,6 +262,55 @@ public class TransitionEmitterTests
 
         Assert.Contains("self with {", code);
         Assert.Contains("Status =", code);
+    }
+
+    [Fact]
+    public void TransitionWithDeepWithUpdates_GeneratesNestedWithExpression()
+    {
+        var code = EmitTransitions("""
+            module Test.T
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Leaf {
+              Note: String
+            }
+
+            shape Nested {
+              Leaf: Leaf
+            }
+
+            shape Outer {
+              Nested: Nested
+              Status: Status
+
+              transitions on Status {
+                Complete() {
+                  Draft => Active
+                    with { Nested.Leaf.Note: "done" }
+                }
+              }
+            }
+            """);
+
+        // Pin the whole emitted method: the deep `with` path threads each
+        // intermediate field through its own nested record update rather than
+        // assigning the leaf value to an intermediate field.
+        AssertEmittedEquals(
+"""
+    public static Result<Outer, InvalidStateError> Complete(Outer self)
+    {
+        return self.Status switch
+        {
+            Status.Variants.Draft => Result.Ok<Outer, InvalidStateError>(self with { Status = Status.Active, Nested = self.Nested with { Leaf = self.Nested.Leaf with { Note = "done" } } }),
+            _ => Result.Error<Outer, InvalidStateError>(InvalidStateError.InvalidState),
+        };
+    }
+""",
+            code);
     }
 
     [Fact]

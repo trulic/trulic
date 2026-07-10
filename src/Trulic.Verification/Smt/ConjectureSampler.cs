@@ -41,12 +41,16 @@ public sealed class ConjectureSampler
 {
     public const int DefaultCaseCount = 200;
 
+    // Number of deterministic boundary values each numeric generator emits
+    // (indices 0..BoundaryCount-1) before drifting into uniform random draws.
+    private const int BoundaryCount = 5;
+
     public enum Outcome
     {
-        Verified,   // No counter-example in any sample; reports case count and seed
+        Verified,   // No counter-example in any sample; reports evaluated case count and seed
         Failed,     // A sample produced a counter-example
         Unverified, // Interpreter could not evaluate (out-of-scope construct)
-        Refused,    // Domain refused (raw String, unknown type)
+        Refused,    // Sampler declined: unsupported domain (raw String, unresolvable/unknown type), an extern or bodyless target, or no sample reached the assertions (vacuous `where`, or a caseCount that drew none)
     }
 
     public readonly record struct Result(
@@ -95,7 +99,6 @@ public sealed class ConjectureSampler
         }
 
         var functionsByName = analysis.FunctionsByName;
-        var aliasByName = analysis.AliasesByName;
 
         // Resolve each binding's effective type. Raw String is refused
         // per the day-one generator scope.
@@ -109,9 +112,12 @@ public sealed class ConjectureSampler
                 return new Result(Outcome.Refused,
                     $"binding `{b.Name}` has no resolvable type", seed, 0);
             }
-            var baseName = aliasByName.TryGetValue(typeRef.Name, out var alias)
-                ? alias.BaseType.Name
-                : typeRef.Name;
+            // Resolve through the alias chain across every module in scope so a
+            // binding typed as a multi-hop alias, or an alias imported from a
+            // sibling module (`type Rate: Decimal` in another module), collapses
+            // to its primitive base — otherwise it is spuriously refused as a
+            // type "for which no generator exists yet".
+            var baseName = analysis.ResolveBaseTypeName(typeRef.Name);
             if (baseName == "String")
             {
                 return new Result(Outcome.Refused,
@@ -136,26 +142,28 @@ public sealed class ConjectureSampler
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
         var interpreter = new Interpreter(enclosingFunction, functionsByName);
 
+        var casesRun = 0;
         for (int caseIdx = 0; caseIdx < caseCount; caseIdx++)
         {
             var assignment = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (var (name, typeName) in bindings)
+            for (int bindingIdx = 0; bindingIdx < bindings.Count; bindingIdx++)
             {
-                assignment[name] = Sample(typeName, rng, caseIdx);
+                var (name, typeName) = bindings[bindingIdx];
+                assignment[name] = Sample(typeName, rng, caseIdx, bindingIdx);
             }
 
             try
             {
                 // Where clause acts as a filter: skip samples that don't
-                // satisfy it. The case count covers attempts (filtered or not)
-                // — a generator producing mostly-filtered samples is a
-                // signal the conjecture's domain is thin.
+                // satisfy it. Report only samples that actually reach the
+                // assertions so vacuous filters cannot masquerade as coverage.
                 if (conjecture.Where is not null)
                 {
                     var w = interpreter.Eval(conjecture.Where, assignment);
                     if (w is not bool wb || !wb) continue;
                 }
 
+                casesRun++;
                 foreach (var assertion in conjecture.Assertions)
                 {
                     var holds = EvaluateAssertion(assertion, enclosingFunction, assignment, interpreter);
@@ -163,20 +171,35 @@ public sealed class ConjectureSampler
                     {
                         return new Result(Outcome.Failed,
                             $"counter-example at case {caseIdx}: " + FormatAssignment(assignment),
-                            seed, caseIdx + 1);
+                            seed, casesRun);
                     }
                 }
             }
             catch (InterpreterUnknownException ex)
             {
                 return new Result(Outcome.Unverified,
-                    $"interpreter could not evaluate: {ex.Message}", seed, caseIdx);
+                    $"interpreter could not evaluate: {ex.Message}", seed, casesRun);
             }
         }
 
+        if (casesRun == 0)
+        {
+            // No sample reached the assertions, so nothing was actually
+            // checked — Verified would be vacuous. Report the real cause: a
+            // `where` clause that rejected every attempt, or a degenerate
+            // caseCount that drew no samples at all (don't blame a `where`
+            // clause that isn't there).
+            var cause = conjecture.Where is not null
+                ? $"where clause rejected all {caseCount} attempted samples"
+                : $"no samples were drawn (caseCount = {caseCount})";
+            return new Result(Outcome.Refused,
+                $"{cause}, seed 0x{seed:X8}; no assertions were evaluated",
+                seed, 0);
+        }
+
         return new Result(Outcome.Verified,
-            $"sampled {caseCount} cases, seed 0x{seed:X8}, no counter-example",
-            seed, caseCount);
+            $"sampled {casesRun} cases, seed 0x{seed:X8}, no counter-example",
+            seed, casesRun);
     }
 
     private static bool EvaluateAssertion(
@@ -273,17 +296,28 @@ public sealed class ConjectureSampler
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
-    private static object Sample(string typeName, Random rng, int caseIdx)
+    private static object Sample(string typeName, Random rng, int caseIdx, int bindingIdx)
     {
         // Boundary-first: the first few cases hit the obvious special values
-        // so failures find them deterministically; then drift into uniform
-        // random territory.
+        // so failures find them deterministically, then drift into uniform
+        // random territory. `caseIdx == 0` is an all-zero smoke case across
+        // every binding; the remaining boundary cases rotate each binding
+        // through the non-zero boundaries by its position, so every binding
+        // deterministically sees all of them — no binding silently skips a
+        // value, and none is pushed past the boundary set into the random
+        // branch — while the pairs stay mixed instead of moving in lockstep.
+        // With `bindingIdx == 0` this reduces to the original 0,1,2,3,4 order,
+        // so the single-binding sample stream is unchanged.
+        var boundaryIdx =
+            caseIdx == 0 ? 0
+            : caseIdx < BoundaryCount ? ((caseIdx - 1 + bindingIdx) % (BoundaryCount - 1)) + 1
+            : caseIdx; // >= BoundaryCount → falls through to the random branch
         return typeName switch
         {
             // `Integer` and its explicit 64-bit spelling `Int64` share the wide
             // boundary set; `Int32` uses the narrower 32-bit boundaries so a
             // sampled value stays faithful to the declared width.
-            "Integer" or "Int64" => caseIdx switch
+            "Integer" or "Int64" => boundaryIdx switch
             {
                 0 => (BigInteger)0,
                 1 => (BigInteger)1,
@@ -292,7 +326,7 @@ public sealed class ConjectureSampler
                 4 => (BigInteger)(long.MinValue / 2),
                 _ => (BigInteger)(rng.Next(-1024, 1025)),
             },
-            "Int32" => caseIdx switch
+            "Int32" => boundaryIdx switch
             {
                 0 => (BigInteger)0,
                 1 => (BigInteger)1,
@@ -301,7 +335,7 @@ public sealed class ConjectureSampler
                 4 => (BigInteger)(int.MinValue / 2),
                 _ => (BigInteger)(rng.Next(-1024, 1025)),
             },
-            "Decimal" => caseIdx switch
+            "Decimal" => boundaryIdx switch
             {
                 0 => 0m,
                 1 => 1m,
@@ -310,7 +344,7 @@ public sealed class ConjectureSampler
                 4 => -0.5m,
                 _ => RandomDecimal(rng),
             },
-            "Boolean" => caseIdx % 2 == 0,
+            "Boolean" => rng.Next(0, 2) == 0,
             _ => throw new InvalidOperationException($"no generator for {typeName}"),
         };
     }

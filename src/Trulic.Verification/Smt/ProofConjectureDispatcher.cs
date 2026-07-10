@@ -59,11 +59,24 @@ public static class ProofConjectureDispatcher
     /// <para>
     /// When <paramref name="targetHashes"/> is supplied (the transitive Logic
     /// Hash per target, from <see cref="LogicHasher.ComputeTargetHashes"/>),
-    /// each claim's cache key is <c>Combine(function Logic Hash, block content
-    /// hash)</c>, and the conjecture sampler seeds from it so sampling is
-    /// reproducible per <c>{logicHash, trulicVersion}</c> (ADR-0002). When a
-    /// non-null <paramref name="cache"/> is also supplied, a key hit returns
-    /// the cached outcome and skips re-discharge; a miss discharges and stores.
+    /// each claim's cache key combines the function's Logic Hash, the
+    /// declarations the claim references, and the block content hash; the
+    /// conjecture sampler seeds from that full key so sampling is reproducible
+    /// per <c>{logicHash, trulicVersion}</c> (ADR-0002). When a non-null
+    /// <paramref name="cache"/> is also supplied, a key hit returns the cached
+    /// outcome and skips re-discharge; a miss discharges and stores.
+    /// </para>
+    /// <para>
+    /// <paramref name="limitToModules"/> restricts which modules are actually
+    /// discharged and reported without narrowing the context the dispatcher
+    /// builds: <c>externTaint</c> and each module's <see cref="ModuleAnalysis"/>
+    /// field-type index are always computed over the full <paramref name="modules"/>
+    /// set, so imported members type correctly and cache keys match a cold
+    /// full-workspace run — but claims (and their diagnostics) are emitted only
+    /// for modules named in the set. Supplying <c>null</c> discharges every
+    /// module. The incremental LSP path passes the requested module subset so it
+    /// pays only their discharge cost and never surfaces an unrelated module's
+    /// proof/conjecture diagnostics.
     /// </para>
     /// </summary>
     public static Output Run(
@@ -71,6 +84,7 @@ public static class ProofConjectureDispatcher
         IReadOnlyList<string> modulePaths,
         ProofCache? cache = null,
         IReadOnlyDictionary<string, ulong>? targetHashes = null,
+        IReadOnlySet<string>? limitToModules = null,
         CancellationToken cancellationToken = default)
     {
         var results = new List<VerificationResult>();
@@ -92,6 +106,13 @@ public static class ProofConjectureDispatcher
             // discharging promptly and releases the driver lock instead of
             // blocking the next edit for the whole batch.
             cancellationToken.ThrowIfCancellationRequested();
+            // Skip discharge/reporting for modules outside the requested subset.
+            // externTaint above and the ModuleAnalysis below are still built from
+            // the full `modules` set, so context (extern taint, imported member
+            // types) and cache keys are unchanged — only the discharge cost and
+            // the emitted claims/diagnostics are narrowed to the requested set.
+            if (limitToModules is not null && !limitToModules.Contains(modules[i].Name))
+                continue;
             // Lower UFCS calls before walking. The encoder / interpreter
             // only handle direct call targets (`IdentifierExpr` /
             // `QualifiedIdentifierExpr`); any `x.Foo(y)` form in a proof

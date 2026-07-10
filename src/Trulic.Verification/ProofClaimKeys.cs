@@ -8,7 +8,9 @@ namespace Trulic.Verification;
 
 /// <summary>
 /// Computes the discharge-cache key of a <c>proof</c> / <c>conjecture</c>
-/// claim: <c>Combine(transitive function Logic Hash, block content hash)</c>.
+/// claim from the target function's transitive Logic Hash, the transitive
+/// hashes of declarations referenced by the claim itself, and the block
+/// content hash.
 /// Shared by the discharge dispatcher (which keys cache reads/writes) and
 /// <c>compile proof status</c> (which re-derives the current keys from source
 /// to detect drift) so the two can never compute keys differently.
@@ -22,10 +24,22 @@ public static class ProofClaimKeys
         AstNode block,
         IReadOnlyDictionary<string, ulong>? targetHashes)
     {
-        var fnHash = targetHashes is not null
-            && targetHashes.TryGetValue($"{moduleName}.{functionName}", out var h)
+        var targetFunction = $"{moduleName}.{functionName}";
+        var contextHash = targetHashes is not null
+            && targetHashes.TryGetValue(targetFunction, out var h)
             ? h : 0UL;
-        return LogicHasher.Combine(fnHash, LogicHasher.NodeHash(block));
+
+        // Fold in the declarations the claim block references. Those referenced
+        // only from spec blocks are absent from the target's transitive Logic
+        // Hash (which excludes them), so without this an edit to such a helper
+        // would replay a stale result; declarations also used by the function
+        // body are already in the target hash, so re-folding them is harmless.
+        // Shared with the verify descriptor path so both resolve dependencies
+        // the same way ComputeTargetHashes does.
+        contextHash = LogicHasher.FoldReferencedDependencies(
+            contextHash, block, targetFunction, targetHashes);
+
+        return LogicHasher.Combine(contextHash, LogicHasher.NodeHash(block));
     }
 
     /// <summary>Identity of a claim as it appears in the cache / status table.</summary>

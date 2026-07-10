@@ -224,6 +224,125 @@ shape Bag {
     }
 
     [Fact]
+    public void CheckSatisfiability_ShapeFieldOfImportedAlias_ResolvesToBaseSort()
+    {
+        // Cross-module counterpart of CheckSatisfiability_ShapeFieldOfAlias:
+        // the field's alias (PositiveInt) is declared in a *sibling* module.
+        // The generator must build each module's analysis over the whole set,
+        // or App's analysis can't resolve the imported alias, the field gets an
+        // uninterpreted sort named PositiveInt, and `Quantity > 0` refuses
+        // ("expected arithmetic operand, got PositiveInt") instead of verifying.
+        var lib = TrulicParser.Parse(@"
+module Lib
+
+type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+");
+        var app = TrulicParser.Parse(@"
+module App
+
+import Lib
+
+shape Bag {
+  Quantity: PositiveInt
+
+  check Quantity > 0 rejects InvalidBag(""zero"")
+}
+");
+        var output = ModuleVcGenerator.Run(
+            new[] { lib, app }, new[] { "lib.trulic", "app.trulic" });
+
+        var checkVc = output.Results.Single(r =>
+            r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction == "App.Bag");
+        Assert.Equal(VerificationState.Verified, checkVc.State);
+        Assert.Equal(VcTier.Fast, checkVc.Tier); // Int sort is interpreted, so not Background.
+        Assert.DoesNotContain(output.Results, r =>
+            r.TargetFunction == "App.Bag" && r.State == VerificationState.Refused);
+    }
+
+    [Fact]
+    public void LimitToModules_NarrowsOutput_ButKeepsCrossModuleContext()
+    {
+        // Limiting to App must still resolve App.Bag's imported PositiveInt
+        // field (full context) and verify it, while emitting no VC for Lib —
+        // the incremental LSP path's contract: full context, scoped reporting.
+        var lib = TrulicParser.Parse(@"
+module Lib
+
+type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+");
+        var app = TrulicParser.Parse(@"
+module App
+
+import Lib
+
+shape Bag {
+  Quantity: PositiveInt
+
+  check Quantity > 0 rejects InvalidBag(""zero"")
+}
+");
+        var output = ModuleVcGenerator.Run(
+            new[] { lib, app }, new[] { "lib.trulic", "app.trulic" },
+            limitToModules: new System.Collections.Generic.HashSet<string> { "App" });
+
+        var appVc = output.Results.Single(r => r.TargetFunction == "App.Bag");
+        Assert.Equal(VerificationState.Verified, appVc.State);
+        Assert.DoesNotContain(output.Results, r => r.TargetFunction.StartsWith("Lib."));
+    }
+
+    [Fact]
+    public void CheckSatisfiability_ProjectsImportedNestedShapeField_InsteadOfRefusing()
+    {
+        // A shape check that projects a field on a nested shape imported from a
+        // sibling module (`check Inner.Rate > 0.0`) used to refuse — the
+        // dotted name is a QualifiedIdentifierExpr the encoder didn't handle.
+        // It now projects the field, typing Rate through the cross-module member
+        // resolver, and the inhabited type verifies.
+        var lib = TrulicParser.Parse(@"
+module Lib
+
+shape Inner {
+  Rate: Decimal
+}
+");
+        var app = TrulicParser.Parse(@"
+module App
+
+import Lib
+
+shape Outer {
+  Inner: Inner
+
+  check Inner.Rate > 0.0 rejects Bad(""rate"")
+}
+");
+        var output = ModuleVcGenerator.Run(
+            new[] { lib, app }, new[] { "lib.trulic", "app.trulic" });
+
+        var checkVc = output.Results.Single(r =>
+            r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction == "App.Outer");
+        Assert.Equal(VerificationState.Verified, checkVc.State);
+        Assert.NotEqual(VerificationState.Refused, checkVc.State);
+    }
+
+    [Fact]
+    public void CheckSatisfiability_ProjectsRefinedTypeValueMember_InsteadOfRefusing()
+    {
+        // A refined-type check that projects a member off `value`
+        // (`check value.length > 0`) is a QualifiedIdentifierExpr projection;
+        // it now encodes (length as an uninterpreted Int projection) and the
+        // type is inhabited, so the VC verifies rather than refusing.
+        var output = Run(@"
+module Test.Refined
+
+type Sku: String check value.length > 0 rejects InvalidSku(""empty"")
+");
+        var checkVc = output.Results.Single(r =>
+            r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction.EndsWith("Sku"));
+        Assert.Equal(VerificationState.Verified, checkVc.State);
+    }
+
+    [Fact]
     public void CheckSatisfiability_AliasInheritsBaseAliasChecks()
     {
         // NegativePositive demands value < 0 directly AND inherits Positive's
