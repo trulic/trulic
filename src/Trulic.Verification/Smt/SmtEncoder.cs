@@ -30,7 +30,7 @@ internal sealed class SmtEncoder : IDisposable
     private readonly FunctionDecl _function;
     private readonly ModuleDecl _module;
     private readonly Dictionary<string, FunctionDecl> _functionsByName;
-    private readonly Dictionary<string, Sort> _aliasBaseSort;
+    private readonly ModuleAnalysis _analysis;
     // The shared expression substrate owns the operator / projection /
     // `/ 1` short-circuit logic. SmtEncoder layers proof-only constructs
     // (call inlining, ReturnStatement unwrapping) on top via the fallback
@@ -57,15 +57,7 @@ internal sealed class SmtEncoder : IDisposable
         _module = module;
         _ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         _functionsByName = new Dictionary<string, FunctionDecl>(analysis.FunctionsByName, StringComparer.Ordinal);
-
-        // Each constrained alias `type Foo: Decimal check ...` is encoded as
-        // its base sort. The Z3 sort depends on the per-encoder Context, so
-        // it can't be cached cross-encoder, but we can amortise the alias
-        // *lookup* by walking the pre-built name → alias map.
-        _aliasBaseSort = analysis.AliasesByName.ToDictionary(
-            kv => kv.Key,
-            kv => SmtTypeMapping.SortFor(_ctx, kv.Value.BaseType.Name),
-            StringComparer.Ordinal);
+        _analysis = analysis;
 
         // Fallback handles the node forms the shared substrate doesn't
         // touch: call inlining (proof-only) and ReturnStatement unwrapping
@@ -383,8 +375,15 @@ internal sealed class SmtEncoder : IDisposable
 
     private Sort SortForType(TypeRef typeRef)
     {
-        if (_aliasBaseSort.TryGetValue(typeRef.Name, out var sort)) return sort;
-        return SmtTypeMapping.SortFor(_ctx, typeRef.Name);
+        // Resolve the type through the alias chain across every module in scope
+        // before mapping to a Z3 sort. A binding / parameter whose type is a
+        // constrained alias (`type Foo: Decimal check ...`), a multi-hop alias,
+        // or an alias imported from a sibling module must collapse to its
+        // primitive base sort — otherwise it becomes an uninterpreted sort named
+        // after the alias and any arithmetic on it refuses ("expected arithmetic
+        // operand, got Foo").
+        var baseName = _analysis.ResolveBaseTypeName(typeRef.Name);
+        return SmtTypeMapping.SortFor(_ctx, baseName);
     }
 
     // Cap the rendered bindings so a wide counter-example doesn't flood the

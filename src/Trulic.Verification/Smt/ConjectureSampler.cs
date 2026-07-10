@@ -95,7 +95,6 @@ public sealed class ConjectureSampler
         }
 
         var functionsByName = analysis.FunctionsByName;
-        var aliasByName = analysis.AliasesByName;
 
         // Resolve each binding's effective type. Raw String is refused
         // per the day-one generator scope.
@@ -109,9 +108,12 @@ public sealed class ConjectureSampler
                 return new Result(Outcome.Refused,
                     $"binding `{b.Name}` has no resolvable type", seed, 0);
             }
-            var baseName = aliasByName.TryGetValue(typeRef.Name, out var alias)
-                ? alias.BaseType.Name
-                : typeRef.Name;
+            // Resolve through the alias chain across every module in scope so a
+            // binding typed as a multi-hop alias, or an alias imported from a
+            // sibling module (`type Rate: Decimal` in another module), collapses
+            // to its primitive base — otherwise it is spuriously refused as a
+            // type "for which no generator exists yet".
+            var baseName = analysis.ResolveBaseTypeName(typeRef.Name);
             if (baseName == "String")
             {
                 return new Result(Outcome.Refused,
