@@ -25,12 +25,12 @@ public static class RecursionAnalyzer
     /// message enumerates the actual cycle path so the user can break it at
     /// any point.
     /// </summary>
-    public static IEnumerable<Diagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
+    public static IEnumerable<ModuleDiagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
     {
         // The shared call graph keeps externs as sink nodes; a sink can never
         // be in a cycle, so cycle detection is unchanged by their presence.
         var cg = CallGraph.Build(modules);
-        return FindCycles(cg.Edges, cg.Locations, cg.DisplayNames);
+        return FindCycles(cg.Edges, cg.Locations, cg.DisplayNames, cg.Modules);
     }
 
     // -------------------------------------------------------------------------
@@ -46,10 +46,11 @@ public static class RecursionAnalyzer
     /// inside the SCC) so the user sees the true call chain, not an
     /// alphabetised name list.
     /// </summary>
-    private static IEnumerable<Diagnostic> FindCycles(
+    private static IEnumerable<ModuleDiagnostic> FindCycles(
         IReadOnlyDictionary<string, HashSet<string>> graph,
         IReadOnlyDictionary<string, SourceLocation> locations,
-        IReadOnlyDictionary<string, string> displayNames)
+        IReadOnlyDictionary<string, string> displayNames,
+        IReadOnlyDictionary<string, string> modules)
     {
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
         var lowLink = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -146,14 +147,16 @@ public static class RecursionAnalyzer
             // Tarjan happened to pop the stack.
             foreach (var name in component.OrderBy(n => (locations[n].Line, locations[n].Column, n), Comparer<(int, int, string)>.Default))
             {
-                yield return new Diagnostic(
-                    DiagnosticCodes.RecursiveCallGraph,
-                    $"Recursion detected in `{displayNames[name]}` (cycle: {pathDisplay}); " +
-                    "Trulic functions must terminate by construction. Use a bounded " +
-                    "collection operation (`.map`, `.filter`, `.fold`) or push traversal " +
-                    "to the host.",
-                    DiagnosticSeverity.Error,
-                    locations[name]);
+                yield return new ModuleDiagnostic(
+                    modules.TryGetValue(name, out var module) ? module : null,
+                    new Diagnostic(
+                        DiagnosticCodes.RecursiveCallGraph,
+                        $"Recursion detected in `{displayNames[name]}` (cycle: {pathDisplay}); " +
+                        "Trulic functions must terminate by construction. Use a bounded " +
+                        "collection operation (`.map`, `.filter`, `.fold`) or push traversal " +
+                        "to the host.",
+                        DiagnosticSeverity.Error,
+                        locations[name]));
             }
         }
     }

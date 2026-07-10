@@ -14,7 +14,9 @@ namespace Trulic.Compiler.Tests.Analysis;
 public class BoundaryParserTypeAnalyzerTests
 {
     private static List<Diagnostic> Analyze(string source) =>
-        BoundaryParserTypeAnalyzer.Analyze(new[] { TrulicParser.Parse(source) }).ToList();
+        BoundaryParserTypeAnalyzer.Analyze(new[] { TrulicParser.Parse(source) })
+            .Select(md => md.Diagnostic)
+            .ToList();
 
     private const string Fixture = """
         module Test.Gen

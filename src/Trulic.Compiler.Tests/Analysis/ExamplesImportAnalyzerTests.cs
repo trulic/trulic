@@ -170,6 +170,7 @@ public class ExamplesImportAnalyzerTests
         var diags = ExamplesImportAnalyzer.Analyze([shared, app]);
 
         var diag = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.ExamplesImportRestriction, diag.Code);
+        Assert.Equal("Acme.Billing", diag.ModuleName);
+        Assert.Equal(DiagnosticCodes.ExamplesImportRestriction, diag.Diagnostic.Code);
     }
 }

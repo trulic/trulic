@@ -25,7 +25,7 @@ public static class BoundaryParserTypeAnalyzer
         "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Uuid", "DateTime", "Date", "Time", "Bytes",
     };
 
-    public static IReadOnlyList<Diagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
+    public static IReadOnlyList<ModuleDiagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
     {
         // Arity of every declared parseable type across the visible modules,
         // mirroring the codegen Registry (alias / shape / entity / union).
@@ -41,27 +41,27 @@ public static class BoundaryParserTypeAnalyzer
                 }
 
         var noTypeParams = new HashSet<string>(System.StringComparer.Ordinal);
-        var diagnostics = new List<Diagnostic>();
+        var diagnostics = new List<ModuleDiagnostic>();
         foreach (var module in modules)
             foreach (var decl in module.Declarations)
                 switch (decl)
                 {
-                    case ShapeDecl s: CheckFields(s.Fields, Set(s.TypeParams), arity, diagnostics); break;
-                    case EntityDecl e: CheckFields(e.Fields, Set(e.TypeParams), arity, diagnostics); break;
+                    case ShapeDecl s: CheckFields(module.Name, s.Fields, Set(s.TypeParams), arity, diagnostics); break;
+                    case EntityDecl e: CheckFields(module.Name, e.Fields, Set(e.TypeParams), arity, diagnostics); break;
                     case UnionDecl u:
                         var tps = Set(u.TypeParams);
-                        foreach (var variant in u.Variants) CheckFields(variant.Fields, tps, arity, diagnostics);
+                        foreach (var variant in u.Variants) CheckFields(module.Name, variant.Fields, tps, arity, diagnostics);
                         break;
                     case TypeAliasDecl a:
                         var bad = FindUnsupported(a.BaseType, noTypeParams, arity);
                         if (bad is not null)
-                            diagnostics.Add(new Diagnostic(
+                            diagnostics.Add(new ModuleDiagnostic(module.Name, new Diagnostic(
                                 DiagnosticCodes.BoundaryParserUnsupportedType,
                                 $"Alias '{a.Name}' has base type '{Render(a.BaseType)}', whose boundary parser cannot be generated: " +
                                 $"the generic type argument '{Render(bad)}' is a container or type parameter, " +
                                 "which is not composable as an element parser.",
                                 DiagnosticSeverity.Error,
-                                a.Location));
+                                a.Location)));
                         break;
                 }
         return diagnostics;
@@ -71,20 +71,20 @@ public static class BoundaryParserTypeAnalyzer
         new(typeParams, System.StringComparer.Ordinal);
 
     private static void CheckFields(
-        IReadOnlyList<FieldDecl> fields, HashSet<string> typeParams,
-        Dictionary<string, int> arity, List<Diagnostic> diagnostics)
+        string moduleName, IReadOnlyList<FieldDecl> fields, HashSet<string> typeParams,
+        Dictionary<string, int> arity, List<ModuleDiagnostic> diagnostics)
     {
         foreach (var field in fields)
         {
             var offending = FindUnsupported(field.Type, typeParams, arity);
             if (offending is not null)
-                diagnostics.Add(new Diagnostic(
+                diagnostics.Add(new ModuleDiagnostic(moduleName, new Diagnostic(
                     DiagnosticCodes.BoundaryParserUnsupportedType,
                     $"Field '{field.Name}' has type '{Render(field.Type)}', whose boundary parser cannot be generated: " +
                     $"the generic type argument '{Render(offending)}' is a container or type parameter, " +
                     "which is not composable as an element parser.",
                     DiagnosticSeverity.Error,
-                    field.Location));
+                    field.Location)));
         }
     }
 

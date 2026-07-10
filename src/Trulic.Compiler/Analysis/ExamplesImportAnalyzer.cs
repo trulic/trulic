@@ -24,9 +24,9 @@ public static class ExamplesImportAnalyzer
     private const string ExamplesPrefix = "Examples.";
     private const string ImportKeyword = "import";
 
-    public static IReadOnlyList<Diagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
+    public static IReadOnlyList<ModuleDiagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
     {
-        var diagnostics = new List<Diagnostic>();
+        var diagnostics = new List<ModuleDiagnostic>();
 
         // A module is resolvable iff it is among the modules under analysis —
         // the same condition import resolution uses in SemanticAnalyzer
@@ -53,7 +53,7 @@ public static class ExamplesImportAnalyzer
                 if (!known.Contains(import.ModulePath))
                     continue;
 
-                diagnostics.Add(new Diagnostic(
+                diagnostics.Add(new ModuleDiagnostic(module.Name, new Diagnostic(
                     DiagnosticCodes.ExamplesImportRestriction,
                     $"module '{module.Name}' imports from '{import.ModulePath}', but the " +
                     "'Examples.*' namespace is a teaching corpus with no stability promise " +
@@ -67,7 +67,7 @@ public static class ExamplesImportAnalyzer
                     Label = "examples are not a dependency surface",
                     Help = $"copy the pattern from '{import.ModulePath}' into your own module; " +
                            "if you need to depend on it, file an issue requesting it be promoted to stdlib.",
-                });
+                }));
             }
         }
 

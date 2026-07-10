@@ -20,11 +20,11 @@ public static class EmitNamespaceCollisionAnalyzer
     /// </summary>
     private readonly record struct EmittedType(string Name, ModuleDecl Module, SourceLocation Location);
 
-    public static IReadOnlyList<Diagnostic> Analyze(
+    public static IReadOnlyList<ModuleDiagnostic> Analyze(
         IReadOnlyList<ModuleDecl> modules,
         TrulicProjectConfig? config)
     {
-        var diagnostics = new List<Diagnostic>();
+        var diagnostics = new List<ModuleDiagnostic>();
 
         foreach (var namespaceGroup in modules
             .GroupBy(m => EmitNamespaceResolver.Resolve(m, config), StringComparer.Ordinal))
@@ -53,13 +53,13 @@ public static class EmitNamespaceCollisionAnalyzer
                 // type, the shared namespace, and all colliding modules.
                 foreach (var entry in entries)
                 {
-                    diagnostics.Add(new Diagnostic(
+                    diagnostics.Add(new ModuleDiagnostic(entry.Module.Name, new Diagnostic(
                         DiagnosticCodes.CrossModuleTypeCollision,
                         $"Type '{nameGroup.Key}' is emitted into namespace '{namespaceGroup.Key}' " +
                         $"by multiple modules: {moduleList}. Rename the colliding declarations " +
                         "or give one module a distinct emit namespace.",
                         DiagnosticSeverity.Error,
-                        entry.Location));
+                        entry.Location)));
                 }
             }
         }

@@ -296,6 +296,37 @@ public class TrulicWorkspaceTests
     }
 
     [Fact]
+    public void CrossModuleAnalyzerError_IsNotBroadcastToOtherOpenDocuments()
+    {
+        // Recursion detection runs across the whole module set, but each cycle
+        // diagnostic belongs to the module whose function is in the cycle.
+        // Before module-aware attribution it fell into the broadcast path and
+        // duplicated onto every open document.
+        var cleanModule = """
+            module Test.Clean
+
+            type Email: String
+            """;
+        var recursiveModule = """
+            module Test.Recur
+
+            pure Loop(n: Integer): Integer {
+              return Loop(n);
+            }
+            """;
+
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///clean.trulic", cleanModule);
+        workspace.OpenDocument("file:///recur.trulic", recursiveModule);
+
+        var cleanDiagnostics = workspace.GetDiagnostics("file:///clean.trulic");
+        Assert.DoesNotContain(cleanDiagnostics, d => d.Code == DiagnosticCodes.RecursiveCallGraph);
+
+        var recurDiagnostics = workspace.GetDiagnostics("file:///recur.trulic");
+        Assert.Single(recurDiagnostics, d => d.Code == DiagnosticCodes.RecursiveCallGraph);
+    }
+
+    [Fact]
     public void ValidDocument_ProducesNoDiagnostics()
     {
         var workspace = new TrulicWorkspace();

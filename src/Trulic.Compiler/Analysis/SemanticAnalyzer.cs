@@ -32,21 +32,23 @@ public sealed class SemanticAnalyzer
         var diagnostics = new List<Diagnostic>();
         var moduleDiagnostics = new List<ModuleDiagnostic>();
 
-        void AddDiagnostics(IEnumerable<Diagnostic> newDiagnostics)
-        {
-            foreach (var diagnostic in newDiagnostics)
-            {
-                diagnostics.Add(diagnostic);
-                moduleDiagnostics.Add(new ModuleDiagnostic(null, diagnostic));
-            }
-        }
-
         void AddModuleDiagnostics(string moduleName, IEnumerable<Diagnostic> newDiagnostics)
         {
             foreach (var diagnostic in newDiagnostics)
             {
                 diagnostics.Add(diagnostic);
                 moduleDiagnostics.Add(new ModuleDiagnostic(moduleName, diagnostic));
+            }
+        }
+
+        // Cross-module analyzers already attribute each diagnostic to the module
+        // that produced it, so their results carry module identity directly.
+        void AddAttributedDiagnostics(IEnumerable<ModuleDiagnostic> attributed)
+        {
+            foreach (var moduleDiagnostic in attributed)
+            {
+                diagnostics.Add(moduleDiagnostic.Diagnostic);
+                moduleDiagnostics.Add(moduleDiagnostic);
             }
         }
 
@@ -108,22 +110,22 @@ public sealed class SemanticAnalyzer
         // Phase 2.1: examples-tier boundary (#277, TRULIC2051). A module
         // outside the Examples.* namespace may not import from it — examples
         // are teaching artifacts, not a dependency surface.
-        AddDiagnostics(ExamplesImportAnalyzer.Analyze(modules));
+        AddAttributedDiagnostics(ExamplesImportAnalyzer.Analyze(modules));
 
         // Phase 2.5: recursion detection on the original AST so the call
         // targets are still bare IdentifierExpr / QualifiedIdentifierExpr
         // before UFCS rewrites them into static method calls.
-        AddDiagnostics(RecursionAnalyzer.Analyze(modules));
+        AddAttributedDiagnostics(RecursionAnalyzer.Analyze(modules));
 
         // Phase 2.6: cross-module type-name collisions within a shared
         // resolved emit namespace (#306, TRULIC2045). Runs on the original
         // AST — collision identity is declaration-level, not body-level.
-        AddDiagnostics(EmitNamespaceCollisionAnalyzer.Analyze(modules, config));
+        AddAttributedDiagnostics(EmitNamespaceCollisionAnalyzer.Analyze(modules, config));
 
         // Phase 2.7: field types whose boundary parser can't be generated
         // (non-composable generic instantiation, TRULIC2052) — fail in Trulic
         // rather than as a downstream C# #error from the emitter.
-        AddDiagnostics(BoundaryParserTypeAnalyzer.Analyze(modules));
+        AddAttributedDiagnostics(BoundaryParserTypeAnalyzer.Analyze(modules));
 
         var rewrittenModules = modules
             .Select(m => UfcsRewriter.RewriteModule(m, tables[m.Name]))
