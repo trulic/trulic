@@ -291,6 +291,58 @@ shape Bag {
     }
 
     [Fact]
+    public void CheckSatisfiability_ProjectsImportedNestedShapeField_InsteadOfRefusing()
+    {
+        // A shape check that projects a field on a nested shape imported from a
+        // sibling module (`check Inner.Rate > 0.0`) used to refuse — the
+        // dotted name is a QualifiedIdentifierExpr the encoder didn't handle.
+        // It now projects the field, typing Rate through the cross-module member
+        // resolver, and the inhabited type verifies.
+        var lib = TrulicParser.Parse(@"
+module Lib
+
+shape Inner {
+  Rate: Decimal
+}
+");
+        var app = TrulicParser.Parse(@"
+module App
+
+import Lib
+
+shape Outer {
+  Inner: Inner
+
+  check Inner.Rate > 0.0 rejects Bad(""rate"")
+}
+");
+        var output = ModuleVcGenerator.Run(
+            new[] { lib, app }, new[] { "lib.trulic", "app.trulic" });
+
+        var checkVc = output.Results.Single(r =>
+            r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction == "App.Outer");
+        Assert.Equal(VerificationState.Verified, checkVc.State);
+        Assert.NotEqual(VerificationState.Refused, checkVc.State);
+    }
+
+    [Fact]
+    public void CheckSatisfiability_ProjectsRefinedTypeValueMember_InsteadOfRefusing()
+    {
+        // A refined-type check that projects a member off `value`
+        // (`check value.length > 0`) is a QualifiedIdentifierExpr projection;
+        // it now encodes (length as an uninterpreted Int projection) and the
+        // type is inhabited, so the VC verifies rather than refusing.
+        var output = Run(@"
+module Test.Refined
+
+type Sku: String check value.length > 0 rejects InvalidSku(""empty"")
+");
+        var checkVc = output.Results.Single(r =>
+            r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction.EndsWith("Sku"));
+        Assert.Equal(VerificationState.Verified, checkVc.State);
+    }
+
+    [Fact]
     public void CheckSatisfiability_AliasInheritsBaseAliasChecks()
     {
         // NegativePositive demands value < 0 directly AND inherits Positive's

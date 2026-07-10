@@ -86,7 +86,7 @@ internal static class MatchExhaustivenessGenerator
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             var sort = SmtTypeMapping.SortFor(ctx, subjectType);
             var subjectConst = ctx.MkConst("__match_subject", sort);
-            var encoder = new SmtExprEncoder(ctx);
+            var encoder = new SmtExprEncoder(ctx, fallback: null, analysis.MemberBaseTypeName);
 
             var disjuncts = new List<BoolExpr>();
             foreach (var arm in match.Arms)
