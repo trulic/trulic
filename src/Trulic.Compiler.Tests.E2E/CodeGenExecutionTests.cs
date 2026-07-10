@@ -355,6 +355,63 @@ public class CodeGenExecutionTests
         }
         """;
 
+    private const string TransitionMultipleChecksSpec = """
+        module Test.TransChecks
+
+        union DocStatus {
+          Draft
+          Published
+        }
+
+        error DocError {
+          BadTitle
+          BadBody
+        }
+
+        shape Doc {
+          Title: String
+          Body: String
+          State: DocStatus
+
+          transitions on State {
+            Publish() {
+              Draft => Published
+                check Title != "" rejects DocError.BadTitle
+                check Body != "" rejects DocError.BadBody
+            }
+          }
+        }
+        """;
+
+    private const string TransitionDeepWithSpec = """
+        module Test.TransDeep
+
+        union Light {
+          Red
+          Green
+        }
+
+        shape Leaf {
+          Note: String
+        }
+
+        shape Nested {
+          Leaf: Leaf
+        }
+
+        shape Outer {
+          State: Light
+          Nested: Nested
+
+          transitions on State {
+            Complete() {
+              Red => Green
+                with { Nested.Leaf.Note: "done" }
+            }
+          }
+        }
+        """;
+
     [Fact]
     public void Transition_FromValidSourceState_MovesToTargetState()
     {
@@ -402,6 +459,62 @@ public class CodeGenExecutionTests
         var right = InvokeStatic(transitions, "Open", locked, 1234)!;
         Assert.True((bool)PropertyOf(right, "IsOk")!);
         Assert.Equal(StaticMember(light, "Green"), PropertyOf(PropertyOf(right, "Value")!, "State"));
+    }
+
+    [Fact]
+    public void Transition_WithMultipleGuards_EnforcesEveryCheckInOrder()
+    {
+        var asm = CompileToAssembly(TransitionMultipleChecksSpec);
+        var status = EmittedType(asm, "Test.TransChecks.DocStatus");
+        var doc = EmittedType(asm, "Test.TransChecks.Doc");
+        var docError = EmittedType(asm, "Test.TransChecks.DocError");
+        var transitions = EmittedType(asm, "Test.TransChecks.DocTransitions");
+        var draft = StaticMember(status, "Draft");
+
+        // Assert the whole guard mapping, not just the regression path: an
+        // empty title trips the first guard, a present title with an empty
+        // body trips the second, and both present succeeds. The first failing
+        // check wins even when a later one would also fail.
+        var noTitle = InvokeStatic(transitions, "Publish",
+            Activator.CreateInstance(doc, "", "", draft))!;
+        Assert.False((bool)PropertyOf(noTitle, "IsOk")!);
+        var titleError = PropertyOf(noTitle, "Error")!;
+        Assert.IsAssignableFrom(docError, titleError);
+        Assert.Equal("BadTitle", titleError.GetType().Name);
+
+        var noBody = InvokeStatic(transitions, "Publish",
+            Activator.CreateInstance(doc, "Title", "", draft))!;
+        Assert.False((bool)PropertyOf(noBody, "IsOk")!);
+        var bodyError = PropertyOf(noBody, "Error")!;
+        Assert.IsAssignableFrom(docError, bodyError);
+        Assert.Equal("BadBody", bodyError.GetType().Name);
+
+        var ok = InvokeStatic(transitions, "Publish",
+            Activator.CreateInstance(doc, "Title", "Body", draft))!;
+        Assert.True((bool)PropertyOf(ok, "IsOk")!);
+        Assert.Equal(StaticMember(status, "Published"),
+            PropertyOf(PropertyOf(ok, "Value")!, "State"));
+    }
+
+    [Fact]
+    public void Transition_WithDeepWithUpdate_UpdatesNestedLeaf()
+    {
+        var asm = CompileToAssembly(TransitionDeepWithSpec);
+        var light = EmittedType(asm, "Test.TransDeep.Light");
+        var leaf = EmittedType(asm, "Test.TransDeep.Leaf");
+        var nested = EmittedType(asm, "Test.TransDeep.Nested");
+        var outer = EmittedType(asm, "Test.TransDeep.Outer");
+        var transitions = EmittedType(asm, "Test.TransDeep.OuterTransitions");
+
+        var originalLeaf = Activator.CreateInstance(leaf, "todo");
+        var originalNested = Activator.CreateInstance(nested, originalLeaf);
+        var originalOuter = Activator.CreateInstance(outer, StaticMember(light, "Red"), originalNested);
+        var result = InvokeStatic(transitions, "Complete", originalOuter)!;
+
+        Assert.True((bool)PropertyOf(result, "IsOk")!);
+        var next = PropertyOf(result, "Value")!;
+        Assert.Equal(StaticMember(light, "Green"), PropertyOf(next, "State"));
+        Assert.Equal("done", PropertyOf(PropertyOf(PropertyOf(next, "Nested")!, "Leaf")!, "Note"));
     }
 
     [Fact]
