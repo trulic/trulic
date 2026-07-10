@@ -224,6 +224,73 @@ shape Bag {
     }
 
     [Fact]
+    public void CheckSatisfiability_ShapeFieldOfImportedAlias_ResolvesToBaseSort()
+    {
+        // Cross-module counterpart of CheckSatisfiability_ShapeFieldOfAlias:
+        // the field's alias (PositiveInt) is declared in a *sibling* module.
+        // The generator must build each module's analysis over the whole set,
+        // or App's analysis can't resolve the imported alias, the field gets an
+        // uninterpreted sort named PositiveInt, and `Quantity > 0` refuses
+        // ("expected arithmetic operand, got PositiveInt") instead of verifying.
+        var lib = TrulicParser.Parse(@"
+module Lib
+
+type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+");
+        var app = TrulicParser.Parse(@"
+module App
+
+import Lib
+
+shape Bag {
+  Quantity: PositiveInt
+
+  check Quantity > 0 rejects InvalidBag(""zero"")
+}
+");
+        var output = ModuleVcGenerator.Run(
+            new[] { lib, app }, new[] { "lib.trulic", "app.trulic" });
+
+        var checkVc = output.Results.Single(r =>
+            r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction == "App.Bag");
+        Assert.Equal(VerificationState.Verified, checkVc.State);
+        Assert.Equal(VcTier.Fast, checkVc.Tier); // Int sort is interpreted, so not Background.
+        Assert.DoesNotContain(output.Results, r =>
+            r.TargetFunction == "App.Bag" && r.State == VerificationState.Refused);
+    }
+
+    [Fact]
+    public void LimitToModules_NarrowsOutput_ButKeepsCrossModuleContext()
+    {
+        // Limiting to App must still resolve App.Bag's imported PositiveInt
+        // field (full context) and verify it, while emitting no VC for Lib —
+        // the incremental LSP path's contract: full context, scoped reporting.
+        var lib = TrulicParser.Parse(@"
+module Lib
+
+type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+");
+        var app = TrulicParser.Parse(@"
+module App
+
+import Lib
+
+shape Bag {
+  Quantity: PositiveInt
+
+  check Quantity > 0 rejects InvalidBag(""zero"")
+}
+");
+        var output = ModuleVcGenerator.Run(
+            new[] { lib, app }, new[] { "lib.trulic", "app.trulic" },
+            limitToModules: new System.Collections.Generic.HashSet<string> { "App" });
+
+        var appVc = output.Results.Single(r => r.TargetFunction == "App.Bag");
+        Assert.Equal(VerificationState.Verified, appVc.State);
+        Assert.DoesNotContain(output.Results, r => r.TargetFunction.StartsWith("Lib."));
+    }
+
+    [Fact]
     public void CheckSatisfiability_AliasInheritsBaseAliasChecks()
     {
         // NegativePositive demands value < 0 directly AND inherits Positive's

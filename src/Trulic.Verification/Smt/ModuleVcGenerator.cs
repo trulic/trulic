@@ -36,11 +36,22 @@ public static class ModuleVcGenerator
 
     /// <summary>
     /// Generate module VCs for every parsed module in the supplied set.
+    /// <para>
+    /// <paramref name="limitToModules"/> restricts which modules VCs are
+    /// synthesised and reported for, without narrowing the context used to
+    /// build them: each module's <see cref="ModuleAnalysis"/> is always built
+    /// over the full <paramref name="modules"/> set, so a field whose type is
+    /// an alias imported from a sibling module resolves to its base sort.
+    /// Supplying <c>null</c> generates VCs for every module. The incremental
+    /// LSP path passes the requested module subset so it pays only their
+    /// discharge cost while still typing imported members correctly.
+    /// </para>
     /// </summary>
     public static Output Run(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         IReadOnlyDictionary<string, VerificationResult>? verifiedProofs = null,
+        IReadOnlySet<string>? limitToModules = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -65,9 +76,19 @@ public static class ModuleVcGenerator
             // cycle stops synthesising/discharging VCs and releases the driver
             // lock instead of blocking the next edit for the whole batch.
             cancellationToken.ThrowIfCancellationRequested();
+            // Skip generation for modules outside the requested subset. The
+            // analysis below is still built over the full `modules` set, so an
+            // imported alias field on a generated module resolves correctly;
+            // only the synthesis/discharge cost is narrowed to the subset.
+            if (limitToModules is not null && !limitToModules.Contains(modules[i].Name))
+                continue;
             var module = UfcsRewriter.RewriteModule(modules[i]);
             var sourceFile = modulePaths[i];
-            var analysis = ModuleAnalysis.Build(module);
+            // Full module set for cross-module context: a field whose declared
+            // type is an alias imported from a sibling module must resolve to
+            // its base sort, or the check-satisfiability / match-exhaustiveness
+            // encoders fall back to an uninterpreted sort and refuse.
+            var analysis = ModuleAnalysis.Build(module, modules);
 
             CheckSatisfiabilityGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics);
             RejectionCompletenessGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics);

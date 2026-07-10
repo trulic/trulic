@@ -279,15 +279,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
 
         if (wantsAsync)
         {
-            // Both phases discharge only the modules whose targets were
-            // requested this cycle, so unaffected modules keep their prior
-            // results in the LSP store and no unrelated module's diagnostics
-            // leak into this run. Phase D still receives the *full* module set
-            // for context (it filters internally via limitToModules); Phase E
-            // takes the scoped set directly.
+            // Both phases receive the *full* module set for context but discharge
+            // and report only the modules whose targets were requested this cycle
+            // (via limitToModules), so unaffected modules keep their prior results
+            // in the LSP store, no unrelated module's diagnostics leak into this
+            // run, and an edit to one module never pays another's discharge cost.
             // (Per-VC descriptor enumeration / individual scheduling remains the
             // #201 follow-up; this is the module-grained step toward it.)
-            var (scopedModules, scopedPaths) = ScopeToModules(moduleList, pathList, requestedModules);
 
             // Phase D: Proof + conjecture dispatch. The dispatcher reads the
             // full AST set directly so cross-module context (extern-taint and
@@ -306,15 +304,18 @@ public sealed class IncrementalDriver : IIncrementalDriver
             diagnostics.AddRange(propOutput.Diagnostics);
             results.AddRange(propOutput.Results.Where(r => requestedKeys.Contains((r.EntryName, r.TargetFunction))));
 
-            // Phase E: Module-VC synthesis + dispatch over the same scoped set.
+            // Phase E: Module-VC synthesis + dispatch. Like Phase D, the full
+            // module set is passed for context (a VC over a field whose type is
+            // an alias imported from a sibling module must resolve to its base
+            // sort) while limitToModules narrows synthesis to the requested set.
             // The verified-proof index is built from this run's proof results so
             // axioms admit only currently-Verified proofs (ADR-0003 §Proofs as
             // axioms).
             var verifiedProofs = BuildVerifiedProofIndex(propOutput.Results);
-            if (scopedModules.Count > 0)
+            if (requestedModules.Count > 0)
             {
                 var moduleOutput = ModuleVcGenerator.Run(
-                    scopedModules, scopedPaths, verifiedProofs, cancellationToken);
+                    moduleList, pathList, verifiedProofs, requestedModules, cancellationToken);
                 diagnostics.AddRange(moduleOutput.Diagnostics);
                 results.AddRange(moduleOutput.Results);
             }
@@ -329,24 +330,6 @@ public sealed class IncrementalDriver : IIncrementalDriver
     {
         var lastDot = targetFunction.LastIndexOf('.');
         return lastDot > 0 ? targetFunction.Substring(0, lastDot) : targetFunction;
-    }
-
-    private static (List<ModuleDecl> Modules, List<string> Paths) ScopeToModules(
-        List<ModuleDecl> modules,
-        List<string> paths,
-        HashSet<string> moduleNames)
-    {
-        var scopedModules = new List<ModuleDecl>();
-        var scopedPaths = new List<string>();
-        for (int i = 0; i < modules.Count; i++)
-        {
-            if (moduleNames.Contains(modules[i].Name))
-            {
-                scopedModules.Add(modules[i]);
-                scopedPaths.Add(paths[i]);
-            }
-        }
-        return (scopedModules, scopedPaths);
     }
 
     private static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
