@@ -279,26 +279,29 @@ public sealed class IncrementalDriver : IIncrementalDriver
 
         if (wantsAsync)
         {
-            // Phase E remains scoped to the modules whose targets were requested
-            // this cycle so unaffected modules keep their prior module-VC
-            // results in the LSP store. Phase D cannot share this module subset:
-            // the proof/conjecture dispatcher builds cross-module context
-            // (extern-taint and member field-type indexes), and its cache keys
-            // are computed from the full workspace target-hash set.
+            // Both phases discharge only the modules whose targets were
+            // requested this cycle, so unaffected modules keep their prior
+            // results in the LSP store and no unrelated module's diagnostics
+            // leak into this run. Phase D still receives the *full* module set
+            // for context (it filters internally via limitToModules); Phase E
+            // takes the scoped set directly.
             // (Per-VC descriptor enumeration / individual scheduling remains the
             // #201 follow-up; this is the module-grained step toward it.)
             var (scopedModules, scopedPaths) = ScopeToModules(moduleList, pathList, requestedModules);
 
             // Phase D: Proof + conjecture dispatch. The dispatcher reads the
-            // full AST set directly so cross-module context matches the cold
-            // runner and cache entries cannot be poisoned by a requested-only
-            // module subset. Its own cache hits (ProofCache) short-circuit
-            // re-discharge when the entry's transitive Logic Hash is unchanged.
-            // The token is observed between claims so a superseded background
-            // cycle stops promptly.
+            // full AST set directly so cross-module context (extern-taint and
+            // imported member field-type indexes) matches the cold runner and
+            // cache entries cannot be poisoned by a requested-only module
+            // subset — but limitToModules restricts discharge and reporting to
+            // the requested modules, so an edit to one module pays only its own
+            // proof/conjecture cost. Its own cache hits (ProofCache)
+            // short-circuit re-discharge when the entry's transitive Logic Hash
+            // is unchanged. The token is observed between claims so a superseded
+            // background cycle stops promptly.
             var cache = _cacheRoot is not null ? ProofCache.ForRoot(_cacheRoot) : null;
             var propOutput = ProofConjectureDispatcher.Run(
-                moduleList, pathList, cache, _targetHashes, cancellationToken);
+                moduleList, pathList, cache, _targetHashes, requestedModules, cancellationToken);
             cache?.Flush();
             diagnostics.AddRange(propOutput.Diagnostics);
             results.AddRange(propOutput.Results.Where(r => requestedKeys.Contains((r.EntryName, r.TargetFunction))));

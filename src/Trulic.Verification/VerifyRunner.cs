@@ -163,8 +163,10 @@ public static class VerifyRunner
         // caching is off so sampling outcomes don't depend on the cache flag.
         var targetHashes = LogicHasher.ComputeTargetHashes(parsedModules);
         var cache = cacheRoot is not null ? ProofCache.ForRoot(cacheRoot) : null;
+        // The cold runner discharges the whole workspace, so no limitToModules
+        // filter — pass the token by name past the new optional parameter.
         var propertyOutput = ProofConjectureDispatcher.Run(
-            parsedModules, modulePaths, cache, targetHashes, cancellationToken);
+            parsedModules, modulePaths, cache, targetHashes, cancellationToken: cancellationToken);
         cache?.Flush();
         diagnostics.AddRange(propertyOutput.Diagnostics);
         if (propertyOutput.Results.Count > 0)
