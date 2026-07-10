@@ -428,8 +428,15 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     // (which deliberately excludes spec blocks) makes an edit
                     // to the assertion text itself invisible to the
                     // scheduler's dirty detection — a stale "Verified"
-                    // decoration for a row the user just changed.
-                    LogicHash: LogicHasher.Combine(hash, LogicHasher.NodeHash(assertion))));
+                    // decoration for a row the user just changed. Fold in the
+                    // declarations the assertion references too (mirroring
+                    // ProofClaimKeys): those referenced only from spec blocks
+                    // are outside the target's Logic Hash, so editing one would
+                    // otherwise leave this descriptor unchanged and keep serving
+                    // a stale result.
+                    LogicHash: LogicHasher.Combine(
+                        LogicHasher.FoldReferencedDependencies(hash, assertion, fqn, targetHashes),
+                        LogicHasher.NodeHash(assertion))));
             }
         }
     }
@@ -442,11 +449,10 @@ public sealed class IncrementalDriver : IIncrementalDriver
         IReadOnlyDictionary<string, ulong> targetHashes)
     {
         var fqn = $"{moduleName}.{fn.Name}";
-        targetHashes.TryGetValue(fqn, out var hash);
 
-        // Claim descriptors hash the claim's own content alongside the target
-        // function's Logic Hash (mirroring ProofClaimKeys' cache-key formula):
-        // editing only the claim text must register as a change, or the live
+        // Claim descriptors mirror ProofClaimKeys' cache-key formula: editing
+        // only the claim text, or a declaration the claim references (see
+        // FoldReferencedDependencies), must register as a change or the live
         // path keeps showing the previous claim's outcome.
         foreach (var proof in fn.ProofBlocks)
         {
@@ -458,7 +464,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 TargetFunction: fqn,
                 Kind: EntryKind.Proof,
                 Tier: VcTier.Fast,
-                LogicHash: LogicHasher.Combine(hash, LogicHasher.NodeHash(proof))));
+                LogicHash: ProofClaimKeys.For(moduleName, fn.Name, proof, targetHashes)));
         }
 
         foreach (var conjecture in fn.ConjectureBlocks)
@@ -471,7 +477,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 TargetFunction: fqn,
                 Kind: EntryKind.Conjecture,
                 Tier: VcTier.Fast,
-                LogicHash: LogicHasher.Combine(hash, LogicHasher.NodeHash(conjecture))));
+                LogicHash: ProofClaimKeys.For(moduleName, fn.Name, conjecture, targetHashes)));
         }
     }
 
