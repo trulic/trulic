@@ -29,11 +29,13 @@ public static class ProofClaimKeys
             && targetHashes.TryGetValue(targetFunction, out var h)
             ? h : 0UL;
 
-        // Fold in helpers referenced only by the claim block itself — they are
-        // absent from the target's transitive Logic Hash (which excludes spec
-        // blocks), so without this an edit to such a helper would replay a
-        // stale result. Shared with the verify descriptor path so both resolve
-        // dependencies the same way ComputeTargetHashes does.
+        // Fold in the declarations the claim block references. Those referenced
+        // only from spec blocks are absent from the target's transitive Logic
+        // Hash (which excludes them), so without this an edit to such a helper
+        // would replay a stale result; declarations also used by the function
+        // body are already in the target hash, so re-folding them is harmless.
+        // Shared with the verify descriptor path so both resolve dependencies
+        // the same way ComputeTargetHashes does.
         contextHash = LogicHasher.FoldReferencedDependencies(
             contextHash, block, targetFunction, targetHashes);
 

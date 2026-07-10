@@ -428,11 +428,12 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     // (which deliberately excludes spec blocks) makes an edit
                     // to the assertion text itself invisible to the
                     // scheduler's dirty detection — a stale "Verified"
-                    // decoration for a row the user just changed. Fold in
-                    // helpers referenced only by the assertion too (mirroring
-                    // ProofClaimKeys): they are likewise outside the target's
-                    // Logic Hash, so editing one would otherwise leave this
-                    // descriptor unchanged and keep serving a stale result.
+                    // decoration for a row the user just changed. Fold in the
+                    // declarations the assertion references too (mirroring
+                    // ProofClaimKeys): those referenced only from spec blocks
+                    // are outside the target's Logic Hash, so editing one would
+                    // otherwise leave this descriptor unchanged and keep serving
+                    // a stale result.
                     LogicHash: LogicHasher.Combine(
                         LogicHasher.FoldReferencedDependencies(hash, assertion, fqn, targetHashes),
                         LogicHasher.NodeHash(assertion))));
@@ -450,9 +451,9 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var fqn = $"{moduleName}.{fn.Name}";
 
         // Claim descriptors mirror ProofClaimKeys' cache-key formula: editing
-        // only the claim text, or a helper referenced only by the claim, must
-        // register as a change or the live path keeps showing the previous
-        // claim's outcome.
+        // only the claim text, or a declaration the claim references (see
+        // FoldReferencedDependencies), must register as a change or the live
+        // path keeps showing the previous claim's outcome.
         foreach (var proof in fn.ProofBlocks)
         {
             entries.Add(new EntryDescriptor(
