@@ -41,12 +41,16 @@ public sealed class ConjectureSampler
 {
     public const int DefaultCaseCount = 200;
 
+    // Number of deterministic boundary values each numeric generator emits
+    // (indices 0..BoundaryCount-1) before drifting into uniform random draws.
+    private const int BoundaryCount = 5;
+
     public enum Outcome
     {
-        Verified,   // No counter-example in any sample; reports case count and seed
+        Verified,   // No counter-example in any sample; reports evaluated case count and seed
         Failed,     // A sample produced a counter-example
         Unverified, // Interpreter could not evaluate (out-of-scope construct)
-        Refused,    // Domain refused (raw String, unknown type)
+        Refused,    // Domain refused (raw String / unknown type, or a `where` clause that rejected every sample)
     }
 
     public readonly record struct Result(
@@ -143,7 +147,7 @@ public sealed class ConjectureSampler
             for (int bindingIdx = 0; bindingIdx < bindings.Count; bindingIdx++)
             {
                 var (name, typeName) = bindings[bindingIdx];
-                assignment[name] = Sample(typeName, rng, caseIdx, bindingIdx, bindings.Count);
+                assignment[name] = Sample(typeName, rng, caseIdx, bindingIdx);
             }
 
             try
@@ -282,15 +286,22 @@ public sealed class ConjectureSampler
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
-    private static object Sample(string typeName, Random rng, int caseIdx, int bindingIdx, int bindingCount)
+    private static object Sample(string typeName, Random rng, int caseIdx, int bindingIdx)
     {
         // Boundary-first: the first few cases hit the obvious special values
-        // so failures find them deterministically. Preserve the original
-        // single-binding order, but offset multi-binding cases after the
-        // all-zero smoke case so mixed boundary pairs are exercised too.
-        var boundaryIdx = bindingCount == 1 || caseIdx == 0
-            ? caseIdx
-            : caseIdx + bindingIdx - 1;
+        // so failures find them deterministically, then drift into uniform
+        // random territory. `caseIdx == 0` is an all-zero smoke case across
+        // every binding; the remaining boundary cases rotate each binding
+        // through the non-zero boundaries by its position, so every binding
+        // deterministically sees all of them — no binding silently skips a
+        // value, and none is pushed past the boundary set into the random
+        // branch — while the pairs stay mixed instead of moving in lockstep.
+        // With `bindingIdx == 0` this reduces to the original 0,1,2,3,4 order,
+        // so the single-binding sample stream is unchanged.
+        var boundaryIdx =
+            caseIdx == 0 ? 0
+            : caseIdx < BoundaryCount ? ((caseIdx - 1 + bindingIdx) % (BoundaryCount - 1)) + 1
+            : caseIdx; // >= BoundaryCount → falls through to the random branch
         return typeName switch
         {
             // `Integer` and its explicit 64-bit spelling `Int64` share the wide
