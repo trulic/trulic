@@ -279,39 +279,43 @@ public sealed class IncrementalDriver : IIncrementalDriver
 
         if (wantsAsync)
         {
-            // Phases D and E are both scoped to the modules whose targets were
-            // requested this cycle. The dispatchers run per-module in isolation
-            // (each builds its own ModuleAnalysis and never cross-references a
-            // sibling module), so restricting the list to the affected subset
-            // discharges strictly less work with no change to how any single
-            // module is discharged: an edit to one module no longer pays the
-            // proof/conjecture + module-VC cost of every other module, and
-            // unaffected modules keep their prior results in the LSP store.
+            // Both phases receive the *full* module set for context but discharge
+            // and report only the modules whose targets were requested this cycle
+            // (via limitToModules), so unaffected modules keep their prior results
+            // in the LSP store, no unrelated module's diagnostics leak into this
+            // run, and an edit to one module never pays another's discharge cost.
             // (Per-VC descriptor enumeration / individual scheduling remains the
             // #201 follow-up; this is the module-grained step toward it.)
-            var (scopedModules, scopedPaths) = ScopeToModules(moduleList, pathList, requestedModules);
 
             // Phase D: Proof + conjecture dispatch. The dispatcher reads the
-            // AST directly so it does not depend on the loaded assembly; its
-            // own cache hits (ProofCache) short-circuit re-discharge when the
-            // entry's transitive Logic Hash is unchanged. The token is observed
-            // between claims so a superseded background cycle stops promptly.
+            // full AST set directly so cross-module context (extern-taint and
+            // imported member field-type indexes) matches the cold runner and
+            // cache entries cannot be poisoned by a requested-only module
+            // subset — but limitToModules restricts discharge and reporting to
+            // the requested modules, so an edit to one module pays only its own
+            // proof/conjecture cost. Its own cache hits (ProofCache)
+            // short-circuit re-discharge when the entry's transitive Logic Hash
+            // is unchanged. The token is observed between claims so a superseded
+            // background cycle stops promptly.
             var cache = _cacheRoot is not null ? ProofCache.ForRoot(_cacheRoot) : null;
             var propOutput = ProofConjectureDispatcher.Run(
-                scopedModules, scopedPaths, cache, _targetHashes, cancellationToken);
+                moduleList, pathList, cache, _targetHashes, requestedModules, cancellationToken);
             cache?.Flush();
             diagnostics.AddRange(propOutput.Diagnostics);
             results.AddRange(propOutput.Results.Where(r => requestedKeys.Contains((r.EntryName, r.TargetFunction))));
 
-            // Phase E: Module-VC synthesis + dispatch over the same scoped set.
+            // Phase E: Module-VC synthesis + dispatch. Like Phase D, the full
+            // module set is passed for context (a VC over a field whose type is
+            // an alias imported from a sibling module must resolve to its base
+            // sort) while limitToModules narrows synthesis to the requested set.
             // The verified-proof index is built from this run's proof results so
             // axioms admit only currently-Verified proofs (ADR-0003 §Proofs as
             // axioms).
             var verifiedProofs = BuildVerifiedProofIndex(propOutput.Results);
-            if (scopedModules.Count > 0)
+            if (requestedModules.Count > 0)
             {
                 var moduleOutput = ModuleVcGenerator.Run(
-                    scopedModules, scopedPaths, verifiedProofs, cancellationToken);
+                    moduleList, pathList, verifiedProofs, requestedModules, cancellationToken);
                 diagnostics.AddRange(moduleOutput.Diagnostics);
                 results.AddRange(moduleOutput.Results);
             }
@@ -326,24 +330,6 @@ public sealed class IncrementalDriver : IIncrementalDriver
     {
         var lastDot = targetFunction.LastIndexOf('.');
         return lastDot > 0 ? targetFunction.Substring(0, lastDot) : targetFunction;
-    }
-
-    private static (List<ModuleDecl> Modules, List<string> Paths) ScopeToModules(
-        List<ModuleDecl> modules,
-        List<string> paths,
-        HashSet<string> moduleNames)
-    {
-        var scopedModules = new List<ModuleDecl>();
-        var scopedPaths = new List<string>();
-        for (int i = 0; i < modules.Count; i++)
-        {
-            if (moduleNames.Contains(modules[i].Name))
-            {
-                scopedModules.Add(modules[i]);
-                scopedPaths.Add(paths[i]);
-            }
-        }
-        return (scopedModules, scopedPaths);
     }
 
     private static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(

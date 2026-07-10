@@ -31,16 +31,26 @@ internal sealed class ModuleAnalysis
     // only sees the current module).
     private readonly IReadOnlyDictionary<string, string> _fieldAliasBase;
 
+    // Alias declarations across every module in scope (name → decl). Backs the
+    // cross-module fallback in ResolveBaseTypeName / CollectInheritedChecks so a
+    // module VC over a field whose type is an *imported* alias resolves to the
+    // base sort and inherited checks. AliasesByName (module-scoped) is consulted
+    // first, so a local alias always wins a name clash and the proof / conjecture
+    // paths — which read AliasesByName directly — keep their existing scoping.
+    private readonly IReadOnlyDictionary<string, TypeAliasDecl> _allAliasesByName;
+
     private ModuleAnalysis(
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
         IReadOnlyDictionary<(string, string), TypeRef> fieldTypes,
-        IReadOnlyDictionary<string, string> fieldAliasBase)
+        IReadOnlyDictionary<string, string> fieldAliasBase,
+        IReadOnlyDictionary<string, TypeAliasDecl> allAliasesByName)
     {
         FunctionsByName = functions;
         AliasesByName = aliases;
         _fieldTypes = fieldTypes;
         _fieldAliasBase = fieldAliasBase;
+        _allAliasesByName = allAliasesByName;
     }
 
     public static ModuleAnalysis Build(ModuleDecl module) => Build(module, new[] { module });
@@ -67,6 +77,7 @@ internal sealed class ModuleAnalysis
 
         var fieldTypes = new Dictionary<(string, string), TypeRef>();
         var fieldAliasBase = new Dictionary<string, string>(StringComparer.Ordinal);
+        var allAliases = new Dictionary<string, TypeAliasDecl>(StringComparer.Ordinal);
         void Index(string typeName, IReadOnlyList<FieldDecl> fields)
         {
             foreach (var f in fields)
@@ -79,10 +90,13 @@ internal sealed class ModuleAnalysis
             foreach (var entity in m.Declarations.OfType<EntityDecl>())
                 Index(entity.Name, entity.Fields);
             foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
+            {
                 fieldAliasBase[alias.Name] = alias.BaseType.Name; // last-wins on name clash, mirroring the encoder's by-name sorts
+                allAliases[alias.Name] = alias;
+            }
         }
 
-        return new ModuleAnalysis(functions, aliases, fieldTypes, fieldAliasBase);
+        return new ModuleAnalysis(functions, aliases, fieldTypes, fieldAliasBase, allAliases);
     }
 
     /// <summary>
@@ -118,11 +132,21 @@ internal sealed class ModuleAnalysis
         var current = typeName;
         for (int i = 0; i < maxDepth; i++)
         {
-            if (!AliasesByName.TryGetValue(current, out var alias)) return current;
+            var alias = LookupAlias(current);
+            if (alias is null) return current;
             current = alias.BaseType.Name;
         }
         return current;
     }
+
+    // Resolve an alias by name, preferring the current module's declaration so a
+    // local alias always wins a cross-module name clash, then falling back to any
+    // alias imported into scope. Only the module-VC resolution paths use this;
+    // the proof / conjecture encoders read the module-scoped AliasesByName.
+    private TypeAliasDecl? LookupAlias(string name) =>
+        AliasesByName.TryGetValue(name, out var local) ? local
+        : _allAliasesByName.TryGetValue(name, out var imported) ? imported
+        : null;
 
     /// <summary>
     /// Collect every <c>check</c> clause inherited along the alias chain
@@ -140,7 +164,8 @@ internal sealed class ModuleAnalysis
         var result = new List<CheckClause>();
         for (int i = 0; i < maxDepth; i++)
         {
-            if (!AliasesByName.TryGetValue(current, out var alias)) break;
+            var alias = LookupAlias(current);
+            if (alias is null) break;
             // Order doesn't matter for the conjunction, but walking
             // base-first preserves the source ordering when a debugger
             // inspects the list.

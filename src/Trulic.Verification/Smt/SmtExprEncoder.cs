@@ -90,6 +90,8 @@ internal sealed class SmtExprEncoder
                 return EncodeIfExpr(ife, env);
             case MemberAccessExpr m:
                 return EncodeProjection(Encode(m.Object, env), m.MemberName);
+            case QualifiedIdentifierExpr q:
+                return EncodeQualifiedProjection(q, env);
             default:
                 if (_fallback is not null)
                 {
@@ -173,6 +175,33 @@ internal sealed class SmtExprEncoder
         var thenE = Encode(ife.ThenBranch, env);
         var elseE = Encode(ife.ElseBranch, env);
         return _ctx.MkITE(bcond, thenE, elseE);
+    }
+
+    private Expr EncodeQualifiedProjection(
+        QualifiedIdentifierExpr qualified, IReadOnlyDictionary<string, Expr> env)
+    {
+        // A dotted name such as `order.Rate` or `outer.Inner.Rate` is a member
+        // projection only when its head is a bound value (a field / parameter /
+        // forall binding). The atom parser folds a bare `head.member` chain into
+        // a QualifiedIdentifierExpr (MemberAccessExpr is reserved for projections
+        // off a non-atom object like `f(x).m`), so a shape check `check Inner.Rate
+        // > 0` arrives here rather than as a MemberAccessExpr. Project each
+        // segment in turn, reusing the same uninterpreted-function encoding.
+        //
+        // A head that is not bound is a qualified *name* reference — an enum
+        // variant (`OrderStatus.Draft`) or a module-qualified constant — which
+        // the SMT tier does not model. Refuse it so the four-state contract stays
+        // honest instead of inventing a value for it.
+        if (!env.TryGetValue(qualified.Parts[0], out var current))
+        {
+            throw new EncoderUnknownException(
+                $"qualified name `{string.Join(".", qualified.Parts)}` is not a bound value projection");
+        }
+        for (int i = 1; i < qualified.Parts.Count; i++)
+        {
+            current = EncodeProjection(current, qualified.Parts[i]);
+        }
+        return current;
     }
 
     private Expr EncodeProjection(Expr obj, string memberName)

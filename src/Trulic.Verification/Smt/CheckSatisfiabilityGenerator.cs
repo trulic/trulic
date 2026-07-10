@@ -61,7 +61,10 @@ internal static class CheckSatisfiabilityGenerator
         try
         {
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
-            var encoder = new SmtExprEncoder(ctx);
+            // Pass the member-type resolver so a projection in a check
+            // (`check Inner.Rate > 0`) picks its range sort from the declared
+            // field type — resolved across modules — instead of a name guess.
+            var encoder = new SmtExprEncoder(ctx, fallback: null, analysis.MemberBaseTypeName);
             // Walk the alias chain — `type Foo: Bar; type Bar: Integer` must
             // resolve to Int, not to an uninterpreted sort named `Bar`.
             var baseTypeName = analysis.ResolveBaseTypeName(alias.BaseType.Name);
@@ -109,7 +112,10 @@ internal static class CheckSatisfiabilityGenerator
         try
         {
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
-            var encoder = new SmtExprEncoder(ctx);
+            // Pass the member-type resolver so a projection in a check
+            // (`check Inner.Rate > 0`) picks its range sort from the declared
+            // field type — resolved across modules — instead of a name guess.
+            var encoder = new SmtExprEncoder(ctx, fallback: null, analysis.MemberBaseTypeName);
             var env = new Dictionary<string, Expr>();
             var anyUninterpreted = false;
             // Pre-encode the alias-chain checks on each refined-type field

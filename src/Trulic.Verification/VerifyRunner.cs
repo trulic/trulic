@@ -163,8 +163,10 @@ public static class VerifyRunner
         // caching is off so sampling outcomes don't depend on the cache flag.
         var targetHashes = LogicHasher.ComputeTargetHashes(parsedModules);
         var cache = cacheRoot is not null ? ProofCache.ForRoot(cacheRoot) : null;
+        // The cold runner discharges the whole workspace, so no limitToModules
+        // filter — pass the token by name past the new optional parameter.
         var propertyOutput = ProofConjectureDispatcher.Run(
-            parsedModules, modulePaths, cache, targetHashes, cancellationToken);
+            parsedModules, modulePaths, cache, targetHashes, cancellationToken: cancellationToken);
         cache?.Flush();
         diagnostics.AddRange(propertyOutput.Diagnostics);
         if (propertyOutput.Results.Count > 0)
@@ -184,8 +186,10 @@ public static class VerifyRunner
         // index lets each claim family cite proof conclusions as axioms
         // (ADR-0003 §Proofs as axioms — verified only).
         var verifiedProofs = BuildVerifiedProofIndex(propertyOutput.Results);
+        // Cold runner generates VCs for the whole workspace, so no
+        // limitToModules filter — pass the token by name past the new parameter.
         var moduleVcOutput = ModuleVcGenerator.Run(
-            parsedModules, modulePaths, verifiedProofs, cancellationToken);
+            parsedModules, modulePaths, verifiedProofs, cancellationToken: cancellationToken);
         diagnostics.AddRange(moduleVcOutput.Diagnostics);
         if (moduleVcOutput.Results.Count > 0)
         {
