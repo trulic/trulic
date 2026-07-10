@@ -516,20 +516,55 @@ public static class TrulicProjectConfigLoader
 
         var result = new List<Diagnostic>(diagnostics.Count);
         foreach (var d in diagnostics)
-        {
-            if (config.Diagnostics.TryGetValue(d.Code, out var overrideSeverity))
-            {
-                if (overrideSeverity == ConfigSeverityOverride.None)
-                    continue;
-
-                result.Add(d with { Severity = MapSeverity(overrideSeverity) });
-            }
-            else
-            {
-                result.Add(d);
-            }
-        }
+            if (TryApplyOverride(d, config, out var adjusted))
+                result.Add(adjusted);
         return result;
+    }
+
+    /// <summary>
+    /// Module-attributed overload of <see cref="ApplyOverrides(IReadOnlyList{Diagnostic}, TrulicProjectConfig)"/>:
+    /// applies the same severity overrides while preserving each diagnostic's
+    /// owning module, so multi-file consumers can still route the surviving
+    /// diagnostics to the correct source file.
+    /// </summary>
+    public static IReadOnlyList<Analysis.ModuleDiagnostic> ApplyOverrides(
+        IReadOnlyList<Analysis.ModuleDiagnostic> diagnostics,
+        TrulicProjectConfig config)
+    {
+        if (config.Diagnostics.Count == 0)
+            return diagnostics;
+
+        var result = new List<Analysis.ModuleDiagnostic>(diagnostics.Count);
+        foreach (var md in diagnostics)
+            if (TryApplyOverride(md.Diagnostic, config, out var adjusted))
+                result.Add(adjusted == md.Diagnostic ? md : md with { Diagnostic = adjusted });
+        return result;
+    }
+
+    /// <summary>
+    /// Applies any configured severity override to <paramref name="diagnostic"/>.
+    /// Returns false when the diagnostic is overridden to
+    /// <see cref="ConfigSeverityOverride.None"/> (i.e. should be dropped);
+    /// otherwise sets <paramref name="result"/> to the diagnostic with its
+    /// (possibly adjusted) severity.
+    /// </summary>
+    private static bool TryApplyOverride(
+        Diagnostic diagnostic, TrulicProjectConfig config, out Diagnostic result)
+    {
+        if (config.Diagnostics.TryGetValue(diagnostic.Code, out var overrideSeverity))
+        {
+            if (overrideSeverity == ConfigSeverityOverride.None)
+            {
+                result = diagnostic;
+                return false;
+            }
+
+            result = diagnostic with { Severity = MapSeverity(overrideSeverity) };
+            return true;
+        }
+
+        result = diagnostic;
+        return true;
     }
 
     // -------------------------------------------------------------------------

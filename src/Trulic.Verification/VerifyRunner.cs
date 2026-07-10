@@ -72,8 +72,40 @@ public static class VerifyRunner
         ArgumentNullException.ThrowIfNull(filePaths);
 
         var diagnostics = new List<CompilerDiagnostic>();
+        // Diagnostics paired with their owning module (when known), plus a
+        // module → file map, so `compile verify` can attribute each semantic
+        // diagnostic to its source file. Locations carry only line/column,
+        // which collide across files; without this every semantic error would
+        // print an ambiguous bare (line,col).
+        var moduleDiagnostics = new List<ModuleDiagnostic>();
+        var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
         var parsedModules = new List<ModuleDecl>();
         var modulePaths = new List<string>();
+
+        void AddDiagnostics(string? moduleName, IEnumerable<CompilerDiagnostic> newDiagnostics)
+        {
+            foreach (var d in newDiagnostics)
+            {
+                diagnostics.Add(d);
+                moduleDiagnostics.Add(new ModuleDiagnostic(moduleName, d));
+            }
+        }
+
+        void AddAttributedDiagnostics(IEnumerable<ModuleDiagnostic> attributed)
+        {
+            foreach (var md in attributed)
+            {
+                diagnostics.Add(md.Diagnostic);
+                moduleDiagnostics.Add(md);
+            }
+        }
+
+        VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
+            new(diagnostics, results)
+            {
+                ModuleDiagnostics = moduleDiagnostics,
+                ModuleFiles = moduleFiles,
+            };
 
         // Phase 1: Parse. Track the originating file path alongside each
         // module so the emitter can stamp it on every VerifyEntry —
@@ -84,11 +116,12 @@ public static class VerifyRunner
             cancellationToken.ThrowIfCancellationRequested();
             var source = File.ReadAllText(path);
             var (module, fileDiagnostics) = TrulicParser.TryParse(source);
-            diagnostics.AddRange(fileDiagnostics);
+            AddDiagnostics(module?.Name, fileDiagnostics);
             if (module is not null)
             {
                 parsedModules.Add(module);
                 modulePaths.Add(path);
+                moduleFiles[module.Name] = path;
             }
         }
 
@@ -103,9 +136,9 @@ public static class VerifyRunner
         if (parsedModules.Count > 0)
         {
             var analysis = SemanticAnalyzer.Analyze(parsedModules, config);
-            diagnostics.AddRange(analysis.Diagnostics);
+            AddAttributedDiagnostics(analysis.ModuleDiagnostics);
         }
-        if (HasErrors(diagnostics)) return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());
+        if (HasErrors(diagnostics)) return MakeRun(Array.Empty<VerificationResult>());
 
         // Phase 3: Emit C# (domain + manifests), then ingest the host C#
         // implementations bound to any extern module (ADR-0005) so the bodies
@@ -114,8 +147,8 @@ public static class VerifyRunner
         var implSources = VerificationPipeline.CollectExternImplSources(
             parsedModules, modulePaths, out var implDiagnostics, out var implHintNames);
         sources.AddRange(implSources);
-        diagnostics.AddRange(implDiagnostics);
-        if (HasErrors(diagnostics)) return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());
+        AddDiagnostics(null, implDiagnostics);
+        if (HasErrors(diagnostics)) return MakeRun(Array.Empty<VerificationResult>());
 
         // Phase 4: Compile in-memory and load the resulting assembly into a
         // collectible AssemblyLoadContext so repeated runs (LSP, watch mode,
@@ -124,9 +157,9 @@ public static class VerifyRunner
         var references = VerificationPipeline.BuildReferences();
         var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.CompileInMemory(
             sources, references, cancellationToken, implHintNames);
-        diagnostics.AddRange(compileDiagnostics);
+        AddDiagnostics(null, compileDiagnostics);
         if (assembly is null || loadContext is null || HasErrors(diagnostics))
-            return new VerifyRun(diagnostics, Array.Empty<VerificationResult>());
+            return MakeRun(Array.Empty<VerificationResult>());
 
         __LoadContextCreatedForTests?.Invoke(loadContext);
 
@@ -149,7 +182,7 @@ public static class VerifyRunner
         // runtime verifies the rows actually exercised that many DISTINCT
         // execution traces (#42, ADR-0002). Without this step a function
         // satisfies the static check with N identical rows.
-        diagnostics.AddRange(TraceCoverageChecker.Check(parsedModules, results).Select(x => x.Diagnostic));
+        AddDiagnostics(null, TraceCoverageChecker.Check(parsedModules, results).Select(x => x.Diagnostic));
 
         // Phase 8: Property-based verification (#200, #268). Walk every
         // `proof` and `conjecture` attached to a function and discharge it
@@ -166,7 +199,7 @@ public static class VerifyRunner
         var propertyOutput = ProofConjectureDispatcher.Run(
             parsedModules, modulePaths, cache, targetHashes, cancellationToken);
         cache?.Flush();
-        diagnostics.AddRange(propertyOutput.Diagnostics);
+        AddDiagnostics(null, propertyOutput.Diagnostics);
         if (propertyOutput.Results.Count > 0)
         {
             var merged = new List<VerificationResult>(results.Count + propertyOutput.Results.Count);
@@ -186,7 +219,7 @@ public static class VerifyRunner
         var verifiedProofs = BuildVerifiedProofIndex(propertyOutput.Results);
         var moduleVcOutput = ModuleVcGenerator.Run(
             parsedModules, modulePaths, verifiedProofs, cancellationToken);
-        diagnostics.AddRange(moduleVcOutput.Diagnostics);
+        AddDiagnostics(null, moduleVcOutput.Diagnostics);
         if (moduleVcOutput.Results.Count > 0)
         {
             var merged = new List<VerificationResult>(results.Count + moduleVcOutput.Results.Count);
@@ -195,7 +228,7 @@ public static class VerifyRunner
             results = merged;
         }
 
-        return new VerifyRun(diagnostics, results);
+        return MakeRun(results);
     }
 
     /// <summary>

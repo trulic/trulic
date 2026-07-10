@@ -97,6 +97,10 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         var sw = Stopwatch.StartNew();
         var parsedModules = new List<ModuleDecl>();
+        // Map each module to its file so semantic diagnostics render with the
+        // owning file rather than a bare (line,col) that is ambiguous across a
+        // multi-file project (diagnostic locations carry no file identity).
+        var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
         var hasErrors = false;
 
         // Phase 1 — Parse
@@ -111,6 +115,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             if (module is not null)
             {
                 parsedModules.Add(module);
+                moduleFiles[module.Name] = fileName;
                 if (settings.Verbose)
                     // File names may contain '[' / ']', which Spectre would
                     // treat as markup. Always escape before interpolating.
@@ -132,10 +137,13 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         // Phase 2 — Analyze (whole-project, so cross-module references resolve)
         var result = SemanticAnalyzer.Analyze(parsedModules, config);
-        var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.Diagnostics, config);
-        foreach (var diag in effectiveDiagnostics)
+        var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.ModuleDiagnostics, config);
+        foreach (var moduleDiag in effectiveDiagnostics)
         {
-            RenderDiagnostic(diag);
+            var diag = moduleDiag.Diagnostic;
+            var fileName = moduleDiag.ModuleName is not null
+                && moduleFiles.TryGetValue(moduleDiag.ModuleName, out var f) ? f : null;
+            RenderDiagnostic(diag, fileName);
             if (diag.Severity == DiagnosticSeverity.Error)
                 hasErrors = true;
         }

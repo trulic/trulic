@@ -55,6 +55,11 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
 
         var sw = Stopwatch.StartNew();
         var parsedModules = new List<ModuleDecl>();
+        // Diagnostic locations carry only line/column, so map each module back
+        // to its file to attribute semantic diagnostics across a multi-file
+        // project — without it every semantic error prints a bare (line,col)
+        // that is ambiguous between files whose line numbers overlap.
+        var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
         var errorCount = 0;
         var warningCount = 0;
         var formatDiagnostics = new List<(string FileName, Diagnostic Diagnostic)>();
@@ -70,6 +75,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             if (module is not null)
             {
                 parsedModules.Add(module);
+                moduleFiles[module.Name] = fileName;
                 if (settings.Verbose)
                 {
                     var declCount = module.Declarations.Count;
@@ -116,11 +122,14 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
 
         // Analyze
         var result = SemanticAnalyzer.Analyze(parsedModules, config);
-        var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.Diagnostics, config);
+        var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.ModuleDiagnostics, config);
 
-        foreach (var diag in effectiveDiagnostics)
+        foreach (var moduleDiag in effectiveDiagnostics)
         {
-            RenderDiagnostic(diag);
+            var diag = moduleDiag.Diagnostic;
+            var fileName = moduleDiag.ModuleName is not null
+                && moduleFiles.TryGetValue(moduleDiag.ModuleName, out var f) ? f : null;
+            RenderDiagnostic(diag, fileName);
             if (diag.Severity == DiagnosticSeverity.Error) errorCount++;
             if (diag.Severity == DiagnosticSeverity.Warning) warningCount++;
         }
