@@ -111,7 +111,7 @@ public sealed partial class Parser
         // or `a / b rounded <Mode> by <increment>` (nearest multiple).
         if (Kind == TokenKind.Rounded)
         {
-            Advance();
+            var rounded = Advance();
             var mode = ParseRoundingMode();
 
             var placesValue = 0;
@@ -138,14 +138,17 @@ public sealed partial class Parser
                 }
             }
 
-            // The suffix only applies to a division; on anything else it is
-            // consumed and dropped (matches the previous parser's behavior).
             if (expr is BinaryExpr { Operator: "/" } division)
             {
                 return Spanned(new RoundedDivisionExpr(
                     division.Left, division.Right, mode,
                     placesValue, expr.Location, increment));
             }
+
+            throw Error(
+                "`rounded` applies only to a division expression",
+                rounded,
+                help: "write the division as `a / b rounded HalfUp to 2`");
         }
 
         return expr;
@@ -481,7 +484,8 @@ public sealed partial class Parser
         // Callers dispatch on IsTypeNameStart, so the leading token is always
         // a valid type name.
         var loc = Loc;
-        var parts = new List<string> { Advance().Value };
+        var firstName = Advance();
+        var parts = new List<string> { firstName.Value };
 
         // Dotted segments — only consume the dot when a plain name follows, so
         // intrinsic member calls (`.map(...)`) are left for the postfix chain.
@@ -523,6 +527,14 @@ public sealed partial class Parser
                 fields,
                 loc)
             { TrailingComma = trailingComma });
+        }
+
+        if (typeArgs.Count > 0)
+        {
+            throw Error(
+                $"type arguments on expression `{string.Join(".", parts)}` are only valid for constructor expressions",
+                firstName,
+                help: "remove the type arguments, or use a constructor like `Type<Arg> { ... }`");
         }
 
         // Call suffix: QualifiedName(args)

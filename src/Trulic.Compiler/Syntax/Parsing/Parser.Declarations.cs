@@ -1108,8 +1108,8 @@ public sealed partial class Parser
         // Signature clauses, in any order: rejects / using / fulfills / check /
         // verify / proof / conjecture.
         TypeRef? rejects = null;
-        IReadOnlyList<string> capabilities = Array.Empty<string>();
-        IReadOnlyList<string> fulfills = Array.Empty<string>();
+        IReadOnlyList<string>? capabilities = null;
+        IReadOnlyList<string>? fulfills = null;
         var checks = new List<CheckClause>();
         var verifies = new List<VerifyBlock>();
         var proofs = new List<ProofBlock>();
@@ -1119,21 +1119,25 @@ public sealed partial class Parser
         {
             if (Kind == TokenKind.Rejects)
             {
+                if (rejects is not null)
+                    throw DuplicateSignatureClause("rejects");
+
                 Advance();
-                var rejectsType = ParseTypeRefInternal();
-                rejects ??= rejectsType;
+                rejects = ParseTypeRefInternal();
             }
             else if (Kind == TokenKind.Using)
             {
-                var caps = ParseUsingCapabilities();
-                if (capabilities.Count == 0)
-                    capabilities = caps;
+                if (capabilities is not null)
+                    throw DuplicateSignatureClause("using");
+
+                capabilities = ParseUsingCapabilities();
             }
             else if (Kind == TokenKind.Fulfills)
             {
-                var refs = ParseFulfillsClause();
-                if (fulfills.Count == 0)
-                    fulfills = refs;
+                if (fulfills is not null)
+                    throw DuplicateSignatureClause("fulfills");
+
+                fulfills = ParseFulfillsClause();
             }
             else if (Kind == TokenKind.Check)
             {
@@ -1169,14 +1173,21 @@ public sealed partial class Parser
         var body = ParseBlockInternal();
 
         return Spanned(new FunctionDecl(
-            kind, name.Value, parameters, returnType, rejects, capabilities,
-            checks, verifies, body, doc, fulfills, loc)
+            kind, name.Value, parameters, returnType, rejects,
+            capabilities ?? Array.Empty<string>(),
+            checks, verifies, body, doc, fulfills ?? Array.Empty<string>(), loc)
         {
             ProofBlocks = proofs,
             ConjectureBlocks = conjectures,
             ReturnTags = returnTags,
         });
     }
+
+    private ParseFailureException DuplicateSignatureClause(string clause) =>
+        Error(
+            $"duplicate `{clause}` clause in function signature",
+            Current,
+            help: $"keep a single `{clause}` clause on each function signature");
 
     private FunctionDecl ParseExternFunction(DocComment? doc)
     {
