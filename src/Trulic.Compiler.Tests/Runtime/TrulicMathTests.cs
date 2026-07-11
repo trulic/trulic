@@ -193,6 +193,29 @@ public class TrulicMathTests
             TrulicMath.RoundToIncrement(decimal.MaxValue, 0.1m, TrulicRounding.HalfUp));
     }
 
+    // decimal.MaxValue is odd, so `% 2` leaves it one increment short of the
+    // even grid: directed modes that land on the toward-zero multiple must not
+    // overflow computing the (unused) away-grid neighbor.
+    [Theory]
+    [InlineData(TrulicRounding.Truncate)]
+    [InlineData(TrulicRounding.Floor)]
+    public void RoundToIncrement_PositiveOffGridNearMaxValue_DoesNotOverflow(TrulicRounding mode)
+    {
+        Assert.Equal(
+            decimal.MaxValue - 1m,
+            TrulicMath.RoundToIncrement(decimal.MaxValue, 2m, mode));
+    }
+
+    [Theory]
+    [InlineData(TrulicRounding.Truncate)]
+    [InlineData(TrulicRounding.Ceiling)]
+    public void RoundToIncrement_NegativeOffGridNearMinValue_DoesNotOverflow(TrulicRounding mode)
+    {
+        Assert.Equal(
+            decimal.MinValue + 1m,
+            TrulicMath.RoundToIncrement(decimal.MinValue, 2m, mode));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-0.05)]

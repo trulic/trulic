@@ -166,29 +166,38 @@ public static class TrulicMath
         }
 
         var towardZero = value - remainder;
-        var awayFromZero = value > 0m ? towardZero + increment : towardZero - increment;
 
+        // The away-grid neighbor is only computed for the modes that need it.
+        // Deferring it keeps directed modes that stay on `towardZero`
+        // (Truncate, positive Floor, negative Ceiling) from overflowing when
+        // `value` sits one increment short of the decimal range's edge.
         switch (mode)
         {
             case TrulicRounding.HalfUp:
-                return RoundNearestIncrement(towardZero, awayFromZero, remainder, increment, tieAwayFromZero: true);
+                return RoundNearestIncrement(towardZero, AwayFromZero(value, towardZero, increment), remainder, increment, tieAwayFromZero: true);
             case TrulicRounding.HalfEven:
-                return RoundNearestIncrementHalfEven(towardZero, awayFromZero, remainder, increment);
+                return RoundNearestIncrementHalfEven(towardZero, AwayFromZero(value, towardZero, increment), remainder, increment);
             case TrulicRounding.HalfDown:
-                return RoundNearestIncrement(towardZero, awayFromZero, remainder, increment, tieAwayFromZero: false);
+                return RoundNearestIncrement(towardZero, AwayFromZero(value, towardZero, increment), remainder, increment, tieAwayFromZero: false);
             case TrulicRounding.Truncate:
                 return towardZero;
             case TrulicRounding.Floor:
-                return value > 0m ? towardZero : awayFromZero;
+                return value > 0m ? towardZero : AwayFromZero(value, towardZero, increment);
             case TrulicRounding.Ceiling:
-                return value > 0m ? awayFromZero : towardZero;
+                return value > 0m ? AwayFromZero(value, towardZero, increment) : towardZero;
             case TrulicRounding.Away:
-                return awayFromZero;
+                return AwayFromZero(value, towardZero, increment);
             default:
                 throw new ArgumentOutOfRangeException(
                     nameof(mode), mode, "Unknown rounding mode.");
         }
     }
+
+    // The multiple of `increment` on the far side of `value` from zero. May
+    // overflow the decimal range for values near an edge; callers reach it only
+    // for modes whose contract can legitimately land off-grid.
+    private static decimal AwayFromZero(decimal value, decimal towardZero, decimal increment)
+        => value > 0m ? towardZero + increment : towardZero - increment;
 
     private static decimal RoundNearestIncrement(
         decimal towardZero,
