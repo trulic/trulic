@@ -142,6 +142,39 @@ public class RecursionAnalyzerTests
     }
 
     [Fact]
+    public void CrossModuleRecursion_AttributesEachDiagnosticToItsOwningModule()
+    {
+        // Each function in a cross-module cycle belongs to its own module, so
+        // the diagnostic must carry that module's identity — the LSP routes on
+        // it to avoid broadcasting the error to every open file.
+        var modules = new[]
+        {
+            """
+            module Test.A
+            import Test.B
+            pure CallB(n: Integer): Integer {
+              return InB(n);
+            }
+            """,
+            """
+            module Test.B
+            import Test.A
+            pure InB(n: Integer): Integer {
+              return CallB(n);
+            }
+            """,
+        }.Select(TrulicParser.Parse).ToList();
+
+        var diags = RecursionAnalyzer.Analyze(modules).ToList();
+
+        Assert.Equal(2, diags.Count);
+        var callB = Assert.Single(diags, d => d.Diagnostic.Message.Contains("`CallB`"));
+        Assert.Equal("Test.A", callB.ModuleName);
+        var inB = Assert.Single(diags, d => d.Diagnostic.Message.Contains("`InB`"));
+        Assert.Equal("Test.B", inB.ModuleName);
+    }
+
+    [Fact]
     public void DisjointFunctions_NotInACycle_AreNotReported()
     {
         // Each function calls Helper but Helper does not call back, so

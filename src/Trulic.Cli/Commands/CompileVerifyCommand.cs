@@ -66,7 +66,7 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             : TrulicProjectConfigLoader.Discover(settings.InputDir);
 
         foreach (var diag in configDiagnostics)
-            RenderDiagnostic(diag);
+            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
 
         var failOn = ParseFailOn(settings.FailOn, out var failOnError);
         if (failOnError is not null)
@@ -86,12 +86,15 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             cancellationToken: cancellationToken);
         sw.Stop();
 
-        var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config);
+        var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config);
 
         var anyErrors = false;
-        foreach (var diag in effectiveDiagnostics)
+        foreach (var moduleDiag in effectiveDiagnostics)
         {
-            RenderDiagnostic(diag);
+            var diag = moduleDiag.Diagnostic;
+            var sourceFile = moduleDiag.ModuleName is not null
+                && run.ModuleFiles.TryGetValue(moduleDiag.ModuleName, out var f) ? f : null;
+            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile);
             if (diag.Severity == DiagnosticSeverity.Error)
                 anyErrors = true;
         }
@@ -229,14 +232,4 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         }
     }
 
-    private static void RenderDiagnostic(Diagnostic diag)
-    {
-        var (color, prefix) = diag.Severity switch
-        {
-            DiagnosticSeverity.Error => ("red", "ERR"),
-            DiagnosticSeverity.Warning => ("yellow", "WRN"),
-            _ => ("blue", "INF"),
-        };
-        AnsiConsole.MarkupLine($"  [{color}]{prefix} {diag.Code}[/] ({diag.Location.Line},{diag.Location.Column}): {Markup.Escape(diag.Message)}");
-    }
 }

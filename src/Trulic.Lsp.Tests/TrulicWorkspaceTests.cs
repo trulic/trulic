@@ -240,6 +240,116 @@ public class TrulicWorkspaceTests
     }
 
     [Fact]
+    public void SemanticError_InSecondOpenDocument_IsNotAttributedToFirstLongDocument()
+    {
+        var longCleanModule = """
+            module Test.Long
+
+            type Line01: String
+            type Line02: String
+            type Line03: String
+            type Line04: String
+            type Line05: String
+            type Line06: String
+            type Line07: String
+            type Line08: String
+            type Line09: String
+            type Line10: String
+            type Line11: String
+            type Line12: String
+            type Line13: String
+            type Line14: String
+            type Line15: String
+            type Line16: String
+            type Line17: String
+            type Line18: String
+            type Line19: String
+            type Line20: String
+            type Line21: String
+            type Line22: String
+            type Line23: String
+            type Line24: String
+            type Line25: String
+            type Line26: String
+            type Line27: String
+            type Line28: String
+            type Line29: String
+            """;
+        var moduleWithBadRef = """
+            module Test.BadRef
+
+            shape Order {
+                Status: CompletelyFakeType
+            }
+            """;
+
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///long.trulic", longCleanModule);
+        workspace.OpenDocument("file:///err.trulic", moduleWithBadRef);
+
+        var longDiagnostics = workspace.GetDiagnostics("file:///long.trulic");
+        Assert.DoesNotContain(longDiagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+
+        var errDiagnostics = workspace.GetDiagnostics("file:///err.trulic");
+        var undefinedType = Assert.Single(errDiagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+        Assert.Equal(new SourceLocation(4, 13), undefinedType.Location);
+    }
+
+    [Fact]
+    public void CrossModuleAnalyzerError_IsNotBroadcastToOtherOpenDocuments()
+    {
+        // Recursion detection runs across the whole module set, but each cycle
+        // diagnostic belongs to the module whose function is in the cycle.
+        // Before module-aware attribution it fell into the broadcast path and
+        // duplicated onto every open document.
+        var cleanModule = """
+            module Test.Clean
+
+            type Email: String
+            """;
+        var recursiveModule = """
+            module Test.Recur
+
+            pure Loop(n: Integer): Integer {
+              return Loop(n);
+            }
+            """;
+
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///clean.trulic", cleanModule);
+        workspace.OpenDocument("file:///recur.trulic", recursiveModule);
+
+        var cleanDiagnostics = workspace.GetDiagnostics("file:///clean.trulic");
+        Assert.DoesNotContain(cleanDiagnostics, d => d.Code == DiagnosticCodes.RecursiveCallGraph);
+
+        var recurDiagnostics = workspace.GetDiagnostics("file:///recur.trulic");
+        Assert.Single(recurDiagnostics, d => d.Code == DiagnosticCodes.RecursiveCallGraph);
+    }
+
+    [Fact]
+    public void TwoOpenDocuments_WithSameModuleName_BothReportDuplicateModule()
+    {
+        // Attribution keys on module name, so two open files declaring the same
+        // module are inherently ambiguous. Rather than silently misroute their
+        // diagnostics, the analyzer flags the collision (TRULIC2060) on each,
+        // and both documents surface it.
+        var moduleSource = """
+            module Test.Dup
+
+            type Email: String
+            """;
+
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///first.trulic", moduleSource);
+        workspace.OpenDocument("file:///second.trulic", moduleSource);
+
+        var first = workspace.GetDiagnostics("file:///first.trulic");
+        var second = workspace.GetDiagnostics("file:///second.trulic");
+        Assert.Contains(first, d => d.Code == DiagnosticCodes.DuplicateModule);
+        Assert.Contains(second, d => d.Code == DiagnosticCodes.DuplicateModule);
+    }
+
+    [Fact]
     public void ValidDocument_ProducesNoDiagnostics()
     {
         var workspace = new TrulicWorkspace();

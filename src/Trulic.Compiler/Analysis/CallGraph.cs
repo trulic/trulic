@@ -46,6 +46,9 @@ public sealed class CallGraph
     /// <summary>Short (unqualified) display name per function FQN.</summary>
     public IReadOnlyDictionary<string, string> DisplayNames { get; }
 
+    /// <summary>Declaring module name per node key, for diagnostic attribution.</summary>
+    public IReadOnlyDictionary<string, string> Modules { get; }
+
     /// <summary>The subset of nodes that are <c>extern</c> declarations.</summary>
     public IReadOnlyCollection<string> ExternNodes => _externNodes;
 
@@ -58,6 +61,7 @@ public sealed class CallGraph
         Dictionary<string, HashSet<string>> bodyEdges,
         Dictionary<string, SourceLocation> locations,
         Dictionary<string, string> displayNames,
+        Dictionary<string, string> modules,
         HashSet<string> externNodes,
         Dictionary<string, List<string>> byShortName,
         Dictionary<string, ModuleImports> importsByModule)
@@ -66,6 +70,7 @@ public sealed class CallGraph
         BodyEdges = bodyEdges;
         Locations = locations;
         DisplayNames = displayNames;
+        Modules = modules;
         _externNodes = externNodes;
         _byShortName = byShortName;
         _importsByModule = importsByModule;
@@ -106,6 +111,7 @@ public sealed class CallGraph
         var bodyGraph = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var locations = new Dictionary<string, SourceLocation>(StringComparer.Ordinal);
         var displayNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        var nodeModules = new Dictionary<string, string>(StringComparer.Ordinal);
         var externNodes = new HashSet<string>(StringComparer.Ordinal);
 
         // First pass: register every user function so name resolution can see
@@ -131,6 +137,7 @@ public sealed class CallGraph
                 bodyGraph[qualified] = new HashSet<string>(StringComparer.Ordinal);
                 locations[qualified] = func.Location;
                 displayNames[qualified] = func.Name;
+                nodeModules[qualified] = module.Name;
                 if (func.Kind == FunctionKind.Extern)
                     externNodes.Add(qualified);
 
@@ -155,6 +162,7 @@ public sealed class CallGraph
                 graph[key] = new HashSet<string>(StringComparer.Ordinal);
                 locations[key] = decl.Location;
                 displayNames[key] = typeName + " (check)";
+                nodeModules[key] = module.Name;
                 constrainedTypes.Add((module.Name, typeName, key, checks));
 
                 if (!typeByShortName.TryGetValue(typeName, out var towners))
@@ -224,7 +232,7 @@ public sealed class CallGraph
             }
         }
 
-        return new CallGraph(graph, bodyGraph, locations, displayNames, externNodes, byShortName, importsByModule);
+        return new CallGraph(graph, bodyGraph, locations, displayNames, nodeModules, externNodes, byShortName, importsByModule);
     }
 
     /// <summary>

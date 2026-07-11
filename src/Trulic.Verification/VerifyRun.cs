@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Verification;
@@ -15,6 +16,20 @@ public sealed record VerifyRun(
     IReadOnlyList<Diagnostic> Diagnostics,
     IReadOnlyList<VerificationResult> Results)
 {
+    /// <summary>
+    /// <see cref="Diagnostics"/> paired 1:1 with the module each came from,
+    /// where known. Diagnostic locations carry only line/column, so a
+    /// multi-file consumer routes each diagnostic to its source file through
+    /// <see cref="ModuleFiles"/> using this attribution; entries whose module
+    /// cannot be determined (e.g. host-compile errors) carry a null module.
+    /// </summary>
+    public IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics { get; init; } =
+        System.Array.Empty<ModuleDiagnostic>();
+
+    /// <summary>Module name → originating source file path, for diagnostic attribution.</summary>
+    public IReadOnlyDictionary<string, string> ModuleFiles { get; init; } =
+        new Dictionary<string, string>();
+
     /// <summary>
     /// True when any compiler error or verification failure/unverified
     /// state is present. Drives <c>compile verify</c>'s exit code.

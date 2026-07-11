@@ -404,6 +404,16 @@ public static class DiagnosticCodes
     /// </summary>
     public const string BuiltInTransitionRejectionType = "TRULIC2059";
 
+    /// <summary>
+    /// Two or more modules under analysis share the same declared name. Module
+    /// names are the identity every downstream pass keys on — symbol tables,
+    /// import resolution, and the emit namespace — so a duplicate silently
+    /// shadows one module's symbols and misroutes its diagnostics. Reported on
+    /// each colliding <c>module</c> declaration so both files point the author
+    /// at the clash; rename one.
+    /// </summary>
+    public const string DuplicateModule = "TRULIC2060";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

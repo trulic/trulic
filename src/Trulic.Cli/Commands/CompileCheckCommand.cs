@@ -49,12 +49,17 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             : TrulicProjectConfigLoader.Discover(settings.InputDir);
 
         foreach (var diag in configDiagnostics)
-            RenderDiagnostic(diag);
+            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
 
         var formattingOptions = config.Formatting ?? FormattingOptions.Default;
 
         var sw = Stopwatch.StartNew();
         var parsedModules = new List<ModuleDecl>();
+        // Diagnostic locations carry only line/column, so map each module back
+        // to its file to attribute semantic diagnostics across a multi-file
+        // project — without it every semantic error prints a bare (line,col)
+        // that is ambiguous between files whose line numbers overlap.
+        var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
         var errorCount = 0;
         var warningCount = 0;
         var formatDiagnostics = new List<(string FileName, Diagnostic Diagnostic)>();
@@ -70,6 +75,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             if (module is not null)
             {
                 parsedModules.Add(module);
+                moduleFiles[module.Name] = fileName;
                 if (settings.Verbose)
                 {
                     var declCount = module.Declarations.Count;
@@ -116,11 +122,14 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
 
         // Analyze
         var result = SemanticAnalyzer.Analyze(parsedModules, config);
-        var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.Diagnostics, config);
+        var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.ModuleDiagnostics, config);
 
-        foreach (var diag in effectiveDiagnostics)
+        foreach (var moduleDiag in effectiveDiagnostics)
         {
-            RenderDiagnostic(diag);
+            var diag = moduleDiag.Diagnostic;
+            var fileName = moduleDiag.ModuleName is not null
+                && moduleFiles.TryGetValue(moduleDiag.ModuleName, out var f) ? f : null;
+            DiagnosticOutput.WriteDiagnosticLine(diag, fileName);
             if (diag.Severity == DiagnosticSeverity.Error) errorCount++;
             if (diag.Severity == DiagnosticSeverity.Warning) warningCount++;
         }
@@ -134,7 +143,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             if (effective.Count == 0)
                 continue; // overridden to None
             var d = effective[0];
-            RenderDiagnostic(d, fileName);
+            DiagnosticOutput.WriteDiagnosticLine(d, fileName);
             if (d.Severity == DiagnosticSeverity.Error) errorCount++;
             if (d.Severity == DiagnosticSeverity.Warning) warningCount++;
         }
@@ -151,19 +160,4 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
         return 0;
     }
 
-    private static void RenderDiagnostic(Diagnostic diag, string? fileName = null)
-    {
-        var (color, prefix) = diag.Severity switch
-        {
-            DiagnosticSeverity.Error => ("red", "ERR"),
-            DiagnosticSeverity.Warning => ("yellow", "WRN"),
-            _ => ("blue", "INF")
-        };
-
-        var location = fileName is not null
-            ? $"{fileName}({diag.Location.Line},{diag.Location.Column})"
-            : $"({diag.Location.Line},{diag.Location.Column})";
-
-        AnsiConsole.MarkupLine($"  [{color}]{prefix} {diag.Code}[/] {location}: {Markup.Escape(diag.Message)}");
-    }
 }

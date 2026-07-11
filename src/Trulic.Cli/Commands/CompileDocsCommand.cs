@@ -93,10 +93,14 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             : TrulicProjectConfigLoader.Discover(settings.InputDir);
 
         foreach (var diag in configDiagnostics)
-            RenderDiagnostic(diag);
+            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
 
         var sw = Stopwatch.StartNew();
         var parsedModules = new List<ModuleDecl>();
+        // Map each module to its file so semantic diagnostics render with the
+        // owning file rather than a bare (line,col) that is ambiguous across a
+        // multi-file project (diagnostic locations carry no file identity).
+        var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
         var hasErrors = false;
 
         // Phase 1 — Parse
@@ -111,6 +115,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             if (module is not null)
             {
                 parsedModules.Add(module);
+                moduleFiles[module.Name] = fileName;
                 if (settings.Verbose)
                     // File names may contain '[' / ']', which Spectre would
                     // treat as markup. Always escape before interpolating.
@@ -132,10 +137,13 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         // Phase 2 — Analyze (whole-project, so cross-module references resolve)
         var result = SemanticAnalyzer.Analyze(parsedModules, config);
-        var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.Diagnostics, config);
-        foreach (var diag in effectiveDiagnostics)
+        var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.ModuleDiagnostics, config);
+        foreach (var moduleDiag in effectiveDiagnostics)
         {
-            RenderDiagnostic(diag);
+            var diag = moduleDiag.Diagnostic;
+            var fileName = moduleDiag.ModuleName is not null
+                && moduleFiles.TryGetValue(moduleDiag.ModuleName, out var f) ? f : null;
+            DiagnosticOutput.WriteDiagnosticLine(diag, fileName);
             if (diag.Severity == DiagnosticSeverity.Error)
                 hasErrors = true;
         }
@@ -207,7 +215,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var md = DocumentationMarkdownEmitter.Emit(module, config, externTaint, out var mdDiagnostics, verificationStatus, parsedModules);
-                foreach (var diag in mdDiagnostics) RenderDiagnostic(diag);
+                foreach (var diag in mdDiagnostics)
+                    DiagnosticOutput.WriteDiagnosticLine(diag, moduleFiles.GetValueOrDefault(module.Name));
                 var mdPath = Path.Combine(settings.OutputDir, module.Name + ".md");
                 File.WriteAllText(mdPath, md);
                 writtenPaths.Add(Path.GetFullPath(mdPath));
@@ -246,7 +255,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                     if (shape.Transitions is null) continue;
                     var statusUnion = MermaidEmitter.ResolveStatusUnion(shape.Transitions, shape.Fields, unions);
                     var mermaid = MermaidEmitter.Emit(shape, statusUnion);
-                    foreach (var diag in mermaid.Diagnostics) RenderDiagnostic(diag);
+                    foreach (var diag in mermaid.Diagnostics)
+                        DiagnosticOutput.WriteDiagnosticLine(diag, moduleFiles.GetValueOrDefault(module.Name));
                     if (string.IsNullOrWhiteSpace(mermaid.Diagram)) continue;
                     var path = Path.Combine(settings.OutputDir, $"{module.Name}.{shape.Name}.mmd");
                     File.WriteAllText(path, mermaid.Diagram);
@@ -259,7 +269,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                     if (entity.Transitions is null) continue;
                     var statusUnion = MermaidEmitter.ResolveStatusUnion(entity.Transitions, entity.Fields, unions);
                     var mermaid = MermaidEmitter.Emit(entity, statusUnion);
-                    foreach (var diag in mermaid.Diagnostics) RenderDiagnostic(diag);
+                    foreach (var diag in mermaid.Diagnostics)
+                        DiagnosticOutput.WriteDiagnosticLine(diag, moduleFiles.GetValueOrDefault(module.Name));
                     if (string.IsNullOrWhiteSpace(mermaid.Diagram)) continue;
                     var path = Path.Combine(settings.OutputDir, $"{module.Name}.{entity.Name}.mmd");
                     File.WriteAllText(path, mermaid.Diagram);
@@ -304,25 +315,6 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         AnsiConsole.Write(table);
         AnsiConsole.MarkupLine("[green]Documentation complete.[/]");
         return 0;
-    }
-
-    private static void RenderDiagnostic(Diagnostic diag, string? fileName = null)
-    {
-        var (color, prefix) = diag.Severity switch
-        {
-            DiagnosticSeverity.Error => ("red", "ERR"),
-            DiagnosticSeverity.Warning => ("yellow", "WRN"),
-            _ => ("blue", "INF")
-        };
-
-        // File names and diagnostic messages can legally contain characters
-        // that Spectre.Console treats as markup (`[`, `]`). Escape both before
-        // interpolating into the MarkupLine template.
-        var location = fileName is not null
-            ? $"{Markup.Escape(fileName)}({diag.Location.Line},{diag.Location.Column})"
-            : $"({diag.Location.Line},{diag.Location.Column})";
-
-        AnsiConsole.MarkupLine($"  [{color}]{prefix} {diag.Code}[/] {location}: {Markup.Escape(diag.Message)}");
     }
 
 }

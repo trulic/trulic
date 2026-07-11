@@ -402,61 +402,30 @@ public sealed class TrulicWorkspace
         // just in CI.
         var analysisResult = SemanticAnalyzer.Analyze(modules, _projectConfig);
 
-        // Attribute diagnostics to the module they originate from by matching
-        // the diagnostic's SourceLocation against each module's declaration range
+        // Attribute diagnostics to the module identity carried by semantic
+        // analysis. File-local line numbers overlap across open documents, so
+        // locations alone cannot determine the owning file.
         var diagsByModule = new Dictionary<string, List<Diagnostic>>();
         foreach (var module in modules)
             diagsByModule[module.Name] = new List<Diagnostic>();
 
-        // Precompute per-module line counts to avoid repeated O(n) lookups
-        // and O(content) CountLines calls inside the diagnostic loop.
-        var moduleLineCount = new Dictionary<string, int>();
-        foreach (var module in modules)
+        foreach (var moduleDiagnostic in analysisResult.ModuleDiagnostics)
         {
-            var docState = _documents.Values
-                .FirstOrDefault(s => s.Module?.Name == module.Name);
-            moduleLineCount[module.Name] = docState is not null
-                ? CountLines(docState.Content)
-                : (module.Declarations.Count > 0 ? module.Declarations[^1].Location.Line : 0);
-        }
-
-        foreach (var diag in analysisResult.Diagnostics)
-        {
-            // Find the module whose declarations contain this diagnostic's location.
-            // If only one module, all diagnostics belong to it.
-            if (modules.Count == 1)
+            if (moduleDiagnostic.ModuleName is not null
+                && diagsByModule.TryGetValue(moduleDiagnostic.ModuleName, out var moduleDiags))
             {
-                diagsByModule[modules[0].Name].Add(diag);
+                moduleDiags.Add(moduleDiagnostic.Diagnostic);
                 continue;
             }
 
-            // Each open document is a separate file/module, so attribute by
-            // checking if the diagnostic's line falls within the module's
-            // declaration range. Since each document is parsed independently,
-            // line numbers restart per file.
-            var attributed = false;
-            foreach (var module in modules)
+            if (modules.Count == 1)
             {
-                if (module.Declarations.Count == 0)
-                    continue;
-
-                var firstLine = module.Location.Line;
-                var maxLine = moduleLineCount[module.Name];
-
-                if (diag.Location.Line >= firstLine && diag.Location.Line <= maxLine)
-                {
-                    diagsByModule[module.Name].Add(diag);
-                    attributed = true;
-                    break;
-                }
+                diagsByModule[modules[0].Name].Add(moduleDiagnostic.Diagnostic);
+                continue;
             }
 
-            // Fallback: attribute to the first module rather than broadcasting
-            // to all modules, which would produce misleading duplicate diagnostics
-            if (!attributed)
-            {
-                diagsByModule[modules[0].Name].Add(diag);
-            }
+            foreach (var diagnostics in diagsByModule.Values)
+                diagnostics.Add(moduleDiagnostic.Diagnostic);
         }
 
         // Update each document state with analysis results.
@@ -486,16 +455,6 @@ public sealed class TrulicWorkspace
                 SymbolTable = symbolTable,
             };
         }
-    }
-
-    private static int CountLines(string text)
-    {
-        var count = 1;
-        foreach (var ch in text)
-        {
-            if (ch == '\n') count++;
-        }
-        return count;
     }
 
     private static bool IsParseDiagnostic(Diagnostic d) =>
