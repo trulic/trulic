@@ -179,6 +179,11 @@ public class TrulicMathTests
     [InlineData("3.0000000000000000000000000001", "3", TrulicRounding.Ceiling, "6")]
     [InlineData("5.9999999999999999999999999999", "3", TrulicRounding.Floor, "3")]
     [InlineData("5.9999999999999999999999999999", "3", TrulicRounding.Truncate, "3")]
+    // Negative mirrors: Floor/Ceiling swap sides of the grid for value < 0.
+    [InlineData("-3.0000000000000000000000000001", "3", TrulicRounding.Floor, "-6")]
+    [InlineData("-3.0000000000000000000000000001", "3", TrulicRounding.Away, "-6")]
+    [InlineData("-5.9999999999999999999999999999", "3", TrulicRounding.Ceiling, "-3")]
+    [InlineData("-5.9999999999999999999999999999", "3", TrulicRounding.Truncate, "-3")]
     public void RoundToIncrement_DirectedModes_PreserveDirectionNearGridBoundary(
         string value, string increment, TrulicRounding mode, string expected)
     {
