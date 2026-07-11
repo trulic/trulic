@@ -49,7 +49,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             : TrulicProjectConfigLoader.Discover(settings.InputDir);
 
         foreach (var diag in configDiagnostics)
-            RenderDiagnostic(diag);
+            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
 
         var formattingOptions = config.Formatting ?? FormattingOptions.Default;
 
@@ -129,7 +129,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             var diag = moduleDiag.Diagnostic;
             var fileName = moduleDiag.ModuleName is not null
                 && moduleFiles.TryGetValue(moduleDiag.ModuleName, out var f) ? f : null;
-            RenderDiagnostic(diag, fileName);
+            DiagnosticOutput.WriteDiagnosticLine(diag, fileName);
             if (diag.Severity == DiagnosticSeverity.Error) errorCount++;
             if (diag.Severity == DiagnosticSeverity.Warning) warningCount++;
         }
@@ -143,7 +143,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             if (effective.Count == 0)
                 continue; // overridden to None
             var d = effective[0];
-            RenderDiagnostic(d, fileName);
+            DiagnosticOutput.WriteDiagnosticLine(d, fileName);
             if (d.Severity == DiagnosticSeverity.Error) errorCount++;
             if (d.Severity == DiagnosticSeverity.Warning) warningCount++;
         }
@@ -160,19 +160,4 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
         return 0;
     }
 
-    private static void RenderDiagnostic(Diagnostic diag, string? fileName = null)
-    {
-        var (color, prefix) = diag.Severity switch
-        {
-            DiagnosticSeverity.Error => ("red", "ERR"),
-            DiagnosticSeverity.Warning => ("yellow", "WRN"),
-            _ => ("blue", "INF")
-        };
-
-        var location = fileName is not null
-            ? $"{fileName}({diag.Location.Line},{diag.Location.Column})"
-            : $"({diag.Location.Line},{diag.Location.Column})";
-
-        AnsiConsole.MarkupLine($"  [{color}]{prefix} {diag.Code}[/] {location}: {Markup.Escape(diag.Message)}");
-    }
 }

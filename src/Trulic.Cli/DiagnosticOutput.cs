@@ -1,11 +1,13 @@
+using Spectre.Console;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Cli;
 
 /// <summary>
-/// Shared rendering of parse diagnostics for CLI commands (#263): rustc-style
-/// source snippets with carets and help suggestions via
-/// <see cref="DiagnosticRenderer"/>.
+/// Shared rendering of diagnostics for CLI commands (#263): rustc-style source
+/// snippets with carets and help suggestions via <see cref="DiagnosticRenderer"/>
+/// for parse diagnostics, and a compact single line for the analysis /
+/// verification diagnostics every command surfaces.
 /// <para>
 /// Color follows the rustc heuristic: ANSI color when stdout is a terminal,
 /// plain text when piped or redirected, and always plain when the
@@ -23,6 +25,38 @@ internal static class DiagnosticOutput
         var rendered = DiagnosticRenderer.RenderAll(diagnostics, source, fileName, UseColor());
         Console.Out.WriteLine(rendered);
         Console.Out.WriteLine();
+    }
+
+    /// <summary>
+    /// Writes one diagnostic as a compact single line
+    /// (<c>ERR TRULICxxxx file(line,col): message</c>).
+    /// <para>
+    /// <paramref name="sourceFile"/> is <b>required, not optional</b>: a
+    /// <see cref="SourceLocation"/> carries only line/column, so the same
+    /// position is ambiguous across a multi-file project. Forcing every caller
+    /// to name the owning file — or pass <c>null</c> for a diagnostic that has
+    /// no single source, e.g. a <c>trulic.json</c> config error — keeps that
+    /// decision explicit at each call site instead of defaulting to a bare,
+    /// file-less location that silently misattributes.
+    /// </para>
+    /// </summary>
+    public static void WriteDiagnosticLine(Diagnostic diagnostic, string? sourceFile)
+    {
+        var (color, prefix) = diagnostic.Severity switch
+        {
+            DiagnosticSeverity.Error => ("red", "ERR"),
+            DiagnosticSeverity.Warning => ("yellow", "WRN"),
+            _ => ("blue", "INF"),
+        };
+
+        // File names and diagnostic messages can legally contain characters
+        // Spectre treats as markup (`[`, `]`); escape both before interpolating.
+        var location = sourceFile is not null
+            ? $"{Markup.Escape(sourceFile)}({diagnostic.Location.Line},{diagnostic.Location.Column})"
+            : $"({diagnostic.Location.Line},{diagnostic.Location.Column})";
+
+        AnsiConsole.MarkupLine(
+            $"  [{color}]{prefix} {diagnostic.Code}[/] {location}: {Markup.Escape(diagnostic.Message)}");
     }
 
     // NO_COLOR (https://no-color.org/) disables color by its mere presence,
