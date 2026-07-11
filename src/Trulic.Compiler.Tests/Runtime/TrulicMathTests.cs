@@ -176,6 +176,52 @@ public class TrulicMathTests
     }
 
     [Theory]
+    [InlineData("3.0000000000000000000000000001", "3", TrulicRounding.Ceiling, "6")]
+    [InlineData("5.9999999999999999999999999999", "3", TrulicRounding.Floor, "3")]
+    [InlineData("5.9999999999999999999999999999", "3", TrulicRounding.Truncate, "3")]
+    // Negative mirrors: Floor/Ceiling swap sides of the grid for value < 0.
+    [InlineData("-3.0000000000000000000000000001", "3", TrulicRounding.Floor, "-6")]
+    [InlineData("-3.0000000000000000000000000001", "3", TrulicRounding.Away, "-6")]
+    [InlineData("-5.9999999999999999999999999999", "3", TrulicRounding.Ceiling, "-3")]
+    [InlineData("-5.9999999999999999999999999999", "3", TrulicRounding.Truncate, "-3")]
+    public void RoundToIncrement_DirectedModes_PreserveDirectionNearGridBoundary(
+        string value, string increment, TrulicRounding mode, string expected)
+    {
+        Assert.Equal(D(expected), TrulicMath.RoundToIncrement(D(value), D(increment), mode));
+    }
+
+    [Fact]
+    public void RoundToIncrement_LargeValueAlreadyOnGrid_DoesNotOverflow()
+    {
+        Assert.Equal(
+            decimal.MaxValue,
+            TrulicMath.RoundToIncrement(decimal.MaxValue, 0.1m, TrulicRounding.HalfUp));
+    }
+
+    // decimal.MaxValue is odd, so `% 2` leaves it one increment short of the
+    // even grid: directed modes that land on the toward-zero multiple must not
+    // overflow computing the (unused) away-grid neighbor.
+    [Theory]
+    [InlineData(TrulicRounding.Truncate)]
+    [InlineData(TrulicRounding.Floor)]
+    public void RoundToIncrement_PositiveOffGridNearMaxValue_DoesNotOverflow(TrulicRounding mode)
+    {
+        Assert.Equal(
+            decimal.MaxValue - 1m,
+            TrulicMath.RoundToIncrement(decimal.MaxValue, 2m, mode));
+    }
+
+    [Theory]
+    [InlineData(TrulicRounding.Truncate)]
+    [InlineData(TrulicRounding.Ceiling)]
+    public void RoundToIncrement_NegativeOffGridNearMinValue_DoesNotOverflow(TrulicRounding mode)
+    {
+        Assert.Equal(
+            decimal.MinValue + 1m,
+            TrulicMath.RoundToIncrement(decimal.MinValue, 2m, mode));
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(-0.05)]
     public void RoundToIncrement_NonPositiveIncrement_Throws(double increment)
