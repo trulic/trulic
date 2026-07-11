@@ -252,8 +252,8 @@ public static class TrulicMath
 
     private static bool IsEvenIncrementMultiple(decimal multiple, decimal increment)
     {
-        var numerator = DecimalCoefficient(multiple) * BigInteger.Pow(10, DecimalScale(increment));
-        var denominator = DecimalCoefficient(increment) * BigInteger.Pow(10, DecimalScale(multiple));
+        var numerator = DecimalCoefficient(multiple) * new BigInteger(Pow10(DecimalScale(increment)));
+        var denominator = DecimalCoefficient(increment) * new BigInteger(Pow10(DecimalScale(multiple)));
         return (numerator / denominator).IsEven;
     }
 
