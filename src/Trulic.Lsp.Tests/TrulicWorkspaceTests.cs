@@ -327,6 +327,29 @@ public class TrulicWorkspaceTests
     }
 
     [Fact]
+    public void TwoOpenDocuments_WithSameModuleName_BothReportDuplicateModule()
+    {
+        // Attribution keys on module name, so two open files declaring the same
+        // module are inherently ambiguous. Rather than silently misroute their
+        // diagnostics, the analyzer flags the collision (TRULIC2060) on each,
+        // and both documents surface it.
+        var moduleSource = """
+            module Test.Dup
+
+            type Email: String
+            """;
+
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///first.trulic", moduleSource);
+        workspace.OpenDocument("file:///second.trulic", moduleSource);
+
+        var first = workspace.GetDiagnostics("file:///first.trulic");
+        var second = workspace.GetDiagnostics("file:///second.trulic");
+        Assert.Contains(first, d => d.Code == DiagnosticCodes.DuplicateModule);
+        Assert.Contains(second, d => d.Code == DiagnosticCodes.DuplicateModule);
+    }
+
+    [Fact]
     public void ValidDocument_ProducesNoDiagnostics()
     {
         var workspace = new TrulicWorkspace();

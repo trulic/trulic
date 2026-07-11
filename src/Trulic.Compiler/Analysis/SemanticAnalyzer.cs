@@ -70,6 +70,27 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, ReservedVariantNameAnalyzer.Analyze(module));
 
+        // Phase 0.3: reject duplicate module names (TRULIC2060). Module name is
+        // the identity every later pass keys on — the symbol-table map, import
+        // resolution, and the emit namespace — so two modules sharing a name
+        // silently shadow one another (the table map below is last-wins) and
+        // their diagnostics misroute. Flag every colliding declaration so both
+        // files point the author at the clash.
+        var nameCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
+        foreach (var module in modules)
+            nameCounts[module.Name] = nameCounts.TryGetValue(module.Name, out var c) ? c + 1 : 1;
+        foreach (var module in modules)
+        {
+            if (nameCounts[module.Name] > 1)
+                AddModuleDiagnostics(module.Name, [new Diagnostic(
+                    DiagnosticCodes.DuplicateModule,
+                    $"Module '{module.Name}' is declared more than once. Module names must be " +
+                    "unique — they key the symbol table, import resolution, and the emit " +
+                    "namespace. Rename one of the declarations.",
+                    DiagnosticSeverity.Error,
+                    module.Location)]);
+        }
+
         // Phase 1: build a symbol table per module
         var tables = new Dictionary<string, SymbolTable>();
         foreach (var module in modules)

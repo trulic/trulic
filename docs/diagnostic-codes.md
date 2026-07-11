@@ -84,6 +84,7 @@
 | TRULIC2057 | ReservedInvalidStateVariant |
 | TRULIC2058 | ReservedVariantsHolderName |
 | TRULIC2059 | BuiltInTransitionRejectionType |
+| TRULIC2060 | DuplicateModule |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

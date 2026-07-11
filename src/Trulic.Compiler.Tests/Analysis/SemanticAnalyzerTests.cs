@@ -615,4 +615,57 @@ public class SemanticAnalyzerTests
         var result = SemanticAnalyzer.Analyze([helpers, consumer]);
         Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.UnresolvedImport);
     }
+
+    [Fact]
+    public void DuplicateModuleName_IsReported_OnEachCollidingDeclaration()
+    {
+        // Module name is the identity every later pass keys on; two modules
+        // sharing a name would silently shadow one another (the table map is
+        // last-wins). Both declarations must be flagged (TRULIC2060) so either
+        // file points the author at the clash — and each diagnostic must carry
+        // its own module so LSP/CLI attribution routes it to the right file.
+        var first = ParseModule("""
+            module Test.Dup
+
+            type Email: String
+            """);
+        var second = ParseModule("""
+            module Test.Dup
+
+            type Phone: String
+            """);
+
+        var result = SemanticAnalyzer.Analyze([first, second]);
+
+        var dupes = result.ModuleDiagnostics
+            .Where(md => md.Diagnostic.Code == DiagnosticCodes.DuplicateModule)
+            .ToList();
+        Assert.Equal(2, dupes.Count);
+        Assert.All(dupes, md =>
+        {
+            Assert.Equal("Test.Dup", md.ModuleName);
+            Assert.Equal(DiagnosticSeverity.Error, md.Diagnostic.Severity);
+            Assert.Contains("Test.Dup", md.Diagnostic.Message);
+            Assert.Equal(1, md.Diagnostic.Location.Line); // the `module` header line
+        });
+    }
+
+    [Fact]
+    public void DistinctModuleNames_ProduceNoDuplicateDiagnostic()
+    {
+        var a = ParseModule("""
+            module Test.A
+
+            type Email: String
+            """);
+        var b = ParseModule("""
+            module Test.B
+
+            type Phone: String
+            """);
+
+        var result = SemanticAnalyzer.Analyze([a, b]);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateModule);
+    }
 }
