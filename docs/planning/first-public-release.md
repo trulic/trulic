@@ -56,7 +56,7 @@ way the verifier can assert something false.
 |---|---|
 | #499 | Proof/conjecture discharge ignores function `check` preconditions — spurious `Failed` with counter-examples the function rejects, **and the false verdict is cached**. |
 | #458 | Module VCs and proof envelopes ignore cross-module context and refined-alias checks — false verdicts in both directions. |
-| #457 | SMT / sampler / runtime disagree on the integer model (unbounded ℤ vs BigInteger vs checked `long`). Needs a decision (ADR-0008 territory), then alignment. |
+| #457 | SMT / sampler / runtime disagree on the integer model. Scoped by the options analysis on the issue: keep ADR-0008's two-model split, extend `ProofRefusalPredicate` with an overflow-freedom side-condition (discharged over ℤ, refuse on failure/unknown), widen the sampler's boundary set to full width, and amend ADR-0008 so `Verified` = total. Not open-ended — the lean (option b) is recorded on the issue. |
 | #500 | Check-satisfiability VC reports uninhabited types as `Verified`. |
 | #459 | Rejection-completeness `Verified` is a syntactic-presence check presented as an existence proof — either strengthen it or relabel the outcome honestly. |
 
@@ -77,6 +77,7 @@ first-session showstopper for an evaluator.
 | #463 | SemanticAnalyzer accepts invalid programs that only fail in generated C# — errors must surface in Trulic terms, not as Roslyn errors in generated code. |
 | #495 | Same-line `with { … }` on a transition arrow parses as expression suffix — dual AST by line break, TRULIC3001 bypass, uncompilable C#. |
 | #471 | Emitted date parsing / runtime `ToString` / verify traces are machine-locale-dependent — verification results differ by machine. |
+| #452 | Codegen injects `UtcNow`/`NewGuid()`/`0UL` defaults for omitted capabilities — non-deterministic values manufactured inside the deterministic kernel, and an ABI change that gets harder after adoption. Host wrapper owns defaults. |
 | #359 | `rounded … to 0` hardcodes a 64-bit cast, breaking Int32-typed result contexts. |
 | #503 | Mermaid emitter markdown injection corrupts committed generated docs (the flagship "living documentation" artifact). |
 
@@ -97,21 +98,22 @@ repo's own `examples/`.
 | #468 | Rejection call-graph holes (by-name granularity, alias-qualified calls invisible). |
 | #469 | Import resolution is file-enumeration-order dependent — same project, different results by OS. |
 | #461 | Parser silently deletes a statement on a parse error inside an `if` block — recovered "success" with altered semantics. |
-| #506 | Live verification never seeds workspace modules — cross-module results wrong until every file is manually opened. |
+| #506 | Live verification never seeds workspace modules (`Initialize` is called only from tests) — cross-module results wrong until every file is manually opened. Cheap fix: call it from `OnInitialize` with the already-loaded workspace modules. |
+
+| #391 | Undefined function/value references pass semantic analysis entirely and only fail in generated C# (`TRULIC2002` exists but is emitted solely by the `move` refactor) — same family as #463, promoted to blocking: a typo'd name is the first error every newcomer makes. |
 
 Medium tail, strongly recommended: #498 (analysis reach holes: tables in match arms,
 projection handlers), #470 (union inference guesses smallest superset → false
-non-exhaustive), #512 + #483 (parser correctness/DX rounds), #391 (undefined
-references only fail in generated C# — same family as #463).
+non-exhaustive), #512 + #483 (parser correctness/DX rounds).
 
 ## Workstream 4 — First 30 minutes (T4)
 
 | Issue | Why it blocks |
 |---|---|
-| #342 | `trulic init` scaffolds almost nothing — no csproj, tool manifest, or generator reference. This *is* the getting-started path. |
-| #479 | `trulic.json` handling broken across CLI and LSP: config errors exit 0, relative `--input` discovery fails, schema rejects its own config. |
+| #342 | `trulic init` scaffolds almost nothing — no csproj, tool manifest, or generator reference, and its "Next steps" reference the removed `compile run`. This *is* the getting-started path, and a pinned-tool scaffold is also the prerequisite for any future default-on build gate (#294). |
+| #479 | `trulic.json` handling broken across CLI and LSP: config errors exit 0 (inconsistently — `format`/`fix` hard-fail), relative `--input` discovery fails, LSP never reloads config, schema rejects the repo's own config. |
 | #508 | getting-started / architecture / CONTEXT still document the xUnit surface that 0.2.0 removed — the tutorial doesn't work as written. |
-| #505 | LSP `move` / Extract Type **corrupt files** (dangling imports, dropped `because` clauses). Fix, or gate the refactors off for launch — shipping data loss is worse than shipping fewer refactors. |
+| #505 | LSP `move` / Extract Type **corrupt files** three ways (dangling target import, imports inserted before `namespace` → unparseable file, multi-line `check` mangled with silent `because` loss). All empirically confirmed with fix sites identified — fix, or gate the refactors off for launch; shipping data loss is worse than shipping fewer refactors. |
 | #484 | Extension activation fails with a raw error when the CLI isn't on PATH — likely the first thing a Marketplace installer sees. |
 | #481 | CLI exit codes: unknown `--logger` exits 0, `proof status` skips unparseable files — CI recipes in docs must be trustworthy. |
 | #507 | LSP surface gaps (dead go-to-definition on module names, completion suggesting nonexistent constructs). |
@@ -123,7 +125,12 @@ unimplemented, remove it from the spec or move it to an explicit "planned" appen
 Implementing is optional; lying is not. Mostly editorial work, parallelizable.
 
 - #476 — spec documents unimplemented `foreach`, map literals, tuple destructuring,
-  §3.9.8 intrinsics, §3.12 LINQ API as shipped.
+  §3.9.8 intrinsics, §3.12 LINQ API as shipped. Note severity: the *flagship §6.1
+  verify example* uses map literals that don't parse, and several documented forms
+  pass `compile check` then fail codegen. Adopt the issue's suggested permanent fix:
+  **a CI job that extracts every fenced `.trulic` block from the docs and runs
+  `compile check` on it** — this prevents the entire T3 class from recurring and is a
+  go/no-go item below.
 - #477 — physical units documented as shipped; actually a no-op with dead diagnostic
   codes. Remove from spec; park implementation with #368.
 - #387 — pipe `|>`, operator lifting, implicit input binding advertised but stubs.
@@ -139,8 +146,14 @@ Implementing is optional; lying is not. Mostly editorial work, parallelizable.
   blocks) invisible in generated docs and the doc-artifact schema — the living-docs
   demo undersells itself.
 - #406 — doc emitters render `@PII`/`@Secret` sample values unredacted; the governance
-  promise must hold in the flagship artifact (decide + implement redaction or a loud
-  opt-in).
+  promise must hold in the flagship artifact. Launch-minimum scope per the issue:
+  redact `@Secret` (and `blocks [...]`-bearing tags) with a doc-emitter test; the
+  `@PII` policy (mask vs author-chosen fakes + lint) can be decided without blocking.
+- Division semantics honesty: the reference's division matrix implies `/` rejects with
+  `DivisionError`, but codegen emits a raw divide and `DivideByZeroException` escapes
+  (#355). The full fix needs the numeric type/effect-inference layer (large,
+  post-launch — see non-blockers); for launch, fix the *docs* to state the actual 0.x
+  semantics (div-by-zero is a defect, `DivisionError` reserved) so T3 holds.
 
 ## Workstream 6 — Runtime & stdlib safety
 
@@ -148,9 +161,9 @@ Implementing is optional; lying is not. Mostly editorial work, parallelizable.
 |---|---|
 | #472 | `ParseResult.Failure(empty)` becomes a null success; `ValidationResult.Error()` an error with no errors — boundary-parser trust. |
 | #474 | `DomainOutcome` record equality is broken; `ToUtf8`/`FromUtf8` not a round-trip for unpaired surrogates. |
-| #511 | A legally stored value in `TrulicMap` can never be read back (`Get` throws). |
-| #431 | `TrulicMap` iteration order is per-process nondeterministic — a determinism landmine in a language that promises determinism. |
-| #436 | stdlib `Security`: PBKDF2 with no salt/iteration floor. A correctness-branded language cannot ship an unsafe-by-default crypto surface — fix floors, or cut/mark the module experimental. |
+| #511 | A legally stored null in `TrulicMap` makes `Get` throw — write succeeds, read always crashes; `Option.Map` shares the null trap. Enforce no-null at every write entry point. |
+| #431 | `TrulicMap` iteration/`ToString` order is per-process nondeterministic (randomized string hashing) — already reaches verify traces and generated docs, and becomes a silent determinism break the day any map-iteration intrinsic ships. Cheap fix (sorted backing store); do it before public ABI exposure. |
+| #436 | stdlib `Security`: PBKDF2 accepts empty salt / `iterations: 1` silently. Launch scope per the issue: add `check` floors (salt ≥ 8, documented iteration minimum) — small; the MD5/SHA1 misuse-prevention *policy* can be decided post-launch. |
 
 Should-fix or de-scope by marking the module experimental: #434/#395 (Money gaps),
 #435 (Base64 error reporting), #393 (List/Map `.get` asymmetry), #475 (runtime DX, low).
@@ -163,17 +176,31 @@ Should-fix or de-scope by marking the module experimental: #434/#395 (Money gaps
 **Contract pinning before external consumers exist:**
 - #293 — pin the `VerificationResult` schema in `docs/spec/` (explicitly flagged
   "before v1.0"; do it before *anyone external* writes a consumer).
-- #294 — MSBuild target for build-time verification gating. The design philosophy says
-  "the build fails"; today that's only true if you wire the CLI yourself. This makes
-  the core promise real for `dotnet build` users — strongly recommended for launch.
+- #294 — build-time verification gating. Its own acceptance is "a decision is
+  recorded", and the costs it documents (Z3 native binaries in every adopter build,
+  SDK-floor rise, MSBuild incremental complexity) argue against implementing for
+  launch. Launch scope: record the ADR (opt-in target later / never), and make the
+  "build fails" promise true via the documented CI story — #342's scaffold and the
+  getting-started guide wire `compile verify` into CI by default.
 
 **Decisions to lock before launch** (cheap to decide now, expensive after adoption;
 deciding ≠ fully implementing beyond the soundness fixes):
-- #457 — the integer model (blocks W1 anyway).
-- #493 — module identity: name vs FQN.
-- #355 — division by zero: reject with `DivisionError` vs defect.
-- #384 — positional vs named variant construction (or keep both, documented).
-- #382/#383 — verify-row grammar (touches every verify block ever written).
+- #457 — integer model: lean recorded on the issue (keep ℤ + overflow-freedom
+  refusal); ratify and amend ADR-0008. Blocks W1 anyway.
+- #493 — module identity: **decided** (Option A — `Name` is the sole identity,
+  namespace stays emit-only). Remaining work is the short ADR plus one reference
+  paragraph.
+- #384 — positional vs named variant construction (same variant currently accepts
+  both; positional silently reintroduces the argument-order bug class).
+- #382/#383 — verify-row grammar: the subject-less `(args)` row (copy-paste retarget
+  hazard, `(n)` 1-tuple vs grouping ambiguity) and the mixed colon/colon-less `is { }`
+  assertion grammar. Touches every verify block ever written — the single most
+  user-visible grammar decision; decide and document even if lints come later.
+- #355 — division by zero: reclassified after deep-read. The full reject-with-
+  `DivisionError` fix requires per-expression type/effect inference the analyzer
+  doesn't have — too large for the launch window. Decide the 0.x stance (defect,
+  documented; `DivisionError` reserved) and align the docs (W5); implementation pairs
+  with the numeric-inference layer post-launch.
 
 **Publication mechanics (no code, do early, mostly parallel):**
 1. Reserve names now: NuGet.org account + `Trulic.*` ID prefix reservation; VS Code
@@ -190,10 +217,18 @@ deciding ≠ fully implementing beyond the soundness fixes):
 5. Label `good first issue` on a handful of curated items.
 
 **Launch collateral:**
-- #273 — the sample app (Trulic + ASP.NET Core + Postgres subscription billing) is the
-  single highest-leverage credibility artifact: it proves the functional-core /
-  imperative-shell story end-to-end and becomes the announcement's centerpiece.
-  Strongly recommended for launch; also unblocks #302's corpus.
+- #273 — the sample app (subscription billing on ASP.NET Core + EF/Postgres, outbox,
+  hosted-service triggers, CI with verify + docs-drift gates) is the single
+  highest-leverage credibility artifact and the announcement's centerpiece — the issue
+  itself calls the missing end-to-end sample "the single biggest practical adoption
+  blocker." Deep-read caveats: it's planned as a **separate repo**
+  (`trulic/sample-subscription-billing`), it's the largest single work item in this
+  plan, and the issue body predates ADR-0002 (verify-as-`[Fact]`s) and assumes the
+  #269/#270 boundary-parser contract — re-scope it against the current toolchain
+  before starting. It will also flush residual W2/W3 bugs, so schedule it *after* the
+  correctness sweep with slack. If the timeline demands, a trimmed cut (no Postgres/
+  outbox; in-memory host, same domain) still delivers most of the credibility; decide
+  at Phase 3 entry. Also unblocks #302's corpus.
 - Positioning: lead with "the verification layer for AI-written business logic" —
   machine-checkable obligations that agent-generated code can't drift past — alongside
   the classic DDD/living-documentation story.
@@ -212,8 +247,11 @@ deciding ≠ fully implementing beyond the soundness fixes):
   #309 (stdlib hashing/dep policy), #66 (package manager), #346, #338, #339, #341,
   #352, #250, #165.
 - Ergonomics/spec-completion that the preview banner honestly covers: #365, #367,
-  #369, #370, #373–#379, #386, #394, #396–#401, #403, #417, #418, #428, #425, #452,
+  #369, #370, #373–#379, #386, #394, #396–#401, #403, #417, #418, #428, #425,
   #302, #337, #362, #440. Triage individually post-launch.
+- #355 implementation (fallible `/` with `Result`-threading) — pairs with the
+  numeric type/effect-inference layer; only the docs-honesty half (W5) and the 0.x
+  stance decision block launch.
 
 ## Sequencing
 
@@ -243,6 +281,8 @@ public; announce.
 - [ ] Getting-started dry run passes on a clean machine via public artifacts only.
 - [ ] LSP refactors either fixed (#505) or disabled; no known data-loss paths.
 - [ ] Spec contains no feature that doesn't exist (#476, #477, #387 resolved by cut or mark).
+- [ ] Docs-snippets CI gate: every fenced `.trulic` block in `docs/` passes `compile check`.
+- [ ] Runtime determinism: `TrulicMap` iteration/`ToString` stable across processes (#431); no injected capability defaults (#452).
 - [ ] SECURITY.md, README banner, CHANGELOG current; #312 checklist synced.
 - [ ] NuGet prefix + Marketplace publisher reserved; secrets in place; dress-rehearsal
       publish completed.
