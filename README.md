@@ -15,10 +15,10 @@
 |---|---|---:|:--:|
 | `analysis` | 59% | 90% | 🔴 |
 | `syntax` | 75% | 90% | 🔴 |
-| `codegen-core` | 68% | 85% | 🔴 |
-| `codegen-docs` | 70% | 70% | 🟢 |
+| `codegen-core` | 69% | 85% | 🔴 |
+| `codegen-docs` | 70% | 70% | 🔴 |
 | `formatting` | 47% | 70% | 🔴 |
-| `misc` | 79% | 80% | 🔴 |
+| `misc` | 78% | 80% | 🔴 |
 <!-- mutation-shards:end -->
 
 > [!IMPORTANT]
