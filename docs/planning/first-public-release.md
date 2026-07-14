@@ -187,9 +187,17 @@ Should-fix or de-scope by marking the module experimental: #434/#395 (Money gaps
 deciding ≠ fully implementing beyond the soundness fixes):
 - #457 — integer model: lean recorded on the issue (keep ℤ + overflow-freedom
   refusal); ratify and amend ADR-0008. Blocks W1 anyway.
-- #493 — module identity: **decided** (Option A — `Name` is the sole identity,
-  namespace stays emit-only). Remaining work is the short ADR plus one reference
-  paragraph.
+- #493 — module identity: **refined decision** (see the 2026-07-14 issue comment).
+  Identity stays the full dotted module name (Option A core), but the `namespace`
+  clause is **removed from the language** — the emit namespace lives only in
+  `trulic.json`. The removal is a breaking language change and belongs before launch
+  (it also moots #400 and #505's insert-before-`namespace` corruption mode). The
+  companion opt-in folder-derived module-name prefixes (`trulic.json` setting; folder
+  path supplies the prefix, file declares the leaf) is additive and non-breaking —
+  strongly desirable for launch ergonomics but can ship right after if the window
+  demands; its move-file-equals-rename semantics must be settled together with the
+  #505 LSP rework either way. ADR records both plus the vendor-prefix convention for
+  the future package ecosystem (#66).
 - #384 — positional vs named variant construction (same variant currently accepts
   both; positional silently reintroduces the argument-order bug class).
 - #382/#383 — verify-row grammar: the subject-less `(args)` row (copy-paste retarget
