@@ -140,6 +140,13 @@ internal static class MatchExhaustivenessGenerator
                     solver.Assert(encoder.EncodeBool(clause.Condition, valueEnv));
                 }
             }
+            // #500 — domain axioms recorded while encoding the guards (e.g.
+            // `length >= 0` for a heuristic-fallback size projection) restrict
+            // the uncovered-input search to values that can exist.
+            foreach (var axiom in encoder.DomainAxioms)
+            {
+                solver.Assert(axiom);
+            }
             solver.Assert(ctx.MkNot(coverage));
             var status = solver.Check();
 

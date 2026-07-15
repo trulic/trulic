@@ -177,6 +177,14 @@ internal static class CheckSatisfiabilityGenerator
             conditions.Add(encoder.EncodeBool(clause.Condition, env));
         }
 
+        // #500 — domain axioms recorded while encoding (e.g. `length >= 0`
+        // for a `.length` projection with no field-type resolution) are
+        // facts about every value, so they conjoin with the checks. Without
+        // them the solver satisfies `Content.length == -1` and reports an
+        // uninhabited type as inhabited. Added after the check encoding so
+        // every projection has been seen.
+        conditions.AddRange(encoder.DomainAxioms);
+
         BoolExpr conjunction = conditions.Count switch
         {
             0 => ctx.MkTrue(),
