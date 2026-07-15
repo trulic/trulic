@@ -454,14 +454,19 @@ public static class TransitionAnalyzer
             };
         }
 
-        // Strategy 1: subject is a bare identifier — resolve via parameter types
-        if (match.Subject is IdentifierExpr subjectId &&
-            paramTypes.TryGetValue(subjectId.Name, out var typeName))
+        // Strategy 1: resolve the subject's declared type. This covers a bare
+        // parameter (`s`) and, per #470, a field/member access (`h.S`): the
+        // declared type of the accessed field is consulted directly rather than
+        // guessing a union whose variants happen to be a superset of the arm
+        // names. When the subject resolves to a known non-union type we stop
+        // here — falling through to the bare-name search would invent a union
+        // the author never matched on (the #470 false positive).
+        var declaredTypeName = ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
+        if (declaredTypeName is not null)
         {
-            var entry = symbols.ResolveType(typeName);
+            var entry = symbols.ResolveType(declaredTypeName, includeErrorTypes: true);
             var subject = FromTypeEntry(entry, symbols);
             if (subject is not null) return subject;
-            // Known non-union parameter type — skip strategies 2/3 to avoid false positives
             if (entry is not null) return null;
         }
 
@@ -477,7 +482,14 @@ public static class TransitionAnalyzer
             if (subject is not null) return subject;
         }
 
-        // Strategy 3: bare/call patterns — find a union/error whose variants are a superset
+        // Strategy 3: bare/call patterns with an unresolvable subject type — find
+        // a union/error whose variants are a superset of the arm names. #470: this
+        // must not guess when more than one union qualifies. Guessing the
+        // lexicographically smallest superset attributes the match to a union the
+        // author never named and reports its extra variants as uncovered (a false
+        // TRULIC2030). Only resolve when exactly one union is a superset, so the
+        // choice is unambiguous; otherwise leave the subject unresolved and emit
+        // nothing.
         var bareNames = new HashSet<string>(
             match.Arms
                 .Select(a => ExtractPatternVariantName(a.Pattern))
@@ -487,26 +499,64 @@ public static class TransitionAnalyzer
 
         if (bareNames.Count > 0)
         {
-            MatchSubject? best = null;
+            MatchSubject? onlyCandidate = null;
             foreach (var entry in symbols.AllTypes)
             {
                 var candidate = FromTypeEntry(entry, symbols);
-                if (candidate is not null)
-                {
-                    var variantNames = new HashSet<string>(
-                        candidate.Variants.Select(v => v.Name), StringComparer.Ordinal);
-                    if (bareNames.IsSubsetOf(variantNames))
-                    {
-                        if (best is null ||
-                            StringComparer.Ordinal.Compare(candidate.Name, best.Name) < 0)
-                            best = candidate;
-                    }
-                }
+                if (candidate is null)
+                    continue;
+                var variantNames = new HashSet<string>(
+                    candidate.Variants.Select(v => v.Name), StringComparer.Ordinal);
+                if (!bareNames.IsSubsetOf(variantNames))
+                    continue;
+
+                // A second distinct superset union makes the subject ambiguous —
+                // suppress rather than pick one. `AllTypes` can yield the same
+                // declaration twice (bare + alias-qualified name), so compare by
+                // union name before declaring ambiguity.
+                if (onlyCandidate is not null &&
+                    !string.Equals(onlyCandidate.Name, candidate.Name, StringComparison.Ordinal))
+                    return null;
+                onlyCandidate = candidate;
             }
-            return best;
+            return onlyCandidate;
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Resolves the declared type name of a match subject: a bare parameter
+    /// (via <paramref name="paramTypes"/>) or a field/member access chain
+    /// (<c>h.S</c>, <c>a.b.c</c>) resolved through the accessed shape/entity's
+    /// field declarations. Returns null when the subject is neither, leaving the
+    /// bare-name superset search (strategy 3) to run. See #470.
+    /// </summary>
+    private static string? ResolveSubjectTypeName(
+        AstNode subject,
+        Dictionary<string, string> paramTypes,
+        SymbolTable symbols)
+    {
+        switch (subject)
+        {
+            case IdentifierExpr id:
+                return paramTypes.TryGetValue(id.Name, out var typeName) ? typeName : null;
+            case MemberAccessExpr member:
+            {
+                var objectTypeName = ResolveSubjectTypeName(member.Object, paramTypes, symbols);
+                if (objectTypeName is null)
+                    return null;
+                var fields = symbols.ResolveType(objectTypeName)?.Declaration switch
+                {
+                    ShapeDecl s => s.Fields,
+                    EntityDecl e => e.Fields,
+                    _ => null
+                };
+                return fields?.FirstOrDefault(f => f.Name == member.MemberName)?.Type.Name;
+            }
+            default:
+                return null;
+        }
     }
 
     private static List<MatchExpr> FindMatches(AstNode node)

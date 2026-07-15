@@ -494,11 +494,13 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void Match_Strategy3_DeterministicUnionSelection()
+    public void Match_Strategy3_AmbiguousUnion_NoFalseWarning()
     {
-        // Two unions share variant names; strategy 3 should deterministically
-        // pick the same one regardless of registration order.
-        // Use a non-parameter subject (binary expr) so strategy 1 doesn't short-circuit.
+        // #470: when the subject's declared type can't be resolved and the arm
+        // names are a subset of more than one union, the analyzer must not guess
+        // the lexicographically smallest superset — that produces a spurious
+        // TRULIC2030 against a union the author never named. Here the subject is
+        // an Integer (a + b), which is not either union, so no warning is right.
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
             union Beta { X, Y, Z }
@@ -511,11 +513,100 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        // Alpha comes first lexicographically, so it should be chosen
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_Strategy3_SingleCandidateUnion_StillWarns()
+    {
+        // The un-guessed strategy-3 path is still useful when exactly one union
+        // is a superset of the arm names — the subject type is unresolvable but
+        // the union is unambiguous, so a missing variant is a real gap.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Alpha { X, Y, Z }
+            pure Pick(a: Integer, b: Integer): String {
+              return match a + b {
+                X => "x"
+                Y => "y"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
         Assert.NotNull(warning);
         Assert.Contains("Alpha", warning.Message);
         Assert.Contains("Z", warning.Message);
+    }
+
+    [Fact]
+    public void Match_FieldSubject_ResolvesDeclaredUnion_ExhaustiveNoWarning()
+    {
+        // #470 repro: two unions where one (Alpha) is a strict superset of the
+        // other (Beta). Matching a field declared as Beta and covering both of
+        // Beta's variants is exhaustive; the analyzer must resolve S's declared
+        // type (Beta) instead of guessing the superset Alpha (which would report
+        // 'Pending' uncovered).
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Alpha { Active, Closed, Pending }
+            union Beta { Active, Closed }
+            shape Holder { S: Beta }
+            pure Describe(h: Holder): String {
+              return match h.S {
+                Active => "a"
+                Closed => "c"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_FieldSubject_ResolvesDeclaredUnion_NonExhaustiveWarnsOnDeclaredUnion()
+    {
+        // The mirror of the exhaustive case: a field declared as Alpha whose
+        // match omits 'Pending' must warn against Alpha (the declared type),
+        // never against the coincidental superset/subset Beta.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Alpha { Active, Closed, Pending }
+            union Beta { Active, Closed }
+            shape Holder { S: Alpha }
+            pure Describe(h: Holder): String {
+              return match h.S {
+                Active => "a"
+                Closed => "c"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.NotNull(warning);
+        Assert.Contains("Alpha", warning.Message);
+        Assert.Contains("Pending", warning.Message);
+    }
+
+    [Fact]
+    public void Match_FieldSubject_NonUnionField_NoWarning()
+    {
+        // A field access resolving to a known non-union type must short-circuit
+        // (like the bare-parameter strategy-1 guard) rather than falling through
+        // to the bare-name superset search and inventing a union.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Alpha { Active, Closed }
+            shape Holder { Count: Integer }
+            pure Describe(h: Holder): String {
+              return match h.Count {
+                Active => "a"
+                Closed => "c"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
     }
 
     [Fact]
