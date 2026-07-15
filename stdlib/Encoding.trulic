@@ -42,11 +42,15 @@ public extern ToBase64(data: Bytes): String
 
 /// Converts Base64 string to bytes.
 /// Accepts standard Base64 with or without padding.
-/// Returns error for invalid Base64 characters.
+/// Returns an error for invalid characters, impossible data lengths,
+/// or wrong padding counts — each with its own variant.
 public extern FromBase64(text: String): Result<Bytes, EncodingError>
   verify "decodes valid base64, rejects invalid" {
     ("YWJj") == Bytes.FromString("abc")
+    ("YWJjZA") == Bytes.FromString("abcd")
     ("@@") rejects EncodingError.InvalidBase64Character
+    ("AAAAA") rejects EncodingError.InvalidBase64Length
+    ("AA=") rejects EncodingError.InvalidBase64Padding
   }
 
 // =============================================================================
@@ -84,6 +88,12 @@ error EncodingError {
 
   /// Invalid Base64 character encountered
   InvalidBase64Character(Position: Integer, Character: String)
+
+  /// Base64 data length is structurally impossible (data length ≡ 1 mod 4)
+  InvalidBase64Length(Length: Integer)
+
+  /// Base64 padding count does not match the data length
+  InvalidBase64Padding(Expected: Integer, Actual: Integer)
 
   /// Invalid UTF-8 byte sequence
   InvalidUtf8Sequence(Position: Integer)

@@ -58,25 +58,30 @@ public static partial class EncodingFunctions
         }
 
         // The contract accepts Base64 "with or without padding". A data portion
-        // length ≡ 1 (mod 4) is never valid Base64.
+        // length ≡ 1 (mod 4) is never valid Base64 — a *structural* failure
+        // (#435), reported as such rather than blaming a single character.
         int rem = dataLen % 4;
         if (rem == 1)
             return Result.Error<byte[], EncodingError>(
-                EncodingError.InvalidBase64Character(dataLen, text));
+                EncodingError.InvalidBase64Length(dataLen));
 
         // Padding must be either absent or *exactly* correct for the data
         // length — `2 => "=="`, `3 => "="`, else none. Wrong-count padding
-        // ("AA=", "AAAA=", "====") is malformed, not "unpadded", and is
-        // rejected at the first stray '=' rather than silently re-padded.
+        // ("AA=", "AAAA=", "====") is malformed, not "unpadded" (#435): the
+        // payload carries the expected vs supplied '=' count.
         int suppliedPad = text.Length - dataLen;
         int expectedPad = rem switch { 2 => 2, 3 => 1, _ => 0 };
         if (suppliedPad != 0 && suppliedPad != expectedPad)
             return Result.Error<byte[], EncodingError>(
-                EncodingError.InvalidBase64Character(dataLen, text));
+                EncodingError.InvalidBase64Padding(expectedPad, suppliedPad));
 
         var padded = rem switch { 2 => text.Substring(0, dataLen) + "==", 3 => text.Substring(0, dataLen) + "=", _ => text.Substring(0, dataLen) };
 
         // Safety net: never let a FormatException escape the domain boundary.
+        // After the alphabet/length/padding checks above this is unreachable in
+        // practice; if it ever fires we have no character position, so report
+        // the one honest payload we have — the data length — instead of
+        // fabricating position 0 with the whole input as the "character" (#435).
         try
         {
             return Result.Ok<byte[], EncodingError>(Convert.FromBase64String(padded));
@@ -84,7 +89,7 @@ public static partial class EncodingFunctions
         catch (FormatException)
         {
             return Result.Error<byte[], EncodingError>(
-                EncodingError.InvalidBase64Character(0, text));
+                EncodingError.InvalidBase64Length(dataLen));
         }
     }
 
