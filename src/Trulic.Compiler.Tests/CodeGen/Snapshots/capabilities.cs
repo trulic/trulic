@@ -11,6 +11,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.Capabilities;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class CapabilitiesFunctions
 {
     /// <remarks>

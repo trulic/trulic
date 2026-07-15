@@ -31,6 +31,7 @@ public static class ShapeEmitter
             : "";
 
         sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl)));
+        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public sealed record {name}{typeParamStr}(");
         sb.AppendLine($"    {paramList}){baseClause}");
         sb.AppendLine("{");

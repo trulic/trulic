@@ -1,0 +1,28 @@
+module Snapshot.TableUnion
+
+// Pins the emitted switch for a `table` whose columns dispatch on union
+// variants alongside a Boolean: a bare variant pattern in a row must emit
+// the qualified `Union.Variants.Name` type pattern, exactly as a match arm
+// does. Regression pin for the rewriter gap where table rows leaked bare
+// variant names into C#.
+
+union Signal {
+  Green
+  Amber
+  Red
+}
+
+pure Advice(signal: Signal, urgent: Boolean): String
+  verify "Advice grid" {
+    (Signal.Green, false) == "go"
+    (Signal.Amber, true) == "go"
+    (Signal.Amber, false) == "stop"
+    (Signal.Red, false) == "stop"
+  }
+{
+  return table (signal, urgent) {
+    (Green, _) => "go"
+    (Amber, true) => "go"
+    (_, _) => "stop"
+  };
+}

@@ -17,6 +17,7 @@ namespace Test.EntitySnapshot;
 ///   <item><description>value &gt;= 0.0 rejects InvalidMoney(&quot;must be non-negative&quot;)</description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Money(
     decimal Value) : IComparable<Money>
 {
@@ -104,6 +105,7 @@ namespace Test.EntitySnapshot;
 ///   <item><description><c>Paid</c></description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record OrderStatus
 {
     private OrderStatus() { }
@@ -180,6 +182,7 @@ namespace Test.EntitySnapshot;
 ///   <item><description>forbidden: Paid → Draft — Payment cannot be undone</description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Order(
     Guid Id,
     OrderStatus Status,
@@ -215,40 +218,38 @@ public sealed record Order(
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Order>(errors); }
         // Id
         Guid Id = default!;
-        bool __ok_Id = false;
         var __has_Id = map.TryGetValue("Id", out var __raw_Id) && __raw_Id is not null;
         if (!__has_Id) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Id"), "MissingRequired")); }
         else
         {
-            if (__TrulicParseSupport.TryGuid(__raw_Id, out var __v_0)) { Id = __v_0; __ok_Id = true; }
+            if (__TrulicParseSupport.TryGuid(__raw_Id, out var __v_0)) { Id = __v_0; _ = true; }
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Id"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Id)));
         }
         // Status
         OrderStatus Status = default!;
-        bool __ok_Status = false;
         var __has_Status = map.TryGetValue("Status", out var __raw_Status) && __raw_Status is not null;
         if (!__has_Status) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Status"), "MissingRequired")); }
         else
         {
             var __r_0 = OrderStatus.ParseAt(__raw_Status, __TrulicParseSupport.Combine(path, "Status"), draft);
-            if (__r_0.IsSuccess) { Status = __r_0.Value; __ok_Status = true; }
+            if (__r_0.IsSuccess) { Status = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         // Total
         Money Total = default!;
-        bool __ok_Total = false;
         var __has_Total = map.TryGetValue("Total", out var __raw_Total) && __raw_Total is not null;
         if (!__has_Total) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Total"), "MissingRequired")); }
         else
         {
             var __r_0 = Money.ParseAt(__raw_Total, __TrulicParseSupport.Combine(path, "Total"), draft);
-            if (__r_0.IsSuccess) { Total = __r_0.Value; __ok_Total = true; }
+            if (__r_0.IsSuccess) { Total = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         return errors.Count == 0 ? ParseResult.Success(new Order(Id, Status, Total)) : ParseResult.Failure<Order>(errors);
     }
 }
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class OrderTransitions
 {
     public static Result<Order, InvalidStateError> Confirm(Order self)
@@ -284,6 +285,7 @@ using Trulic.Runtime;
 
 namespace Test.EntitySnapshot;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicParseSupport
 {
     internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;

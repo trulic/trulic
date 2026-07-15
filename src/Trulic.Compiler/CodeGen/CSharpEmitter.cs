@@ -204,6 +204,7 @@ public static class CSharpEmitter
             if (decl.Transitions is not null)
             {
                 sb.AppendLine();
+                sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
                 sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
                 sb.Append(TransitionEmitter.Emit(decl));
@@ -226,6 +227,7 @@ public static class CSharpEmitter
             if (decl.Transitions is not null)
             {
                 sb.AppendLine();
+                sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
                 sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
                 sb.Append(TransitionEmitter.Emit(decl));
@@ -258,6 +260,7 @@ public static class CSharpEmitter
             // Extern modules emit a `partial` wrapper so the library author can
             // supply the extern bodies in a same-class partial (ADR-0005).
             var classModifiers = module.IsExtern ? "static partial" : "static";
+            sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
             sb.AppendLine($"public {classModifiers} class {className}");
             sb.AppendLine("{");
             foreach (var decl in functions)

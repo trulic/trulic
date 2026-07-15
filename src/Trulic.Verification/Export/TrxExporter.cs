@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Linq;
 using System.Xml.Linq;
 
+using Trulic.Verification.VerificationPolicy;
+
 namespace Trulic.Verification;
 
 /// <summary>
@@ -27,15 +29,10 @@ public static class TrxExporter
     private static readonly XNamespace Ns =
         "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";
 
-    private static string OutcomeFor(VerificationState state) => state switch
-    {
-        VerificationState.Verified => "Passed",
-        VerificationState.Failed => "Failed",
-        VerificationState.Unverified => "Failed",
-        // Refused → NotExecuted so TRX consumers treat it as skipped
-        // rather than build-breaking. CLI also keeps exit-code 0 here.
-        _ => "NotExecuted",
-    };
+    // The state → outcome policy lives in VerificationPolicy.trulic
+    // (TrxOutcome); this exporter only serializes what it decides.
+    private static string OutcomeFor(VerificationState state) =>
+        state.ToPolicy().TrxOutcome();
 
     /// <summary>
     /// Emits a TRX-shaped XML document. Returns the serialized string;
@@ -62,22 +59,20 @@ public static class TrxExporter
                 new XElement(Ns + "Output",
                     new XElement(Ns + "StdOut", BuildOutputMessage(r))))));
 
-        // Summary is Failed iff any per-test outcome is Failed (Failed or
-        // Unverified). Refused does not flip the build status — same as
-        // the CLI's exit-code policy.
-        var hasFailures = results.Any(r =>
-            r.State is VerificationState.Failed or VerificationState.Unverified);
+        // Counters are tallied from the same OutcomeFor mapping the individual
+        // rows use, so the summary and the rows cannot tell different stories.
+        // Summary is Failed iff any per-test outcome is Failed; Refused does
+        // not flip the build status — same as the CLI's exit-code policy.
+        var outcomes = results.Select(r => OutcomeFor(r.State)).ToList();
+        var failedCount = outcomes.Count(o => o == "Failed");
 
         var summary = new XElement(Ns + "ResultSummary",
-            new XAttribute("outcome", hasFailures ? "Failed" : "Passed"),
+            new XAttribute("outcome", failedCount > 0 ? "Failed" : "Passed"),
             new XElement(Ns + "Counters",
                 new XAttribute("total", results.Count.ToString(CultureInfo.InvariantCulture)),
-                new XAttribute("passed", results.Count(r => r.State == VerificationState.Verified).ToString(CultureInfo.InvariantCulture)),
-                // failed counter includes both Failed and Unverified — matches
-                // the per-test outcome mapping above so the summary and the
-                // individual rows tell the same story.
-                new XAttribute("failed", results.Count(r => r.State is VerificationState.Failed or VerificationState.Unverified).ToString(CultureInfo.InvariantCulture)),
-                new XAttribute("notExecuted", results.Count(r => r.State == VerificationState.Refused).ToString(CultureInfo.InvariantCulture))));
+                new XAttribute("passed", outcomes.Count(o => o == "Passed").ToString(CultureInfo.InvariantCulture)),
+                new XAttribute("failed", failedCount.ToString(CultureInfo.InvariantCulture)),
+                new XAttribute("notExecuted", outcomes.Count(o => o == "NotExecuted").ToString(CultureInfo.InvariantCulture))));
 
         var doc = new XDocument(
             new XDeclaration("1.0", "utf-8", null),

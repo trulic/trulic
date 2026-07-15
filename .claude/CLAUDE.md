@@ -13,6 +13,7 @@ Trulic generates always up to date documentation from the source.
 - Do not create inconsistencies
 - Do not review examples for absolute correctness, they are primarily used to show the syntax, capabilities and how to verify.
 - Favor a larger PR with some scope expansion over a half-implemented feature plus/or follow-ups. If finishing the job cleanly means pulling in adjacent work (a small refactor, the missing test surface, a related diagnostic), do it in the same PR rather than leaving a trail of "TODO" / "follow-up issue" stubs.
+- Dogfooding: use Trulic in the toolchain's own implementation wherever it's possible and makes sense. Pure decision logic — enum-to-enum mappings, decision tables, precedence folds, classification rules — belongs in a `.trulic` module compiled in via the source generator, with thin C# adapters translating vocabulary at the seam; see `src/Trulic.Verification/VerificationPolicy.trulic` + `VerificationStatePolicy.cs` for the pattern. Bootstrap constraint: `Trulic.Compiler`, `Trulic.Runtime`, and `Trulic.SourceGenerator` cannot consume the generator themselves; the downstream projects (`Trulic.Verification`, `Trulic.Lsp`, `Trulic.Cli`) can. Every dogfooded module's verify blocks must run in CI (see `VerificationPolicyCorpusTests`) and its files stay under the formatting gate.
 
 ## Compiler
 

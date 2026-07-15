@@ -12,6 +12,7 @@ using Trulic.Runtime;
 namespace Snapshot.Tags;
 
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Class, AllowMultiple = false)]
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed class PublicAttribute : Attribute
 {
 }
@@ -30,6 +31,7 @@ using Trulic.Runtime;
 namespace Snapshot.Tags;
 
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Class, AllowMultiple = false)]
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed class PIIAttribute : Attribute
 {
     public bool Propagates => true;
@@ -50,6 +52,7 @@ using Trulic.Runtime;
 namespace Snapshot.Tags;
 
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Class, AllowMultiple = false)]
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed class OwnerAttribute(string team) : Attribute
 {
     public string Team { get; } = team;

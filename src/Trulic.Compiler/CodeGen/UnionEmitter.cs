@@ -36,6 +36,7 @@ public static class UnionEmitter
 
         sb.Append(CommonEmitter.EmitXmlDocWithRemarks(doc, BuildRemarks(variants)));
         var baseList = isDomainEvent ? " : IDomainEvent" : "";
+        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public abstract record {name}{typeParamStr}{baseList}");
         sb.AppendLine("{");
         sb.AppendLine($"    private {name}() {{ }}");

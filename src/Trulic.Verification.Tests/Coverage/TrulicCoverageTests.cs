@@ -1,0 +1,366 @@
+using System;
+using System.IO;
+using System.Linq;
+using Trulic.Verification.Coverage;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Coverage;
+
+/// <summary>
+/// Source-level coverage: pins the join between the runtime branch path
+/// (recorded per verify row) and the emission-time branch table. The
+/// partial-coverage fixture is the alignment test — if the emitter's branch
+/// ids and the table ever drifted, hits would land on the wrong arms and the
+/// exact per-line assertions here would fail.
+/// </summary>
+public class TrulicCoverageTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("trulic-coverage-").FullName;
+
+    public void Dispose()
+    {
+        Directory.Delete(_dir, recursive: true);
+        GC.SuppressFinalize(this);
+    }
+
+    private VerifyRun RunSource(string fileName, string source)
+    {
+        var path = Path.Combine(_dir, fileName);
+        File.WriteAllText(path, source);
+        return VerifyRunner.RunFiles(new[] { path });
+    }
+
+    // Line numbers are load-bearing: assertions below reference them.
+    private const string PartialSource = """
+        module Test.CoveragePartial
+
+        pure Classify(n: Integer): String
+          verify "one arm" {
+            (10) == "big"
+          }
+        {
+          return match n {
+            >= 10 => "big"
+            >= 0 => "small"
+            _ => "negative"
+          };
+        }
+        """;
+
+    [Fact]
+    public void PartiallyVerifiedMatch_ReportsExactlyTheTakenArm()
+    {
+        var run = RunSource("Partial.trulic", PartialSource);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+        Assert.Equal("Test.CoveragePartial.Classify", fn.Target);
+
+        // Full line map — every executable line, not a sample. Line 8 is the
+        // match decision (1 of 3 outcomes taken), line 9 the taken arm,
+        // lines 10-11 the untaken arms.
+        var byLine = fn.Lines.ToDictionary(l => l.Line);
+        Assert.Equal(new[] { 8, 9, 10, 11 }, fn.Lines.Select(l => l.Line));
+
+        Assert.True(byLine[8].IsBranchLine);
+        Assert.Equal(1, byLine[8].Hits);
+        Assert.Equal(1, byLine[8].CoveredOutcomes);
+        Assert.Equal(3, byLine[8].TotalOutcomes);
+
+        Assert.Equal(1, byLine[9].Hits);
+        Assert.Equal(0, byLine[10].Hits);
+        Assert.Equal(0, byLine[11].Hits);
+        Assert.All(new[] { 9, 10, 11 }, l => Assert.False(byLine[l].IsBranchLine));
+    }
+
+    [Fact]
+    public void ExecutedRows_CarryTheRawBranchPath()
+    {
+        var run = RunSource("Partial.trulic", PartialSource);
+
+        var row = Assert.Single(run.Results, r => r.State == VerificationState.Verified);
+        var step = Assert.Single(row.BranchPath!);
+        // One match decision (branch id 0), first arm (outcome 0).
+        Assert.Equal(new BranchStep(0, 0), step);
+    }
+
+    [Fact]
+    public void CoberturaReport_PinsTheWholeDocument()
+    {
+        var run = RunSource("Partial.trulic", PartialSource);
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+
+        var xml = CoberturaExporter.ToCoberturaXml(coverage, _dir);
+
+        // Whole-output pin (with the machine-specific sources root
+        // normalized): any change to structure, attributes, rates, or line
+        // rows is an intentional, reviewed diff — not a silent mutation.
+        var expected = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <coverage line-rate="0.5" branch-rate="0.3333" lines-covered="2" lines-valid="4" branches-covered="1" branches-valid="3" complexity="0" version="trulic" timestamp="0">
+              <sources>
+                <source>SOURCES_ROOT</source>
+              </sources>
+              <packages>
+                <package name="Test.CoveragePartial" line-rate="0.5" branch-rate="0.3333" complexity="0">
+                  <classes>
+                    <class name="Test.CoveragePartial.Classify" filename="Partial.trulic" line-rate="0.5" branch-rate="0.3333" complexity="0">
+                      <methods />
+                      <lines>
+                        <line number="8" hits="1" branch="true" condition-coverage="33% (1/3)" />
+                        <line number="9" hits="1" branch="false" />
+                        <line number="10" hits="0" branch="false" />
+                        <line number="11" hits="0" branch="false" />
+                      </lines>
+                    </class>
+                  </classes>
+                </package>
+              </packages>
+            </coverage>
+            """.Replace("SOURCES_ROOT", _dir, StringComparison.Ordinal).ReplaceLineEndings("\n");
+
+        Assert.Equal(expected, xml.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void CheckRejectionRow_DoesNotCreditBodyLines()
+    {
+        // The rejection row (-1) trips the `check` precondition, so the body
+        // never runs for it: the check line is reached by both rows, the body
+        // line only by the happy row. Counting the rejection row against the
+        // body would fabricate line coverage for every guarded function.
+        var run = RunSource("Checks.trulic", """
+            module Test.CoverageChecks
+
+            error GuardError {
+              Negative
+            }
+
+            pure Guarded(n: Integer): Integer
+              rejects GuardError
+              check n >= 0 rejects GuardError.Negative
+              verify "happy" {
+                (5) == 6
+              }
+              verify "rejects negative" {
+                (-1) rejects GuardError.Negative
+              }
+            {
+              return n + 1;
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+        var byLine = fn.Lines.ToDictionary(l => l.Line);
+
+        Assert.Equal(2, byLine[9].Hits);  // check line: both rows evaluate it
+        Assert.Equal(1, byLine[17].Hits); // body line: happy row only
+    }
+
+    [Fact]
+    public void BodyRejectRow_WithBranchEvidence_StillCreditsBodyLines()
+    {
+        // A rejection raised INSIDE the body (a reject statement in a match
+        // arm) executes the body: the recorded branch is the evidence, so the
+        // rejection row keeps crediting the lines it actually ran.
+        var run = RunSource("BodyReject.trulic", """
+            module Test.CoverageBodyReject
+
+            error SizeError {
+              TooBig
+            }
+
+            pure Clamp(n: Integer): Integer
+              rejects SizeError
+              verify "happy" {
+                (5) == 5
+              }
+              verify "rejects big" {
+                (1000) rejects SizeError.TooBig
+              }
+            {
+              match n {
+                >= 100 => {
+                  reject SizeError.TooBig;
+                }
+                _ => {
+                  return n;
+                }
+              };
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+        var byLine = fn.Lines.ToDictionary(l => l.Line);
+
+        // Both arms taken: the rejecting row drove the `>= 100` arm.
+        Assert.Equal(2, byLine[16].CoveredOutcomes);
+        Assert.Equal(2, byLine[16].TotalOutcomes);
+        Assert.Equal(1, byLine[18].Hits); // reject statement: rejection row
+        Assert.Equal(1, byLine[21].Hits); // return arm: happy row
+    }
+
+    [Fact]
+    public void GuardThenBlock_EndingInFallThroughMatch_DoesNotGateFollowingLines()
+    {
+        // The then-block's trailing expression is a statement-shaped match
+        // whose wildcard arm falls through (no return), so `return 42` also
+        // runs when the guard fires. Treating any trailing expression as an
+        // implicit return would gate line 15 on the never-taken else outcome
+        // and under-report it as unhit.
+        var run = RunSource("FallThrough.trulic", """
+            module Test.CoverageFallThrough
+
+            pure Route(n: Integer): Integer
+              verify "guard falls through" {
+                (500) == 42
+              }
+            {
+              if (n > 100) {
+                match n {
+                  >= 1000 => {
+                    return 1;
+                  }
+                  _ => {
+                    let ignored = n + 1;
+                  }
+                };
+              }
+              return 42;
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+        var byLine = fn.Lines.ToDictionary(l => l.Line);
+
+        Assert.Equal(1, byLine[8].CoveredOutcomes);  // if: then taken only
+        Assert.Equal(2, byLine[8].TotalOutcomes);
+        Assert.Equal(1, byLine[14].Hits);            // fall-through arm body
+        Assert.Equal(1, byLine[18].Hits);            // return 42 after the guard
+    }
+
+    [Fact]
+    public void InstrumentedCallee_DoesNotAliasCallerBranches()
+    {
+        // Outer's single verify row executes Inner's match (arm 0) and then
+        // Outer's own match (arm 1). Branch ids are unique across the whole
+        // project emission; if they were per-function 0-based, Inner's
+        // (0, outcome 0) record would alias Outer's branch 0 and falsely mark
+        // Outer's first arm as covered. The fixture is arranged so the two
+        // functions take DIFFERENT arm indices, making any aliasing visible.
+        var run = RunSource("Nested.trulic", """
+            module Test.CoverageNested
+
+            pure Inner(n: Integer): Integer
+              verify "inner arms" {
+                (2) == 20
+                (1) == 10
+              }
+            {
+              return match n {
+                2 => 20
+                1 => 10
+                _ => 0
+              };
+            }
+
+            pure Outer(n: Integer): Integer
+              verify "outer one arm" {
+                (2) == 120
+              }
+            {
+              let doubled = Inner(n);
+              return match doubled {
+                10 => 110
+                20 => 120
+                _ => 100
+              };
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+
+        var outer = coverage.Single(f => f.Target == "Test.CoverageNested.Outer");
+        var outerByLine = outer.Lines.ToDictionary(l => l.Line);
+        // Exactly one of Outer's three outcomes is covered — arm `20 => 120`.
+        Assert.Equal(1, outerByLine[22].CoveredOutcomes);
+        Assert.Equal(3, outerByLine[22].TotalOutcomes);
+        Assert.Equal(0, outerByLine[23].Hits); // 10 => 110: never taken by Outer's row
+        Assert.Equal(1, outerByLine[24].Hits);
+        Assert.Equal(0, outerByLine[25].Hits);
+
+        var inner = coverage.Single(f => f.Target == "Test.CoverageNested.Inner");
+        var innerByLine = inner.Lines.ToDictionary(l => l.Line);
+        // Inner's own two rows cover its first two arms; the wildcard stays
+        // untaken. (Outer's transitive execution of Inner is deliberately not
+        // credited — coverage counts a function's own verify rows.)
+        Assert.Equal(2, innerByLine[9].CoveredOutcomes);
+        Assert.Equal(3, innerByLine[9].TotalOutcomes);
+        Assert.Equal(0, innerByLine[12].Hits);
+    }
+
+    [Fact]
+    public void IfAndTable_ReportPerOutcomeCoverage()
+    {
+        // An if statement with only the then-branch exercised, and a table
+        // with two of three rows exercised: condition coverage must count
+        // outcomes per decision, and untaken outcome lines must stay at 0.
+        var run = RunSource("Mixed.trulic", """
+            module Test.CoverageMixed
+
+            pure Cap(n: Integer): Integer
+              verify "then only" {
+                (15) == 10
+              }
+            {
+              if (n > 10) {
+                return 10;
+              }
+              return n;
+            }
+
+            pure Fee(zone: Integer): Integer
+              verify "two rows" {
+                (1) == 5
+                (2) == 5
+              }
+            {
+              return table (zone) {
+                (1) => 5
+                (2) => 5
+                (_) => 12
+              };
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+
+        var cap = coverage.Single(f => f.Target == "Test.CoverageMixed.Cap");
+        var capByLine = cap.Lines.ToDictionary(l => l.Line);
+        // Line 8: if decision — then taken, implicit else never taken (the
+        // lone verify input 15 satisfies n > 10), so 1 of 2 outcomes.
+        Assert.Equal(1, capByLine[8].CoveredOutcomes);
+        Assert.Equal(2, capByLine[8].TotalOutcomes);
+        Assert.Equal(1, capByLine[9].Hits);   // return 10; inside then
+        Assert.Equal(0, capByLine[11].Hits);  // return n; only reachable via else
+
+        var fee = coverage.Single(f => f.Target == "Test.CoverageMixed.Fee");
+        var feeByLine = fee.Lines.ToDictionary(l => l.Line);
+        // Line 20: table decision — rows 1 and 2 taken, wildcard row not.
+        Assert.Equal(2, feeByLine[20].CoveredOutcomes);
+        Assert.Equal(3, feeByLine[20].TotalOutcomes);
+        Assert.Equal(1, feeByLine[21].Hits);
+        Assert.Equal(1, feeByLine[22].Hits);
+
+        Assert.Equal(0, feeByLine[23].Hits);
+    }
+}

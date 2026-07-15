@@ -91,6 +91,25 @@ public class VerifyDiagnosticsConverterTests
     }
 
     [Fact]
+    public void Convert_ExternTaintedProof_ProducesTrulic3013Error()
+    {
+        // Extern taint is a permanent can't-ever, reported distinctly from an
+        // ordinary undischarged proof (TRULIC3007). The code choice comes from
+        // the shared VerificationPolicy.trulic, so the Problems panel shows the
+        // same TRULIC3013 the dispatcher emits in CI.
+        var result = new VerificationResult(
+            "proof_F_p", "src.trulic", 7, 1, VerificationState.Unverified,
+            Message: "reaches extern Standard.Security.Sha256",
+            Reason: VerificationFailureReason.ExternTaint);
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC3013", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    [Fact]
     public void Convert_FailedProof_ReturnsNull_RenderedViaResult()
     {
         // Mirrors ProofConjectureDispatcher.DiagnosticFor: a failed proof's

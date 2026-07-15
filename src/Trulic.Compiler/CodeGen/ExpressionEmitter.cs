@@ -32,15 +32,51 @@ public static class ExpressionEmitter
     private static bool _emitBranchTracking;
 
     /// <summary>
-    /// Resets the per-function branch counter. Called by
-    /// <see cref="FunctionEmitter"/> at the start of every function body.
+    /// Resets the branch counter. Called by <see cref="FunctionEmitter"/> at
+    /// the start of every function body when no project-wide id session is
+    /// active (direct single-construct emission, tests).
     /// </summary>
     public static void ResetBranchCounter() => _branchIdCounter = 0;
+
+    /// <summary>
+    /// Whether a project-wide branch-id session is active. Inside a session
+    /// the counter is NOT reset per function, so every id is unique across
+    /// the whole emitted project. Source-level coverage depends on this: a
+    /// verify row's recorded branch path includes branches fired inside
+    /// callees, and per-function 0-based ids would let a callee's
+    /// (branchId, outcome) pair alias the caller's and misattribute outcome
+    /// coverage. Trace-distinctness (#42) is unaffected — it only compares
+    /// hashes across rows of the same function.
+    /// </summary>
+    [System.ThreadStatic]
+    private static bool _branchIdSessionActive;
+
+    /// <summary>See <see cref="_branchIdSessionActive"/>.</summary>
+    public static bool BranchIdSessionActive => _branchIdSessionActive;
+
+    /// <summary>Starts a project-wide unique-branch-id session (counter reset once).</summary>
+    public static void BeginBranchIdSession()
+    {
+        _branchIdSessionActive = true;
+        _branchIdCounter = 0;
+    }
+
+    /// <summary>Ends the project-wide branch-id session.</summary>
+    public static void EndBranchIdSession() => _branchIdSessionActive = false;
 
     /// <summary>Enables / disables branch-tracking emission.</summary>
     public static void SetBranchTrackingEnabled(bool enabled) => _emitBranchTracking = enabled;
 
     private static int NextBranchId() => _branchIdCounter++;
+
+    /// <summary>
+    /// Registers a match's decision point with the branch-table collector —
+    /// shared by the statement and expression lowerings so both report the
+    /// same (branchId → arm span) shape for coverage.
+    /// </summary>
+    private static void RecordMatchSite(int branchId, MatchExpr match) =>
+        BranchTableCollector.Record(new EmittedBranchSite(branchId, "match", match.Location,
+            [.. match.Arms.Select((arm, i) => new BranchOutcome(i, arm.Location, arm.End))]));
 
     /// <summary>
     /// The originating <c>.trulic</c> source path for the function body
@@ -329,6 +365,14 @@ public static class ExpressionEmitter
                 // The branch ID is allocated up-front before recursing so
                 // nested branches get larger IDs than this one.
                 var ifBranchId = _emitBranchTracking ? NextBranchId() : 0;
+                if (_emitBranchTracking)
+                {
+                    BranchTableCollector.Record(new EmittedBranchSite(ifBranchId, "if", ifs.Location,
+                    [
+                        new BranchOutcome(1, ifs.ThenBlock.Location, ifs.ThenBlock.End),
+                        new BranchOutcome(0, ifs.ElseBlock?.Location ?? ifs.Location, ifs.ElseBlock?.End),
+                    ]));
+                }
                 sb.AppendLine($"{indent}if ({Emit(ifs.Condition)})");
                 sb.AppendLine($"{indent}{{");
                 sb.Append(RecordBranchCall(ifBranchId, 1, indent + "    "));
@@ -764,6 +808,7 @@ public static class ExpressionEmitter
         // arm index. Allocated up-front so any nested branches in the
         // subject or arm bodies get larger IDs.
         var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
+        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match);
         var sb = new StringBuilder();
         sb.AppendLine($"{indent}switch ({Emit(match.Subject)})");
         sb.AppendLine($"{indent}{{");
@@ -878,6 +923,7 @@ public static class ExpressionEmitter
         // arm index. Allocated before subject emission so nested
         // branching inside the subject gets larger IDs in walker order.
         var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
+        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match);
         var subject = Emit(match.Subject);
         var sb = new StringBuilder();
         sb.Append($"{subject} switch\n");
@@ -930,6 +976,11 @@ public static class ExpressionEmitter
         // row index. Tables emit as switch expressions so we wrap each
         // row Result in WithBranch<T> (same shape as EmitMatch above).
         var tableBranchId = _emitBranchTracking ? NextBranchId() : 0;
+        if (_emitBranchTracking)
+        {
+            BranchTableCollector.Record(new EmittedBranchSite(tableBranchId, "table", table.Location,
+                [.. table.Rows.Select((row, i) => new BranchOutcome(i, row.Location, row.End))]));
+        }
         var inputs = table.InputVars.Select(Emit).ToList();
         var sb = new StringBuilder();
         var tupleExpr = inputs.Count == 1 ? inputs[0] : $"({string.Join(", ", inputs)})";

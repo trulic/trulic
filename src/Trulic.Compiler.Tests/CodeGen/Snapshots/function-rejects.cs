@@ -17,6 +17,7 @@ namespace Snapshot.Functions;
 ///   <item><description><c>DivideByZero(Attempted: long)</c></description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record DivisionError
 {
     private DivisionError() { }
@@ -47,6 +48,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.Functions;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class FunctionsFunctions
 {
     /// <remarks>

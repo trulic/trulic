@@ -19,6 +19,7 @@ namespace Snapshot.Unions;
 ///   <item><description><c>BankTransfer(Iban: string, Reference: string)</c></description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record PaymentMethod
 {
     private PaymentMethod() { }
@@ -58,12 +59,11 @@ public abstract record PaymentMethod
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Card");
                 string Last4 = default!;
-                bool __ok_Last4 = false;
                 map.TryGetValue("Last4", out var __raw_Last4);
                 if (__raw_Last4 is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Last4"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryString(__raw_Last4, out var __v_0)) { Last4 = __v_0; __ok_Last4 = true; }
+                    if (__TrulicParseSupport.TryString(__raw_Last4, out var __v_0)) { Last4 = __v_0; _ = true; }
                     else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Last4"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Last4)));
                 }
                 return errors.Count == 0 ? ParseResult.Success<PaymentMethod>(PaymentMethod.Card(Last4)) : ParseResult.Failure<PaymentMethod>(errors);
@@ -72,21 +72,19 @@ public abstract record PaymentMethod
             {
                 var __vp = __TrulicParseSupport.Combine(path, "BankTransfer");
                 string Iban = default!;
-                bool __ok_Iban = false;
                 map.TryGetValue("Iban", out var __raw_Iban);
                 if (__raw_Iban is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Iban"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryString(__raw_Iban, out var __v_0)) { Iban = __v_0; __ok_Iban = true; }
+                    if (__TrulicParseSupport.TryString(__raw_Iban, out var __v_0)) { Iban = __v_0; _ = true; }
                     else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Iban"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Iban)));
                 }
                 string Reference = default!;
-                bool __ok_Reference = false;
                 map.TryGetValue("Reference", out var __raw_Reference);
                 if (__raw_Reference is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Reference"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryString(__raw_Reference, out var __v_1)) { Reference = __v_1; __ok_Reference = true; }
+                    if (__TrulicParseSupport.TryString(__raw_Reference, out var __v_1)) { Reference = __v_1; _ = true; }
                     else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Reference"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reference)));
                 }
                 return errors.Count == 0 ? ParseResult.Success<PaymentMethod>(PaymentMethod.BankTransfer(Iban, Reference)) : ParseResult.Failure<PaymentMethod>(errors);
@@ -111,6 +109,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.Unions;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicParseSupport
 {
     internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;

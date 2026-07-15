@@ -155,9 +155,20 @@ public static class ParserEmitter
         sb.AppendLine("        if (input is null) map = ImmutableDictionary<string, object?>.Empty;");
         sb.AppendLine($"        else if (!{EmittedTypeNames.ParseSupportClass}.AsMap(input, out map)) {{ errors.Add(new ParseError(path, \"InvalidFormat\")); return ParseResult.Failure<{resultType}>(errors); }}");
 
+        // A field's ok-flag is read only by check gating and Option wrapping;
+        // declaring it for other fields leaves an assigned-never-read local
+        // (CS0219), which breaks adopters building with TreatWarningsAsErrors.
+        // Unconsumed flags are emitted as `_` discard assignments instead.
+        var consumedFlags = new HashSet<string>(singleFieldChecks.Keys, StringComparer.Ordinal);
+        foreach (var field in fields)
+            if (field.Type is { Name: "Option", TypeArgs.Count: 1 })
+                consumedFlags.Add(field.Name);
+        foreach (var check in crossFieldChecks)
+            CollectIdentifiers(check.Condition, fieldNames, consumedFlags);
+
         foreach (var field in fields)
         {
-            EmitFieldBinding(sb, field, registry, tpSet);
+            EmitFieldBinding(sb, field, registry, tpSet, consumedFlags.Contains(field.Name));
             if (singleFieldChecks.TryGetValue(field.Name, out var fchecks))
                 foreach (var check in fchecks)
                 {
@@ -192,21 +203,26 @@ public static class ParserEmitter
         StringBuilder sb,
         FieldDecl field,
         Registry registry,
-        HashSet<string> typeParams)
+        HashSet<string> typeParams,
+        bool flagConsumed)
     {
         const string ind = "        ";
         var ctr = new Ctr();
         var local = CommonEmitter.EscapeCSharpIdentifier(field.Name);
         var csType = CommonEmitter.ResolveType(field.Type);
         var rawVar = "__raw_" + field.Name;
-        var ok = OkVar(field.Name);
         var pathExpr = CombineExpr("path", field.Name);
         var redact = field.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
         var isOptional = field.Type is { Name: "Option", TypeArgs.Count: 1 };
+        // The Option re-wrap below reads the flag itself, so an optional field
+        // always needs the named flag even if no check consumes it.
+        flagConsumed |= isOptional;
+        var ok = flagConsumed ? OkVar(field.Name) : "_";
 
         sb.AppendLine($"{ind}// {field.Name}");
         sb.AppendLine($"{ind}{csType} {local} = default!;");
-        sb.AppendLine($"{ind}bool {ok} = false;");
+        if (flagConsumed)
+            sb.AppendLine($"{ind}bool {ok} = false;");
         sb.AppendLine($"{ind}var __has_{field.Name} = map.TryGetValue({Quote(field.Name)}, out var {rawVar}) && {rawVar} is not null;");
 
         if (isOptional)
@@ -489,14 +505,18 @@ public static class ParserEmitter
                     var fCs = CommonEmitter.ResolveType(f.Type);
                     var fPath = $"{EmittedTypeNames.ParseSupportClass}.Combine(__vp, {Quote(f.Name)})";
                     var redact = f.Tags.Any(tg => string.Equals(tg.Name, "PII", StringComparison.Ordinal));
+                    // Variant fields carry no checks and no Option re-wrap, so
+                    // their ok-flag is never read — success is `errors.Count == 0`
+                    // (draft mode returns defaults). A named flag here would be an
+                    // assigned-never-read local (CS0219) in TreatWarningsAsErrors
+                    // adopters; discard the assignments instead.
                     sb.AppendLine($"                {fCs} {fLocal} = default!;");
-                    sb.AppendLine($"                bool {OkVar(f.Name)} = false;");
                     sb.AppendLine($"                map.TryGetValue({Quote(f.Name)}, out var __raw_{f.Name});");
                     if (f.Type is { Name: "Option", TypeArgs.Count: 1 })
                     {
                         // An absent optional variant field is None, not MissingRequired.
                         var fInner = CommonEmitter.ResolveType(f.Type.TypeArgs[0]);
-                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ {fLocal} = Option.None<{fInner}>(); {OkVar(f.Name)} = true; }}");
+                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ {fLocal} = Option.None<{fInner}>(); }}");
                     }
                     else
                     {
@@ -504,7 +524,7 @@ public static class ParserEmitter
                     }
                     sb.AppendLine("                else");
                     sb.AppendLine("                {");
-                    EmitParseValue(sb, "                    ", $"__raw_{f.Name}", fPath, f.Type, fLocal, registry, tpSet, redact, OkVar(f.Name), ctr);
+                    EmitParseValue(sb, "                    ", $"__raw_{f.Name}", fPath, f.Type, fLocal, registry, tpSet, redact, "_", ctr);
                     sb.AppendLine("                }");
                 }
                 var ctorArgs = string.Join(", ", variant.Fields.Select(f => CommonEmitter.EscapeCSharpIdentifier(f.Name)));
@@ -774,6 +794,7 @@ public static class ParserEmitter
     private static string Quote(string s) => "\"" + CommonEmitter.EscapeStringLiteral(s) + "\"";
 
     private const string SupportClassBody = """
+        [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
         internal static class __TrulicParseSupport
         {
             internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;

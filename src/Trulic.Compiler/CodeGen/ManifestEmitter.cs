@@ -84,6 +84,7 @@ public static class ManifestEmitter
 
         var sb = new StringBuilder();
         EmitFileHeader(sb, module, importedModules, config);
+        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"internal static class {EmittedTypeNames.ManifestClass}");
         sb.AppendLine("{");
         sb.AppendLine("    public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]");

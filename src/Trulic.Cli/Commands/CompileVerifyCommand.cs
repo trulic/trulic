@@ -5,6 +5,7 @@ using Spectre.Console.Cli;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
+using VerificationPolicyFunctions = Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions;
 
 namespace Trulic.Cli.Commands;
 
@@ -46,6 +47,10 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         [CommandOption("--fail-on <STATES>")]
         [Description("Comma-separated states that fail the build: failed,unverified,refused (default: failed,unverified)")]
         public string? FailOn { get; init; }
+
+        [CommandOption("--coverage <PATH>")]
+        [Description("Write a Cobertura XML report of .trulic source coverage (lines and decision outcomes exercised by the executed verifications) to PATH")]
+        public string? Coverage { get; init; }
     }
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
@@ -112,6 +117,16 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             WriteLoggerOutput(settings, run);
         }
 
+        if (settings.Coverage is not null)
+        {
+            var coverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(
+                run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+            var xml = Trulic.Verification.Coverage.CoberturaExporter.ToCoberturaXml(
+                coverage, Path.GetFullPath(settings.InputDir));
+            File.WriteAllText(settings.Coverage, xml);
+            AnsiConsole.MarkupLine($"Coverage report written to [blue]{Markup.Escape(settings.Coverage)}[/].");
+        }
+
         foreach (var result in run.Results)
         {
             if (result.State == VerificationState.Verified && !settings.Verbose)
@@ -130,15 +145,18 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         summary.AddRow("Time", $"{sw.ElapsedMilliseconds}ms");
         AnsiConsole.Write(summary);
 
-        var failing =
-            (failOn.Contains(VerificationState.Failed) ? failed : 0)
-            + (failOn.Contains(VerificationState.Unverified) ? unverified : 0)
-            + (failOn.Contains(VerificationState.Refused) ? refused : 0);
+        // The counts × --fail-on → exit-code decision lives in
+        // VerificationPolicy.trulic (VerifyExitCode).
+        var exitCode = (int)VerificationPolicyFunctions.VerifyExitCode(
+            failed, unverified, refused,
+            failOn.Contains(VerificationState.Failed),
+            failOn.Contains(VerificationState.Unverified),
+            failOn.Contains(VerificationState.Refused));
 
-        if (failing > 0)
+        if (exitCode != 0)
         {
             AnsiConsole.MarkupLine("[red]Verification failed.[/]");
-            return 1;
+            return exitCode;
         }
 
         // States present but excluded from --fail-on don't flip the exit code;
@@ -149,7 +167,7 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             AnsiConsole.MarkupLine($"[green]All verifications passed[/] [yellow]({string.Join(", ", notes)} — see warnings above)[/].");
         else
             AnsiConsole.MarkupLine("[green]All verifications passed.[/]");
-        return 0;
+        return exitCode;
     }
 
     private static HashSet<VerificationState> ParseFailOn(string? spec, out string? error)

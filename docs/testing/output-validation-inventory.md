@@ -39,6 +39,8 @@ beyond the one fragment named — treat it as unpinned.
 | Formatter output | `DocBuilder` family | Golden snapshot + idempotence | `FormatterSnapshotTests`, `FormatterIdempotenceTests` |
 | Rendered diagnostics | diagnostic renderer | Golden snapshot | `MessageSnapshotTests` (`MessageSnapshots/*.snap`), `samples/bad/expected/` |
 | Diagnostic-code registry | `DiagnosticCodes` | Golden snapshot + contract | `DiagnosticCodeContractTests`, `DiagnosticCodes.Snapshot.txt` |
+| TRX / JUnit export | `TrxExporter`, `JUnitExporter` | Semantic (full state → outcome mapping; counters ↔ per-test outcomes) | `ResultExportersTests` (`Trx_Summary_Counters_Match_Per_Test_Outcomes`) |
+| Cobertura coverage report | `CoberturaExporter` + `TrulicCoverage` | Golden (inline whole-document) + round-trip (exact per-line/per-outcome hits from executed verifies) | `TrulicCoverageTests` (`CoberturaReport_PinsTheWholeDocument`, alignment tests), `VerificationPolicyCorpusTests` (100% gate) |
 
 ## Known gaps
 

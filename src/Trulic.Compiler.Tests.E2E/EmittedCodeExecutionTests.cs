@@ -178,6 +178,59 @@ public class EmittedCodeExecutionTests
         Assert.True((bool)exceedsZero.Invoke(null, new[] { five })!);
     }
 
+    [Fact]
+    public void TableOverUnionVariants_ExecutesEveryRow()
+    {
+        // A `table` column whose input is a union dispatches on bare variant
+        // names; the rewriter must qualify them to `Union.Variants.Name` type
+        // patterns or the emitted C# does not compile at all. Executing one
+        // input per row (plus the wildcard fall-through) proves both the
+        // compile and the row-selection semantics.
+        var assembly = LoadAssembly("""
+            module Test.TableUnion
+
+            union Signal {
+              Green
+              Amber
+              Red
+            }
+
+            pure Advice(signal: Signal, urgent: Boolean): String
+              verify "Advice grid" {
+                (Signal.Green, false) == "go"
+                (Signal.Amber, true) == "go"
+                (Signal.Amber, false) == "stop"
+                (Signal.Red, true) == "stop"
+              }
+            {
+              return table (signal, urgent) {
+                (Green, _) => "go"
+                (Amber, true) => "go"
+                (_, _) => "stop"
+              };
+            }
+            """);
+
+        var signalType = assembly.GetType("Test.TableUnion.Signal");
+        Assert.NotNull(signalType);
+        object VariantValue(string name) =>
+            signalType!.GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+        var functions = assembly.GetType("Test.TableUnion.TableUnionFunctions");
+        Assert.NotNull(functions);
+        var advice = functions!.GetMethod("Advice", BindingFlags.Public | BindingFlags.Static)!;
+
+        // Every (variant, urgency) combination maps to its expected row —
+        // the full 3x2 domain, not a sample, so a mis-qualified pattern that
+        // silently falls through to the wildcard cannot pass.
+        Assert.Equal("go", (string)advice.Invoke(null, new[] { VariantValue("Green"), (object)false })!);
+        Assert.Equal("go", (string)advice.Invoke(null, new[] { VariantValue("Green"), (object)true })!);
+        Assert.Equal("go", (string)advice.Invoke(null, new[] { VariantValue("Amber"), (object)true })!);
+        Assert.Equal("stop", (string)advice.Invoke(null, new[] { VariantValue("Amber"), (object)false })!);
+        Assert.Equal("stop", (string)advice.Invoke(null, new[] { VariantValue("Red"), (object)false })!);
+        Assert.Equal("stop", (string)advice.Invoke(null, new[] { VariantValue("Red"), (object)true })!);
+    }
+
     private static MethodInfo LoadFunction(string source, string functionsTypeName, string methodName)
     {
         var assembly = LoadAssembly(source);

@@ -148,6 +148,9 @@ trulic compile verify --input ./domain
 trulic compile verify --input ./domain --logger trx
 trulic compile verify --input ./domain --logger junit
 
+# Emit a Cobertura coverage report over the .trulic sources (see docs/coverage.md)
+trulic compile verify --input ./domain --coverage ./coverage/trulic.xml
+
 # Parse and analyze without executing verifications
 trulic compile check --input ./domain
 

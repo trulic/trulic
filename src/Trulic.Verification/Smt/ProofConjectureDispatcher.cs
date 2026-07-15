@@ -4,6 +4,8 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
+using Trulic.Verification.VerificationPolicy;
+
 namespace Trulic.Verification.Smt;
 
 /// <summary>
@@ -240,21 +242,24 @@ public static class ProofConjectureDispatcher
 
     /// <summary>
     /// Map a proof-discharge <see cref="ProofDischargeEngine.Outcome"/> onto the
-    /// four-state <see cref="VerificationState"/> vocabulary. Exhaustive by
-    /// design: a new engine outcome added later must be classified here
-    /// explicitly rather than silently bucketing into <c>Unverified</c> with no
-    /// diagnostic. The unmatched arm throws so the gap surfaces as a test/CI
-    /// failure (the N→M mapping rule in CLAUDE.md), not as a misreported claim.
+    /// four-state <see cref="VerificationState"/> vocabulary. The classification
+    /// (including ExternTainted → Unverified, ADR-0002) lives in
+    /// <c>VerificationPolicy.trulic</c>; this bridge only translates the engine
+    /// enum into the policy union. Exhaustive by design: a new engine outcome
+    /// added later must be classified explicitly rather than silently bucketing
+    /// into <c>Unverified</c> — the unmatched arm throws so the gap surfaces as
+    /// a test/CI failure (the N→M mapping rule in CLAUDE.md).
     /// </summary>
-    internal static VerificationState MapProofOutcome(ProofDischargeEngine.Outcome outcome) => outcome switch
+    internal static VerificationState MapProofOutcome(ProofDischargeEngine.Outcome outcome) =>
+        VerificationStatePolicy.FromPolicy(ToPolicy(outcome).ProofOutcomeState());
+
+    private static VerificationPolicy.ProofEngineOutcome ToPolicy(ProofDischargeEngine.Outcome outcome) => outcome switch
     {
-        ProofDischargeEngine.Outcome.Verified => VerificationState.Verified,
-        ProofDischargeEngine.Outcome.Failed => VerificationState.Failed,
-        ProofDischargeEngine.Outcome.Refused => VerificationState.Refused,
-        ProofDischargeEngine.Outcome.Unverified => VerificationState.Unverified,
-        // Extern taint is a permanently-undischargeable proof:
-        // exactly Unverified's documented meaning (ADR-0002).
-        ProofDischargeEngine.Outcome.ExternTainted => VerificationState.Unverified,
+        ProofDischargeEngine.Outcome.Verified => VerificationPolicy.ProofEngineOutcome.Verified,
+        ProofDischargeEngine.Outcome.Failed => VerificationPolicy.ProofEngineOutcome.Failed,
+        ProofDischargeEngine.Outcome.Refused => VerificationPolicy.ProofEngineOutcome.Refused,
+        ProofDischargeEngine.Outcome.Unverified => VerificationPolicy.ProofEngineOutcome.Unverified,
+        ProofDischargeEngine.Outcome.ExternTainted => VerificationPolicy.ProofEngineOutcome.ExternTainted,
         _ => throw new System.ArgumentOutOfRangeException(
             nameof(outcome), outcome, "unmapped proof-discharge outcome"),
     };
@@ -284,46 +289,39 @@ public static class ProofConjectureDispatcher
     /// </summary>
     internal static Diagnostic? DiagnosticFor(VerificationResult r, string blockName)
     {
-        var isConjecture = r.EntryName.StartsWith("conjecture_", System.StringComparison.Ordinal);
-        var kind = isConjecture ? "Conjecture" : "Proof";
-        var location = new SourceLocation(r.Line, r.Column);
-        return r.State switch
+        // Which code (if any) at which severity is the policy's decision
+        // (VerificationPolicy.trulic, DiagnosticFor); the message wording per
+        // selected code stays presentation-side here.
+        var choice = VerificationStatePolicy.ClaimKindOf(r).DiagnosticFor(
+            r.State.ToPolicy(), r.Reason == VerificationFailureReason.ExternTaint);
+        if (choice is not VerificationPolicy.DiagnosticChoice.Variants.Emit emit)
+            return null;
+
+        var kind = r.EntryName.StartsWith("conjecture_", System.StringComparison.Ordinal) ? "Conjecture" : "Proof";
+        var verb = emit.Code switch
         {
-            VerificationState.Refused => new Diagnostic(
-                isConjecture ? DiagnosticCodes.ConjectureRefusedDomain : DiagnosticCodes.ProofRefusedNonExactOperation,
-                $"{kind} '{blockName}' on `{r.TargetFunction}` refused: {r.Message}",
-                DiagnosticSeverity.Warning,
-                location),
-            // Extern taint is Unverified but reported distinctly: a permanent
-            // can't-ever, pointing the author at verify / conjecture.
-            VerificationState.Unverified when r.Reason == VerificationFailureReason.ExternTaint => new Diagnostic(
-                DiagnosticCodes.ProofTaintedByExtern,
-                $"{kind} '{blockName}' on `{r.TargetFunction}` cannot be discharged: {r.Message}",
-                DiagnosticSeverity.Error,
-                location),
-            VerificationState.Unverified => new Diagnostic(
-                DiagnosticCodes.ProofUndischarged,
-                $"{kind} '{blockName}' on `{r.TargetFunction}` undischarged: {r.Message}",
-                DiagnosticSeverity.Error,
-                location),
-            _ => null,
+            // Extern taint is reported distinctly: a permanent can't-ever,
+            // pointing the author at verify / conjecture.
+            DiagnosticCodes.ProofTaintedByExtern => "cannot be discharged",
+            DiagnosticCodes.ProofUndischarged => "undischarged",
+            _ => "refused",
         };
+        return new Diagnostic(
+            emit.Code,
+            $"{kind} '{blockName}' on `{r.TargetFunction}` {verb}: {r.Message}",
+            VerificationStatePolicy.FromPolicy(emit.Severity),
+            new SourceLocation(r.Line, r.Column));
     }
 
     /// <summary>
-    /// Whether a claim outcome may be cached. <c>Unverified</c> is excluded
-    /// because it can be transient/environment-dependent — a Z3 timeout under
-    /// load yields <c>Unverified</c>, and freezing that under the logic-hash
-    /// key would stop an idle machine ever retrying it until the logic changes
-    /// (#392). The deterministic Unverified cases (extern taint, encoder/
-    /// interpreter can't translate) fail fast, so recomputing them is cheap;
-    /// only <c>Verified</c>/<c>Failed</c>/<c>Refused</c> are stable enough to
-    /// cache.
+    /// Whether a claim outcome may be cached — decided by
+    /// <c>VerificationPolicy.trulic</c> (IsCacheable): <c>Unverified</c> is
+    /// excluded because it can be transient/environment-dependent (a Z3
+    /// timeout under load, #392), so freezing it under the logic-hash key
+    /// would stop an idle machine ever retrying it until the logic changes.
     /// </summary>
     internal static bool IsCacheable(VerificationState state) =>
-        state is VerificationState.Verified
-            or VerificationState.Failed
-            or VerificationState.Refused;
+        state.ToPolicy().IsCacheable();
 
     private static CachedClaim ToCache(VerificationResult r, string blockName) =>
         new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName, r.Reason);

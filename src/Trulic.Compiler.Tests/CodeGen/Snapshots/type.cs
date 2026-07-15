@@ -11,6 +11,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.Types;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Currency(
     string Value) : IComparable<Currency>
 {
@@ -68,6 +69,7 @@ namespace Snapshot.Types;
 ///   <item><description>value &gt;= 0.0 rejects InvalidMoney(&quot;must be non-negative&quot;)</description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Money(
     decimal Value) : IComparable<Money>
 {
@@ -129,6 +131,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.Types;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicParseSupport
 {
     internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;

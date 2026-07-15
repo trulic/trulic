@@ -11,6 +11,7 @@ using Trulic.Runtime;
 
 namespace Test.ExprSnapshot;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class ExprSnapshotFunctions
 {
     /// <remarks>
