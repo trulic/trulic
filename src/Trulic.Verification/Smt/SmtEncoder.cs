@@ -38,6 +38,21 @@ internal sealed class SmtEncoder : IDisposable
     // tiers share.
     private readonly SmtExprEncoder _exprEncoder;
 
+    // Preconditions of inlined callees, collected during expression encoding
+    // (EncodeCall) and folded into the antecedent by DischargeInternal — the
+    // same deferred-collection shape as SmtExprEncoder.DomainAxioms. Only
+    // populated when every call in the closure is reached unconditionally
+    // (see <see cref="_assumeCalleeChecks"/>).
+    private readonly List<BoolExpr> _calleeCheckAssumptions = new();
+
+    // Whether a callee's `check` precondition may be assumed as a global
+    // antecedent. Sound only when every call in the enclosing function's
+    // inlining closure is reached unconditionally — a call gated by a branch
+    // has its precondition guaranteed only on that path, so assuming it
+    // everywhere could mask a real counter-example in the sibling branch
+    // (#499). Computed once per discharge.
+    private bool _assumeCalleeChecks;
+
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
         : this(function, module, ModuleAnalysis.Build(module)) { }
 
@@ -109,6 +124,10 @@ internal sealed class SmtEncoder : IDisposable
 
     private DischargeResult DischargeInternal(ProofBlock proof)
     {
+        // Decide up front whether inlined callees' preconditions can be assumed
+        // (sound only if every call in the closure is reached unconditionally).
+        _assumeCalleeChecks = IsStraightLineClosure(_function, new HashSet<string>(StringComparer.Ordinal));
+
         var env = new Environment();
 
         foreach (var binding in proof.Bindings)
@@ -136,7 +155,12 @@ internal sealed class SmtEncoder : IDisposable
             env.Bind(param.Name, z3Const);
         }
 
-        BoolExpr? whereAssumption = null;
+        // Antecedents restrict the quantified domain to inputs the claim is
+        // actually about. Everything gathered here is assumed true when the
+        // goal is checked, so the proof holds iff the goal holds for every
+        // input satisfying all of them.
+        var assumptions = new List<BoolExpr>();
+
         if (proof.Where is not null)
         {
             var encoded = Encode(proof.Where, env);
@@ -144,8 +168,23 @@ internal sealed class SmtEncoder : IDisposable
             {
                 throw new EncoderUnknownException("`where` clause did not encode as Boolean");
             }
-            whereAssumption = w;
+            assumptions.Add(w);
         }
+
+        // #499 — assume the enclosing function's `check … rejects`
+        // preconditions. The function only returns for inputs satisfying every
+        // check, so a claim over its output is only about that sub-domain;
+        // without these the encoder quantifies over rejected inputs and reports
+        // impossible counter-examples. The refusal predicate has already walked
+        // these conditions, so a refusing construct never reaches here.
+        AssumeChecks(_function.Checks, env, assumptions);
+
+        // #458(b) — assume the refined-alias `check` constraints carried by
+        // each forall binding / parameter type. `type Quantity: Integer check
+        // value > 0` restricts `q: Quantity` to positive integers; the encoder
+        // must assert `q > 0` or Z3 returns impossible counter-examples like
+        // `q = -1` the type excludes.
+        AssumeBindingAliasChecks(proof, env, assumptions);
 
         // Conjoin all assertion goals; the proof holds iff every row holds
         // under the universal envelope.
@@ -162,9 +201,24 @@ internal sealed class SmtEncoder : IDisposable
             _ => _ctx.MkAnd(goals.ToArray()),
         };
 
-        BoolExpr fullGoal = whereAssumption is null
-            ? conjunction
-            : _ctx.MkImplies(whereAssumption, conjunction);
+        // #499 — inlined callees' preconditions, collected while encoding the
+        // assertion goals above. Gathered after goal encoding for the same
+        // reason as the domain axioms below.
+        assumptions.AddRange(_calleeCheckAssumptions);
+
+        // #500 — domain axioms accumulated while encoding (e.g. `length >= 0`
+        // for a `.length` projection encoded as an uninterpreted function) are
+        // universally-true facts about the world, so they belong on the
+        // assumption side. Gathered after goal encoding so projections in the
+        // goals contribute their axioms too.
+        assumptions.AddRange(_exprEncoder.DomainAxioms);
+
+        BoolExpr fullGoal = assumptions.Count switch
+        {
+            0 => conjunction,
+            1 => _ctx.MkImplies(assumptions[0], conjunction),
+            _ => _ctx.MkImplies(_ctx.MkAnd(assumptions.ToArray()), conjunction),
+        };
 
         using var solver = _ctx.MkSolver();
         // Bound solver work: even after the refusal predicate prunes
@@ -186,6 +240,54 @@ internal sealed class SmtEncoder : IDisposable
             Status.SATISFIABLE => new DischargeResult(DischargeStatus.Failed, FormatModel(solver.Model)),
             _ => new DischargeResult(DischargeStatus.Unverified, "solver returned unknown"),
         };
+    }
+
+    // Encode each check condition against the given environment and append it
+    // to the assumption set. A check that fails to encode as Boolean surfaces
+    // as the usual EncoderUnknownException, which the discharge caller maps to
+    // Unverified — the refusal predicate already screens out the non-exact and
+    // out-of-module constructs a precondition might contain.
+    private void AssumeChecks(
+        IReadOnlyList<CheckClause> checks, Environment env, List<BoolExpr> assumptions)
+    {
+        foreach (var check in checks)
+        {
+            var encoded = Encode(check.Condition, env);
+            if (encoded is not BoolExpr b)
+            {
+                throw new EncoderUnknownException(
+                    "`check` precondition did not encode as Boolean");
+            }
+            assumptions.Add(b);
+        }
+    }
+
+    // For every forall binding / parameter whose declared type is a refined
+    // alias, assert the alias chain's inherited `check` clauses (each expressed
+    // against a `value` binding) against that binding's Z3 const. #458(b).
+    private void AssumeBindingAliasChecks(
+        ProofBlock proof, Environment env, List<BoolExpr> assumptions)
+    {
+        void AssumeFor(string name, string? typeName)
+        {
+            if (typeName is null) return;
+            if (!env.TryGet(name, out var z3Const)) return;
+            var aliasEnv = new Environment();
+            aliasEnv.Bind("value", z3Const);
+            AssumeChecks(_analysis.CollectInheritedChecks(typeName), aliasEnv, assumptions);
+        }
+
+        foreach (var binding in proof.Bindings)
+        {
+            AssumeFor(binding.Name, ResolveBindingType(binding)?.Name);
+        }
+        // Parameters not shadowed by a forall binding contribute their alias
+        // checks too — a proof may reference a bare parameter directly.
+        foreach (var param in _function.Params)
+        {
+            if (proof.Bindings.Any(b => b.Name == param.Name)) continue;
+            AssumeFor(param.Name, param.Type.Name);
+        }
     }
 
     private BoolExpr EncodeAssertion(VerifyAssertion assertion, Environment env)
@@ -362,7 +464,105 @@ internal sealed class SmtEncoder : IDisposable
             callEnv.Bind(callee.Params[i].Name, Encode(call.Arguments[i], env));
         }
 
+        // #499 — the callee only returns for arguments satisfying its own
+        // `check` preconditions, so any use of its inlined value carries those
+        // as facts. Assume them (bound to the argument expressions via callEnv)
+        // when the call is reached unconditionally.
+        if (_assumeCalleeChecks)
+        {
+            AssumeChecks(callee.Checks, callEnv, _calleeCheckAssumptions);
+        }
+
         return EncodeFunctionBody(callee, callEnv);
+    }
+
+    // A function whose inlining closure contains no branch node (`if`, `match`,
+    // decision table) reaches every call unconditionally, so a callee's
+    // precondition holds wherever its value is used. Any branch makes a nested
+    // call potentially path-gated, so callee-check assumptions are dropped
+    // rather than risk masking a counter-example in a sibling branch (#499).
+    private bool IsStraightLineClosure(FunctionDecl fn, HashSet<string> visiting)
+    {
+        if (fn.Body is null) return true;
+        // Recursion is banned (#278); the guard is defence against malformed
+        // source, and treating a re-entry as straight-line is safe here.
+        if (!visiting.Add(fn.Name)) return true;
+        try { return NoBranch(fn.Body, visiting); }
+        finally { visiting.Remove(fn.Name); }
+    }
+
+    private bool NoBranch(AstNode? node, HashSet<string> visiting)
+    {
+        switch (node)
+        {
+            case null:
+                return true;
+            // Branch nodes: a call beneath any of these is only conditionally
+            // reached.
+            case IfStatement:
+            case IfExpr:
+            case MatchExpr:
+            case TableExpr:
+                return false;
+            case Block b:
+                foreach (var s in b.Statements)
+                    if (!NoBranch(s, visiting)) return false;
+                return NoBranch(b.TrailingExpr, visiting);
+            case LetStatement l:
+                return NoBranch(l.Value, visiting);
+            case ReturnStatement r:
+                return NoBranch(r.Value, visiting);
+            case ExprStatement e:
+                return NoBranch(e.Expression, visiting);
+            case EmitStatement em:
+                return NoBranch(em.Event, visiting);
+            case RejectStatement rj:
+                return NoBranch(rj.Error, visiting);
+            case BinaryExpr bin:
+                return NoBranch(bin.Left, visiting) && NoBranch(bin.Right, visiting);
+            case UnaryExpr u:
+                return NoBranch(u.Operand, visiting);
+            case MemberAccessExpr m:
+                return NoBranch(m.Object, visiting);
+            case SomeExpr s:
+                return NoBranch(s.Value, visiting);
+            case ListExpr le:
+                return le.Elements.All(x => NoBranch(x, visiting));
+            case IndexExpr ix:
+                return NoBranch(ix.Collection, visiting) && NoBranch(ix.Index, visiting);
+            case RoundedDivisionExpr rd:
+                return NoBranch(rd.Left, visiting) && NoBranch(rd.Right, visiting);
+            case WithExpr w:
+                if (!NoBranch(w.Base, visiting)) return false;
+                return w.Assignments.All(a => NoBranch(a, visiting));
+            case FieldAssignment fa:
+                return NoBranch(fa.Value, visiting);
+            case ConstructExpr c:
+                return c.Assignments.All(a => NoBranch(a, visiting));
+            case LambdaExpr la:
+                return NoBranch(la.Body, visiting);
+            case CallExpr call:
+                foreach (var arg in call.Arguments)
+                    if (!NoBranch(arg, visiting)) return false;
+                var name = call.Target switch
+                {
+                    IdentifierExpr i => i.Name,
+                    QualifiedIdentifierExpr q => q.Parts[^1],
+                    _ => null,
+                };
+                if (name is not null && _functionsByName.TryGetValue(name, out var callee))
+                    return IsStraightLineClosure(callee, visiting);
+                return true;
+            case IdentifierExpr:
+            case QualifiedIdentifierExpr:
+            case LiteralExpr:
+            case NoneExpr:
+                return true;
+            // An unrecognised node might hide a branch; be conservative so a
+            // callee precondition is never assumed on an unverified path.
+            default:
+                return false;
+        }
     }
 
     private TypeRef? ResolveBindingType(ForallBinding binding)
@@ -463,6 +663,8 @@ internal sealed class SmtEncoder : IDisposable
         public void Bind(string name, Expr value) => _table[name] = value;
 
         public bool Has(string name) => _table.ContainsKey(name);
+
+        public bool TryGet(string name, out Expr value) => _table.TryGetValue(name, out value!);
 
         public Environment Fork() => new(new Dictionary<string, Expr>(_table, StringComparer.Ordinal));
     }

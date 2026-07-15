@@ -152,6 +152,7 @@ public sealed class ConjectureSampler
                 assignment[name] = Sample(typeName, rng, caseIdx, bindingIdx);
             }
 
+            var counted = false;
             try
             {
                 // Where clause acts as a filter: skip samples that don't
@@ -164,6 +165,7 @@ public sealed class ConjectureSampler
                 }
 
                 casesRun++;
+                counted = true;
                 foreach (var assertion in conjecture.Assertions)
                 {
                     var holds = EvaluateAssertion(assertion, enclosingFunction, assignment, interpreter);
@@ -174,6 +176,17 @@ public sealed class ConjectureSampler
                             seed, casesRun);
                     }
                 }
+            }
+            catch (SampleRejectedException)
+            {
+                // #499 — a `check … rejects` precondition (the enclosing
+                // function's, or an inlined callee's) rejected this input.
+                // The function never returns for it, so the claim doesn't
+                // apply; skip without counting, exactly like the `where`
+                // filter — a "counter-example" here would be an input the
+                // function refuses to accept.
+                if (counted) casesRun--;
+                continue;
             }
             catch (InterpreterUnknownException ex)
             {
@@ -186,11 +199,11 @@ public sealed class ConjectureSampler
         {
             // No sample reached the assertions, so nothing was actually
             // checked — Verified would be vacuous. Report the real cause: a
-            // `where` clause that rejected every attempt, or a degenerate
-            // caseCount that drew no samples at all (don't blame a `where`
-            // clause that isn't there).
-            var cause = conjecture.Where is not null
-                ? $"where clause rejected all {caseCount} attempted samples"
+            // `where` clause and/or `check` preconditions that rejected every
+            // attempt, or a degenerate caseCount that drew no samples at all.
+            var hasFilter = conjecture.Where is not null || enclosingFunction.Checks.Count > 0;
+            var cause = hasFilter
+                ? $"where clause / check preconditions rejected all {caseCount} attempted samples"
                 : $"no samples were drawn (caseCount = {caseCount})";
             return new Result(Outcome.Refused,
                 $"{cause}, seed 0x{seed:X8}; no assertions were evaluated",
@@ -226,6 +239,11 @@ public sealed class ConjectureSampler
         {
             callEnv[fn.Params[i].Name] = interp.Eval(assertion.Inputs[i], binding);
         }
+
+        // #499 — the function only returns for inputs its `check … rejects`
+        // preconditions accept; a rejected input can never witness a
+        // counter-example against the returned value.
+        Interpreter.RequireChecksPass(fn, callEnv, interp);
 
         var lhs = interp.EvalBlock(fn.Body ?? throw new InterpreterUnknownException(
             $"function `{fn.Name}` has no body"), callEnv);
@@ -538,7 +556,34 @@ public sealed class ConjectureSampler
             {
                 callEnv[callee.Params[i].Name] = Eval(call.Arguments[i], env);
             }
+            // #499 — an inlined callee's preconditions gate its return the
+            // same way the enclosing function's do: a rejected argument means
+            // the whole evaluation rejects this sample.
+            RequireChecksPass(callee, callEnv, this);
             return EvalBlock(callee.Body, callEnv);
+        }
+
+        /// <summary>
+        /// Evaluate a function's `check … rejects` preconditions against a
+        /// bound parameter environment. A check evaluating to <c>false</c>
+        /// means the function rejects this input — the sample is skipped via
+        /// <see cref="SampleRejectedException"/> (#499). A check the
+        /// interpreter cannot evaluate surfaces as the usual
+        /// <see cref="InterpreterUnknownException"/> → Unverified.
+        /// </summary>
+        public static void RequireChecksPass(
+            FunctionDecl fn, Dictionary<string, object> callEnv, Interpreter interp)
+        {
+            foreach (var check in fn.Checks)
+            {
+                var v = interp.Eval(check.Condition, callEnv);
+                if (v is not bool vb)
+                {
+                    throw new InterpreterUnknownException(
+                        $"check precondition on `{fn.Name}` did not evaluate to a boolean");
+                }
+                if (!vb) throw new SampleRejectedException();
+            }
         }
 
         private static object Add(object a, object b)
@@ -582,4 +627,14 @@ public sealed class ConjectureSampler
 internal sealed class InterpreterUnknownException : Exception
 {
     public InterpreterUnknownException(string message) : base(message) { }
+}
+
+/// <summary>
+/// Control-flow signal for the conjecture sampler: a `check … rejects`
+/// precondition rejected the sampled input, so the function never returns for
+/// it and the sample is skipped rather than evaluated (#499).
+/// </summary>
+internal sealed class SampleRejectedException : Exception
+{
+    public SampleRejectedException() : base("sample rejected by check precondition") { }
 }
