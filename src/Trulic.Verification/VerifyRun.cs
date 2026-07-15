@@ -31,6 +31,26 @@ public sealed record VerifyRun(
         new Dictionary<string, string>();
 
     /// <summary>
+    /// The parsed modules of this run, positionally aligned with
+    /// <see cref="ModulePaths"/>. Empty when parsing failed outright.
+    /// Consumed by source-level coverage (<see cref="Coverage.TrulicCoverage"/>)
+    /// and doc emission, which need the AST alongside the results.
+    /// </summary>
+    public IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> Modules { get; init; } =
+        System.Array.Empty<Trulic.Compiler.Ast.ModuleDecl>();
+
+    /// <summary>Originating .trulic path per module, aligned with <see cref="Modules"/>.</summary>
+    public IReadOnlyList<string> ModulePaths { get; init; } = System.Array.Empty<string>();
+
+    /// <summary>
+    /// Emission-time branch table (target FQN → instrumented decision points),
+    /// the authoritative branchId → source-span map coverage reporting joins
+    /// against each result's <see cref="VerificationResult.BranchPath"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>> BranchTables { get; init; } =
+        new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>();
+
+    /// <summary>
     /// True when any compiler error or verification failure/unverified
     /// state is present. Drives <c>compile verify</c>'s exit code.
     /// </summary>

@@ -221,6 +221,26 @@ public sealed class CompileVerifyCommandTests
     }
 
     [Fact]
+    public void Coverage_WritesCoberturaReport()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            // The report's exact document shape is pinned in
+            // Trulic.Verification.Tests; this exercises the command boundary:
+            // the flag produces a well-formed Cobertura file at the given path.
+            var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
+            var (exit, output) = RunVerify(dir, "--coverage", coveragePath);
+
+            Assert.Equal(0, exit);
+            Assert.Contains("Coverage report written", output);
+            var xml = File.ReadAllText(coveragePath);
+            Assert.Contains("<coverage line-rate=\"1\"", xml, StringComparison.Ordinal);
+            Assert.Contains("name=\"Test.Verify.Pass.Double\"", xml, StringComparison.Ordinal);
+            Assert.Contains("filename=\"Module.trulic\"", xml, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public void EmptyWorkspace_ExitsZero()
     {
         InTempWorkspace(source: null, dir =>

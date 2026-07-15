@@ -43,6 +43,15 @@ public static class ExpressionEmitter
     private static int NextBranchId() => _branchIdCounter++;
 
     /// <summary>
+    /// Registers a match's decision point with the branch-table collector —
+    /// shared by the statement and expression lowerings so both report the
+    /// same (branchId → arm span) shape for coverage.
+    /// </summary>
+    private static void RecordMatchSite(int branchId, MatchExpr match) =>
+        BranchTableCollector.Record(new EmittedBranchSite(branchId, "match", match.Location,
+            [.. match.Arms.Select((arm, i) => new BranchOutcome(i, arm.Location, arm.End))]));
+
+    /// <summary>
     /// The originating <c>.trulic</c> source path for the function body
     /// currently being emitted, or <c>null</c> when source mapping is off.
     /// When set, statement emission maps user code with <c>#line N "path"</c>
@@ -329,6 +338,14 @@ public static class ExpressionEmitter
                 // The branch ID is allocated up-front before recursing so
                 // nested branches get larger IDs than this one.
                 var ifBranchId = _emitBranchTracking ? NextBranchId() : 0;
+                if (_emitBranchTracking)
+                {
+                    BranchTableCollector.Record(new EmittedBranchSite(ifBranchId, "if", ifs.Location,
+                    [
+                        new BranchOutcome(1, ifs.ThenBlock.Location, ifs.ThenBlock.End),
+                        new BranchOutcome(0, ifs.ElseBlock?.Location ?? ifs.Location, ifs.ElseBlock?.End),
+                    ]));
+                }
                 sb.AppendLine($"{indent}if ({Emit(ifs.Condition)})");
                 sb.AppendLine($"{indent}{{");
                 sb.Append(RecordBranchCall(ifBranchId, 1, indent + "    "));
@@ -764,6 +781,7 @@ public static class ExpressionEmitter
         // arm index. Allocated up-front so any nested branches in the
         // subject or arm bodies get larger IDs.
         var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
+        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match);
         var sb = new StringBuilder();
         sb.AppendLine($"{indent}switch ({Emit(match.Subject)})");
         sb.AppendLine($"{indent}{{");
@@ -878,6 +896,7 @@ public static class ExpressionEmitter
         // arm index. Allocated before subject emission so nested
         // branching inside the subject gets larger IDs in walker order.
         var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
+        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match);
         var subject = Emit(match.Subject);
         var sb = new StringBuilder();
         sb.Append($"{subject} switch\n");
@@ -930,6 +949,11 @@ public static class ExpressionEmitter
         // row index. Tables emit as switch expressions so we wrap each
         // row Result in WithBranch<T> (same shape as EmitMatch above).
         var tableBranchId = _emitBranchTracking ? NextBranchId() : 0;
+        if (_emitBranchTracking)
+        {
+            BranchTableCollector.Record(new EmittedBranchSite(tableBranchId, "table", table.Location,
+                [.. table.Rows.Select((row, i) => new BranchOutcome(i, row.Location, row.End))]));
+        }
         var inputs = table.InputVars.Select(Emit).ToList();
         var sb = new StringBuilder();
         var tupleExpr = inputs.Count == 1 ? inputs[0] : $"({string.Join(", ", inputs)})";

@@ -17,6 +17,7 @@ namespace Snapshot.Events;
 ///   <item><description><c>OrderConfirmed(OrderId: string)</c></description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record OrderEvent : IDomainEvent
 {
     private OrderEvent() { }
@@ -83,6 +84,7 @@ namespace Snapshot.Events;
 ///   <item><description><c>AlreadyConfirmed</c></description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record OrderError
 {
     private OrderError() { }
@@ -113,6 +115,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.Events;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class EventsFunctions
 {
     /// <remarks>
@@ -158,6 +161,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.Events;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicParseSupport
 {
     internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;

@@ -17,6 +17,7 @@ namespace Snapshot.Parsers;
 ///   <item><description>value.length == 3 rejects InvalidCode(&quot;Code must be 3 characters&quot;)</description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Code(
     string Value) : IComparable<Code>
 {
@@ -85,6 +86,7 @@ namespace Snapshot.Parsers;
 ///   <item><description><c>Card(Last4: string)</c></description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Method
 {
     private Method() { }
@@ -151,6 +153,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.Parsers;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Line(
     Code Code,
     long Qty)
@@ -208,6 +211,7 @@ namespace Snapshot.Parsers;
 ///   <item><description>Count &lt;= Capacity rejects OverCapacity — Count cannot exceed capacity</description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Basket(
     [property: TrulicTag("PII")] [property: PII] string Owner,
     TrulicList<Line> Lines,
@@ -366,6 +370,7 @@ using Trulic.Runtime;
 namespace Snapshot.Parsers;
 
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Class, AllowMultiple = false)]
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed class PIIAttribute : Attribute
 {
 }
@@ -383,6 +388,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.Parsers;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicParseSupport
 {
     internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;

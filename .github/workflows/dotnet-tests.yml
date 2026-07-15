@@ -73,6 +73,14 @@ jobs:
           dotnet-coverage collect -f cobertura -o coverage/verification.xml \
             "dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release"
 
+      - name: Trulic source coverage (dogfooded modules)
+        # Coverage of the .trulic policy module measured at the source level
+        # by the verification runtime itself (docs/coverage.md), merged into
+        # the same gate as the C# suites below. Generated C# is excluded from
+        # IL coverage ([ExcludeFromCodeCoverage]); this report is the signal
+        # that replaces it.
+        run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Verification --coverage coverage/trulic.xml
+
       - name: CLI Tests
         # Not coverage-collected: instrumenting the CLI would pull every
         # command body (most untested) into the merged denominator and sink

@@ -47,6 +47,10 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         [CommandOption("--fail-on <STATES>")]
         [Description("Comma-separated states that fail the build: failed,unverified,refused (default: failed,unverified)")]
         public string? FailOn { get; init; }
+
+        [CommandOption("--coverage <PATH>")]
+        [Description("Write a Cobertura XML report of .trulic source coverage (lines and decision outcomes exercised by the executed verifications) to PATH")]
+        public string? Coverage { get; init; }
     }
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
@@ -111,6 +115,16 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         if (settings.Logger is not null)
         {
             WriteLoggerOutput(settings, run);
+        }
+
+        if (settings.Coverage is not null)
+        {
+            var coverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(
+                run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+            var xml = Trulic.Verification.Coverage.CoberturaExporter.ToCoberturaXml(
+                coverage, Path.GetFullPath(settings.InputDir));
+            File.WriteAllText(settings.Coverage, xml);
+            AnsiConsole.MarkupLine($"Coverage report written to [blue]{Markup.Escape(settings.Coverage)}[/].");
         }
 
         foreach (var result in run.Results)

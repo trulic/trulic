@@ -100,11 +100,17 @@ public static class VerifyRunner
             }
         }
 
+        var branchTables = (IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>)
+            new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>();
+
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
             new(diagnostics, results)
             {
                 ModuleDiagnostics = moduleDiagnostics,
                 ModuleFiles = moduleFiles,
+                Modules = parsedModules,
+                ModulePaths = modulePaths,
+                BranchTables = branchTables,
             };
 
         // Phase 1: Parse. Track the originating file path alongside each
@@ -143,7 +149,7 @@ public static class VerifyRunner
         // Phase 3: Emit C# (domain + manifests), then ingest the host C#
         // implementations bound to any extern module (ADR-0005) so the bodies
         // compile alongside the emitted partial declarations.
-        var sources = VerificationPipeline.EmitAll(parsedModules, modulePaths, config);
+        var sources = VerificationPipeline.EmitAll(parsedModules, modulePaths, config, out branchTables);
         var implSources = VerificationPipeline.CollectExternImplSources(
             parsedModules, modulePaths, out var implDiagnostics, out var implHintNames);
         sources.AddRange(implSources);

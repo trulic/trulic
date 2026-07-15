@@ -19,6 +19,7 @@ public static class ProjectionEmitter
         var className = EmittedTypeNames.ForProjection(decl.Name);
         var eventType = CommonEmitter.ResolveType(decl.EventUnion);
 
+        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public static class {className}");
         sb.AppendLine("{");
 

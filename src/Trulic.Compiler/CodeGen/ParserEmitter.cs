@@ -794,6 +794,7 @@ public static class ParserEmitter
     private static string Quote(string s) => "\"" + CommonEmitter.EscapeStringLiteral(s) + "\"";
 
     private const string SupportClassBody = """
+        [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
         internal static class __TrulicParseSupport
         {
             internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;

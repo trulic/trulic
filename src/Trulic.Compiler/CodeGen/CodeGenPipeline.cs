@@ -52,6 +52,34 @@ public static class CodeGenPipeline
     /// <c>context.AddSource</c> or an in-memory Roslyn compilation. Hint names
     /// are unique across the whole project.
     /// </returns>
+    /// <summary>
+    /// <see cref="EmitProject(IReadOnlyList{ModuleDecl}, IReadOnlyList{string}, TrulicProjectConfig?)"/>,
+    /// additionally returning the branch-instrumentation table gathered during
+    /// emission (target FQN → <see cref="EmittedBranchSite"/>s) — the authoritative
+    /// branchId → source-span map source-level coverage reporting needs.
+    /// Materialises the output: the table is only complete once every file
+    /// has been emitted.
+    /// </summary>
+    public static List<(string HintName, string SourceText)> EmitProject(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        TrulicProjectConfig? config,
+        out IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables)
+    {
+        BranchTableCollector.Begin();
+        try
+        {
+            var sources = new List<(string HintName, string SourceText)>(EmitProject(modules, modulePaths, config));
+            branchTables = BranchTableCollector.Finish();
+            return sources;
+        }
+        catch
+        {
+            BranchTableCollector.Finish();
+            throw;
+        }
+    }
+
     public static IEnumerable<(string HintName, string SourceText)> EmitProject(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,

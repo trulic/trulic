@@ -17,6 +17,7 @@ namespace Snapshot.Examples;
 ///   <item><description><c>Standard</c></description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record LineItem(
     string Sku,
     long Quantity)
@@ -72,6 +73,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.Examples;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicParseSupport
 {
     internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;

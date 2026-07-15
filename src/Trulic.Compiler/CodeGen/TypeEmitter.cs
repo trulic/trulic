@@ -15,6 +15,7 @@ public static class TypeEmitter
         var name = decl.Name;
 
         sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl)));
+        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public readonly record struct {name}(");
         sb.AppendLine($"    {baseType} Value) : IComparable<{name}>");
         sb.AppendLine("{");

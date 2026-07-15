@@ -74,6 +74,14 @@ public enum VerificationState
 /// discharge (ADR-0003 §Proofs as axioms — verified only).
 /// </param>
 /// <param name="Tier">Tier classification metadata for #276's scheduler.</param>
+/// <param name="BranchPath">
+/// The ordered (branchId, outcomeId) sequence recorded while this entry's
+/// Run delegate executed; null when no branch fired (straight-line body)
+/// or the row never executed (cache hit, refused). Source-level coverage
+/// aggregates it into per-decision taken-outcome sets against the
+/// emission-time branch table. Excluded from equality for the same reason
+/// as <paramref name="Trace"/>.
+/// </param>
 /// <param name="Trace">
 /// Value-level execution trace (#344) — the branch path taken and the
 /// rendered binding values captured during an on-failure re-run. Null on
@@ -99,6 +107,7 @@ public sealed record VerificationResult(
     IReadOnlyList<ConsumedRef>? ConsumedSymbols = null,
     IReadOnlyList<ConsumedRef>? ConsumedProofs = null,
     VcTier? Tier = null,
+    IReadOnlyList<BranchStep>? BranchPath = null,
     ExecutionTrace? Trace = null)
 {
     /// <summary>

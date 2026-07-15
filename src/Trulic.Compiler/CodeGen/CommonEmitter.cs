@@ -9,6 +9,17 @@ namespace Trulic.Compiler.CodeGen;
 public static class CommonEmitter
 {
     /// <summary>
+    /// Attribute stamped on every emitted type so IL-level coverage tools
+    /// (dotnet-coverage, coverlet, VS) leave generated code out of an
+    /// adopter's line/branch denominators. Coverage of the *logic* is
+    /// measured at the Trulic source level by <c>compile verify --coverage</c>
+    /// (verification obligations + the Cobertura report), not by counting
+    /// generated C# lines the host never calls (boundary parsers, manifests).
+    /// </summary>
+    public const string CoverageExclusionAttribute =
+        "[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]";
+
+    /// <summary>
     /// Escapes a string for safe embedding in a C# string literal. Beyond the
     /// obvious <c>\ " \n \r \t</c>, every remaining control character is emitted
     /// as a <c>\uXXXX</c> escape (and NUL as <c>\0</c>) so a Trulic string

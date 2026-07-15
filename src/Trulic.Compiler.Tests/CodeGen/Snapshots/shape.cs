@@ -11,6 +11,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.Shapes;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Product(
     string Name,
     decimal Price,
@@ -134,6 +135,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.Shapes;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicParseSupport
 {
     internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;

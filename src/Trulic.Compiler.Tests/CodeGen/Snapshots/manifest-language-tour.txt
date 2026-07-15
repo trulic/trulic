@@ -9,6 +9,7 @@ using Test.FullCoverage;
 
 namespace Test.FullCoverage.Verification;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicVerificationManifest
 {
     public static readonly System.Collections.Generic.IReadOnlyList<VerifyEntry> VerifyEntries = new VerifyEntry[]

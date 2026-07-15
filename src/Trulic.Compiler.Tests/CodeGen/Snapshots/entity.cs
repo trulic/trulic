@@ -17,6 +17,7 @@ namespace Test.EntitySnapshot;
 ///   <item><description>value &gt;= 0.0 rejects InvalidMoney(&quot;must be non-negative&quot;)</description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Money(
     decimal Value) : IComparable<Money>
 {
@@ -104,6 +105,7 @@ namespace Test.EntitySnapshot;
 ///   <item><description><c>Paid</c></description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record OrderStatus
 {
     private OrderStatus() { }
@@ -180,6 +182,7 @@ namespace Test.EntitySnapshot;
 ///   <item><description>forbidden: Paid → Draft — Payment cannot be undone</description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Order(
     Guid Id,
     OrderStatus Status,
@@ -246,6 +249,7 @@ public sealed record Order(
     }
 }
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class OrderTransitions
 {
     public static Result<Order, InvalidStateError> Confirm(Order self)
@@ -281,6 +285,7 @@ using Trulic.Runtime;
 
 namespace Test.EntitySnapshot;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicParseSupport
 {
     internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;

@@ -43,8 +43,19 @@ public static class FunctionEmitter
         sb.AppendLine($"    public static {returnType} {decl.Name}({paramStr})");
         sb.AppendLine("    {");
 
-        // Emit body
-        EmitFunctionBody(sb, decl, "        ", rejectingFunctions, emitsType, context, sourceFile);
+        // Emit body, gathering the branchId → source-span table for coverage
+        // (no-op unless a BranchTableCollector session is active). Keyed by
+        // the same Module.Function FQN VerifyEntry.TargetFunction uses.
+        BranchTableCollector.BeginFunction();
+        try
+        {
+            EmitFunctionBody(sb, decl, "        ", rejectingFunctions, emitsType, context, sourceFile);
+        }
+        finally
+        {
+            BranchTableCollector.EndFunction(
+                string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}");
+        }
 
         sb.AppendLine("    }");
         return sb.ToString();

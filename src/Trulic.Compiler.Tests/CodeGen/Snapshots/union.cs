@@ -19,6 +19,7 @@ namespace Snapshot.Unions;
 ///   <item><description><c>BankTransfer(Iban: string, Reference: string)</c></description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record PaymentMethod
 {
     private PaymentMethod() { }
@@ -108,6 +109,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.Unions;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicParseSupport
 {
     internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;

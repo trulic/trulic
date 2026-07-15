@@ -19,6 +19,7 @@ namespace Snapshot.TableUnion;
 ///   <item><description><c>Red</c></description></item>
 /// </list>
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Signal
 {
     private Signal() { }
@@ -82,6 +83,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.TableUnion;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class TableUnionFunctions
 {
     /// <remarks>
@@ -120,6 +122,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.TableUnion;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicParseSupport
 {
     internal static string Combine(string path, string seg) => path.Length == 0 ? seg : path + "." + seg;

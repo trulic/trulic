@@ -49,6 +49,20 @@ internal static class VerificationPipeline
     }
 
     /// <summary>
+    /// <see cref="EmitAll(IReadOnlyList{ModuleDecl}, IReadOnlyList{string}, Trulic.Compiler.Config.TrulicProjectConfig?)"/>,
+    /// additionally surfacing the emission-time branch table source-level
+    /// coverage joins against each entry's recorded branch path.
+    /// </summary>
+    public static List<(string HintName, string SourceText)> EmitAll(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
+        out IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables)
+    {
+        return CodeGenPipeline.EmitProject(modules, modulePaths, config, out branchTables);
+    }
+
+    /// <summary>
     /// Read the host C# implementation file(s) bound to every <c>extern
     /// module</c> via its <c>impl "…"</c> clause (ADR-0005), resolved relative
     /// to the declaring <c>.trulic</c>. The returned sources are appended to

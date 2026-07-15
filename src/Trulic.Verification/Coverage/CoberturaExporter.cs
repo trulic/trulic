@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Xml.Linq;
+
+namespace Trulic.Verification.Coverage;
+
+/// <summary>
+/// Serializes <see cref="FunctionCoverage"/> rows into Cobertura XML — the
+/// interchange format .NET coverage tooling (dotnet-coverage merge,
+/// ReportGenerator, Codecov/Coveralls/GitLab/Azure DevOps ingesters) already
+/// consumes, so Trulic source coverage folds into an adopter's existing
+/// coverage pipeline next to their C# reports.
+///
+/// <para>Layout: one <c>&lt;package&gt;</c> per Trulic module, one
+/// <c>&lt;class&gt;</c> per function (named by its target FQN, filename
+/// relative to <c>sourcesRoot</c>). Decision lines carry
+/// <c>branch="true"</c> with a <c>condition-coverage</c> summary. The
+/// document is deterministic — <c>timestamp</c> is fixed at 0 because the
+/// report is a pure function of the verification run.</para>
+/// </summary>
+public static class CoberturaExporter
+{
+    public static string ToCoberturaXml(IReadOnlyList<FunctionCoverage> functions, string sourcesRoot)
+    {
+        ArgumentNullException.ThrowIfNull(functions);
+        ArgumentNullException.ThrowIfNull(sourcesRoot);
+
+        var packages = new XElement("packages",
+            functions
+                .GroupBy(f => f.ModuleName, StringComparer.Ordinal)
+                .OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g => BuildPackage(g.Key, [.. g], sourcesRoot)));
+
+        var (lineRate, branchRate, linesCovered, linesValid, branchesCovered, branchesValid) =
+            Tally(functions.SelectMany(f => f.Lines));
+
+        var doc = new XDocument(
+            new XDeclaration("1.0", "utf-8", null),
+            new XElement("coverage",
+                new XAttribute("line-rate", Rate(lineRate)),
+                new XAttribute("branch-rate", Rate(branchRate)),
+                new XAttribute("lines-covered", linesCovered),
+                new XAttribute("lines-valid", linesValid),
+                new XAttribute("branches-covered", branchesCovered),
+                new XAttribute("branches-valid", branchesValid),
+                new XAttribute("complexity", 0),
+                new XAttribute("version", "trulic"),
+                new XAttribute("timestamp", 0),
+                new XElement("sources", new XElement("source", sourcesRoot)),
+                packages));
+
+        return doc.Declaration + Environment.NewLine + doc.ToString(SaveOptions.None);
+    }
+
+    private static XElement BuildPackage(string moduleName, IReadOnlyList<FunctionCoverage> functions, string sourcesRoot)
+    {
+        var (lineRate, branchRate, _, _, _, _) = Tally(functions.SelectMany(f => f.Lines));
+        return new XElement("package",
+            new XAttribute("name", moduleName),
+            new XAttribute("line-rate", Rate(lineRate)),
+            new XAttribute("branch-rate", Rate(branchRate)),
+            new XAttribute("complexity", 0),
+            new XElement("classes",
+                functions
+                    .OrderBy(f => f.Target, StringComparer.Ordinal)
+                    .Select(f => BuildClass(f, sourcesRoot))));
+    }
+
+    private static XElement BuildClass(FunctionCoverage fn, string sourcesRoot)
+    {
+        var (lineRate, branchRate, _, _, _, _) = Tally(fn.Lines);
+        return new XElement("class",
+            new XAttribute("name", fn.Target),
+            new XAttribute("filename", Relativize(fn.SourceFile, sourcesRoot)),
+            new XAttribute("line-rate", Rate(lineRate)),
+            new XAttribute("branch-rate", Rate(branchRate)),
+            new XAttribute("complexity", 0),
+            new XElement("methods"),
+            new XElement("lines", fn.Lines.Select(BuildLine)));
+    }
+
+    private static XElement BuildLine(LineCoverage line)
+    {
+        var element = new XElement("line",
+            new XAttribute("number", line.Line),
+            new XAttribute("hits", line.Hits),
+            new XAttribute("branch", line.IsBranchLine ? "true" : "false"));
+        if (line.IsBranchLine)
+        {
+            var percent = line.TotalOutcomes == 0
+                ? 0
+                : (int)(100L * line.CoveredOutcomes / line.TotalOutcomes);
+            element.Add(new XAttribute(
+                "condition-coverage",
+                $"{percent.ToString(CultureInfo.InvariantCulture)}% ({line.CoveredOutcomes.ToString(CultureInfo.InvariantCulture)}/{line.TotalOutcomes.ToString(CultureInfo.InvariantCulture)})"));
+        }
+        return element;
+    }
+
+    private static (double LineRate, double BranchRate, int LinesCovered, int LinesValid, int BranchesCovered, int BranchesValid)
+        Tally(IEnumerable<LineCoverage> lines)
+    {
+        int linesValid = 0, linesCovered = 0, branchesValid = 0, branchesCovered = 0;
+        foreach (var line in lines)
+        {
+            linesValid++;
+            if (line.Hits > 0) linesCovered++;
+            branchesValid += line.TotalOutcomes;
+            branchesCovered += line.CoveredOutcomes;
+        }
+        // An empty report (or one with no decisions) rates 1.0: nothing was
+        // required, so nothing is uncovered — mirrors dotnet-coverage.
+        var lineRate = linesValid == 0 ? 1.0 : (double)linesCovered / linesValid;
+        var branchRate = branchesValid == 0 ? 1.0 : (double)branchesCovered / branchesValid;
+        return (lineRate, branchRate, linesCovered, linesValid, branchesCovered, branchesValid);
+    }
+
+    private static string Rate(double rate) =>
+        rate.ToString("0.####", CultureInfo.InvariantCulture);
+
+    private static string Relativize(string path, string sourcesRoot)
+    {
+        var relative = Path.GetRelativePath(sourcesRoot, path);
+        // Cobertura consumers expect forward slashes regardless of platform.
+        return relative.Replace('\\', '/');
+    }
+}

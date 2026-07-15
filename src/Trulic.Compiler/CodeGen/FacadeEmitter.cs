@@ -47,6 +47,7 @@ public static class FacadeEmitter
                 var facadeClassName = functionsClassName is not null
                     ? EmittedTypeNames.FacadeClass(functionsClassName)
                     : "Facade";
+                sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
                 sb.AppendLine($"public static class {facadeClassName}");
                 sb.AppendLine("{");
                 hasContent = true;
