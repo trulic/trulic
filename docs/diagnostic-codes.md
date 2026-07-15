@@ -31,7 +31,7 @@
 | TRULIC2003 | DuplicateDeclaration |
 | TRULIC2004 | TypeMismatch |
 | TRULIC2005 | TraitNotSatisfied |
-| TRULIC2006 | InvalidTransitionState _(reserved — no emit site yet)_ |
+| TRULIC2006 | InvalidTransitionState |
 | TRULIC2007 | UndeclaredRejection _(reserved — no emit site yet)_ |
 | TRULIC2008 | InvalidCapability |
 | TRULIC2009 | UnresolvedImport |
@@ -85,6 +85,7 @@
 | TRULIC2058 | ReservedVariantsHolderName |
 | TRULIC2059 | BuiltInTransitionRejectionType |
 | TRULIC2060 | DuplicateModule |
+| TRULIC2061 | InvalidTransitionTargetField |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

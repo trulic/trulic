@@ -406,9 +406,10 @@ public class TypeCheckerTests
     [Fact]
     public void GenericShape_UsedWithCorrectArity_NoErrors()
     {
+        // Items is List<T>: a bare `List` is itself an arity error since #463.
         var genericShape = new ShapeDecl(
             "Page", ["T"], [],
-            [MakeField("Items", "List")],
+            [new FieldDecl("Items", new TypeRef("List", [TypeRef.Simple("T")], Loc), [], null, null, Loc)],
             [], null, [], [], [], null, Loc);
 
         var consumer = MakeShape("Catalog",
