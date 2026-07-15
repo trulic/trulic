@@ -2317,6 +2317,205 @@ public class TaintAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
     }
 
+    // =========================================================================
+    // Lambda bodies are walked for governance flows (#497) — a tainted value
+    // flowing into an untagged field inside a .map/.filter/.fold lambda must
+    // still produce TRULIC2023
+    // =========================================================================
+
+    [Fact]
+    public void Lambda_CapturedTaintedValue_IntoUntaggedField_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String, xs: List<String>): List<Publick>
+            {
+              return xs.map(x => Publick { Value: email });
+            }
+            """);
+        // The issue #497 reproduction: the direct construct leaks, but wrapping
+        // it in a .map lambda used to silence the check entirely.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+        Assert.Contains("Publick", diag.Message);
+        // Location points at the offending field assignment inside the lambda.
+        Assert.Equal(11, diag.Location.Line);
+        Assert.True(diag.Location.Column > 0);
+    }
+
+    [Fact]
+    public void Lambda_InFilter_CapturedTaintedValue_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String, xs: List<String>): List<String>
+            {
+              return xs.filter(x => Audit(Publick { Value: email }));
+            }
+            """);
+        // .filter lambdas are walked too — the construct inside the predicate leaks.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void Lambda_InFold_CapturedTaintedValue_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String, xs: List<String>): List<Publick>
+            {
+              return xs.fold([], acc => Publick { Value: email });
+            }
+            """);
+        // .fold lambdas are walked too.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void Lambda_TaintedCollectionElement_BoundToParameter_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(emails: @PII List<String>): List<Publick>
+            {
+              return emails.map(x => Publick { Value: x });
+            }
+            """);
+        // The lambda parameter inherits the receiver collection's taint, so a
+        // @PII collection destructured element-wise still leaks.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void Lambda_VariantConstruction_InBody_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            error Report {
+              Leaked(Value: String)
+            }
+
+            pure Launder(email: @PII String, xs: List<String>): List<String>
+            {
+              return xs.map(x => Report.Leaked(email));
+            }
+            """);
+        // Variant constructions inside a lambda body are checked as well.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void Lambda_EveryLeakingLambda_GetsItsOwnDiagnostic()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String, xs: List<String>): List<Publick>
+            {
+              let first = xs.map(x => Publick { Value: email });
+              return xs.map(x => Publick { Value: email });
+            }
+            """);
+        // Two separate leaking lambdas — both reported, not just the first.
+        Assert.Equal(2, diags.Count(d => d.Code == DiagnosticCodes.TagPropagationViolation));
+    }
+
+    [Fact]
+    public void Lambda_UntaggedCapture_NoDiagnostic()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Clean(name: String, xs: List<String>): List<Publick>
+            {
+              return xs.map(x => Publick { Value: name });
+            }
+            """);
+        // An untagged captured value produces no false positive.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void Lambda_DeclassifiedCapture_NoDiagnostic()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Redact(input: @PII String): @Public String
+            {
+              return "***";
+            }
+
+            pure Clean(email: @PII String, xs: List<String>): List<Publick>
+            {
+              return xs.map(x => Publick { Value: Redact(email) });
+            }
+            """);
+        // The captured value is declassified through Redact's checked contract —
+        // no false positive inside the lambda.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
     [Fact]
     public void DeclaredTags_Everywhere_NoTRULIC2047()
     {
