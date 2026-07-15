@@ -9,9 +9,12 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public sealed class TypeChecker
 {
+    // Seed was withdrawn (ADR-0017): its only documented consumption API
+    // (Seed.nextInteger via tuple destructuring) never existed, so `using [Seed]`
+    // now resolves to the unknown-capability diagnostic like any other typo.
     private static readonly HashSet<string> ValidCapabilities = new()
     {
-        "Moment", "CauseId", "Seed"
+        "Moment", "CauseId"
     };
 
     private readonly SymbolTable _symbols;

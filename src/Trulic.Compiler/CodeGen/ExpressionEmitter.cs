@@ -170,6 +170,22 @@ public static class ExpressionEmitter
     private static int NextBindingId() => _bindingIdCounter++;
 
     /// <summary>
+    /// Per-emit counter giving each <c>.head()</c>/<c>.firstOrNone()</c> lowering
+    /// a unique <c>__seqN</c> pattern variable. Two such calls in one statement
+    /// previously shared the fixed name <c>__seq</c> and collided (CS0128, #465).
+    /// Monotonic across the whole emit — never reset — so the names are unique
+    /// even across nested bodies; determinism comes from stable AST order.
+    /// </summary>
+    [System.ThreadStatic]
+    private static int _seqTempCounter;
+
+    private static string NextSeqTemp() => $"__seq{_seqTempCounter++}";
+
+    /// <summary>Resets the <c>__seqN</c> temp counter so a fresh emit produces
+    /// deterministic names (golden stability). Called at each emit entry.</summary>
+    public static void ResetSeqCounter() => _seqTempCounter = 0;
+
+    /// <summary>
     /// A <c>RecordBinding</c>/<c>RecordBindingPii</c> instrumentation call
     /// (reset with <c>#line default</c>) capturing a binding's value for the
     /// value-level execution trace (#344), or empty when binding tracking is off.
@@ -319,24 +335,28 @@ public static class ExpressionEmitter
         switch (node)
         {
             case LetStatement let:
+                // #465: escape the binding site so a `let event = …` (a C#
+                // keyword) declares `@event` — matching how body references to
+                // it lower via EmitIdentifier — instead of uncompilable C#.
+                var letName = CommonEmitter.EscapeCSharpIdentifier(let.Name);
                 if (IsSameTypeRejectingCall(let.Value, resultErrorType, rejectingFunctions))
                 {
                     var temp = $"@__trulic_r{tempCounter++}";
                     sb.AppendLine($"{indent}var {temp} = {Emit(let.Value)};");
                     sb.AppendLine($"{indent}if ({temp}.IsError) return Result.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
-                    sb.AppendLine($"{indent}var {let.Name} = {temp}.Value;");
+                    sb.AppendLine($"{indent}var {letName} = {temp}.Value;");
                 }
                 else
                 {
                     var letType = let.TypeAnnotation is not null
                         ? CommonEmitter.ResolveType(let.TypeAnnotation)
                         : "var";
-                    sb.AppendLine($"{indent}{letType} {let.Name} = {Emit(let.Value)};");
+                    sb.AppendLine($"{indent}{letType} {letName} = {Emit(let.Value)};");
                 }
                 // #344: capture the binding's value for the failure trace.
                 // Cleartext: `let`-flow PII tainting is deferred (#344 follow-up),
                 // and verify inputs are synthetic anyway.
-                sb.Append(EmitBindingRecord(let.Name, let.Name, pii: false, indent));
+                sb.Append(EmitBindingRecord(letName, let.Name, pii: false, indent));
                 break;
 
             case ReturnStatement ret:
@@ -472,7 +492,7 @@ public static class ExpressionEmitter
     private static string EmitLiteral(LiteralExpr lit) => lit.Kind switch
     {
         LiteralKind.String => $"\"{CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"",
-        LiteralKind.Integer => lit.RawValue,
+        LiteralKind.Integer => EmitIntegerLiteral(lit.RawValue),
         LiteralKind.Decimal => lit.RawValue + "m",
         LiteralKind.Boolean => lit.RawValue.ToLowerInvariant(),
         LiteralKind.None => "default",
@@ -480,6 +500,23 @@ public static class ExpressionEmitter
         LiteralKind.HexByte => lit.RawValue,
         _ => lit.RawValue
     };
+
+    /// <summary>
+    /// Emits an integer literal. <c>Integer</c> is 64-bit, but C# types a bare
+    /// literal as the narrowest of <c>int</c>/<c>uint</c>/<c>long</c> that
+    /// fits — so a value above <c>int</c> range freezes as <c>uint</c>/<c>long</c>
+    /// and a <c>var</c> binding or <c>checked</c> arithmetic misbehaves against
+    /// <c>long</c> Integer operands (#465). Suffix <c>L</c> once the value
+    /// exceeds <c>int</c> range so it is unambiguously 64-bit. A literal that
+    /// already fits <c>int</c> stays bare: it widens to <c>long</c> implicitly
+    /// in an <c>Integer</c> context, and — unlike an <c>L</c>-suffixed literal —
+    /// still fits an <c>Int32</c> context (which a bare literal must, since
+    /// integer literals adapt to the surrounding numeric width).
+    /// </summary>
+    private static string EmitIntegerLiteral(string raw) =>
+        long.TryParse(raw, out var v) && (v > int.MaxValue || v < int.MinValue)
+            ? raw + "L"
+            : raw;
 
     /// <summary>
     /// Emits a dotted name. When the head names a built-in Trulic type it is
@@ -505,13 +542,11 @@ public static class ExpressionEmitter
         "None" => "default",
         "true" => "true",
         "false" => "false",
-        // Contextual capabilities (a closed, reserved set) lower to a non-null
-        // local the body entry binds from the nullable parameter, injecting the
-        // runtime default when the caller omitted it (#414). A body reference
-        // resolves to that local, never the raw nullable parameter.
-        "Moment" => CommonEmitter.CapabilityLocalName("Moment"),
-        "CauseId" => CommonEmitter.CapabilityLocalName("CauseId"),
-        "Seed" => CommonEmitter.CapabilityLocalName("Seed"),
+        // Contextual capabilities (a closed set: Moment, CauseId) lower to the
+        // required host-supplied parameter directly (ADR-0011). Seed is not a
+        // capability (withdrawn, ADR-0017).
+        "Moment" => CommonEmitter.CapabilityReference("Moment"),
+        "CauseId" => CommonEmitter.CapabilityReference("CauseId"),
         _ => CommonEmitter.EscapeCSharpIdentifier(id.Name)
     };
 
@@ -653,13 +688,15 @@ public static class ExpressionEmitter
             }
         }
 
-        // Option-wrapped methods (.head, .firstOrNone)
+        // Option-wrapped methods (.head, .firstOrNone). Each gets a unique
+        // pattern variable so two in one statement don't collide (#465).
         foreach (var method in OptionWrappedMethods)
         {
             if (target.EndsWith(method))
             {
                 var obj = target.Substring(0, target.Length - method.Length);
-                return $"({obj} is var __seq && __seq.Any() ? Option.Some(__seq.First()) : default)";
+                var seq = NextSeqTemp();
+                return $"({obj} is var {seq} && {seq}.Any() ? Option.Some({seq}.First()) : default)";
             }
         }
 

@@ -59,6 +59,9 @@ public static class CSharpEmitter
         TrulicProjectConfig? config = null,
         string? sourceFile = null)
     {
+        // Deterministic per-emit temp naming (`__seqN`) — reset so golden output
+        // does not depend on how many emits ran earlier on this thread (#465).
+        ExpressionEmitter.ResetSeqCounter();
         var lookupForNamespaces = moduleLookup
             ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
         var (importedFunctionClasses, aliasQualifiedFunctionClasses) =

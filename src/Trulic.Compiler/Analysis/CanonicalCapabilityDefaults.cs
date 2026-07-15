@@ -3,15 +3,18 @@ using System;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Canonical capability default values observed during verification
-/// (ADR-0002 "Capability defaults — centralized"). They live in
-/// <c>Trulic.Compiler</c> (netstandard2.0, no pinned ABI) so the single
-/// source of truth is reachable from both the source generator — through
-/// <see cref="LogicHasher"/>, which folds them into a <c>contextual</c>
-/// function's Logic Hash — and the verification runtime, whose
-/// <c>Trulic.Verification.CapabilityDefaults</c> forwards to these. A change
-/// to any default must invalidate cached results that observed it (#207),
-/// which only holds if every consumer reads identical values.
+/// Canonical capability values the verification runtime freezes per verify row
+/// (ADR-0002 "Capability defaults — centralized"): <c>ctx.Now</c> /
+/// <c>ctx.CauseId</c> resolve to these when a row does not supply them, and the
+/// conjecture sampler seeds from <see cref="Seed"/>. They live in
+/// <c>Trulic.Compiler</c> (netstandard2.0, no pinned ABI) so the single source
+/// of truth is reachable from the verification runtime, whose
+/// <c>Trulic.Verification.CapabilityDefaults</c> forwards to these.
+/// <para>
+/// These are <b>verification</b> constants only. Codegen no longer injects
+/// capability defaults into generated host code (ADR-0011), and the Logic Hash
+/// no longer folds them — it is purely source-derived.
+/// </para>
 /// </summary>
 public static class CanonicalCapabilityDefaults
 {

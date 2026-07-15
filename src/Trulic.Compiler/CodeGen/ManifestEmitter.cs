@@ -595,11 +595,11 @@ public static class ManifestEmitter
             }
         }
 
-        // Forward IVerificationRunContext defaults (ctx.Now / ctx.CauseId /
-        // ctx.Seed) for any declared capability the verify row didn't
-        // supply. Without this, the emitted call falls through to C#'s
-        // `= default` parameter default — which makes contextual verifies
-        // nondeterministic relative to the unified-runtime contract.
+        // Forward IVerificationRunContext defaults (ctx.Now / ctx.CauseId)
+        // for any declared capability the verify row didn't supply. The
+        // capability parameters are now required (ADR-0011), so every declared
+        // capability must be forwarded — the frozen ctx values keep contextual
+        // verifies deterministic.
         if (func.Kind == FunctionKind.Contextual)
         {
             foreach (var cap in func.Capabilities)
@@ -628,7 +628,7 @@ public static class ManifestEmitter
     {
         "Moment" => "ctx.Now",
         "CauseId" => "ctx.CauseId",
-        "Seed" => "ctx.Seed",
+        // Seed withdrawn (ADR-0017); no longer a forwardable capability.
         _ => null,
     };
 

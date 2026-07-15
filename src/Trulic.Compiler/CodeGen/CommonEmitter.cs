@@ -103,53 +103,35 @@ public static class CommonEmitter
     }
 
     /// <summary>
-    /// The C# value type a contextual capability lowers to (#414). The set is
-    /// closed (Moment/CauseId/Seed); <c>object</c> is an unreachable fallback.
-    /// <c>ulong</c> for Seed matches <c>IVerificationRunContext.Seed</c> and
-    /// <c>VerifyEntry.LogicHash</c>, so the verification runtime forwards
-    /// <c>ctx.Seed</c> without a cast.
+    /// The C# value type a contextual capability lowers to. The set is closed
+    /// (Moment/CauseId); <c>object</c> is an unreachable fallback. <c>Seed</c>
+    /// is not a capability (withdrawn per ADR-0017 — its only documented
+    /// consumption API never existed).
     /// </summary>
     public static string MapCapabilityType(string capability) => capability switch
     {
         "Moment" => "DateTimeOffset",
         "CauseId" => "Guid",
-        "Seed" => "ulong",
         _ => "object"
     };
 
     /// <summary>
-    /// The C# parameter for a capability: a nullable optional (<c>= null</c>),
-    /// per the host mapping in §4.1 (#414). Emitting <c>= default</c> instead
-    /// would make "caller omitted" indistinguishable from a real value (e.g.
-    /// <c>DateTimeOffset.MinValue</c> for Moment), defeating default injection.
+    /// The C# parameter for a capability: a <b>required, non-nullable</b>
+    /// parameter the host must supply (ADR-0011). Codegen never manufactures a
+    /// default for an omitted capability — <c>UtcNow</c>/<c>NewGuid()</c> are
+    /// host-boundary policy, not kernel decisions — so omitting one is a C#
+    /// compile error in the host rather than a silent non-deterministic value.
+    /// The name is keyword-escaped so a capability whose camel-cased name
+    /// collides with a C# keyword still binds to a valid identifier.
     /// </summary>
     public static string CapabilityParameter(string capability) =>
-        $"{MapCapabilityType(capability)}? {ToCamelCase(capability)} = null";
+        $"{MapCapabilityType(capability)} {EscapeCSharpIdentifier(ToCamelCase(capability))}";
 
-    /// <summary>The non-null local a function/transition body references for a
-    /// capability. The parameter stays nullable; this local holds the value
-    /// after the omitted-default is injected, so body references never see
-    /// <c>null</c>.</summary>
-    public static string CapabilityLocalName(string capability) =>
-        "__cap_" + ToCamelCase(capability);
-
-    /// <summary>
-    /// The body-entry statement that injects the documented runtime default when
-    /// the caller omitted the capability (#414): <c>var __cap_moment = moment ??
-    /// System.DateTimeOffset.UtcNow;</c>. Verification always forwards an
-    /// explicit value (<c>ctx.Now</c>/<c>ctx.CauseId</c>/<c>ctx.Seed</c>), so the
-    /// injected default only governs production callers who omit the argument.
-    /// </summary>
-    public static string CapabilityDefaultBinding(string capability) =>
-        $"var {CapabilityLocalName(capability)} = {ToCamelCase(capability)} ?? {CapabilityRuntimeDefault(capability)};";
-
-    private static string CapabilityRuntimeDefault(string capability) => capability switch
-    {
-        "Moment" => "System.DateTimeOffset.UtcNow",
-        "CauseId" => "System.Guid.NewGuid()",
-        "Seed" => "0UL",
-        _ => "default!"
-    };
+    /// <summary>The C# identifier a function/transition body references for a
+    /// capability: the required parameter itself, camel-cased and
+    /// keyword-escaped (ADR-0011 removed the injected-default local).</summary>
+    public static string CapabilityReference(string capability) =>
+        EscapeCSharpIdentifier(ToCamelCase(capability));
 
     /// <summary>Standard using directives for generated files.</summary>
     public static string EmitUsings() =>

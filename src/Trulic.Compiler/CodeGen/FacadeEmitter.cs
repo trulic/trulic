@@ -77,18 +77,18 @@ public static class FacadeEmitter
             if (aliasMap.TryGetValue(p.Type.Name, out var alias))
             {
                 var baseType = CommonEmitter.ResolveType(alias.BaseType, context);
-                parameters.Add($"{baseType} {CommonEmitter.ToCamelCase(p.Name)}");
+                parameters.Add($"{baseType} {CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(p.Name))}");
             }
             else
             {
                 var paramType = CommonEmitter.ResolveType(p.Type, context);
-                parameters.Add($"{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
+                parameters.Add($"{paramType} {CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(p.Name))}");
             }
         }
 
-        // Add capability params for contextual functions as nullable optionals
-        // (#414); the value flows through to the underlying function, which
-        // injects the runtime default when it is null.
+        // Add capability params for contextual functions as required,
+        // non-nullable host-supplied arguments (ADR-0011); the value flows
+        // through to the underlying function unchanged.
         if (func.Kind == FunctionKind.Contextual)
         {
             foreach (var cap in func.Capabilities)
@@ -119,7 +119,7 @@ public static class FacadeEmitter
         // Emit validation for each alias parameter
         foreach (var (param, alias) in aliasParams)
         {
-            var varName = CommonEmitter.ToCamelCase(param.Name);
+            var varName = CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(param.Name));
             var typeName = alias.Name;
 
             if (alias.Checks.Count > 0)
@@ -133,7 +133,7 @@ public static class FacadeEmitter
         var callArgs = new List<string>();
         foreach (var p in func.Params)
         {
-            var varName = CommonEmitter.ToCamelCase(p.Name);
+            var varName = CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(p.Name));
             if (aliasMap.ContainsKey(p.Type.Name))
                 callArgs.Add($"new {p.Type.Name}({varName})");
             else
@@ -143,7 +143,7 @@ public static class FacadeEmitter
         if (func.Kind == FunctionKind.Contextual)
         {
             foreach (var cap in func.Capabilities)
-                callArgs.Add(CommonEmitter.ToCamelCase(cap));
+                callArgs.Add(CommonEmitter.CapabilityReference(cap));
         }
 
         var qualifiedName = functionsClassName is not null

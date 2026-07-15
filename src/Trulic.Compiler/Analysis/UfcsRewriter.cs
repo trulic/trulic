@@ -982,12 +982,18 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
-    /// Rewrites a bare identifier pattern that names a variant of the match
-    /// subject's union (e.g. <c>Draft</c>) into the qualified C# type pattern
-    /// <c>OrderStatus.Variants.Draft</c> — the variant's backing record is
-    /// emitted inside a nested <c>Variants</c> holder (#402), so an unqualified
-    /// name resolves to nothing. The wildcard <c>_</c> and already-qualified
-    /// patterns are left untouched.
+    /// Rewrites a variant pattern that names a variant of the match subject's
+    /// union into the qualified C# type pattern that reaches the variant's
+    /// backing record inside its nested <c>Variants</c> holder (#402):
+    /// <list type="bullet">
+    ///   <item>bare <c>Draft</c> → <c>OrderStatus.Variants.Draft</c>;</item>
+    ///   <item>user-written qualified <c>OrderStatus.Draft</c> →
+    ///   <c>OrderStatus.Variants.Draft</c> (#465) — without this the emitter
+    ///   renders the static factory member, a value, which is not a valid type
+    ///   pattern (CS0150).</item>
+    /// </list>
+    /// The wildcard <c>_</c> and patterns already routed through the
+    /// <c>Variants</c> holder are left untouched (idempotent).
     /// </summary>
     private static AstNode QualifyVariantPattern(
         AstNode pattern, string? unionName, HashSet<string>? variants)
@@ -996,6 +1002,10 @@ internal static class UfcsRewriter
             return pattern;
         if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
             return new QualifiedIdentifierExpr([unionName, "Variants", id.Name], id.Location);
+        if (pattern is QualifiedIdentifierExpr { Parts.Count: 2 } qid
+            && !qid.Parts.Contains("Variants")
+            && variants.Contains(qid.Parts[1]))
+            return new QualifiedIdentifierExpr([qid.Parts[0], "Variants", qid.Parts[1]], qid.Location);
         return pattern;
     }
 
