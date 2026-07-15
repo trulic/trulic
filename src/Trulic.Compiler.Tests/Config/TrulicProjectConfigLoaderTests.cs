@@ -561,6 +561,46 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Fact]
+    public void Discover_RelativeInputPath_FindsParentConfig()
+    {
+        // #479: a relative `--input` must discover a trulic.json in a parent
+        // directory exactly like an absolute path does. Before the GetFullPath
+        // normalization the walk-up died immediately for a relative start
+        // (Path.GetDirectoryName of a bare relative segment is "" then null) and
+        // the parent config was silently missed. Build the fixture under the
+        // current directory so a genuinely relative path can address it without
+        // mutating global process cwd (which would race parallel tests).
+        var parentRel = System.IO.Path.GetRandomFileName();
+        var parentAbs = System.IO.Path.Combine(Directory.GetCurrentDirectory(), parentRel);
+        var childRel = System.IO.Path.Combine(parentRel, "domain");
+        var childAbs = System.IO.Path.Combine(parentAbs, "domain");
+        try
+        {
+            Directory.CreateDirectory(childAbs);
+            File.WriteAllText(
+                System.IO.Path.Combine(parentAbs, "trulic.json"),
+                """{ "trackers": { "GH": "https://github.com/org/repo/issues/{id}" } }""");
+
+            // childRel is relative to cwd; discovery must normalize it and walk
+            // up to the parent's trulic.json.
+            var (relative, relDiags) = TrulicProjectConfigLoader.Discover(childRel);
+            var (absolute, absDiags) = TrulicProjectConfigLoader.Discover(childAbs);
+
+            Assert.Empty(relDiags);
+            Assert.Empty(absDiags);
+            // Relative and absolute inputs must agree: the parent config's single
+            // tracker is found either way.
+            Assert.Single(relative.Trackers);
+            Assert.Single(absolute.Trackers);
+        }
+        finally
+        {
+            if (Directory.Exists(parentAbs))
+                Directory.Delete(parentAbs, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Discover_StopsAtGitRoot()
     {
         using var root = TempDir();
