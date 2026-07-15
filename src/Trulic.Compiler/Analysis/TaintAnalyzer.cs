@@ -632,7 +632,24 @@ public static class TaintAnalyzer
                 CheckVariantConstructionArgs(call, func, ctx, locals, diagnostics);
                 WalkExpression(call.Target, func, ctx, locals, declaredReturnTags, diagnostics);
                 foreach (var arg in call.Arguments)
-                    WalkExpression(arg, func, ctx, locals, declaredReturnTags, diagnostics);
+                {
+                    // Collection-pipeline lambda arguments (.map/.filter/.fold)
+                    // get their body walked with the parameter bound to the
+                    // receiver's element taint, so governance flows captured or
+                    // destructured inside the lambda are checked (#497).
+                    if (arg is LambdaExpr lambda)
+                        WalkLambda(lambda, ReceiverElementTags(call, func, ctx, locals),
+                            func, ctx, locals, declaredReturnTags, diagnostics);
+                    else
+                        WalkExpression(arg, func, ctx, locals, declaredReturnTags, diagnostics);
+                }
+                break;
+
+            case LambdaExpr standaloneLambda:
+                // A lambda outside a recognized call receiver still gets its body
+                // walked (parameter untagged — no receiver element taint to bind).
+                WalkLambda(standaloneLambda, new HashSet<string>(),
+                    func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
             case MemberAccessExpr member:
@@ -828,6 +845,49 @@ public static class TaintAnalyzer
             // containment to strip, as with a fresh construct.
             scope.Bind(arg.Name, tags, new HashSet<string>(tags), null);
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Lambda bodies (#497)
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// The taint a collection-pipeline lambda parameter inherits: the taint of
+    /// the call's receiver (the object of a <c>receiver.method(lambda)</c>
+    /// member call), so an element destructured from a tagged collection keeps
+    /// the collection's taint. Non-member calls contribute nothing.
+    /// </summary>
+    private static HashSet<string> ReceiverElementTags(
+        CallExpr call,
+        FunctionDecl func,
+        TaintContext ctx,
+        LocalScope locals) =>
+        call.Target is MemberAccessExpr member
+            ? InferExpressionTags(member.Object, func, ctx, locals)
+            : new HashSet<string>();
+
+    /// <summary>
+    /// Walk a lambda body in a scope where its parameter carries
+    /// <paramref name="parameterTags"/> (the receiver collection's element
+    /// taint). The parameter and any captured tainted locals are then checked
+    /// against the governance rules inside the body (#497).
+    /// </summary>
+    private static void WalkLambda(
+        LambdaExpr lambda,
+        HashSet<string> parameterTags,
+        FunctionDecl func,
+        TaintContext ctx,
+        LocalScope locals,
+        HashSet<string>? declaredReturnTags,
+        List<Diagnostic> diagnostics)
+    {
+        var scope = new LocalScope(locals);
+        if (lambda.Parameter != "_")
+            scope.Bind(lambda.Parameter,
+                new HashSet<string>(parameterTags),
+                new HashSet<string>(parameterTags),
+                null);
+        WalkExpression(lambda.Body, func, ctx, scope, declaredReturnTags, diagnostics);
     }
 
     // -------------------------------------------------------------------------
@@ -1110,6 +1170,12 @@ public static class TaintAnalyzer
                         tags.UnionWith(InferExpressionTags(arm.Body, func, ctx, armScope));
                     }
                 }
+                break;
+
+            case LambdaExpr lambda:
+                // A lambda's value is its body's taint (its parameter is bound at
+                // the walk site when the receiver collection is tagged).
+                tags.UnionWith(InferExpressionTags(lambda.Body, func, ctx, locals));
                 break;
 
             case WithExpr with:
