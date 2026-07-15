@@ -15,8 +15,10 @@ public sealed record BranchOutcome(int OutcomeId, SourceLocation Location, Sourc
 
 /// <summary>
 /// One instrumented decision point in an emitted function body, keyed by the
-/// same 0-based per-function <c>BranchId</c> the emitted
-/// <c>RecordBranch(branchId, outcomeId)</c> calls report at runtime. Because
+/// same <c>BranchId</c> the emitted <c>RecordBranch(branchId, outcomeId)</c>
+/// calls report at runtime — unique across the whole project emission (see
+/// <c>ExpressionEmitter.BeginBranchIdSession</c>), so a callee's records in
+/// a caller's verify row can never alias the caller's own decisions. Because
 /// the emitter itself records these as it allocates the ids, the table is
 /// authoritative by construction — there is no mirror walker to drift.
 /// <c>Kind</c> is <c>"if"</c>, <c>"match"</c>, or <c>"table"</c>.

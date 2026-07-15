@@ -124,6 +124,67 @@ public class TrulicCoverageTests : IDisposable
     }
 
     [Fact]
+    public void InstrumentedCallee_DoesNotAliasCallerBranches()
+    {
+        // Outer's single verify row executes Inner's match (arm 0) and then
+        // Outer's own match (arm 1). Branch ids are unique across the whole
+        // project emission; if they were per-function 0-based, Inner's
+        // (0, outcome 0) record would alias Outer's branch 0 and falsely mark
+        // Outer's first arm as covered. The fixture is arranged so the two
+        // functions take DIFFERENT arm indices, making any aliasing visible.
+        var run = RunSource("Nested.trulic", """
+            module Test.CoverageNested
+
+            pure Inner(n: Integer): Integer
+              verify "inner arms" {
+                (2) == 20
+                (1) == 10
+              }
+            {
+              return match n {
+                2 => 20
+                1 => 10
+                _ => 0
+              };
+            }
+
+            pure Outer(n: Integer): Integer
+              verify "outer one arm" {
+                (2) == 120
+              }
+            {
+              let doubled = Inner(n);
+              return match doubled {
+                10 => 110
+                20 => 120
+                _ => 100
+              };
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+
+        var outer = coverage.Single(f => f.Target == "Test.CoverageNested.Outer");
+        var outerByLine = outer.Lines.ToDictionary(l => l.Line);
+        // Exactly one of Outer's three outcomes is covered — arm `20 => 120`.
+        Assert.Equal(1, outerByLine[22].CoveredOutcomes);
+        Assert.Equal(3, outerByLine[22].TotalOutcomes);
+        Assert.Equal(0, outerByLine[23].Hits); // 10 => 110: never taken by Outer's row
+        Assert.Equal(1, outerByLine[24].Hits);
+        Assert.Equal(0, outerByLine[25].Hits);
+
+        var inner = coverage.Single(f => f.Target == "Test.CoverageNested.Inner");
+        var innerByLine = inner.Lines.ToDictionary(l => l.Line);
+        // Inner's own two rows cover its first two arms; the wildcard stays
+        // untaken. (Outer's transitive execution of Inner is deliberately not
+        // credited — coverage counts a function's own verify rows.)
+        Assert.Equal(2, innerByLine[9].CoveredOutcomes);
+        Assert.Equal(3, innerByLine[9].TotalOutcomes);
+        Assert.Equal(0, innerByLine[12].Hits);
+    }
+
+    [Fact]
     public void IfAndTable_ReportPerOutcomeCoverage()
     {
         // An if statement with only the then-branch exercised, and a table

@@ -97,6 +97,36 @@ public static class CodeGenPipeline
                 nameof(modulePaths));
         }
 
+        return EmitProjectCore(modules, modulePaths, config);
+    }
+
+    private static List<(string HintName, string SourceText)> EmitProjectCore(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        TrulicProjectConfig? config)
+    {
+        // Branch instrumentation ids are unique across the whole project
+        // emission (see ExpressionEmitter.BeginBranchIdSession): a verify
+        // row's recorded branch path spans every instrumented function the
+        // entry executed, so per-function 0-based ids would alias between a
+        // caller and its callees and misattribute outcome coverage. The
+        // canonical module order below makes the allocation deterministic.
+        ExpressionEmitter.BeginBranchIdSession();
+        try
+        {
+            return EmitProjectFiles(modules, modulePaths, config);
+        }
+        finally
+        {
+            ExpressionEmitter.EndBranchIdSession();
+        }
+    }
+
+    private static List<(string HintName, string SourceText)> EmitProjectFiles(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        TrulicProjectConfig? config)
+    {
         // Emit in a canonical module order so the output is a function of the
         // module *set*, not of how files happened to be discovered (the
         // generator sees AdditionalTexts; the CLI sees Directory.GetFiles).

@@ -32,10 +32,37 @@ public static class ExpressionEmitter
     private static bool _emitBranchTracking;
 
     /// <summary>
-    /// Resets the per-function branch counter. Called by
-    /// <see cref="FunctionEmitter"/> at the start of every function body.
+    /// Resets the branch counter. Called by <see cref="FunctionEmitter"/> at
+    /// the start of every function body when no project-wide id session is
+    /// active (direct single-construct emission, tests).
     /// </summary>
     public static void ResetBranchCounter() => _branchIdCounter = 0;
+
+    /// <summary>
+    /// Whether a project-wide branch-id session is active. Inside a session
+    /// the counter is NOT reset per function, so every id is unique across
+    /// the whole emitted project. Source-level coverage depends on this: a
+    /// verify row's recorded branch path includes branches fired inside
+    /// callees, and per-function 0-based ids would let a callee's
+    /// (branchId, outcome) pair alias the caller's and misattribute outcome
+    /// coverage. Trace-distinctness (#42) is unaffected — it only compares
+    /// hashes across rows of the same function.
+    /// </summary>
+    [System.ThreadStatic]
+    private static bool _branchIdSessionActive;
+
+    /// <summary>See <see cref="_branchIdSessionActive"/>.</summary>
+    public static bool BranchIdSessionActive => _branchIdSessionActive;
+
+    /// <summary>Starts a project-wide unique-branch-id session (counter reset once).</summary>
+    public static void BeginBranchIdSession()
+    {
+        _branchIdSessionActive = true;
+        _branchIdCounter = 0;
+    }
+
+    /// <summary>Ends the project-wide branch-id session.</summary>
+    public static void EndBranchIdSession() => _branchIdSessionActive = false;
 
     /// <summary>Enables / disables branch-tracking emission.</summary>
     public static void SetBranchTrackingEnabled(bool enabled) => _emitBranchTracking = enabled;

@@ -158,11 +158,15 @@ public static class FunctionEmitter
     {
         // #42 branch instrumentation: enabled for any function with verify
         // blocks (a function under verification, where trace fingerprinting
-        // matters). Reset the per-function ID counter so IDs are stable
-        // 0-based per function, matching BranchSites.Enumerate's numbering.
+        // matters). Inside a project emission (CodeGenPipeline.EmitProject)
+        // the id counter runs continuously so ids are unique project-wide —
+        // required for coverage attribution when instrumented functions call
+        // each other. Outside a session (direct emission, tests) ids stay
+        // stable 0-based per function.
         var trackBranches = decl.VerifyBlocks.Count > 0 && decl.Body is not null;
         ExpressionEmitter.SetBranchTrackingEnabled(trackBranches);
-        if (trackBranches) ExpressionEmitter.ResetBranchCounter();
+        if (trackBranches && !ExpressionEmitter.BranchIdSessionActive)
+            ExpressionEmitter.ResetBranchCounter();
         // #344: binding instrumentation is enabled for the same set (functions
         // under verification) so a failed entry can be re-run to capture values.
         ExpressionEmitter.SetBindingTrackingEnabled(trackBranches);
