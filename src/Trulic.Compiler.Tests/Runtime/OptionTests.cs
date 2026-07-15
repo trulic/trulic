@@ -181,4 +181,35 @@ public class OptionTests
         Assert.True(Option.Some(1) != Option.Some(2));
         Assert.False(Option.Some(1) != Option.Some(1));
     }
+
+    // --- Map null-return contract (#511) ---
+
+    [Fact]
+    public void Map_NullReturningSelector_ThrowsInvalidOperation()
+    {
+        // #511 corollary: a selector returning null previously threw a confusing
+        // ArgumentNullException about "value" (an internal parameter). Map's
+        // contract is now explicit: the selector must return a non-null value;
+        // use Bind returning None to represent absence.
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => Option.Some("x").Map(_ => (string?)null));
+        Assert.Contains("Map", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Map_NullDelegate_ThrowsArgumentNull()
+    {
+        var ex = Assert.Throws<ArgumentNullException>(
+            () => Option.Some(1).Map<int>(null!));
+        Assert.Equal("map", ex.ParamName);
+    }
+
+    [Fact]
+    public void None_Map_NullReturningSelector_StaysNone()
+    {
+        // None short-circuits: the selector is never invoked, so a
+        // null-returning selector is harmless on None.
+        var mapped = Option.None<string>().Map(_ => (string?)null);
+        Assert.True(mapped.IsNone);
+    }
 }

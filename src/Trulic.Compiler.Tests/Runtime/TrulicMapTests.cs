@@ -178,11 +178,36 @@ public class TrulicMapTests
         Assert.True(a.Equals((object)b));
     }
 
+    // --- No-null value policy (#511) ---
+
     [Fact]
-    public void GetHashCode_WithNullValues_DoesNotThrow()
+    public void Set_NullValue_Throws()
     {
-        var a = TrulicMap.Of(("x", (string?)null));
-        var b = TrulicMap.Of(("x", (string?)null));
-        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        // #511: a stored null read back through Get -> Option.Some crashes with
+        // ArgumentNullException, and the entry becomes permanently unreadable
+        // (ContainsKey true, Get throws). Reject null at the write boundary
+        // instead, matching Option's no-null policy.
+        var ex = Assert.Throws<ArgumentNullException>(
+            () => TrulicMap.Empty<string, string>().Set("k", null!));
+        Assert.Equal("value", ex.ParamName);
+    }
+
+    [Fact]
+    public void Of_NullValue_Throws()
+    {
+        var ex = Assert.Throws<ArgumentNullException>(
+            () => TrulicMap.Of(("a", "x"), ("b", (string?)null!)));
+        Assert.Equal("value", ex.ParamName);
+    }
+
+    [Fact]
+    public void Set_ThenGet_RoundTripsWithoutCrash()
+    {
+        // The crash scenario from #511, now impossible: a successful Set is
+        // always readable through Get.
+        var map = TrulicMap.Empty<string, string>().Set("k", "v");
+        Assert.True(map.ContainsKey("k"));
+        Assert.True(map.Get("k").IsSome);
+        Assert.Equal("v", map.Get("k").Value);
     }
 }
