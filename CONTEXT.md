@@ -110,6 +110,10 @@ A verification claim discharged by the SMT encoder (Z3) rather than by example. 
 **Conjecture**:
 A verification claim checked by sampled/randomized inputs rather than proven. Refused on inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead).
 
+**Domain pattern** (also **template**):
+A maintained, copyable `.trulic` module (e.g. Money) scaffolded into a project via `trulic init --pattern <name>` and owned by the adopter from the moment of copy. Safe because verification travels with the source: the copy carries its checks, verify rows, and proofs, discharged by the adopter's own build. Distinct from the **stdlib**, which contains only what users cannot author (extern modules). See ADR-0015.
+_Avoid_: stdlib module, library, snippet.
+
 **Subject** (of a verification block):
 The declaration a `verify` / `proof` / `conjecture` block is attached to (function, transition, projection). Referenced inside rows with the keyword **`it`**; a row-leading parenthesized argument list is sugar for `it(args)`. Explicit `it` is needed only for claims applying the subject more than once (commutativity, idempotence, round-trips).
 _Avoid_: target, receiver, function under test.

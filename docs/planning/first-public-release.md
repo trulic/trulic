@@ -370,10 +370,20 @@ so run them grill-with-docs style and capture the outcome inline):
   casing), portable case/separator collision refusal, filename advisory-only,
   hard error outside root, move = rename (LSP file-move → rename refactor; targeted
   moved-module hint on stale imports, in launch scope). PR 12 is ungated.
-- **Session D — docs & emission policy** (gates PR 6; feeds PRs 15–16):
-  #406 `@PII` policy (the `@Secret` minimum is already fixed), ratify the
-  cut-vs-implement call for each #476/#477/#387 feature, the #294 gating ADR shape,
-  and the #434/#395 Money fix-or-experimental call.
+- **Session D — docs & emission policy: RESOLVED 2026-07-15** (ADR-0015/0016/0017).
+  #406: `@Secret` always redacted, `@PII` rendered (stance documented; knob additive
+  later). #476/#477/#387: per-feature dispositions in ADR-0017 — cut-by-default to a
+  "Planned constructs" appendix; dual LINQ naming, ambient operator lifting, and
+  §3.9.8 constructor intrinsics **rejected** outright; the `Seed` capability
+  **withdrawn** until #369's design; §4.6 rewritten as the real facade contract
+  after PR 5. #294: ADR-0016 — LSP + CI are the channels, `dotnet build` never
+  verifies by default (permanent), opt-in target demand-gated; #294 closes.
+  Money: ADR-0015 — stdlib contracts to extern-only; Money becomes the first
+  **domain-pattern template** (reconciled, signed, guarded comparisons, `Allocate`
+  with proof; no scalar divide), retiring its `.public.txt` pin; #388/#434/#395
+  resolve accordingly and PR 18 becomes "Security floors + Money template
+  extraction". PR 6 is ungated. **All four sessions are resolved — every PR group
+  is now ungated.**
 
 Everything not listed here is ungated: PRs 1 (SMT encoding), 3, 4 (minus the #452
 slice), 5, 7–11, 13–14, 17–18 and the #293 pin can start in parallel with the
