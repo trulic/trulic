@@ -1,0 +1,79 @@
+---
+status: accepted
+date: 2026-07-15
+---
+
+# Spec honesty: cut-by-default, the Planned appendix, and deliberate rejections
+
+The language reference documented multiple constructs as shipped that do not
+exist (#476, #477, #387) — several fail codegen after passing `compile check`,
+and the flagship examples were built on two of them. This ADR records the
+per-feature dispositions so they are not re-litigated ad hoc, and the standing
+policy for futures.
+
+## Policy
+
+- **Nothing is documented as shipped unless it is implemented**, enforced
+  mechanically: a CI gate extracts every fenced `.trulic` block in `docs/`
+  and runs `compile check`.
+- Futures live in exactly one place: a **"Planned constructs" appendix**
+  (name, one-paragraph intent, reserved keywords noted). Everything else in
+  the reference is present tense and true.
+
+## Dispositions
+
+**To the appendix (planned):**
+- `foreach` / `exists` — `fold`/`reduce` are the supported forms; an honest
+  `foreach` also drags in a rebinding/mutability decision, so it waits.
+- Map literals and in-source map construction — maps are **boundary-supplied**
+  for now (host constructs; domain reads/transforms via the real intrinsic
+  set). One post-launch "map story" issue covers literals + constructors +
+  `keys`/`values`/`entries` coherently.
+- Tuple destructuring in `let`.
+- `List.range`; convenience aggregates (`sum`, `min`, `max`, `count`) —
+  `fold` is the idiom meanwhile.
+- Physical units (§3.2) — design parked with #368; the dead codes
+  TRULIC2017/2018 are deleted. Examples rewrite to **constrained aliases**
+  (`type WeightKg: Decimal check value > 0.0`), which is the language's own
+  answer to domain-typed quantities and what units would desugar to anyway.
+- Pipe `|>` — returns only together with its lifting semantics, designed as
+  one piece.
+
+**Rejected (recorded so they are not proposed again):**
+- **Dual LINQ naming** (`.Select` alias of `map`, …): two spellings of one
+  operation is designed-in inconsistency. One lowercase vocabulary; unknown
+  member calls are analyzer errors with "did you mean" suggestions.
+- **Ambient operator lifting** (§4.3): silent lifting makes `a + b`'s type and
+  rejection behavior depend on invisible context, against the language's
+  explicitness stance. Rejections propagate at call boundaries; operators see
+  plain values. Revisit only inside an explicit pipe design, where the
+  lifting would have a visible marker.
+- **§3.9.8 constructor intrinsics** (`Option.some`, `Result.ok`, …): deleted,
+  not planned — `Some(x)`/`None` variant construction and list literals are
+  the real forms and adding method-style twins would create the dual-naming
+  problem above. `Result.ok/error` additionally contradicts TRULIC2044.
+
+**Withdrawn:**
+- **The `Seed` capability.** Its only documented consumption API
+  (`Seed.nextInteger()` via tuple destructuring) never existed; `Moment` and
+  `CauseId` are plain values, but a seed is only useful through an API — and
+  ADR-0011 would force hosts to supply a value nothing can read. `Seed`
+  returns with the #369 design (split/derive API for seeded draws —
+  regulated lotteries, trial randomization — plus hash-based deterministic
+  bucketing for the A/B-style cases that don't need randomness at all).
+
+**Documented as real (rewrite, not cut):**
+- **§4.6 implicit input binding** — the facade surface exists
+  (`FacadeEmitter`/`ParserEmitter`); §4.6 is rewritten as a normative
+  contract of the facade's actual shape after the #501 rework lands (the one
+  docs section with a hard dependency on an implementation PR).
+
+## Generated-docs emission policy (#406)
+
+- `@Secret` (and any `blocks [...]`-bearing tag): sample values and verify
+  literals are **always redacted** in both doc emitters, non-configurable,
+  pinned by an emitter test.
+- `@PII`: **rendered as-is.** Example values are authored source; the
+  governance docs state the stance — treat sample values as public
+  documentation and never paste real data into them. A redaction knob can be
+  added later without breaking anything.

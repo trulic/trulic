@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted (verification half extended by ADR-0009)
 date: 2026-06-17
 ---
 

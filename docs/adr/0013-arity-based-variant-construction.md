@@ -1,0 +1,41 @@
+---
+status: accepted
+date: 2026-07-15
+---
+
+# Variant construction and patterns: named-record required at two or more fields
+
+A union/error variant with named payload fields could be constructed both
+positionally (`OrderSubmitted(order.Id, order.CustomerId, Moment)`) and as a
+named record (`OrderSubmitted { OrderId: …, CustomerId: …, At: … }`) — and the
+positional form compiles with two same-typed fields swapped, reintroducing the
+argument-order bug class that named fields exist to remove (#384).
+
+## Decision
+
+The permitted construction form is derived from the variant's payload arity:
+
+- **Zero or one payload field → positional** (`Pending`,
+  `InvalidZipCode("…")`). Nothing can be misordered; naming would be ceremony.
+- **Two or more payload fields → named-record required**
+  (`TooManyItems { Count: order.Items.length + 1, Max: 10 }`). Positional
+  construction is a diagnostic with a quick-fix (declaration order is known,
+  so the rewrite is mechanical via `compile fix`).
+- The same arity rule applies to **patterns**: destructuring a multi-field
+  variant in `match` binds by field name, closing the mirror-image swap bug.
+- Named form remains legal at any arity.
+
+The rule explains itself: *if the order could lie, you must name.* Reject
+sites pay the most ceremony (`rejects E.Kind { … }`), deliberately — that
+payload feeds structured error data and generated docs, where field names are
+the point. Construction (`{ Field: value }`), immutable update
+(`with { Field: value }`), and verification expectations
+(`is { Field: expectation }`, ADR-0012) now present one consistent
+fields-bind-by-colon surface.
+
+## Consequences
+
+- Breaking for multi-field positional sites; `compile fix` migrates them and
+  the examples corpus is swept in the same change.
+- C#-style named *arguments* (`TooManyItems(count: x, max: 10)`) are
+  deliberately not introduced — the record form is the one named syntax.

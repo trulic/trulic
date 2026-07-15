@@ -25,7 +25,7 @@ The verify-time check (ADR-0005, TRULIC3011) that an extern's host C# implementa
 _Avoid_: linter, style check.
 
 **Capability**:
-A named, host-supplied input passed implicitly to a contextual function — currently `Moment` (frozen now), `CauseId` (deterministic causality root), `Seed` (deterministic randomness root). Capabilities are *parameters*, never globals or ambient context.
+A named, host-supplied input passed implicitly to a contextual function — currently `Moment` (frozen now) and `CauseId` (deterministic causality root). Capabilities are *parameters*, never globals or ambient context; at the host boundary they are required, non-nullable inputs (ADR-0011). `Seed` (deterministic randomness root) is withdrawn until its consumption API is designed (#369 — seeded draws for regulated-randomness domains plus hash-based deterministic bucketing).
 _Avoid_: effect, side effect, dependency, service.
 
 ### Types
@@ -76,6 +76,10 @@ _Avoid_: docstring, header comment.
 The rule that a function may only reject with kinds declared in its contract (`rejects`). Undeclared rejection is a compile error.
 _Avoid_: checked exceptions, error contract.
 
+**Defect**:
+A programmer error surfaced at runtime by a **closed, named list** of partial operations: arithmetic overflow, division by zero, out-of-bounds indexing. A defect **throws** at runtime; it is never a domain outcome, never appears in a `rejects` contract, and is the author's responsibility to make unreachable. The proof tier does not ignore defects: a `Verified` quantified claim asserts the claim holds **and** no defect is reachable over the quantified domain (defect-freedom side-conditions); where defect-freedom cannot be discharged, the claim is **refused**, never silently passed. The list is closed — new operations do not become defects without an ADR.
+_Avoid_: exception, panic, fault, error (reserve **rejection** for domain-level "no").
+
 ### State machines
 
 **Transitions block**:
@@ -106,11 +110,23 @@ A verification claim discharged by the SMT encoder (Z3) rather than by example. 
 **Conjecture**:
 A verification claim checked by sampled/randomized inputs rather than proven. Refused on inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead).
 
+**Domain pattern** (also **template**):
+A maintained, copyable `.trulic` module (e.g. Money) scaffolded into a project via `trulic init --pattern <name>` and owned by the adopter from the moment of copy. Safe because verification travels with the source: the copy carries its checks, verify rows, and proofs, discharged by the adopter's own build. Distinct from the **stdlib**, which contains only what users cannot author (extern modules). See ADR-0015.
+_Avoid_: stdlib module, library, snippet.
+
+**Subject** (of a verification block):
+The declaration a `verify` / `proof` / `conjecture` block is attached to (function, transition, projection). Referenced inside rows with the keyword **`it`**; a row-leading parenthesized argument list is sugar for `it(args)`. Explicit `it` is needed only for claims applying the subject more than once (commutativity, idempotence, round-trips).
+_Avoid_: target, receiver, function under test.
+
+**Witness**:
+A passed verify row whose execution demonstrates an existential claim concretely — e.g. a row that executes a rejection kind proves that kind producible. Where a witness exists, a verification condition may be discharged from it (`Verified`, reason `witness`) without touching the solver; symbolic discharge is the fallback for claims lacking one.
+_Avoid_: example, sample, evidence.
+
 **Refused** vs **unverified**:
 Distinct states. **Refused** means the toolchain reached a documented boundary and explicitly declined to discharge the claim (yellow signal in LSP). **Unverified** means the claim has not yet been attempted. Silent fallback between them is not allowed — see the "Refuse Rather Than Pretend" principle.
 
 **Logic Hash**:
-The semantic identity of a named top-level declaration (function, shape, entity, projection, union, …) — a content hash over its normalized AST (locations, comments, and doc-comments stripped), folded across its transitive call-closure and the active capability defaults. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition and projection verifies — which group under their owning shape / entity / projection — not just function verifies. Reused for Replay Tokens (language-reference §6.7), as the proof-cache currency key, and as the LSP affected-verify targeting key (#276) — a verify re-runs iff its target declaration's transitive Logic Hash changed.
+The semantic identity of a named top-level declaration (function, shape, entity, projection, union, …) — a content hash over its normalized AST (locations, comments, and doc-comments stripped), folded across its transitive call-closure. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition and projection verifies — which group under their owning shape / entity / projection — not just function verifies. Reused for Replay Tokens (language-reference §6.7), as the proof-cache currency key, and as the LSP affected-verify targeting key (#276) — a verify re-runs iff its target declaration's transitive Logic Hash changed.
 _Avoid_: checksum, fingerprint (reserve "trace fingerprint" for the distinct runtime-execution hash).
 
 **Consumed-symbol set** (also **consumed-proof set**):
@@ -196,7 +212,7 @@ _Avoid_: live indicator, inline marker, verify status icon.
 
 ## Flagged ambiguities
 
-**"Module"** — Trulic's `module` keyword (a logical domain unit declared in a `.trulic` file) is unrelated to .NET assemblies, DDD bounded contexts, or the `extern module` distinction. The module *name* is also distinct from the *emit namespace* the generated C# lands in — by default they coincide, but a namespace prefix (file-level `namespace` clause or `trulic.json` `namespace_prefix`) can move the emitted code without touching the module's identity. When ambiguous, qualify: *Trulic module*, *extern module*, *.NET project*, *emit namespace*.
+**"Module"** — Trulic's `module` keyword (a logical domain unit declared in a `.trulic` file) is unrelated to .NET assemblies, DDD bounded contexts, or the `extern module` distinction. A module's **identity is its full dotted name** — optionally derived from folder structure (`module_names` in `trulic.json`, ADR-0014) — and nothing else. The *emit namespace* the generated C# lands in is a separate, config-only rendering concern (`trulic.json` `namespace_prefix`); it never participates in identity. When ambiguous, qualify: *Trulic module*, *extern module*, *.NET project*, *emit namespace*.
 
 **"Verification"** — overloaded between (a) the *act* of asserting behavior, (b) the syntactic *verify block*, (c) the *verification obligation* (the rule), and (d) the *verification runtime* (the in-process executor). Always pick the precise term.
 
