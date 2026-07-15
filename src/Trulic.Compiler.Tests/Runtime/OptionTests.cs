@@ -212,4 +212,46 @@ public class OptionTests
         var mapped = Option.None<string>().Map(_ => (string?)null);
         Assert.True(mapped.IsNone);
     }
+
+    // --- Filter / GetOrElse combinators (#393) ---
+
+    [Fact]
+    public void Filter_Some_PredicateTrue_StaysSome() =>
+        Assert.Equal(Option.Some(4), Option.Some(4).Filter(v => v % 2 == 0));
+
+    [Fact]
+    public void Filter_Some_PredicateFalse_BecomesNone() =>
+        Assert.True(Option.Some(3).Filter(v => v % 2 == 0).IsNone);
+
+    [Fact]
+    public void Filter_None_StaysNone_PredicateNotInvoked()
+    {
+        var invoked = false;
+        var result = Option.None<int>().Filter(_ => { invoked = true; return true; });
+        Assert.True(result.IsNone);
+        Assert.False(invoked);
+    }
+
+    [Fact]
+    public void Filter_NullPredicate_Throws() =>
+        Assert.Equal("predicate", Assert.Throws<ArgumentNullException>(
+            () => Option.Some(1).Filter(null!)).ParamName);
+
+    [Fact]
+    public void GetOrElse_Some_ReturnsValue_ThunkNotInvoked()
+    {
+        var invoked = false;
+        var value = Option.Some(42).GetOrElse(() => { invoked = true; return -1; });
+        Assert.Equal(42, value);
+        Assert.False(invoked);
+    }
+
+    [Fact]
+    public void GetOrElse_None_InvokesThunk() =>
+        Assert.Equal(-1, Option.None<int>().GetOrElse(() => -1));
+
+    [Fact]
+    public void GetOrElse_NullThunk_Throws() =>
+        Assert.Equal("fallback", Assert.Throws<ArgumentNullException>(
+            () => Option.None<int>().GetOrElse(null!)).ParamName);
 }
