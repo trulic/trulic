@@ -105,4 +105,66 @@ public sealed class MultiFileDiagnosticAttributionTests : IDisposable
         Assert.Contains("bad.trulic", line, StringComparison.Ordinal);
         Assert.DoesNotContain("clean.trulic", line, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Verify_ParseError_IsAttributedToItsFile()
+    {
+        // #481: an unparseable file has no module name, which used to leave its
+        // parse diagnostics file-less in `compile verify` output. They must be
+        // attributed to the offending file like semantic diagnostics are.
+        Write("clean.trulic", CleanModule);
+        Write("broken.trulic", "module Broken {{{ nope");
+
+        var (exit, output) = CliCommandHarness.Run<CompileVerifyCommand>(
+            "verify", "--input", _dir, "--no-cache");
+
+        Assert.Equal(1, exit);
+        var parseErrorLines = output.Split('\n')
+            .Where(l => l.Contains("ERR TRULIC1", StringComparison.Ordinal))
+            .ToList();
+        Assert.NotEmpty(parseErrorLines);
+        // Every parse-error line carries the owning file; none are file-less
+        // and none implicate the clean sibling.
+        Assert.All(parseErrorLines, l =>
+        {
+            Assert.Contains("broken.trulic", l, StringComparison.Ordinal);
+            Assert.DoesNotContain("clean.trulic", l, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void Check_NestedFilesWithSameLeafName_RenderDistinguishablePaths()
+    {
+        // #481: GetFileName collapses a/M.trulic and b/M.trulic to "M.trulic".
+        // Paths must render relative to --input so the two stay tellable apart.
+        Directory.CreateDirectory(Path.Combine(_dir, "a"));
+        Directory.CreateDirectory(Path.Combine(_dir, "b"));
+        Write(Path.Combine("a", "M.trulic"), CleanModule);
+        Write(Path.Combine("b", "M.trulic"), BadModule);
+
+        var (exit, output) = CliCommandHarness.Run<CompileCheckCommand>(
+            "check", "--input", _dir);
+
+        Assert.Equal(1, exit);
+        var line = DiagnosticLine(output, "TRULIC2001");
+        Assert.Contains(Path.Combine("b", "M.trulic"), line, StringComparison.Ordinal);
+        Assert.DoesNotContain(Path.Combine("a", "M.trulic"), line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Verify_NestedFilesWithSameLeafName_RenderDistinguishablePaths()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "a"));
+        Directory.CreateDirectory(Path.Combine(_dir, "b"));
+        Write(Path.Combine("a", "M.trulic"), CleanModule);
+        Write(Path.Combine("b", "M.trulic"), BadModule);
+
+        var (exit, output) = CliCommandHarness.Run<CompileVerifyCommand>(
+            "verify", "--input", _dir, "--no-cache");
+
+        Assert.Equal(1, exit);
+        var line = DiagnosticLine(output, "TRULIC2001");
+        Assert.Contains(Path.Combine("b", "M.trulic"), line, StringComparison.Ordinal);
+        Assert.DoesNotContain(Path.Combine("a", "M.trulic"), line, StringComparison.Ordinal);
+    }
 }

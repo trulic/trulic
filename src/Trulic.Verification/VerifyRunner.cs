@@ -122,12 +122,19 @@ public static class VerifyRunner
             cancellationToken.ThrowIfCancellationRequested();
             var source = File.ReadAllText(path);
             var (module, fileDiagnostics) = TrulicParser.TryParse(source);
-            AddDiagnostics(module?.Name, fileDiagnostics);
+            // A file that fails to parse has no module name to attribute its
+            // diagnostics to, which used to leave them file-less — a bare
+            // (line,col) that is ambiguous across a multi-file project (#481).
+            // The attribution key is opaque to consumers (they only use it to
+            // look up ModuleFiles), so key the parse diagnostics by the file
+            // path itself and map that key to the file.
+            var attributionKey = module?.Name ?? path;
+            AddDiagnostics(attributionKey, fileDiagnostics);
+            moduleFiles[attributionKey] = path;
             if (module is not null)
             {
                 parsedModules.Add(module);
                 modulePaths.Add(path);
-                moduleFiles[module.Name] = path;
             }
         }
 
