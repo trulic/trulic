@@ -6,11 +6,26 @@ namespace Trulic.Runtime;
 public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TValue>>, IEnumerable<KeyValuePair<TKey, TValue>>
     where TKey : notnull
 {
-    private readonly ImmutableDictionary<TKey, TValue>? _items;
+    // #431: an ImmutableDictionary (hash-bucket order, per-process-randomized for
+    // String keys) makes iteration and ToString nondeterministic across
+    // processes/platforms, colliding with Trulic's determinism promise. A sorted
+    // store gives a stable key order independent of insertion or hash. String
+    // keys sort by Ordinal (not the culture-sensitive Comparer<string>.Default),
+    // so order is identical on every locale. Non-comparable key types are
+    // unsupported by design — deterministic iteration requires an ordering.
+    private static readonly IComparer<TKey> KeyComparer =
+        typeof(TKey) == typeof(string)
+            ? (IComparer<TKey>)(object)StringComparer.Ordinal
+            : Comparer<TKey>.Default;
 
-    private ImmutableDictionary<TKey, TValue> Items => _items ?? ImmutableDictionary<TKey, TValue>.Empty;
+    private static readonly ImmutableSortedDictionary<TKey, TValue> EmptyItems =
+        ImmutableSortedDictionary<TKey, TValue>.Empty.WithComparers(KeyComparer);
 
-    private TrulicMap(ImmutableDictionary<TKey, TValue> items)
+    private readonly ImmutableSortedDictionary<TKey, TValue>? _items;
+
+    private ImmutableSortedDictionary<TKey, TValue> Items => _items ?? EmptyItems;
+
+    private TrulicMap(ImmutableSortedDictionary<TKey, TValue> items)
     {
         _items = items;
     }
@@ -71,13 +86,13 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
     public override string ToString() =>
         $"{{{string.Join(", ", Items.Select(kvp => $"{kvp.Key}: {kvp.Value}"))}}}";
 
-    internal static TrulicMap<TKey, TValue> CreateEmpty() => new(ImmutableDictionary<TKey, TValue>.Empty);
+    internal static TrulicMap<TKey, TValue> CreateEmpty() => new(EmptyItems);
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
         "Usage", "CA2208:Instantiate argument exceptions correctly",
         Justification = "The offending null is the value component of an entry tuple; 'value' is the conceptual parameter name a caller of Of/Set recognizes, kept consistent with Set(key, value).")]
     internal static TrulicMap<TKey, TValue> CreateFrom((TKey, TValue)[] entries)
     {
-        var builder = ImmutableDictionary.CreateBuilder<TKey, TValue>();
+        var builder = ImmutableSortedDictionary.CreateBuilder<TKey, TValue>(KeyComparer);
         foreach (var (key, value) in entries)
         {
             // No-null value policy (#511): same rationale as Set — a null value
