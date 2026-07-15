@@ -363,10 +363,13 @@ so run them grill-with-docs style and capture the outcome inline):
   positional at 0–1; `compile fix` migrations. The spec half of PR 15 is ungated;
   parser/analyzer work for `it`, expectation chains, and the arity rule joins the
   relevant W2/W3 PR groups.
-- **Session C — module identity & layout** (gates PR 12): the folder-derivation
-  design points from the #493 comment (root anchoring, casing mapping, dotted leaves,
-  move-equals-rename, #469 interaction). Direction is set; the grill sharpens edge
-  cases into the ADR.
+- **Session C — module identity & layout: RESOLVED 2026-07-15** (ADR-0014).
+  Identity = full dotted name; `namespace` clause removed (config-only emit
+  namespace); folder derivation via `module_names { mode, root, prefix }` with
+  compositional FQNs, convention-free verbatim segments (`-`→`_` only, emitters own
+  casing), portable case/separator collision refusal, filename advisory-only,
+  hard error outside root, move = rename (LSP file-move → rename refactor; targeted
+  moved-module hint on stale imports, in launch scope). PR 12 is ungated.
 - **Session D — docs & emission policy** (gates PR 6; feeds PRs 15–16):
   #406 `@PII` policy (the `@Secret` minimum is already fixed), ratify the
   cut-vs-implement call for each #476/#477/#387 feature, the #294 gating ADR shape,

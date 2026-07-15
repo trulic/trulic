@@ -208,7 +208,7 @@ _Avoid_: live indicator, inline marker, verify status icon.
 
 ## Flagged ambiguities
 
-**"Module"** — Trulic's `module` keyword (a logical domain unit declared in a `.trulic` file) is unrelated to .NET assemblies, DDD bounded contexts, or the `extern module` distinction. The module *name* is also distinct from the *emit namespace* the generated C# lands in — by default they coincide, but a namespace prefix (file-level `namespace` clause or `trulic.json` `namespace_prefix`) can move the emitted code without touching the module's identity. When ambiguous, qualify: *Trulic module*, *extern module*, *.NET project*, *emit namespace*.
+**"Module"** — Trulic's `module` keyword (a logical domain unit declared in a `.trulic` file) is unrelated to .NET assemblies, DDD bounded contexts, or the `extern module` distinction. A module's **identity is its full dotted name** — optionally derived from folder structure (`module_names` in `trulic.json`, ADR-0014) — and nothing else. The *emit namespace* the generated C# lands in is a separate, config-only rendering concern (`trulic.json` `namespace_prefix`); it never participates in identity. When ambiguous, qualify: *Trulic module*, *extern module*, *.NET project*, *emit namespace*.
 
 **"Verification"** — overloaded between (a) the *act* of asserting behavior, (b) the syntactic *verify block*, (c) the *verification obligation* (the rule), and (d) the *verification runtime* (the in-process executor). Always pick the precise term.
 
