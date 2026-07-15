@@ -88,13 +88,21 @@ public static partial class EncodingFunctions
         }
     }
 
-    // Fully qualified: the enclosing namespace `Standard.Encoding` shadows the
-    // unqualified `Encoding` type name.
-    private static partial byte[] ToUtf8__Impl(string text) => System.Text.Encoding.UTF8.GetBytes(text);
+    // Encode with the *strict* encoder (below), not the shared lenient
+    // `Encoding.UTF8`. The lenient encoder silently replaces an unpaired
+    // surrogate with U+FFFD, so `ToUtf8("a\uD800b")` produced `61 EF BF BD 62`
+    // — a *different* string that `FromUtf8` then decodes "successfully",
+    // silent data corruption with no error. `ToUtf8` has no Result channel
+    // (`String -> Bytes`), so a malformed string (an unpaired surrogate is not
+    // representable in UTF-8) is a defect: the strict encoder throws
+    // `EncoderFallbackException` rather than corrupting the round-trip.
+    private static partial byte[] ToUtf8__Impl(string text) => StrictUtf8.GetBytes(text);
 
     // Cached: UTF8Encoding is stateless and thread-safe, so a single strict
     // instance avoids per-call allocation. `static readonly` is permitted by the
-    // purity gate (it is a constant, not mutable ambient state).
+    // purity gate (it is a constant, not mutable ambient state). `throwOnInvalidBytes`
+    // makes *both* directions strict: the decoder throws DecoderFallbackException
+    // and the encoder throws EncoderFallbackException on invalid input.
     private static readonly UTF8Encoding StrictUtf8 =
         new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 

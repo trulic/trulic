@@ -59,6 +59,7 @@ public extern ToUtf8(text: String): Bytes
   verify "UTF-8 encoding" {
     ("") == Bytes.Empty
     ("abc") == Bytes.FromHex("616263")
+    ("é") == Bytes.FromHex("c3a9")
   }
 
 /// Converts UTF-8 bytes to string.
