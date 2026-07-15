@@ -1182,9 +1182,244 @@ public class TransitionAnalyzerTests
     }
 
     // =========================================================================
-    // #498 — analysis reach: tables in match arms / if-expressions,
-    // match & table exhaustiveness on projection handlers and shape/entity checks
+    // #463 — transition arrows referencing undeclared variants (TRULIC2006)
+    // and invalid `transitions on` target fields (TRULIC2061)
     // =========================================================================
+
+    [Fact]
+    public void Arrow_UndeclaredSourceVariant_ProducesTRULIC2006()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Confirmed }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Confirm() {
+                  Draftt => Confirmed
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionState);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("Draftt", error.Message);
+        Assert.Contains("Status", error.Message);
+        // Located at the offending arrow, not the `transitions` keyword.
+        Assert.Equal(7, error.Location.Line);
+    }
+
+    [Fact]
+    public void Arrow_UndeclaredTargetVariant_ProducesTRULIC2006()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Confirmed }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Confirm() {
+                  Draft => Confirmedd
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionState);
+        Assert.Contains("Confirmedd", error.Message);
+        Assert.Contains("Status", error.Message);
+        Assert.Equal(7, error.Location.Line);
+    }
+
+    [Fact]
+    public void Arrow_BothVariantsUndeclared_AllErrorsReported()
+    {
+        // A typo on each side of the same arrow must produce two diagnostics —
+        // reporting only the first would hide the second typo until a recompile.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Confirmed }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Confirm() {
+                  Draftt => Confirmedd
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var errors = diags.Where(d => d.Code == DiagnosticCodes.InvalidTransitionState).ToList();
+        Assert.Equal(2, errors.Count);
+        Assert.Contains(errors, e => e.Message.Contains("Draftt"));
+        Assert.Contains(errors, e => e.Message.Contains("Confirmedd"));
+    }
+
+    [Fact]
+    public void Arrow_PayloadCarryingTargetVariant_Undeclared_ProducesTRULIC2006()
+    {
+        // The target of a payload-carrying arrow (`=> Cancelledd(reason)`) is a
+        // CallExpr, not a bare identifier — the check must see through it.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Cancelled(Reason: String) }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Cancel(reason: String) {
+                  Draft => Cancelledd(reason)
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionState);
+        Assert.Contains("Cancelledd", error.Message);
+    }
+
+    [Fact]
+    public void Arrow_DeclaredVariants_QualifiedAndPayload_NoTRULIC2006()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Confirmed, Cancelled(Reason: String) }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Confirm() {
+                  Draft => Status.Confirmed
+                }
+                Cancel(reason: String) {
+                  [Draft, Confirmed] => Cancelled(reason)
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.InvalidTransitionState);
+    }
+
+    [Fact]
+    public void Forbidden_UndeclaredVariants_ProduceTRULIC2006()
+    {
+        // A typo'd variant in a forbidden entry silently never matches, so the
+        // forbidden-path enforcement is bypassed — validate the names here too.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Confirmed, Shipped }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Confirm() {
+                  [Draft, Confirmed, Shipped] => Confirmed
+                }
+                forbidden {
+                  Shippedd => Draftt because "audit trail"
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var errors = diags.Where(d => d.Code == DiagnosticCodes.InvalidTransitionState).ToList();
+        Assert.Equal(2, errors.Count);
+        Assert.Contains(errors, e => e.Message.Contains("Shippedd"));
+        Assert.Contains(errors, e => e.Message.Contains("Draftt"));
+        Assert.All(errors, e => Assert.Equal(10, e.Location.Line));
+    }
+
+    [Fact]
+    public void TransitionsOn_MissingField_ProducesTRULIC2061()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Confirmed }
+            shape Order {
+              Status: Status
+              transitions on Statuss {
+                Confirm() {
+                  Draft => Confirmed
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionTargetField);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("Statuss", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(5, error.Location.Line);
+    }
+
+    [Fact]
+    public void TransitionsOn_NonUnionField_ProducesTRULIC2061()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            shape Order {
+              Count: Integer
+              transitions on Count {
+                Bump() {
+                  Draft => Confirmed
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionTargetField);
+        Assert.Contains("Count", error.Message);
+        Assert.Contains("Integer", error.Message);
+    }
+
+    [Fact]
+    public void TransitionsOn_UnionAliasedField_ProducesTRULIC2061()
+    {
+        // Codegen derives the emitted variant qualifier from the field's declared
+        // type name, so `StatusAlias.Confirmed` would not compile — fail closed
+        // in Trulic terms instead.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Confirmed }
+            type StatusAlias: Status
+            shape Order {
+              S: StatusAlias
+              transitions on S {
+                Confirm() {
+                  Draft => Confirmed
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionTargetField);
+        Assert.Contains("StatusAlias", error.Message);
+        Assert.Contains("Status", error.Message);
+    }
+
+    [Fact]
+    public void TransitionsOn_InvalidField_SurfacedBySemanticAnalyzer()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Trans
+            union Status { Draft, Confirmed }
+            entity Order {
+              Id: Uuid
+              Status: Status
+              transitions on Statuss {
+                Confirm() {
+                  Draft => Confirmed
+                }
+              }
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == DiagnosticCodes.InvalidTransitionTargetField &&
+            d.Message.Contains("Statuss") &&
+            d.Severity == DiagnosticSeverity.Error);
+    }
+
+
 
     private static FunctionDecl ParseFunction(string source) =>
         TrulicParser.Parse(source).Declarations.OfType<FunctionDecl>().First();

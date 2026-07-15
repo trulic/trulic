@@ -414,6 +414,16 @@ public static class DiagnosticCodes
     /// </summary>
     public const string DuplicateModule = "TRULIC2060";
 
+    /// <summary>
+    /// A <c>transitions on &lt;field&gt;</c> clause names a field that does not
+    /// exist on the declaring shape/entity, or whose type is not a directly
+    /// declared union (#463). Codegen derives the emitted variant qualifier
+    /// from the field's declared type name, so a missing field, a primitive
+    /// field, or a union reached only through a type alias would all emit
+    /// uncompilable C# — surface the error in Trulic terms instead.
+    /// </summary>
+    public const string InvalidTransitionTargetField = "TRULIC2061";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

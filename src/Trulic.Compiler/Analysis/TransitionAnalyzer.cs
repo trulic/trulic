@@ -88,21 +88,68 @@ public static class TransitionAnalyzer
             }
         }
 
-        // Find the field type for the transition target
+        // Find the field the transitions block targets. #463: a missing field,
+        // a non-union field, or a union reached only through an alias used to
+        // silently disable the whole analysis — and codegen derives the emitted
+        // variant qualifier from the field's declared type name, so all three
+        // produce uncompilable C#. Fail closed with a located error.
         var targetField = fields
             .FirstOrDefault(f => f.Name == transitions.TargetField);
 
         if (targetField is null)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidTransitionTargetField,
+                $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}', " +
+                $"but {declKind} '{declName}' declares no such field",
+                DiagnosticSeverity.Error,
+                transitions.Location));
             return diagnostics;
+        }
 
-        // Resolve the union type
+        // Resolve the union type. An unresolvable type is already reported as
+        // TRULIC2001 by the type checker, so only diagnose resolvable-but-wrong
+        // field types here.
         var entry = symbols.ResolveType(targetField.Type.Name);
         if (entry?.Declaration is not UnionDecl unionDecl)
+        {
+            if (entry is not null)
+            {
+                var viaAlias = ResolveThroughAliases(targetField.Type.Name, symbols);
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionTargetField,
+                    viaAlias is not null
+                        ? $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}' " +
+                          $"of type '{targetField.Type.Name}', which is an alias of union '{viaAlias.Name}'; " +
+                          "transitions require the field to be declared with the union type directly"
+                        : $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}' " +
+                          $"of type '{targetField.Type.Name}', which is not a union; " +
+                          "transitions require a union-typed field",
+                    DiagnosticSeverity.Error,
+                    transitions.Location));
+            }
             return diagnostics;
+        }
 
         // Collect all declared variants
         var allVariants = new HashSet<string>(
             unionDecl.Variants.Select(v => v.Name));
+
+        // #463: every variant an arrow names — source and target — must be
+        // declared on the union. A typo used to pass check and only fail as a
+        // Roslyn error inside the generated .g.cs; report it here, located at
+        // the offending arrow, naming the variant and the union.
+        void CheckVariantDeclared(string variantName, SourceLocation location)
+        {
+            if (allVariants.Contains(variantName))
+                return;
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidTransitionState,
+                $"Transition in {declKind} '{declName}' references variant '{variantName}', " +
+                $"which is not declared on union '{unionDecl.Name}'",
+                DiagnosticSeverity.Error,
+                location));
+        }
 
         // Collect all source variants used in transition arrows
         var coveredVariants = new HashSet<string>();
@@ -111,8 +158,24 @@ public static class TransitionAnalyzer
             foreach (var arrow in transitionEntry.Arrows)
             {
                 foreach (var source in arrow.SourceVariants)
+                {
+                    CheckVariantDeclared(source, arrow.Location);
                     coveredVariants.Add(source);
+                }
+
+                var targetName = ExtractPatternVariantName(arrow.TargetVariant);
+                if (targetName is not null)
+                    CheckVariantDeclared(targetName, arrow.TargetVariant.Location);
             }
+        }
+
+        // Forbidden entries name variants too; a typo there silently disables
+        // the forbidden-path enforcement it was written to provide.
+        foreach (var forbidden in transitions.Forbidden)
+        {
+            foreach (var source in forbidden.SourceVariants)
+                CheckVariantDeclared(source, forbidden.Location);
+            CheckVariantDeclared(forbidden.TargetVariant, forbidden.Location);
         }
 
         // Warn about uncovered variants
@@ -129,6 +192,31 @@ public static class TransitionAnalyzer
         }
 
         return diagnostics;
+    }
+
+    /// <summary>
+    /// Follows a type-alias chain to a union declaration, or null when the
+    /// chain does not end at one. Bounded by a visited set so a cyclic alias
+    /// (reported elsewhere) terminates.
+    /// </summary>
+    private static UnionDecl? ResolveThroughAliases(string typeName, SymbolTable symbols)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var current = typeName;
+        while (visited.Add(current))
+        {
+            switch (symbols.ResolveType(current)?.Declaration)
+            {
+                case UnionDecl union:
+                    return union;
+                case TypeAliasDecl alias:
+                    current = alias.BaseType.Name;
+                    continue;
+                default:
+                    return null;
+            }
+        }
+        return null;
     }
 
     // -----------------------------------------------------------------------

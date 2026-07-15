@@ -47,7 +47,7 @@ public class DiagnosticCodeContractTests
     /// Keep in sync with emission; retire (never reuse) the number if dropped.
     /// </summary>
     private static readonly HashSet<string> ReservedCodes =
-        ["TRULIC2006", "TRULIC2007", "TRULIC2016", "TRULIC2017", "TRULIC2018"];
+        ["TRULIC2007", "TRULIC2016", "TRULIC2017", "TRULIC2018"];
 
     // Reflection over DiagnosticCodes is deterministic; compute once and reuse.
     private static readonly List<(string Name, string Code)> AllCodes =
