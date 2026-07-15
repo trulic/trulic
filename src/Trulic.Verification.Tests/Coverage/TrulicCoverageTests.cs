@@ -124,6 +124,129 @@ public class TrulicCoverageTests : IDisposable
     }
 
     [Fact]
+    public void CheckRejectionRow_DoesNotCreditBodyLines()
+    {
+        // The rejection row (-1) trips the `check` precondition, so the body
+        // never runs for it: the check line is reached by both rows, the body
+        // line only by the happy row. Counting the rejection row against the
+        // body would fabricate line coverage for every guarded function.
+        var run = RunSource("Checks.trulic", """
+            module Test.CoverageChecks
+
+            error GuardError {
+              Negative
+            }
+
+            pure Guarded(n: Integer): Integer
+              rejects GuardError
+              check n >= 0 rejects GuardError.Negative
+              verify "happy" {
+                (5) == 6
+              }
+              verify "rejects negative" {
+                (-1) rejects GuardError.Negative
+              }
+            {
+              return n + 1;
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+        var byLine = fn.Lines.ToDictionary(l => l.Line);
+
+        Assert.Equal(2, byLine[9].Hits);  // check line: both rows evaluate it
+        Assert.Equal(1, byLine[17].Hits); // body line: happy row only
+    }
+
+    [Fact]
+    public void BodyRejectRow_WithBranchEvidence_StillCreditsBodyLines()
+    {
+        // A rejection raised INSIDE the body (a reject statement in a match
+        // arm) executes the body: the recorded branch is the evidence, so the
+        // rejection row keeps crediting the lines it actually ran.
+        var run = RunSource("BodyReject.trulic", """
+            module Test.CoverageBodyReject
+
+            error SizeError {
+              TooBig
+            }
+
+            pure Clamp(n: Integer): Integer
+              rejects SizeError
+              verify "happy" {
+                (5) == 5
+              }
+              verify "rejects big" {
+                (1000) rejects SizeError.TooBig
+              }
+            {
+              match n {
+                >= 100 => {
+                  reject SizeError.TooBig;
+                }
+                _ => {
+                  return n;
+                }
+              };
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+        var byLine = fn.Lines.ToDictionary(l => l.Line);
+
+        // Both arms taken: the rejecting row drove the `>= 100` arm.
+        Assert.Equal(2, byLine[16].CoveredOutcomes);
+        Assert.Equal(2, byLine[16].TotalOutcomes);
+        Assert.Equal(1, byLine[18].Hits); // reject statement: rejection row
+        Assert.Equal(1, byLine[21].Hits); // return arm: happy row
+    }
+
+    [Fact]
+    public void GuardThenBlock_EndingInFallThroughMatch_DoesNotGateFollowingLines()
+    {
+        // The then-block's trailing expression is a statement-shaped match
+        // whose wildcard arm falls through (no return), so `return 42` also
+        // runs when the guard fires. Treating any trailing expression as an
+        // implicit return would gate line 15 on the never-taken else outcome
+        // and under-report it as unhit.
+        var run = RunSource("FallThrough.trulic", """
+            module Test.CoverageFallThrough
+
+            pure Route(n: Integer): Integer
+              verify "guard falls through" {
+                (500) == 42
+              }
+            {
+              if (n > 100) {
+                match n {
+                  >= 1000 => {
+                    return 1;
+                  }
+                  _ => {
+                    let ignored = n + 1;
+                  }
+                };
+              }
+              return 42;
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+        var byLine = fn.Lines.ToDictionary(l => l.Line);
+
+        Assert.Equal(1, byLine[8].CoveredOutcomes);  // if: then taken only
+        Assert.Equal(2, byLine[8].TotalOutcomes);
+        Assert.Equal(1, byLine[14].Hits);            // fall-through arm body
+        Assert.Equal(1, byLine[18].Hits);            // return 42 after the guard
+    }
+
+    [Fact]
     public void InstrumentedCallee_DoesNotAliasCallerBranches()
     {
         // Outer's single verify row executes Inner's match (arm 0) and then

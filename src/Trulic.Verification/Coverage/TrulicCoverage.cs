@@ -73,14 +73,30 @@ public static class TrulicCoverage
             {
                 if (fn.Body is null) continue; // extern: no Trulic body to cover
                 var target = $"{module.Name}.{fn.Name}";
-                var rowOutcomes = rowsByTarget[target]
+                var rows = rowsByTarget[target].ToList();
+
+                // A `rejects` verify row that tripped a `check` precondition
+                // returned before the body ran, so it must not credit body
+                // lines. A recorded branch proves the body executed (a body
+                // `reject` inside a match arm), so those rows count normally;
+                // rows are matched to their assertion by the (line, column)
+                // the manifest stamps on each entry.
+                var rejectAssertions = fn.VerifyBlocks
+                    .SelectMany(v => v.Assertions)
+                    .Where(a => a.Expected.RejectsValue is not null)
+                    .Select(a => (a.Location.Line, a.Location.Column))
+                    .ToHashSet();
+                var bodyRowOutcomes = rows
+                    .Where(r => r.BranchPath is { Count: > 0 }
+                        || !rejectAssertions.Contains((r.Line, r.Column)))
                     .Select(r => IndexOutcomes(r.BranchPath))
                     .ToList();
-                var sites = branchTables.TryGetValue(target, out var t)
-                    ? t
-                    : Array.Empty<EmittedBranchSite>();
+
+                var sites = branchTables.GetValueOrDefault(target)
+                    ?? Array.Empty<EmittedBranchSite>();
                 coverage.Add(new FunctionCoverage(
-                    target, module.Name, path, CollectLines(fn, sites, rowOutcomes)));
+                    target, module.Name, path,
+                    CollectLines(fn, sites, bodyRowOutcomes, allRowCount: rows.Count)));
             }
         }
         return coverage;
@@ -131,18 +147,21 @@ public static class TrulicCoverage
     private static List<LineCoverage> CollectLines(
         FunctionDecl fn,
         IReadOnlyList<EmittedBranchSite> sites,
-        IReadOnlyList<Dictionary<int, HashSet<int>>> rowOutcomes)
+        IReadOnlyList<Dictionary<int, HashSet<int>>> bodyRowOutcomes,
+        int allRowCount)
     {
         var siteByLocation = new Dictionary<(int, int), EmittedBranchSite>();
         foreach (var site in sites)
             siteByLocation[(site.Location.Line, site.Location.Column)] = site;
 
-        var state = new WalkState(siteByLocation, rowOutcomes, new LineAccumulator());
+        var state = new WalkState(siteByLocation, bodyRowOutcomes, new LineAccumulator());
         var chain = new List<(int BranchId, int OutcomeId)>();
 
-        // `check` clauses evaluate at function entry, before the body.
+        // `check` clauses evaluate at function entry, before the body — every
+        // executed row reaches them, including check-rejection rows that never
+        // enter the body.
         foreach (var check in fn.Checks)
-            state.Lines.AddLine(check.Condition.Location.Line, HitCount(state, chain));
+            state.Lines.AddLine(check.Condition.Location.Line, allRowCount);
 
         Walk(fn.Body!, state, chain);
         return state.Lines.ToLines();
@@ -311,6 +330,12 @@ public static class TrulicCoverage
     private static bool AlwaysExits(AstNode node) => node switch
     {
         ReturnStatement or RejectStatement => true,
+        // A trailing expression is an implicit return — except a
+        // statement-shaped match (BlockReturnSemantics), which lowers to a
+        // switch statement whose arms drive control flow themselves and can
+        // fall through.
+        Block { TrailingExpr: MatchExpr trailing } when BlockReturnSemantics.IsStatementShaped(trailing) =>
+            AlwaysExits(trailing),
         Block block => block.TrailingExpr is not null
             || (block.Statements.Count > 0 && AlwaysExits(block.Statements[^1])),
         IfStatement ifs => ifs.ElseBlock is not null
