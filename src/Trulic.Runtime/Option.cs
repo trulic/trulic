@@ -1,8 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace Trulic.Runtime;
 
-public readonly struct Option<T> : IEquatable<Option<T>>
+public readonly struct Option<T> : IEquatable<Option<T>>, IFormattable
 {
     private readonly T _value;
     private readonly bool _isSome;
@@ -68,8 +69,17 @@ public readonly struct Option<T> : IEquatable<Option<T>>
     public static bool operator ==(Option<T> left, Option<T> right) => left.Equals(right);
     public static bool operator !=(Option<T> left, Option<T> right) => !left.Equals(right);
 
-    public override string ToString() =>
-        _isSome ? $"Some({_value})" : "None";
+    /// <summary>
+    /// Invariant-culture rendering (#471): a wrapped decimal renders as
+    /// <c>Some(1.5)</c> on every machine locale, keeping verify traces and
+    /// diagnostics reproducible. Pass an explicit provider via
+    /// <see cref="ToString(string?, IFormatProvider?)"/> for locale-aware text.
+    /// </summary>
+    public override string ToString() => ToString(null, CultureInfo.InvariantCulture);
+
+    /// <inheritdoc cref="ToString()"/>
+    public string ToString(string? format, IFormatProvider? formatProvider) =>
+        _isSome ? $"Some({InvariantFormat.FormatValue(_value, formatProvider)})" : "None";
 
     internal static Option<T> CreateSome(T value)
     {

@@ -1,9 +1,11 @@
 using System.Collections;
 using System.Collections.Immutable;
+using System.Globalization;
+using System.Linq;
 
 namespace Trulic.Runtime;
 
-public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
+public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>, IFormattable
 {
     private readonly ImmutableList<T>? _items;
 
@@ -65,7 +67,17 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     public static bool operator ==(TrulicList<T> left, TrulicList<T> right) => left.Equals(right);
     public static bool operator !=(TrulicList<T> left, TrulicList<T> right) => !left.Equals(right);
 
-    public override string ToString() => $"[{string.Join(", ", Items)}]";
+    /// <summary>
+    /// Invariant-culture rendering (#471): under a comma-decimal locale the
+    /// default rendering of <c>[1.5, 2.5]</c> would be <c>[1,5, 2,5]</c> — the
+    /// decimal comma colliding with the element separator, not even
+    /// unambiguously parseable.
+    /// </summary>
+    public override string ToString() => ToString(null, CultureInfo.InvariantCulture);
+
+    /// <inheritdoc cref="ToString()"/>
+    public string ToString(string? format, IFormatProvider? formatProvider) =>
+        $"[{string.Join(", ", Items.Select(item => InvariantFormat.FormatValue(item, formatProvider)))}]";
 
     public static implicit operator TrulicList<T>(ImmutableList<T> list) => new(list);
 

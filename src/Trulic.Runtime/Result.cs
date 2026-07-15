@@ -1,6 +1,8 @@
+using System.Globalization;
+
 namespace Trulic.Runtime;
 
-public readonly struct Result<T, E> : IEquatable<Result<T, E>>
+public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable
 {
     private readonly T _value;
     private readonly E _error;
@@ -57,8 +59,16 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>
     public static bool operator ==(Result<T, E> left, Result<T, E> right) => left.Equals(right);
     public static bool operator !=(Result<T, E> left, Result<T, E> right) => !left.Equals(right);
 
-    public override string ToString() =>
-        _isOk ? $"Ok({_value})" : $"Error({_error})";
+    /// <summary>
+    /// Invariant-culture rendering (#471); see <see cref="Option{T}.ToString()"/>.
+    /// </summary>
+    public override string ToString() => ToString(null, CultureInfo.InvariantCulture);
+
+    /// <inheritdoc cref="ToString()"/>
+    public string ToString(string? format, IFormatProvider? formatProvider) =>
+        _isOk
+            ? $"Ok({InvariantFormat.FormatValue(_value, formatProvider)})"
+            : $"Error({InvariantFormat.FormatValue(_error, formatProvider)})";
 
     internal static Result<T, E> CreateOk(T value) => new(value);
     internal static Result<T, E> CreateError(E error) => new(error, false);

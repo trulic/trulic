@@ -1,6 +1,11 @@
 #nullable enable
 Trulic.Runtime.DomainOutcome<T>.Equals(Trulic.Runtime.DomainOutcome<T>? other) -> bool
 override Trulic.Runtime.DomainOutcome<T>.GetHashCode() -> int
+Trulic.Runtime.Option<T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Trulic.Runtime.Result<T, E>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Trulic.Runtime.TrulicList<T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Trulic.Runtime.TrulicMap<TKey, TValue>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Trulic.Runtime.ParseResult<T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Trulic.Runtime.ParseError
 Trulic.Runtime.ParseError.ParseError(string! Path, string! Code, string? Message = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Meta = null) -> void
 Trulic.Runtime.ParseError.Path.get -> string!

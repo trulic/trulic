@@ -1,9 +1,10 @@
 using System.Collections;
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace Trulic.Runtime;
 
-public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TValue>>, IEnumerable<KeyValuePair<TKey, TValue>>
+public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TValue>>, IEnumerable<KeyValuePair<TKey, TValue>>, IFormattable
     where TKey : notnull
 {
     // #431: an ImmutableDictionary (hash-bucket order, per-process-randomized for
@@ -83,8 +84,16 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
     public static bool operator ==(TrulicMap<TKey, TValue> left, TrulicMap<TKey, TValue> right) => left.Equals(right);
     public static bool operator !=(TrulicMap<TKey, TValue> left, TrulicMap<TKey, TValue> right) => !left.Equals(right);
 
-    public override string ToString() =>
-        $"{{{string.Join(", ", Items.Select(kvp => $"{kvp.Key}: {kvp.Value}"))}}}";
+    /// <summary>
+    /// Deterministic rendering: entries appear in the stable sorted key order
+    /// (#431) and keys/values format with invariant culture (#471), so the same
+    /// map renders identically across processes, platforms, and locales.
+    /// </summary>
+    public override string ToString() => ToString(null, CultureInfo.InvariantCulture);
+
+    /// <inheritdoc cref="ToString()"/>
+    public string ToString(string? format, IFormatProvider? formatProvider) =>
+        $"{{{string.Join(", ", Items.Select(kvp => $"{InvariantFormat.FormatValue(kvp.Key, formatProvider)}: {InvariantFormat.FormatValue(kvp.Value, formatProvider)}"))}}}";
 
     internal static TrulicMap<TKey, TValue> CreateEmpty() => new(EmptyItems);
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
