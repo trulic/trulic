@@ -110,6 +110,10 @@ A verification claim discharged by the SMT encoder (Z3) rather than by example. 
 **Conjecture**:
 A verification claim checked by sampled/randomized inputs rather than proven. Refused on inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead).
 
+**Subject** (of a verification block):
+The declaration a `verify` / `proof` / `conjecture` block is attached to (function, transition, projection). Referenced inside rows with the keyword **`it`**; a row-leading parenthesized argument list is sugar for `it(args)`. Explicit `it` is needed only for claims applying the subject more than once (commutativity, idempotence, round-trips).
+_Avoid_: target, receiver, function under test.
+
 **Witness**:
 A passed verify row whose execution demonstrates an existential claim concretely — e.g. a row that executes a rejection kind proves that kind producible. Where a witness exists, a verification condition may be discharged from it (`Verified`, reason `witness`) without touching the solver; symbolic discharge is the fallback for claims lacking one.
 _Avoid_: example, sample, evidence.
