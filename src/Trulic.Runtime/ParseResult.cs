@@ -131,12 +131,31 @@ public static class ParseResult
 
     /// <summary>A failed parse carrying the accumulated <paramref name="errors"/>.</summary>
     /// <remarks>
-    /// Guarded at the public boundary: a null list would otherwise surface as
-    /// <see cref="ParseResult{T}.Errors"/> being empty, silently turning a
-    /// failure into a success for callers without nullable reference types.
+    /// Guarded at the public boundary: a null <em>or empty</em> list would
+    /// otherwise surface as <see cref="ParseResult{T}.Errors"/> being empty,
+    /// silently turning the failure into a success carrying a null value — a
+    /// refactor collapsing <c>errors.Any() ? Failure(errors) : …</c> into an
+    /// unconditional call would mint a "valid" null domain value with no
+    /// exception. The list is snapshotted so a caller mutating it afterwards
+    /// (adding, clearing) cannot change the result.
     /// </remarks>
-    public static ParseResult<T> Failure<T>(IReadOnlyList<ParseError> errors) =>
-        ParseResult<T>.CreateFailure(errors ?? throw new ArgumentNullException(nameof(errors)));
+    /// <exception cref="ArgumentNullException"><paramref name="errors"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="errors"/> is empty or contains a null entry.</exception>
+    public static ParseResult<T> Failure<T>(IReadOnlyList<ParseError> errors)
+    {
+        if (errors is null) throw new ArgumentNullException(nameof(errors));
+        if (errors.Count == 0)
+            throw new ArgumentException(
+                "A failed ParseResult requires at least one error; an empty list would read back as a success carrying a null value.",
+                nameof(errors));
+        var copy = new ParseError[errors.Count];
+        for (var i = 0; i < copy.Length; i++)
+        {
+            copy[i] = errors[i] ?? throw new ArgumentException(
+                $"Error list contains a null entry at index {i}.", nameof(errors));
+        }
+        return ParseResult<T>.CreateFailure(copy);
+    }
 
     /// <summary>A failed parse carrying a single error.</summary>
     public static ParseResult<T> Failure<T>(ParseError error) =>
