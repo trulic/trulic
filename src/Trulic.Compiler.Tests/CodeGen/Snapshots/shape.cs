@@ -30,22 +30,20 @@ public sealed record Product(
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Product>(errors); }
         // Name
         string Name = default!;
-        bool __ok_Name = false;
         var __has_Name = map.TryGetValue("Name", out var __raw_Name) && __raw_Name is not null;
         if (!__has_Name) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Name"), "MissingRequired")); }
         else
         {
-            if (__TrulicParseSupport.TryString(__raw_Name, out var __v_0)) { Name = __v_0; __ok_Name = true; }
+            if (__TrulicParseSupport.TryString(__raw_Name, out var __v_0)) { Name = __v_0; _ = true; }
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Name"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Name)));
         }
         // Price
         decimal Price = default!;
-        bool __ok_Price = false;
         var __has_Price = map.TryGetValue("Price", out var __raw_Price) && __raw_Price is not null;
         if (!__has_Price) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Price"), "MissingRequired")); }
         else
         {
-            if (__TrulicParseSupport.TryDecimal(__raw_Price, out var __v_0)) { Price = __v_0; __ok_Price = true; }
+            if (__TrulicParseSupport.TryDecimal(__raw_Price, out var __v_0)) { Price = __v_0; _ = true; }
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Price"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Price)));
         }
         // Discount
@@ -62,7 +60,6 @@ public sealed record Product(
         }
         // Tags
         TrulicList<string> Tags = default!;
-        bool __ok_Tags = false;
         var __has_Tags = map.TryGetValue("Tags", out var __raw_Tags) && __raw_Tags is not null;
         if (!__has_Tags) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Tags"), "MissingRequired")); }
         else
@@ -85,12 +82,11 @@ public sealed record Product(
                     }
                     if (__elemOk_1) __acc_1.Add(__elem_1); else __listOk_1 = false;
                 }
-                if (__listOk_1) { Tags = TrulicList.Of(__acc_1.ToArray()); __ok_Tags = true; }
+                if (__listOk_1) { Tags = TrulicList.Of(__acc_1.ToArray()); _ = true; }
             }
         }
         // Attributes
         TrulicMap<string, string> Attributes = default!;
-        bool __ok_Attributes = false;
         var __has_Attributes = map.TryGetValue("Attributes", out var __raw_Attributes) && __raw_Attributes is not null;
         if (!__has_Attributes) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Attributes"), "MissingRequired")); }
         else
@@ -118,7 +114,7 @@ public sealed record Product(
                     }
                     if (__keyOk_1 && __valOk_1) __pairs_1.Add(new KeyValuePair<string, string>(__key_1, __val_1)); else __mapOk_1 = false;
                 }
-                if (__mapOk_1) { var __mb_1 = TrulicMap.Empty<string, string>(); foreach (var __p_1 in __pairs_1) __mb_1 = __mb_1.Set(__p_1.Key, __p_1.Value); Attributes = __mb_1; __ok_Attributes = true; }
+                if (__mapOk_1) { var __mb_1 = TrulicMap.Empty<string, string>(); foreach (var __p_1 in __pairs_1) __mb_1 = __mb_1.Set(__p_1.Key, __p_1.Value); Attributes = __mb_1; _ = true; }
             }
         }
         return errors.Count == 0 ? ParseResult.Success(new Product(Name, Price, Discount, Tags, Attributes)) : ParseResult.Failure<Product>(errors);

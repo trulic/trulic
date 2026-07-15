@@ -1,6 +1,8 @@
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
+using Trulic.Verification.VerificationPolicy;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
+using VerificationState = Trulic.Verification.VerificationState;
 
 namespace Trulic.Lsp.Verification;
 
@@ -8,9 +10,11 @@ namespace Trulic.Lsp.Verification;
 /// Project failed / refused / unverified <see cref="VerificationResult"/>s
 /// into compiler <see cref="CompilerDiagnostic"/>s so the existing
 /// <c>DiagnosticsPublisher</c> can render them to the Problems panel
-/// with the same TRULIC3xxx codes <c>compile verify</c> emits in CI.
-/// Verified results produce no diagnostic — they're communicated through
-/// the live-decoration channel only (ADR-0004 §LSP wire surface).
+/// with the same TRULIC3xxx codes <c>compile verify</c> emits in CI —
+/// both paths take their code + severity from the shared policy in
+/// <c>VerificationPolicy.trulic</c>. Verified results produce no
+/// diagnostic — they're communicated through the live-decoration channel
+/// only (ADR-0004 §LSP wire surface).
 /// </summary>
 public static class VerifyDiagnosticsConverter
 {
@@ -22,16 +26,22 @@ public static class VerifyDiagnosticsConverter
     public static CompilerDiagnostic? Convert(VerificationResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        if (result.State == VerificationState.Verified) return null;
         if (result.Line <= 0) return null;
 
-        var (code, severity) = ClassifyOrNull(result);
-        if (code is null) return null;
+        // The (kind, state, extern-taint) → (code, severity) decision lives in
+        // VerificationPolicy.trulic (DiagnosticFor) — the same policy the
+        // dispatcher renders in CI, so the Problems panel and `compile verify`
+        // can never disagree on a code. Verified rows and module-VC rows come
+        // back NoDiagnostic (decoration channel / VC-generator ownership).
+        var choice = VerificationStatePolicy.ClaimKindOf(result).DiagnosticFor(
+            result.State.ToPolicy(),
+            result.Reason == VerificationFailureReason.ExternTaint);
+        if (choice is not DiagnosticChoice.Variants.Emit emit) return null;
 
         return new CompilerDiagnostic(
-            Code: code,
+            Code: emit.Code,
             Message: MessageFor(result),
-            Severity: severity,
+            Severity: VerificationStatePolicy.FromPolicy(emit.Severity),
             Location: new SourceLocation(result.Line, result.Column));
     }
 
@@ -48,48 +58,6 @@ public static class VerifyDiagnosticsConverter
             if (diag is not null) list.Add(diag);
         }
         return list;
-    }
-
-    /// <summary>
-    /// Pick the diagnostic code + severity for a non-Verified result, or
-    /// <c>(null, _)</c> when the row should not surface a TRULIC30xx
-    /// diagnostic through this path. The proof / conjecture mapping mirrors
-    /// <c>ProofConjectureDispatcher.DiagnosticFor</c> exactly (refused →
-    /// proof <c>TRULIC3006</c> / conjecture <c>TRULIC3008</c> as a warning,
-    /// undischarged → <c>TRULIC3007</c> as an error, failed → no diagnostic,
-    /// rendered via the result/decoration). Module-VC rows surface as
-    /// decorations; their diagnostics (encoder failures → <c>TRULIC8001</c>)
-    /// are owned by <c>ModuleVcGenerator</c>, not this converter — so they
-    /// must not be remapped onto <c>TRULIC3008</c> (ConjectureRefusedDomain).
-    /// </summary>
-    private static (string? Code, DiagnosticSeverity Severity) ClassifyOrNull(VerificationResult result)
-    {
-        var isProof = result.EntryName.StartsWith("proof_", StringComparison.Ordinal);
-        var isConjecture = result.EntryName.StartsWith("conjecture_", StringComparison.Ordinal);
-
-        if (isProof || isConjecture)
-        {
-            return result.State switch
-            {
-                VerificationState.Refused => (
-                    isConjecture
-                        ? DiagnosticCodes.ConjectureRefusedDomain
-                        : DiagnosticCodes.ProofRefusedNonExactOperation,
-                    DiagnosticSeverity.Warning),
-                VerificationState.Unverified => (DiagnosticCodes.ProofUndischarged, DiagnosticSeverity.Error),
-                _ => (null, DiagnosticSeverity.Error),
-            };
-        }
-
-        if (result.Claim != ModuleVcClaim.None)
-            return (null, DiagnosticSeverity.Error);
-
-        // Hand-written verify rows that didn't pass. TRULIC3010 (VerifyFailed)
-        // reports the executed outcome — not TRULIC3001 (MissingHappyPath),
-        // which is the static-analysis "this function has no happy-path verify"
-        // finding and would make the two indistinguishable in the Problems
-        // panel and in trulic.json severity overrides.
-        return (DiagnosticCodes.VerifyFailed, DiagnosticSeverity.Error);
     }
 
     private static string MessageFor(VerificationResult result)

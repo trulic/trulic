@@ -51,6 +51,7 @@ jobs:
         run: |
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input examples --check
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input stdlib --check
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Verification --check
 
       - name: Unit Tests
         run: |

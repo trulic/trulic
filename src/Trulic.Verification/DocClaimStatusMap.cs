@@ -4,6 +4,8 @@ using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 
+using Trulic.Verification.VerificationPolicy;
+
 namespace Trulic.Verification;
 
 /// <summary>
@@ -86,24 +88,11 @@ public static class DocClaimStatusMap
     }
 
     // Precedence for folding a verify block's per-assertion outcomes into one
-    // badge: a single failed assertion makes the block failed, and so on down.
-    private static VerificationState Worse(VerificationState a, VerificationState b)
-    {
-        static int Rank(VerificationState s) => s switch
-        {
-            VerificationState.Failed => 3,
-            VerificationState.Unverified => 2,
-            VerificationState.Refused => 1,
-            _ => 0,
-        };
-        return Rank(a) >= Rank(b) ? a : b;
-    }
+    // badge (failed > unverified > refused > verified) and the badge strings
+    // both live in VerificationPolicy.trulic (WorstOf / DocBadge).
+    private static VerificationState Worse(VerificationState a, VerificationState b) =>
+        VerificationStatePolicy.FromPolicy(a.ToPolicy().WorstOf(b.ToPolicy()));
 
-    private static string StatusString(VerificationState s) => s switch
-    {
-        VerificationState.Verified => "verified",
-        VerificationState.Failed => "failed",
-        VerificationState.Refused => "refused",
-        _ => "unverified",
-    };
+    private static string StatusString(VerificationState s) =>
+        s.ToPolicy().DocBadge();
 }

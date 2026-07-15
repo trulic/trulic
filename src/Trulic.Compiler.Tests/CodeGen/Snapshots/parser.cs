@@ -122,12 +122,11 @@ public abstract record Method
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Card");
                 string Last4 = default!;
-                bool __ok_Last4 = false;
                 map.TryGetValue("Last4", out var __raw_Last4);
                 if (__raw_Last4 is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Last4"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryString(__raw_Last4, out var __v_0)) { Last4 = __v_0; __ok_Last4 = true; }
+                    if (__TrulicParseSupport.TryString(__raw_Last4, out var __v_0)) { Last4 = __v_0; _ = true; }
                     else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Last4"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Last4)));
                 }
                 return errors.Count == 0 ? ParseResult.Success<Method>(Method.Card(Last4)) : ParseResult.Failure<Method>(errors);
@@ -168,23 +167,21 @@ public sealed record Line(
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Line>(errors); }
         // Code
         Code Code = default!;
-        bool __ok_Code = false;
         var __has_Code = map.TryGetValue("Code", out var __raw_Code) && __raw_Code is not null;
         if (!__has_Code) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Code"), "MissingRequired")); }
         else
         {
             var __r_0 = Code.ParseAt(__raw_Code, __TrulicParseSupport.Combine(path, "Code"), draft);
-            if (__r_0.IsSuccess) { Code = __r_0.Value; __ok_Code = true; }
+            if (__r_0.IsSuccess) { Code = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         // Qty
         long Qty = default!;
-        bool __ok_Qty = false;
         var __has_Qty = map.TryGetValue("Qty", out var __raw_Qty) && __raw_Qty is not null;
         if (!__has_Qty) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Qty"), "MissingRequired")); }
         else
         {
-            if (__TrulicParseSupport.TryLong(__raw_Qty, out var __v_0)) { Qty = __v_0; __ok_Qty = true; }
+            if (__TrulicParseSupport.TryLong(__raw_Qty, out var __v_0)) { Qty = __v_0; _ = true; }
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Qty"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Qty)));
         }
         return errors.Count == 0 ? ParseResult.Success(new Line(Code, Qty)) : ParseResult.Failure<Line>(errors);
@@ -240,17 +237,15 @@ public sealed record Basket(
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Basket>(errors); }
         // Owner
         string Owner = default!;
-        bool __ok_Owner = false;
         var __has_Owner = map.TryGetValue("Owner", out var __raw_Owner) && __raw_Owner is not null;
         if (!__has_Owner) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Owner"), "MissingRequired")); }
         else
         {
-            if (__TrulicParseSupport.TryString(__raw_Owner, out var __v_0)) { Owner = __v_0; __ok_Owner = true; }
+            if (__TrulicParseSupport.TryString(__raw_Owner, out var __v_0)) { Owner = __v_0; _ = true; }
             else errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Owner"), "InvalidFormat"));
         }
         // Lines
         TrulicList<Line> Lines = default!;
-        bool __ok_Lines = false;
         var __has_Lines = map.TryGetValue("Lines", out var __raw_Lines) && __raw_Lines is not null;
         if (!__has_Lines) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Lines"), "MissingRequired")); }
         else
@@ -274,12 +269,11 @@ public sealed record Basket(
                     }
                     if (__elemOk_1) __acc_1.Add(__elem_1); else __listOk_1 = false;
                 }
-                if (__listOk_1) { Lines = TrulicList.Of(__acc_1.ToArray()); __ok_Lines = true; }
+                if (__listOk_1) { Lines = TrulicList.Of(__acc_1.ToArray()); _ = true; }
             }
         }
         // Labels
         TrulicMap<string, string> Labels = default!;
-        bool __ok_Labels = false;
         var __has_Labels = map.TryGetValue("Labels", out var __raw_Labels) && __raw_Labels is not null;
         if (!__has_Labels) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Labels"), "MissingRequired")); }
         else
@@ -307,7 +301,7 @@ public sealed record Basket(
                     }
                     if (__keyOk_1 && __valOk_1) __pairs_1.Add(new KeyValuePair<string, string>(__key_1, __val_1)); else __mapOk_1 = false;
                 }
-                if (__mapOk_1) { var __mb_1 = TrulicMap.Empty<string, string>(); foreach (var __p_1 in __pairs_1) __mb_1 = __mb_1.Set(__p_1.Key, __p_1.Value); Labels = __mb_1; __ok_Labels = true; }
+                if (__mapOk_1) { var __mb_1 = TrulicMap.Empty<string, string>(); foreach (var __p_1 in __pairs_1) __mb_1 = __mb_1.Set(__p_1.Key, __p_1.Value); Labels = __mb_1; _ = true; }
             }
         }
         // Note
@@ -324,13 +318,12 @@ public sealed record Basket(
         }
         // Pay
         Method Pay = default!;
-        bool __ok_Pay = false;
         var __has_Pay = map.TryGetValue("Pay", out var __raw_Pay) && __raw_Pay is not null;
         if (!__has_Pay) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Pay"), "MissingRequired")); }
         else
         {
             var __r_0 = Method.ParseAt(__raw_Pay, __TrulicParseSupport.Combine(path, "Pay"), draft);
-            if (__r_0.IsSuccess) { Pay = __r_0.Value; __ok_Pay = true; }
+            if (__r_0.IsSuccess) { Pay = __r_0.Value; _ = true; }
             else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         // Count

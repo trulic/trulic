@@ -825,6 +825,20 @@ internal static class UfcsRewriter
                 };
             }
             case TableExpr table:
+            {
+                // A bare variant name in a table row (e.g. `Refused` in a
+                // column whose input is a union) needs the same
+                // `Union.Variants.Name` qualification a match arm gets —
+                // resolved per column, since each input var has its own type.
+                var columns = table.InputVars
+                    .Select(v =>
+                    {
+                        var t = TryResolveExprType(v, scope, functionsByName, typeFieldsByName);
+                        var variants = t is not null && _unionVariants is not null
+                            && _unionVariants.TryGetValue(t.Name, out var vs) ? vs : null;
+                        return (UnionName: variants is null ? null : t!.Name, Variants: variants);
+                    })
+                    .ToList();
                 return table with
                 {
                     InputVars = table.InputVars
@@ -833,11 +847,22 @@ internal static class UfcsRewriter
                     Rows = table.Rows
                         .Select(row => row with
                         {
-                            Patterns = row.Patterns.Select(p => RewriteExpr(p, scope, functionsByName, typeFieldsByName)).ToList(),
+                            Patterns = row.Patterns
+                                .Select((p, i) =>
+                                {
+                                    var qualified = i < columns.Count
+                                        ? QualifyVariantPattern(p, columns[i].UnionName, columns[i].Variants)
+                                        : p;
+                                    return ReferenceEquals(qualified, p)
+                                        ? RewriteExpr(p, scope, functionsByName, typeFieldsByName)
+                                        : qualified;
+                                })
+                                .ToList(),
                             Result = RewriteExpr(row.Result, scope, functionsByName, typeFieldsByName),
                         })
                         .ToList(),
                 };
+            }
             case ListExpr list:
                 return list with { Elements = list.Elements.Select(e => RewriteExpr(e, scope, functionsByName, typeFieldsByName)).ToList() };
             case ConstructExpr construct:

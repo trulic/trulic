@@ -48,12 +48,11 @@ public abstract record OrderEvent : IDomainEvent
             {
                 var __vp = __TrulicParseSupport.Combine(path, "OrderConfirmed");
                 string OrderId = default!;
-                bool __ok_OrderId = false;
                 map.TryGetValue("OrderId", out var __raw_OrderId);
                 if (__raw_OrderId is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryString(__raw_OrderId, out var __v_0)) { OrderId = __v_0; __ok_OrderId = true; }
+                    if (__TrulicParseSupport.TryString(__raw_OrderId, out var __v_0)) { OrderId = __v_0; _ = true; }
                     else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_OrderId)));
                 }
                 return errors.Count == 0 ? ParseResult.Success<OrderEvent>(OrderEvent.OrderConfirmed(OrderId)) : ParseResult.Failure<OrderEvent>(errors);

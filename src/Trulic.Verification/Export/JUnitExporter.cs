@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Linq;
 using System.Xml.Linq;
 
+using Trulic.Verification.VerificationPolicy;
+
 namespace Trulic.Verification;
 
 /// <summary>
@@ -23,8 +25,10 @@ public static class JUnitExporter
     {
         ArgumentNullException.ThrowIfNull(results);
 
-        var failures = results.Count(r => r.State is VerificationState.Failed or VerificationState.Unverified);
-        var skipped = results.Count(r => r.State == VerificationState.Refused);
+        // The state → outcome policy lives in VerificationPolicy.trulic
+        // (JUnitOutcome / CountsAs*); this exporter only serializes it.
+        var failures = results.Count(r => r.State.ToPolicy().CountsAsFailure());
+        var skipped = results.Count(r => r.State.ToPolicy().CountsAsSkipped());
         var now = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
 
         var doc = new XDocument(
@@ -49,10 +53,9 @@ public static class JUnitExporter
             new XAttribute("file", r.SourceFile),
             new XAttribute("line", r.Line.ToString(CultureInfo.InvariantCulture)));
 
-        switch (r.State)
+        switch (r.State.ToPolicy().JUnitOutcome())
         {
-            case VerificationState.Failed:
-            case VerificationState.Unverified:
+            case "failure":
                 var failureMessage = r.State == VerificationState.Failed
                     ? $"actual: {r.Actual}; expected: {r.Expected}"
                     : (r.Message ?? "unverified");
@@ -61,11 +64,11 @@ public static class JUnitExporter
                     new XAttribute("type", r.State.ToString()),
                     BuildFailureBody(r)));
                 break;
-            case VerificationState.Refused:
+            case "skipped":
                 element.Add(new XElement("skipped",
                     new XAttribute("message", r.Message ?? "refused")));
                 break;
-            // Verified: no child element
+            // "passed": no child element
         }
 
         return element;

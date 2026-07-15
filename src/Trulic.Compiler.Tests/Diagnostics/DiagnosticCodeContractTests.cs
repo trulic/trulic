@@ -85,24 +85,30 @@ public class DiagnosticCodeContractTests
         }
     }
 
-    // Concatenated text of every non-test C# source file under src/, excluding
-    // the DiagnosticCodes definitions file itself and build output. Used to
-    // check that each code is actually emitted somewhere. Computed once.
+    // Concatenated text of every non-test C# and Trulic source file under
+    // src/, excluding the DiagnosticCodes definitions file itself and build
+    // output. Used to check that each code is actually emitted somewhere.
+    // .trulic files count as production emit sites: the dogfooded policy
+    // modules (e.g. VerificationPolicy.trulic) select diagnostic codes as
+    // string literals. Computed once.
     private static readonly string ProductionSources = LoadProductionSources();
 
     private static string LoadProductionSources()
     {
         var srcRoot = Path.Combine(GoldenFile.RepoRoot(), "src");
         var sb = new StringBuilder();
-        foreach (var file in Directory.EnumerateFiles(srcRoot, "*.cs", SearchOption.AllDirectories))
+        foreach (var pattern in new[] { "*.cs", "*.trulic" })
         {
-            var rel = file.Replace('\\', '/');
-            if (rel.Contains("/obj/", StringComparison.Ordinal)
-                || rel.Contains("/bin/", StringComparison.Ordinal)
-                || rel.Contains(".Tests", StringComparison.Ordinal)
-                || rel.EndsWith("DiagnosticCodes.cs", StringComparison.Ordinal))
-                continue;
-            sb.Append(File.ReadAllText(file)).Append('\n');
+            foreach (var file in Directory.EnumerateFiles(srcRoot, pattern, SearchOption.AllDirectories))
+            {
+                var rel = file.Replace('\\', '/');
+                if (rel.Contains("/obj/", StringComparison.Ordinal)
+                    || rel.Contains("/bin/", StringComparison.Ordinal)
+                    || rel.Contains(".Tests", StringComparison.Ordinal)
+                    || rel.EndsWith("DiagnosticCodes.cs", StringComparison.Ordinal))
+                    continue;
+                sb.Append(File.ReadAllText(file)).Append('\n');
+            }
         }
         return sb.ToString();
     }
