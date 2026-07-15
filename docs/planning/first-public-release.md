@@ -353,10 +353,16 @@ so run them grill-with-docs style and capture the outcome inline):
   overloads; Logic Hash drops capability defaults. PRs 2 and the #452 slice of PR 4
   are now ungated; PR 2's scope follows ADR-0009 §Decision, and the #459 fix (PR 2)
   gains the driver ordering noted in ADR-0010.
-- **Session B — verify surface grammar** (gates the spec half of PR 15; lints
-  optional): #382 subject naming, #383 `is { }` grammar unification, #384 variant
-  construction forms. One session — they're all "how a verify row reads," and the
-  answers must be mutually consistent.
+- **Session B — verify surface grammar: RESOLVED 2026-07-15** (ADR-0012/0013).
+  #382: subject keyword `it` with the row-leading tuple as sugar for `it(args)` —
+  non-breaking, removes the one-application ceiling (real commutativity/idempotence
+  proofs become writable), unifies transitions/projections. #383: colon is the single
+  `is { }` field binder with a wide expectation slot (value, predicate, predicate
+  chain, nested block); bare boolean expressions only for whole-subject predicates.
+  #384: named-record construction and patterns required at ≥2 payload fields,
+  positional at 0–1; `compile fix` migrations. The spec half of PR 15 is ungated;
+  parser/analyzer work for `it`, expectation chains, and the arity rule joins the
+  relevant W2/W3 PR groups.
 - **Session C — module identity & layout** (gates PR 12): the folder-derivation
   design points from the #493 comment (root anchoring, casing mapping, dotted leaves,
   move-equals-rename, #469 interaction). Direction is set; the grill sharpens edge
