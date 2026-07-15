@@ -337,6 +337,37 @@ Standalone: #293 (schema pin — small, mechanical, early). #273 (sample app) is
 own repo. Suggested review discipline for the bigger groups: one commit per issue
 inside the PR, so the diff reads issue-by-issue even when the PR is large.
 
+### Decision gate
+
+Most groups can start immediately — their issues specify the fix. Five are gated on
+decisions, which cluster into four sessions (each ends in an ADR or a spec section,
+so run them grill-with-docs style and capture the outcome inline):
+
+- **Session A — verification semantics** (gates PR 2, the #452 slice of PR 4;
+  feeds PR 15):
+  ratify #457's recorded lean (overflow-freedom refusal); #459 discharge-vs-relabel;
+  the #355 0.x stance (defect vs reject). These interact: #457's analysis already
+  flags the tension between ADR-0008's "overflow throws" and the #355/#366
+  "no exception escapes a pure function" line — one session must reconcile all three
+  into a single "what can escape a pure function, and what does `Verified` claim"
+  position. Fold in #452's parameter shape (required vs nullable-optional capability).
+- **Session B — verify surface grammar** (gates the spec half of PR 15; lints
+  optional): #382 subject naming, #383 `is { }` grammar unification, #384 variant
+  construction forms. One session — they're all "how a verify row reads," and the
+  answers must be mutually consistent.
+- **Session C — module identity & layout** (gates PR 12): the folder-derivation
+  design points from the #493 comment (root anchoring, casing mapping, dotted leaves,
+  move-equals-rename, #469 interaction). Direction is set; the grill sharpens edge
+  cases into the ADR.
+- **Session D — docs & emission policy** (gates PR 6; feeds PRs 15–16):
+  #406 `@PII` policy (the `@Secret` minimum is already fixed), ratify the
+  cut-vs-implement call for each #476/#477/#387 feature, the #294 gating ADR shape,
+  and the #434/#395 Money fix-or-experimental call.
+
+Everything not listed here is ungated: PRs 1 (SMT encoding), 3, 4 (minus the #452
+slice), 5, 7–11, 13–14, 17–18 and the #293 pin can start in parallel with the
+sessions.
+
 ## Sequencing
 
 **Phase 0 — now, parallel with everything:** publication mechanics 1–5, decision batch,
