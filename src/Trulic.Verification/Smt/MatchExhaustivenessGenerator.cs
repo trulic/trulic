@@ -66,7 +66,7 @@ internal static class MatchExhaustivenessGenerator
         // count). The explicit integer widths encode to the same SMT sort
         // as `Integer`, so they get the same exhaustiveness VC. Unions go
         // through the structural pass; widening to encoded unions is a follow-up.
-        var subjectType = ResolveSubjectType(match, fn, analysis);
+        var (subjectType, declaredTypeName) = ResolveSubjectType(match, fn, analysis);
         if (subjectType is null) return;
         if (subjectType is not ("Integer" or "Int32" or "Int64" or "Decimal")) return;
 
@@ -127,6 +127,18 @@ internal static class MatchExhaustivenessGenerator
             {
                 p.Add("timeout", 5000U);
                 solver.Parameters = p;
+            }
+            // #458(b) — a refined-alias subject only ranges over the values
+            // its inherited `check` clauses admit. Assert them alongside the
+            // negated coverage so an "uncovered input" the type excludes
+            // (e.g. n = 0 for `PositiveInt`) is not reported as a gap.
+            if (declaredTypeName is not null)
+            {
+                var valueEnv = new Dictionary<string, Expr> { ["value"] = subjectConst };
+                foreach (var clause in analysis.CollectInheritedChecks(declaredTypeName))
+                {
+                    solver.Assert(encoder.EncodeBool(clause.Condition, valueEnv));
+                }
             }
             solver.Assert(ctx.MkNot(coverage));
             var status = solver.Check();
@@ -218,19 +230,23 @@ internal static class MatchExhaustivenessGenerator
         return false;
     }
 
-    private static string? ResolveSubjectType(MatchExpr match, FunctionDecl fn, ModuleAnalysis analysis)
+    private static (string? BaseType, string? DeclaredTypeName) ResolveSubjectType(
+        MatchExpr match, FunctionDecl fn, ModuleAnalysis analysis)
     {
         // Day-1 resolution: the subject is a bare identifier referencing a
         // function parameter. Anything more sophisticated (member access,
         // local let, expression result) skips silently. Refined-type
         // aliases collapse to their primitive base so the sort gate above
-        // doesn't reject e.g. `PositiveInt` (alias for Integer).
-        if (match.Subject is not IdentifierExpr id) return null;
+        // doesn't reject e.g. `PositiveInt` (alias for Integer); the declared
+        // name is kept so the alias chain's checks can constrain the subject
+        // domain (#458b).
+        if (match.Subject is not IdentifierExpr id) return (null, null);
         foreach (var param in fn.Params)
         {
-            if (param.Name == id.Name) return analysis.ResolveBaseTypeName(param.Type.Name);
+            if (param.Name == id.Name)
+                return (analysis.ResolveBaseTypeName(param.Type.Name), param.Type.Name);
         }
-        return null;
+        return (null, null);
     }
 
     private static void BindPattern(
