@@ -182,13 +182,22 @@ public sealed class SemanticAnalyzer
             }
         }
 
-        // Phase 6: decision table exhaustiveness and reachability
+        // Phase 6: decision table exhaustiveness and reachability. #498: this
+        // reaches every position codegen lowers a table from — function bodies
+        // and their check clauses, projection init/handler bodies, and
+        // declaration-level check expressions — not just top-level function
+        // bodies, so a shadowed or non-exhaustive table nested in a match arm,
+        // if-expression, projection handler, or shape/entity check is diagnosed.
         foreach (var module in rewrittenModules)
         {
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
-            {
                 AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(func));
-            }
+            foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(projection));
+            foreach (var shape in module.Declarations.OfType<ShapeDecl>())
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(shape.Checks));
+            foreach (var entity in module.Declarations.OfType<EntityDecl>())
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(entity.Checks));
         }
 
         // Phase 7: transition graph analysis (v0.4)
@@ -222,12 +231,22 @@ public sealed class SemanticAnalyzer
                 AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckProjectionExhaustiveness(projection, table));
         }
 
-        // Phase 10: match expression exhaustiveness
+        // Phase 10: match expression exhaustiveness. #498: like phase 6 this
+        // reaches function bodies and their check clauses, projection
+        // init/handler bodies, and shape/entity check expressions — a
+        // non-exhaustive match in any of those positions previously shipped
+        // without TRULIC2030 because only top-level function bodies were walked.
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
                 AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(func, table));
+            foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(projection, table));
+            foreach (var shape in module.Declarations.OfType<ShapeDecl>())
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(shape.Checks, shape.Fields, table));
+            foreach (var entity in module.Declarations.OfType<EntityDecl>())
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(entity.Checks, entity.Fields, table));
         }
 
         // Phase 11: entity identity resolution

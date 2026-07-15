@@ -1180,4 +1180,236 @@ public class TransitionAnalyzerTests
         var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.ReservedInvalidStateVariant);
     }
+
+    // =========================================================================
+    // #498 — analysis reach: tables in match arms / if-expressions,
+    // match & table exhaustiveness on projection handlers and shape/entity checks
+    // =========================================================================
+
+    private static FunctionDecl ParseFunction(string source) =>
+        TrulicParser.Parse(source).Declarations.OfType<FunctionDecl>().First();
+
+    [Fact]
+    public void Table_InMatchArmBody_ShadowedRow_ProducesTRULIC2013()
+    {
+        // #498 case 1: the identical table fires TRULIC2013 in direct return
+        // position but was silently skipped as a match-arm body because
+        // FindTables had no MatchExpr case.
+        var func = ParseFunction("""
+            module Test.Table
+            union Kind { Simple, Fancy }
+            pure Price(k: Kind, flag: Boolean): String {
+              return match k {
+                Simple => table (flag) {
+                  (_)    => "any"
+                  (true) => "yes"
+                }
+                Fancy => "fancy"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckTableExhaustiveness(func);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnreachableTableRow);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("row 2", warning.Message);
+        Assert.Contains("row 1", warning.Message);
+        // Location must point at the shadowed row, not the block keyword.
+        Assert.Equal(7, warning.Location.Line);
+    }
+
+    [Fact]
+    public void Table_InIfExpressionBranch_ShadowedRow_ProducesTRULIC2013()
+    {
+        // #498 case 1: an if-expression branch (IfExpr) was likewise invisible.
+        var func = ParseFunction("""
+            module Test.Table
+            pure Price(cond: Boolean, flag: Boolean): String {
+              return if (cond) {
+                table (flag) {
+                  (_)    => "any"
+                  (true) => "yes"
+                }
+              } else { "no" };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckTableExhaustiveness(func);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnreachableTableRow);
+        Assert.Contains("row 2", warning.Message);
+        Assert.Equal(6, warning.Location.Line);
+    }
+
+    [Fact]
+    public void Table_InFunctionCheckClause_NonExhaustive_ProducesTRULIC2014()
+    {
+        // Check-clause expressions are lowered by codegen like any body code,
+        // so tables inside them get the same exhaustiveness analysis.
+        var func = ParseFunction("""
+            module Test.Table
+            error Limits { TooBig }
+            pure Guard(a: Boolean, b: Boolean): Boolean
+              check table (a, b) { (true, true) => true } rejects Limits.TooBig
+            { return a; }
+            """);
+        var diags = TransitionAnalyzer.CheckTableExhaustiveness(func);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveTable);
+        Assert.Contains("3", warning.Message); // 4 combinations, 1 covered
+    }
+
+    private static ProjectionDecl ParseProjectionDecl(string source) =>
+        TrulicParser.Parse(source).Declarations.OfType<ProjectionDecl>().First();
+
+    [Fact]
+    public void Table_InProjectionHandler_ShadowedRow_ProducesTRULIC2013()
+    {
+        // #498 case 2: projection handler bodies were never iterated by phase 6.
+        var projection = ParseProjectionDecl("""
+            module Test.Proj
+            union Evt { Bump(Flag: Boolean) }
+            shape Counter { Count: Integer }
+            projection Counter handles Evt {
+              init { Count: 0, }
+              when Bump(evt) {
+                let flag = evt.Flag;
+                let label = table (flag) {
+                  (_)    => "any"
+                  (true) => "yes"
+                };
+                return state;
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckTableExhaustiveness(projection);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnreachableTableRow);
+        Assert.Contains("row 2", warning.Message);
+        Assert.Equal(10, warning.Location.Line);
+    }
+
+    [Fact]
+    public void Match_InProjectionHandler_NonExhaustive_ProducesTRULIC2030()
+    {
+        // #498 case 2 repro: `match evt.L { Low => 1 }` over a two-variant union
+        // inside a `when` handler produced no diagnostic while the identical
+        // match in a pure function fired TRULIC2030.
+        var module = TrulicParser.Parse("""
+            module Test.Proj
+            union Level { Low, High }
+            union Evt { Bump(L: Level) }
+            shape Counter { Count: Integer }
+            projection Counter handles Evt {
+              init { Count: 0, }
+              when Bump(evt) {
+                let n = match evt.L { Low => 1 };
+                return state with { Count: state.Count + n };
+              }
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var projection = module.Declarations.OfType<ProjectionDecl>().First();
+
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(projection, symbols);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.Contains("Level", warning.Message);
+        Assert.Contains("High", warning.Message);
+        Assert.Equal(8, warning.Location.Line);
+    }
+
+    [Fact]
+    public void Match_InProjectionInitBlock_NonExhaustive_ProducesTRULIC2030()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Proj
+            union Level { Low, High }
+            union Evt { Bump }
+            shape Counter { Count: Integer }
+            pure Seed(): Level { return Level.Low; }
+            projection Counter handles Evt {
+              init { Count: match Seed() { Low => 0 }, }
+              when Bump(evt) { return state; }
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var projection = module.Declarations.OfType<ProjectionDecl>().First();
+
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(projection, symbols);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.Contains("High", warning.Message);
+    }
+
+    [Fact]
+    public void Match_InShapeCheckClause_NonExhaustive_ProducesTRULIC2030()
+    {
+        // #498 case 2: shape/entity-level check expressions were never analyzed.
+        // The field scope seeds the subject type, so `match Status` resolves to
+        // the declared union rather than falling back to the bare-name search.
+        var module = TrulicParser.Parse("""
+            module Test.Check
+            union Status { Draft, Active, Archived }
+            error Bad { NotAllowed }
+            shape Order {
+              Status: Status
+              check match Status { Draft => true, Active => true } rejects Bad.NotAllowed
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var shape = module.Declarations.OfType<ShapeDecl>().First();
+
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(shape.Checks, shape.Fields, symbols);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.Contains("Status", warning.Message);
+        Assert.Contains("Archived", warning.Message);
+        Assert.Equal(6, warning.Location.Line);
+    }
+
+    [Fact]
+    public void Reach_AllPositions_SurfacedBySemanticAnalyzer()
+    {
+        // Full-pipeline lock (#498): one module with a reach hole of each kind —
+        // a shadowed table in a match arm, a non-exhaustive match in a projection
+        // handler, and a non-exhaustive match in an entity check — must produce
+        // all three diagnostics through SemanticAnalyzer, with exact counts so a
+        // mis-mapped position can't hide behind another's diagnostic.
+        var module = TrulicParser.Parse("""
+            module Test.Reach
+            union Level { Low, High }
+            union Evt { Bump(L: Level) }
+            error Bad { NotAllowed }
+            union Kind { Simple, Fancy }
+            pure Price(k: Kind, flag: Boolean): String {
+              return match k {
+                Simple => table (flag) {
+                  (_)    => "any"
+                  (true) => "yes"
+                }
+                Fancy => "fancy"
+                _ => "other"
+              };
+            }
+            shape Counter { Count: Integer }
+            projection Counter handles Evt {
+              init { Count: 0, }
+              when Bump(evt) {
+                let n = match evt.L { Low => 1 };
+                return state with { Count: state.Count + n };
+              }
+            }
+            entity Order {
+              Id: Uuid
+              L: Level
+              check match L { Low => true } rejects Bad.NotAllowed
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.Equal(1, result.Diagnostics.Count(d => d.Code == DiagnosticCodes.UnreachableTableRow));
+        var nonExhaustive = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.NonExhaustiveMatch)
+            .ToList();
+        Assert.Equal(2, nonExhaustive.Count);
+        Assert.Contains(nonExhaustive, d => d.Message.Contains("High") && d.Location.Line == 20);
+        Assert.Contains(nonExhaustive, d => d.Message.Contains("High") && d.Location.Line == 27);
+    }
 }

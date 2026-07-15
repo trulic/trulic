@@ -168,14 +168,64 @@ public static class TransitionAnalyzer
     public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(FunctionDecl func)
     {
         var diagnostics = new List<Diagnostic>();
-        if (func.Body is null) return diagnostics;
-
-        foreach (var table in FindTables(func.Body))
-        {
-            CheckTable(table, diagnostics);
-        }
-
+        foreach (var root in FunctionCodeRoots(func))
+            CheckTablesIn(root, diagnostics);
         return diagnostics;
+    }
+
+    /// <summary>
+    /// #498: decision-table exhaustiveness/reachability for a projection's
+    /// <c>init</c> block and every <c>when</c> handler body — positions the
+    /// per-function phase never reached, so a shadowed or non-exhaustive table
+    /// there shipped without a diagnostic.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(ProjectionDecl projection)
+    {
+        var diagnostics = new List<Diagnostic>();
+        CheckTablesIn(projection.InitBlock, diagnostics);
+        foreach (var handler in projection.Handlers)
+            CheckTablesIn(handler.Body, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// #498: decision-table exhaustiveness/reachability inside declaration-level
+    /// <c>check</c> clause expressions (shape / entity / alias). The condition and
+    /// its rejection expression are both walked.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(IReadOnlyList<CheckClause> checks)
+    {
+        var diagnostics = new List<Diagnostic>();
+        foreach (var root in CheckClauseRoots(checks))
+            CheckTablesIn(root, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// The "ordinary code" positions of a function that codegen lowers: its body
+    /// and the condition / rejection expressions of every <c>check</c> clause.
+    /// </summary>
+    private static IEnumerable<AstNode> FunctionCodeRoots(FunctionDecl func)
+    {
+        if (func.Body is not null)
+            yield return func.Body;
+        foreach (var root in CheckClauseRoots(func.Checks))
+            yield return root;
+    }
+
+    private static IEnumerable<AstNode> CheckClauseRoots(IReadOnlyList<CheckClause> checks)
+    {
+        foreach (var check in checks)
+        {
+            yield return check.Condition;
+            yield return check.RejectsExpr;
+        }
+    }
+
+    private static void CheckTablesIn(AstNode root, List<Diagnostic> diagnostics)
+    {
+        foreach (var table in FindTables(root))
+            CheckTable(table, diagnostics);
     }
 
     private static void CheckTable(TableExpr table, List<Diagnostic> diagnostics)
@@ -331,17 +381,79 @@ public static class TransitionAnalyzer
         FunctionDecl func, SymbolTable symbols)
     {
         var diagnostics = new List<Diagnostic>();
-        if (func.Body is null) return diagnostics;
-
-        var paramTypes = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var param in func.Params)
-            if (!paramTypes.ContainsKey(param.Name))
-                paramTypes[param.Name] = param.Type.Name;
-
-        foreach (var match in FindMatches(func.Body))
-            CheckMatch(match, paramTypes, symbols, diagnostics);
-
+        var paramTypes = FieldScope(func.Params.Select(p => (p.Name, p.Type.Name)));
+        foreach (var root in FunctionCodeRoots(func))
+            CheckMatchesIn(root, paramTypes, symbols, diagnostics);
         return diagnostics;
+    }
+
+    /// <summary>
+    /// #498: match exhaustiveness/reachability for a projection's <c>init</c>
+    /// block and <c>when</c> handler bodies. Each handler binds its event payload
+    /// (<c>when Bump(evt)</c>) and the implicit <c>state</c> accumulator, so a
+    /// non-exhaustive <c>match</c> in a handler is diagnosed exactly as in a
+    /// function body.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
+        ProjectionDecl projection, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        CheckMatchesIn(projection.InitBlock, ProjectionScope(projection, null), symbols, diagnostics);
+        foreach (var handler in projection.Handlers)
+            CheckMatchesIn(handler.Body, ProjectionScope(projection, handler), symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// #498: match exhaustiveness/reachability inside declaration-level
+    /// <c>check</c> clauses. <paramref name="fields"/> seeds the subject scope so
+    /// a bare field reference (<c>check match Status { … }</c>) resolves to its
+    /// declared union.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
+        IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var fieldTypes = FieldScope(fields.Select(f => (f.Name, f.Type.Name)));
+        foreach (var root in CheckClauseRoots(checks))
+            CheckMatchesIn(root, fieldTypes, symbols, diagnostics);
+        return diagnostics;
+    }
+
+    private static void CheckMatchesIn(
+        AstNode root,
+        Dictionary<string, string> paramTypes,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics)
+    {
+        foreach (var match in FindMatches(root))
+            CheckMatch(match, paramTypes, symbols, diagnostics);
+    }
+
+    private static Dictionary<string, string> FieldScope(IEnumerable<(string Name, string TypeName)> bindings)
+    {
+        var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, typeName) in bindings)
+            if (!scope.ContainsKey(name))
+                scope[name] = typeName;
+        return scope;
+    }
+
+    /// <summary>
+    /// The value scope visible inside a projection handler (or its <c>init</c>
+    /// block when <paramref name="handler"/> is null): the implicit <c>state</c>
+    /// accumulator, typed by the projection's state shape, plus the handler's
+    /// event-payload binding, typed by the event variant name.
+    /// </summary>
+    private static Dictionary<string, string> ProjectionScope(ProjectionDecl projection, WhenHandler? handler)
+    {
+        var scope = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["state"] = projection.Name,
+        };
+        if (handler is not null)
+            scope[handler.BindingName] = handler.EventVariantName;
+        return scope;
     }
 
     private static void CheckMatch(
@@ -748,6 +860,14 @@ public static class TransitionAnalyzer
         }
     }
 
+    /// <summary>
+    /// Yields every <see cref="TableExpr"/> reachable from <paramref name="node"/>.
+    /// #498: this walk was previously missing the <c>match</c>-arm and
+    /// if-expression cases (and several others), so a decision table placed in a
+    /// match-arm body or an if-expression branch escaped TRULIC2013/2014 that the
+    /// identical table would trip in direct return position. It now mirrors
+    /// <see cref="CollectMatches"/> so both analyses reach the same positions.
+    /// </summary>
     private static IEnumerable<TableExpr> FindTables(AstNode node)
     {
         switch (node)
@@ -781,7 +901,37 @@ public static class TransitionAnalyzer
                 foreach (var t in FindTables(expr.Expression))
                     yield return t;
                 break;
+            case RejectStatement reject:
+                foreach (var t in FindTables(reject.Error))
+                    yield return t;
+                break;
+            case EmitStatement emit:
+                foreach (var t in FindTables(emit.Event))
+                    yield return t;
+                break;
+            case MatchExpr match:
+                foreach (var t in FindTables(match.Subject))
+                    yield return t;
+                foreach (var arm in match.Arms)
+                {
+                    if (arm.Guard is not null)
+                        foreach (var t in FindTables(arm.Guard))
+                            yield return t;
+                    foreach (var t in FindTables(arm.Body))
+                        yield return t;
+                }
+                break;
+            case IfExpr ife:
+                foreach (var t in FindTables(ife.Condition))
+                    yield return t;
+                foreach (var t in FindTables(ife.ThenBranch))
+                    yield return t;
+                foreach (var t in FindTables(ife.ElseBranch))
+                    yield return t;
+                break;
             case CallExpr call:
+                foreach (var t in FindTables(call.Target))
+                    yield return t;
                 foreach (var arg in call.Arguments)
                     foreach (var t in FindTables(arg))
                         yield return t;
@@ -792,6 +942,20 @@ public static class TransitionAnalyzer
                 foreach (var t in FindTables(bin.Right))
                     yield return t;
                 break;
+            case UnaryExpr un:
+                foreach (var t in FindTables(un.Operand))
+                    yield return t;
+                break;
+            case MemberAccessExpr ma:
+                foreach (var t in FindTables(ma.Object))
+                    yield return t;
+                break;
+            case IndexExpr idx:
+                foreach (var t in FindTables(idx.Collection))
+                    yield return t;
+                foreach (var t in FindTables(idx.Index))
+                    yield return t;
+                break;
             case WithExpr with:
                 foreach (var t in FindTables(with.Base))
                     yield return t;
@@ -799,8 +963,50 @@ public static class TransitionAnalyzer
                     foreach (var t in FindTables(assignment))
                         yield return t;
                 break;
+            case ConstructExpr cons:
+                foreach (var assign in cons.Assignments)
+                    foreach (var t in FindTables(assign))
+                        yield return t;
+                break;
+            case FieldAssignment fa:
+                foreach (var t in FindTables(fa.Value))
+                    yield return t;
+                break;
+            case IndexedFieldAssignment ifa:
+                foreach (var seg in ifa.Segments)
+                    if (seg.Index is not null)
+                        foreach (var t in FindTables(seg.Index))
+                            yield return t;
+                foreach (var t in FindTables(ifa.Value))
+                    yield return t;
+                break;
+            case ListExpr list:
+                foreach (var el in list.Elements)
+                    foreach (var t in FindTables(el))
+                        yield return t;
+                break;
+            case SomeExpr some:
+                foreach (var t in FindTables(some.Value))
+                    yield return t;
+                break;
+            case RoundedDivisionExpr rd:
+                foreach (var t in FindTables(rd.Left))
+                    yield return t;
+                foreach (var t in FindTables(rd.Right))
+                    yield return t;
+                break;
             case TableExpr table:
                 yield return table;
+                // A table's result cells can themselves contain tables (e.g. a
+                // nested table in a row result), so keep walking.
+                foreach (var row in table.Rows)
+                {
+                    foreach (var pattern in row.Patterns)
+                        foreach (var t in FindTables(pattern))
+                            yield return t;
+                    foreach (var t in FindTables(row.Result))
+                        yield return t;
+                }
                 break;
         }
     }
