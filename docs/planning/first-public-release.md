@@ -343,14 +343,16 @@ Most groups can start immediately — their issues specify the fix. Five are gat
 decisions, which cluster into four sessions (each ends in an ADR or a spec section,
 so run them grill-with-docs style and capture the outcome inline):
 
-- **Session A — verification semantics** (gates PR 2, the #452 slice of PR 4;
-  feeds PR 15):
-  ratify #457's recorded lean (overflow-freedom refusal); #459 discharge-vs-relabel;
-  the #355 0.x stance (defect vs reject). These interact: #457's analysis already
-  flags the tension between ADR-0008's "overflow throws" and the #355/#366
-  "no exception escapes a pure function" line — one session must reconcile all three
-  into a single "what can escape a pure function, and what does `Verified` claim"
-  position. Fold in #452's parameter shape (required vs nullable-optional capability).
+- **Session A — verification semantics: RESOLVED 2026-07-15** (ADR-0009/0010/0011).
+  Defects (overflow, div-by-zero, indexing) are a closed thrown category; `Verified`
+  claims defect-freedom via side-conditions, refusing what it can't discharge; the
+  sampler samples full width and fails on defect witnesses. #355 is **cancelled**
+  (docs correction only). #459 discharges witness-first → symbolic → Refused, with
+  UNSAT promoted to `Failed` (dead-contract-member enforcement). #452: capabilities
+  are required non-nullable host parameters, no generated defaults or convenience
+  overloads; Logic Hash drops capability defaults. PRs 2 and the #452 slice of PR 4
+  are now ungated; PR 2's scope follows ADR-0009 §Decision, and the #459 fix (PR 2)
+  gains the driver ordering noted in ADR-0010.
 - **Session B — verify surface grammar** (gates the spec half of PR 15; lints
   optional): #382 subject naming, #383 `is { }` grammar unification, #384 variant
   construction forms. One session — they're all "how a verify row reads," and the
