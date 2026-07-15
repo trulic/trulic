@@ -25,7 +25,7 @@ The verify-time check (ADR-0005, TRULIC3011) that an extern's host C# implementa
 _Avoid_: linter, style check.
 
 **Capability**:
-A named, host-supplied input passed implicitly to a contextual function — currently `Moment` (frozen now), `CauseId` (deterministic causality root), `Seed` (deterministic randomness root). Capabilities are *parameters*, never globals or ambient context.
+A named, host-supplied input passed implicitly to a contextual function — currently `Moment` (frozen now) and `CauseId` (deterministic causality root). Capabilities are *parameters*, never globals or ambient context; at the host boundary they are required, non-nullable inputs (ADR-0011). `Seed` (deterministic randomness root) is withdrawn until its consumption API is designed (#369 — seeded draws for regulated-randomness domains plus hash-based deterministic bucketing).
 _Avoid_: effect, side effect, dependency, service.
 
 ### Types
