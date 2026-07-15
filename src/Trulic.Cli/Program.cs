@@ -19,6 +19,14 @@ app.Configure(config =>
     // from the release git tag), so `trulic --version` can never drift.
     config.SetApplicationVersion(TrulicVersion.Current);
 
+    // `trulic init` (#342): scaffold a buildable, toolchain-wired project —
+    // host csproj + generator reference, pinned tool manifest, starter
+    // trulic.json, and the CI verify gate (ADR-0016).
+    config.AddCommand<InitCommand>("init")
+        .WithDescription("Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, CI verify gate")
+        .WithExample("init")
+        .WithExample("init", "my-domain", "--name", "Acme.Billing");
+
     config.AddBranch("compile", compile =>
     {
         compile.SetDescription("Compile and verify .trulic source files");
