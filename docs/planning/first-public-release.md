@@ -263,10 +263,12 @@ deciding ≠ fully implementing beyond the soundness fixes):
 
 ## PR grouping
 
-The launch-blocker set collapses into ~15 PRs when grouped by shared fix surface and
+The launch-blocker set collapses into ~19 PRs when grouped by shared fix surface and
 shared test harness (the repo convention favors larger PRs over fragmented
 follow-ups). Groups are sized so one reviewer context covers the whole diff; issues
-in one group touch the same files or the same golden/test infrastructure.
+in one group touch the same files or the same golden/test infrastructure. All
+decision gates below are resolved (ADR-0009…0017), so every group is startable;
+where a group executes an ADR, the ADR is the spec.
 
 **Verification (W1)**
 1. **Constraint-complete SMT encoding** — #499 + #458 + #500. All three are "the
@@ -274,17 +276,24 @@ in one group touch the same files or the same golden/test infrastructure.
    checks, projection domain axioms); same files (`SmtEncoder`, `SmtExprEncoder`,
    `ModuleVcGenerator`), same test harness, and the fixes compound (a precondition
    assumed via #499 may reference an alias needing #458).
-2. **Verdict honesty** — #457 + #459. Both redefine what `Verified` may claim
-   (overflow-freedom refusal + producibility tiers); ships with the ADR-0008
-   amendment and sampler boundary widening.
+2. **Verdict honesty** — #457 + #459, per ADR-0009/0010. Defect-freedom
+   side-conditions (overflow **and** divisor-nonzero **and** index-in-bounds)
+   discharged via the refusal predicate; sampler widened to full width with
+   defect witnesses → `Failed`; witness-first rejection-completeness with the
+   driver ordering (rows before module VCs); `DivisionError` removed from the
+   built-in surface (ADR-0009 cancels #355).
 3. **Verification runtime hygiene** — #482 + #425 + #426 + #427. Failure-output DX,
    claim-level cancellation, driver filtering, cache pruning; all
    `Trulic.Verification` internals with the scheduler/driver test seam.
 
 **Codegen (W2)**
-4. **Emitter correctness sweep** — #465 + #502 + #359 + #471(codegen half) + #452.
-   All `CodeGen/*Emitter` fixes for valid-input miscompiles, pinned by
-   `CodeGenCompilationTests` + golden snapshots regenerated once for the whole PR.
+4. **Emitter correctness sweep** — #465 + #502 + #359 + #471(codegen half) + #452
+   per ADR-0011 (capabilities become required non-nullable parameters, injected
+   defaults and the Logic Hash's capability-defaults input deleted) + the `Seed`
+   withdrawal (ADR-0017: `Seed` leaves the capability set; `using [Seed]` becomes
+   an unknown-capability diagnostic). All `CodeGen/*Emitter` fixes for valid-input
+   miscompiles, pinned by `CodeGenCompilationTests` + golden snapshots regenerated
+   once for the whole PR.
 5. **DomainOutcome-aware verify/facade emission** — #501. A coherent subsystem
    rework, its own PR.
 6. **Doc-emitter correctness + schema completeness** — #503 + #466 + #504 + #408 +
@@ -304,14 +313,20 @@ in one group touch the same files or the same golden/test infrastructure.
     examples-corpus assertions.
 11. **Parser correctness sweep** — #461 + #512 + #483. Recovery, mis-parses, DX;
     `NegativeParserTests` + message-snapshot goldens in one refresh.
-12. **Module resolution & identity** — #469 + #493. Deterministic import
-    resolution, `namespace` clause removal, folder-derived prefixes (if in window),
-    the #493 ADR. One story: "how a module gets its name and finds its imports."
+12. **Module resolution & identity** — #469 + #493 per ADR-0014. Deterministic
+    import resolution; `namespace` clause removal (parser, AST, formatter, docs,
+    VS Code grammar); the `module_names { mode, root, prefix }` config with
+    verbatim segments, `-`→`_` mapping, portable case/separator collision
+    refusal, outside-root hard error; the moved-module import hint. The LSP
+    file-move-as-rename lands with PR 14's refactor rework. One story: "how a
+    module gets its name and finds its imports."
 
 **Tooling (W4)**
-13. **CLI first-run correctness** — #342 + #479(CLI half) + #481. init scaffolding,
-    config loading/exit codes, logger validation; one Spectre command-surface diff,
-    plus the #294 ADR and its CI story since init scaffolds the verify gate.
+13. **CLI first-run correctness** — #342 + #479(CLI half) + #481. init scaffolding
+    (csproj + tool manifest + the CI verify gate per ADR-0016 + `--pattern`
+    support per ADR-0015), config loading/exit codes, logger validation; one
+    Spectre command-surface diff. The #294 ADR itself is already written
+    (ADR-0016) — this PR implements the scaffold half.
 14. **LSP correctness** — #505 + #428 + #506 + #507 + #484 + #479(LSP half).
     Refactor corruption, workspace seeding, config reload, activation UX; all
     `Trulic.Lsp` against the in-memory-workspace test harness. If it reviews too
@@ -319,9 +334,13 @@ in one group touch the same files or the same golden/test infrastructure.
 
 **Docs (W5)** — editorial, parallel to everything
 15. **Language-reference truthfulness** — #476 + #477 + #387 + #478 + #513 + #366 +
-    #376 + #385 + the docs-snippets CI gate (the gate lands with the cleanup that
-    makes it pass, and prevents regression). Includes the #355 stance and the
-    #382/#383/#384 decisions' documentation.
+    #376 + #385 + the docs-snippets CI gate, executing ADR-0017's dispositions:
+    the "Planned constructs" appendix, the recorded rejections, constrained-alias
+    rewrites of the units examples, the boundary-supplied map story, the §3.10
+    intrinsic table generated from `IntrinsicMemberCalls`, the ADR-0009 defect
+    semantics (division matrix, §5.5), and the ADR-0012/0013 grammar documentation.
+    Sequencing: the §4.6 facade-contract rewrite is the one section that waits for
+    PR 5; everything else is parallel.
 16. **Onboarding & top-level docs refresh** — #508 + #510 + #509 + #411 + #410 +
     #388. getting-started rewrite against the real CLI, SECURITY.md, ADR/CHANGELOG
     claims, Money reconciliation.
@@ -330,12 +349,30 @@ in one group touch the same files or the same golden/test infrastructure.
 17. **Runtime correctness & determinism** — #472 + #474 + #511 + #431 +
     #471(runtime half) + #393/#435/#475 where cheap. One project
     (`Trulic.Runtime`), one test suite, one ABI-review pass.
-18. **stdlib hardening** — #436 floors + the #434/#395 Money decision
-    (fix or mark experimental).
+18. **stdlib contraction + Money template** — per ADR-0015: #436 PBKDF2 floors
+    (Security stays stdlib); `Standard.Money` extracted to the first
+    domain-pattern template — reconciled definition (#388), signed with
+    `NegativeAmount` deleted, guarded comparisons (#434), `Allocate` with its
+    sums-to-the-whole proof (#395), `.public.txt` pin retired, decision-point
+    comments in the template. `init --pattern` plumbing rides in PR 13.
 
-Standalone: #293 (schema pin — small, mechanical, early). #273 (sample app) is its
-own repo. Suggested review discipline for the bigger groups: one commit per issue
-inside the PR, so the diff reads issue-by-issue even when the PR is large.
+**New — from the Session B ADRs:**
+
+19. **Verify-surface grammar implementation** — ADR-0012 + ADR-0013: the `it`
+    subject keyword with row-leading-tuple sugar (parser + analyzer + verification
+    runtime + LSP resolution + VS Code grammar), the widened `is { }` expectation
+    slot with predicate chains, the arity-based construction/pattern rule with
+    diagnostic + quick-fix, `compile fix` migrations (colon-less field comparisons,
+    positional→named), and the examples-corpus sweep (including the corrected
+    commutativity proof). Spans parser through LSP but is one coherent language
+    change; the formatter and both doc emitters pick up the new forms in the same
+    PR.
+
+Standalone: #293 (schema pin — small, mechanical, early; carries ADR-0010's
+discharge-reason field). #273 (sample app) is its own repo and now *adopts the
+Money template via `init --pattern`* as its opening move. Suggested review
+discipline for the bigger groups: one commit per issue inside the PR, so the diff
+reads issue-by-issue even when the PR is large.
 
 ### Decision gate
 
