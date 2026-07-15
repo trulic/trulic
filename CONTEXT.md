@@ -110,6 +110,10 @@ A verification claim discharged by the SMT encoder (Z3) rather than by example. 
 **Conjecture**:
 A verification claim checked by sampled/randomized inputs rather than proven. Refused on inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead).
 
+**Witness**:
+A passed verify row whose execution demonstrates an existential claim concretely — e.g. a row that executes a rejection kind proves that kind producible. Where a witness exists, a verification condition may be discharged from it (`Verified`, reason `witness`) without touching the solver; symbolic discharge is the fallback for claims lacking one.
+_Avoid_: example, sample, evidence.
+
 **Refused** vs **unverified**:
 Distinct states. **Refused** means the toolchain reached a documented boundary and explicitly declined to discharge the claim (yellow signal in LSP). **Unverified** means the claim has not yet been attempted. Silent fallback between them is not allowed — see the "Refuse Rather Than Pretend" principle.
 
