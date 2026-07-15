@@ -100,7 +100,7 @@ public static class VerifyRunner
             }
         }
 
-        var branchTables = (IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>)
+        IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>> branchTables =
             new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>();
 
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
