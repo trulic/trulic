@@ -50,8 +50,29 @@ public readonly struct Option<T> : IEquatable<Option<T>>, IFormattable
     public Option<TResult> Bind<TResult>(Func<T, Option<TResult>> bind) =>
         _isSome ? bind(_value) : Option.None<TResult>();
 
+    /// <summary>
+    /// Keeps a Some whose value satisfies <paramref name="predicate"/>;
+    /// otherwise None. The predicate is not invoked on None. (#393)
+    /// </summary>
+    public Option<T> Filter(Func<T, bool> predicate)
+    {
+        if (predicate is null) throw new ArgumentNullException(nameof(predicate));
+        return _isSome && predicate(_value) ? this : Option.None<T>();
+    }
+
     public T GetValueOrDefault(T defaultValue) =>
         _isSome ? _value : defaultValue;
+
+    /// <summary>
+    /// The wrapped value, or the result of <paramref name="fallback"/> on None.
+    /// The thunk is not invoked on Some, so an expensive fallback is computed
+    /// only when needed — unlike <see cref="GetValueOrDefault"/>. (#393)
+    /// </summary>
+    public T GetOrElse(Func<T> fallback)
+    {
+        if (fallback is null) throw new ArgumentNullException(nameof(fallback));
+        return _isSome ? _value : fallback();
+    }
 
     public bool Equals(Option<T> other)
     {

@@ -1,6 +1,9 @@
 #nullable enable
 Trulic.Runtime.DomainOutcome<T>.Equals(Trulic.Runtime.DomainOutcome<T>? other) -> bool
 override Trulic.Runtime.DomainOutcome<T>.GetHashCode() -> int
+Trulic.Runtime.Option<T>.Filter(System.Func<T, bool>! predicate) -> Trulic.Runtime.Option<T>
+Trulic.Runtime.Option<T>.GetOrElse(System.Func<T>! fallback) -> T
+Trulic.Runtime.Result<T, E>.MapError<EResult>(System.Func<E, EResult>! mapError) -> Trulic.Runtime.Result<T, EResult>
 Trulic.Runtime.Option<T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Trulic.Runtime.Result<T, E>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Trulic.Runtime.TrulicList<T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!

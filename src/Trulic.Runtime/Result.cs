@@ -42,6 +42,17 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable
     public Result<TResult, E> Bind<TResult>(Func<T, Result<TResult, E>> bind) =>
         _isOk ? bind(_value) : Result.Error<TResult, E>(_error);
 
+    /// <summary>
+    /// Transforms the error channel, leaving an Ok untouched — the dual of
+    /// <see cref="Map"/>. Without it, error-channel transforms collapse into
+    /// nested <see cref="Match"/> calls. (#393)
+    /// </summary>
+    public Result<T, EResult> MapError<EResult>(Func<E, EResult> mapError)
+    {
+        if (mapError is null) throw new ArgumentNullException(nameof(mapError));
+        return _isOk ? Result.Ok<T, EResult>(_value) : Result.Error<T, EResult>(mapError(_error));
+    }
+
     public bool Equals(Result<T, E> other)
     {
         if (_isOk != other._isOk) return false;
