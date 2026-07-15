@@ -42,11 +42,8 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
             return 1;
         }
 
-        if (!Directory.Exists(settings.InputDir))
-        {
-            AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{Markup.Escape(settings.InputDir)}[/]");
-            return 1;
-        }
+        if (CommandInput.IsInvalid(settings.InputDir, out var badInput))
+            return badInput;
 
         var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
         Array.Sort(files, StringComparer.Ordinal);
@@ -70,13 +67,23 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
 
         // Surface config-load problems rather than silently using fallback
         // defaults — an invalid formatting value would otherwise rewrite files
-        // with the wrong line width / indent style without warning.
+        // with the wrong line width / indent style without warning. In --stdout
+        // mode the formatted source is the stdout payload, so diagnostics go to
+        // stderr instead: a consumer piping stdout back into the file must not
+        // get `WRN TRULIC4002 …` injected into the source (#481).
         var configError = false;
         foreach (var diag in configDiagnostics)
         {
-            var color = diag.Severity == DiagnosticSeverity.Error ? "red" : "yellow";
             var tag = diag.Severity == DiagnosticSeverity.Error ? "ERR" : "WRN";
-            AnsiConsole.MarkupLine($"  [{color}]{tag} {diag.Code}[/]: {Markup.Escape(diag.Message)}");
+            if (settings.Stdout)
+            {
+                Console.Error.WriteLine($"  {tag} {diag.Code}: {diag.Message}");
+            }
+            else
+            {
+                var color = diag.Severity == DiagnosticSeverity.Error ? "red" : "yellow";
+                AnsiConsole.MarkupLine($"  [{color}]{tag} {diag.Code}[/]: {Markup.Escape(diag.Message)}");
+            }
             if (diag.Severity == DiagnosticSeverity.Error)
                 configError = true;
         }
