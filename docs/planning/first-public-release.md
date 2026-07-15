@@ -261,6 +261,82 @@ deciding ≠ fully implementing beyond the soundness fixes):
   numeric type/effect-inference layer; only the docs-honesty half (W5) and the 0.x
   stance decision block launch.
 
+## PR grouping
+
+The launch-blocker set collapses into ~15 PRs when grouped by shared fix surface and
+shared test harness (the repo convention favors larger PRs over fragmented
+follow-ups). Groups are sized so one reviewer context covers the whole diff; issues
+in one group touch the same files or the same golden/test infrastructure.
+
+**Verification (W1)**
+1. **Constraint-complete SMT encoding** — #499 + #458 + #500. All three are "the
+   encoder omits constraints it already knows" (function `check`s, refined-alias
+   checks, projection domain axioms); same files (`SmtEncoder`, `SmtExprEncoder`,
+   `ModuleVcGenerator`), same test harness, and the fixes compound (a precondition
+   assumed via #499 may reference an alias needing #458).
+2. **Verdict honesty** — #457 + #459. Both redefine what `Verified` may claim
+   (overflow-freedom refusal + producibility tiers); ships with the ADR-0008
+   amendment and sampler boundary widening.
+3. **Verification runtime hygiene** — #482 + #425 + #426 + #427. Failure-output DX,
+   claim-level cancellation, driver filtering, cache pruning; all
+   `Trulic.Verification` internals with the scheduler/driver test seam.
+
+**Codegen (W2)**
+4. **Emitter correctness sweep** — #465 + #502 + #359 + #471(codegen half) + #452.
+   All `CodeGen/*Emitter` fixes for valid-input miscompiles, pinned by
+   `CodeGenCompilationTests` + golden snapshots regenerated once for the whole PR.
+5. **DomainOutcome-aware verify/facade emission** — #501. A coherent subsystem
+   rework, its own PR.
+6. **Doc-emitter correctness + schema completeness** — #503 + #466 + #504 + #408 +
+   #406 + #418. Escaping, missing constructs, `@Secret` redaction — both emitters +
+   `doc-artifact.schema.json` move together (per repo convention), one golden refresh.
+
+**Analysis (W3)**
+7. **Analyzer catches what codegen would break** — #463 + #391 + #470 + #498.
+   Semantic-analysis gaps whose symptom is a Roslyn error or false diagnostic;
+   shared negative-test pattern in the analyzer test classes.
+8. **Contract & rejection enforcement** — #496 + #468. ContractValidator +
+   rejection call-graph, one subsystem.
+9. **Taint completeness** — #497 + #467. Lambda bodies + match bindings, same
+   analyzer, same `@PII` test fixtures.
+10. **Transition-graph integrity** — #494 + #495. The analysis hole and the parser
+    ambiguity that both let transitions escape the graph; fixes verified by the same
+    examples-corpus assertions.
+11. **Parser correctness sweep** — #461 + #512 + #483. Recovery, mis-parses, DX;
+    `NegativeParserTests` + message-snapshot goldens in one refresh.
+12. **Module resolution & identity** — #469 + #493. Deterministic import
+    resolution, `namespace` clause removal, folder-derived prefixes (if in window),
+    the #493 ADR. One story: "how a module gets its name and finds its imports."
+
+**Tooling (W4)**
+13. **CLI first-run correctness** — #342 + #479(CLI half) + #481. init scaffolding,
+    config loading/exit codes, logger validation; one Spectre command-surface diff,
+    plus the #294 ADR and its CI story since init scaffolds the verify gate.
+14. **LSP correctness** — #505 + #428 + #506 + #507 + #484 + #479(LSP half).
+    Refactor corruption, workspace seeding, config reload, activation UX; all
+    `Trulic.Lsp` against the in-memory-workspace test harness. If it reviews too
+    large, split refactors (#505+#428) from server lifecycle (rest).
+
+**Docs (W5)** — editorial, parallel to everything
+15. **Language-reference truthfulness** — #476 + #477 + #387 + #478 + #513 + #366 +
+    #376 + #385 + the docs-snippets CI gate (the gate lands with the cleanup that
+    makes it pass, and prevents regression). Includes the #355 stance and the
+    #382/#383/#384 decisions' documentation.
+16. **Onboarding & top-level docs refresh** — #508 + #510 + #509 + #411 + #410 +
+    #388. getting-started rewrite against the real CLI, SECURITY.md, ADR/CHANGELOG
+    claims, Money reconciliation.
+
+**Runtime & stdlib (W6)**
+17. **Runtime correctness & determinism** — #472 + #474 + #511 + #431 +
+    #471(runtime half) + #393/#435/#475 where cheap. One project
+    (`Trulic.Runtime`), one test suite, one ABI-review pass.
+18. **stdlib hardening** — #436 floors + the #434/#395 Money decision
+    (fix or mark experimental).
+
+Standalone: #293 (schema pin — small, mechanical, early). #273 (sample app) is its
+own repo. Suggested review discipline for the bigger groups: one commit per issue
+inside the PR, so the diff reads issue-by-issue even when the PR is large.
+
 ## Sequencing
 
 **Phase 0 — now, parallel with everything:** publication mechanics 1–5, decision batch,
