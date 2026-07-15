@@ -39,6 +39,13 @@ public static class CommonEmitter
                 case '\r': sb.Append("\\r"); break;
                 case '\t': sb.Append("\\t"); break;
                 case '\0': sb.Append("\\0"); break;
+                // C# counts U+2028 LINE SEPARATOR and U+2029 PARAGRAPH
+                // SEPARATOR as new-line characters, which terminate a string
+                // literal — a raw occurrence emits a physical newline inside
+                // the literal (#465). U+0085 NEL is a control character and is
+                // caught by the IsControl arm below.
+                case '\u2028': sb.Append("\\u2028"); break;
+                case '\u2029': sb.Append("\\u2029"); break;
                 default:
                     if (char.IsControl(c))
                         sb.Append("\\u").Append(((int)c).ToString("X4"));
@@ -470,8 +477,22 @@ public static class CommonEmitter
                 parts.Add($"[property: {attrName}]");
             else
             {
-                var args = string.Join(", ", t.Args.Select(a =>
-                    $"{string.Join(".", a.Path)} = {ExpressionEmitter.Emit(a.Value)}"));
+                // #502: the emitted tag attribute declares a primary
+                // constructor whose parameters are the tag's fields in
+                // declaration order, with get-only properties — so the
+                // arguments must be positional constructor arguments in that
+                // order. Named property-assignment args (`Team = "x"`)
+                // targeted the get-only properties (CS0617/CS7036).
+                IEnumerable<FieldAssignment> ordered =
+                    tagDecls != null && tagDecls.TryGetValue(t.Name, out var tagDecl)
+                        ? tagDecl.Fields
+                            .Select(f => t.Args.FirstOrDefault(a =>
+                                a.Path.Count == 1 && a.Path[0] == f.Name))
+                            .Where(a => a is not null)
+                            .Cast<FieldAssignment>()
+                        : t.Args;
+                var args = string.Join(", ",
+                    ordered.Select(a => ExpressionEmitter.Emit(a.Value)));
                 parts.Add($"[property: {attrName}({args})]");
             }
         }
