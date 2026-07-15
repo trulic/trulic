@@ -242,4 +242,38 @@ public class ParseResultTests
         var map = result.ToErrorMap();
         Assert.IsNotType<List<string>>(map["email"]);
     }
+
+    [Fact]
+    public void Failure_EmptyErrorList_Throws()
+    {
+        // #472: an empty list would read back as IsSuccess == true with a
+        // default!/null Value — a "valid" null domain value minted silently.
+        var ex = Assert.Throws<ArgumentException>(
+            () => ParseResult.Failure<int>(Array.Empty<ParseError>()));
+        Assert.Equal("errors", ex.ParamName);
+        Assert.Contains("empty", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Failure_ErrorListContainingNull_Throws()
+    {
+        var ex = Assert.Throws<ArgumentException>(
+            () => ParseResult.Failure<int>(new ParseError?[] { new("p", "OutOfRange"), null }!));
+        Assert.Equal("errors", ex.ParamName);
+        Assert.Contains("null", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Failure_SnapshotsErrorList_SoLaterMutationDoesNotChangeResult()
+    {
+        var errors = new List<ParseError> { new("a", "MissingRequired") };
+        var result = ParseResult.Failure<int>(errors);
+
+        errors.Add(new ParseError("b", "OutOfRange"));
+        errors.Clear();
+
+        Assert.False(result.IsSuccess);
+        Assert.Single(result.Errors);
+        Assert.Equal("a", result.Errors[0].Path);
+    }
 }
