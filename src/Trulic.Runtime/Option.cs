@@ -25,8 +25,26 @@ public readonly struct Option<T> : IEquatable<Option<T>>
     public TResult Match<TResult>(Func<T, TResult> some, Func<TResult> none) =>
         _isSome ? some(_value) : none();
 
-    public Option<TResult> Map<TResult>(Func<T, TResult> map) =>
-        _isSome ? Option.Some(map(_value)) : Option.None<TResult>();
+    /// <summary>
+    /// Applies <paramref name="map"/> to the wrapped value, preserving Some/None.
+    /// </summary>
+    /// <remarks>
+    /// Contract (#511): on Some, <paramref name="map"/> must return a non-null
+    /// value — Option holds no null, so a null result is a programming error and
+    /// throws <see cref="InvalidOperationException"/> (use <see cref="Bind"/>
+    /// returning <c>None</c> to represent absence). On None the selector is not
+    /// invoked.
+    /// </remarks>
+    public Option<TResult> Map<TResult>(Func<T, TResult> map)
+    {
+        if (map is null) throw new ArgumentNullException(nameof(map));
+        if (!_isSome) return Option.None<TResult>();
+        var result = map(_value);
+        if (result is null)
+            throw new InvalidOperationException(
+                "Option.Map selector returned null; Map must return a non-null value. Use Bind returning None to represent absence.");
+        return Option.Some(result);
+    }
 
     public Option<TResult> Bind<TResult>(Func<T, Option<TResult>> bind) =>
         _isSome ? bind(_value) : Option.None<TResult>();

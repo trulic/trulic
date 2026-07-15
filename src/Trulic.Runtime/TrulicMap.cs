@@ -22,7 +22,15 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
 
     public bool ContainsKey(TKey key) => Items.ContainsKey(key);
 
-    public TrulicMap<TKey, TValue> Set(TKey key, TValue value) => new(Items.SetItem(key, value));
+    public TrulicMap<TKey, TValue> Set(TKey key, TValue value)
+    {
+        // No-null value policy (#511): Get routes every hit through Option.Some,
+        // which rejects null — a stored null would make the entry permanently
+        // unreadable (ContainsKey true, Get throws). Reject at the write boundary
+        // so a successful Set is always readable, matching Option's policy.
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        return new(Items.SetItem(key, value));
+    }
 
     public TrulicMap<TKey, TValue> Remove(TKey key) => new(Items.Remove(key));
 
@@ -64,11 +72,19 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
         $"{{{string.Join(", ", Items.Select(kvp => $"{kvp.Key}: {kvp.Value}"))}}}";
 
     internal static TrulicMap<TKey, TValue> CreateEmpty() => new(ImmutableDictionary<TKey, TValue>.Empty);
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Usage", "CA2208:Instantiate argument exceptions correctly",
+        Justification = "The offending null is the value component of an entry tuple; 'value' is the conceptual parameter name a caller of Of/Set recognizes, kept consistent with Set(key, value).")]
     internal static TrulicMap<TKey, TValue> CreateFrom((TKey, TValue)[] entries)
     {
         var builder = ImmutableDictionary.CreateBuilder<TKey, TValue>();
         foreach (var (key, value) in entries)
+        {
+            // No-null value policy (#511): same rationale as Set — a null value
+            // would be permanently unreadable through Get.
+            if (value is null) throw new ArgumentNullException(nameof(value));
             builder[key] = value;
+        }
         return new(builder.ToImmutable());
     }
 }
