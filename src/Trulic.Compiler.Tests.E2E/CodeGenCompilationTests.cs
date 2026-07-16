@@ -1543,4 +1543,283 @@ public class CodeGenCompilationTests
             Assert.Fail($"Emitted multi-module code has compilation errors:\n{errors}\n\nGenerated sources:\n{sources}");
         }
     }
+
+    // =========================================================================
+    // Emitter correctness sweep (#465, #502, #359, #471 codegen half): each
+    // repro from the issues, fed through analysis + emission + Roslyn.
+    // =========================================================================
+
+    [Fact]
+    public void KeywordAndPascalCaseBindings_Compile()
+    {
+        // #465: keyword-named param + let, and a PascalCase param referenced
+        // by its source spelling in the body.
+        AssertEmittedCodeCompiles("""
+            module Test.Bindings
+
+            pure Handle(event: String, Amount: Integer): Integer
+              verify "adds one" {
+                ("x", 1) == 2
+              }
+            {
+              let lock = Amount + 1;
+              return lock;
+            }
+            """);
+    }
+
+    [Fact]
+    public void QualifiedVariantPatterns_Compile()
+    {
+        // #465: user-written `Status.Draft` patterns must lower to the
+        // Variants backing type, not the static factory field (CS0150).
+        AssertEmittedCodeCompiles("""
+            module Test.Patterns
+
+            union Status {
+              Draft
+              Live
+            }
+
+            pure Rank(s: Status): Integer
+              verify "ranks variants" {
+                (Status.Draft) == 0
+                (Status.Live) == 1
+              }
+            {
+              return match s {
+                Status.Draft => 0
+                Status.Live => 1
+              };
+            }
+            """);
+    }
+
+    [Fact]
+    public void TwoHeadCallsInOneStatement_Compile()
+    {
+        // #465: both lowerings need distinct `__seqN` pattern variables (CS0128).
+        AssertEmittedCodeCompiles("""
+            module Test.Seq
+
+            pure BothPresent(a: List<Integer>, b: List<Integer>): Boolean
+              verify "same heads" {
+                ([1, 2], [1, 9]) == true
+              }
+            {
+              return a.head() == b.head();
+            }
+            """);
+    }
+
+    [Fact]
+    public void IntegerLiteralAboveIntRange_Compiles()
+    {
+        // #465: a bare literal above int.MaxValue froze as uint/long under
+        // `var` and broke checked arithmetic against long operands.
+        AssertEmittedCodeCompiles("""
+            module Test.BigLiterals
+
+            pure Grow(x: Integer): Integer
+              verify "adds beyond int range" {
+                (1) == 3000000001
+              }
+            {
+              let base = 3000000000;
+              return base + x;
+            }
+            """);
+    }
+
+    [Fact]
+    public void StringWithLineSeparator_Compiles()
+    {
+        // #465: U+2028 inside a string literal must emit as an escape, not a
+        // physical newline inside the emitted C# literal.
+        AssertEmittedCodeCompiles("module Test.Sep\n\npure Sep(flag: Boolean): String\n  verify \"carries the separator\" {\n    (true) == \"a\u2028b\"\n  }\n{\n  return \"a\u2028b\";\n}\n");
+    }
+
+    [Fact]
+    public void ParameterizedFieldTag_Compiles()
+    {
+        // #502 item 1: `@Owner(Team: "...", Tier: 1)` on a field must emit
+        // positional constructor args for the generated attribute.
+        AssertEmittedCodeCompiles("""
+            module Test.FieldTags
+
+            tag Owner {
+              Team: String
+              Tier: Integer
+            }
+
+            shape Payment {
+              @Owner(Team: "Payments", Tier: 1)
+              Amount: Decimal
+            }
+            """);
+    }
+
+    [Fact]
+    public void WithExpressionAsBinaryOperand_Compiles()
+    {
+        // #502 item 2: the with-expression operand keeps its grouping.
+        AssertEmittedCodeCompiles("""
+            module Test.WithGrouping
+
+            shape Pt {
+              X: Integer
+            }
+
+            pure Same(p: Pt, q: Pt): Boolean
+              verify "matches bumped" {
+                (Pt { X: 7 }, Pt { X: 1 }) == true
+              }
+            {
+              return q == (p with { X: 1 });
+            }
+            """);
+    }
+
+    [Fact]
+    public void EmptyAndTypedListLiterals_Compile()
+    {
+        // #502 item 3 + #465: `return [];` against a declared List return, and
+        // integer elements landing at the declared 64-bit width.
+        AssertEmittedCodeCompiles("""
+            module Test.ListLiterals
+
+            pure NoItems(flag: Boolean): List<Integer>
+              verify "empty" {
+                (true) == []
+              }
+            {
+              return [];
+            }
+
+            pure Items(flag: Boolean): List<Integer>
+              verify "three items" {
+                (true) == [1, 2, 3]
+              }
+            {
+              return [1, 2, 3];
+            }
+
+            pure Names(flag: Boolean): List<String>
+              verify "no names" {
+                (true) == []
+              }
+            {
+              let xs: List<String> = [];
+              return xs;
+            }
+            """);
+    }
+
+    [Fact]
+    public void ConstructFieldCoercion_Compiles()
+    {
+        // #502 item 4: list literal against Bytes, and date/uuid string
+        // literals against their declared field types, inside a body construct.
+        AssertEmittedCodeCompiles("""
+            module Test.Coercion
+
+            shape Blob {
+              Data: Bytes
+              At: DateTime
+              Key: Uuid
+            }
+
+            pure Make(flag: Boolean): Blob
+              verify "constructs" {
+                (true) is {
+                  At: "2024-01-01T00:00:00Z"
+                }
+              }
+            {
+              return Blob {
+                Data: [0x01, 0x02],
+                At: "2024-01-01T00:00:00Z",
+                Key: "00000000-0000-0000-0000-000000000001",
+              };
+            }
+            """);
+    }
+
+    [Fact]
+    public void ProjectionInitCoercionAndReject_Compile()
+    {
+        // #502 items 4 + 5: projection init date strings coerce, and `reject`
+        // in a handler lowers to a throw statement (CS8115 otherwise).
+        AssertEmittedCodeCompiles("""
+            module Test.Projections
+
+            error FeedError {
+              Corrupt
+            }
+
+            union AccountEvent {
+              Opened(At: DateTime)
+              Glitched
+            }
+
+            shape Activity {
+              LastAt: DateTime
+              Count: Integer
+            }
+
+            projection Activity handles AccountEvent {
+              init {
+                LastAt: "2024-01-01T00:00:00Z",
+                Count: 0,
+              }
+
+              when Opened(evt) {
+                return state with { LastAt: evt.At, Count: state.Count + 1 };
+              }
+
+              when Glitched(evt) {
+                reject FeedError.Corrupt;
+              }
+
+              verify "tracks openings" {
+                [
+                  AccountEvent.Opened { At: "2024-02-01T00:00:00Z" },
+                ] is { Count: 1 }
+              }
+
+              verify "glitches reject" {
+                [
+                  AccountEvent.Glitched,
+                ] is { Count: 0 }
+              }
+            }
+            """);
+    }
+
+    [Fact]
+    public void RoundedToZero_InInt32Contexts_Compiles()
+    {
+        // #359: the whole-number cast targets the typed result context — the
+        // Int32 return width and the Int32 let annotation.
+        AssertEmittedCodeCompiles("""
+            module Test.Rounding
+
+            pure Pages(x: Int32): Int32
+              verify "rounds up" {
+                (5) == 3
+              }
+            {
+              return x / 2 rounded Ceiling to 0;
+            }
+
+            pure Blocks(x: Int32): Integer
+              verify "rounds up to blocks" {
+                (5) == 2
+              }
+            {
+              let pages: Int32 = x / 4 rounded Ceiling to 0;
+              return pages + 0;
+            }
+            """);
+    }
 }

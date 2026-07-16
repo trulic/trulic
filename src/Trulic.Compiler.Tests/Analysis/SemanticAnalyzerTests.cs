@@ -668,4 +668,196 @@ public class SemanticAnalyzerTests
 
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.DuplicateModule);
     }
+
+    // =========================================================================
+    // Seed withdrawal (ADR-0017): `using [Seed]` is an unknown capability
+    // =========================================================================
+
+    [Fact]
+    public void SeedCapability_IsUnknown_AfterWithdrawal()
+    {
+        var module = ParseModule("""
+            module Test.Cap
+
+            contextual Generate(n: Integer): Integer
+              using [Seed]
+            {
+              return n;
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        var hit = Assert.Single(result.Diagnostics, d => d.Code == DiagnosticCodes.InvalidCapability);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Contains("Seed", hit.Message);
+        Assert.Contains("Generate", hit.Message);
+        Assert.True(hit.Location.Line > 0);
+    }
+
+    [Fact]
+    public void MomentAndCauseId_RemainValidCapabilities()
+    {
+        var module = ParseModule("""
+            module Test.Cap
+
+            contextual Stamp(label: String): String
+              using [Moment, CauseId]
+            {
+              return label;
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.InvalidCapability);
+    }
+
+    // =========================================================================
+    // Partial examples (#502): every declared field must be assigned
+    // =========================================================================
+
+    [Fact]
+    public void Example_OmittingFields_ProducesTRULIC2062()
+    {
+        var module = ParseModule("""
+            module Test.Ex
+
+            shape Pt {
+              X: Integer
+              Y: Integer
+              Label: String
+
+              example Partial {
+                X: 1
+              }
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        var hit = Assert.Single(result.Diagnostics, d => d.Code == DiagnosticCodes.ExampleMissingField);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        // Names the example, the shape, and every missing field.
+        Assert.Contains("Partial", hit.Message);
+        Assert.Contains("Pt", hit.Message);
+        Assert.Contains("'Y'", hit.Message);
+        Assert.Contains("'Label'", hit.Message);
+        Assert.True(hit.Location.Line > 0);
+    }
+
+    [Fact]
+    public void Example_AssigningEveryField_ProducesNoTRULIC2062()
+    {
+        var module = ParseModule("""
+            module Test.Ex
+
+            shape Pt {
+              X: Integer
+              Y: Integer
+
+              example Full {
+                X: 1
+                Y: 2
+              }
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.ExampleMissingField);
+    }
+
+    [Fact]
+    public void PartialExamples_AreReportedPerExample()
+    {
+        var module = ParseModule("""
+            module Test.Ex
+
+            entity Order {
+              Id: Uuid
+              Total: Decimal
+
+              example MissingTotal {
+                Id: "00000000-0000-0000-0000-000000000001"
+              }
+
+              example MissingId {
+                Total: 10.00
+              }
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        var hits = result.Diagnostics.Where(d => d.Code == DiagnosticCodes.ExampleMissingField).ToList();
+        Assert.Equal(2, hits.Count);
+        Assert.Contains(hits, d => d.Message.Contains("MissingTotal") && d.Message.Contains("'Total'"));
+        Assert.Contains(hits, d => d.Message.Contains("MissingId") && d.Message.Contains("'Id'"));
+    }
+
+    // =========================================================================
+    // Tag field types (#502): must be attribute-argument-legal
+    // =========================================================================
+
+    [Fact]
+    public void Tag_WithDecimalField_ProducesTRULIC2063()
+    {
+        var module = ParseModule("""
+            module Test.Tags
+
+            tag Limit {
+              Max: Decimal
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        var hit = Assert.Single(result.Diagnostics, d => d.Code == DiagnosticCodes.UnsupportedTagFieldType);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Contains("Limit", hit.Message);
+        Assert.Contains("Max", hit.Message);
+        Assert.Contains("Decimal", hit.Message);
+        Assert.True(hit.Location.Line > 0);
+    }
+
+    [Fact]
+    public void Tag_EveryIllegalFieldIsReported()
+    {
+        var module = ParseModule("""
+            module Test.Tags
+
+            tag Audit {
+              At: DateTime
+              By: Uuid
+              Note: String
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        var hits = result.Diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedTagFieldType).ToList();
+        Assert.Equal(2, hits.Count);
+        Assert.Contains(hits, d => d.Message.Contains("At") && d.Message.Contains("DateTime"));
+        Assert.Contains(hits, d => d.Message.Contains("By") && d.Message.Contains("Uuid"));
+    }
+
+    [Fact]
+    public void Tag_WithAttributeLegalFields_ProducesNoTRULIC2063()
+    {
+        var module = ParseModule("""
+            module Test.Tags
+
+            tag Owner {
+              Team: String
+              Tier: Integer
+              Rank: Int32
+              Active: Boolean
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.UnsupportedTagFieldType);
+    }
 }

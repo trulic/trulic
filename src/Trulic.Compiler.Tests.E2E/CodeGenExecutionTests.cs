@@ -53,8 +53,8 @@ public class CodeGenExecutionTests
     }
 
     // -----------------------------------------------------------------
-    // #414: capability params are nullable optionals; omitting one injects
-    // the documented runtime default rather than a valid-looking epoch.
+    // ADR-0011 (#452): capability params are required host-supplied values —
+    // codegen injects no default, and a supplied value flows through verbatim.
     // -----------------------------------------------------------------
 
     [Fact]
@@ -795,5 +795,118 @@ public class CodeGenExecutionTests
             ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
             throw; // unreachable
         }
+    }
+
+    // -----------------------------------------------------------------
+    // Emitter correctness sweep round-trips (#465, #502): compile AND run
+    // the repro shapes, asserting the produced values.
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void KeywordNamedBindings_ExecuteCorrectly()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Kw
+
+            pure Handle(event: String): String {
+              let lock = event;
+              return lock;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Kw", "Handle");
+        Assert.Equal("payload", (string)method.Invoke(null, ["payload"])!);
+    }
+
+    [Fact]
+    public void IntegerLiteralAboveIntRange_ComputesIn64Bits()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Big
+
+            pure Grow(x: Integer): Integer {
+              let base = 3000000000;
+              return base + x;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Big", "Grow");
+        Assert.Equal(3_000_000_001L, (long)method.Invoke(null, [1L])!);
+    }
+
+    [Fact]
+    public void EmptyListLiteral_ReturnsEmptyTrulicList()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Empty
+
+            pure NoItems(): List<Integer> {
+              return [];
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Empty", "NoItems");
+        var result = (TrulicList<long>)method.Invoke(null, [])!;
+        Assert.Equal(0, result.Length);
+    }
+
+    [Fact]
+    public void ListLiteral_LandsAtDeclared64BitWidth()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Widths
+
+            pure Items(): List<Integer> {
+              return [1, 2, 3];
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Widths", "Items");
+        var result = (TrulicList<long>)method.Invoke(null, [])!;
+        Assert.Equal(3, result.Length);
+    }
+
+    [Fact]
+    public void TwoHeadCalls_EvaluateIndependently()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Heads
+
+            pure SameHead(a: List<Integer>, b: List<Integer>): Boolean {
+              return a.head() == b.head();
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Heads", "SameHead");
+        var xs = TrulicList.Of(1L, 2L);
+        var ys = TrulicList.Of(1L, 9L);
+        var zs = TrulicList.Of(5L);
+        Assert.True((bool)method.Invoke(null, [xs, ys])!);
+        Assert.False((bool)method.Invoke(null, [xs, zs])!);
+    }
+
+    [Fact]
+    public void WithExpressionOperand_ComparesAgainstWithResult()
+    {
+        // `q == (p with { X: 1 })` — the regrouped emission compared
+        // (q == p) first and then applied `with` to a bool.
+        var asm = CompileToAssembly("""
+            module Test.WithRt
+
+            shape Pt {
+              X: Integer
+            }
+
+            pure MatchesBumped(p: Pt, q: Pt): Boolean {
+              return q == (p with { X: 1 });
+            }
+            """);
+
+        var ptType = asm.GetType("Test.WithRt.Pt")!;
+        var make = (long x) => Activator.CreateInstance(ptType, x)!;
+        var method = GetFunction(asm, "Test.WithRt", "MatchesBumped");
+
+        Assert.True((bool)method.Invoke(null, [make(7), make(1)])!);
+        Assert.False((bool)method.Invoke(null, [make(7), make(7)])!);
     }
 }

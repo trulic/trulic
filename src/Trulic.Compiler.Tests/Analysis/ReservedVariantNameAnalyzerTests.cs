@@ -74,6 +74,85 @@ public class ReservedVariantNameAnalyzerTests
     }
 
     [Fact]
+    public void Flags_UnionVariantNamedAfterItsOwnUnion()
+    {
+        // #502: `union Foo { Foo }` — the nested backing record and static
+        // factory member both collide with the enclosing generated type.
+        var d = Analyze("""
+            module T
+
+            union Foo {
+              Foo
+              Bar
+            }
+            """);
+
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.SelfNamedVariant, hit.Code);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Contains("Foo", hit.Message);
+        Assert.Contains("union", hit.Message);
+        Assert.True(hit.Location.Line > 0);
+    }
+
+    [Fact]
+    public void Flags_ErrorVariantNamedAfterItsOwnError()
+    {
+        var d = Analyze("""
+            module T
+
+            error PayError {
+              Declined
+              PayError(Reason: String)
+            }
+            """);
+
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.SelfNamedVariant, hit.Code);
+        Assert.Contains("PayError", hit.Message);
+        Assert.Contains("error", hit.Message);
+    }
+
+    [Fact]
+    public void Reports_EverySelfNamedVariant_NotJustTheFirst()
+    {
+        var d = Analyze("""
+            module T
+
+            union Foo {
+              Foo
+            }
+
+            error Bar {
+              Bar
+            }
+            """);
+
+        Assert.Equal(2, d.Count);
+        Assert.All(d, x => Assert.Equal(DiagnosticCodes.SelfNamedVariant, x.Code));
+    }
+
+    [Fact]
+    public void Allows_VariantNamedAfterADifferentUnion()
+    {
+        // Only the *own* union name collides; reusing another union's name is
+        // fine in the generated C# (distinct enclosing types).
+        var d = Analyze("""
+            module T
+
+            union Foo {
+              Bar
+            }
+
+            union Bar {
+              Baz
+            }
+            """);
+
+        Assert.Empty(d);
+    }
+
+    [Fact]
     public void Allows_NameContainingButNotEqualToVariants()
     {
         // Only the exact generated holder name `Variants` collides; a distinct
