@@ -199,9 +199,11 @@ internal sealed class SmtEncoder : IDisposable
             _ => _ctx.MkAnd(goals.ToArray()),
         };
 
-        // #499 — inlined callees' preconditions, collected while encoding the
-        // assertion goals above. Gathered after goal encoding for the same
-        // reason as the domain axioms below.
+        // #499 — inlined callees' preconditions from the `where` clause's own
+        // calls. Assertion-row callee preconditions were consumed per row in
+        // EncodeAssertion (a row's precondition must not restrict another
+        // row's domain); anything left here was generated encoding `where`,
+        // whose evaluation is a global antecedent already.
         assumptions.AddRange(_calleeCheckAssumptions);
 
         // #500 — domain axioms accumulated while encoding (e.g. `length >= 0`
@@ -300,6 +302,14 @@ internal sealed class SmtEncoder : IDisposable
                 $"assertion tuple has {assertion.Inputs.Count} input(s) but function expects {paramCount}");
         }
 
+        // Callee-check assumptions generated while encoding THIS row (tuple
+        // inputs, the inlined body, the expectation) scope to this row's
+        // implication — a mark records where this row's additions begin so
+        // they can be moved off the global list afterwards. Row semantics:
+        // each row's claim is vacuous where its own invocations reject, but
+        // one row's precondition must never restrict a sibling row's domain.
+        var calleeMark = _calleeCheckAssumptions.Count;
+
         // Tuple inputs are encoded in the proof's `env` (so bare names like
         // `n` resolve to their forall Z3 const). The enclosing function's
         // body is then inlined in a FRESH environment that contains only
@@ -342,6 +352,15 @@ internal sealed class SmtEncoder : IDisposable
         }
 
         var rhsValue = Encode(expectation.EqualityValue, env);
+
+        // Fold this row's callee preconditions into the row guard and drop
+        // them from the global list — see the calleeMark comment above.
+        if (_calleeCheckAssumptions.Count > calleeMark)
+        {
+            rowPreconditions.AddRange(
+                _calleeCheckAssumptions.GetRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark));
+            _calleeCheckAssumptions.RemoveRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark);
+        }
 
         var comparison = BuildComparison(lhsValue, rhsValue, expectation.ComparisonOp);
         return rowPreconditions.Count switch

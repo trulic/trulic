@@ -160,6 +160,38 @@ pure Halved(x: Decimal): Decimal
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
     }
 
+    [Fact]
+    public void Proof_CalleeCheckFromOneRow_DoesNotMaskAnotherRow()
+    {
+        // Row 1 invokes the body with `n` (callee accepts n >= 10); row 2
+        // invokes it with `n + 100` (callee accepts n >= -90). Row 2 is
+        // genuinely false at n = 0 — an input its own invocation accepts.
+        // A row's callee precondition must scope to that row: assuming row 1's
+        // `n >= 10` globally would exclude n = 0 and falsely verify row 2.
+        var r = Discharge(@"
+module T
+
+error RangeError { TooSmall }
+
+pure Guarded(n: Integer): Integer
+  rejects RangeError
+  check n >= 10 rejects RangeError.TooSmall
+{
+  return n;
+}
+
+pure F(n: Integer): Integer
+  proof ""rows are independent"" forall (n) {
+    (n) >= 10
+    (n + 100) >= 110
+  }
+{
+  return Guarded(n);
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+    }
+
     // ----------------------------------------------------------------------
     // Conjecture sampler — same precondition hole.
     // ----------------------------------------------------------------------
@@ -212,6 +244,37 @@ pure Outer(n: Integer): Integer
 }
 ");
         Assert.NotEqual(ConjectureSampler.Outcome.Failed, r.Outcome);
+    }
+
+    [Fact]
+    public void Sampler_RejectedRow_DoesNotMaskAnotherRow()
+    {
+        // Mirror of the proof-tier row-independence case: at n = 0 row 1's
+        // invocation rejects (Guarded rejects 0) but row 2's invocation is
+        // accepted (Guarded(100)) and genuinely fails 100 >= 110. Skipping the
+        // whole sample on row 1's rejection would hide row 2's counter-example.
+        var r = Sample(@"
+module T
+
+error RangeError { TooSmall }
+
+pure Guarded(n: Integer): Integer
+  rejects RangeError
+  check n >= 10 rejects RangeError.TooSmall
+{
+  return n;
+}
+
+pure F(n: Integer): Integer
+  conjecture ""rows are independent"" forall (n) {
+    (n) >= 10
+    (n + 100) >= 110
+  }
+{
+  return Guarded(n);
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
     }
 
     // ----------------------------------------------------------------------

@@ -174,9 +174,26 @@ public sealed class ConjectureSampler
 
                 casesRun++;
                 counted = true;
+                // Rows are independent claims: a row whose invocation rejects
+                // this sample (#499 — a check precondition, the enclosing
+                // function's or an inlined callee's) is vacuous for it, but
+                // the remaining rows must still be evaluated — skipping the
+                // whole sample would let one row's precondition mask another
+                // row's counter-example. A sample counts only if at least one
+                // row actually evaluated.
+                var anyRowEvaluated = false;
                 foreach (var assertion in conjecture.Assertions)
                 {
-                    var holds = EvaluateAssertion(assertion, enclosingFunction, assignment, interpreter);
+                    bool holds;
+                    try
+                    {
+                        holds = EvaluateAssertion(assertion, enclosingFunction, assignment, interpreter);
+                    }
+                    catch (SampleRejectedException)
+                    {
+                        continue;
+                    }
+                    anyRowEvaluated = true;
                     if (!holds)
                     {
                         return new Result(Outcome.Failed,
@@ -184,15 +201,17 @@ public sealed class ConjectureSampler
                             seed, casesRun);
                     }
                 }
+                if (!anyRowEvaluated)
+                {
+                    casesRun--;
+                    continue;
+                }
             }
             catch (SampleRejectedException)
             {
-                // #499 — a `check … rejects` precondition (the enclosing
-                // function's, or an inlined callee's) rejected this input.
-                // The function never returns for it, so the claim doesn't
-                // apply; skip without counting, exactly like the `where`
-                // filter — a "counter-example" here would be an input the
-                // function refuses to accept.
+                // A rejection raised outside the row loop — from the `where`
+                // clause's own function calls — filters the whole sample,
+                // exactly like a false `where`.
                 if (counted) casesRun--;
                 continue;
             }
