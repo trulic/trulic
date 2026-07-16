@@ -745,11 +745,54 @@ public static class TaintAnalyzer
         var scope = new LocalScope(locals);
         var subjectTags = InferExpressionTags(match.Subject, func, ctx, locals);
         var subjectDirect = InferDirectTags(match.Subject, func, ctx, locals);
-        var subjectType = match.Subject is IdentifierExpr subjectId
-            ? ResolveDeclaredTypeName(subjectId.Name, func, locals)
-            : null;
+        var subjectType = ResolveSubjectTypeName(match.Subject, func, ctx, locals);
         BindArmPattern(arm.Pattern, subjectTags, subjectDirect, subjectType, ctx, scope);
         return scope;
+    }
+
+    /// <summary>
+    /// The declared type of a match subject, when statically known: an
+    /// identifier's declared type, a call's resolved callee return type, or a
+    /// field projection's declared field type. Used to resolve bare variant
+    /// patterns; unknown subjects return null (bindings then carry the
+    /// subject's taint but no variant-field tags).
+    /// </summary>
+    private static string? ResolveSubjectTypeName(
+        AstNode subject,
+        FunctionDecl func,
+        TaintContext ctx,
+        LocalScope locals)
+    {
+        switch (subject)
+        {
+            case IdentifierExpr id:
+                return ResolveDeclaredTypeName(id.Name, func, locals);
+
+            // A call subject has the resolved callee's declared return type.
+            case CallExpr call when ResolveCallee(call.Target, ctx)?.Declaration is FunctionDecl callee:
+                return callee.ReturnType.Name;
+
+            // A field projection has the accessed field's declared type,
+            // looked up through the object's declared type.
+            case MemberAccessExpr member when member.Object is IdentifierExpr obj &&
+                ResolveDeclaredTypeName(obj.Name, func, locals) is { } objectTypeName:
+                return FieldTypeName(objectTypeName, member.MemberName, ctx);
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The declared type name of a shape/entity field, or null.</summary>
+    private static string? FieldTypeName(string typeName, string fieldName, TaintContext ctx)
+    {
+        var fields = ctx.Symbols.ResolveType(typeName)?.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            _ => null,
+        };
+        return fields?.FirstOrDefault(f => f.Name == fieldName)?.Type.Name;
     }
 
     /// <summary>

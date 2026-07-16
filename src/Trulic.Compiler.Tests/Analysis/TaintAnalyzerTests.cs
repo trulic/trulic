@@ -2079,6 +2079,78 @@ public class TaintAnalyzerTests
     }
 
     [Fact]
+    public void MatchBinding_BareVariantDestructuring_CallSubject_ResolvesFieldsViaCalleeReturnType()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            union Wrapped {
+              Data(@PII Value: String)
+            }
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Fetch(w: Wrapped): Wrapped
+            {
+              return w;
+            }
+
+            pure Launder(w: Wrapped): Publick
+            {
+              return match Fetch(w) {
+                Data(v) => Publick { Value: v }
+                _ => Publick { Value: "" }
+              };
+            }
+            """);
+        // The subject is a call, not an identifier — the bare variant's payload
+        // fields resolve through the callee's declared return type, so the
+        // @PII on Data.Value still binds.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void MatchBinding_BareVariantDestructuring_MemberAccessSubject_ResolvesFieldsViaFieldType()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            union Wrapped {
+              Data(@PII Value: String)
+            }
+
+            shape Holder {
+              Item: Wrapped
+            }
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(h: Holder): Publick
+            {
+              return match h.Item {
+                Data(v) => Publick { Value: v }
+                _ => Publick { Value: "" }
+              };
+            }
+            """);
+        // The subject is a field projection — the bare variant's payload fields
+        // resolve through the accessed field's declared type.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
     public void MatchBinding_CatchAllBinding_CarriesSubjectTaint_Produces_TRULIC2023()
     {
         var diags = AnalyzeModule("""
@@ -2485,6 +2557,28 @@ public class TaintAnalyzerTests
             }
             """);
         // An untagged captured value produces no false positive.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void Lambda_ParameterShadowsTaintedOuterParameter_NoDiagnostic()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Clean(x: @PII String, xs: List<String>): List<Publick>
+            {
+              return xs.map(x => Publick { Value: x });
+            }
+            """);
+        // The lambda parameter shadows the same-named @PII function parameter;
+        // the untagged collection's elements are what flow — no false positive.
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
     }
 
