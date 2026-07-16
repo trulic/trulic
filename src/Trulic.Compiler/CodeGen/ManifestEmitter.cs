@@ -483,19 +483,40 @@ public static class ManifestEmitter
         var transitionName = ((IdentifierExpr)call.Target).Name;
         var entry = transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
         var emittedArgs = new List<string>();
+        var providedCapabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var positionalIndex = 0;
         foreach (var arg in call.Arguments)
         {
             if (arg is FieldAssignment fa)
             {
                 emittedArgs.Add($"{CommonEmitter.ToCamelCase(fa.Path[0])}: {CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))}");
+                providedCapabilities.Add(fa.Path[0]);
             }
             else
             {
                 var paramType = ResolveTransitionPositionalType(positionalIndex, declName, entry, transitions);
                 emittedArgs.Add(CoerceValue(arg, paramType));
+                // Positional args beyond entity + declared params consume
+                // capabilities in declaration order — track them so we don't
+                // double-forward from ctx below.
+                var capOffset = positionalIndex - 1 - (entry?.Params.Count ?? 0);
+                if (capOffset >= 0 && capOffset < transitions.Capabilities.Count)
+                    providedCapabilities.Add(transitions.Capabilities[capOffset]);
                 positionalIndex++;
             }
+        }
+        // Forward IVerificationRunContext values (ctx.Now / ctx.CauseId) for
+        // any declared capability the verify row didn't supply. Capability
+        // parameters are required (ADR-0011), so the emitted call would not
+        // compile without them; the frozen ctx values keep transition verifies
+        // deterministic — mirrors BuildFunctionCall for contextual functions.
+        foreach (var cap in transitions.Capabilities)
+        {
+            if (providedCapabilities.Contains(cap))
+                continue;
+            var ctxAccess = CapabilityContextAccess(cap);
+            if (ctxAccess is null) continue;
+            emittedArgs.Add($"{CommonEmitter.ToCamelCase(cap)}: {ctxAccess}");
         }
         var callExpr = $"{EmittedTypeNames.ForTransitions(declName)}.{transitionName}({string.Join(", ", emittedArgs)})";
 

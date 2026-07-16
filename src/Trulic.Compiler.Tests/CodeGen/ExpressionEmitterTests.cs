@@ -523,9 +523,9 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("is var __seq", code);
-        Assert.Contains("__seq.Any()", code);
-        Assert.Contains("Option.Some(__seq.First())", code);
+        Assert.Contains("is var __seq0", code);
+        Assert.Contains("__seq0.Any()", code);
+        Assert.Contains("Option.Some(__seq0.First())", code);
         Assert.Contains("default", code);
         Assert.DoesNotContain("Option.None<", code);
     }
@@ -543,9 +543,9 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("is var __seq", code);
-        Assert.Contains("__seq.Any()", code);
-        Assert.Contains("Option.Some(__seq.First())", code);
+        Assert.Contains("is var __seq0", code);
+        Assert.Contains("__seq0.Any()", code);
+        Assert.Contains("Option.Some(__seq0.First())", code);
         Assert.Contains("default", code);
     }
 

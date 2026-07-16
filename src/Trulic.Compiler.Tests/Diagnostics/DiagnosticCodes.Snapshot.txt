@@ -68,6 +68,9 @@ TRULIC2057	ReservedInvalidStateVariant
 TRULIC2058	ReservedVariantsHolderName
 TRULIC2059	BuiltInTransitionRejectionType
 TRULIC2060	DuplicateModule
+TRULIC2061	SelfNamedVariant
+TRULIC2062	ExampleMissingField
+TRULIC2063	UnsupportedTagFieldType
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

@@ -921,11 +921,12 @@ public class CodeGenCompilationTests
     public void ContextualFunction_DualCallable_WithCapabilityInjection_Compiles()
     {
         // Companion to ExtensionMethod_DualCallable_Compiles: a contextual
-        // function's trailing capability params (Moment, Seed, CauseId) must
-        // remain callable from a C# host through every combination of
-        //   {static, extension} × {omitted, positional, named}
-        // capability injection. This closes the gap where the PR only
-        // string-asserted the `this` modifier for contextual functions.
+        // function's trailing capability params (Moment, CauseId) must remain
+        // callable from a C# host through every combination of
+        //   {static, extension} × {positional, named}
+        // capability supply. Capabilities are required host-supplied
+        // parameters (ADR-0011), so the omitted forms are intentionally
+        // absent — omission is a host compile error by design.
         const string trulicSource = """
             module Test.Ctx
 
@@ -934,7 +935,7 @@ public class CodeGenCompilationTests
             }
 
             contextual Process(order: Order): Integer
-              using [Moment, Seed]
+              using [Moment, CauseId]
             {
               return order.Total;
             }
@@ -951,20 +952,16 @@ public class CodeGenCompilationTests
 
             var order = new Order(42);
             var now = DateTimeOffset.UtcNow;
-            ulong seed = 7UL;
+            var causeId = Guid.NewGuid();
 
-            // Static form, capabilities omitted (defaults to null).
-            long r1 = CtxFunctions.Process(order);
             // Static form, capabilities passed positionally.
-            long r2 = CtxFunctions.Process(order, now, seed);
+            long r1 = CtxFunctions.Process(order, now, causeId);
             // Static form, capabilities passed by name.
-            long r3 = CtxFunctions.Process(order, moment: now, seed: seed);
-            // Extension form, capabilities omitted.
-            long r4 = order.Process();
+            long r2 = CtxFunctions.Process(order, moment: now, causeId: causeId);
             // Extension form, capabilities passed positionally.
-            long r5 = order.Process(now, seed);
+            long r3 = order.Process(now, causeId);
             // Extension form, capabilities passed by name.
-            long r6 = order.Process(moment: now, seed: seed);
+            long r4 = order.Process(moment: now, causeId: causeId);
             """;
 
         var allTrees = emitted

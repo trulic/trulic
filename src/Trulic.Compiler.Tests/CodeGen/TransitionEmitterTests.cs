@@ -343,7 +343,7 @@ public class TransitionEmitterTests
     }
 
     [Fact]
-    public void TransitionWithCapabilities_AddsNullableParams()
+    public void TransitionWithCapabilities_AddsRequiredParams()
     {
         var code = EmitTransitions("""
             module Test.T
@@ -367,8 +367,12 @@ public class TransitionEmitterTests
             }
             """);
 
-        // §4.1: nullable optional + injected runtime default (#414).
-        Assert.Contains("DateTimeOffset? moment = null", code);
-        Assert.Contains("var __cap_moment = moment ?? System.DateTimeOffset.UtcNow;", code);
+        // ADR-0011 (#452): a required, non-nullable host-supplied parameter —
+        // no injected default, no nullable-optional shape, no __cap_ local.
+        Assert.Contains("DateTimeOffset moment", code);
+        Assert.DoesNotContain("moment = null", code);
+        Assert.DoesNotContain("??", code);
+        Assert.DoesNotContain("__cap_", code);
+        Assert.DoesNotContain("UtcNow", code);
     }
 }

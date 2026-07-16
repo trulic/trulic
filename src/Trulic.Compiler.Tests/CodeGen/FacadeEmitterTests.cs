@@ -101,16 +101,18 @@ public class FacadeEmitterTests
     [Fact]
     public void Emit_ContextualFunction_AddsCapabilityParams()
     {
-        var func = MakeFunction(kind: FunctionKind.Contextual, capabilities: ["Moment", "CauseId", "Seed"]);
+        var func = MakeFunction(kind: FunctionKind.Contextual, capabilities: ["Moment", "CauseId"]);
         var alias = MakeAlias();
         var result = FacadeEmitter.Emit([func], [alias]);
 
         Assert.NotNull(result);
-        // Capabilities are nullable optionals (#414) so the underlying function
-        // can tell "omitted" from a real value and inject the runtime default.
-        Assert.Contains("DateTimeOffset? moment = null", result);
-        Assert.Contains("Guid? causeId = null", result);
-        Assert.Contains("ulong? seed = null", result);
+        // ADR-0011 (#452): capabilities are required, non-nullable host-supplied
+        // parameters — the facade forwards them verbatim, no default injected.
+        Assert.Contains("DateTimeOffset moment", result);
+        Assert.Contains("Guid causeId", result);
+        Assert.DoesNotContain("DateTimeOffset? moment", result);
+        Assert.DoesNotContain("Guid? causeId", result);
+        Assert.DoesNotContain("= null", result);
     }
 
     [Fact]
@@ -218,7 +220,6 @@ public class FacadeEmitterTests
     [Theory]
     [InlineData("Moment", "DateTimeOffset")]
     [InlineData("CauseId", "Guid")]
-    [InlineData("Seed", "ulong")]
     [InlineData("Unknown", "object")]
     public void Emit_CapabilityTypeMapping(string capability, string expectedType)
     {
@@ -227,7 +228,8 @@ public class FacadeEmitterTests
         var result = FacadeEmitter.Emit([func], [alias]);
 
         Assert.NotNull(result);
-        // Nullable optional (#414): `<Type>? <name> = null`.
-        Assert.Contains($"{expectedType}? ", result);
+        // Required, non-nullable parameter (ADR-0011).
+        Assert.Contains($"{expectedType} ", result);
+        Assert.DoesNotContain($"{expectedType}? ", result);
     }
 }

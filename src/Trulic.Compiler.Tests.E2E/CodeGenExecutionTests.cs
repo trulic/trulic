@@ -58,7 +58,7 @@ public class CodeGenExecutionTests
     // -----------------------------------------------------------------
 
     [Fact]
-    public void ContextualFunction_OmittedMoment_InjectsNow_NotMinValue()
+    public void ContextualFunction_CapabilityParam_IsRequiredNonNullable()
     {
         var asm = CompileToAssembly("""
             module Test.Cap
@@ -70,16 +70,16 @@ public class CodeGenExecutionTests
             """);
 
         var method = GetFunction(asm, "Test.Cap", "Stamp");
-        var before = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var momentParam = Assert.Single(method.GetParameters());
 
-        // Caller omits `moment` — pass null for the nullable optional. The body
-        // must coalesce to the runtime default (UtcNow), not DateTimeOffset
-        // .MinValue (what `= default` produced before the fix).
-        var result = (DateTimeOffset)method.Invoke(null, new object?[] { null })!;
-
-        Assert.NotEqual(DateTimeOffset.MinValue, result);
-        Assert.True(result >= before,
-            $"Injected Moment {result:O} should be ~now, not the epoch.");
+        // ADR-0011 (#452): the capability is a required, non-nullable
+        // parameter — the host must supply it. No optional default, no
+        // Nullable<T> shape, so omission is a C# compile error at the call
+        // site instead of a silently injected UtcNow.
+        Assert.Equal(typeof(DateTimeOffset), momentParam.ParameterType);
+        Assert.False(momentParam.IsOptional,
+            "Capability parameters must not be optional — the host owns the default policy.");
+        Assert.False(momentParam.HasDefaultValue);
     }
 
     [Fact]

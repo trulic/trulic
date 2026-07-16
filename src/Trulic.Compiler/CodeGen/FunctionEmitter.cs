@@ -64,8 +64,8 @@ public static class FunctionEmitter
     /// <summary>
     /// Builds the C# parameter list for a function declaration, prefixing the
     /// first parameter with <c>this</c> when it is eligible for extension-method
-    /// receiver emission, and appending nullable-optional capability params for
-    /// contextual functions.
+    /// receiver emission, and appending required host-supplied capability
+    /// params (ADR-0011) for contextual functions.
     /// </summary>
     private static List<string> BuildParameterList(FunctionDecl decl, EmitContext? context)
     {
@@ -210,7 +210,7 @@ public static class FunctionEmitter
     /// (#344) so the failure trace shows the inputs, not just the `let`
     /// bindings. Parameters that directly carry an <c>@PII</c> tag are flagged
     /// for awareness; the value is still captured in clear (verify inputs are
-    /// synthetic). Capability parameters (Moment/CauseId/Seed) are not recorded.
+    /// synthetic). Capability parameters (Moment/CauseId) are not recorded.
     /// </summary>
     private static void EmitParameterBindings(StringBuilder sb, FunctionDecl decl, string indent)
     {

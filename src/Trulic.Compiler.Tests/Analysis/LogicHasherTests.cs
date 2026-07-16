@@ -359,12 +359,23 @@ public class LogicHasherTests
     }
 
     [Fact]
-    public void CapabilityDefaultsFingerprint_IsStableAndNonZero()
+    public void ContextualFunction_Hash_IsPurelySourceDerived()
     {
-        Assert.NotEqual(0UL, LogicHasher.CapabilityDefaultsFingerprint());
-        Assert.Equal(
-            LogicHasher.CapabilityDefaultsFingerprint(),
-            LogicHasher.CapabilityDefaultsFingerprint());
+        // ADR-0011: the Logic Hash no longer folds capability defaults — a
+        // contextual function's hash is derived from its source alone, so two
+        // computations agree and equal-source functions hash identically
+        // whether or not they declare capabilities in the same order.
+        var source = """
+            module Test.H
+            contextual Stamp(label: String): String
+              using [Moment]
+            {
+              return label;
+            }
+            """;
+        var first = LogicHasher.ComputeTargetHashes(Parse(source));
+        var second = LogicHasher.ComputeTargetHashes(Parse(source));
+        Assert.Equal(first["Test.H.Stamp"], second["Test.H.Stamp"]);
     }
 
     // ----- Transitive closure over the SCC-condensed reference graph (#362).

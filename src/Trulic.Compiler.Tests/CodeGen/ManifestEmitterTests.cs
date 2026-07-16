@@ -828,10 +828,10 @@ public class ManifestEmitterTests
     public void Contextual_Verify_Without_Capability_Forwards_RunContext_Defaults()
     {
         // Regression: when a contextual function's verify row omits a
-        // capability input, the emitter must forward ctx.Now/ctx.CauseId/
-        // ctx.Seed rather than fall through to C#'s `= default`. Otherwise
-        // the function runs with default(DateTimeOffset)/Guid.Empty/0
-        // instead of CapabilityDefaults.{Moment,CauseId,Seed}.
+        // capability input, the emitter must forward ctx.Now/ctx.CauseId —
+        // the parameters are required (ADR-0011), so every declared capability
+        // must be supplied for the emitted call to compile, and the frozen ctx
+        // values keep contextual verifies deterministic.
         var code = EmitManifest("""
             module Test.V
 
@@ -840,7 +840,7 @@ public class ManifestEmitterTests
             }
 
             contextual Process(box: Box): Integer
-              using [Moment, CauseId, Seed]
+              using [Moment, CauseId]
               verify "no capabilities supplied" {
                 (Box { Id: 1 }) == 1
               }
@@ -851,7 +851,8 @@ public class ManifestEmitterTests
 
         Assert.Contains("moment: ctx.Now", code);
         Assert.Contains("causeId: ctx.CauseId", code);
-        Assert.Contains("seed: ctx.Seed", code);
+        // Seed was withdrawn (ADR-0017): never forwarded.
+        Assert.DoesNotContain("ctx.Seed", code);
     }
 
     [Fact]
