@@ -71,6 +71,29 @@ public static class ManifestEmitter
     {
         module = UfcsRewriter.RewriteModule(module);
 
+        // The manifest is its own emission entry point (source generator, LSP),
+        // so it must establish the expression-emitter thread state itself
+        // rather than inherit whatever a previous CSharpEmitter run left:
+        // deterministic `__seqN` temps, and the construct-field registry that
+        // coerces verify-input construct fields to their declared types (#502).
+        ExpressionEmitter.ResetSeqCounter();
+        var fieldRegistry = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
+        foreach (var m in importedModules.Prepend(module))
+        {
+            foreach (var d in m.Declarations)
+            {
+                var (owner, fields) = d switch
+                {
+                    ShapeDecl s => (s.Name, (IReadOnlyList<FieldDecl>?)s.Fields),
+                    EntityDecl e => (e.Name, e.Fields),
+                    _ => (null, null),
+                };
+                if (owner is not null && fields is not null && !fieldRegistry.ContainsKey(owner))
+                    fieldRegistry[owner] = fields;
+            }
+        }
+        ExpressionEmitter.SetConstructFieldTypes(fieldRegistry);
+
         var functions = module.Declarations.OfType<FunctionDecl>()
             .Where(f => f.VerifyBlocks.Count > 0).ToList();
 
