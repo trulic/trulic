@@ -272,9 +272,9 @@ public class SymbolGraphWalkerCoverageTests
         Assert.NotNull(graph.GetDefinition(new SymbolKey(SymbolKind.Module, "", "", "Standard.Encoding")));
         Assert.NotNull(graph.GetDefinition(new SymbolKey(SymbolKind.Function, "Standard.Encoding", "", "ToHex")));
 
-        // Standard.Money declares shapes/functions used in its own verifies
-        var moneyModule = workspace.GetAllModules().FirstOrDefault(m => m.Name == "Standard.Money");
-        Assert.NotNull(moneyModule);
+        // Standard.Security declares error/union types alongside its externs
+        var securityModule = workspace.GetAllModules().FirstOrDefault(m => m.Name == "Standard.Security");
+        Assert.NotNull(securityModule);
     }
 
     // -------------------------------------------------------------------------

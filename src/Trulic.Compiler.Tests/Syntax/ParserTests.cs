@@ -1843,7 +1843,7 @@ pure Greet(user: User): String
     public void ErrorAndShapeAndFunction_WithRejects_Parses()
     {
         var module = Parse("""
-            module Standard.Money
+            module Test.Money
             rationale {
               Currency-safe monetary operations.
             }
@@ -1863,7 +1863,7 @@ pure Greet(user: User): String
               };
             }
             """);
-        Assert.Equal("Standard.Money", module.Name);
+        Assert.Equal("Test.Money", module.Name);
         Assert.Equal(3, module.Declarations.Count);
     }
 
