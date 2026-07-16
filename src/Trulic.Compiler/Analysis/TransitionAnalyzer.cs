@@ -88,21 +88,68 @@ public static class TransitionAnalyzer
             }
         }
 
-        // Find the field type for the transition target
+        // Find the field the transitions block targets. #463: a missing field,
+        // a non-union field, or a union reached only through an alias used to
+        // silently disable the whole analysis — and codegen derives the emitted
+        // variant qualifier from the field's declared type name, so all three
+        // produce uncompilable C#. Fail closed with a located error.
         var targetField = fields
             .FirstOrDefault(f => f.Name == transitions.TargetField);
 
         if (targetField is null)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidTransitionTargetField,
+                $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}', " +
+                $"but {declKind} '{declName}' declares no such field",
+                DiagnosticSeverity.Error,
+                transitions.Location));
             return diagnostics;
+        }
 
-        // Resolve the union type
+        // Resolve the union type. An unresolvable type is already reported as
+        // TRULIC2001 by the type checker, so only diagnose resolvable-but-wrong
+        // field types here.
         var entry = symbols.ResolveType(targetField.Type.Name);
         if (entry?.Declaration is not UnionDecl unionDecl)
+        {
+            if (entry is not null)
+            {
+                var viaAlias = ResolveThroughAliases(targetField.Type.Name, symbols);
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionTargetField,
+                    viaAlias is not null
+                        ? $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}' " +
+                          $"of type '{targetField.Type.Name}', which is an alias of union '{viaAlias.Name}'; " +
+                          "transitions require the field to be declared with the union type directly"
+                        : $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}' " +
+                          $"of type '{targetField.Type.Name}', which is not a union; " +
+                          "transitions require a union-typed field",
+                    DiagnosticSeverity.Error,
+                    transitions.Location));
+            }
             return diagnostics;
+        }
 
         // Collect all declared variants
         var allVariants = new HashSet<string>(
             unionDecl.Variants.Select(v => v.Name));
+
+        // #463: every variant an arrow names — source and target — must be
+        // declared on the union. A typo used to pass check and only fail as a
+        // Roslyn error inside the generated .g.cs; report it here, located at
+        // the offending arrow, naming the variant and the union.
+        void CheckVariantDeclared(string variantName, SourceLocation location)
+        {
+            if (allVariants.Contains(variantName))
+                return;
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidTransitionState,
+                $"Transition in {declKind} '{declName}' references variant '{variantName}', " +
+                $"which is not declared on union '{unionDecl.Name}'",
+                DiagnosticSeverity.Error,
+                location));
+        }
 
         // Collect all source variants used in transition arrows
         var coveredVariants = new HashSet<string>();
@@ -111,8 +158,24 @@ public static class TransitionAnalyzer
             foreach (var arrow in transitionEntry.Arrows)
             {
                 foreach (var source in arrow.SourceVariants)
+                {
+                    CheckVariantDeclared(source, arrow.Location);
                     coveredVariants.Add(source);
+                }
+
+                var targetName = ExtractPatternVariantName(arrow.TargetVariant);
+                if (targetName is not null)
+                    CheckVariantDeclared(targetName, arrow.TargetVariant.Location);
             }
+        }
+
+        // Forbidden entries name variants too; a typo there silently disables
+        // the forbidden-path enforcement it was written to provide.
+        foreach (var forbidden in transitions.Forbidden)
+        {
+            foreach (var source in forbidden.SourceVariants)
+                CheckVariantDeclared(source, forbidden.Location);
+            CheckVariantDeclared(forbidden.TargetVariant, forbidden.Location);
         }
 
         // Warn about uncovered variants
@@ -129,6 +192,31 @@ public static class TransitionAnalyzer
         }
 
         return diagnostics;
+    }
+
+    /// <summary>
+    /// Follows a type-alias chain to a union declaration, or null when the
+    /// chain does not end at one. Bounded by a visited set so a cyclic alias
+    /// (reported elsewhere) terminates.
+    /// </summary>
+    private static UnionDecl? ResolveThroughAliases(string typeName, SymbolTable symbols)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var current = typeName;
+        while (visited.Add(current))
+        {
+            switch (symbols.ResolveType(current)?.Declaration)
+            {
+                case UnionDecl union:
+                    return union;
+                case TypeAliasDecl alias:
+                    current = alias.BaseType.Name;
+                    continue;
+                default:
+                    return null;
+            }
+        }
+        return null;
     }
 
     // -----------------------------------------------------------------------
@@ -168,14 +256,64 @@ public static class TransitionAnalyzer
     public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(FunctionDecl func)
     {
         var diagnostics = new List<Diagnostic>();
-        if (func.Body is null) return diagnostics;
-
-        foreach (var table in FindTables(func.Body))
-        {
-            CheckTable(table, diagnostics);
-        }
-
+        foreach (var root in FunctionCodeRoots(func))
+            CheckTablesIn(root, diagnostics);
         return diagnostics;
+    }
+
+    /// <summary>
+    /// #498: decision-table exhaustiveness/reachability for a projection's
+    /// <c>init</c> block and every <c>when</c> handler body — positions the
+    /// per-function phase never reached, so a shadowed or non-exhaustive table
+    /// there shipped without a diagnostic.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(ProjectionDecl projection)
+    {
+        var diagnostics = new List<Diagnostic>();
+        CheckTablesIn(projection.InitBlock, diagnostics);
+        foreach (var handler in projection.Handlers)
+            CheckTablesIn(handler.Body, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// #498: decision-table exhaustiveness/reachability inside declaration-level
+    /// <c>check</c> clause expressions (shape / entity / alias). The condition and
+    /// its rejection expression are both walked.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(IReadOnlyList<CheckClause> checks)
+    {
+        var diagnostics = new List<Diagnostic>();
+        foreach (var root in CheckClauseRoots(checks))
+            CheckTablesIn(root, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// The "ordinary code" positions of a function that codegen lowers: its body
+    /// and the condition / rejection expressions of every <c>check</c> clause.
+    /// </summary>
+    private static IEnumerable<AstNode> FunctionCodeRoots(FunctionDecl func)
+    {
+        if (func.Body is not null)
+            yield return func.Body;
+        foreach (var root in CheckClauseRoots(func.Checks))
+            yield return root;
+    }
+
+    private static IEnumerable<AstNode> CheckClauseRoots(IReadOnlyList<CheckClause> checks)
+    {
+        foreach (var check in checks)
+        {
+            yield return check.Condition;
+            yield return check.RejectsExpr;
+        }
+    }
+
+    private static void CheckTablesIn(AstNode root, List<Diagnostic> diagnostics)
+    {
+        foreach (var table in FindTables(root))
+            CheckTable(table, diagnostics);
     }
 
     private static void CheckTable(TableExpr table, List<Diagnostic> diagnostics)
@@ -331,17 +469,79 @@ public static class TransitionAnalyzer
         FunctionDecl func, SymbolTable symbols)
     {
         var diagnostics = new List<Diagnostic>();
-        if (func.Body is null) return diagnostics;
-
-        var paramTypes = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var param in func.Params)
-            if (!paramTypes.ContainsKey(param.Name))
-                paramTypes[param.Name] = param.Type.Name;
-
-        foreach (var match in FindMatches(func.Body))
-            CheckMatch(match, paramTypes, symbols, diagnostics);
-
+        var paramTypes = FieldScope(func.Params.Select(p => (p.Name, p.Type.Name)));
+        foreach (var root in FunctionCodeRoots(func))
+            CheckMatchesIn(root, paramTypes, symbols, diagnostics);
         return diagnostics;
+    }
+
+    /// <summary>
+    /// #498: match exhaustiveness/reachability for a projection's <c>init</c>
+    /// block and <c>when</c> handler bodies. Each handler binds its event payload
+    /// (<c>when Bump(evt)</c>) and the implicit <c>state</c> accumulator, so a
+    /// non-exhaustive <c>match</c> in a handler is diagnosed exactly as in a
+    /// function body.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
+        ProjectionDecl projection, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        CheckMatchesIn(projection.InitBlock, ProjectionScope(projection, null), symbols, diagnostics);
+        foreach (var handler in projection.Handlers)
+            CheckMatchesIn(handler.Body, ProjectionScope(projection, handler), symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// #498: match exhaustiveness/reachability inside declaration-level
+    /// <c>check</c> clauses. <paramref name="fields"/> seeds the subject scope so
+    /// a bare field reference (<c>check match Status { … }</c>) resolves to its
+    /// declared union.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
+        IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var fieldTypes = FieldScope(fields.Select(f => (f.Name, f.Type.Name)));
+        foreach (var root in CheckClauseRoots(checks))
+            CheckMatchesIn(root, fieldTypes, symbols, diagnostics);
+        return diagnostics;
+    }
+
+    private static void CheckMatchesIn(
+        AstNode root,
+        Dictionary<string, string> paramTypes,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics)
+    {
+        foreach (var match in FindMatches(root))
+            CheckMatch(match, paramTypes, symbols, diagnostics);
+    }
+
+    private static Dictionary<string, string> FieldScope(IEnumerable<(string Name, string TypeName)> bindings)
+    {
+        var scope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, typeName) in bindings)
+            if (!scope.ContainsKey(name))
+                scope[name] = typeName;
+        return scope;
+    }
+
+    /// <summary>
+    /// The value scope visible inside a projection handler (or its <c>init</c>
+    /// block when <paramref name="handler"/> is null): the implicit <c>state</c>
+    /// accumulator, typed by the projection's state shape, plus the handler's
+    /// event-payload binding, typed by the event variant name.
+    /// </summary>
+    private static Dictionary<string, string> ProjectionScope(ProjectionDecl projection, WhenHandler? handler)
+    {
+        var scope = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["state"] = projection.Name,
+        };
+        if (handler is not null)
+            scope[handler.BindingName] = handler.EventVariantName;
+        return scope;
     }
 
     private static void CheckMatch(
@@ -454,14 +654,19 @@ public static class TransitionAnalyzer
             };
         }
 
-        // Strategy 1: subject is a bare identifier — resolve via parameter types
-        if (match.Subject is IdentifierExpr subjectId &&
-            paramTypes.TryGetValue(subjectId.Name, out var typeName))
+        // Strategy 1: resolve the subject's declared type. This covers a bare
+        // parameter (`s`) and, per #470, a field/member access (`h.S`): the
+        // declared type of the accessed field is consulted directly rather than
+        // guessing a union whose variants happen to be a superset of the arm
+        // names. When the subject resolves to a known non-union type we stop
+        // here — falling through to the bare-name search would invent a union
+        // the author never matched on (the #470 false positive).
+        var declaredTypeName = ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
+        if (declaredTypeName is not null)
         {
-            var entry = symbols.ResolveType(typeName);
+            var entry = symbols.ResolveType(declaredTypeName, includeErrorTypes: true);
             var subject = FromTypeEntry(entry, symbols);
             if (subject is not null) return subject;
-            // Known non-union parameter type — skip strategies 2/3 to avoid false positives
             if (entry is not null) return null;
         }
 
@@ -477,7 +682,14 @@ public static class TransitionAnalyzer
             if (subject is not null) return subject;
         }
 
-        // Strategy 3: bare/call patterns — find a union/error whose variants are a superset
+        // Strategy 3: bare/call patterns with an unresolvable subject type — find
+        // a union/error whose variants are a superset of the arm names. #470: this
+        // must not guess when more than one union qualifies. Guessing the
+        // lexicographically smallest superset attributes the match to a union the
+        // author never named and reports its extra variants as uncovered (a false
+        // TRULIC2030). Only resolve when exactly one union is a superset, so the
+        // choice is unambiguous; otherwise leave the subject unresolved and emit
+        // nothing.
         var bareNames = new HashSet<string>(
             match.Arms
                 .Select(a => ExtractPatternVariantName(a.Pattern))
@@ -487,26 +699,64 @@ public static class TransitionAnalyzer
 
         if (bareNames.Count > 0)
         {
-            MatchSubject? best = null;
+            MatchSubject? onlyCandidate = null;
             foreach (var entry in symbols.AllTypes)
             {
                 var candidate = FromTypeEntry(entry, symbols);
-                if (candidate is not null)
-                {
-                    var variantNames = new HashSet<string>(
-                        candidate.Variants.Select(v => v.Name), StringComparer.Ordinal);
-                    if (bareNames.IsSubsetOf(variantNames))
-                    {
-                        if (best is null ||
-                            StringComparer.Ordinal.Compare(candidate.Name, best.Name) < 0)
-                            best = candidate;
-                    }
-                }
+                if (candidate is null)
+                    continue;
+                var variantNames = new HashSet<string>(
+                    candidate.Variants.Select(v => v.Name), StringComparer.Ordinal);
+                if (!bareNames.IsSubsetOf(variantNames))
+                    continue;
+
+                // A second distinct superset union makes the subject ambiguous —
+                // suppress rather than pick one. `AllTypes` can yield the same
+                // declaration twice (bare + alias-qualified name), so compare by
+                // union name before declaring ambiguity.
+                if (onlyCandidate is not null &&
+                    !string.Equals(onlyCandidate.Name, candidate.Name, StringComparison.Ordinal))
+                    return null;
+                onlyCandidate = candidate;
             }
-            return best;
+            return onlyCandidate;
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Resolves the declared type name of a match subject: a bare parameter
+    /// (via <paramref name="paramTypes"/>) or a field/member access chain
+    /// (<c>h.S</c>, <c>a.b.c</c>) resolved through the accessed shape/entity's
+    /// field declarations. Returns null when the subject is neither, leaving the
+    /// bare-name superset search (strategy 3) to run. See #470.
+    /// </summary>
+    private static string? ResolveSubjectTypeName(
+        AstNode subject,
+        Dictionary<string, string> paramTypes,
+        SymbolTable symbols)
+    {
+        switch (subject)
+        {
+            case IdentifierExpr id:
+                return paramTypes.TryGetValue(id.Name, out var typeName) ? typeName : null;
+            case MemberAccessExpr member:
+            {
+                var objectTypeName = ResolveSubjectTypeName(member.Object, paramTypes, symbols);
+                if (objectTypeName is null)
+                    return null;
+                var fields = symbols.ResolveType(objectTypeName)?.Declaration switch
+                {
+                    ShapeDecl s => s.Fields,
+                    EntityDecl e => e.Fields,
+                    _ => null
+                };
+                return fields?.FirstOrDefault(f => f.Name == member.MemberName)?.Type.Name;
+            }
+            default:
+                return null;
+        }
     }
 
     private static List<MatchExpr> FindMatches(AstNode node)
@@ -698,6 +948,14 @@ public static class TransitionAnalyzer
         }
     }
 
+    /// <summary>
+    /// Yields every <see cref="TableExpr"/> reachable from <paramref name="node"/>.
+    /// #498: this walk was previously missing the <c>match</c>-arm and
+    /// if-expression cases (and several others), so a decision table placed in a
+    /// match-arm body or an if-expression branch escaped TRULIC2013/2014 that the
+    /// identical table would trip in direct return position. It now mirrors
+    /// <see cref="CollectMatches"/> so both analyses reach the same positions.
+    /// </summary>
     private static IEnumerable<TableExpr> FindTables(AstNode node)
     {
         switch (node)
@@ -731,7 +989,37 @@ public static class TransitionAnalyzer
                 foreach (var t in FindTables(expr.Expression))
                     yield return t;
                 break;
+            case RejectStatement reject:
+                foreach (var t in FindTables(reject.Error))
+                    yield return t;
+                break;
+            case EmitStatement emit:
+                foreach (var t in FindTables(emit.Event))
+                    yield return t;
+                break;
+            case MatchExpr match:
+                foreach (var t in FindTables(match.Subject))
+                    yield return t;
+                foreach (var arm in match.Arms)
+                {
+                    if (arm.Guard is not null)
+                        foreach (var t in FindTables(arm.Guard))
+                            yield return t;
+                    foreach (var t in FindTables(arm.Body))
+                        yield return t;
+                }
+                break;
+            case IfExpr ife:
+                foreach (var t in FindTables(ife.Condition))
+                    yield return t;
+                foreach (var t in FindTables(ife.ThenBranch))
+                    yield return t;
+                foreach (var t in FindTables(ife.ElseBranch))
+                    yield return t;
+                break;
             case CallExpr call:
+                foreach (var t in FindTables(call.Target))
+                    yield return t;
                 foreach (var arg in call.Arguments)
                     foreach (var t in FindTables(arg))
                         yield return t;
@@ -742,6 +1030,20 @@ public static class TransitionAnalyzer
                 foreach (var t in FindTables(bin.Right))
                     yield return t;
                 break;
+            case UnaryExpr un:
+                foreach (var t in FindTables(un.Operand))
+                    yield return t;
+                break;
+            case MemberAccessExpr ma:
+                foreach (var t in FindTables(ma.Object))
+                    yield return t;
+                break;
+            case IndexExpr idx:
+                foreach (var t in FindTables(idx.Collection))
+                    yield return t;
+                foreach (var t in FindTables(idx.Index))
+                    yield return t;
+                break;
             case WithExpr with:
                 foreach (var t in FindTables(with.Base))
                     yield return t;
@@ -749,8 +1051,50 @@ public static class TransitionAnalyzer
                     foreach (var t in FindTables(assignment))
                         yield return t;
                 break;
+            case ConstructExpr cons:
+                foreach (var assign in cons.Assignments)
+                    foreach (var t in FindTables(assign))
+                        yield return t;
+                break;
+            case FieldAssignment fa:
+                foreach (var t in FindTables(fa.Value))
+                    yield return t;
+                break;
+            case IndexedFieldAssignment ifa:
+                foreach (var seg in ifa.Segments)
+                    if (seg.Index is not null)
+                        foreach (var t in FindTables(seg.Index))
+                            yield return t;
+                foreach (var t in FindTables(ifa.Value))
+                    yield return t;
+                break;
+            case ListExpr list:
+                foreach (var el in list.Elements)
+                    foreach (var t in FindTables(el))
+                        yield return t;
+                break;
+            case SomeExpr some:
+                foreach (var t in FindTables(some.Value))
+                    yield return t;
+                break;
+            case RoundedDivisionExpr rd:
+                foreach (var t in FindTables(rd.Left))
+                    yield return t;
+                foreach (var t in FindTables(rd.Right))
+                    yield return t;
+                break;
             case TableExpr table:
                 yield return table;
+                // A table's result cells can themselves contain tables (e.g. a
+                // nested table in a row result), so keep walking.
+                foreach (var row in table.Rows)
+                {
+                    foreach (var pattern in row.Patterns)
+                        foreach (var t in FindTables(pattern))
+                            yield return t;
+                    foreach (var t in FindTables(row.Result))
+                        yield return t;
+                }
                 break;
         }
     }

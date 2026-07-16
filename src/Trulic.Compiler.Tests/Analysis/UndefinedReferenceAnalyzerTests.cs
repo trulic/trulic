@@ -1,0 +1,472 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// #391 — undefined function/value references are diagnosed during semantic
+/// analysis (TRULIC2002, previously emitted only by the LSP move refactor),
+/// with Damerau-Levenshtein "did you mean?" suggestions; unknown member calls
+/// (not intrinsics, not UFCS-resolvable) are diagnosed instead of passing
+/// through to uncompilable C#.
+/// </summary>
+public class UndefinedReferenceAnalyzerTests
+{
+    private static IReadOnlyList<Diagnostic> Analyze(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        return UndefinedReferenceAnalyzer.Analyze(module, symbols);
+    }
+
+    // =========================================================================
+    // Undefined function references
+    // =========================================================================
+
+    [Fact]
+    public void UndefinedFunctionCall_ProducesTRULIC2002_WithSuggestion()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            pure Clamp(raw: Integer): Integer { return raw; }
+            pure Use(x: Integer): Integer {
+              return Clamps(x);
+            }
+            """);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("'Clamps'", error.Message);
+        Assert.Contains("did you mean 'Clamp'?", error.Message);
+        Assert.Equal(4, error.Location.Line);
+        Assert.Equal(10, error.Location.Column);
+    }
+
+    [Fact]
+    public void UndefinedFunctionCall_NoCloseName_NoSuggestion()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            pure Use(x: Integer): Integer {
+              return Zzzzqqq(x);
+            }
+            """);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'Zzzzqqq'", error.Message);
+        Assert.DoesNotContain("did you mean", error.Message);
+    }
+
+    [Fact]
+    public void KnownFunctionCall_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            pure Clamp(raw: Integer): Integer { return raw; }
+            pure Use(x: Integer): Integer {
+              return Clamp(x);
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void BareErrorVariantConstructorCall_NoDiagnostic()
+    {
+        // Alias checks construct rejection variants bare (`InvalidUserId(...)`),
+        // so variant names must resolve as call targets.
+        var diags = Analyze("""
+            module Test.Undef
+            error UserError { InvalidUserId(Reason: String) }
+            type UserId: String
+              check value.length > 0 rejects InvalidUserId("User ID cannot be empty")
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    // =========================================================================
+    // Undefined value references
+    // =========================================================================
+
+    [Fact]
+    public void TypoedParameterReference_ProducesTRULIC2002_WithSuggestion()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            pure Double(total: Integer): Integer {
+              return totall + totall;
+            }
+            """);
+        var errors = diags.Where(d => d.Code == DiagnosticCodes.UndefinedSymbol).ToList();
+        Assert.Equal(2, errors.Count);
+        Assert.All(errors, e =>
+        {
+            Assert.Contains("'totall'", e.Message);
+            Assert.Contains("did you mean 'total'?", e.Message);
+            Assert.Equal(3, e.Location.Line);
+        });
+    }
+
+    [Fact]
+    public void TypoedMemberAccessRoot_ProducesTRULIC2002()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            shape Order { Total: Decimal }
+            pure Total(order: Order): Decimal {
+              return orderr.Total;
+            }
+            """);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'orderr'", error.Message);
+        Assert.Contains("did you mean 'order'?", error.Message);
+    }
+
+    [Fact]
+    public void LetBindingAndLambdaParam_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            pure Sum(items: List<Integer>): List<Integer> {
+              let doubled = items.map(i => i + i);
+              return doubled;
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void MatchPatternBindings_InArmBodyAndGuard_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            union Outcome { Ok(Score: Integer), Failed(Reason: String) }
+            pure Describe(o: Outcome): String {
+              return match o {
+                Ok(score) when score > 0 => "positive"
+                Ok(score) => "zero"
+                Failed(reason) => reason
+              };
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void CapabilityReference_InContextualFunction_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            shape Stamp { At: DateTime }
+            contextual MakeStamp(): Stamp
+              using [Moment]
+            {
+              return Stamp { At: Moment };
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void UndefinedValue_InFunctionCheckClause_ProducesTRULIC2002()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            error Limits { TooBig }
+            pure Guard(amount: Integer): Integer
+              check amuont > 0 rejects Limits.TooBig
+            { return amount; }
+            """);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'amuont'", error.Message);
+        Assert.Contains("did you mean 'amount'?", error.Message);
+        Assert.Equal(4, error.Location.Line);
+    }
+
+    // =========================================================================
+    // Shape / entity scopes: checks, transitions
+    // =========================================================================
+
+    [Fact]
+    public void ShapeCheck_FieldReferences_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            error Bad { Negative }
+            shape Account {
+              Balance: Decimal
+              check Balance >= 0.0 rejects Bad.Negative
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void TransitionCheck_FieldParamAndCapabilityReferences_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            union Status { Draft, Paid }
+            error PayError { Wrong(Expected: Decimal, Received: Decimal) }
+            shape Order {
+              Status: Status
+              Total: Decimal
+              At: Option<DateTime>
+              transitions on Status {
+                using [Moment]
+                Pay(amount: Decimal) {
+                  Draft => Paid
+                    check amount == Total rejects PayError.Wrong(Total, amount)
+                    with { At: Some(Moment) }
+                }
+              }
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void TransitionCheck_TypoedFieldReference_ProducesTRULIC2002()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            union Status { Draft, Paid }
+            error PayError { Wrong }
+            shape Order {
+              Status: Status
+              Total: Decimal
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Draft => Paid
+                    check amount == Totall rejects PayError.Wrong
+                }
+              }
+            }
+            """);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'Totall'", error.Message);
+        Assert.Contains("did you mean 'Total'?", error.Message);
+        Assert.Equal(10, error.Location.Line);
+    }
+
+    // =========================================================================
+    // Projection scopes
+    // =========================================================================
+
+    [Fact]
+    public void ProjectionHandler_StateAndBinding_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            union Evt { Bump(By: Integer) }
+            shape Counter { Count: Integer }
+            projection Counter handles Evt {
+              init { Count: 0, }
+              when Bump(evt) {
+                return state with { Count: state.Count + evt.By };
+              }
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void ProjectionHandler_TypoedBinding_ProducesTRULIC2002()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            union Evt { Bump(By: Integer) }
+            shape Counter { Count: Integer }
+            projection Counter handles Evt {
+              init { Count: 0, }
+              when Bump(evt) {
+                return state with { Count: state.Count + evnt.By };
+              }
+            }
+            """);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'evnt'", error.Message);
+        Assert.Contains("did you mean 'evt'?", error.Message);
+    }
+
+    // =========================================================================
+    // Unknown member calls
+    // =========================================================================
+
+    [Fact]
+    public void LinqStyleMemberCall_ProducesTRULIC2002_WithIntrinsicSuggestion()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            pure Names(items: List<String>): List<String> {
+              return items.Select(i => i);
+            }
+            """);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'Select'", error.Message);
+        Assert.Contains("did you mean 'map'?", error.Message);
+        Assert.Equal(3, error.Location.Line);
+    }
+
+    [Theory]
+    [InlineData("Where", "filter")]
+    [InlineData("Aggregate", "fold")]
+    [InlineData("First", "head")]
+    [InlineData("OrderBy", "sort")]
+    public void KnownLinqSynonyms_SuggestTheTrulicIntrinsic(string linqName, string intrinsic)
+    {
+        var diags = Analyze($$"""
+            module Test.Undef
+            pure Use(items: List<String>): List<String> {
+              return items.{{linqName}}(i => i);
+            }
+            """);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains($"'{linqName}'", error.Message);
+        Assert.Contains($"did you mean '{intrinsic}'?", error.Message);
+    }
+
+    [Fact]
+    public void TypoedIntrinsicMemberCall_SuggestsByEditDistance()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            pure Use(items: List<String>): List<String> {
+              return items.mapp(i => i);
+            }
+            """);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'mapp'", error.Message);
+        Assert.Contains("did you mean 'map'?", error.Message);
+    }
+
+    [Fact]
+    public void IntrinsicMemberCall_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            pure Use(items: List<Integer>): List<Integer> {
+              return items.filter(i => i > 0).map(i => i + 1);
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void UfcsMemberCall_ToKnownFunction_NoDiagnostic()
+    {
+        // UFCS lowering may fail to type the receiver, leaving the member call
+        // in place — a member name that resolves to a known function is not an
+        // unknown member.
+        var diags = Analyze("""
+            module Test.Undef
+            pure Clamp(raw: Integer, lo: Integer, hi: Integer): Integer { return raw; }
+            pure Use(x: Integer): Integer {
+              return x.Clamp(0, 10);
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void QualifiedConstructorCall_NoDiagnostic()
+    {
+        // Money.FromString(...)-style qualified calls are extern boundary
+        // constructors, not member calls on a value.
+        var diags = Analyze("""
+            module Test.Undef
+            pure Use(raw: String): Decimal {
+              return Money.FromString(raw);
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void PropertyStyleMemberAccess_NoDiagnostic()
+    {
+        // `.length` is a property access, not a call — member names are only
+        // validated in call position.
+        var diags = Analyze("""
+            module Test.Undef
+            pure Count(items: List<Integer>): Integer {
+              return items.length;
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    // =========================================================================
+    // All errors reported / full pipeline
+    // =========================================================================
+
+    [Fact]
+    public void MultipleUndefinedReferences_AllReported()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            pure Clamp(raw: Integer): Integer { return raw; }
+            pure Use(total: Integer): Integer {
+              let a = Clamps(total);
+              let b = totall;
+              return a + b + missing;
+            }
+            """);
+        var errors = diags.Where(d => d.Code == DiagnosticCodes.UndefinedSymbol).ToList();
+        Assert.Equal(3, errors.Count);
+        Assert.Contains(errors, e => e.Message.Contains("'Clamps'") && e.Location.Line == 4);
+        Assert.Contains(errors, e => e.Message.Contains("'totall'") && e.Location.Line == 5);
+        Assert.Contains(errors, e => e.Message.Contains("'missing'") && e.Location.Line == 6);
+    }
+
+    [Fact]
+    public void UndefinedReference_SurfacedBySemanticAnalyzer()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Undef
+            pure Use(x: Integer): Integer {
+              return Clamps(x);
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == DiagnosticCodes.UndefinedSymbol &&
+            d.Message.Contains("'Clamps'") &&
+            d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void ImportedFunction_NoDiagnostic()
+    {
+        var shared = TrulicParser.Parse("""
+            module Test.Shared
+            pure Clamp(raw: Integer): Integer { return raw; }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.Consumer
+            import Test.Shared
+            pure Use(x: Integer): Integer {
+              return Clamp(x);
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([shared, consumer]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void VerifyBlocks_AreNotWalked()
+    {
+        // Verify rows have their own scoping (subject fields, example refs);
+        // they are outside this analyzer's contract.
+        var diags = Analyze("""
+            module Test.Undef
+            pure Double(n: Integer): Integer
+              verify "doubles" {
+                (2) == 4
+              }
+            { return n + n; }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+}

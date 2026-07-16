@@ -494,11 +494,13 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void Match_Strategy3_DeterministicUnionSelection()
+    public void Match_Strategy3_AmbiguousUnion_NoFalseWarning()
     {
-        // Two unions share variant names; strategy 3 should deterministically
-        // pick the same one regardless of registration order.
-        // Use a non-parameter subject (binary expr) so strategy 1 doesn't short-circuit.
+        // #470: when the subject's declared type can't be resolved and the arm
+        // names are a subset of more than one union, the analyzer must not guess
+        // the lexicographically smallest superset — that produces a spurious
+        // TRULIC2030 against a union the author never named. Here the subject is
+        // an Integer (a + b), which is not either union, so no warning is right.
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
             union Beta { X, Y, Z }
@@ -511,11 +513,100 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        // Alpha comes first lexicographically, so it should be chosen
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_Strategy3_SingleCandidateUnion_StillWarns()
+    {
+        // The un-guessed strategy-3 path is still useful when exactly one union
+        // is a superset of the arm names — the subject type is unresolvable but
+        // the union is unambiguous, so a missing variant is a real gap.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Alpha { X, Y, Z }
+            pure Pick(a: Integer, b: Integer): String {
+              return match a + b {
+                X => "x"
+                Y => "y"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
         Assert.NotNull(warning);
         Assert.Contains("Alpha", warning.Message);
         Assert.Contains("Z", warning.Message);
+    }
+
+    [Fact]
+    public void Match_FieldSubject_ResolvesDeclaredUnion_ExhaustiveNoWarning()
+    {
+        // #470 repro: two unions where one (Alpha) is a strict superset of the
+        // other (Beta). Matching a field declared as Beta and covering both of
+        // Beta's variants is exhaustive; the analyzer must resolve S's declared
+        // type (Beta) instead of guessing the superset Alpha (which would report
+        // 'Pending' uncovered).
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Alpha { Active, Closed, Pending }
+            union Beta { Active, Closed }
+            shape Holder { S: Beta }
+            pure Describe(h: Holder): String {
+              return match h.S {
+                Active => "a"
+                Closed => "c"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+    }
+
+    [Fact]
+    public void Match_FieldSubject_ResolvesDeclaredUnion_NonExhaustiveWarnsOnDeclaredUnion()
+    {
+        // The mirror of the exhaustive case: a field declared as Alpha whose
+        // match omits 'Pending' must warn against Alpha (the declared type),
+        // never against the coincidental superset/subset Beta.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Alpha { Active, Closed, Pending }
+            union Beta { Active, Closed }
+            shape Holder { S: Alpha }
+            pure Describe(h: Holder): String {
+              return match h.S {
+                Active => "a"
+                Closed => "c"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.NotNull(warning);
+        Assert.Contains("Alpha", warning.Message);
+        Assert.Contains("Pending", warning.Message);
+    }
+
+    [Fact]
+    public void Match_FieldSubject_NonUnionField_NoWarning()
+    {
+        // A field access resolving to a known non-union type must short-circuit
+        // (like the bare-parameter strategy-1 guard) rather than falling through
+        // to the bare-name superset search and inventing a union.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Alpha { Active, Closed }
+            shape Holder { Count: Integer }
+            pure Describe(h: Holder): String {
+              return match h.Count {
+                Active => "a"
+                Closed => "c"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
     }
 
     [Fact]
@@ -1088,5 +1179,472 @@ public class TransitionAnalyzerTests
             """);
         var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.ReservedInvalidStateVariant);
+    }
+
+    // =========================================================================
+    // #463 — transition arrows referencing undeclared variants (TRULIC2006)
+    // and invalid `transitions on` target fields (TRULIC2065)
+    // =========================================================================
+
+    [Fact]
+    public void Arrow_UndeclaredSourceVariant_ProducesTRULIC2006()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Confirmed }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Confirm() {
+                  Draftt => Confirmed
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionState);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("Draftt", error.Message);
+        Assert.Contains("Status", error.Message);
+        // Located at the offending arrow, not the `transitions` keyword.
+        Assert.Equal(7, error.Location.Line);
+    }
+
+    [Fact]
+    public void Arrow_UndeclaredTargetVariant_ProducesTRULIC2006()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Confirmed }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Confirm() {
+                  Draft => Confirmedd
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionState);
+        Assert.Contains("Confirmedd", error.Message);
+        Assert.Contains("Status", error.Message);
+        Assert.Equal(7, error.Location.Line);
+    }
+
+    [Fact]
+    public void Arrow_BothVariantsUndeclared_AllErrorsReported()
+    {
+        // A typo on each side of the same arrow must produce two diagnostics —
+        // reporting only the first would hide the second typo until a recompile.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Confirmed }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Confirm() {
+                  Draftt => Confirmedd
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var errors = diags.Where(d => d.Code == DiagnosticCodes.InvalidTransitionState).ToList();
+        Assert.Equal(2, errors.Count);
+        Assert.Contains(errors, e => e.Message.Contains("Draftt"));
+        Assert.Contains(errors, e => e.Message.Contains("Confirmedd"));
+    }
+
+    [Fact]
+    public void Arrow_PayloadCarryingTargetVariant_Undeclared_ProducesTRULIC2006()
+    {
+        // The target of a payload-carrying arrow (`=> Cancelledd(reason)`) is a
+        // CallExpr, not a bare identifier — the check must see through it.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Cancelled(Reason: String) }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Cancel(reason: String) {
+                  Draft => Cancelledd(reason)
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionState);
+        Assert.Contains("Cancelledd", error.Message);
+    }
+
+    [Fact]
+    public void Arrow_DeclaredVariants_QualifiedAndPayload_NoTRULIC2006()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Confirmed, Cancelled(Reason: String) }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Confirm() {
+                  Draft => Status.Confirmed
+                }
+                Cancel(reason: String) {
+                  [Draft, Confirmed] => Cancelled(reason)
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.InvalidTransitionState);
+    }
+
+    [Fact]
+    public void Forbidden_UndeclaredVariants_ProduceTRULIC2006()
+    {
+        // A typo'd variant in a forbidden entry silently never matches, so the
+        // forbidden-path enforcement is bypassed — validate the names here too.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Confirmed, Shipped }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Confirm() {
+                  [Draft, Confirmed, Shipped] => Confirmed
+                }
+                forbidden {
+                  Shippedd => Draftt because "audit trail"
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var errors = diags.Where(d => d.Code == DiagnosticCodes.InvalidTransitionState).ToList();
+        Assert.Equal(2, errors.Count);
+        Assert.Contains(errors, e => e.Message.Contains("Shippedd"));
+        Assert.Contains(errors, e => e.Message.Contains("Draftt"));
+        Assert.All(errors, e => Assert.Equal(10, e.Location.Line));
+    }
+
+    [Fact]
+    public void TransitionsOn_MissingField_ProducesTRULIC2065()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Confirmed }
+            shape Order {
+              Status: Status
+              transitions on Statuss {
+                Confirm() {
+                  Draft => Confirmed
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionTargetField);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("Statuss", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(5, error.Location.Line);
+    }
+
+    [Fact]
+    public void TransitionsOn_NonUnionField_ProducesTRULIC2065()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            shape Order {
+              Count: Integer
+              transitions on Count {
+                Bump() {
+                  Draft => Confirmed
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionTargetField);
+        Assert.Contains("Count", error.Message);
+        Assert.Contains("Integer", error.Message);
+    }
+
+    [Fact]
+    public void TransitionsOn_UnionAliasedField_ProducesTRULIC2065()
+    {
+        // Codegen derives the emitted variant qualifier from the field's declared
+        // type name, so `StatusAlias.Confirmed` would not compile — fail closed
+        // in Trulic terms instead.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status { Draft, Confirmed }
+            type StatusAlias: Status
+            shape Order {
+              S: StatusAlias
+              transitions on S {
+                Confirm() {
+                  Draft => Confirmed
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionTargetField);
+        Assert.Contains("StatusAlias", error.Message);
+        Assert.Contains("Status", error.Message);
+    }
+
+    [Fact]
+    public void TransitionsOn_InvalidField_SurfacedBySemanticAnalyzer()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Trans
+            union Status { Draft, Confirmed }
+            entity Order {
+              Id: Uuid
+              Status: Status
+              transitions on Statuss {
+                Confirm() {
+                  Draft => Confirmed
+                }
+              }
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == DiagnosticCodes.InvalidTransitionTargetField &&
+            d.Message.Contains("Statuss") &&
+            d.Severity == DiagnosticSeverity.Error);
+    }
+
+
+
+    private static FunctionDecl ParseFunction(string source) =>
+        TrulicParser.Parse(source).Declarations.OfType<FunctionDecl>().First();
+
+    [Fact]
+    public void Table_InMatchArmBody_ShadowedRow_ProducesTRULIC2013()
+    {
+        // #498 case 1: the identical table fires TRULIC2013 in direct return
+        // position but was silently skipped as a match-arm body because
+        // FindTables had no MatchExpr case.
+        var func = ParseFunction("""
+            module Test.Table
+            union Kind { Simple, Fancy }
+            pure Price(k: Kind, flag: Boolean): String {
+              return match k {
+                Simple => table (flag) {
+                  (_)    => "any"
+                  (true) => "yes"
+                }
+                Fancy => "fancy"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckTableExhaustiveness(func);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnreachableTableRow);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("row 2", warning.Message);
+        Assert.Contains("row 1", warning.Message);
+        // Location must point at the shadowed row, not the block keyword.
+        Assert.Equal(7, warning.Location.Line);
+    }
+
+    [Fact]
+    public void Table_InIfExpressionBranch_ShadowedRow_ProducesTRULIC2013()
+    {
+        // #498 case 1: an if-expression branch (IfExpr) was likewise invisible.
+        var func = ParseFunction("""
+            module Test.Table
+            pure Price(cond: Boolean, flag: Boolean): String {
+              return if (cond) {
+                table (flag) {
+                  (_)    => "any"
+                  (true) => "yes"
+                }
+              } else { "no" };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckTableExhaustiveness(func);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnreachableTableRow);
+        Assert.Contains("row 2", warning.Message);
+        Assert.Equal(6, warning.Location.Line);
+    }
+
+    [Fact]
+    public void Table_InFunctionCheckClause_NonExhaustive_ProducesTRULIC2014()
+    {
+        // Check-clause expressions are lowered by codegen like any body code,
+        // so tables inside them get the same exhaustiveness analysis.
+        var func = ParseFunction("""
+            module Test.Table
+            error Limits { TooBig }
+            pure Guard(a: Boolean, b: Boolean): Boolean
+              check table (a, b) { (true, true) => true } rejects Limits.TooBig
+            { return a; }
+            """);
+        var diags = TransitionAnalyzer.CheckTableExhaustiveness(func);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveTable);
+        Assert.Contains("3", warning.Message); // 4 combinations, 1 covered
+    }
+
+    private static ProjectionDecl ParseProjectionDecl(string source) =>
+        TrulicParser.Parse(source).Declarations.OfType<ProjectionDecl>().First();
+
+    [Fact]
+    public void Table_InProjectionHandler_ShadowedRow_ProducesTRULIC2013()
+    {
+        // #498 case 2: projection handler bodies were never iterated by phase 6.
+        var projection = ParseProjectionDecl("""
+            module Test.Proj
+            union Evt { Bump(Flag: Boolean) }
+            shape Counter { Count: Integer }
+            projection Counter handles Evt {
+              init { Count: 0, }
+              when Bump(evt) {
+                let flag = evt.Flag;
+                let label = table (flag) {
+                  (_)    => "any"
+                  (true) => "yes"
+                };
+                return state;
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckTableExhaustiveness(projection);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnreachableTableRow);
+        Assert.Contains("row 2", warning.Message);
+        Assert.Equal(10, warning.Location.Line);
+    }
+
+    [Fact]
+    public void Match_InProjectionHandler_NonExhaustive_ProducesTRULIC2030()
+    {
+        // #498 case 2 repro: `match evt.L { Low => 1 }` over a two-variant union
+        // inside a `when` handler produced no diagnostic while the identical
+        // match in a pure function fired TRULIC2030.
+        var module = TrulicParser.Parse("""
+            module Test.Proj
+            union Level { Low, High }
+            union Evt { Bump(L: Level) }
+            shape Counter { Count: Integer }
+            projection Counter handles Evt {
+              init { Count: 0, }
+              when Bump(evt) {
+                let n = match evt.L { Low => 1 };
+                return state with { Count: state.Count + n };
+              }
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var projection = module.Declarations.OfType<ProjectionDecl>().First();
+
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(projection, symbols);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.Contains("Level", warning.Message);
+        Assert.Contains("High", warning.Message);
+        Assert.Equal(8, warning.Location.Line);
+    }
+
+    [Fact]
+    public void Match_InProjectionInitBlock_NonExhaustive_ProducesTRULIC2030()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Proj
+            union Level { Low, High }
+            union Evt { Bump }
+            shape Counter { Count: Integer }
+            pure Seed(): Level { return Level.Low; }
+            projection Counter handles Evt {
+              init { Count: match Seed() { Low => 0 }, }
+              when Bump(evt) { return state; }
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var projection = module.Declarations.OfType<ProjectionDecl>().First();
+
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(projection, symbols);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.Contains("High", warning.Message);
+    }
+
+    [Fact]
+    public void Match_InShapeCheckClause_NonExhaustive_ProducesTRULIC2030()
+    {
+        // #498 case 2: shape/entity-level check expressions were never analyzed.
+        // The field scope seeds the subject type, so `match Status` resolves to
+        // the declared union rather than falling back to the bare-name search.
+        var module = TrulicParser.Parse("""
+            module Test.Check
+            union Status { Draft, Active, Archived }
+            error Bad { NotAllowed }
+            shape Order {
+              Status: Status
+              check match Status { Draft => true, Active => true } rejects Bad.NotAllowed
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var shape = module.Declarations.OfType<ShapeDecl>().First();
+
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(shape.Checks, shape.Fields, symbols);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.Contains("Status", warning.Message);
+        Assert.Contains("Archived", warning.Message);
+        Assert.Equal(6, warning.Location.Line);
+    }
+
+    [Fact]
+    public void Reach_AllPositions_SurfacedBySemanticAnalyzer()
+    {
+        // Full-pipeline lock (#498): one module with a reach hole of each kind —
+        // a shadowed table in a match arm, a non-exhaustive match in a projection
+        // handler, and a non-exhaustive match in an entity check — must produce
+        // all three diagnostics through SemanticAnalyzer, with exact counts so a
+        // mis-mapped position can't hide behind another's diagnostic.
+        var module = TrulicParser.Parse("""
+            module Test.Reach
+            union Level { Low, High }
+            union Evt { Bump(L: Level) }
+            error Bad { NotAllowed }
+            union Kind { Simple, Fancy }
+            pure Price(k: Kind, flag: Boolean): String {
+              return match k {
+                Simple => table (flag) {
+                  (_)    => "any"
+                  (true) => "yes"
+                }
+                Fancy => "fancy"
+                _ => "other"
+              };
+            }
+            shape Counter { Count: Integer }
+            projection Counter handles Evt {
+              init { Count: 0, }
+              when Bump(evt) {
+                let n = match evt.L { Low => 1 };
+                return state with { Count: state.Count + n };
+              }
+            }
+            entity Order {
+              Id: Uuid
+              L: Level
+              check match L { Low => true } rejects Bad.NotAllowed
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.Equal(1, result.Diagnostics.Count(d => d.Code == DiagnosticCodes.UnreachableTableRow));
+        var nonExhaustive = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.NonExhaustiveMatch)
+            .ToList();
+        Assert.Equal(2, nonExhaustive.Count);
+        Assert.Contains(nonExhaustive, d => d.Message.Contains("High") && d.Location.Line == 20);
+        Assert.Contains(nonExhaustive, d => d.Message.Contains("High") && d.Location.Line == 27);
     }
 }

@@ -76,14 +76,24 @@ public sealed class TypeChecker
         var resolved = _symbols.ResolveType(typeRef.Name, includeErrorTypes);
         if (resolved is null && !_typeParamsInScope.Contains(typeRef.Name))
         {
+            // #391: offer a Damerau-Levenshtein "did you mean?" over every
+            // resolvable type name, so a typo'd type is a one-edit fix.
+            var suggestion = Syntax.Parsing.Suggestions.ClosestKeyword(
+                typeRef.Name, _symbols.TypeNameCandidates(includeErrorTypes));
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UndefinedType,
-                $"Type '{typeRef.Name}' is not defined",
+                suggestion is null
+                    ? $"Type '{typeRef.Name}' is not defined"
+                    : $"Type '{typeRef.Name}' is not defined; did you mean '{suggestion}'?",
                 DiagnosticSeverity.Error,
                 typeRef.Location));
         }
 
-        // Check generic arity for user-declared types with type parameters
+        // Check generic arity. #463: this must cover the whole vocabulary —
+        // built-in generics (a bare `List` or one-arg `Map` emits uncompilable
+        // C#), type args on non-generic declarations and built-in scalars
+        // (`Point<Integer>`, `Integer<String>`), and user generics — not just
+        // user-declared types with a nonzero arity.
         if (resolved is not null)
         {
             var expectedArity = resolved.Declaration switch
@@ -91,10 +101,11 @@ public sealed class TypeChecker
                 ShapeDecl s => s.TypeParams.Count,
                 EntityDecl en => en.TypeParams.Count,
                 UnionDecl u => u.TypeParams.Count,
+                BuiltInMarker b => BuiltInGenericArity(b.TypeName),
                 _ => 0
             };
 
-            if (expectedArity > 0 && typeRef.TypeArgs.Count != expectedArity)
+            if (typeRef.TypeArgs.Count != expectedArity)
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.GenericArityMismatch,
@@ -107,6 +118,20 @@ public sealed class TypeChecker
         foreach (var arg in typeRef.TypeArgs)
             CheckTypeRef(arg);
     }
+
+    /// <summary>
+    /// Declared arity of the built-in generic containers; every other built-in
+    /// (scalars, domain primitives, built-in error types) is non-generic.
+    /// Mirrors <c>SymbolTable.BuiltInGenericNames</c>.
+    /// </summary>
+    private static int BuiltInGenericArity(string name) => name switch
+    {
+        "List" => 1,
+        "Option" => 1,
+        "Map" => 2,
+        "Result" => 2,
+        _ => 0
+    };
 
     // -----------------------------------------------------------------------
     // Shape / Entity
@@ -296,14 +321,17 @@ public sealed class TypeChecker
 
         foreach (var required in trait.Fields)
         {
-            // Direct field match
+            // Direct field match. #463: compare the full parameterized type,
+            // not just the outer name — `List<Money>` must not satisfy a trait
+            // field requiring `List<Decimal>` (codegen emits the trait as a C#
+            // interface, so the mismatch surfaces as an uncompilable .g.cs).
             if (fieldTypes.TryGetValue(required.Name, out var actual))
             {
-                if (actual.Name != required.Type.Name)
+                if (!TypeRef.StructurallyEquals(actual, required.Type))
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.TraitNotSatisfied,
-                        $"{capitalizedKind} '{declName}' field '{required.Name}' has type '{actual.Name}' but trait '{trait.Name}' requires '{required.Type.Name}'",
+                        $"{capitalizedKind} '{declName}' field '{required.Name}' has type '{actual.Format()}' but trait '{trait.Name}' requires '{required.Type.Format()}'",
                         DiagnosticSeverity.Error,
                         declLocation));
                 }
@@ -311,13 +339,35 @@ public sealed class TypeChecker
             // Alias mapping via implement block
             else if (aliasMap.TryGetValue(required.Name, out var sourcePath))
             {
-                if (!fieldTypes.ContainsKey(sourcePath[0]))
+                var mappingLocation = implementBlock!.Mappings
+                    .First(m => m.TraitField == required.Name).Location;
+                if (!fieldTypes.TryGetValue(sourcePath[0], out var rootType))
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.InvalidTraitFieldAlias,
                         $"Implement block for '{trait.Name}' maps '{required.Name}' to '{string.Join(".", sourcePath)}', but field '{sourcePath[0]}' does not exist on {kind} '{declName}'",
                         DiagnosticSeverity.Error,
-                        implementBlock!.Mappings.First(m => m.TraitField == required.Name).Location));
+                        mappingLocation));
+                }
+                else
+                {
+                    // #463: existence alone is not conformance — the mapped
+                    // path's resolved type must match the trait requirement.
+                    // Paths that traverse a type whose fields the module can't
+                    // see (a built-in, an unresolved import) stay unchecked, as
+                    // before.
+                    var mappedType = ResolveFieldPathType(rootType, sourcePath);
+                    if (mappedType is not null &&
+                        !TypeRef.StructurallyEquals(mappedType, required.Type))
+                    {
+                        _diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.TraitNotSatisfied,
+                            $"{capitalizedKind} '{declName}' maps trait field '{required.Name}' to " +
+                            $"'{string.Join(".", sourcePath)}' of type '{mappedType.Format()}' but " +
+                            $"trait '{trait.Name}' requires '{required.Type.Format()}'",
+                            DiagnosticSeverity.Error,
+                            mappingLocation));
+                    }
                 }
             }
             // Missing entirely
@@ -330,6 +380,31 @@ public sealed class TypeChecker
                     declLocation));
             }
         }
+    }
+
+    /// <summary>
+    /// Resolves the type at the end of a dotted field path whose first segment
+    /// has type <paramref name="rootType"/>, walking shape/entity field
+    /// declarations. Returns null when any intermediate type's fields are not
+    /// visible (built-in, trait, unresolved), leaving that path unchecked.
+    /// </summary>
+    private TypeRef? ResolveFieldPathType(TypeRef rootType, IReadOnlyList<string> path)
+    {
+        var current = rootType;
+        for (var i = 1; i < path.Count; i++)
+        {
+            var fields = _symbols.ResolveType(current.Name)?.Declaration switch
+            {
+                ShapeDecl s => s.Fields,
+                EntityDecl e => e.Fields,
+                _ => null
+            };
+            var next = fields?.FirstOrDefault(f => f.Name == path[i])?.Type;
+            if (next is null)
+                return null;
+            current = next;
+        }
+        return current;
     }
 
     // -----------------------------------------------------------------------
@@ -417,18 +492,38 @@ public sealed class TypeChecker
             CheckWithExpressionsInNode(block.TrailingExpr);
     }
 
+    // #463: this walk must reach every expression position — a with-expression
+    // nested under member access, binary/unary operators, construct values,
+    // list literals, table cells, emit/reject payloads, or a match-arm block
+    // body used to skip validation entirely and ship the invalid field to
+    // codegen, which emitted an uncompilable .g.cs.
     private void CheckWithExpressionsInNode(AstNode node)
     {
         switch (node)
         {
             case WithExpr withExpr:
                 CheckWithExpr(withExpr);
+                CheckWithExpressionsInNode(withExpr.Base);
+                foreach (var assignment in withExpr.Assignments)
+                    CheckWithExpressionsInNode(assignment);
+                break;
+            case Block block:
+                CheckWithExpressionsInBlock(block);
                 break;
             case LetStatement let:
                 CheckWithExpressionsInNode(let.Value);
                 break;
             case ReturnStatement ret:
                 CheckWithExpressionsInNode(ret.Value);
+                break;
+            case RejectStatement reject:
+                CheckWithExpressionsInNode(reject.Error);
+                break;
+            case EmitStatement emit:
+                CheckWithExpressionsInNode(emit.Event);
+                break;
+            case ExprStatement exprStmt:
+                CheckWithExpressionsInNode(exprStmt.Expression);
                 break;
             case IfStatement ifStmt:
                 CheckWithExpressionsInNode(ifStmt.Condition);
@@ -444,11 +539,62 @@ public sealed class TypeChecker
             case MatchExpr matchExpr:
                 CheckWithExpressionsInNode(matchExpr.Subject);
                 foreach (var arm in matchExpr.Arms)
+                {
+                    if (arm.Guard is not null)
+                        CheckWithExpressionsInNode(arm.Guard);
                     CheckWithExpressionsInNode(arm.Body);
+                }
                 break;
             case CallExpr call:
+                CheckWithExpressionsInNode(call.Target);
                 foreach (var arg in call.Arguments)
                     CheckWithExpressionsInNode(arg);
+                break;
+            case BinaryExpr bin:
+                CheckWithExpressionsInNode(bin.Left);
+                CheckWithExpressionsInNode(bin.Right);
+                break;
+            case UnaryExpr un:
+                CheckWithExpressionsInNode(un.Operand);
+                break;
+            case MemberAccessExpr member:
+                CheckWithExpressionsInNode(member.Object);
+                break;
+            case IndexExpr index:
+                CheckWithExpressionsInNode(index.Collection);
+                CheckWithExpressionsInNode(index.Index);
+                break;
+            case ListExpr list:
+                foreach (var element in list.Elements)
+                    CheckWithExpressionsInNode(element);
+                break;
+            case SomeExpr some:
+                CheckWithExpressionsInNode(some.Value);
+                break;
+            case ConstructExpr construct:
+                foreach (var assignment in construct.Assignments)
+                    CheckWithExpressionsInNode(assignment);
+                break;
+            case FieldAssignment fieldAssignment:
+                CheckWithExpressionsInNode(fieldAssignment.Value);
+                break;
+            case IndexedFieldAssignment indexed:
+                foreach (var segment in indexed.Segments)
+                    if (segment.Index is not null)
+                        CheckWithExpressionsInNode(segment.Index);
+                CheckWithExpressionsInNode(indexed.Value);
+                break;
+            case TableExpr tableExpr:
+                foreach (var row in tableExpr.Rows)
+                {
+                    foreach (var pattern in row.Patterns)
+                        CheckWithExpressionsInNode(pattern);
+                    CheckWithExpressionsInNode(row.Result);
+                }
+                break;
+            case RoundedDivisionExpr rounded:
+                CheckWithExpressionsInNode(rounded.Left);
+                CheckWithExpressionsInNode(rounded.Right);
                 break;
             case LambdaExpr lambda:
                 CheckWithExpressionsInNode(lambda.Body);

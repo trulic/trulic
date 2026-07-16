@@ -263,6 +263,22 @@ public sealed class SymbolTable
     /// <summary>All registered function entries.</summary>
     public IEnumerable<SymbolEntry> AllFunctions => _functions.Values;
 
+    /// <summary>
+    /// Every type name that would resolve — registered (including imported and
+    /// alias-qualified) plus built-ins — as "did you mean?" candidates for the
+    /// undefined-type diagnostic (#391).
+    /// </summary>
+    public IReadOnlyList<string> TypeNameCandidates(bool includeErrorTypes = false)
+    {
+        var candidates = new List<string>(_types.Count + BuiltInTypeNames.Count + BuiltInGenericNames.Count);
+        candidates.AddRange(_types.Keys);
+        candidates.AddRange(BuiltInTypeNames);
+        candidates.AddRange(BuiltInGenericNames);
+        if (includeErrorTypes)
+            candidates.AddRange(BuiltInErrorNames);
+        return candidates;
+    }
+
     private HashSet<string>? _transitionRejectionUnions;
 
     /// <summary>

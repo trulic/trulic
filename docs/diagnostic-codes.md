@@ -31,7 +31,7 @@
 | TRULIC2003 | DuplicateDeclaration |
 | TRULIC2004 | TypeMismatch |
 | TRULIC2005 | TraitNotSatisfied |
-| TRULIC2006 | InvalidTransitionState _(reserved — no emit site yet)_ |
+| TRULIC2006 | InvalidTransitionState |
 | TRULIC2007 | UndeclaredRejection _(reserved — no emit site yet)_ |
 | TRULIC2008 | InvalidCapability |
 | TRULIC2009 | UnresolvedImport |
@@ -89,6 +89,7 @@
 | TRULIC2062 | ExampleMissingField |
 | TRULIC2063 | UnsupportedTagFieldType |
 | TRULIC2064 | ExternCheckRequiresResultReturn |
+| TRULIC2065 | InvalidTransitionTargetField |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

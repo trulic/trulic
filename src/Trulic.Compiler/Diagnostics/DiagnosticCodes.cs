@@ -414,6 +414,7 @@ public static class DiagnosticCodes
     /// </summary>
     public const string DuplicateModule = "TRULIC2060";
 
+    /// <summary>
     /// A union or error declares a variant with the same name as the union
     /// itself (#502). The variant's backing record and static factory member
     /// would collide with the enclosing generated type (CS0509/CS0542), so the
@@ -448,6 +449,16 @@ public static class DiagnosticCodes
     /// <c>Result&lt;T, E&gt;</c> with the error type the checks reject into.
     /// </summary>
     public const string ExternCheckRequiresResultReturn = "TRULIC2064";
+
+    /// <summary>
+    /// A <c>transitions on &lt;field&gt;</c> clause names a field that does not
+    /// exist on the declaring shape/entity, or whose type is not a directly
+    /// declared union (#463). Codegen derives the emitted variant qualifier
+    /// from the field's declared type name, so a missing field, a primitive
+    /// field, or a union reached only through a type alias would all emit
+    /// uncompilable C# — surface the error in Trulic terms instead.
+    /// </summary>
+    public const string InvalidTransitionTargetField = "TRULIC2065";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

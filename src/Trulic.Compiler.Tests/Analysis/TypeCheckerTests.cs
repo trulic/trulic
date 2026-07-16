@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -405,9 +406,10 @@ public class TypeCheckerTests
     [Fact]
     public void GenericShape_UsedWithCorrectArity_NoErrors()
     {
+        // Items is List<T>: a bare `List` is itself an arity error since #463.
         var genericShape = new ShapeDecl(
             "Page", ["T"], [],
-            [MakeField("Items", "List")],
+            [new FieldDecl("Items", new TypeRef("List", [TypeRef.Simple("T")], Loc), [], null, null, Loc)],
             [], null, [], [], [], null, Loc);
 
         var consumer = MakeShape("Catalog",
@@ -900,5 +902,352 @@ public class TypeCheckerTests
         var diagnostics = CheckModule(trait, shape);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.DuplicateFieldName);
+    }
+
+    // =========================================================================
+    // #463 — built-in generic arity & type args on non-generic types
+    // =========================================================================
+
+    private static IReadOnlyList<Diagnostic> CheckParsed(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        return new TypeChecker(symbols).Check(module);
+    }
+
+    [Theory]
+    [InlineData("List", 1)]
+    [InlineData("Option", 1)]
+    [InlineData("Map", 2)]
+    [InlineData("Result", 2)]
+    public void BareBuiltInGeneric_ProducesTRULIC2019(string name, int expectedArity)
+    {
+        var diagnostics = CheckParsed($$"""
+            module Test.Arity
+            shape Holder {
+              Value: {{name}}
+            }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.GenericArityMismatch);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains($"'{name}'", error.Message);
+        Assert.Contains($"expects {expectedArity}", error.Message);
+        Assert.Contains("got 0", error.Message);
+        Assert.Equal(3, error.Location.Line);
+    }
+
+    [Fact]
+    public void MapWithOneArg_ProducesTRULIC2019()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Arity
+            shape Holder {
+              Value: Map<String>
+            }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.GenericArityMismatch);
+        Assert.Contains("'Map'", error.Message);
+        Assert.Contains("expects 2", error.Message);
+        Assert.Contains("got 1", error.Message);
+    }
+
+    [Fact]
+    public void TypeArgsOnNonGenericShape_ProducesTRULIC2019()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Arity
+            shape Point {
+              X: Integer
+            }
+            shape Holder {
+              Value: Point<Integer>
+            }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.GenericArityMismatch);
+        Assert.Contains("'Point'", error.Message);
+        Assert.Contains("got 1", error.Message);
+        Assert.Equal(6, error.Location.Line);
+    }
+
+    [Fact]
+    public void TypeArgsOnBuiltInScalar_ProducesTRULIC2019()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Arity
+            shape Holder {
+              Value: Integer<String>
+            }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.GenericArityMismatch);
+        Assert.Contains("'Integer'", error.Message);
+    }
+
+    [Fact]
+    public void BuiltInGenerics_CorrectArity_NoErrors()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Arity
+            error ParseError { Bad }
+            shape Holder {
+              Items: List<Integer>
+              Index: Map<String, Integer>
+              Maybe: Option<DateTime>
+              Nested: List<Map<String, List<Integer>>>
+            }
+            pure Parse(raw: String): Result<Integer, ParseError> {
+              return Result.Ok(1);
+            }
+            """);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.GenericArityMismatch);
+    }
+
+    [Fact]
+    public void MultipleArityErrors_AllReported()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Arity
+            shape Holder {
+              A: List
+              B: Map<String>
+            }
+            """);
+        var errors = diagnostics.Where(d => d.Code == DiagnosticCodes.GenericArityMismatch).ToList();
+        Assert.Equal(2, errors.Count);
+        Assert.Contains(errors, e => e.Message.Contains("'List'") && e.Location.Line == 3);
+        Assert.Contains(errors, e => e.Message.Contains("'Map'") && e.Location.Line == 4);
+    }
+
+    // =========================================================================
+    // #463 — trait conformance compares full parameterized types
+    // =========================================================================
+
+    [Fact]
+    public void TraitField_GenericTypeArgMismatch_ProducesTRULIC2005()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Traits
+            trait Priced {
+              Amounts: List<Decimal>
+            }
+            shape Order : Priced {
+              Amounts: List<Money>
+            }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+        Assert.Contains("'Amounts'", error.Message);
+        Assert.Contains("List<Money>", error.Message);
+        Assert.Contains("List<Decimal>", error.Message);
+    }
+
+    [Fact]
+    public void TraitField_GenericTypeArgsMatch_NoErrors()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Traits
+            trait Priced {
+              Amounts: List<Decimal>
+            }
+            shape Order : Priced {
+              Amounts: List<Decimal>
+            }
+            """);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+    }
+
+    [Fact]
+    public void TraitField_AliasMapped_TypeMismatch_ProducesTRULIC2005()
+    {
+        // The implement block maps the trait field to an existing shape field of
+        // the wrong type — existence used to be the only check.
+        var diagnostics = CheckParsed("""
+            module Test.Traits
+            trait Billable {
+              Total: Money
+            }
+            shape Order : Billable {
+              GrandTotal: Integer
+              implement Billable {
+                Total = GrandTotal
+              }
+            }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+        Assert.Contains("'Total'", error.Message);
+        Assert.Contains("GrandTotal", error.Message);
+        Assert.Contains("Integer", error.Message);
+        Assert.Contains("Money", error.Message);
+        Assert.Equal(8, error.Location.Line);
+    }
+
+    [Fact]
+    public void TraitField_AliasMapped_NestedPath_TypeMatch_NoErrors()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Traits
+            trait Billable {
+              Total: Money
+            }
+            shape Pricing {
+              GrandTotal: Money
+            }
+            shape Order : Billable {
+              Prices: Pricing
+              implement Billable {
+                Total = Prices.GrandTotal
+              }
+            }
+            """);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+    }
+
+    [Fact]
+    public void TraitField_AliasMapped_NestedPath_TypeMismatch_ProducesTRULIC2005()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Traits
+            trait Billable {
+              Total: Money
+            }
+            shape Pricing {
+              GrandTotal: Integer
+            }
+            shape Order : Billable {
+              Prices: Pricing
+              implement Billable {
+                Total = Prices.GrandTotal
+              }
+            }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+        Assert.Contains("Prices.GrandTotal", error.Message);
+        Assert.Contains("Money", error.Message);
+    }
+
+    // =========================================================================
+    // #391 — "did you mean?" suggestions on TRULIC2001
+    // =========================================================================
+
+    [Fact]
+    public void UndefinedType_CloseToDeclaredType_SuggestsIt()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Suggest
+            shape Order { Total: Decimal }
+            pure Use(o: Ordr): Decimal {
+              return 0.0;
+            }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+        Assert.Contains("'Ordr'", error.Message);
+        Assert.Contains("did you mean 'Order'?", error.Message);
+        Assert.Equal(3, error.Location.Line);
+    }
+
+    [Fact]
+    public void UndefinedType_CloseToBuiltIn_SuggestsIt()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Suggest
+            shape Holder { Amount: Decimel }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+        Assert.Contains("'Decimel'", error.Message);
+        Assert.Contains("did you mean 'Decimal'?", error.Message);
+    }
+
+    [Fact]
+    public void UndefinedType_NoCloseName_NoSuggestion()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Suggest
+            shape Holder { Value: Zzzzqqqq }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+        Assert.Contains("'Zzzzqqqq'", error.Message);
+        Assert.DoesNotContain("did you mean", error.Message);
+    }
+
+    // =========================================================================
+    // #463 — with-expression field validation in nested positions
+    // =========================================================================
+
+    [Fact]
+    public void WithExpr_NestedInBinaryExpr_InvalidField_ProducesTRULIC2010()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.With
+            shape Point { X: Integer }
+            pure Bump(p: Point): Boolean {
+              return (Point { X: 1 } with { BadField: 2 }) == p;
+            }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
+        Assert.Contains("'BadField'", error.Message);
+        Assert.Contains("'Point'", error.Message);
+        Assert.Equal(4, error.Location.Line);
+    }
+
+    [Fact]
+    public void WithExpr_NestedInListLiteral_InvalidField_ProducesTRULIC2010()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.With
+            shape Point { X: Integer }
+            pure Bumps(p: Point): List<Point> {
+              return [Point { X: 1 } with { BadField: 2 }];
+            }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
+        Assert.Contains("'BadField'", error.Message);
+    }
+
+    [Fact]
+    public void WithExpr_NestedInConstructValue_InvalidField_ProducesTRULIC2010()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.With
+            shape Point { X: Integer }
+            shape Wrapper { Inner: Point }
+            pure Wrap(p: Point): Wrapper {
+              return Wrapper { Inner: Point { X: 1 } with { BadField: 2 } };
+            }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
+        Assert.Contains("'BadField'", error.Message);
+    }
+
+    [Fact]
+    public void WithExpr_NestedInMatchArmBlockBody_InvalidField_ProducesTRULIC2010()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.With
+            union Kind { Simple, Fancy }
+            shape Point { X: Integer }
+            pure Pick(k: Kind, p: Point): Point {
+              return match k {
+                Simple => { return Point { X: 1 } with { BadField: 2 }; }
+                Fancy  => p
+              };
+            }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
+        Assert.Contains("'BadField'", error.Message);
+    }
+
+    [Fact]
+    public void WithExpr_MultipleInvalidFields_AllReported()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.With
+            shape Point { X: Integer }
+            pure Bump(p: Point): Boolean {
+              return (Point { X: 1 } with { Bad1: 2 }) == (Point { X: 2 } with { Bad2: 3 });
+            }
+            """);
+        var errors = diagnostics.Where(d => d.Code == DiagnosticCodes.InvalidFieldAccess).ToList();
+        Assert.Equal(2, errors.Count);
+        Assert.Contains(errors, e => e.Message.Contains("'Bad1'"));
+        Assert.Contains(errors, e => e.Message.Contains("'Bad2'"));
     }
 }
