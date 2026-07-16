@@ -123,6 +123,58 @@ pure Bump(q: Quantity): Integer
     }
 
     // ----------------------------------------------------------------------
+    // Conjecture sampler — the same constraint hole in the sampling envelope.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Sampler_OverRefinedAliasBinding_SkipsExcludedValues()
+    {
+        // The sampler draws from the base sort (Integer), so without the
+        // alias constraint the boundary values 0 and -1 produce impossible
+        // counter-examples the type excludes.
+        var module = TrulicParser.Parse(@"
+module T
+
+type Quantity: Integer check value > 0 rejects Inv(Integer)
+
+pure Bump(q: Quantity): Integer
+  conjecture ""bumped quantity is at least two"" forall (q) {
+    (q) >= 2
+  }
+{
+  return q + 1;
+}
+");
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
+        var r = ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, seed: 0xC0FFEE, caseCount: 50);
+        Assert.NotEqual(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void Sampler_OverUnrefinedAlias_StillFindsCounterExample()
+    {
+        // Control: an unconstrained alias must keep failing at q = 0 — the
+        // constraint filter must not blanket-verify.
+        var module = TrulicParser.Parse(@"
+module T
+
+type Amount: Integer
+
+pure Bump(q: Amount): Integer
+  conjecture ""bumped amount is at least two"" forall (q) {
+    (q) >= 2
+  }
+{
+  return q + 1;
+}
+");
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
+        var r = ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, seed: 0xC0FFEE, caseCount: 50);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
     // Match-exhaustiveness subjects typed by refined aliases.
     // ----------------------------------------------------------------------
 
