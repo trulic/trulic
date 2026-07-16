@@ -176,6 +176,17 @@ public static class ProofRefusalPredicate
             }
         }
 
+        // The enclosing function's own `check … rejects` preconditions are
+        // assumed as antecedents by the encoder (#499), so a refusing construct
+        // in a check (a non-exact `/`, an out-of-module or extern call) would
+        // otherwise be encoded — or silently dropped — behind the gate. Walk
+        // the check conditions here so such proofs refuse rather than dispatch.
+        foreach (var check in enclosingFunction.Checks)
+        {
+            var r = walker.WalkExpression(check.Condition);
+            if (r is not null) return r;
+        }
+
         // The function body is invoked implicitly by every (args) tuple.
         if (enclosingFunction.Body is { } body)
         {
@@ -446,6 +457,14 @@ public static class ProofRefusalPredicate
             if (!_visiting.Add(name)) return null;
             try
             {
+                // The callee's own preconditions are assumed when its body is
+                // inlined (#499), so a refusing construct in a callee check must
+                // refuse the whole proof — mirror the enclosing-function walk.
+                foreach (var check in callee.Checks)
+                {
+                    var cr = WalkExpression(check.Condition);
+                    if (cr is not null) return cr;
+                }
                 return WalkBlock(callee.Body);
             }
             finally

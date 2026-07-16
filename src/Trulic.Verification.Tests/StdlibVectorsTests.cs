@@ -59,4 +59,27 @@ public class StdlibVectorsTests
             .ToList();
         Assert.True(bad.Count == 0, "Vectors did not pass:\n" + string.Join("\n", bad));
     }
+
+    [Fact]
+    public void SecurityPbkdf2_ParameterFloors_HaveExecutingRejectionVectors()
+    {
+        // #436: Pbkdf2/Pbkdf2Bytes enforce salt >= 8 bytes and
+        // iterations >= 100_000 via check clauses, each exercised by a
+        // "parameter floors reject" block with one WeakSalt and one
+        // WeakIterations row. Entry names follow VerifyEntryNaming:
+        // {fn}_{sanitized block name}_Case{n}.
+        var run = RunModule("Security.trulic");
+
+        foreach (var fn in new[] { "Pbkdf2", "Pbkdf2Bytes" })
+        {
+            foreach (var caseIndex in new[] { 1, 2 })
+            {
+                var entryName = $"{fn}_parameter_floors_reject_Case{caseIndex}";
+                var row = run.Results.SingleOrDefault(r => r.EntryName == entryName);
+                Assert.True(row is not null,
+                    $"Expected rejection vector entry '{entryName}'; found none.");
+                Assert.Equal(VerificationState.Verified, row!.State);
+            }
+        }
+    }
 }

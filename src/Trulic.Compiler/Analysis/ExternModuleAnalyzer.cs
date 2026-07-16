@@ -52,6 +52,22 @@ public static class ExternModuleAnalyzer
                                 DiagnosticSeverity.Error,
                                 proof.Location));
                         }
+                        // Check clauses guard the wrapper by constructing a
+                        // variant of the extern's declared error type; without
+                        // a Result<T, E> return the effective error is the
+                        // synthetic ExternFault and the rejection could never
+                        // be constructed (TRULIC2064).
+                        if (fn.Checks.Count > 0
+                            && fn.ReturnType is not { Name: "Result", TypeArgs.Count: 2 })
+                        {
+                            diagnostics.Add(new Diagnostic(
+                                DiagnosticCodes.ExternCheckRequiresResultReturn,
+                                $"extern '{fn.Name}' has 'check' clauses but no 'Result<T, E>' return type: a check rejects into the " +
+                                "extern's declared error type, which only exists on the Result form. Declare the return as " +
+                                "'Result<T, E>' with the error type the checks reject into.",
+                                DiagnosticSeverity.Error,
+                                fn.Checks[0].Location));
+                        }
                         // The exported surface should publish test vectors that
                         // pin the bundled impl. A vector-less `public extern`
                         // warns (TRULIC3014); bare internal externs are exempt.

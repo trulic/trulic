@@ -225,6 +225,79 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
+    public void ExternWithCheckClause_RejectsBelowFloor_AndRunsImplAboveIt()
+    {
+        var asm = CompileToAssembly("""
+            extern module Test.Ext impl "Ext.impl.cs"
+
+            error HashError {
+              WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+            }
+
+            public extern Derive(password: String, salt: Bytes): Result<String, HashError>
+              check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+            """, """
+            using System;
+            using Trulic.Runtime;
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial Result<string, HashError> Derive__Impl(string password, byte[] salt) =>
+                    Result.Ok<string, HashError>(password + ":" + salt.Length);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Ext", "Derive");
+
+        // Below the floor: the guard rejects before the impl runs.
+        var rejected = method.Invoke(null, ["pw", new byte[4]])!;
+        Assert.True((bool)PropertyOf(rejected, "IsError")!);
+        var error = PropertyOf(rejected, "Error")!;
+        Assert.Equal("WeakSalt", error.GetType().Name);
+        Assert.Equal(4, PropertyOf(error, "ActualLength"));
+        Assert.Equal(8, PropertyOf(error, "MinimumLength"));
+
+        // At the floor: the impl executes normally.
+        var accepted = method.Invoke(null, ["pw", new byte[8]])!;
+        Assert.True((bool)PropertyOf(accepted, "IsOk")!);
+        Assert.Equal("pw:8", PropertyOf(accepted, "Value"));
+    }
+
+    [Fact]
+    public void ExternWithCheckClause_ThrowingImpl_StillMapsToUnexpected()
+    {
+        // Checks must not disturb the exception boundary: an impl throw is
+        // still converted to the injected Unexpected variant.
+        var asm = CompileToAssembly("""
+            extern module Test.Ext impl "Ext.impl.cs"
+
+            error HashError {
+              WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+            }
+
+            public extern Derive(password: String, salt: Bytes): Result<String, HashError>
+              check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+            """, """
+            using System;
+            using Trulic.Runtime;
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial Result<string, HashError> Derive__Impl(string password, byte[] salt) =>
+                    throw new InvalidOperationException("boom");
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Ext", "Derive");
+        var result = method.Invoke(null, ["pw", new byte[8]])!;
+
+        Assert.True((bool)PropertyOf(result, "IsError")!);
+        var error = PropertyOf(result, "Error")!;
+        Assert.Equal("Unexpected", error.GetType().Name);
+        Assert.Equal("boom", PropertyOf(error, "Detail"));
+    }
+
+    [Fact]
     public void Lambda_ParameterCollidesWithCSharpKeyword_RunsCorrectly()
     {
         // `params` collides with a C# reserved keyword; the emitter must

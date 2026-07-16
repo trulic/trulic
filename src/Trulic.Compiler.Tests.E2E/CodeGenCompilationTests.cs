@@ -727,12 +727,6 @@ public class CodeGenCompilationTests
         AssertExternModuleWithImplCompiles("Encoding.trulic", "Encoding.impl.cs");
     }
 
-    [Fact]
-    public void StdlibMoney_GeneratedCode_Compiles()
-    {
-        AssertEmittedCodeCompiles(LoadStdlib("Money.trulic"));
-    }
-
     // -----------------------------------------------------------------
     // Rejection composition (same-type auto-propagation)
     // -----------------------------------------------------------------

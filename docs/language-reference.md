@@ -1421,6 +1421,8 @@ Trulic supports both **LINQ-style** (Fluent C#) and **Functional-style** naming 
 | Sorting        | `.OrderBy(x => ...)`   | `.sort(x => ...)`                   |
 | First Item     | `.FirstOrNone()`       | `.head()`                           |
 
+**Count-driven construction**: `List.Repeat(item, count)` builds a list of `count` copies of `item` (empty for a non-positive count) — the bounded companion to the `[...]` literal when the length is a runtime value, e.g. equal allocation weights. `List.Repeat(item, 0)` also serves as the typed empty seed for a `.fold`, since a bare `[]` cannot infer its element type.
+
 ## 3.13 Iteration (Bounded)
 
 Trulic supports bounded iteration over collections using a `foreach` loop to align with C# familiarity. Unbounded `while` loops are intentionally disallowed to preserve predictability and ensure all iteration is tied to a known collection size.
@@ -1600,6 +1602,8 @@ The compiler emits the wrapper as a `public static partial class` with a renamed
 `ExternFault` is a built-in error union, available everywhere without an import, with the single variant `Unexpected(Extern: String, ExceptionType: String, Detail: String)`. Callers must handle or propagate that implicit rejection exactly like any other `rejects` flow, and exhaustiveness analysis includes the injected `Unexpected` variant. Externs *may* carry `verify` and `conjecture` blocks (executable test vectors against the bundled implementation), but not `proof`: the SMT encoder cannot see through the host body, so a `proof` clause on an extern is rejected with `TRULIC2043`. `pure` and `contextual` functions always require a body.
 
 The `Result<T,E>` return form is **extern-only**: the host implementation is what constructs the `Result` value. A non-extern function declaring a `Result<...>` return is rejected with **`TRULIC2044`** — Trulic bodies have no `Ok`/`Error` constructor syntax, so such a function could never produce its own return value. Non-extern functions express failure with a `rejects` clause, and the compiler wraps the declared (success) return type in `Result` automatically. Externs follow the same runtime shape even when the source signature is bare: the generated wrapper lifts success into `Result.Ok(...)` and converts caught exceptions into `Unexpected(...)`.
+
+**Preconditions on externs.** An extern may carry `check <condition> rejects <Error.Variant(...)>` clauses, written exactly as on `pure` functions. The guards run in the generated wrapper *before* the try/catch, so a rejected input never reaches the host implementation — this is how the stdlib enforces parameter floors (e.g. PBKDF2 salt length and iteration minimums) as domain rejections rather than doc-comment advice. Because a check constructs a variant of the extern's declared error type, checks require the `Result<T, E>` return form; a checked extern with a bare return is rejected with **`TRULIC2064`**.
 
 **Verification implications.** The extern boundary *is* the SMT encoder's boundary — anything Z3 could encode would be a `pure` function, not an extern. The executable verification forms work across it because the bundled impl is executable; the symbolic form does not:
 
@@ -3345,7 +3349,7 @@ Functions are organized conceptually but accessed directly under Security:
 
 **Integrity functions**: `Security.Sha256`, `Security.Sha512`, `Security.HmacSha256`, `Security.HmacSha512`
 
-**Password functions**: `Security.Pbkdf2`, `Security.Pbkdf2Bytes`, `Security.VerifyPbkdf2Bytes`
+**Password functions**: `Security.Pbkdf2`, `Security.Pbkdf2Bytes`, `Security.VerifyPbkdf2Bytes`. The derivation functions enforce parameter floors as `check` preconditions — salt ≥ 8 bytes and iterations ≥ 100 000, rejecting `SecurityError.WeakSalt` / `SecurityError.WeakIterations` — so a silently-broken derivation is unrepresentable. The floors are minimums, not recommendations; prefer current OWASP guidance. `VerifyPbkdf2Bytes` is deliberately floor-free so hashes stored under legacy parameters remain verifiable.
 
 **Utility functions**: `Security.Crc32` (non-cryptographic)
 
@@ -3365,9 +3369,11 @@ pure CheckIntegrity(data: Bytes, expected: Bytes): Boolean {
 
 Conversions between `Bytes` and `String`: `Encoding.ToHex`/`Encoding.FromHex`, `Encoding.ToBase64`/`Encoding.FromBase64`, `Encoding.ToUtf8`/`Encoding.FromUtf8`.
 
-## 10.4 Money
+## 10.4 Domain patterns (`patterns/`)
 
-A specialized record preventing currency mismatches.
+The stdlib contains only what an adopter cannot author: extern modules (ADR-0015). Pure-Trulic domain modules — Money first — ship as maintained **templates** under `patterns/` instead. Copy `patterns/money.trulic` into your domain, rename the module, and adjust the decision points marked in the file (signedness, remainder rule, minor-unit scale). Copying is a supported distribution mode, not drift risk: the verification travels with the source — the copied file carries its `check`s, verify rows, and allocation-conservation verifies, and your own build discharges them from the moment of copy.
+
+The Money template provides currency-guarded `Add`/`Subtract`/`Multiply` and comparisons (`LessThan`/`GreaterThan` reject `CurrencyMismatch` rather than answering `false`), plus `Allocate`/`AllocateEvenly` — largest-remainder distribution at the minor-unit scale that never loses or invents a unit. There is deliberately no scalar `Divide`: dividing money is almost always allocation.
 
 ## 10.5 BusinessCalendar (Proposed Backing: Nager.Date)
 

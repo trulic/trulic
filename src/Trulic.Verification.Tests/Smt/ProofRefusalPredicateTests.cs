@@ -1286,11 +1286,12 @@ pure F(x: Decimal, n: Decimal): Decimal
     [Fact]
     public void ExternReachableOnlyThroughCheckClause_RefusesAsExternTaint()
     {
-        // The predicate's walk covers proof expressions and the function
-        // body — not check clauses. The taint analyzer (body+check edges)
-        // does see the check-clause extern call, so the predicate must query
-        // it for the enclosing function and refuse as ExternTaint, keeping
-        // the proof verdict consistent with docs' `reachesExtern`.
+        // The enclosing function's check clauses are walked by the predicate
+        // (#499 — they are assumed by the encoder, so they must pass the same
+        // gate), and the taint analyzer (body+check edges) backs the walk up
+        // for any reach the AST cannot see. Either path must refuse as
+        // ExternTaint, keeping the proof verdict consistent with docs'
+        // `reachesExtern`.
         var crypto = TrulicParser.Parse("""
             extern module Lib.Crypto impl "Crypto.impl.cs"
             public extern Hash(data: Bytes): Bytes
@@ -1324,6 +1325,10 @@ pure F(x: Decimal, n: Decimal): Decimal
         Assert.NotNull(refusal);
         Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, refusal!.RefusalKind);
         Assert.Equal("Lib.Crypto.Hash", refusal.ExternFqn);
-        Assert.Contains("check clause", refusal.Reason);
+        // The walk now sees the check clause's call directly (#499), so the
+        // refusal names the offending call rather than the pass-1.5 fallback's
+        // whole-function "through a check clause" wording.
+        Assert.Contains("Hash", refusal.Reason);
+        Assert.Contains("extern", refusal.Reason);
     }
 }

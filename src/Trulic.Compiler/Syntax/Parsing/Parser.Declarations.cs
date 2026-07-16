@@ -1211,13 +1211,18 @@ public sealed partial class Parser
         var returnType = ParseTypeRefInternal();
         SkipNewlines();
 
-        // Externs carry verification clauses but never a body.
+        // Externs carry precondition checks and verification clauses (in any
+        // order, matching pure/contextual functions) but never a body: the
+        // check guards run in the generated wrapper before the host impl.
+        var checks = new List<CheckClause>();
         var verifies = new List<VerifyBlock>();
         var proofs = new List<ProofBlock>();
         var conjectures = new List<ConjectureBlock>();
         while (true)
         {
-            if (Kind == TokenKind.Verify)
+            if (Kind == TokenKind.Check)
+                checks.Add(ParseCheckClause());
+            else if (Kind == TokenKind.Verify)
                 verifies.Add(ParseFunctionVerifyBlock());
             else if (Kind == TokenKind.Proof)
                 proofs.Add(ParseProofBlock());
@@ -1230,7 +1235,7 @@ public sealed partial class Parser
 
         return Spanned(new FunctionDecl(
             FunctionKind.Extern, name.Value, parameters, returnType, null,
-            Array.Empty<string>(), Array.Empty<CheckClause>(), verifies,
+            Array.Empty<string>(), checks, verifies,
             null, doc, Array.Empty<string>(), loc)
         {
             IsPublic = isPublic,

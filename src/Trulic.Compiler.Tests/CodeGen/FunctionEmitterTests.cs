@@ -539,6 +539,33 @@ public class FunctionEmitterTests
     }
 
     [Fact]
+    public void ExternFunction_WithCheckClause_EmitsGuardBeforeTry()
+    {
+        // Full CSharpEmitter path (not the bare FunctionEmitter helper): the
+        // `.length -> .Length` member mapping happens in the pre-emit rewrite.
+        var module = TrulicParser.Parse("""
+            extern module Test.Externs impl "x.cs"
+
+            error HashError {
+              WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+            }
+
+            public extern Derive(password: String, salt: Bytes): Result<String, HashError>
+              check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+            """);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("if (!((salt.Length >= 8)))", code);
+        Assert.Contains("return Result.Error<string, HashError>(HashError.WeakSalt(salt.Length, 8));", code);
+        // The guard must precede the try/catch so a rejected input never
+        // reaches the host implementation.
+        var guardIndex = code.IndexOf("if (!((salt.Length >= 8)))", StringComparison.Ordinal);
+        var tryIndex = code.IndexOf("try", StringComparison.Ordinal);
+        Assert.True(guardIndex >= 0 && tryIndex > guardIndex,
+            $"Expected check guard before try/catch; guardIndex={guardIndex}, tryIndex={tryIndex}");
+    }
+
+    [Fact]
     public void ExternModule_EmitsPartialFunctionsClass()
     {
         var module = TrulicParser.Parse("""

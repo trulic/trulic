@@ -338,4 +338,44 @@ public class CollectionMapIntrinsicsE2ETests
         Assert.Equal(0, (int)method.Invoke(null, [TrulicMap.Empty<string, int>()])!);
         Assert.Equal(2, (int)method.Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
     }
+
+    // -----------------------------------------------------------------
+    // List.Repeat — count-driven list construction.
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void ListRepeat_BuildsCountSizedList()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure EqualWeights(n: Integer): List<Decimal>
+            {
+              return List.Repeat(1.0, n);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "EqualWeights");
+
+        Assert.Equal(TrulicList.Of(1.0m, 1.0m, 1.0m), (TrulicList<decimal>)method.Invoke(null, [3L])!);
+        Assert.Equal(TrulicList.Empty<decimal>(), (TrulicList<decimal>)method.Invoke(null, [0L])!);
+    }
+
+    [Fact]
+    public void ListRepeat_ZeroCount_SeedsTypedEmptyFold()
+    {
+        // `List.Repeat(_, 0)` is the idiom for a typed empty fold seed —
+        // the `[]` literal cannot infer its element type on its own.
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Total(xs: List<Decimal>): Decimal
+            {
+              let doubled = xs.fold(List.Repeat(0.0, 0), acc => x => acc.add(x * 2.0));
+              return doubled.fold(0.0, acc => x => acc + x);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Total");
+
+        Assert.Equal(12.0m, (decimal)method.Invoke(null, [TrulicList.Of(1.0m, 2.0m, 3.0m)])!);
+    }
 }

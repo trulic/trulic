@@ -704,6 +704,17 @@ public static class ExpressionEmitter
 
     private static string EmitCall(CallExpr call)
     {
+        // `List` compile-time constructors — total, bounded companions to the
+        // `[...]` literal (`List.Repeat(item, count)` builds a count-sized list).
+        if (call.Target is QualifiedIdentifierExpr { Parts: { Count: 2 } lp } && lp[0] == "List")
+        {
+            switch (lp[1])
+            {
+                case "Repeat" when call.Arguments.Count == 2:
+                    return $"TrulicList.Repeat({Emit(call.Arguments[0])}, {Emit(call.Arguments[1])})";
+            }
+        }
+
         // `Bytes` compile-time constructors: total, literal-argument-only
         // (runtime/partial decoding stays Standard.Encoding.FromHex → Result).
         if (call.Target is QualifiedIdentifierExpr { Parts: { Count: 2 } bp } && bp[0] == "Bytes")
