@@ -124,6 +124,12 @@ internal sealed class SmtEncoder : IDisposable
 
     private DischargeResult DischargeInternal(ProofBlock proof)
     {
+        // Discharge may be called more than once on the same encoder; a
+        // previous proof's callee assumptions must not leak into this one.
+        // (The expression encoder's domain axioms are universally-true facts
+        // and de-duplicated, so they carry over safely.)
+        _calleeCheckAssumptions.Clear();
+
         // Decide up front whether inlined callees' preconditions can be assumed
         // (sound only if every call in the closure is reached unconditionally).
         _assumeCalleeChecks = IsStraightLineClosure(_function, new HashSet<string>(StringComparer.Ordinal));
