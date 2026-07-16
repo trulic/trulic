@@ -69,4 +69,20 @@ public class DomainOutcomeTests
         var b = new DomainOutcome<int>(1, new IDomainIntent[] { new Ev("a"), new Ev("a") });
         Assert.NotEqual(a, b);
     }
+
+    [Fact]
+    public void NullIntents_EqualityAndHash_DoNotThrow()
+    {
+        // Intents is declared non-nullable, but the record ctor does not
+        // validate and reflection/deserialization can produce null. Equality
+        // and hashing must stay total: null == null, null != populated.
+        var nullA = new DomainOutcome<int>(1, null!);
+        var nullB = new DomainOutcome<int>(1, null!);
+        var populated = new DomainOutcome<int>(1, Array.Empty<IDomainIntent>());
+
+        Assert.Equal(nullA, nullB);
+        Assert.NotEqual(nullA, populated);
+        Assert.NotEqual(populated, nullA);
+        Assert.Equal(nullA.GetHashCode(), nullB.GetHashCode());
+    }
 }

@@ -37,14 +37,24 @@ public sealed record DomainOutcome<T>(T Result, IReadOnlyList<IDomainIntent> Int
     public bool Equals(DomainOutcome<T>? other) =>
         other is not null
         && EqualityComparer<T>.Default.Equals(Result, other.Result)
-        && Intents.SequenceEqual(other.Intents);
+        && IntentsEqual(Intents, other.Intents);
+
+    // Intents is declared non-nullable, but a record ctor does not validate,
+    // and reflection/deserialization can smuggle a null in — equality and
+    // hashing must not NRE on it. Null and empty are deliberately distinct.
+    private static bool IntentsEqual(
+        IReadOnlyList<IDomainIntent>? a, IReadOnlyList<IDomainIntent>? b) =>
+        a is null || b is null ? ReferenceEquals(a, b) : a.SequenceEqual(b);
 
     public override int GetHashCode()
     {
         var hash = 17;
         hash = (hash * 31) + (Result is null ? 0 : EqualityComparer<T>.Default.GetHashCode(Result));
-        foreach (var intent in Intents)
-            hash = (hash * 31) + (intent?.GetHashCode() ?? 0);
+        if (Intents is not null)
+        {
+            foreach (var intent in Intents)
+                hash = (hash * 31) + (intent?.GetHashCode() ?? 0);
+        }
         return hash;
     }
 }
