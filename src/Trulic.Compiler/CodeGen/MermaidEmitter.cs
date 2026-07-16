@@ -120,7 +120,7 @@ public static class MermaidEmitter
                 if (validate)
                     ValidateState(source, "source", statusUnion.Name, forbidden.Location, diagnostics);
 
-                var label = forbidden.Because ?? "forbidden";
+                var label = SanitizeLabel(forbidden.Because ?? "forbidden");
                 sb.AppendLine($"    {source} --> {forbidden.TargetVariant} : [forbidden] {label}");
                 forbiddenIndex++;
             }
@@ -140,6 +140,34 @@ public static class MermaidEmitter
         }
 
         return new MermaidResult(sb.ToString(), diagnostics);
+
+        // Forbidden-edge labels come from user/AI-authored `because` strings, which
+        // are interpolated raw into a Mermaid edge inside a ```mermaid fence (#503).
+        // A newline breaks the diagram; a raw newline + closing fence + heading
+        // injects arbitrary markdown into the committed docs/generated/** artifact.
+        // Collapse every control character (newlines, CR, tabs) to a single space
+        // and neutralize backticks so neither the diagram nor the enclosing fence
+        // can be escaped. Mermaid state-diagram labels are free text to end-of-line,
+        // so a single-line, backtick-free label always renders as intended.
+        static string SanitizeLabel(string label)
+        {
+            var result = new StringBuilder(label.Length);
+            foreach (var c in label)
+            {
+                switch (c)
+                {
+                    case '\r':
+                        break; // drop carriage returns outright
+                    case '`':
+                        result.Append('\''); // backtick -> prime: cannot close the fence
+                        break;
+                    default:
+                        result.Append(char.IsControl(c) ? ' ' : c);
+                        break;
+                }
+            }
+            return result.ToString();
+        }
 
         void ValidateState(string name, string role, string unionName, SourceLocation location, List<Diagnostic> diags)
         {
